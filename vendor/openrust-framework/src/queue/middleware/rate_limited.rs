@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use crate::{
     cache::{
@@ -93,9 +93,7 @@ impl RateLimited {
             if self.should_release {
                 let delay = match self.release_after {
                     Some(Delay::For(delay)) if !delay.is_zero() => delay,
-                    Some(Delay::Until(time)) => {
-                        time.duration_since(SystemTime::now()).unwrap_or_default()
-                    }
+                    Some(delay @ Delay::Until(_)) => delay.remaining(),
                     _ => Duration::from_secs(bucket.remaining_seconds.saturating_add(3)),
                 };
                 context.release(delay);

@@ -513,7 +513,7 @@ impl UsageStore {
             }
             let recovered_one = self
                 .connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let row = row.clone();
                         Box::pin(async move {
@@ -704,7 +704,7 @@ impl UsageStore {
             let attempts = ids.clone();
             let reserved = self
                 .connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let reservation = reservation.clone();
                         let plan = plan.clone();
@@ -980,7 +980,7 @@ impl UsageAttempt {
             let attempt = self.clone();
             self.store
                 .connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let attempt = attempt.clone();
                         let settlement = settlement.clone();
@@ -1019,7 +1019,7 @@ impl UsageAttempt {
             .store
             .connection
             .clone()
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let attempts = attempts.clone();
                     Box::pin(async move {
@@ -1047,7 +1047,7 @@ impl UsageAttempt {
         let task_id = task_id.to_owned();
         self.store
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let attempt = attempt.clone();
                     let settlement = settlement.clone();

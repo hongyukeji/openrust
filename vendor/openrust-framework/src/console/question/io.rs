@@ -66,7 +66,7 @@ impl OutputStyle<'_> {
     }
 }
 impl CommandIo<'_> {
-    pub async fn ask(&mut self, label: &str) -> Result<Option<String>, ConsoleError> {
+    pub async fn ask_optional(&mut self, label: &str) -> Result<Option<String>, ConsoleError> {
         self.get_output().ask(label).await
     }
     pub async fn ask_with(
@@ -75,9 +75,6 @@ impl CommandIo<'_> {
         default: Option<&str>,
     ) -> Result<Option<String>, ConsoleError> {
         self.get_output().ask_with(label, default).await
-    }
-    pub async fn confirm(&mut self, label: &str) -> Result<bool, ConsoleError> {
-        self.confirm_with(label, false).await
     }
     pub async fn confirm_with(&mut self, label: &str, default: bool) -> Result<bool, ConsoleError> {
         self.get_output().confirm_with(label, default).await
@@ -149,7 +146,7 @@ impl OutputStyle<'_> {
     }
 }
 impl CommandIo<'_> {
-    pub async fn choice<T: Into<Value>>(
+    pub async fn choice_json<T: Into<Value>>(
         &mut self,
         label: &str,
         choices: impl IntoIterator<Item = T>,

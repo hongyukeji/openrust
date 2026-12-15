@@ -46,6 +46,10 @@ pub(super) struct ChainEdits {
 }
 
 impl ChainEdits {
+    pub(super) fn into_job_list(self) -> super::JobList {
+        super::JobList(self.prepend.into_iter().chain(self.append).collect())
+    }
+
     pub(super) fn prepend_jobs(&mut self, jobs: Vec<Payload>) {
         self.typed = true;
         for job in jobs.into_iter().rev() {

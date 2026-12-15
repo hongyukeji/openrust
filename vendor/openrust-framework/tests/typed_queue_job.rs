@@ -285,6 +285,58 @@ mod prelude_consumer {
 }
 
 #[tokio::test]
+async fn delivery_placement_resolves_each_default_independently() {
+    use openrust::contracts::foundation::Application as _;
+    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    app.boot().await.unwrap();
+    let services = app.app().container();
+    let mut placement = queue::Placement::default();
+    assert_eq!(
+        placement.resolve(services, None, None).unwrap(),
+        ("database".to_owned(), "default".to_owned())
+    );
+    placement.queue = Some("priority".into());
+    assert_eq!(
+        placement.resolve(services, Some("alternate"), Some("mail")).unwrap(),
+        ("alternate".to_owned(), "priority".to_owned())
+    );
+    placement.connection = Some("database".into());
+    placement.queue = None;
+    assert_eq!(
+        placement.resolve(services, Some("alternate"), Some("mail")).unwrap(),
+        ("database".to_owned(), "mail".to_owned())
+    );
+    placement.connection = Some("not-configured".into());
+    assert!(placement.resolve(services, Some("database"), None).is_err());
+}
+
+#[tokio::test]
+async fn queue_fake_uses_application_time_for_absolute_delays() {
+    use openrust::time::{Timestamp, ToSpan};
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.travel_to("2033-05-18T12:00:00Z".parse::<Timestamp>().unwrap());
+    app.app().scope(async {
+        let fake = queue::fake();
+        for (message, at) in [
+            ("future", "2033-05-18T12:00:07Z"),
+            ("past", "2033-05-18T11:59:59Z"),
+        ] {
+            Notice { message: message.into() }
+                .dispatch()
+                .delay(at.parse::<Timestamp>().unwrap())
+                .await
+                .unwrap();
+        }
+        Notice { message: "relative".into() }.dispatch().delay(3.seconds()).await.unwrap();
+        fake.assert_pushed_times::<Notice>(3)
+            .assert_pushed_where::<Notice>(|job| job.message == "future" && job.delay() == 7.seconds())
+            .assert_pushed_where::<Notice>(|job| job.message == "past" && job.delay() == 0.seconds())
+            .assert_pushed_where::<Notice>(|job| job.message == "relative" && job.delay() == 3.seconds());
+    }).await;
+}
+
+#[tokio::test]
 async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() {
     use openrust::time::ToSpan;
     let mut app = TestApp::create(|builder| {
@@ -556,7 +608,7 @@ async fn typed_event_fake_records_transaction_and_background_dispatch() {
         .scope(async {
             let events = event::fake();
             let mut tx = Db::begin_transaction().await.unwrap();
-            tx.scope(|_| {
+            tx.scope_boxed(|_| {
                 Box::pin(async {
                     FakeEvent(1).dispatch().await.unwrap();
                     ImmediateEvent.dispatch().await.unwrap();
@@ -572,7 +624,7 @@ async fn typed_event_fake_records_transaction_and_background_dispatch() {
             tx.roll_back(None).await.unwrap();
             events.assert_not_dispatched::<FakeEvent>();
             let mut tx = Db::begin_transaction().await.unwrap();
-            tx.scope(|_| {
+            tx.scope_boxed(|_| {
                 Box::pin(async {
                     FakeEvent(3).dispatch().await.unwrap();
                     FakeEvent(4).dispatch_background().unwrap();
@@ -664,7 +716,7 @@ async fn typed_background_event_waits_for_commit_and_finishes_at_shutdown() {
         .scope(async {
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         BackgroundEvent("rollback").dispatch_background().unwrap();
                         Ok(())
@@ -675,7 +727,7 @@ async fn typed_background_event_waits_for_commit_and_finishes_at_shutdown() {
             transaction.roll_back(None).await.unwrap();
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         BackgroundEvent("commit").dispatch_background().unwrap();
                         Ok(())
@@ -1381,7 +1433,7 @@ async fn typed_event_macro_discovers_crate_once_and_derives_dispatch() {
                 .discover(env!("CARGO_CRATE_NAME"));
             DiscoveredEvent("first").dispatch().await.unwrap();
             let mut tx = Db::begin_transaction().await.unwrap();
-            tx.scope(|_| {
+            tx.scope_boxed(|_| {
                 Box::pin(async {
                     DiscoveredEvent("rollback").dispatch().await.unwrap();
                     ImmediateEvent.dispatch().await.unwrap();
@@ -1465,7 +1517,7 @@ async fn typed_sync_event_listeners_respect_transaction_timing() {
     app.app()
         .scope(async {
             let mut tx = Db::begin_transaction().await.unwrap();
-            tx.scope(|_| {
+            tx.scope_boxed(|_| {
                 Box::pin(async {
                     event::dispatch(TypedSyncEvent("rollback")).await.unwrap();
                     Ok(())
@@ -1479,7 +1531,7 @@ async fn typed_sync_event_listeners_respect_transaction_timing() {
             );
             tx.roll_back(None).await.unwrap();
             let mut tx = Db::begin_transaction().await.unwrap();
-            tx.scope(|_| {
+            tx.scope_boxed(|_| {
                 Box::pin(async {
                     event::dispatch(TypedSyncEvent("commit")).await.unwrap();
                     Ok(())
@@ -1551,7 +1603,7 @@ async fn typed_event_listener_uses_queueable_models_and_actual_worker() {
             drop(fake);
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         event::dispatch(TypedPersonEvent {
                             person: Person::find_or_fail(1).await?,
@@ -1568,7 +1620,7 @@ async fn typed_event_listener_uses_queueable_models_and_actual_worker() {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         event::dispatch(TypedPersonEvent {
                             person: Person::find_or_fail(1).await?,
@@ -1828,7 +1880,7 @@ async fn typed_queue_fake_preserves_models_and_transaction_boundary() {
         connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'snapshot')").await.unwrap();
         let fake = queue::fake();
         let mut transaction = Db::begin_transaction().await.unwrap();
-        transaction.scope(|_| Box::pin(async {
+        transaction.scope_boxed(|_| Box::pin(async {
             RecordPerson { person: Person::find_or_fail(1).await?, fail: false }.dispatch().await.unwrap();
             Ok(())
         })).await.unwrap();
@@ -1836,7 +1888,7 @@ async fn typed_queue_fake_preserves_models_and_transaction_boundary() {
         transaction.roll_back(None).await.unwrap();
         fake.assert_nothing_pushed();
         let mut transaction = Db::begin_transaction().await.unwrap();
-        transaction.scope(|_| Box::pin(async {
+        transaction.scope_boxed(|_| Box::pin(async {
             RecordPerson { person: Person::find_or_fail(1).await?, fail: false }.dispatch().await.unwrap();
             Ok(())
         })).await.unwrap();
@@ -2298,7 +2350,7 @@ async fn typed_batch_dispatches_callbacks_and_waits_for_commit() {
                 .unwrap();
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         let id = queue::batch(ChainRecord("rolled-back".into()))
                             .await
@@ -2313,7 +2365,7 @@ async fn typed_batch_dispatches_callbacks_and_waits_for_commit() {
             assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
             let mut transaction = Db::begin_transaction().await.unwrap();
             let success = transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         let id = queue::batch([ChainRecord("a".into()), ChainRecord("b".into())])
                             .name("successful")
@@ -4397,18 +4449,28 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
             (cancelled, allowed)
         })
         .await;
+    let mut deleted = 0;
     for _ in 0..4 {
-        app.artisan([
+        let output = app.artisan([
             "queue:work",
             "database",
             "--queue=people",
             "--once",
             "--sleep=0",
             "--force",
+            "--json",
         ])
-        .await
-        .assert_successful();
+        .await;
+        output.assert_successful();
+        for line in output.stdout.lines() {
+            let row: serde_json::Value = serde_json::from_str(line).unwrap();
+            if row["status"] == "deleted" {
+                assert_eq!(row["job"], ChainRecord::NAME);
+                deleted += 1;
+            }
+        }
     }
+    assert_eq!(deleted, 2);
     app.app()
         .scope(async {
             let cancelled = queue::find_batch(cancelled).await.unwrap().unwrap();
@@ -4776,6 +4838,11 @@ impl EditChain {
             "retry" if attempt.number() == 1 => {
                 attempt.append_to_chain(ChainRecord("discarded-edit".into()));
                 attempt.release(std::time::Duration::ZERO);
+            }
+            "fail-after-edit" => {
+                attempt.append_to_chain(ChainRecord("failed-edit".into()));
+                attempt.add_to_batch(ChainRecord("failed-addition".into()));
+                return Err(openrust::fail("edited attempt failed"));
             }
             "retry" => attempt.append_to_chain(OrderedRecord {
                 name: "retried-edit".into(),
@@ -5174,7 +5241,8 @@ async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
             mode: "retry".into(),
         })
         .await
-        .assert_released_after(std::time::Duration::ZERO);
+        .assert_released_after(std::time::Duration::ZERO)
+        .assert_chained::<ChainRecord>();
     let edited = application
         .job(EditChain {
             mode: "retry".into(),
@@ -5186,6 +5254,18 @@ async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
         edited.chain().get::<OrderedRecord>(0).unwrap().name,
         "retried-edit"
     );
+    let dynamic = application
+        .job(DynamicBatchRecord { cancel: false })
+        .in_batch()
+        .await;
+    dynamic.assert_released();
+    assert_eq!(dynamic.added_to_batch().names(), [ChainRecord::NAME]);
+    let failed_edit = application
+        .job(EditChain { mode: "fail-after-edit".into() })
+        .in_batch()
+        .await;
+    failed_edit.assert_failed().assert_chained::<ChainRecord>();
+    assert_eq!(failed_edit.added_to_batch().names(), [ChainRecord::NAME]);
     let dynamic = application
         .job(DynamicBatchRecord { cancel: false })
         .in_batch()
@@ -5288,17 +5368,28 @@ async fn typed_chain_edits_join_only_successful_attempts() {
             .unwrap();
         })
         .await;
-    for _ in 0..6 {
-        app.artisan([
-            "queue:work",
-            "database",
-            "--queue=people",
-            "--once",
-            "--sleep=0",
-            "--force",
-        ])
-        .await
-        .assert_successful();
+    for step in 0..6 {
+        let run = app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=people",
+                "--once",
+                "--sleep=0",
+                "--force",
+                "--json",
+            ])
+            .await;
+        run.assert_successful();
+        let expected = if step == 0 { "deleted" } else { "success" };
+        assert!(
+            run.stdout
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .any(|entry| entry["status"] == expected),
+            "{}",
+            run.stdout
+        );
     }
     app.app()
         .scope(async {
@@ -5775,7 +5866,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
             .unwrap();
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         DebouncedRecord {
                             key: "rollback".into(),
@@ -6179,7 +6270,7 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         connection.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)").await.unwrap();
         connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'old'),(2,'missing')").await.unwrap();
         let mut transaction = Db::begin_transaction().await.unwrap();
-        transaction.scope(|_| Box::pin(async {
+        transaction.scope_boxed(|_| Box::pin(async {
             let person = Person::find_or_fail(1).await.unwrap();
             RecordPerson {person, fail:false}.dispatch().await.unwrap();
             assert_eq!(Db::table("jobs")?.count().await?, 0);
@@ -6188,7 +6279,7 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         transaction.roll_back(None).await.unwrap();
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
         let mut transaction = Db::begin_transaction().await.unwrap();
-        transaction.scope(|_| Box::pin(async {
+        transaction.scope_boxed(|_| Box::pin(async {
             let person = Person::find_or_fail(1).await.unwrap();
             RecordPerson {person, fail:false}.dispatch().await.unwrap();
             assert_eq!(Db::table("jobs")?.count().await?, 0);

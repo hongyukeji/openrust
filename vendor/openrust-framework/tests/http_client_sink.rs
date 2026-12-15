@@ -94,7 +94,7 @@ async fn connection_failure_keeps_old_file_but_successful_empty_response_truncat
     let factory = Factory::new().unwrap();
     assert!(matches!(
         factory.sink(&path).get(&url).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert_eq!(std::fs::read(&path).unwrap(), b"old");
     let (listener, url) = server().await;

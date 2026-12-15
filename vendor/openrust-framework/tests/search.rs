@@ -1203,7 +1203,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         locker.roll_back(None).await.unwrap();
     });
     let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    db.transaction(
+    db.transaction_boxed(
         |transaction| {
             let release = release.clone();
             let attempts = attempts.clone();
@@ -1595,7 +1595,7 @@ async fn postgres_articles(db: &Connection) {
     ] {
         let generated = db
             .table("articles")
-            .insert_get_id(BTreeMap::from([
+            .insert_get_id_untyped(BTreeMap::from([
                 ("title".into(), title.into()),
                 ("body".into(), body.into()),
             ]))
@@ -1889,7 +1889,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
     let observed = commits.clone();
     let reader = db.clone();
     update
-        .after_commit(move || {
+        .after_commit_boxed(move || {
             Box::pin(async move {
                 assert_eq!(count(&reader, "archives").await?, 1);
                 assert_eq!(count(&reader, "runs").await?, 2);
@@ -1933,7 +1933,7 @@ async fn postgres_search_reflects_commit_rollback_and_serialization_retry() {
     let retries = AtomicUsize::new(0);
     let reader = db.clone();
     let attempts = &retries;
-    db.transaction(
+    db.transaction_boxed(
         |writer| {
             let attempt = attempts.fetch_add(1, Ordering::Relaxed);
             let reader = reader.clone();
@@ -2010,7 +2010,7 @@ async fn postgres_retries_a_deadlock_before_publishing_index_updates() {
         let attempts = &attempts;
         async move {
             let mut initial_attempt = true;
-            db.transaction(
+            db.transaction_boxed(
                 |tx| {
                     let initial = std::mem::replace(&mut initial_attempt, false);
                     attempts.fetch_add(1, Ordering::Relaxed);

@@ -1052,12 +1052,14 @@ async fn managed_query_failures_report_query_context_and_preserve_driver_errors(
         assert!(std::error::Error::source(&error).is_some());
         let context = error.query_error().unwrap();
         assert_eq!(context.connection, "probe");
-        assert_eq!(context.driver, db.get_driver_name());
+        assert_eq!(context.driver, db.driver());
+        assert_eq!(context.driver.as_str(), db.get_driver_name());
         assert_eq!(context.sql, sql);
         assert_eq!(context.location.line(), line);
         assert!(!context.read && !context.joined_transaction);
         assert!(!context.elapsed.is_zero());
-        let [visible, masked] = context.bindings.as_slice() else {
+        let bindings: &[openrust::db::Binding] = &context.bindings;
+        let [visible, masked] = bindings else {
             panic!("查询错误应包含两个参数");
         };
         assert_eq!(visible.type_name, std::any::type_name::<Option<i64>>());
@@ -1215,7 +1217,7 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     );
     for (name, native) in [("native", true), ("compat", false)] {
         let write_selector = format!("{name}::write");
-        let writer = manager.connection(Some(&write_selector)).unwrap();
+        let writer = manager.connection(write_selector.as_str()).unwrap();
         let connection = manager.connection(Some(name)).unwrap();
         assert_eq!(writer.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
         assert_eq!(connection.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
@@ -2063,7 +2065,7 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         async fn read(write: bool, force_writer: bool) -> Result<Value, DatabaseError> {
             if write {
                 Db::table("probe")?
-                    .increment("id", 1, Default::default())
+                    .increment("id", 1)
                     .await?;
             }
             let query =
@@ -2783,7 +2785,7 @@ async fn sqlite_manual_transactions_savepoints_and_cancellation_keep_the_writer_
     ));
 
     let error = connection
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async {
                     tx.insert("INSERT INTO txn VALUES (4)", &[]).await?;
@@ -2865,7 +2867,7 @@ async fn real_mysql_transactions_retry_lock_failure_and_retire_cancelled_session
     let rollbacks = Arc::new(AtomicUsize::new(0));
     let before_calls = Arc::new(AtomicUsize::new(0));
     let starts = before_calls.clone();
-    writer.before_starting_transaction(move |_, _| {
+    writer.before_starting_transaction_with_context(move |_, _| {
         let starts = starts.clone();
         Box::pin(async move {
             starts.fetch_add(1, Ordering::SeqCst);
@@ -2873,7 +2875,7 @@ async fn real_mysql_transactions_retry_lock_failure_and_retire_cancelled_session
         })
     });
     writer
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 let release = release.clone();
                 let attempts = attempts.clone();
@@ -3299,7 +3301,7 @@ async fn mysql_retries_a_nested_deadlock_from_the_outer_transaction() {
             .unwrap();
         locker.roll_back(None).await.unwrap();
     };
-    let run = writer.transaction(
+    let run = writer.transaction_boxed(
         |tx| {
             let locked = locked.clone();
             let attempts = attempts.clone();
@@ -3403,7 +3405,7 @@ async fn mariadb_snapshot_conflict_retries_only_the_outer_transaction() {
         for (id, attempts) in [(10_i64, 1), (20, 2)] {
             let runs = Arc::new(AtomicUsize::new(0));
             let rollbacks = Arc::new(AtomicUsize::new(0));
-            let result = writer.transaction(
+            let result = writer.transaction_boxed(
                 |tx| {
                     let competitor = competitor.clone();
                     let rollbacks = rollbacks.clone();
@@ -3818,7 +3820,7 @@ async fn verify_transaction_lifecycle(db: &Connection, recorder: &Arc<Transactio
     tx.roll_back(Some(1)).await.unwrap();
     tx.roll_back(Some(1)).await.unwrap();
     let callbacks = recorder.clone();
-    tx.after_commit(move || {
+    tx.after_commit_boxed(move || {
         Box::pin(async move {
             callbacks.calls.lock().unwrap().push(("afterCommit", 0));
             Ok(())
@@ -3849,7 +3851,7 @@ async fn verify_transaction_lifecycle(db: &Connection, recorder: &Arc<Transactio
 
     *recorder.fail.lock().unwrap() = Some(Committing::NAME);
     let result = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.insert("INSERT INTO transaction_event_records VALUES (3)", &[])
@@ -3877,7 +3879,7 @@ async fn verify_transaction_lifecycle(db: &Connection, recorder: &Arc<Transactio
 
     *recorder.fail.lock().unwrap() = Some(Committed::NAME);
     let result = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.insert("INSERT INTO transaction_event_records VALUES (4)", &[])
@@ -4544,7 +4546,7 @@ async fn verify_query_observation(mut app: Application) {
     let read_alias = manager.connection(Some("main::read")).unwrap();
     let records = Arc::new(QueryRecorder::default());
     let threshold = Arc::new(QueryRecorder::default());
-    db.listen(records.clone()).unwrap();
+    db.listen_event(records.clone()).unwrap();
     db.when_querying_for_longer_than(Duration::ZERO, threshold.clone())
         .unwrap();
 
@@ -4689,7 +4691,7 @@ async fn verify_query_diagnostics(mut app: Application, mysql: bool) {
     let db = manager.connection(None).unwrap();
     let other = manager.connection(Some("main::write")).unwrap();
     let recorder = Arc::new(RawSqlRecorder::default());
-    db.listen(recorder.clone()).unwrap();
+    db.listen_event(recorder.clone()).unwrap();
     assert!(!db.logging());
     db.select("SELECT 1", &[]).await.unwrap();
     assert!(db.get_query_log().is_empty());
@@ -5062,7 +5064,7 @@ async fn verify_transaction_callbacks(db: Connection) {
     let observed = Arc::new(Mutex::new(Vec::new()));
     let starts = Arc::new(Mutex::new(Vec::new()));
     let hook_starts = starts.clone();
-    db.before_starting_transaction(move |connection, active| {
+    db.before_starting_transaction_with_context(move |connection, active| {
         let starts = hook_starts.clone();
         Box::pin(async move {
             let (level, rows) = if let Some(active) = active {
@@ -5164,7 +5166,7 @@ async fn verify_transaction_callbacks(db: Connection) {
     assert_eq!(failed.transaction_level(), 0);
     assert_eq!(db.scalar(COUNT, &[]).await.unwrap(), 0.into());
 
-    db.before_starting_transaction(|_, _| {
+    db.before_starting_transaction_with_context(|_, _| {
         Box::pin(async { Err(DatabaseError::InvalidQuery("blocked begin")) })
     });
     assert!(matches!(

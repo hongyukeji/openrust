@@ -271,8 +271,8 @@ fn register() -> Result<(), ConsoleError> {
                     })
                 })
                 .await?;
-                io.new_line(1)?;
-                io.info(&format!("{}:{}", values[0], values[1]))?;
+                io.new_line();
+                io.info_with(&format!("{}:{}", values[0], values[1]), Default::default())?;
                 Ok(0)
             })
         }),

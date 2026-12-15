@@ -1193,7 +1193,7 @@ fn pgsql_constraint_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, 
         let success_parents = parents.clone();
         let success_children = children.clone();
         let (scope, insert) = connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (parents, children) = (success_parents.clone(), success_children.clone());
                     Box::pin(async move {
@@ -1227,7 +1227,7 @@ fn pgsql_constraint_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, 
         for table in [&children, &immediate] {
             let expected = format!("insert into {table} values (2, 43)");
             let result = connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let sql = expected.clone();
                         Box::pin(async move {
@@ -1866,7 +1866,7 @@ fn transaction_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         let connection = Db::connection(None)?;
         let connection_line = line!() + 2;
         connection
-            .transaction(
+            .transaction_boxed(
                 |transaction| {
                     Box::pin(query_caller::select_in_transaction(
                         transaction,

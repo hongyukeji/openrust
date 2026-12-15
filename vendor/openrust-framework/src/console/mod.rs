@@ -10,6 +10,21 @@ pub(crate) use command_events::CommandExecution;
 pub(crate) mod command_arguments;
 mod command_input;
 mod command_io;
+mod menu;
+mod markup;
+pub use markup::escape_markup;
+mod output_closed;
+pub use output_closed::OutputClosed;
+mod progress;
+pub use progress::{Progress, ProgressGroup, ProgressUpdate};
+mod prompt;
+pub use prompt::{PasswordPrompt, Prompt, PromptError, Suggest};
+pub use menu::{Choice, ChoicePrompt, MultiselectPrompt};
+#[cfg(unix)]
+#[doc(hidden)]
+pub mod unix;
+#[doc(hidden)]
+pub use command_signals::ctrl_c;
 mod command_signals;
 pub(crate) use command_signals::script_signals;
 pub mod contracts;
@@ -69,7 +84,12 @@ pub use discovery::{__CommandRegistration, __CommandResult};
 use regex::Regex;
 
 pub use ansi_color_mode::AnsiColorMode;
-pub use application::Application;
+pub use application::{Application, is_global_option};
+
+/// 返回给定执行上下文的命令跨度。常驻命令和非命令上下文没有跨度。
+pub fn command_span(context: &crate::context::Context) -> tracing::Span {
+    context.command_span()
+}
 pub(crate) use application::command_binary;
 
 /// 返回当前应用的独立命令定义副本，包含全局选项和帮助。
@@ -91,7 +111,8 @@ pub use command::{
 pub use command_input::CommandInput;
 pub use command_io::CommandIo;
 pub use command_io::CommandIo as Console;
-pub use command_signals::CommandSignal;
+pub use output_style::OutputVerbosity as Verbosity;
+pub use command_signals::{CommandSignal, Shutdown, Signals, shutdown_signal, trap_stop};
 pub use command_signals::CommandSignal as Signal;
 pub use formatter::{
     FormatterHandle, OutputFormatter, OutputFormatterInterface, WrappableOutputFormatterInterface,
@@ -138,6 +159,7 @@ pub struct Input {
     syntax: Arc<clap::Command>,
     parsing_syntax: Arc<clap::Command>,
     invoked_name: Option<String>,
+    verbosity_count: u8,
     matches: ArgMatches,
     shutdown: Option<tokio_util::sync::CancellationToken>,
     interaction: question::Interaction,
@@ -155,6 +177,7 @@ impl Input {
             syntax: self.syntax.clone(),
             parsing_syntax: self.parsing_syntax.clone(),
             invoked_name: self.invoked_name.clone(),
+            verbosity_count: self.verbosity_count,
             matches: self.matches.clone(),
             shutdown: Some(shutdown),
             helper_set: self.helper_set.clone(),
@@ -177,6 +200,9 @@ pub struct Output {
     section_identity: Option<std::sync::Arc<()>>,
     pub stdout: String,
     pub stderr: String,
+    write_failure: Option<io::Error>,
+    stdout_closed: bool,
+    stderr_closed: bool,
     formatter_generation: u64,
     error_formatter_generation: u64,
     error_decorated: bool,
@@ -323,6 +349,9 @@ impl Output {
     }
     pub(super) fn emit_to_sink(&mut self, message: &str) -> Result<(), ConsoleError> {
         if self.terminal {
+            if self.stdout_closed {
+                return Ok(());
+            }
             if !self.stdout.is_empty() && !self.suppressed {
                 self.capture_generation = self.capture_generation.wrapping_add(1);
                 let pending = std::mem::take(&mut self.stdout);
@@ -332,12 +361,7 @@ impl Output {
                 }
                 self.accepted_ranges.clear();
             }
-            use std::io::Write as _;
-            let mut stdout = io::stdout().lock();
-            stdout
-                .write_all(message.as_bytes())
-                .and_then(|()| stdout.flush())
-                .map_err(ConsoleError::from_source)
+            self.write_terminal(message).map_err(ConsoleError::from_source)
         } else {
             let start = self.stdout.len();
             // 调用方可以清空捕获缓冲，旧的可见区间不能再次命中新内容。
@@ -358,16 +382,51 @@ impl Output {
         }
     }
 
+    pub(crate) fn finish_terminal(&self, mut status: i32) -> io::Result<i32> {
+        use std::io::Write as _;
+        // 两个输出流相互独立，关闭其一不能吞掉另一边的诊断。
+        let stdout = if self.stdout_closed || self.stdout.is_empty() {
+            Ok(())
+        } else {
+            let mut stream = io::stdout().lock();
+            stream.write_all(self.stdout.as_bytes()).and_then(|()| stream.flush())
+        };
+        let stderr = if self.stderr_closed || self.stderr.is_empty() {
+            Ok(())
+        } else {
+            let mut stream = io::stderr().lock();
+            stream.write_all(self.stderr.as_bytes()).and_then(|()| stream.flush())
+        };
+        for error in [stdout, stderr].into_iter().filter_map(Result::err) {
+            if error.kind() != io::ErrorKind::BrokenPipe {
+                return Err(error);
+            }
+            if status == 0 {
+                status = 141;
+            }
+        }
+        Ok(status)
+    }
+
+    fn write_terminal(&mut self, message: &str) -> io::Result<()> {
+        use std::io::Write as _;
+        let mut stdout = io::stdout().lock();
+        stdout
+            .write_all(message.as_bytes())
+            .and_then(|()| stdout.flush())
+            .map_err(|error| {
+                self.stdout_closed = true;
+                OutputClosed::mark(error)
+            })
+    }
+
     /// Writes already-rendered text without interpreting formatter tags.
     pub fn write_raw(&mut self, message: &str) -> io::Result<()> {
-        use std::io::Write as _;
-        if self.suppressed {
+        if self.suppressed || self.stdout_closed {
             return Ok(());
         }
         if self.terminal {
-            let mut stdout = io::stdout().lock();
-            stdout.write_all(message.as_bytes())?;
-            stdout.flush()
+            self.write_terminal(message)
         } else {
             self.stdout.push_str(message);
             Ok(())
@@ -446,6 +505,7 @@ pub struct ConsoleError(ConsoleFailure);
 #[derive(Clone, Debug)]
 enum ConsoleFailure {
     Message(String),
+    Arguments(String),
     Manual(String),
     Dump(String),
     Source(Arc<dyn Error + Send + Sync>),
@@ -453,6 +513,10 @@ enum ConsoleFailure {
 }
 
 impl ConsoleError {
+    pub(super) fn arguments(message: String) -> Self {
+        Self(ConsoleFailure::Arguments(message))
+    }
+
     pub fn new(message: impl Into<String>) -> Self {
         Self(ConsoleFailure::Message(message.into()))
     }
@@ -485,8 +549,15 @@ impl ConsoleError {
     pub(crate) fn command_exit_code(&self) -> i32 {
         let mut error: Option<&(dyn std::error::Error + 'static)> = Some(self);
         while let Some(source) = error {
+            if source.downcast_ref::<io::Error>().is_some_and(OutputClosed::marked) {
+                return 141;
+            }
+            if let Some(ConsoleError(ConsoleFailure::Arguments(_))) = source.downcast_ref::<Self>() {
+                return 2;
+            }
             if source.downcast_ref::<ConsoleQuestionError>()
                 == Some(&ConsoleQuestionError::Interrupted)
+                || matches!(source.downcast_ref::<PromptError>(), Some(PromptError::Cancelled))
             {
                 return 130;
             }
@@ -498,6 +569,7 @@ impl ConsoleError {
     pub(crate) fn dump_output(&self) -> Option<&str> {
         match &self.0 {
             ConsoleFailure::Message(_)
+            | ConsoleFailure::Arguments(_)
             | ConsoleFailure::Manual(_)
             | ConsoleFailure::Source(_)
             | ConsoleFailure::Runtime(_) => None,
@@ -531,7 +603,7 @@ impl From<crate::database::DatabaseError> for ConsoleError {
 impl fmt::Display for ConsoleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
-            ConsoleFailure::Message(message) | ConsoleFailure::Manual(message) => {
+            ConsoleFailure::Message(message) | ConsoleFailure::Arguments(message) | ConsoleFailure::Manual(message) => {
                 f.write_str(message)
             }
             ConsoleFailure::Source(error) | ConsoleFailure::Runtime(error) => error.fmt(f),
@@ -607,13 +679,13 @@ pub(crate) fn monitor_signals(
     shutdown: tokio_util::sync::CancellationToken,
 ) -> std::io::Result<tokio::task::JoinHandle<()>> {
     #[cfg(unix)]
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut terminate = unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
     Ok(tokio::spawn(async move {
         #[cfg(any(unix, windows))]
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => {},
+            _ = ctrl_c() => {},
             _ = terminate.recv() => {},
         }
         #[cfg(not(any(unix, windows)))]
@@ -627,6 +699,12 @@ pub use section_output::{ConsoleSectionHandle, ConsoleSectionOutput};
 
 mod output_reference;
 pub use output_reference::{AsOutput, NewLineView, OutputReference};
+
+impl From<std::io::Error> for ConsoleError {
+    fn from(error: std::io::Error) -> Self {
+        Self::from_source(error)
+    }
+}
 
 impl From<crate::support::DateError> for ConsoleError {
     fn from(error: crate::support::DateError) -> Self {

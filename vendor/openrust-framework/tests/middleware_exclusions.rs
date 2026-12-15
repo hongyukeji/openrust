@@ -3,7 +3,7 @@ use std::sync::Arc;
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Body, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::{MiddlewareEntry, RouteGroup, RoutingError},
     support::facades::Route,
 };
@@ -14,7 +14,7 @@ impl Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let mut response = next.run(request).await;

@@ -4,7 +4,7 @@ use crate::{
         pages::{__PageKind, AuthPages, remember_and_redirect},
     },
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     support::facades::Url,
 };
 
@@ -26,7 +26,7 @@ impl Middleware for EnsureEmailIsVerified {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(require_verified(request, next, self.route.as_deref(), true))
     }
@@ -40,7 +40,7 @@ impl Middleware for RequireVerifiedEmail {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(require_verified(request, next, None, false))
     }
@@ -48,7 +48,7 @@ impl Middleware for RequireVerifiedEmail {
 
 async fn require_verified<'a>(
     request: &'a mut Request,
-    next: Next<'a>,
+    next: BorrowedNext<'a>,
     route: Option<&str>,
     named_fallback: bool,
 ) -> Result<Response, HttpError> {

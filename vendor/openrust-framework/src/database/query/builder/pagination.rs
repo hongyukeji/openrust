@@ -42,12 +42,18 @@ struct CursorWindow<'a> {
 impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn paginate<T: FromRow + Send + 'static>(&self, per_page: u64) -> Paginate<Paginator<T>> {
-        let query = self.clone_connection_query();
+        let snapshot = self.scalar_snapshot();
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
-                let (query, total) = query?.numbered_page(&page).await?;
+                let mut view;
+                let (mut query, transaction) = snapshot?;
+                if let Some((tx, name)) = transaction {
+                    view = tx;
+                    query.executor = super::Executor::Transaction(&mut view, name);
+                }
+                let (query, total) = query.numbered_page(&page).await?;
                 let items = match query {
                     Some(query) => query.into_query().select_as::<T>().await?,
                     None => Vec::new(),
@@ -142,13 +148,14 @@ impl<'connection> Builder<'connection> {
         &self,
         per_page: u64,
     ) -> Paginate<SimplePaginator<T>> {
-        let query = self.clone_connection_query();
+        let snapshot = self.typed_snapshot().map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let page = OffsetPage::new(requested.as_deref(), per_page);
-                let items = match query?.lookahead_page(&page) {
-                    Some(query) => query.into_query().select_as::<T>().await?,
+                let (query, tx) = snapshot?;
+                let items = match query.lookahead_page(&page) {
+                    Some(query) => query.into_read_query(tx.as_ref()).select_as::<T>().await?,
                     None => Vec::new(),
                 };
                 Ok(SimplePaginator::from_query(
@@ -216,19 +223,20 @@ impl<'connection> Builder<'connection> {
         &self,
         per_page: u64,
     ) -> Paginate<CursorPaginator<T>> {
-        let query = self.clone_connection_query();
+        let snapshot = self.typed_snapshot().map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
         let caller = std::panic::Location::caller();
         Paginate::new("cursor", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
                 let size = per_page.max(1);
+                let (query, tx) = snapshot?;
                 let CursorWindow {
                     query,
                     cursor,
                     mut keys,
                     ..
-                } = query?.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
-                query.resolve_cursor_positions(&mut keys).await?;
-                let query = query.into_query();
+                } = query.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
+                query.resolve_cursor_positions(&mut keys, tx.as_ref()).await?;
+                let query = query.into_read_query(tx.as_ref());
                 let decode = query.row_mapper::<T>();
                 let rows = query.select().await?;
                 // 预读行也须具有有效排序键，但不解码成应用模型。
@@ -502,7 +510,7 @@ impl<'connection> Builder<'connection> {
         }
     }
 
-    fn select_page_columns(self, columns: &[&str]) -> Self {
+    pub(in crate::database) fn select_page_columns(self, columns: &[&str]) -> Self {
         if self.columns.is_empty() && columns != ["*"] && !columns.is_empty() {
             self.select(columns.iter().copied())
         } else {
@@ -652,11 +660,11 @@ impl<'connection> Builder<'connection> {
             .collect()
     }
 
-    async fn resolve_cursor_positions(&self, keys: &mut [CursorKey]) -> DatabaseResult<()> {
+    async fn resolve_cursor_positions(&self, keys: &mut [CursorKey], tx: Option<&super::Transaction>) -> DatabaseResult<()> {
         if self.joins.is_empty() || !keys.iter().any(|key| key.token.contains('.')) {
             return Ok(());
         }
-        let projection = self.page_projection(false).await?;
+        let projection = self.page_projection(false, tx).await?;
         for key in keys.iter_mut().filter(|key| key.token.contains('.')) {
             key.position = Some(
                 projection

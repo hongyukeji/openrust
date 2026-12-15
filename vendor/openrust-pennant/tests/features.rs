@@ -433,7 +433,7 @@ async fn assert_resolution_keeps_winner(store: Arc<Decorator>, transaction: Opti
         };
         if let Some(connection) = transaction {
             connection
-                .transaction(
+                .transaction_boxed(
                     |_| {
                         let driver = driver.clone();
                         Box::pin(async move {

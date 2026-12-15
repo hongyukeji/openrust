@@ -187,13 +187,13 @@ async fn replacing_ordinary_output_does_not_rebind_components_or_their_input() {
         let mut io = first.io(&mut original);
         io.set_output(OutputStyle::new(&second, &mut replacement));
         io.set_input(&second);
-        io.line("ordinary replacement").unwrap();
+        io.line_with("ordinary replacement", None, None).unwrap();
         assert_eq!(
             io.output_components().ask("Name").await.unwrap(),
             json!("original")
         );
         io.set_output(OutputStyle::new(&second, &mut third));
-        io.line("third output").unwrap();
+        io.line_with("third output", None, None).unwrap();
         io.components().info("original component").unwrap();
     }
     let source: Value = serde_json::from_str(include_str!(

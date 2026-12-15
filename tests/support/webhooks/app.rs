@@ -47,15 +47,9 @@ fn verify(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .get_config(&name)
             .map_err(internal)?
             .ok_or(HttpError::NotFound)?;
-        let uri = request.uri().clone();
-        let method = request.method().clone();
-        let headers = request.headers().clone();
-        let body = axum::body::to_bytes(request.take_body(), config.max_body_bytes())
+        let snapshot = WebhookRequest::from_request(request, &config)
             .await
-            .map_err(|_| HttpError::PayloadTooLarge)?;
-        let snapshot = WebhookRequest::new(method, headers, body.to_vec())
-            .map_err(internal)?
-            .with_uri(uri);
+            .map_err(openrust_webhook_client::Error::into_http_error)?;
         let validator: &dyn SignatureValidator = if name == "standard" {
             &StandardSignatureValidator
         } else {
@@ -134,18 +128,9 @@ fn receive(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .get_config(&name)
             .map_err(internal)?
             .ok_or(HttpError::NotFound)?;
-        let uri = request
-            .full_url()
-            .parse()
-            .map_err(|_| HttpError::InvalidRequest)?;
-        let method = request.method().clone();
-        let headers = request.headers().clone();
-        let bytes = request
-            .body_bytes_with_limit(config.max_body_bytes())
-            .await?;
-        let snapshot = WebhookRequest::new(method, headers, bytes.to_vec())
-            .map_err(internal)?
-            .with_uri(uri);
+        let snapshot = WebhookRequest::from_request(request, &config)
+            .await
+            .map_err(openrust_webhook_client::Error::into_http_error)?;
         let store = std::sync::Arc::new(
             openrust_webhook_client::DatabaseWebhookStore::new(
                 Databases::get_facade_root()
@@ -187,8 +172,7 @@ fn receive(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             Err(openrust_webhook_client::Error::InvalidSignature) => {
                 Response::json(StatusCode::FORBIDDEN, json!({"verified":false}))
             }
-            Err(openrust_webhook_client::Error::Http(error)) => Err(error),
-            other => other.map_err(internal),
+            other => other.map_err(openrust_webhook_client::Error::into_http_error),
         }
     })
 }
@@ -607,7 +591,7 @@ impl openrust_webhook_client::SignatureValidator for SignedBodyIdentity {
             .map(|id| std::borrow::Cow::Owned(id.to_owned())))
     }
 }
-struct FixtureHint;
+struct FixtureHint(Option<openrust::database::Connection>);
 impl openrust_webhook_client::hints::WebhookHintPolicy for FixtureHint {
     fn resolve<'a>(
         &'a self,
@@ -626,6 +610,15 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
         hint: &'a openrust_webhook_client::hints::WebhookHint,
     ) -> HttpFuture<'a, openrust_webhook_client::Result<bool>> {
         Box::pin(async move {
+            if std::env::var_os("FIXTURE_HINT_EXPIRE_ON_CHECK").is_some() {
+                let changed = self.0.as_ref().expect("提示任务验收连接")
+                    .table("webhook_hints")
+                    .r#where("id", "=", hint.id())
+                    .r#where("status", "=", "running")
+                    .update([("expires_at".to_owned(), 0_i64.into())].into_iter().collect())
+                    .await?;
+                assert_eq!(changed, 1);
+            }
             Ok(hint.task_id() == "local-task"
                 && hint.scope() == "webhook-acceptance"
                 && std::env::var_os("FIXTURE_HINT_REVOKED").is_none())
@@ -834,7 +827,7 @@ impl openrust::support::ServiceProvider for FixtureProvider {
                         fixture_hint_queue(&manager, config.name())?.receiver(
                             limiter,
                             4,
-                            std::sync::Arc::new(FixtureHint),
+                            std::sync::Arc::new(FixtureHint(None)),
                         )?,
                     ))
                 },
@@ -1143,7 +1136,7 @@ impl openrust::support::ServiceProvider for FixtureProvider {
             }
             for profile in ["hint", "hint-standard"] {
                 fixture_hint_queue(&manager, profile)?
-                    .register(&queue, std::sync::Arc::new(FixtureHint))?;
+                    .register(&queue, std::sync::Arc::new(FixtureHint(Some(manager.connection(None)?))))?;
             }
             for (name, scope) in [
                 ("fixture", "webhook-acceptance"),
@@ -1262,7 +1255,7 @@ impl openrust::contracts::http::Middleware for ResolverSwap {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         request.set_route_resolver(openrust::http::RouteResolver(std::sync::Arc::new(|| {
             openrust::http::ResolvedRoute {
@@ -1279,7 +1272,7 @@ impl openrust::contracts::http::Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             Ok(next.run(request).await.header(

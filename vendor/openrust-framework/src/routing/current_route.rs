@@ -11,7 +11,7 @@ use super::Route;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct HandlerId {
     kind: TypeId,
-    pub(super) name: &'static str,
+    pub(crate) name: &'static str,
 }
 
 impl HandlerId {

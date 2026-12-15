@@ -1308,6 +1308,34 @@ fn forgetting_a_channel_during_factory_execution_prevents_stale_publication() {
 }
 
 #[test]
+fn forgetting_a_leaf_rebuilds_only_dependent_stacks() {
+    let root = Root::new();
+    let (logs, config) = manager(
+        &root,
+        json!({"default":"outer","channels":{
+            "outer":{"driver":"stack","channels":["inner"]},
+            "inner":{"driver":"stack","channels":["file"]},
+            "file":{"driver":"single","path":"before.log"},
+            "other":{"driver":"single","path":"other.log"}
+        }}),
+    );
+    let other = logs.channel(Some("other")).unwrap();
+    let retained = logs.channel(None).unwrap();
+    config.set("logging.channels.file.path", json!("after.log")).unwrap();
+    logs.forget_channel(Some("file"));
+    let cached = logs.get_channels();
+    assert_eq!(cached.len(), 1);
+    assert!(Arc::ptr_eq(&cached["other"], &other));
+    logs.log(Level::Info, "new destination", &LogContext::new()).unwrap();
+    retained.log(Level::Info, "old destination", &LogContext::new()).unwrap();
+    logs.flush().unwrap();
+    let before = root.read("before.log");
+    let after = root.read("after.log");
+    assert!(before.contains("old destination") && !before.contains("new destination"));
+    assert!(after.contains("new destination") && !after.contains("old destination"));
+}
+
+#[test]
 fn resolved_channels_are_inspectable_without_creating_unused_channels() {
     let root = Root::new();
     let (logs, _) = manager(

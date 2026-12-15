@@ -2,7 +2,7 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Next, Request as HttpRequest, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request as HttpRequest, Response, StatusCode},
     routing::{Router, RoutingError},
     support::facades::Request,
     validation::RuleSet,
@@ -32,7 +32,7 @@ impl openrust::contracts::http::Middleware for ValidateBeforeDispatch {
     fn handle<'a>(
         &'a self,
         request: &'a mut HttpRequest,
-        _next: Next<'a>,
+        _next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.is_attempting_precognition() {

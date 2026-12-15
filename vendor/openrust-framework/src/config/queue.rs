@@ -86,6 +86,7 @@ impl ConnectionConfig {
             driver: driver.into(),
             queue: "default".into(),
             settings: None,
+            json: None,
         }
     }
 
@@ -173,7 +174,8 @@ macro_rules! database_options {
     };
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct DatabaseQueue {
     pub connection: Option<String>,
     pub table: String,
@@ -241,7 +243,8 @@ impl From<DatabaseFailedJobs> for FailedJobs {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct RedisQueue {
     pub connection: String,
     pub queue: String,
@@ -296,8 +299,10 @@ impl From<CustomConnection> for ConnectionConfig {
 pub struct CustomConnection {
     pub driver: String,
     pub queue: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub settings: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "super::driver_settings::reject_runtime")]
+    pub settings: Option<super::DriverSettings>,
+    #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
+    pub(crate) json: Option<Value>,
 }
 
 impl CustomConnection {
@@ -307,8 +312,15 @@ impl CustomConnection {
         self
     }
 
-    pub fn settings(mut self, settings: impl Serialize) -> Result<Self, ConfigError> {
-        self.settings = Some(__serialize_section("queue.connections.settings", settings)?);
+    pub fn settings(mut self, settings: impl std::fmt::Debug + Send + Sync + 'static) -> Self {
+        self.settings = Some(super::DriverSettings::new(settings));
+        self.json = None;
+        self
+    }
+
+    pub fn json_settings(mut self, settings: impl Serialize) -> Result<Self, ConfigError> {
+        self.settings = None;
+        self.json = Some(__serialize_section("queue.connections.settings", settings)?);
         Ok(self)
     }
 }

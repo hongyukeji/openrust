@@ -247,6 +247,9 @@ async fn invoke_listener<E: Send + Sync + 'static>(
         call.await.map_err(|error| crate::events::EventError::Listener {
             source: Box::from(error),
         })
+    } else if let Some(held) = &mut context.held_listeners {
+        held.push(Box::pin(call));
+        Ok(())
     } else if let Some(transaction) = context.active_transaction() {
         crate::events::defer(transaction, async move {
             call.await.map_err(|error| crate::events::EventError::Listener {
@@ -317,8 +320,18 @@ impl<T: Send + Sync + 'static> crate::contracts::events::Event for Event<T> {
     }
 }
 
-pub async fn dispatch<T: Send + Sync + 'static>(event: T) -> Result<()> {
-    dispatch_with_options(event, crate::broadcast::Options::default()).await
+#[track_caller]
+pub fn dispatch<T: Send + Sync + 'static>(event: T) -> impl Future<Output = Result<()>> + Send + 'static {
+    let caller = std::panic::Location::caller();
+    async move {
+        assert!(
+            crate::support::facades::current_container().is_some(),
+            "事件派发需要活动的应用作用域（调用位置 {caller}）"
+        );
+        dispatch_with_options(event, crate::broadcast::Options::default())
+            .await
+            .map_err(|error| error.at(caller))
+    }
 }
 
 pub(crate) async fn dispatch_with_options<T: Send + Sync + 'static>(
@@ -357,16 +370,31 @@ async fn deliver<T: Send + Sync + 'static>(
     event: Arc<T>,
     options: crate::broadcast::Options,
 ) -> Result<()> {
-    if let Some(registration) = crate::broadcast::registration::<T>() {
-        let event = event.clone();
-        if runs_at_dispatch::<T>() || !crate::database::Db::has_active_transaction()? {
-            Box::pin(registration.dispatch(event.as_ref(), options)).await?;
-        } else {
-            after_commit(Box::pin(async move {
-                Box::pin(registration.dispatch(event.as_ref(), options)).await
-            }))
+    if !runs_at_dispatch::<T>() && crate::database::Db::has_active_transaction()? {
+        use crate::contracts::events::Dispatcher as _;
+        // 即时监听器全部成功后才登记提交回调，避免被调用方捕获的失败留下部分投递。
+        let mut context = crate::events::EventContext::new();
+        context.held_listeners = Some(Vec::new());
+        crate::support::facades::Event::dispatcher()?
+            .dispatch(Arc::new(Event::__new(event.clone())), &mut context)
             .await?;
+        let listeners = context.held_listeners.take().unwrap_or_default();
+        let registration = crate::broadcast::registration::<T>();
+        if registration.is_some() || !listeners.is_empty() {
+            after_commit(Box::pin(async move {
+                if let Some(registration) = registration {
+                    registration.dispatch(event.as_ref(), options).await?;
+                }
+                for listener in listeners {
+                    listener.await?;
+                }
+                Ok(())
+            })).await?;
         }
+        return Ok(());
+    }
+    if let Some(registration) = crate::broadcast::registration::<T>() {
+        Box::pin(registration.dispatch(event.as_ref(), options)).await?;
     }
     Box::pin(crate::support::facades::Event::dispatch(Event::__new(
         event,

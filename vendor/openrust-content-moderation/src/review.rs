@@ -189,6 +189,8 @@ pub(crate) fn valid_content_identifier(value: &str, max_bytes: usize) -> bool {
 /// 已持久化的父审核和点播子检查。
 #[derive(Clone)]
 pub struct VideoReview {
+    // 条件写入使用实际读取的配置文本，避免重新序列化改变字段顺序或默认值。
+    pub(crate) stored_profile: std::sync::Arc<str>,
     pub(crate) id: String,
     pub(crate) check_id: String,
     pub(crate) content_id: String,

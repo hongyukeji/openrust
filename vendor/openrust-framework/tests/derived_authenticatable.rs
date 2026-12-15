@@ -126,9 +126,10 @@ async fn identity(
     Authenticated(user): Authenticated<NamedUser>,
     auth: Auth<NamedUser>,
 ) -> Result<Json<serde_json::Value>, HttpError> {
+    let id: Option<String> = auth.id().await?;
     Ok(Json(json!({
         "native":user.auth_id(),
-        "guard":auth.id().await?,
+        "guard":id,
         "handle":user.handle,
         "verified":auth.check_password(&Password::from("fixture password")).await?,
     })))

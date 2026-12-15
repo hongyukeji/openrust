@@ -337,24 +337,16 @@ mod username;
 #[path = "faker_domains.rs"]
 mod domains;
 
-macro_rules! formatters {
-    ($($name:ident [$history:literal] => $generator:path),+ $(,)?) => {
-        impl Faker {
-            $(pub fn $name(&self) -> String {
-                generate!(&self.random, self.provider_locale(), $generator,)
-            })+
-        }
-
-        impl UniqueFaker<'_> {
-            $(pub fn $name(&self) -> DatabaseResult<String> {
-                self.generate($history, || self.0.$name())
-            })+
-        }
-    };
+impl Faker {
+    pub fn word(&self) -> String {
+        generate!(&self.random, self.provider_locale(), faker::lorem::raw::Word,)
+    }
 }
 
-formatters! {
-    word ["word"] => faker::lorem::raw::Word,
+impl UniqueFaker<'_> {
+    pub fn word(&self) -> DatabaseResult<String> {
+        self.unique_text("word", || Ok(self.0.word()))
+    }
 }
 
 macro_rules! zoned_date_formatters {
@@ -454,8 +446,23 @@ impl UniqueFaker<'_> {
     }
 }
 
-/// Resolves the application generator for the selected locale.
-/// Outside an application scope, creates a fresh generator.
+/// 布尔值为真的百分比，兼容原有可选整数参数。
+#[derive(Clone, Copy)]
+pub struct BooleanChance(u8);
+
+impl From<u8> for BooleanChance {
+    fn from(percent: u8) -> Self {
+        Self(percent.min(100))
+    }
+}
+
+impl From<Option<i64>> for BooleanChance {
+    fn from(percent: Option<i64>) -> Self {
+        Self(percent.unwrap_or(50).clamp(0, 100) as u8)
+    }
+}
+
+/// 从应用中解析指定语言的生成器；应用作用域之外每次新建。
 pub fn fake(locale: Option<&str>) -> DatabaseResult<Arc<Faker>> {
     Faker::configured(
         Connection::model_container(None).as_deref(),
@@ -501,6 +508,23 @@ impl Faker {
         }
     }
 
+    /// 重置当前应用默认语言下模型工厂的随机序列，保留唯一值历史。
+    ///
+    /// # Panics
+    /// 未进入应用上下文或工厂配置无效时会 panic。
+    #[track_caller]
+    pub fn seed(seed: u64) {
+        Self::seed_factory(seed).expect("Faker::seed 需要可用的应用工厂配置");
+    }
+
+    /// 可失败的应用工厂设种入口。
+    pub fn seed_factory(seed: u64) -> DatabaseResult<()> {
+        let container = Connection::model_container(None)
+            .ok_or(DatabaseError::InvalidConfiguration("factory.faker"))?;
+        Self::configured(Some(&container), None, "factory.faker")?.reseed(seed);
+        Ok(())
+    }
+
     pub(super) fn for_factory(connection: Option<&Connection>) -> DatabaseResult<Arc<Self>> {
         Self::configured(
             Connection::model_container(connection).as_deref(),
@@ -529,8 +553,16 @@ impl Faker {
         let locale = canonical_locale(&locale)
             .map_err(|_| DatabaseError::InvalidConfiguration("app.faker_locale"))?;
         let key = format!("{binding}:{locale}");
+        let apply_seed = |faker: Arc<Self>| {
+            if !faker.random.is_seeded()
+                && let Ok(seed) = container.make::<crate::testing::TestFakerSeed>()
+            {
+                faker.random.seed_default(seed.0);
+            }
+            faker
+        };
         if let Ok(faker) = container.get::<Self>(key.as_str()) {
-            return Ok(faker);
+            return Ok(apply_seed(faker));
         }
         let application_timezone = match config.get("app.timezone") {
             None => TimeZone::UTC,
@@ -539,17 +571,16 @@ impl Faker {
             _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
         };
         container
-            .singleton_if_named(&key, move |container| {
-                let faker =
-                    Self::with_canonical_locale(locale.clone(), application_timezone.clone());
-                if let Ok(seed) = container.make::<crate::testing::TestFakerSeed>() {
-                    faker.seed(seed.0);
-                }
-                Ok(Arc::new(faker))
+            .singleton_if_named(&key, move |_| {
+                Ok(Arc::new(Self::with_canonical_locale(
+                    locale.clone(),
+                    application_timezone.clone(),
+                )))
             })
             .map_err(|_| DatabaseError::InvalidConfiguration("app.faker_locale"))?;
         container
             .get::<Self>(key)
+            .map(apply_seed)
             .map_err(|_| DatabaseError::InvalidConfiguration("app.faker_locale"))
     }
 
@@ -585,14 +616,21 @@ impl Faker {
 
     /// Restarts this generator’s random sequence. Pass None to use fresh entropy.
     ///
-    /// Uniqueness history is independent and can be reset with `unique(true)`.
-    pub fn seed(&self, seed: impl Into<Option<u64>>) {
+    /// 唯一值历史独立保存，使用 `unique_with_reset(true)` 重置。
+    pub fn reseed(&self, seed: impl Into<Option<u64>>) {
         self.random.seed(seed.into());
     }
 
-    /// Generates values without repeating previously returned values for each formatter.
-    pub fn unique(&self, reset: bool) -> UniqueFaker<'_> {
-        self.unique_with_retries(reset, 10_000)
+    /// 返回与当前生成器共享去重历史的类型化入口。
+    pub fn unique(&self) -> Unique<'_> {
+        Unique(self.unique_with_reset(false))
+    }
+
+    /// 可显式重置历史，生成失败时返回错误。
+    pub fn unique_with_reset(&self, reset: bool) -> UniqueFaker<'_> {
+        let mut unique = self.unique_with_retries(reset, 10_000);
+        unique.2 = true;
+        unique
     }
 
     /// Uses a custom attempt limit with the shared formatter history.
@@ -600,10 +638,14 @@ impl Faker {
         if reset {
             *self.unique.lock().unwrap() = UniqueHistory::default();
         }
-        UniqueFaker(self, max_retries)
+        UniqueFaker(self, max_retries, false)
     }
 
-    pub fn sentence(&self, words: Range<usize>) -> String {
+    pub fn sentence(&self) -> String {
+        self.sentence_in(4..11)
+    }
+
+    pub fn sentence_in(&self, words: Range<usize>) -> String {
         generate!(
             &self.random,
             self.provider_locale(),
@@ -612,12 +654,16 @@ impl Faker {
         )
     }
 
-    pub fn words(&self, count: usize) -> Vec<String> {
+    pub fn word_list(&self, count: usize) -> Vec<String> {
         (0..count).map(|_| self.word()).collect()
     }
 
     pub fn words_as_text(&self, count: usize) -> String {
-        self.words(count).join(" ")
+        self.words(count)
+    }
+
+    pub fn words(&self, count: usize) -> String {
+        self.word_list(count).join(" ")
     }
 
     /// Generates a sentence with a fixed or approximately specified word count.
@@ -625,7 +671,7 @@ impl Faker {
         if count == 0 {
             return String::new();
         }
-        let mut words = self.words(lorem_count(&self.random, count, variable));
+        let mut words = self.word_list(lorem_count(&self.random, count, variable));
         words[0] = capitalize_lorem_word(&words[0]);
         words.join(" ") + "."
     }
@@ -640,16 +686,29 @@ impl Faker {
         self.sentences(count).join(" ")
     }
 
-    pub fn paragraph(&self, count: usize, variable: bool) -> String {
+    pub fn paragraph(&self) -> String {
+        generate!(
+            &self.random,
+            self.provider_locale(),
+            faker::lorem::raw::Paragraph,
+            3..7
+        )
+    }
+
+    pub fn paragraph_with_sentence_count(&self, count: usize, variable: bool) -> String {
         self.sentences_as_text(lorem_count(&self.random, count, variable))
     }
 
-    pub fn paragraphs(&self, count: usize) -> Vec<String> {
-        (0..count).map(|_| self.paragraph(3, true)).collect()
+    pub fn paragraph_list(&self, count: usize) -> Vec<String> {
+        (0..count).map(|_| self.paragraph_with_sentence_count(3, true)).collect()
+    }
+
+    pub fn paragraphs(&self, count: usize) -> String {
+        (0..count).map(|_| self.paragraph()).collect::<Vec<_>>().join("\n\n")
     }
 
     pub fn paragraphs_as_text(&self, count: usize) -> String {
-        self.paragraphs(count).join("\n\n")
+        self.paragraph_list(count).join("\n\n")
     }
 
     /// Generates text within the requested UTF-8 byte budget.
@@ -665,7 +724,7 @@ impl Faker {
                 let unit = match max {
                     0..25 => self.word(),
                     25..100 => self.sentence_with_word_count(6, true),
-                    _ => self.paragraph(3, true),
+                    _ => self.paragraph_with_sentence_count(3, true),
                 };
                 let separator = usize::from(!text.is_empty());
                 if unit.is_empty() || unit.len().saturating_add(separator) >= max - text.len() {
@@ -707,8 +766,8 @@ impl Faker {
         digit + u8::from(i64::from(digit) >= except)
     }
 
-    pub fn boolean(&self, chance_of_getting_true: Option<i64>) -> bool {
-        self.number_between(1, 100) <= chance_of_getting_true.unwrap_or(50)
+    pub fn boolean(&self, percent: impl Into<BooleanChance>) -> bool {
+        self.number_between(1, 100) <= i64::from(percent.into().0)
     }
 
     pub fn latitude(&self, min: Option<f64>, max: Option<f64>) -> DatabaseResult<f64> {
@@ -4541,8 +4600,12 @@ impl Faker {
         Ok(format!("{name}.{}", self.tld()))
     }
 
-    pub fn slug(&self, word_count: Option<usize>, variable_word_count: bool) -> String {
-        self.words(lorem_count(
+    pub fn slug(&self) -> String {
+        self.slug_with_word_count(Some(3), false).to_lowercase()
+    }
+
+    pub fn slug_with_word_count(&self, word_count: Option<usize>, variable_word_count: bool) -> String {
+        self.word_list(lorem_count(
             &self.random,
             word_count.unwrap_or(6),
             variable_word_count,
@@ -4584,7 +4647,7 @@ impl Faker {
     ) -> DatabaseResult<String> {
         let mut url = format!("{prefix}{}{domain_suffix}/", self.domain_name()?);
         if path {
-            url.push_str(&self.slug(None, true));
+            url.push_str(&self.slug_with_word_count(None, true));
             url.push_str(extension);
         }
         Ok(url)
@@ -4679,8 +4742,22 @@ impl Faker {
         Ok(version)
     }
 
-    /// Generates the version 3 sample UUID used by the FakerPHP file provider.
+    /// 使用当前生成器的随机序列生成 UUID v4。
     pub fn uuid(&self) -> uuid::Uuid {
+        uuid::Builder::from_random_bytes(self.random.u128(..).to_be_bytes()).into_uuid()
+    }
+
+    /// 使用应用时钟的毫秒时间戳和 80 位随机数生成 ULID。
+    pub fn ulid(&self) -> ulid::Ulid {
+        let millis = crate::time::now().timestamp().as_millisecond();
+        ulid::Ulid::from_parts(
+            u64::try_from(millis).unwrap_or(0),
+            self.random.u128(0..(1_u128 << 80)),
+        )
+    }
+
+    /// 文件提供器与 UUID 扩展使用的版本 3 样例。
+    pub fn uuid3(&self) -> uuid::Uuid {
         let seed = format!(
             "{}#{}",
             self.number_between(0, i32::MAX.into()),
@@ -4728,7 +4805,7 @@ impl Faker {
                 )
             })?;
         loop {
-            let mut name = std::ffi::OsString::from(format!("{}.", self.uuid()));
+            let mut name = std::ffi::OsString::from(format!("{}.", self.uuid3()));
             if let Some(extension) = source_path.extension() {
                 name.push(extension);
             } else if let Some(extension) = source_path
@@ -5562,11 +5639,80 @@ fn round_decimal(value: f64, decimals: i32) -> DatabaseResult<f64> {
 }
 
 /// A uniqueness modifier that shares the generator's formatter history.
-pub struct UniqueFaker<'a>(&'a Faker, usize);
+pub struct UniqueFaker<'a>(&'a Faker, usize, bool);
+
+/// 工厂唯一值生成器。需要处理生成失败时使用 Faker::unique_with_reset。
+pub struct Unique<'a>(UniqueFaker<'a>);
+
+macro_rules! unique_strings {
+    ($($method:ident),+ $(,)?) => {$(
+        #[track_caller]
+        pub fn $method(&mut self) -> String {
+            self.0.$method().expect(concat!("无法生成唯一值：", stringify!($method)))
+        }
+    )+};
+}
+
+impl Unique<'_> {
+    unique_strings!(name, first_name, last_name, user_name, email, word, slug, company, phone_number, url);
+
+    /// 相同长度连续 1000 次重复时触发 panic。
+    #[track_caller]
+    pub fn alphanumeric(&mut self, length: usize) -> String {
+        self.0.alphanumeric(length).expect("指定长度的唯一字符串已耗尽")
+    }
+
+    /// 空区间或区间内所有整数均已使用时触发 panic。
+    #[track_caller]
+    pub fn number<T: super::FakeInteger>(&mut self, range: impl std::ops::RangeBounds<T>) -> T {
+        self.0.number(range).expect("唯一整数范围为空或已耗尽")
+    }
+}
 
 impl UniqueFaker<'_> {
-    pub fn sentence(&self, words: Range<usize>) -> DatabaseResult<String> {
-        self.generate("sentence", || self.0.sentence(words.clone()))
+    /// 所有整数类型共享去重记录，重叠区间不会重复返回相同的数。
+    pub fn number<T: super::FakeInteger>(
+        &self,
+        range: impl std::ops::RangeBounds<T>,
+    ) -> DatabaseResult<T> {
+        let (low, high) = Faker::integer_bounds(range);
+        if low > high {
+            return Err(DatabaseError::InvalidQuery("整数范围不能为空"));
+        }
+        let claim = |number: i128| self.claim("number", number.to_string());
+        for _ in 0..self.1.min(10) {
+            let value = self.0.random.i128(low..=high);
+            if claim(value) {
+                return Ok(T::from_wide(value));
+            }
+        }
+        // 只剩少量候选时，随机碰撞不能证明整个范围已耗尽。
+        if self.1 > 0 && let Some(value) = (low..=high).find(|&value| claim(value)) {
+            return Ok(T::from_wide(value));
+        }
+        Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
+    }
+
+    pub fn alphanumeric(&self, length: usize) -> DatabaseResult<String> {
+        for _ in 0..self.1.min(1_000) {
+            let value = self.0.alphanumeric(length);
+            if self.claim("alphanumeric", value.clone()) {
+                return Ok(value);
+            }
+        }
+        Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
+    }
+
+    pub fn postal_code(&self) -> DatabaseResult<String> {
+        self.postcode()
+    }
+
+    pub fn sentence(&self) -> DatabaseResult<String> {
+        self.generate("sentence", || self.0.sentence())
+    }
+
+    pub fn sentence_in(&self, words: Range<usize>) -> DatabaseResult<String> {
+        self.generate("sentence", || self.0.sentence_in(words.clone()))
     }
 
     pub fn sentence_with_word_count(&self, count: usize, variable: bool) -> DatabaseResult<String> {
@@ -5575,18 +5721,26 @@ impl UniqueFaker<'_> {
         })
     }
 
-    pub fn paragraph(&self, count: usize, variable: bool) -> DatabaseResult<String> {
-        self.generate("paragraph", || self.0.paragraph(count, variable))
+    pub fn paragraph(&self) -> DatabaseResult<String> {
+        self.generate("paragraph", || self.0.paragraph())
+    }
+
+    pub fn paragraph_with_sentence_count(&self, count: usize, variable: bool) -> DatabaseResult<String> {
+        self.generate("paragraph", || self.0.paragraph_with_sentence_count(count, variable))
     }
 
     pub fn text(&self, max: usize) -> DatabaseResult<String> {
         self.try_generate("text", || self.0.text(max))
     }
 
-    pub fn words(&self, count: usize) -> DatabaseResult<Vec<String>> {
+    pub fn words(&self, count: usize) -> DatabaseResult<String> {
+        self.words_as_text(count)
+    }
+
+    pub fn word_list(&self, count: usize) -> DatabaseResult<Vec<String>> {
         self.generate_keyed(
             "words",
-            || Ok(self.0.words(count)),
+            || Ok(self.0.word_list(count)),
             |items| Ok(format!("{items:?}")),
         )
     }
@@ -5607,10 +5761,14 @@ impl UniqueFaker<'_> {
         self.generate("sentencesAsText", || self.0.sentences_as_text(count))
     }
 
-    pub fn paragraphs(&self, count: usize) -> DatabaseResult<Vec<String>> {
+    pub fn paragraphs(&self, count: usize) -> DatabaseResult<String> {
+        self.generate("paragraphsAsText", || self.0.paragraphs(count))
+    }
+
+    pub fn paragraph_list(&self, count: usize) -> DatabaseResult<Vec<String>> {
         self.generate_keyed(
             "paragraphs",
-            || Ok(self.0.paragraphs(count)),
+            || Ok(self.0.paragraph_list(count)),
             |items| Ok(format!("{items:?}")),
         )
     }
@@ -5635,8 +5793,9 @@ impl UniqueFaker<'_> {
         self.generate("randomDigitNot", || self.0.random_digit_not(except))
     }
 
-    pub fn boolean(&self, chance_of_getting_true: Option<i64>) -> DatabaseResult<bool> {
-        self.generate("boolean", || self.0.boolean(chance_of_getting_true))
+    pub fn boolean(&self, percent: impl Into<BooleanChance>) -> DatabaseResult<bool> {
+        let percent = percent.into();
+        self.generate("boolean", || self.0.boolean(percent))
     }
 
     pub fn latitude(&self, min: Option<f64>, max: Option<f64>) -> DatabaseResult<f64> {
@@ -6086,15 +6245,15 @@ impl UniqueFaker<'_> {
     }
 
     pub fn name(&self) -> DatabaseResult<String> {
-        self.generate("name", || self.0.name())
+        self.unique_text("name", || Ok(self.0.name()))
     }
 
     pub fn first_name(&self) -> DatabaseResult<String> {
-        self.generate("firstName", || self.0.first_name())
+        self.unique_text("firstName", || Ok(self.0.first_name()))
     }
 
     pub fn last_name(&self) -> DatabaseResult<String> {
-        self.generate("lastName", || self.0.last_name())
+        self.unique_text("lastName", || Ok(self.0.last_name()))
     }
 
     pub fn middle_name(&self) -> DatabaseResult<&'static str> {
@@ -6219,7 +6378,7 @@ impl UniqueFaker<'_> {
     }
 
     pub fn user_name(&self) -> DatabaseResult<String> {
-        self.generate("userName", || self.0.user_name())
+        self.unique_text("userName", || Ok(self.0.user_name()))
     }
 
     pub fn safe_email_domain(&self) -> DatabaseResult<&'static str> {
@@ -6243,7 +6402,7 @@ impl UniqueFaker<'_> {
     }
 
     pub fn email(&self) -> DatabaseResult<String> {
-        self.try_generate("email", || self.0.email())
+        self.unique_text("email", || self.0.email())
     }
 
     pub fn password(
@@ -6255,7 +6414,7 @@ impl UniqueFaker<'_> {
     }
 
     pub fn phone_number(&self) -> DatabaseResult<String> {
-        self.generate("phoneNumber", || self.0.phone_number())
+        self.unique_text("phoneNumber", || Ok(self.0.phone_number()))
     }
 
     pub fn e164_phone_number(&self) -> DatabaseResult<String> {
@@ -6394,16 +6553,20 @@ impl UniqueFaker<'_> {
         self.try_generate("domainName", || self.0.domain_name())
     }
 
-    pub fn slug(
+    pub fn slug(&self) -> DatabaseResult<String> {
+        self.unique_text("slug", || Ok(self.0.slug()))
+    }
+
+    pub fn slug_with_word_count(
         &self,
         word_count: Option<usize>,
         variable_word_count: bool,
     ) -> DatabaseResult<String> {
-        self.generate("slug", || self.0.slug(word_count, variable_word_count))
+        self.generate("slug", || self.0.slug_with_word_count(word_count, variable_word_count))
     }
 
     pub fn url(&self) -> DatabaseResult<String> {
-        self.try_generate("url", || self.0.url())
+        self.unique_text("url", || self.0.url())
     }
 
     pub fn ipv4(&self) -> DatabaseResult<String> {
@@ -6440,6 +6603,14 @@ impl UniqueFaker<'_> {
 
     pub fn uuid(&self) -> DatabaseResult<uuid::Uuid> {
         self.generate("uuid", || self.0.uuid())
+    }
+
+    pub fn uuid3(&self) -> DatabaseResult<uuid::Uuid> {
+        self.generate("uuid3", || self.0.uuid3())
+    }
+
+    pub fn ulid(&self) -> DatabaseResult<ulid::Ulid> {
+        self.generate("ulid", || self.0.ulid())
     }
 
     pub fn md5(&self) -> DatabaseResult<String> {
@@ -6733,6 +6904,41 @@ impl UniqueFaker<'_> {
         })
     }
 
+    fn unique_text(
+        &self,
+        formatter: &'static str,
+        mut generate: impl FnMut() -> DatabaseResult<String>,
+    ) -> DatabaseResult<String> {
+        if !self.2 {
+            return self.try_generate(formatter, generate);
+        }
+        for _ in 0..10 {
+            let value = generate()?;
+            if self.claim(formatter, value.clone()) {
+                return Ok(value);
+            }
+        }
+        // 词库有限，连续重复时改用编号；编号值也必须经过共享历史去重。
+        let base = generate()?;
+        for number in 2_usize.. {
+            let value = match formatter {
+                "word" | "userName" => format!("{base}{number}"),
+                "email" => match base.split_once('@') {
+                    Some((local, domain)) => format!("{local}.{number}@{domain}"),
+                    None => format!("{base}.{number}"),
+                },
+                "slug" => format!("{base}-{number}"),
+                "phoneNumber" => format!("{base} x{number}"),
+                "url" => format!("{base}/{number}"),
+                _ => format!("{base} {number}"),
+            };
+            if self.claim(formatter, value.clone()) {
+                return Ok(value);
+            }
+        }
+        unreachable!("唯一值编号不会耗尽")
+    }
+
     fn generate<T: ToString>(
         &self,
         formatter: &'static str,
@@ -6755,18 +6961,18 @@ impl UniqueFaker<'_> {
         value: impl FnMut() -> DatabaseResult<T>,
         key: impl Fn(&T) -> DatabaseResult<String>,
     ) -> DatabaseResult<T> {
-        self.try_unique(value, |value| {
-            let key = key(value)?;
-            Ok(self
-                .0
-                .unique
-                .lock()
-                .unwrap()
-                .typed
-                .entry(formatter)
-                .or_default()
-                .insert(key))
-        })
+        self.try_unique(value, |value| Ok(self.claim(formatter, key(value)?)))
+    }
+
+    fn claim(&self, formatter: &'static str, key: String) -> bool {
+        self.0
+            .unique
+            .lock()
+            .unwrap()
+            .typed
+            .entry(formatter)
+            .or_default()
+            .insert(key)
     }
 
     fn try_unique<T>(

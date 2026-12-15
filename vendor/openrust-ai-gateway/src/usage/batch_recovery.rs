@@ -35,7 +35,7 @@ pub(super) async fn recover(
         }
         let request = text(&batch, "request_id")?;
         recovered += connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let request = request.clone();
                     Box::pin(async move { close_batch(transaction, &request, cutoff).await })

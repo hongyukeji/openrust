@@ -107,18 +107,18 @@ impl MailMessage {
         self
     }
 
-    pub fn reply_to(mut self, address: impl Into<Address>) -> Self {
-        self.envelope.reply_to.push(address.into());
+    pub fn reply_to(mut self, addresses: impl crate::mail::Recipients) -> Self {
+        self.envelope.reply_to.extend(addresses.into_addresses());
         self
     }
 
-    pub fn cc(mut self, address: impl Into<Address>) -> Self {
-        self.envelope.cc.push(address.into());
+    pub fn cc(mut self, addresses: impl crate::mail::Recipients) -> Self {
+        self.envelope.cc.extend(addresses.into_addresses());
         self
     }
 
-    pub fn bcc(mut self, address: impl Into<Address>) -> Self {
-        self.envelope.bcc.push(address.into());
+    pub fn bcc(mut self, addresses: impl crate::mail::Recipients) -> Self {
+        self.envelope.bcc.extend(addresses.into_addresses());
         self
     }
 

@@ -8,7 +8,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, FromRequest, FromRequestParts, HttpError, HttpFuture, Json, Next, Request,
+        Body, FromRequest, FromRequestParts, HttpError, HttpFuture, Json, BorrowedNext, Request,
         RequestParts, Response, StatusCode,
     },
     routing::{Params, Router, RoutingError, debug_handler},
@@ -109,7 +109,7 @@ impl Middleware for AfterOwnedRequest {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let mut response = next.run(request).await;

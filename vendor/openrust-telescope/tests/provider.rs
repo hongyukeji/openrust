@@ -3332,7 +3332,7 @@ fn multipart_middleware_handler(
                 if phase == "empty" && media.is_none_or(|media| media.starts_with("multipart")) {
                     continue;
                 }
-                let update = move |request: &mut openrust::http::client::Request| {
+                let update = move |request: &mut openrust::http::client::TransportRequest| {
                     if let Some(media) = media {
                         request.headers_mut().insert(
                             http::header::CONTENT_TYPE,
@@ -3373,7 +3373,7 @@ fn multipart_middleware_handler(
                 if fails {
                     assert!(matches!(
                         result,
-                        Err(openrust::http::client::Error::Connection)
+                        Err(openrust::http::client::Error::Connection(_))
                     ));
                 } else {
                     assert!(result.unwrap().ok());
@@ -3744,7 +3744,7 @@ fn client_request_shape_handler(
             raw()
                 .send(http::Method::POST, &format!("{unavailable}/failed"))
                 .await,
-            Err(Error::Connection)
+            Err(Error::Connection(_))
         ));
         Ok(openrust::http::Response::from("observed"))
     })

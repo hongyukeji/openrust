@@ -15,6 +15,20 @@ pub struct SlackMessage {
     blocks: Vec<Value>,
 }
 
+impl TryFrom<super::Message> for SlackMessage {
+    type Error = crate::notifications::NotificationError;
+
+    fn try_from(message: super::Message) -> NotificationResult<Self> {
+        message.check().map_err(crate::notifications::delivery)?;
+        let mut fields = message.to_json();
+        let blocks = match fields.remove("blocks") {
+            Some(Value::Array(blocks)) => blocks,
+            _ => Vec::new(),
+        };
+        Ok(Self { fields, blocks })
+    }
+}
+
 impl SlackMessage {
     pub fn new() -> Self {
         Self::default()

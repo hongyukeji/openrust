@@ -83,6 +83,21 @@ macro_rules! dispatch_row {
 }
 
 impl DriverRow {
+    pub(in crate::database) fn is_decimal(&self, index: usize) -> bool {
+        match self {
+            Self::Postgres(row) => row.columns()[index].type_info().name() == "NUMERIC",
+            Self::NativePostgres(row) => {
+                *row.columns()[index].type_() == tokio_postgres::types::Type::NUMERIC
+            }
+            Self::MySql(row) => row.columns()[index].type_info().name() == "DECIMAL",
+            Self::NativeMysql(row) => matches!(
+                crate::database::mysql_native::cursor_kind(&row.columns_ref()[index]),
+                Some(CursorValueKind::Decimal)
+            ),
+            Self::Sqlite(_) => false,
+        }
+    }
+
     pub(in crate::database) fn len(&self) -> usize {
         if let Self::NativeMysql(row) = self {
             return row.len();
@@ -322,6 +337,9 @@ pub trait QueryDecode: Sized {
     #[doc(hidden)]
     const POSTGRES_TEXT: bool = false;
 
+    #[doc(hidden)]
+    const INTEGER: bool = false;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self>;
 
     #[doc(hidden)]
@@ -356,6 +374,7 @@ impl<T: QueryDecode> QueryDecode for Option<T> {
     const NULLABLE: bool = true;
     const RAW_JSON: bool = T::RAW_JSON;
     const POSTGRES_TEXT: bool = T::POSTGRES_TEXT;
+    const INTEGER: bool = T::INTEGER;
 
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         if value == Value::Null {
@@ -381,6 +400,8 @@ impl QueryDecode for Value {
 macro_rules! decode_integers {
     ($($ty:ty),+ $(,)?) => {
         $(impl QueryDecode for $ty {
+            const INTEGER: bool = true;
+
             fn decode_query_value(value: Value) -> DatabaseResult<Self> {
                 let number = match value {
                     Value::Integer(number) => i128::from(number),
@@ -458,9 +479,33 @@ macro_rules! decode_text {
 }
 
 decode_text!(Uuid, Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
-decode_text!(jiff::civil::Date, jiff::civil::DateTime);
+mod sqlite_temporal;
+
+impl QueryDecode for jiff::civil::Date {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        String::decode_query_value(value)?.parse().map_err(|_| invalid::<Self>())
+    }
+
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        sqlite_temporal::date(value).ok_or_else(invalid::<Self>)
+    }
+}
+
+impl QueryDecode for jiff::civil::DateTime {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        String::decode_query_value(value)?.parse().map_err(|_| invalid::<Self>())
+    }
+
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        sqlite_temporal::datetime(value).ok_or_else(invalid::<Self>)
+    }
+}
 
 impl QueryDecode for jiff::civil::Time {
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        sqlite_temporal::time(value).ok_or_else(invalid::<Self>)
+    }
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let text = String::decode_query_value(value)?;
         if let Ok(time) = text.parse() {
@@ -479,6 +524,10 @@ impl QueryDecode for jiff::civil::Time {
 }
 
 impl QueryDecode for jiff::Timestamp {
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        sqlite_temporal::timestamp(value).ok_or_else(invalid::<Self>)
+    }
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let text = String::decode_query_value(value)?;
         if let Ok(timestamp) = text.parse() {

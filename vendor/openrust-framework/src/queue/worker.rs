@@ -47,6 +47,14 @@ use super::{
 pub enum WorkResult {
     Idle,
     Processed,
+    /// 任务显式请求删除，仍按成功推进任务链。
+    Deleted,
+    /// 已被更新的防抖任务替代。
+    Debounced,
+    /// 因模型缺失且允许丢弃而跳过。
+    MissingModels,
+    /// 异常后已按退避策略重新入队。
+    Retrying,
     Released,
     TimedOut,
     Failed,
@@ -626,7 +634,11 @@ impl Worker {
                 Outcome::Job(match result {
                     _ if *timed_out => JobOutcome::TimedOut,
                     Ok(WorkResult::Processed) => JobOutcome::Processed,
+                    Ok(WorkResult::Deleted) => JobOutcome::Deleted,
+                    Ok(WorkResult::Debounced) => JobOutcome::Debounced,
+                    Ok(WorkResult::MissingModels) => JobOutcome::MissingModels,
                     Ok(WorkResult::Released) => JobOutcome::Released,
+                    Ok(WorkResult::Retrying) => JobOutcome::Retrying,
                     Ok(WorkResult::TimedOut) => JobOutcome::TimedOut,
                     Ok(WorkResult::Idle) => JobOutcome::Idle,
                     Ok(WorkResult::Failed) | Err(_) => JobOutcome::Failed,
@@ -699,7 +711,7 @@ impl Worker {
                 .await?;
             job.delete().await?;
             self.release_unique_lock(job.payload()).await;
-            return Ok(WorkResult::Processed);
+            return Ok(WorkResult::Deleted);
         }
         let manager = self.app.make::<QueueManager>()?;
         let deferred = crate::concurrency::DeferredCallbacks::default();
@@ -731,7 +743,14 @@ impl Worker {
             isolated_scope(
                 self.app.clone(),
                 deferred.invoke_with(
-                    matches!(result, Ok(WorkResult::Processed | WorkResult::Released))
+                    matches!(
+                        result,
+                        Ok(WorkResult::Processed
+                            | WorkResult::Deleted
+                            | WorkResult::Debounced
+                            | WorkResult::MissingModels
+                            | WorkResult::Released)
+                    )
                         && attempt.cause.is_none(),
                     |error| async move {
                         if let Ok(handler) = self.app.make::<dyn ExceptionHandler>() {
@@ -746,6 +765,7 @@ impl Worker {
             .await;
         }
         if !attempt.handled_failure
+            && !matches!(result, Ok(WorkResult::Retrying))
             && let Some(error) = attempt.cause.as_ref()
         {
             self.report_worker_error(error).await;
@@ -791,6 +811,10 @@ impl Worker {
         Ok(reached)
     }
 
+    fn retry_now(&self) -> SystemTime {
+        crate::time::as_system_time(crate::support::utc_now_for(Some(&self.app)))
+    }
+
     async fn attempt(
         &self,
         job: &mut dyn Job,
@@ -809,7 +833,7 @@ impl Worker {
             })
             .await;
         let tries = job.options().max_tries.unwrap_or(options.tries);
-        let already_exhausted = preflight.is_ok() && exceeds_attempts(job, tries, false);
+        let already_exhausted = preflight.is_ok() && exceeds_attempts(job, tries, false, self.retry_now());
         let crash_exhausted = if preflight.is_ok()
             && !already_exhausted
             && job.options().count_crashes_as_exceptions
@@ -934,7 +958,7 @@ impl Worker {
         let result = if result.is_ok()
             && context
                 .release_after
-                .is_some_and(|delay| job.payload().retry_window_expires_within(delay))
+                .is_some_and(|delay| job.payload().retry_window_expires_within(self.retry_now(), delay))
         {
             context.fail_immediately = true;
             Err(QueueError::MaxAttempts)
@@ -1007,10 +1031,34 @@ impl Worker {
         if let Err(error) = result
             && !discard
         {
+            if context.settled_failure {
+                self.finish_attempt_marker(&mut status.marker).await;
+                if let Some(batch) = batch {
+                    let message = attempt_exception_message(&error);
+                    Box::pin(batch.record(
+                        &self.app,
+                        job.payload(),
+                        Some(&message),
+                        None,
+                        Some(&error),
+                        false,
+                    ))
+                    .await?;
+                }
+                job.delete().await?;
+                self.release_unique_lock(job.payload()).await;
+                status.handled_failure = true;
+                status.cause = Some(error);
+                return Ok(WorkResult::Failed);
+            }
             let timed_out = matches!(error, QueueError::Timeout);
             let stop_for_timeout = status.stop_on_timeout && status.timed_out;
             status.handled_failure = context.fail_immediately || missing_model;
+            // 限流等待不计入普通异常次数，超出重试窗口时保留原始限流错误。
+            let limited = super::typed_job::rate_limit(&error)
+                .map(|limit| Duration::from(limit.retry_after()));
             let exceeded_exceptions = if !status.handled_failure
+                && limited.is_none()
                 && !already_exhausted
                 && !crash_exhausted
                 && let Some(maximum) = job.options().max_exceptions
@@ -1038,6 +1086,23 @@ impl Worker {
                     }
                 };
             let configured = &job.options().backoff;
+            let retry_now = self.retry_now();
+            if let Some(wait) = limited
+                && !status.handled_failure
+                && !policy_stops_retries
+                && !job.payload().retry_window_expires_within(retry_now, wait)
+            {
+                self.finish_attempt_marker(&mut status.marker).await;
+                job.release(wait).await?;
+                self.observe_job_event(manager, job, JobReleased::NAME, |connection_name, job| {
+                    JobReleased {
+                        connection_name,
+                        job,
+                    }
+                })
+                .await;
+                return Ok(WorkResult::Released);
+            }
             let backoff = if configured.is_empty() {
                 &options.backoff
             } else {
@@ -1051,13 +1116,14 @@ impl Worker {
                 .unwrap_or_default();
             let release_delay = context.release_after.unwrap_or(delay);
             let terminal = status.handled_failure
+                || limited.is_some()
                 || crash_exhausted
                 || exceeded_exceptions
                 || policy_stops_retries
-                || job.payload().retry_window_expires_within(release_delay)
+                || job.payload().retry_window_expires_within(retry_now, release_delay)
                 || (stop_for_timeout || context.release_after.is_none())
                     && (already_exhausted
-                        || exceeds_attempts(job, tries, true)
+                        || exceeds_attempts(job, tries, true, retry_now)
                         || timed_out && job.options().fail_on_timeout);
             self.finish_attempt_marker(&mut status.marker).await;
             let error = status.cause.insert(error);
@@ -1118,6 +1184,13 @@ impl Worker {
 
             job.release(release_delay).await?;
             if context.release_after.is_none() {
+                tracing::warn!(
+                    job = job.payload().name(),
+                    attempt = job.attempts(),
+                    retry_in_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+                    "任务执行失败，已安排重试：{}",
+                    attempt_exception_message(error)
+                );
                 self.observe_job_event(
                     manager,
                     job,
@@ -1130,6 +1203,7 @@ impl Worker {
                     },
                 )
                 .await;
+                return Ok(WorkResult::Retrying);
             }
             return Ok(WorkResult::Released);
         }
@@ -1176,6 +1250,14 @@ impl Worker {
             })
             .await;
             Ok(WorkResult::Released)
+        } else if discard {
+            Ok(if missing_model {
+                WorkResult::MissingModels
+            } else {
+                WorkResult::Debounced
+            })
+        } else if context.deleted {
+            Ok(WorkResult::Deleted)
         } else {
             Ok(WorkResult::Processed)
         }
@@ -1320,9 +1402,6 @@ impl Worker {
         job.settle_worker_failure(error).await?;
         let payload = job.payload();
         self.release_unique_lock(payload).await;
-        if matches!(error, QueueError::MissingModel(_)) {
-            return Ok(WorkResult::Failed);
-        }
         if !payload.chain_catches().is_empty() {
             isolated_scope(
                 self.app.clone(),
@@ -1331,7 +1410,11 @@ impl Worker {
                 ),
             ).await;
         }
+        if matches!(error, QueueError::MissingModel(_)) {
+            return Ok(WorkResult::Failed);
+        }
         let mut context = JobContext {
+            job_id: Some(job.get_job_id().to_owned()),
             connection: job.get_connection_name().into(),
             queue: job.get_queue().into(),
             attempts: job.attempts(),
@@ -1703,16 +1786,16 @@ pub(super) async fn record_nested_batch(
     Ok(())
 }
 
-fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool) -> bool {
+fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool, now: SystemTime) -> bool {
     if job
         .options()
         .retry_until
-        .is_some_and(|deadline| SystemTime::now() >= deadline)
+        .is_some_and(|deadline| now >= deadline)
     {
         return true;
     }
     if job.options().retry_for.is_some() {
-        return job.payload().retry_window_expires_within(Duration::ZERO);
+        return job.payload().retry_window_expires_within(now, Duration::ZERO);
     }
     if job.options().retry_until.is_some() {
         return false;

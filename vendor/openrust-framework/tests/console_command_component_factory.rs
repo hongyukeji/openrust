@@ -116,11 +116,11 @@ fn commands() -> Result<(), ConsoleError> {
                 let mut io = input.io(output);
                 let first = io.components().call("answer", vec![]).await.ok();
                 io.components().info("one")?;
-                io.line("ordinary")?;
+                io.line_with("ordinary", None, None)?;
                 let replace = io.argument("mode") == Some(json!("replacement"));
                 if replace {
                     io.set_output(OutputStyle::new(input, &mut replacement));
-                    io.line("replacement")?;
+                    io.line_with("replacement", None, None)?;
                 }
                 io.output_components()
                     .call("info", vec!["two".into()])

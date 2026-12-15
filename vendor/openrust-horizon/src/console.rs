@@ -289,13 +289,13 @@ impl Command for HorizonCommand {
 
 fn signals() -> std::io::Result<impl std::future::Future<Output = ()>> {
     #[cfg(unix)]
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut terminate = openrust::console::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
     Ok(async move {
         #[cfg(any(unix, windows))]
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => {},
+            _ = openrust::console::ctrl_c() => {},
             _ = terminate.recv() => {},
         }
         #[cfg(not(any(unix, windows)))]

@@ -117,12 +117,29 @@ impl std::fmt::Debug for ProjectionMetadata {
 #[doc(hidden)]
 #[derive(Default)]
 pub struct JsonProjectionPaths {
+    submitted: Option<Arc<Value>>,
     set_items: BTreeMap<String, Value>,
     path: Vec<String>,
     fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
 }
 
 impl JsonProjectionPaths {
+    // 表单数字键按数值排序后解码成 Vec，定位子集合时必须回到原键。
+    pub(super) fn sequence_keys(&self, len: usize) -> Option<Vec<String>> {
+        let mut value = self.submitted.as_deref()?;
+        for part in &self.path {
+            value = match value {
+                Value::Array(items) => items.get(super::form_value::list_index(part)?)?,
+                Value::Object(fields) => fields.get(part)?,
+                _ => return None,
+            };
+        }
+        let fields = value.as_object().filter(|fields| fields.len() == len)?;
+        let order = super::form_value::list_indices(fields)?;
+        let keys = fields.keys().collect::<Vec<_>>();
+        Some(order.into_iter().map(|index| keys[index].to_owned()).collect())
+    }
+
     pub(super) fn visit_set_items(&mut self, mut visit: impl FnMut(&mut Self, &mut Value)) {
         if self.set_items.is_empty() {
             return;
@@ -222,6 +239,24 @@ impl Data {
         } else {
             (&self.input, &self.uploads)
         }
+    }
+
+    // 借用子项索引中的父路径，使规则读取对象时无需复制整棵输入树。
+    pub(super) fn input_container_path(&self, submitted: bool, path: &str) -> Option<&str> {
+        let (uploads, numbers) = match self.submitted.as_deref().filter(|_| submitted) {
+            Some(snapshot) => (&snapshot.uploads, &snapshot.numbers),
+            None => (&self.uploads, &self.numbers),
+        };
+        if uploads.is_empty() && numbers.is_empty() {
+            return None;
+        }
+        let prefix = format!("{path}.");
+        fn parent<'a, T>(index: &'a BTreeMap<String, T>, prefix: &str) -> Option<&'a str> {
+            use std::ops::Bound::{Included, Unbounded};
+            let (key, _) = index.range::<str, _>((Included(prefix), Unbounded)).next()?;
+            key.starts_with(prefix).then(|| &key[..prefix.len() - 1])
+        }
+        parent(uploads, &prefix).or_else(|| parent(numbers, &prefix))
     }
 
     pub(super) fn input_number(
@@ -543,6 +578,7 @@ impl Data {
         self.aliases.has_decoded_value = false;
         if !self.aliases.set_items.is_empty() {
             let mut paths = JsonProjectionPaths {
+                submitted: Some(Arc::clone(&self.input)),
                 set_items: std::mem::take(&mut self.aliases.set_items),
                 ..Default::default()
             };
@@ -596,6 +632,16 @@ impl Data {
 
     pub(super) fn submitted_renames(&self) -> impl Iterator<Item = (&str, &str)> {
         self.aliases.renamed()
+    }
+
+    pub(super) fn comparison(
+        &self,
+        field: &str,
+    ) -> ValidationResult<Option<super::input_aliases::Comparison>> {
+        if self.json_matcher(field)?.is_some() {
+            return Ok(Some(super::input_aliases::Comparison::Json));
+        }
+        Ok(self.aliases.comparisons.get(field).copied())
     }
 
     pub(super) fn confirmation(

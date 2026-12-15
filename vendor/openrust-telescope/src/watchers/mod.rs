@@ -644,7 +644,6 @@ impl NativeWatcher {
                     _ if event
                         .response
                         .header("content-type")
-                        .and_then(|v| v.to_str().ok())
                         .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/plain")) =>
                     {
                         if within_limit {
@@ -658,7 +657,6 @@ impl NativeWatcher {
                         event
                             .response
                             .header("location")
-                            .and_then(|v| v.to_str().ok())
                             .unwrap_or("")
                     )
                     .into(),

@@ -584,6 +584,14 @@ impl View {
             .map(Html::raw)
     }
 
+    pub(crate) fn render_for_mail(&self, format: Format) -> ViewResult<String> {
+        use crate::support::facades::{Facade as _, View as ViewFacade};
+        if let Some(binding) = &self.binding {
+            return binding.factory.render_mail(self.clone(), format);
+        }
+        ViewFacade::get_facade_root()?.render_mail(self.clone(), format)
+    }
+
     pub(crate) fn render_response(
         mut self,
         request: &mut Request,

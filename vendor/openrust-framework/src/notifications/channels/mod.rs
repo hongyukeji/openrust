@@ -16,7 +16,7 @@ pub use sms_channel::SmsChannel;
 
 /// The result of a channel delivery, available to notification events.
 pub enum ChannelResponse {
-    Mail(crate::mail::SentMessage),
+    Mail(crate::mail::DeliveredMessage),
     Database(super::DatabaseNotification),
     Custom(serde_json::Value),
     Sms(super::sms::SmsSubmission),

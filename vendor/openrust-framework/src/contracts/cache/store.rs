@@ -83,6 +83,17 @@ pub trait Store: Send + Sync {
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async { Err(CacheError::AtomicUpdateUnsupported) })
     }
+    /// 原子比较并替换值与版本，TTL 单位为毫秒，缺省表示删除。
+    /// 返回 None 表示不支持，Some(false) 表示值或版本已改变。
+    fn replace_pair<'a>(
+        &'a self,
+        _entries: &'a [(String, Value); 2],
+        _expected: [&'a Value; 2],
+        _ttl: Option<NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<bool>>> {
+        Box::pin(async { Ok(None) })
+    }
+
     /// 比较未过期的值，在同一次原子操作中替换值与有效期。
     fn compare_and_swap<'a>(
         &'a self,

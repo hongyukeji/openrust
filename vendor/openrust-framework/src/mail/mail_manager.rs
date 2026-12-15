@@ -19,7 +19,7 @@ use crate::{
 };
 
 use super::{
-    MailError, MailFake, MailResult, Mailable, Mailer, Markdown, MessageDraft, PendingMail,
+    BoundPendingMail, MailError, MailFake, MailResult, Mailable, Mailer, Markdown, MessageDraft,
     mail_fake::FakeState,
     mailables::Address,
     message::{Preview, render_bodies},
@@ -41,15 +41,46 @@ pub struct MailManager {
     owner: Weak<Container>,
     mailers: Mutex<HashMap<String, Arc<Mailer>>>,
     named_transports: Mutex<HashMap<String, Arc<dyn Transport>>>,
+    definitions: Mutex<HashMap<String, crate::config::mail::MailerConfig>>,
     fake: FakeState,
+    pub(super) typed_fakes: std::sync::Arc<super::typed_fake::Fakes>,
     creators: Mutex<HashMap<String, Arc<TransportCreator>>>,
     customizers: Arc<MessageCustomizers>,
 }
 
 impl MailManager {
+    pub(super) fn render_email(&self, mailable: &dyn Mailable) -> crate::Result<super::Email> {
+        use crate::support::facades::Facade as _;
+
+        let container = self.owner.upgrade().ok_or_else(|| crate::fail("邮件应用已释放"))?;
+        let views = container.make::<view::Factory>()?;
+        let markdown = Markdown::from_config(self.config.as_ref(), &self.base)?;
+        let render = || -> crate::Result<_> {
+            let mailable = mailable.build()?;
+            let mut envelope = mailable.envelope()?;
+            if envelope.from.is_none() {
+                envelope.from = self.global_address("from");
+            }
+            let mut draft = MessageDraft::render(
+                envelope, mailable.headers()?, mailable.content()?, &views, &markdown,
+            )?;
+            self.customizers.apply(&mut draft)?;
+            mailable.append_attachments(&mut draft);
+            Ok(super::Email::render(draft)?)
+        };
+        match mailable.locale() {
+            Some(locale) => {
+                let locale = crate::localization::canonical_locale(locale)?;
+                Lang::get_facade_root()?.with_locale_sync(&locale, render)?
+            }
+            None => render(),
+        }
+    }
+
     pub(super) async fn preview(&self, mailable: &dyn Mailable) -> MailResult<Preview> {
         self.render_mailable(mailable, |views, markdown| {
-            Preview::render(mailable.content()?, views, markdown, mailable)
+            let message = mailable.build().map_err(super::composition)?;
+            Preview::render(message.content()?, views, markdown, &message)
         })
         .await
     }
@@ -59,6 +90,7 @@ impl MailManager {
         mailable: &dyn Mailable,
     ) -> MailResult<(String, String)> {
         self.render_mailable(mailable, |views, markdown| {
+            let mailable = mailable.build().map_err(super::composition)?;
             let (html, text) = render_bodies(mailable.content()?, views, markdown)?;
             let text = text.unwrap_or_default();
             let html = match html {
@@ -108,7 +140,9 @@ impl MailManager {
             owner,
             mailers: Mutex::default(),
             named_transports: Mutex::default(),
+            definitions: Mutex::default(),
             fake: FakeState::default(),
+            typed_fakes: Default::default(),
             creators: Mutex::default(),
             customizers: Arc::default(),
         }
@@ -150,6 +184,51 @@ impl MailManager {
             Some(serde_json::Value::String(value)) if !value.trim().is_empty() => Ok(Some(value)),
             _ => Err(format!("{key} 必须是非空字符串")),
         }
+    }
+
+    pub(super) fn configure(&self, config: crate::config::mail::Mail) -> crate::Result<()> {
+        if !self.mailers.lock().expect("邮件器缓存锁已损坏").is_empty()
+            || !self.named_transports.lock().expect("邮件传输缓存锁已损坏").is_empty()
+        {
+            return Err(crate::fail("邮件器已经解析，不能再替换邮件配置"));
+        }
+        let mut mailers = serde_json::Map::new();
+        for (name, mailer) in &config.mailers {
+            if name.is_empty() || name.contains('.') {
+                return Err(crate::fail("邮件器名称不能为空或包含句点"));
+            }
+            mailers.insert(name.clone(), mailer.runtime_value());
+        }
+        // 保留应用额外的 Markdown、回复地址和调试收件人设置。
+        let mut value = self.config.get("mail").unwrap_or_else(|| serde_json::json!({}));
+        if !value.is_object() {
+            return Err(crate::fail("mail 必须为配置映射"));
+        }
+        value["default"] = config.default.into();
+        value["from"] = serde_json::to_value(config.from)?;
+        value["queue_connection"] = serde_json::json!(config.queue_connection);
+        value["queue"] = serde_json::json!(config.queue);
+        value["logo"] = serde_json::json!(config.logo);
+        value["mailers"] = mailers.into();
+        self.config.set("mail", value)?;
+        *self.definitions.lock().expect("邮件器配置锁已损坏") = config.mailers.into_iter().collect();
+        Ok(())
+    }
+
+    pub(super) fn define_mailer(&self, name: String, config: crate::config::mail::MailerConfig) -> crate::Result<()> {
+        if name.is_empty() || name.contains('.') {
+            return Err(crate::fail("邮件器名称不能为空或包含句点"));
+        }
+        if self.mailers.lock().expect("邮件器缓存锁已损坏").contains_key(&name) {
+            return Err(crate::fail(format!("邮件器 `{name}` 已经解析")));
+        }
+        self.config.set(&format!("mail.mailers.{name}"), config.runtime_value())?;
+        self.definitions.lock().expect("邮件器配置锁已损坏").insert(name, config);
+        Ok(())
+    }
+
+    pub(super) fn definition(&self, name: &str) -> Option<crate::config::mail::MailerConfig> {
+        self.definitions.lock().expect("邮件器配置锁已损坏").get(name).cloned()
     }
 
     pub(crate) fn validate_drivers(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
@@ -232,12 +311,7 @@ impl MailManager {
         } else {
             self.resolve_transport(&container, name, &mut Vec::new())?
         };
-        let from = self.config.get("mail.from").and_then(|from| {
-            Some(Address {
-                address: from["address"].as_str()?.into(),
-                name: from["name"].as_str().map(str::to_owned),
-            })
-        });
+        let from = self.global_address("from");
         let views = container
             .make::<view::Factory>()
             .map_err(super::composition)?;
@@ -261,6 +335,7 @@ impl MailManager {
             transport,
             captured,
             fake: self.fake.clone(),
+            typed_fakes: self.typed_fakes.clone(),
             customizers: self.customizers.clone(),
         });
         if faking {
@@ -302,7 +377,8 @@ impl MailManager {
             .or_else(|| (name == "log").then(|| serde_json::json!({"transport":"log"})))
             .ok_or_else(|| MailError::UnknownMailer { name: name.into() })?;
         let kind = config["transport"].as_str();
-        let creator = kind.and_then(|kind| {
+        let typed = self.definition(name);
+        let creator = typed.as_ref().map(|mailer| mailer.driver()).or(kind).and_then(|kind| {
             self.creators
                 .lock()
                 .expect("mail transport factories lock poisoned")
@@ -407,10 +483,15 @@ impl MailManager {
                 let key = key
                     .filter(|key| !key.trim().is_empty())
                     .ok_or_else(|| super::transport("Mail API credential is required."))?;
-                Arc::new(ApiTransport::new(
+                let timeout = match typed {
+                    Some(crate::config::mail::MailerConfig::Resend(settings)) => *settings.timeout,
+                    _ => Duration::from_secs(30),
+                };
+                Arc::new(ApiTransport::with_timeout(
                     provider,
                     key,
                     config["endpoint"].as_str(),
+                    timeout,
                 )?)
             }
             Some(kind @ ("failover" | "roundrobin")) => {
@@ -518,8 +599,8 @@ impl MailManager {
         }
     }
 
-    pub fn to(self: &Arc<Self>, address: impl Into<Address>) -> PendingMail {
-        PendingMail::new(self.clone(), address.into())
+    pub fn to(self: &Arc<Self>, address: impl super::Recipients) -> BoundPendingMail {
+        BoundPendingMail::new(self.clone(), address.into_addresses())
     }
 
     /// 清除所有已解析邮件实例，下一次访问按配置重新解析。

@@ -5,9 +5,9 @@ use super::{
 };
 use crate::{Error, Result};
 use http::{HeaderMap, HeaderValue};
-use openrust::http::client::{Factory, PendingRequest};
+use openrust::http::client::{Factory, RequestBuilder};
 use serde_json::Value;
-pub(super) fn profile_request(http: &Factory, token: &str) -> PendingRequest {
+pub(super) fn profile_request(http: &Factory, token: &str) -> RequestBuilder {
     http.pending_request()
         .with_token(token)
         .with_headers(HeaderMap::from_iter([(

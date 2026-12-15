@@ -16,7 +16,7 @@ impl ReceiptPayload {
             .map(|header| header.to_str().map_err(|_| Error::InvalidRecord))
             .transpose()?;
         let mut native =
-            original_request(request.method(), request.uri(), request.body(), media_type)?;
+            original_request(request.method(), request.uri(), request.shared_body(), media_type)?;
         let input = native.input(None).await?.unwrap_or_default();
         let attachment_media_type = if webhook.config().store_attachments()?
             && media_type.is_some_and(is_multipart)
@@ -36,7 +36,7 @@ impl ReceiptPayload {
 pub(crate) async fn attachments(
     method: &Method,
     uri: &str,
-    body: &[u8],
+    body: Vec<u8>,
     media_type: &str,
 ) -> Result<UploadedFileValue> {
     if !is_multipart(media_type) {
@@ -58,10 +58,10 @@ fn is_multipart(value: &str) -> bool {
 fn original_request(
     method: &Method,
     uri: &Uri,
-    body: &[u8],
+    body: impl Into<Body>,
     media_type: Option<&str>,
 ) -> Result<Request> {
-    let mut request = http::Request::new(Body::from(body.to_vec()));
+    let mut request = http::Request::new(body.into());
     *request.method_mut() = method.clone();
     *request.uri_mut() = uri.clone();
     if let Some(media_type) = media_type {

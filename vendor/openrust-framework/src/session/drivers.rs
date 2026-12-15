@@ -191,7 +191,9 @@ impl<S: SessionStore> SessionHandler for Handler<S> {
     fn write_with_mode<'a>(&'a mut self, id: &'a str, payload: &'a [u8], mode: Write) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             let payload = String::from_utf8(payload.to_vec()).map_err(|_| SessionError::InvalidValue)?;
-            self.identity.user_id = self.user.get().map(json_id).transpose()?;
+            self.identity.user_id = self.user.get()
+                .filter(|id| !matches!(id, UserId::Null))
+                .map(json_id).transpose()?;
             self.shared.resolve().await?.write(id, payload, self.lifetime, &self.identity, mode)
                 .await.map_err(|_| SessionError::Storage)
         })

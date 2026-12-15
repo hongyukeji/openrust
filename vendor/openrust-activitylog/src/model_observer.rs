@@ -17,7 +17,7 @@ fn save_after_commit(
     use std::sync::atomic::{AtomicBool, Ordering};
     let committed = Arc::new(AtomicBool::new(false));
     let marker = committed.clone();
-    transaction.after_commit(move || {
+    transaction.after_commit_boxed(move || {
         Box::pin(async move {
             marker.store(true, Ordering::SeqCst);
             Ok(())

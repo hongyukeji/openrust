@@ -184,7 +184,7 @@ impl MigrationRepositoryInterface for DatabaseMigrationRepository {
                 .connection()?
                 .table(&self.table)
                 .use_write_pdo()
-                .max("batch")
+                .max_untyped("batch")
                 .await?;
             let batch = if batch == Value::Null {
                 0

@@ -6,8 +6,8 @@ use std::{
 };
 
 use crate::{
-    contracts::{auth::Authenticatable as LegacyUser, container::Container as _, http::Middleware},
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    contracts::{container::Container as _, http::Middleware},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     support::facades::current_container,
 };
 
@@ -19,8 +19,8 @@ pub trait RequestGuard: Send + Sync + 'static {
 
     fn user(
         &self,
-        request: &mut Request,
-    ) -> impl Future<Output = AuthResult<Option<Self::User>>> + Send;
+        request: &Request,
+    ) -> impl Future<Output = crate::Result<Option<Self::User>>> + Send;
 }
 
 /// 从指定请求守卫提取当前身份；同一请求内同类型身份只解析一次。
@@ -42,7 +42,20 @@ impl<G> std::fmt::Debug for AuthenticateVia<G> {
 }
 
 #[derive(Clone)]
-struct RequestUser<U>(Arc<U>);
+pub struct RequestUser<U>(Arc<U>);
+
+impl<U> std::fmt::Debug for RequestUser<U> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("RequestUser").finish_non_exhaustive()
+    }
+}
+
+impl<U: Authenticatable> RequestUser<U> {
+    /// 将已验证的用户安装到当前请求，不创建登录会话。
+    pub fn insert(extensions: &mut http::Extensions, user: U) {
+        install_user(extensions, Arc::new(user));
+    }
+}
 
 // 不知道具体用户类型的消费者也必须使用本次请求守卫选中的身份。
 #[derive(Clone)]
@@ -63,16 +76,25 @@ fn install_user<U: Authenticatable>(extensions: &mut http::Extensions, user: Arc
     extensions.insert(RequestUser(user));
 }
 
-pub(super) fn id_column<U: LegacyUser>(request: &Request) -> Option<String> {
-    let user = request.extensions().get::<RequestUser<U>>()?;
-    Some(user.0.get_auth_identifier_name().to_owned())
+fn identifier_column(model: TypeId, fallback: &str) -> AuthResult<String> {
+    use super::configuration::SessionConfigured;
+
+    if let Some(container) = current_container()
+        && container.bound::<SessionConfigured>()
+    {
+        let session = container.make::<SessionConfigured>()?;
+        if session.user_type == model {
+            return Ok(session.id_column.to_owned());
+        }
+    }
+    Ok(fallback.to_owned())
 }
 
 #[derive(Clone, Default)]
 pub(super) struct TestActors(HashMap<TypeId, Arc<dyn Any + Send + Sync>>);
 
 impl TestActors {
-    pub(super) fn session_user<U: LegacyUser>(&self) -> Option<Arc<dyn LegacyUser>> {
+    pub(super) fn session_user<U: Send + Sync + 'static>(&self) -> Option<Arc<U>> {
         let user = self
             .0
             .get(&TypeId::of::<U>())?
@@ -92,45 +114,69 @@ pub(crate) fn insert_test_actor<U: Authenticatable>(extensions: &mut http::Exten
         .insert(TypeId::of::<U>(), user);
 }
 
+/// 读取当前请求的 JSON 用户标识和主键列，请求守卫优先于会话守卫。
+pub async fn user_id(request: &mut Request) -> AuthResult<Option<(serde_json::Value, String)>> {
+    if let Some(identity) = request.request_guard_identity()? {
+        return Ok(Some(identity));
+    }
+    let Some(user) = request.user(None).await? else {
+        return Ok(None);
+    };
+    let id = serde_json::to_value(user.get_auth_identifier())
+        .map_err(|_| AuthError::InvalidIdentity)?;
+    let model = user.wrapped_auth_user().unwrap_or(user.as_ref()).type_id();
+    let column = identifier_column(model, user.get_auth_identifier_name())?;
+    Ok(Some((id, column)))
+}
+
+#[doc(hidden)]
+pub async fn __authenticated(request: &mut Request) -> crate::Result<bool> {
+    if request.authenticated().await? {
+        Ok(true)
+    } else {
+        Err(super::unauthenticated())
+    }
+}
+
+pub(crate) struct ResolvedIdentity {
+    pub(crate) key: String,
+    pub(crate) user: Option<Arc<dyn crate::contracts::auth::Authenticatable>>,
+}
+
 impl Request {
     /// 请求守卫优先，其次查询当前选中的认证守卫。
     pub async fn authenticated(&mut self) -> AuthResult<bool> {
-        if self.extensions().get::<RequestIdentity>().is_some() {
-            return Ok(true);
-        }
-        Ok(self.user(None).await?.is_some())
+        Ok(self.resolve_identity().await?.is_some())
     }
 
-    pub(crate) fn request_guard_key(&self) -> AuthResult<Option<String>> {
+    // 两种限流入口共用类型和 JSON 标识。仅动态用户提供额外的限流属性。
+    pub(crate) async fn resolve_identity(&mut self) -> AuthResult<Option<ResolvedIdentity>> {
+        if let Some(identity) = self.extensions().get::<RequestIdentity>() {
+            let id = identity.id.as_ref().ok_or(AuthError::InvalidIdentity)?;
+            return Ok(Some(ResolvedIdentity {
+                key: format!("{}:{id}", identity.user_type),
+                user: None,
+            }));
+        }
+        let Some(user) = self.user(None).await? else {
+            return Ok(None);
+        };
+        let id = serde_json::to_value(user.get_auth_identifier())
+            .map_err(|_| AuthError::InvalidIdentity)?;
+        Ok(Some(ResolvedIdentity {
+            key: format!("{}:{id}", user.auth_model_type()),
+            user: Some(user),
+        }))
+    }
+
+    fn request_guard_identity(&self) -> AuthResult<Option<(serde_json::Value, String)>> {
         let Some(identity) = self.extensions().get::<RequestIdentity>() else {
             return Ok(None);
         };
         let id = identity.id.as_ref().ok_or(AuthError::InvalidIdentity)?;
-        Ok(Some(format!("{}:{id}", identity.user_type)))
-    }
-
-    pub(crate) fn request_guard_exclusion(&self) -> AuthResult<Option<(String, String)>> {
-        use super::configuration::SessionConfigured;
-
-        let Some(identity) = self.extensions().get::<RequestIdentity>() else {
-            return Ok(None);
-        };
-        let id = match identity.id.as_ref() {
-            Some(serde_json::Value::String(id)) => id.clone(),
-            Some(serde_json::Value::Number(id)) => id.to_string(),
-            _ => return Err(AuthError::InvalidIdentity),
-        };
         // 只有与会话模型一致的身份才能沿用该模型的自定义主键列。
-        let mut column = "id".to_owned();
-        if let Some(container) = current_container()
-            && container.bound::<SessionConfigured>()
-        {
-            let session = container.make::<SessionConfigured>()?;
-            if session.user_type == identity.model {
-                column = (session.request_id_column)(self).ok_or(AuthError::InvalidIdentity)?;
-            }
-        }
-        Ok(Some((column, id)))
+        let column = identifier_column(identity.model, "id")?;
+        Ok(Some((id.clone(), column)))
     }
 
     pub(crate) async fn check_request_guard_password(&mut self, password: &str) -> Option<bool> {
@@ -147,7 +193,7 @@ impl Request {
             .map(|user| user.0.as_ref())
     }
 
-    pub(super) fn clear_request_guard_user<U: LegacyUser + Clone>(&mut self) {
+    pub(super) fn clear_request_guard_user<U: Clone + Send + Sync + 'static>(&mut self) {
         let extensions = self.extensions_mut();
         extensions.remove::<RequestUser<U>>();
         if extensions.get::<RequestIdentity>().is_some_and(|identity| identity.model == TypeId::of::<U>()) {
@@ -163,7 +209,7 @@ impl<G: RequestGuard> Middleware for AuthenticateVia<G> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.request_guard_user::<G::User>().is_none() {
@@ -174,7 +220,7 @@ impl<G: RequestGuard> Middleware for AuthenticateVia<G> {
                     .user(request)
                     .await?
                     .ok_or(HttpError::Unauthenticated)?;
-                install_user(request.extensions_mut(), Arc::new(user));
+                RequestUser::insert(request.extensions_mut(), user);
             }
             Ok(next.run(request).await)
         })

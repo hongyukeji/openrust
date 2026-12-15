@@ -2,16 +2,16 @@ use std::{
     any::Any,
     collections::BTreeMap,
     num::NonZeroU64,
-    panic::AssertUnwindSafe,
     sync::{Arc, OnceLock, Weak},
     time::Duration,
 };
 
-use futures_util::FutureExt;
 use serde::de::DeserializeOwned;
-use tokio::sync::OnceCell;
+use crate::container::DriverCell;
 
-use super::{CacheError, CacheFuture, CacheManager, CacheResult, Store, Value};
+use super::{CacheError, CacheFuture, CacheManager, CacheResult, Value};
+use crate::contracts::cache::Store;
+use crate::config::cache::StoreConfig;
 use crate::{
     container::Container,
     contracts::{cache::{CanFlushLocks, Lock, LockProvider}, container::Container as _},
@@ -20,7 +20,9 @@ use crate::{
 #[derive(Clone)]
 pub struct StoreDefinition {
     name: String,
+    prefix: Arc<str>,
     settings: Option<serde_json::Value>,
+    config: StoreConfig,
     decoded: Arc<OnceLock<Box<dyn Any + Send + Sync>>>,
 }
 
@@ -29,7 +31,23 @@ impl StoreDefinition {
         &self.name
     }
 
-    pub fn settings<T: DeserializeOwned + Send + Sync + 'static>(&self) -> crate::Result<&T> {
+    /// 返回该存储的配置，替换内置驱动时保留原配置类型。
+    #[must_use]
+    pub const fn config(&self) -> &StoreConfig {
+        &self.config
+    }
+
+    pub fn settings<T: 'static>(&self) -> crate::Result<&T> {
+        let settings = match &self.config {
+            StoreConfig::Custom(custom) => custom.settings.as_ref(),
+            _ => None,
+        };
+        crate::config::DriverSettings::downcast(
+            settings, format_args!("缓存存储 `{}`", self.name),
+        )
+    }
+
+    pub fn json_settings<T: DeserializeOwned + Send + Sync + 'static>(&self) -> crate::Result<&T> {
         let invalid = || crate::fail(format!(
             "缓存存储 `{}` 缺少有效的 {} 配置", self.name, std::any::type_name::<T>()
         ));
@@ -49,11 +67,12 @@ impl std::fmt::Debug for StoreDefinition {
 }
 
 type Factory = Arc<dyn Fn(Arc<Container>, StoreDefinition)
-    -> CacheFuture<'static, CacheResult<Arc<dyn Store>>> + Send + Sync>;
+    -> CacheFuture<'static, crate::Result<Arc<dyn Store>>> + Send + Sync>;
 
 #[derive(Default)]
 pub struct Drivers {
     factories: BTreeMap<String, Factory>,
+    stores: BTreeMap<String, crate::config::cache::StoreConfig>,
 }
 
 impl std::fmt::Debug for Drivers {
@@ -63,7 +82,27 @@ impl std::fmt::Debug for Drivers {
 }
 
 impl Drivers {
+    pub fn add_store(&mut self, name: impl Into<String>, store: impl Into<crate::config::cache::StoreConfig>) -> &mut Self {
+        self.stores.insert(name.into(), store.into());
+        self
+    }
+
     pub fn extend<S, F, Fut>(&mut self, name: &str, factory: F) -> &mut Self
+    where
+        S: super::Store,
+        F: Fn(Arc<Container>, StoreDefinition) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = crate::Result<S>> + Send + 'static,
+    {
+        self.extend_value(name, move |app, definition| {
+            let prefix = definition.prefix.clone();
+            let future = factory(app, definition);
+            async move {
+                Ok(super::string_adapter::Adapter { store: Arc::new(future.await?), prefix })
+            }
+        })
+    }
+
+    pub fn extend_value<S, F, Fut>(&mut self, name: &str, factory: F) -> &mut Self
     where
         S: Store + 'static,
         F: Fn(Arc<Container>, StoreDefinition) -> Fut + Send + Sync + 'static,
@@ -72,7 +111,7 @@ impl Drivers {
         self.factories.insert(name.to_ascii_lowercase(), Arc::new(move |app, definition| {
             let pending = factory(app, definition);
             Box::pin(async move {
-                let store = pending.await.map_err(super::backend)?;
+                let store = pending.await?;
                 Ok(Arc::new(store) as Arc<dyn Store>)
             })
         }));
@@ -83,21 +122,33 @@ impl Drivers {
         let manager = app.make::<CacheManager>()?;
         for (name, factory) in self.factories {
             let owner = Arc::downgrade(&app);
-            manager.extend(name, move |manager, config| {
+            manager.extend_configured(name, move |manager, config, definition| {
                 let name = config["store"].as_str().ok_or(CacheError::InvalidConfiguration)?;
+                let definition = match definition {
+                    Some(registered) => registered.clone(),
+                    None => {
+                        let mut raw = config.clone();
+                        raw.as_object_mut().ok_or(CacheError::InvalidConfiguration)?.remove("store");
+                        serde_json::from_value(raw).map_err(super::backend)?
+                    }
+                };
                 let store = LazyStore(Arc::new(Backend {
                     owner: owner.clone(),
                     factory: factory.clone(),
                     definition: StoreDefinition {
                         name: name.to_owned(),
+                        prefix: manager.prefix(config)?.into(),
                         settings: config.get("settings").cloned(),
+                        config: definition,
                         decoded: Arc::default(),
                     },
-                    prefix: manager.prefix(config)?,
-                    store: OnceCell::new(),
+                    store: DriverCell::default(),
                 }));
                 manager.repository(Arc::new(store), config)
             })?;
+        }
+        for (name, store) in self.stores {
+            manager.define_store(name, store);
         }
         Ok(())
     }
@@ -107,8 +158,7 @@ struct Backend {
     owner: Weak<Container>,
     factory: Factory,
     definition: StoreDefinition,
-    prefix: String,
-    store: OnceCell<Arc<dyn Store>>,
+    store: DriverCell<Arc<dyn Store>>,
 }
 
 tokio::task_local! {
@@ -120,20 +170,19 @@ impl Backend {
         if let Some(store) = self.store.get() {
             return Ok(store);
         }
-        // 自引用必须在等待 OnceCell 之前拒绝，其他请求仍可共享初始化。
+        // 保留直接递归时的缓存专用错误。
         let mut path = RESOLVING.try_with(Clone::clone).unwrap_or_default();
         if path.iter().any(|(app, name)| app.ptr_eq(&self.owner) && name == self.definition.name()) {
             return Err(CacheError::StoreResolutionCycle);
         }
         path.push((self.owner.clone(), self.definition.name.clone()));
-        self.store.get_or_try_init(|| async move {
-            let app = self.owner.upgrade().ok_or(CacheError::InvalidConfiguration)?;
-            let create = crate::support::facades::isolated_scope(app.clone(), async move {
-                (self.factory)(app, self.definition.clone()).await
-            });
-            AssertUnwindSafe(RESOLVING.scope(path, create)).catch_unwind().await
-                .map_err(|_| super::backend(std::io::Error::other("缓存工厂异常终止")))?
-        }).await
+        let container = self.owner.upgrade().ok_or(CacheError::InvalidConfiguration)?;
+        let app = container.clone();
+        let factory = self.factory.clone();
+        let definition = self.definition.clone();
+        self.store.resolve(&container, || format!("缓存存储 {}", self.definition.name()), move || {
+            RESOLVING.scope(path, async move { factory(app, definition).await })
+        }).await.map_err(super::backend)
     }
 }
 
@@ -157,6 +206,7 @@ impl Store for LazyStore {
     forward!(put_many(values: &'a [(String, Value)], seconds: NonZeroU64) -> bool);
     forward!(add(key: &'a str, value: &'a Value, seconds: Option<NonZeroU64>) -> bool);
     forward!(compare_and_set(key: &'a str, expected: Option<&'a Value>, value: &'a Value) -> bool);
+    forward!(replace_pair(entries: &'a [(String, Value); 2], expected: [&'a Value; 2], ttl: Option<NonZeroU64>) -> Option<bool>);
     forward!(compare_and_swap(key: &'a str, expected: Option<&'a Value>, value: &'a Value, ttl: Duration) -> bool);
     forward!(pull(key: &'a str) -> Option<Value>);
     forward!(forever(key: &'a str, value: &'a Value) -> bool);
@@ -171,7 +221,7 @@ impl Store for LazyStore {
     forward!(flush_stale_tags() -> ());
 
     fn get_prefix(&self) -> std::borrow::Cow<'_, str> {
-        self.0.prefix.as_str().into()
+        self.0.definition.prefix.as_ref().into()
     }
 
     fn lock_provider(&self) -> Option<&dyn LockProvider> {

@@ -133,7 +133,7 @@ fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let mut io = input.io(output);
                 let name = io.ask_with("Name", Some("Guest")).await?;
-                let confirmed = io.confirm("Continue").await?;
+                let confirmed = io.confirm("Continue").default(false).await?;
                 let secret = io.secret("Password").await?;
                 let completion = io
                     .anticipate(
@@ -142,7 +142,7 @@ fn register() -> Result<(), ConsoleError> {
                         Some("green"),
                     )
                     .await?;
-                io.line(&json!({"name":name,"confirmed":confirmed,"secret":secret,"completion":completion}).to_string())?;
+                io.line_with(&json!({"name":name,"confirmed":confirmed,"secret":secret,"completion":completion}).to_string(), None, None)?;
                 Ok(0)
             })
         }),
@@ -415,7 +415,7 @@ async fn supplied_kernel_input_keeps_its_stream_position_interaction_and_shutdow
                     let value = input.io(output).ask_with("Name", Some("Guest")).await?;
                     input
                         .io(output)
-                        .line(&format!("VALUE={}", value.unwrap_or_default()))?;
+                        .line_with(&format!("VALUE={}", value.unwrap_or_default()), None, None)?;
                     Ok(0)
                 })
             }),

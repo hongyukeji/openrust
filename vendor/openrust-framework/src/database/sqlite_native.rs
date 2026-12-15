@@ -154,6 +154,10 @@ impl Pool {
         }))
     }
 
+    pub(super) fn drained(&self) -> bool {
+        self.0.sessions.try_write().is_ok()
+    }
+
     pub(super) fn retire(&self) {
         self.0.permits.close();
         self.0
@@ -330,14 +334,14 @@ impl Lease {
         .await
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<()> {
+    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
         let sql = match (command, self.depth) {
             (TransactionCommand::Begin, 0) => "BEGIN".into(),
             (TransactionCommand::BeginImmediate, 0) => "BEGIN IMMEDIATE".into(),
             (TransactionCommand::Begin | TransactionCommand::BeginImmediate, depth) => {
                 format!("SAVEPOINT framework_savepoint_{depth}")
             }
-            (TransactionCommand::Commit | TransactionCommand::RollBack, 0) => return Ok(()),
+            (TransactionCommand::Commit | TransactionCommand::RollBack, 0) => return Ok(None),
             (TransactionCommand::Commit, 1) => "COMMIT".into(),
             (TransactionCommand::RollBack, 1) => "ROLLBACK".into(),
             (TransactionCommand::Commit, depth) => {
@@ -354,7 +358,7 @@ impl Lease {
             TransactionCommand::Begin | TransactionCommand::BeginImmediate => self.depth += 1,
             _ => self.depth -= 1,
         }
-        Ok(())
+        Ok(Some(sql))
     }
 
     pub(super) async fn fetch_all<'a>(
@@ -607,6 +611,7 @@ fn encode<'a>(values: impl Iterator<Item = &'a Value>) -> DatabaseResult<Vec<Par
                 Value::Bytes(value) => Parameter::Blob(value.clone()),
                 Value::Json(value) => Parameter::Text(value.to_string()),
                 Value::RawJson(value) => Parameter::Text(value.0.get().to_owned()),
+                Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
             })
         })
         .collect()

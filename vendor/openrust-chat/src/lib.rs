@@ -2,7 +2,7 @@ use openrust::{
     auth::Auth,
     broadcasting::PrivateChannel,
     console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
-    database::{Row, Value},
+    database::{Row, Value, Values},
     foundation::Application,
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode, abort},
     routing::{RedirectOptions, RoutingError, UrlError},
@@ -288,23 +288,13 @@ fn create_room(request: &mut Request) -> Reply<'_> {
         let input = request.get_payload().await?;
         let name = request_text(input["name"].as_str().unwrap_or_default(), 80)?;
         let id = Db::table("chat_rooms")?
-            .insert_get_id([("name".into(), Value::from(name))].into())
+            .insert_get_id(Values::new().set("name", Value::from(name)), "id")
             .await?;
         Response::json(
             StatusCode::CREATED,
-            json!({"id": field_value(&id)?, "name": name}),
+            json!({"id": id.to_string(), "name": name}),
         )
     })
-}
-
-fn field_value(value: &Value) -> Result<String, HttpError> {
-    match value {
-        Value::Integer(value) => Ok(value.to_string()),
-        Value::Unsigned(value) => Ok(value.to_string()),
-        _ => Err(HttpError::Internal {
-            source: std::io::Error::other(text("invalid_record", &[])?).into(),
-        }),
-    }
 }
 
 enum Conversation {
@@ -453,16 +443,15 @@ async fn store_message(
         .to_string();
     let id = Db::table("chat_messages")?
         .insert_get_id(
-            [
-                ("conversation".into(), Value::from(conversation.key())),
-                ("sender_id".into(), sender.map_or(Value::Null, Value::from)),
-                ("body".into(), Value::from(body)),
-                ("sent_at".into(), Value::from(sent_at.clone())),
-            ]
-            .into(),
+            Values::new()
+                .set("conversation", Value::from(conversation.key()))
+                .set("sender_id", sender.map_or(Value::Null, Value::from))
+                .set("body", Value::from(body))
+                .set("sent_at", Value::from(sent_at.clone())),
+            "id",
         )
         .await?;
-    let id = field_value(&id)?;
+    let id = id.to_string();
     // 广播失败时保留已经写入的消息，客户端可从历史恢复。
     let realtime = Broadcast::on(conversation.channels())
         .via("reverb")

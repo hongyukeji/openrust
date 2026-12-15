@@ -9,8 +9,9 @@ use http_body::Body as _;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     support::{calendar, facades::Config},
+    time::{ExactDuration, ZonedDateTimeArithmetic},
 };
 
 type Directives = BTreeMap<String, Option<String>>;
@@ -64,13 +65,13 @@ impl CacheHeaders {
         self
     }
 
-    pub fn max_age(mut self, age: impl Into<crate::time::ExactDuration>) -> Self {
-        self.max_age = Some(age.into().as_secs());
+    pub fn max_age(mut self, age: impl Into<ZonedDateTimeArithmetic>) -> Self {
+        self.max_age = Some(ExactDuration::from(age.into()).as_secs());
         self
     }
 
-    pub fn s_maxage(mut self, age: impl Into<crate::time::ExactDuration>) -> Self {
-        self.s_maxage = Some(age.into().as_secs());
+    pub fn s_maxage(mut self, age: impl Into<ZonedDateTimeArithmetic>) -> Self {
+        self.s_maxage = Some(ExactDuration::from(age.into()).as_secs());
         self
     }
 
@@ -110,13 +111,23 @@ impl Middleware for CacheHeaders {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
+            if !matches!(*request.method(), Method::GET | Method::HEAD) {
+                return Ok(next.run(request).await);
+            }
+            // 下游可能改写请求头；延迟渲染同样按进入中间件时的条件判断。
+            let conditions = self.etag.then(|| {
+                request
+                    .headers()
+                    .get_all(IF_NONE_MATCH)
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            });
             let mut response = next.run(request).await;
-            if !matches!(*request.method(), Method::GET | Method::HEAD)
-                || !response.status().is_success()
-            {
+            if !response.status().is_success() {
                 return Ok(response);
             }
             let policy = self.policy();
@@ -126,16 +137,19 @@ impl Middleware for CacheHeaders {
                     .headers
                     .insert(CACHE_CONTROL, HeaderValue::from_str(&policy)?);
             }
-            if self.etag {
+            if let Some(conditions) = conditions {
                 #[cfg(feature = "inertia")]
                 if ::inertia::axum::has_pending_render(&response.parts().extensions) {
-                    response.parts_mut().extensions.insert(PendingCacheTag);
+                    response
+                        .parts_mut()
+                        .extensions
+                        .insert(PendingCacheTag(conditions));
                 } else {
-                    response = tag_response(request.headers(), response).await?;
+                    response = tag_response(&conditions, response).await?;
                 }
                 #[cfg(not(feature = "inertia"))]
                 {
-                    response = tag_response(request.headers(), response).await?;
+                    response = tag_response(&conditions, response).await?;
                 }
             }
             if request
@@ -152,29 +166,30 @@ impl Middleware for CacheHeaders {
 
 #[cfg(feature = "inertia")]
 #[derive(Clone)]
-struct PendingCacheTag;
+struct PendingCacheTag(Vec<HeaderValue>);
 
 #[cfg(feature = "inertia")]
-pub(crate) async fn tag_rendered(
-    request: &HeaderMap,
-    mut response: Response,
-) -> Result<Response, HttpError> {
-    if response
-        .parts_mut()
-        .extensions
-        .remove::<PendingCacheTag>()
-        .is_some()
+pub(crate) async fn tag_rendered(mut response: Response) -> Result<Response, HttpError> {
+    if let Some(PendingCacheTag(conditions)) =
+        response.parts_mut().extensions.remove::<PendingCacheTag>()
     {
-        return tag_response(request, response).await;
+        return tag_response(&conditions, response).await;
     }
     Ok(response)
 }
 
-async fn tag_response(request: &HeaderMap, mut response: Response) -> Result<Response, HttpError> {
+async fn tag_response(
+    conditions: &[HeaderValue],
+    mut response: Response,
+) -> Result<Response, HttpError> {
     if response.status() == StatusCode::OK
         && !response.headers().contains_key(ETAG)
         && !response.is_binary_file()
-        && response.parts().extensions.get::<crate::storage::FileResponse>().is_none()
+        && response
+            .parts()
+            .extensions
+            .get::<crate::storage::FileResponse>()
+            .is_none()
         && response
             .parts()
             .extensions
@@ -207,8 +222,7 @@ async fn tag_response(request: &HeaderMap, mut response: Response) -> Result<Res
             .headers
             .insert(ETAG, HeaderValue::from_str(&tag)?);
         response.set_content(bytes);
-        if request
-            .get_all(IF_NONE_MATCH)
+        if conditions
             .iter()
             .filter_map(|value| value.to_str().ok())
             .flat_map(comma_list)
@@ -429,7 +443,7 @@ impl Middleware for SetCacheHeaders {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let response = next.run(request).await;

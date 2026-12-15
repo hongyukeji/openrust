@@ -31,7 +31,8 @@ impl Limit {
 
     #[track_caller]
     pub fn per(max: u32, span: impl Into<ZonedDateTimeArithmetic>) -> Self {
-        let millis = crate::task::exact_duration(span).as_millis();
+        let span: ZonedDateTimeArithmetic = span.into();
+        let millis = ExactDuration::from(span).as_millis();
         Self::new(max, u64::try_from(millis).unwrap_or(u64::MAX))
     }
 
@@ -65,12 +66,18 @@ impl std::fmt::Display for TooManyAttempts {
 impl std::error::Error for TooManyAttempts {}
 
 impl TooManyAttempts {
+    pub(crate) fn from_queue_response(limit: u32, wait: Duration) -> Self {
+        Self { limit, wait }
+    }
+
     pub const fn limit(&self) -> u32 { self.limit }
     pub fn retry_after(&self) -> ExactDuration { self.wait.into() }
 
     pub fn headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::new();
-        let seconds = (self.wait.as_millis() as u64).div_ceil(1000).max(1);
+        let seconds = u64::try_from(self.wait.as_millis().div_ceil(1_000))
+            .unwrap_or(u64::MAX)
+            .max(1);
         let now = system_now().duration_since(UNIX_EPOCH).unwrap_or_default();
         headers.insert("retry-after", seconds.into());
         headers.insert("x-ratelimit-limit", self.limit.into());
@@ -187,19 +194,29 @@ async fn update(
             let backend = store.get_store();
             let swap = backend.compare_and_swap(key, current.as_ref(), &value, ttl);
             if !store.trace_store("cache.put", swap).await? {
-                if lost < 3 {
-                    tokio::task::yield_now().await;
-                } else {
-                    tokio::time::sleep(Duration::from_millis(lost.min(16))).await;
-                }
+                back_off(lost).await;
                 continue;
             }
         }
-        let left = latest.saturating_sub(until) / step;
+        // 先计算已占用的时间，避免绝对时间加上长周期后饱和而少算额度。
+        let used = until.saturating_sub(now);
+        let left = span.saturating_sub(used) / step;
         return Ok(Ok(Quota {
             limit: limit.max,
             remaining: left.min(u64::from(limit.max)) as u32,
         }));
     }
     Err(CacheError::LimiterTimeout)
+}
+
+async fn back_off(lost: u32) {
+    // 同一批竞争者错开重试，等待窗口逐次翻倍，最多 64 毫秒。
+    let mut bytes = [0; 8];
+    let window = 1_u64 << lost.min(6);
+    let delay = if aws_lc_rs::rand::fill(&mut bytes).is_ok() {
+        u64::from_le_bytes(bytes) % window
+    } else {
+        window / 2
+    };
+    tokio::time::sleep(Duration::from_millis(delay)).await;
 }

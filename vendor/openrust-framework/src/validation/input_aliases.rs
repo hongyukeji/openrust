@@ -7,6 +7,13 @@ use super::{
     validator::unescape,
 };
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Comparison {
+    Decimal,
+    Json,
+    Normalize(fn(&mut Value)),
+}
+
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
@@ -15,6 +22,7 @@ pub struct InputAliases {
     pub(super) map_collisions: std::collections::BTreeSet<String>,
     renamed: BTreeMap<String, String>,
     confirmations: BTreeMap<String, TypedConfirmation>,
+    pub(super) comparisons: BTreeMap<String, Comparison>,
     record_plain_confirmations: bool,
     path: Vec<String>,
 }
@@ -85,15 +93,25 @@ impl InputAliases {
         self.path.pop();
     }
 
+    fn field_path(&self, name: &str) -> Option<String> {
+        self.path
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once(name))
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+            .ok()
+    }
+
+    pub(super) fn field_comparison(&mut self, name: &str, comparison: Comparison) {
+        if let Some(path) = self.field_path(name) {
+            self.comparisons.insert(path, comparison);
+        }
+    }
+
     /// 记录规范字段的类型化确认策略，供后续追加的动态规则使用。
     pub fn field_confirmation(&mut self, name: &str, rule: Rule) {
         if let Kind::TypedConfirmation(confirmation) = rule.0
-            && let Ok(path) = self
-                .path
-                .iter()
-                .map(String::as_str)
-                .chain(std::iter::once(name))
-                .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+            && let Some(path) = self.field_path(name)
         {
             self.confirmations.insert(path, confirmation);
         }
@@ -165,6 +183,42 @@ impl InputAliases {
                 self.path.push(key.clone());
                 visit(item, self);
                 self.path.pop();
+            }
+        }
+    }
+
+    pub(super) fn normalize_map_keys<K>(&mut self, fields: &mut Map<String, Value>)
+    where
+        K: super::nested_input::InputMapKey,
+    {
+        let mut seen = std::collections::HashSet::with_capacity(fields.len());
+        let mut changes = BTreeMap::new();
+        for raw in fields.keys() {
+            let Some(decoded) = K::decode_key(raw) else {
+                continue;
+            };
+            let canonical = decoded.to_string();
+            if !seen.insert(decoded) {
+                self.mark_map_collision();
+                return;
+            }
+            if canonical != *raw {
+                changes.insert(raw.clone(), canonical);
+            }
+        }
+        if changes.is_empty() || !self.has_decoded_value {
+            return;
+        }
+        // 保留提交顺序，规则使用解码后的键，错误路径仍使用原始拼写。
+        for (raw, value) in std::mem::take(fields) {
+            if let Some(key) = changes.remove(&raw)
+                && let Ok(field) = self.path.iter().chain(std::iter::once(&key))
+                    .try_fold(String::new(), |prefix, part| path::join(&prefix, part))
+            {
+                self.renamed.insert(field, raw);
+                fields.insert(key, value);
+            } else {
+                fields.insert(raw, value);
             }
         }
     }
@@ -261,6 +315,11 @@ impl InputAliases {
                 .renamed
                 .iter()
                 .filter_map(|(field, alias)| Some((relative(field)?, alias.clone())))
+                .collect(),
+            comparisons: self
+                .comparisons
+                .iter()
+                .filter_map(|(field, comparison)| Some((relative(field)?, *comparison)))
                 .collect(),
             confirmations: self
                 .confirmations

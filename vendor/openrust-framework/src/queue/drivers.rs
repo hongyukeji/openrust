@@ -7,7 +7,7 @@ use std::{
 };
 
 use futures_util::FutureExt;
-use tokio::sync::OnceCell;
+use crate::container::DriverCell;
 
 use super::{ConnectionDefinition, Delay, Payload, QueueError, QueueFuture, QueueManager, QueueResult};
 use crate::{
@@ -22,6 +22,7 @@ type Factory = Arc<dyn Fn(Arc<Container>, ConnectionDefinition)
 #[derive(Default)]
 pub struct Drivers {
     factories: BTreeMap<String, Factory>,
+    config: Option<crate::config::queue::Queue>,
 }
 
 impl std::fmt::Debug for Drivers {
@@ -31,6 +32,12 @@ impl std::fmt::Debug for Drivers {
 }
 
 impl Drivers {
+    /// 在解析连接之前替换当前应用的队列配置。
+    pub fn configure(&mut self, config: crate::config::queue::Queue) -> &mut Self {
+        self.config = Some(config);
+        self
+    }
+
     pub fn extend<D, F, Fut>(&mut self, name: &str, factory: F) -> &mut Self
     where
         D: Queue + 'static,
@@ -51,6 +58,9 @@ impl Drivers {
 
     pub(crate) fn install(self, app: Arc<Container>) -> QueueResult<()> {
         let manager = app.make::<QueueManager>()?;
+        if let Some(config) = self.config {
+            manager.configure(config)?;
+        }
         for (driver, factory) in self.factories {
             let owner = Arc::downgrade(&app);
             manager.extend_typed(driver, move |_, definition| {
@@ -58,7 +68,7 @@ impl Drivers {
                     definition,
                     owner: owner.clone(),
                     factory: factory.clone(),
-                    connection: OnceCell::new(),
+                    connection: DriverCell::default(),
                 }))
             });
         }
@@ -71,20 +81,24 @@ struct LazyQueue {
     definition: ConnectionDefinition,
     owner: Weak<Container>,
     factory: Factory,
-    connection: OnceCell<Arc<dyn Queue>>,
+    connection: DriverCell<Arc<dyn Queue>, QueueError>,
 }
 
 impl LazyQueue {
     async fn resolve(&self) -> QueueResult<&Arc<dyn Queue>> {
-        self.connection.get_or_try_init(|| async {
-            let app = self.owner.upgrade().ok_or(QueueError::InvalidConfiguration)?;
-            let create = crate::support::facades::isolated_scope(app.clone(), async move {
-                (self.factory)(app, self.definition.clone()).await
-            });
+        if let Some(queue) = self.connection.get() {
+            return Ok(queue);
+        }
+        let app = self.owner.upgrade().ok_or(QueueError::InvalidConfiguration)?;
+        let factory = self.factory.clone();
+        let definition = self.definition.clone();
+        let owner = app.clone();
+        self.connection.resolve(&app, || format!("队列连接 {}", self.definition.name()), move || async move {
+            let create = async { factory(owner, definition.clone()).await };
             let queue = AssertUnwindSafe(create).catch_unwind().await
                 .map_err(|_| QueueError::InvalidConfiguration)??;
-            if queue.get_connection_name() != self.definition.name()
-                || queue.default_queue() != self.default_queue()
+            if queue.get_connection_name() != definition.name()
+                || queue.default_queue() != definition.config().queue()
             {
                 return Err(QueueError::InvalidConfiguration);
             }
@@ -119,7 +133,7 @@ impl Queue for LazyQueue {
     }
 
     fn default_queue(&self) -> &str {
-        self.definition.config().get("queue").and_then(|value| value.as_str()).unwrap_or("default")
+        self.definition.config().queue()
     }
 
     forward!(size(queue: Option<&'a str>) -> u64);

@@ -7,6 +7,11 @@ use super::assertions::{Rendered, Rule, address_assertions, assert_body};
 
 /// Describes an application email for a selected mailer.
 pub trait Mailable: Send + Sync {
+    /// 将分段定义的邮件转换为可继续配置的消息。
+    fn build(&self) -> crate::Result<crate::mail::Message> {
+        crate::mail::Message::from_mailable(self)
+    }
+
     /// 返回邮件的具体类型，用于队列观测。
     fn queue_subject_type(&self) -> &'static str {
         std::any::type_name::<Self>()
@@ -16,8 +21,12 @@ pub trait Mailable: Send + Sync {
         std::any::type_name::<Self>()
     }
 
-    fn envelope(&self) -> MailResult<Envelope>;
-    fn content(&self) -> MailResult<Content>;
+    fn envelope(&self) -> MailResult<Envelope> {
+        Ok(Envelope::default())
+    }
+    fn content(&self) -> MailResult<Content> {
+        Ok(Content::default())
+    }
 
     address_assertions!(has_from, assert_from, from);
     address_assertions!(has_to, assert_to, to);
@@ -34,7 +43,8 @@ pub trait Mailable: Send + Sync {
     }
 
     fn has_subject(&self, subject: &str) -> MailResult<bool> {
-        Ok(self.envelope()?.subject == subject)
+        let message = self.build().map_err(crate::mail::composition)?;
+        Ok(message.envelope()?.subject == subject)
     }
 
     #[track_caller]
@@ -117,11 +127,13 @@ pub trait Mailable: Send + Sync {
     }
 
     fn has_tag(&self, tag: &str) -> MailResult<bool> {
-        Ok(self.envelope()?.tags.iter().any(|value| value == tag))
+        let message = self.build().map_err(crate::mail::composition)?;
+        Ok(message.envelope()?.tags.iter().any(|value| value == tag))
     }
 
     fn has_metadata(&self, name: &str, value: &str) -> MailResult<bool> {
-        Ok(self
+        let message = self.build().map_err(crate::mail::composition)?;
+        Ok(message
             .envelope()?
             .metadata
             .get(name)
@@ -163,14 +175,15 @@ pub trait Mailable: Send + Sync {
 
     /// Checks the declared source and options without reading attachment files.
     fn has_attachment(&self, attachment: &AttachmentSource) -> MailResult<bool> {
-        if self
+        let message = self.build().map_err(crate::mail::composition)?;
+        if message
             .attachment_sources()?
             .iter()
             .any(|item| attachment.matches(item))
         {
             return Ok(true);
         }
-        Ok(self
+        Ok(message
             .attachments()?
             .iter()
             .any(|item| attachment.matches_materialized(item)))
@@ -194,11 +207,12 @@ pub trait Mailable: Send + Sync {
     where
         Self: Sized,
     {
+        let message = self.build().expect("无法构建邮件");
         assert!(
-            self.attachment_sources()
+            message.attachment_sources()
                 .expect("could not inspect mailable attachment sources")
                 .is_empty()
-                && self
+                && message
                     .attachments()
                     .expect("could not inspect mailable attachments")
                     .is_empty(),

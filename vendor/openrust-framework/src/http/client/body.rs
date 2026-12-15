@@ -38,6 +38,11 @@ impl Body {
         }
     }
 
+    pub(super) fn is_stream(&self) -> super::Result<bool> {
+        let state = self.lock().map_err(super::Error::ResponseBody)?;
+        Ok(matches!(*state, State::Stream(_)))
+    }
+
     pub fn take_stream(&self) -> super::Result<super::ResponseStream> {
         let mut state = self.lock().map_err(super::Error::ResponseBody)?;
         if matches!(*state, State::Stream(_))
@@ -55,6 +60,14 @@ impl Body {
             .lock()
             .map_err(|_| io::Error::other("HTTP 响应正文锁中毒"))
     }
+    /// 诊断只读取现有缓冲，不移动游标，也不为文件或流触发 I/O。
+    pub(super) fn buffered(&self) -> Option<Bytes> {
+        match &*self.lock().ok()? {
+            State::Memory { bytes, .. } => Some(bytes.clone()),
+            _ => None,
+        }
+    }
+
     pub fn read(&self) -> io::Result<Bytes> {
         let mut state = self.lock()?;
         match &mut *state {

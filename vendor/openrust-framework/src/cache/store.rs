@@ -73,7 +73,7 @@ impl StoreCore {
             .await
     }
 
-    fn key(&self, key: &str) -> String {
+    pub(super) fn key(&self, key: &str) -> String {
         format!("{}{key}", self.prefix)
     }
 }

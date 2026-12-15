@@ -327,7 +327,10 @@ impl Application {
 
     /// Runs the HTTP kernel and any configured companion services.
     pub async fn start(self) -> Result<(), Box<dyn Error + Send + Sync>> {
-        http::Kernel::new(self).serve().await
+        // 陪伴服务可能晚于 HTTP runner 停止，此前仍需使用同一连接池。
+        let result = http::Kernel::new(self.share()).serve().await;
+        self.finish_runtime().await;
+        result
     }
 
     /// 将应用交给调用方的 Axum 服务器。首个请求完成 HTTP 内核启动。
@@ -699,6 +702,12 @@ impl Application {
         output: &mut Output,
         error: impl Error + Send + Sync + 'static,
     ) {
+        if (&error as &dyn Error)
+            .downcast_ref::<crate::console::ConsoleError>()
+            .is_some_and(|error| error.command_exit_code() == 141)
+        {
+            return;
+        }
         let error = crate::contracts::debug::SharedException::new(error);
         if let Some(dump) = Exception::Error(&error)
             .downcast_ref::<crate::console::ConsoleError>()
@@ -1240,6 +1249,27 @@ impl Application {
         .is_err()
         {
             tasks.cut_off();
+        }
+    }
+
+    pub(crate) async fn finish_runtime(&self) {
+        let tasks = self.background_tasks();
+        let timeout = self.shutdown_timeout();
+        tasks.begin();
+        if tokio::time::timeout(tasks.remaining(timeout), self.finish_background())
+            .await
+            .is_err()
+        {
+            tasks.cut_off();
+        }
+        let Some(manager) = self.container_handle().built::<crate::database::DatabaseManager>() else {
+            return;
+        };
+        if tokio::time::timeout(tasks.remaining(timeout), manager.shutdown())
+            .await
+            .is_err()
+        {
+            tracing::warn!("数据库关闭超时，仍有连接未归还");
         }
     }
 
@@ -1853,7 +1883,7 @@ impl Application {
         let config = self.configuration_repository()?;
         crate::filesystem::register_signed_routes(&mut routes, config.as_ref())
             .map_err(routing_failed)?;
-        crate::workflow::register_routes(&mut routes).map_err(routing_failed)?;
+        crate::workflow::routes(&mut routes).map_err(routing_failed)?;
         routes.validate_unique_routes().map_err(routing_failed)?;
         if let Some(uri) = health {
             if routes.has_health_route_conflict(uri) {
@@ -1898,6 +1928,7 @@ impl Application {
             &auth_crates,
         )
         .map_err(routing_failed)?;
+        crate::auth::Registry::install(&self.shared.container, pages)?;
         self.shared.container.instance(Arc::new(pages))?;
         self.shared
             .routes

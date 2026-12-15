@@ -1,4 +1,4 @@
-use std::time::Duration;
+use crate::notifications::slack::request_timeout;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -18,6 +18,25 @@ const ENDPOINT: &str = "https://slack.com/api/chat.postMessage";
 
 /// Posts Slack notifications through the Bot API or an incoming webhook.
 pub struct SlackChannel;
+
+impl SlackChannel {
+    pub(crate) async fn send_typed(
+        route: crate::slack::Route,
+        message: crate::slack::Message,
+    ) -> NotificationResult<()> {
+        let route = crate::slack::SlackRoute::from(route);
+        let mut payload = message.to_json();
+        if let Some(url) = route.webhook {
+            send_webhook(payload, &url).await?;
+        } else {
+            let channel = route.channel.filter(|id| !id.trim().is_empty())
+                .ok_or_else(|| delivery("Slack 通知缺少频道"))?;
+            payload.insert("channel".into(), channel.into());
+            send_message(payload, route.token).await?;
+        }
+        Ok(())
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 struct QueuedSlackMessage {
@@ -119,7 +138,7 @@ async fn send_webhook(
         .as_json()
         .redact_url()
         .without_redirecting()
-        .timeout(Duration::from_secs(10))
+        .timeout(request_timeout()?)
         .max_response_bytes(1024 * 1024)
         .post(url, &payload)
         .await
@@ -127,9 +146,11 @@ async fn send_webhook(
             delivery("The Slack webhook request failed; delivery status may be unknown.")
         })?;
     if !response.successful() {
-        return Err(delivery(format!(
-            "The Slack webhook returned HTTP {}.",
-            response.status().as_u16()
+        return Err(delivery(crate::queue::delivery::Rejection::new(
+            "Slack",
+            "Webhook 消息",
+            response,
+            "Webhook 投递失败。".into(),
         )));
     }
     Ok(Some(ChannelResponse::Custom(Value::String(
@@ -172,7 +193,7 @@ async fn send_message(
         .as_json()
         .accept_json()
         .without_redirecting()
-        .timeout(Duration::from_secs(10))
+        .timeout(request_timeout()?)
         .max_response_bytes(1024 * 1024)
         .post(endpoint, &payload)
         .await
@@ -180,9 +201,11 @@ async fn send_message(
             delivery("The Slack Bot API request failed; delivery status may be unknown.")
         })?;
     if !response.successful() {
-        return Err(delivery(format!(
-            "The Slack Bot API returned HTTP {}.",
-            response.status().as_u16()
+        return Err(delivery(crate::queue::delivery::Rejection::new(
+            "Slack",
+            "Bot API 消息",
+            response,
+            "Bot API 投递失败。".into(),
         )));
     }
     let payload: Value = response
@@ -190,7 +213,15 @@ async fn send_message(
         .map_err(|_| delivery("The Slack Bot API returned an invalid response."))?;
     match payload["ok"].as_bool() {
         Some(true) => Ok(Some(ChannelResponse::Custom(payload))),
-        Some(false) => Err(delivery("The Slack Bot API rejected the message.")),
+        Some(false) => {
+            // 仅用错误码分类，不把供应商响应写入失败事件。
+            let reason = "The Slack Bot API rejected the message.";
+            match payload["error"].as_str() {
+                Some("ratelimited" | "rate_limited" | "internal_error" | "fatal_error"
+                    | "service_unavailable" | "request_timeout") | None => Err(delivery(reason)),
+                Some(_) => Err(delivery(crate::queue::delivery::Refused(reason.into()))),
+            }
+        }
         None => Err(delivery("The Slack Bot API response is missing a result.")),
     }
 }

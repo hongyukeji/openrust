@@ -15,7 +15,6 @@ use serde_json::Value;
 use crate::{
     Application,
     queue::QueueFacade,
-    time::clock_timestamp,
     workflow::{
         self, RunId, RunInfo, Status, StepInfo, Token, Workflow,
         store::{Created, Delivery, EntryStatus, Kind, NewRun},
@@ -95,9 +94,14 @@ impl<W: Workflow> TestWorkflow<W> {
                     )
                     .expect("工作流输入序列化失败")
                     .to_string(),
-                    workflow::encode_context().expect("工作流上下文序列化失败"),
+                    workflow::encode_context(
+                        crate::log::context::Context::repository()
+                            .expect("工作流上下文不可用")
+                            .as_ref(),
+                    )
+                    .expect("工作流上下文序列化失败"),
                     (connection.get_connection_name(), queue),
-                    clock_timestamp(),
+                    workflow::now(),
                 );
                 run.tokens = tokens;
                 match workflow::store()

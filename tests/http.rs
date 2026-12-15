@@ -12,7 +12,7 @@ use openrust::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
     },
-    http::{Body, HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode},
     routing::{MiddlewareEntry, RouteGroup, Router},
     support::facades::Broadcast,
 };
@@ -28,7 +28,7 @@ impl Middleware for Record {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let trace = request.parts().extensions.get::<Trace>().unwrap().clone();
@@ -608,7 +608,7 @@ impl<const ID: u8> Middleware for Ranked<ID> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         self.0.handle(request, next)
     }

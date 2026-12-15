@@ -4,7 +4,9 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 #[cfg(unix)]
-use tokio::signal::unix::{Signal, SignalKind, signal};
+use crate::console::unix::{Signal, signal};
+#[cfg(unix)]
+use tokio::signal::unix::SignalKind;
 
 use super::{QueueManager, Worker, WorkerOptions, events::WorkerInterrupted};
 

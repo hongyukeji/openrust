@@ -42,6 +42,7 @@ impl Frame {
 }
 
 struct Connection {
+    active_channels: usize,
     send: mpsc::Sender<Frame>,
     disconnect: CancellationToken,
     user_id: Option<String>,
@@ -120,6 +121,7 @@ impl ChannelBroker {
         state.connections.insert(
             socket,
             Connection {
+                active_channels: 0,
                 send,
                 disconnect,
                 user_id: None,
@@ -176,6 +178,7 @@ impl ChannelBroker {
                 !subscribers.contains_key(socket) && !has_member(subscribers, &member.user_id)
             })
             .cloned();
+        let new_subscription = !subscribers.contains_key(socket);
         subscribers.entry(socket.into()).or_insert(Subscription {
             member,
             ready: true,
@@ -194,6 +197,9 @@ impl ChannelBroker {
             json!({})
         };
         let subscribed = Frame::on_channel("pusher_internal:subscription_succeeded", data, channel);
+        if new_subscription {
+            state.connections.get_mut(socket).expect("订阅连接存在").active_channels += 1;
+        }
         state.send(socket, &subscribed);
         state.replay_cache(socket, channel);
         if let Some(member) = joined {
@@ -274,7 +280,10 @@ impl ChannelBroker {
             .and_then(|sockets| sockets.get_mut(socket))
             && subscription.distributed
         {
-            subscription.ready = true;
+            if !subscription.ready {
+                subscription.ready = true;
+                state.connections.get_mut(socket).expect("在线频道连接存在").active_channels += 1;
+            }
             state.send(socket, frame);
             state.replay_cache(socket, channel);
         }
@@ -295,6 +304,19 @@ impl ChannelBroker {
                 (!sockets.is_empty()).then(|| (channel.clone(), sockets))
             })
             .collect()
+    }
+
+    pub(crate) fn terminate_user(&self, user: &str) {
+        let state = self.state.lock().unwrap();
+        for subscribers in state.channels.values() {
+            for (socket, subscription) in subscribers {
+                if subscription.member.as_ref().is_some_and(|member| member.user_id == user)
+                    && let Some(connection) = state.connections.get(socket)
+                {
+                    connection.disconnect.cancel();
+                }
+            }
+        }
     }
 
     pub(crate) fn close_presence(&self) {
@@ -389,7 +411,7 @@ impl ChannelBroker {
             })
             .collect();
         Metrics {
-            connections: state.connections.len(),
+            connections: state.connections.values().filter(|socket| socket.active_channels > 0).count(),
             channels,
         }
     }
@@ -405,6 +427,11 @@ impl State {
             return false;
         };
         let subscription = subscribers.remove(socket);
+        if subscription.as_ref().is_some_and(|item| item.ready)
+            && let Some(connection) = self.connections.get_mut(socket)
+        {
+            connection.active_channels -= 1;
+        }
         let distributed = subscription
             .as_ref()
             .is_some_and(|subscription| subscription.distributed);

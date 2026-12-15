@@ -6,7 +6,7 @@ use openrust::{
     container::Inject,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{configuration::Routing, http::Kernel},
-    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    http::{HttpError, BorrowedNext, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router},
     testing::TestApp,
 };
@@ -15,7 +15,7 @@ use openrust::{
 struct Visits(Mutex<Vec<String>>);
 
 #[middleware]
-async fn record_visits(visits: Inject<Visits>, request: &mut Request, next: Next<'_>) -> Response {
+async fn record_visits(visits: Inject<Visits>, request: &mut Request, next: BorrowedNext<'_>) -> Response {
     (*visits)
         .0
         .lock()
@@ -46,7 +46,7 @@ async fn require_role(
     policy: Section<AccessPolicy>,
     Params(post): Params<Post>,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
     required: &'static str,
     label: String,
 ) -> Result<Response, HttpError> {
@@ -77,7 +77,7 @@ struct Missing;
 async fn needs_missing(
     _: Inject<Missing>,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
 ) -> Result<Response, HttpError> {
     Ok(next.run(request).await)
 }

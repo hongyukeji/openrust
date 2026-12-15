@@ -53,7 +53,7 @@ def main():
             with (root/f"http-{cached}.log").open("w") as log:
                 server=http_helpers["serve"](binary,env,log)
                 try:
-                    def send(profile,body,status,valid=True,opaque=False):
+                    def send(profile,body,status,valid=True,opaque=False,*,query="x=%2F",padding=0):
                         nonlocal request_count
                         signature=hmac.new(SECRET.encode(),body,hashlib.sha256).hexdigest()
                         headers={"Signature":signature if valid else "0"*64}
@@ -64,7 +64,8 @@ def main():
                             headers={"webhook-id":event_id,"webhook-timestamp":str(timestamp),"webhook-signature":f"v1,{sig}"}
                         connection=http.client.HTTPConnection("127.0.0.1",port,timeout=10)
                         try:
-                            connection.putrequest("POST",f"/api/received/{profile}?x=%2F")
+                            connection.putrequest("POST",f"/api/received/{profile}?{query}")
+                            if padding:connection.putheader("X-Padding","a"*padding)
                             connection.putheader("Content-Type","application/octet-stream");connection.putheader("Content-Length",str(len(body)))
                             connection.putheader("Accept","application/json");connection.putheader("X-Source","test-supplier")
                             connection.putheader("X-Duplicate","one");connection.putheader("X-Duplicate","two")
@@ -81,6 +82,8 @@ def main():
                     send("spatie",b"invalid",403,False)
                     send("ignored",b"ignored-valid-event",200)
                     send("unknown",b"",404)
+                    send("spatie",b"",414,query="x="+"a"*8192)
+                    send("spatie",b"",431,padding=64*1024)
                     send("spatie",b"x"*(1024*1024+1),413)
                     assert int(sql("SELECT COUNT(*) FROM webhook_calls"))==previous
                     assert "0"==sql("SELECT COUNT(*) FROM jobs")

@@ -25,7 +25,9 @@ impl Migration for WorkflowTables {
                     table.long_text("output").nullable();
                     table.text("error").nullable();
                     table.timestamp("wake_at", None).nullable();
+                    table.integer("wake_nanos");
                     table.timestamp("leased_until", None).nullable();
+                    table.integer("lease_nanos").default(0);
                     table.string("lease_token", 36).nullable();
                     table.timestamp("created_at", None);
                     table.timestamp("finished_at", None).nullable();
@@ -47,6 +49,7 @@ impl Migration for WorkflowTables {
                     table.long_text("output").nullable();
                     table.text("error").nullable();
                     table.timestamp("wake_at", None).nullable();
+                    table.integer("wake_nanos");
                     table.timestamp("started_at", None);
                     table.timestamp("finished_at", None).nullable();
                     table.unique(&["run_id", "kind", "name"], None);

@@ -196,11 +196,7 @@ fn links<const K: u8>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         let user = principal::<K>(request).await?;
         user.send_email_verification_notification().await?;
         let key = user.get_email_verification_identifier()?;
-        let key = match key {
-            AuthIdentifier::String(value) => value,
-            AuthIdentifier::Integer(value) => value.to_string(),
-            AuthIdentifier::UnsignedInteger(value) => value.to_string(),
-        };
+        let key = key.to_string();
         let hash = aws_lc_rs::digest::digest(
             &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
             user.get_email_for_verification().as_bytes(),

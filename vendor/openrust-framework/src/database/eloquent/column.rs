@@ -370,7 +370,7 @@ impl<M, T> Column<M, T> {
     where
         T: QueryDecode,
     {
-        crate::database::query::Order::column(self.expr(), "asc", T::NULLABLE)
+        self.order(crate::database::Direction::Asc)
     }
 
     /// 按声明列降序排列。
@@ -378,7 +378,14 @@ impl<M, T> Column<M, T> {
     where
         T: QueryDecode,
     {
-        crate::database::query::Order::column(self.expr(), "desc", T::NULLABLE)
+        self.order(crate::database::Direction::Desc)
+    }
+
+    pub fn order(self, direction: crate::database::Direction) -> crate::database::query::Order
+    where
+        T: QueryDecode,
+    {
+        crate::database::query::Order::column(self.expr(), direction.as_str(), T::NULLABLE)
     }
 }
 

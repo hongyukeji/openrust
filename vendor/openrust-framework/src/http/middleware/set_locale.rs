@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     config::ConfigError,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     localization::{TranslationResult, canonical_locale},
     support::facades::{App, Config, Cookie},
 };
@@ -291,7 +291,7 @@ impl Middleware for SetLocale {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if self.supported.is_empty() {

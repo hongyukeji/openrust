@@ -28,7 +28,7 @@ use openrust::{
     },
     http::{HttpError, HttpFuture, Request, Response},
     mail::{
-        MailFuture, MailResult, Mailable, Message, MessageCustomization, SentMessage,
+        Email, MailFuture, MailResult, Mailable, MessageCustomization, SentMessage,
         events::{MessageSending, MessageSent},
         mailables::{
             Address, Attachment, AttachmentSource, Content, Envelope, Headers, InlineAttachment,
@@ -751,7 +751,7 @@ impl ServiceProvider for FixtureGuardProvider {
 
 struct FixtureMailTransport(PathBuf);
 
-fn record_mail(path: &Path, stage: &str, message: &Message) {
+fn record_mail(path: &Path, stage: &str, message: &Email) {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -761,12 +761,10 @@ fn record_mail(path: &Path, stage: &str, message: &Message) {
 }
 
 impl Transport for FixtureMailTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
             record_mail(&self.0, "transport", message);
-            Ok(SentMessage {
-                message: message.clone(),
-            })
+            Ok(SentMessage::new("recorded"))
         })
     }
 }
@@ -798,7 +796,7 @@ struct FixtureMailProvider;
 
 struct LocaleTransport(PathBuf);
 impl Transport for LocaleTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
             let record = json!({
                 "locale": Lang::get_locale().unwrap(),
@@ -812,9 +810,7 @@ impl Transport for LocaleTransport {
                 .open(&self.0)
                 .unwrap();
             writeln!(file, "{record}").unwrap();
-            Ok(SentMessage {
-                message: message.clone(),
-            })
+            Ok(SentMessage::default())
         })
     }
 }

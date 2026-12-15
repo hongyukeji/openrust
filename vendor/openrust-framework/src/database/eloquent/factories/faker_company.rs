@@ -4288,7 +4288,7 @@ impl UniqueFaker<'_> {
     }
 
     pub fn company(&self) -> DatabaseResult<String> {
-        self.generate("company", || self.0.company())
+        self.unique_text("company", || Ok(self.0.company()))
     }
 
     pub fn job_title(&self) -> DatabaseResult<String> {

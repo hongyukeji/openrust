@@ -69,8 +69,8 @@ fn faker_public_labels_and_private_providers_are_separate() {
     assert!(Faker::new("en_US").is_err());
     let plain = Faker::new("zh-Hans").unwrap();
     let extended = Faker::new("zh-Hans-u-nu-hanidec").unwrap();
-    plain.seed(42);
-    extended.seed(42);
+    plain.reseed(42);
+    extended.reseed(42);
     assert_eq!(plain.city(), extended.city());
     assert_eq!(extended.locale(), "zh-Hans-u-nu-hanidec");
 }

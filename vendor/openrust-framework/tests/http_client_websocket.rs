@@ -127,7 +127,7 @@ async fn websocket_upgrade_rejects_unverified_handshakes_and_does_not_follow_red
     ));
     assert!(matches!(
         factory.pending_request().connect_websocket(&url, WebSocketConfig::default()).await,
-        Err(Error::RequestFailed(response)) if response.status() == StatusCode::FOUND
+        Err(Error::Status(response)) if response.status() == StatusCode::FOUND
     ));
     timeout(Duration::from_secs(2), server)
         .await

@@ -113,7 +113,7 @@ impl Encrypter {
         payload::appears_encrypted(value)
     }
 
-    fn keys(&self) -> impl Iterator<Item = &[u8]> {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &[u8]> {
         std::iter::once(self.get_key()).chain(self.previous_keys.iter().map(Vec::as_slice))
     }
 }

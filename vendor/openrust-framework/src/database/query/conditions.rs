@@ -399,7 +399,7 @@ impl Conditions {
 
         fn literal(operand: &ValueOperand) -> Option<Json> {
             match operand {
-                ValueOperand::Value(value) => Some(search_json(value)),
+                ValueOperand::Value(value) => search_json(value),
                 ValueOperand::Column(value) => value.search_literal(),
                 ValueOperand::Expression(_) => None,
             }
@@ -413,10 +413,10 @@ impl Conditions {
         }
         let (field, operator, value) = match predicate {
             Predicate::Value(name, operation, value, _) => {
-                (name, comparison(operation)?, search_json(value))
+                (name, comparison(operation)?, search_json(value)?)
             }
             Predicate::ExpressionComparison(Column::Identifier(name), operation, value) => {
-                (name, comparison(operation)?, search_json(value))
+                (name, comparison(operation)?, search_json(value)?)
             }
             Predicate::OperandComparison(Column::Identifier(name), operation, value) => {
                 (name, comparison(operation)?, literal(value)?)
@@ -468,8 +468,9 @@ impl Conditions {
     }
 }
 
-pub(super) fn search_json(value: &Value) -> serde_json::Value {
-    match value {
+pub(super) fn search_json(value: &Value) -> Option<serde_json::Value> {
+    Some(match value {
+        Value::InvalidJson(_) => return None,
         Value::Null => serde_json::Value::Null,
         Value::Bool(value) => (*value).into(),
         Value::Integer(value) => (*value).into(),
@@ -480,7 +481,7 @@ pub(super) fn search_json(value: &Value) -> serde_json::Value {
         Value::Json(value) => value.clone(),
         Value::RawJson(value) => serde_json::from_str(value.0.get())
             .unwrap_or_else(|_| serde_json::Value::String(value.0.get().to_owned())),
-    }
+    })
 }
 
 /// 可用于查询筛选或条件组合的条件、布尔表达式及其可选形式。

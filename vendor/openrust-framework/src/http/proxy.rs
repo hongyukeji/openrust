@@ -1,5 +1,5 @@
 use std::{
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     sync::OnceLock,
 };
 
@@ -25,7 +25,11 @@ pub struct InvalidProxy(String);
 
 impl std::fmt::Display for InvalidProxy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "`{}` 不是有效的 IP 地址或网段，例如 `10.0.0.0/8`", self.0)
+        write!(
+            f,
+            "`{}` 不是有效的 IP 地址或网段，例如 `10.0.0.0/8`",
+            self.0
+        )
     }
 }
 
@@ -242,9 +246,7 @@ impl ProxyPolicy {
             let forwarded_ports = values("x-forwarded-port", H::PORT)?;
             if let Some(port_value) = forwarded_ports.first() {
                 port = Some(
-                    port_value
-                        .parse::<u16>()
-                        .ok()
+                    parse_port(port_value)
                         .filter(|&port| port != 0)
                         .ok_or(HttpError::InvalidRequest)?,
                 );
@@ -485,16 +487,28 @@ fn split_quoted(raw: &str, delimiter: char) -> Result<Vec<&str>, HttpError> {
     Ok(parts)
 }
 
+fn parse_port(value: &str) -> Option<u16> {
+    if !(1..=5).contains(&value.len()) || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
 pub(super) fn parse_authority(value: &str) -> Result<Authority, HttpError> {
     let authority = value.parse::<Authority>().map_err(invalid_request)?;
-    let suffix = authority
-        .as_str()
-        .strip_prefix(authority.host())
-        .ok_or(HttpError::InvalidRequest)?;
-    if authority.host().is_empty()
-        || value.contains(['@', '%', '\\'])
-        || (!suffix.is_empty() && authority.port_u16().is_none())
-    {
+    let host = authority.host();
+    let valid_host = match host.strip_prefix('[').and_then(|ip| ip.strip_suffix(']')) {
+        Some(ip) => ip.parse::<Ipv6Addr>().is_ok(),
+        None => {
+            !host.is_empty()
+                && host
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'))
+        }
+    };
+    let suffix = value.strip_prefix(host).ok_or(HttpError::InvalidRequest)?;
+    let valid_port = suffix.is_empty() || suffix.strip_prefix(':').and_then(parse_port).is_some();
+    if !valid_host || !valid_port {
         return Err(HttpError::InvalidRequest);
     }
     Ok(authority)

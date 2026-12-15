@@ -49,7 +49,7 @@ impl Command for StartServer {
             let restart = cache.get(RESTART).await.map_err(console_error)?;
             let shutdown = CancellationToken::new();
             let mut service = runtime
-                .prepare(shutdown.clone())
+                .prepare(shutdown.clone(), app.base_path())
                 .await
                 .map_err(console_error)?;
             let restart_signal = async {

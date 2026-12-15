@@ -8,7 +8,7 @@ use tokio::{
 };
 
 use super::{
-    Application, HttpError, HttpFuture, Middleware, Next, Request, RequestParts, Response,
+    Application, HttpError, HttpFuture, Middleware, BorrowedNext, Request, RequestParts, Response,
     ResponseParts, Routing, StatusCode, TIMEOUT, TerminableMiddleware, routes, send,
 };
 use openrust::{
@@ -193,7 +193,7 @@ impl Middleware for WaitForRelease {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await) })
     }

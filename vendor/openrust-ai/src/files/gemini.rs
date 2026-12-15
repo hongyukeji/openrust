@@ -1,6 +1,6 @@
 use std::{borrow::Cow, sync::Arc};
 
-use openrust::http::{HttpFuture, Method, client::PendingRequest};
+use openrust::http::{HttpFuture, Method, client::RequestBuilder};
 use serde::Deserialize;
 use serde_json::json;
 use url::Url;
@@ -178,10 +178,10 @@ fn trusted_session(upload: &Url, session: &Url) -> bool {
 }
 
 fn upload_header(
-    request: PendingRequest,
+    request: RequestBuilder,
     name: &'static str,
     value: &str,
-) -> AiResult<PendingRequest> {
+) -> AiResult<RequestBuilder> {
     let value = value.parse().map_err(|_| AiError::InvalidFile)?;
     Ok(request.with_header(name.parse().expect("valid header name"), value))
 }

@@ -161,6 +161,27 @@ impl Filesystem for Adapter {
             }
         })
     }
+    fn list_entries<'a>(
+        &'a self,
+        directory: &'a str,
+        recursive: bool,
+        directories: bool,
+    ) -> crate::stream::BoxStream<'a, Result<String>> {
+        use crate::stream::StreamExt as _;
+
+        Box::pin(async_stream::try_stream! {
+            let path = if directory.is_empty() {
+                std::borrow::Cow::Borrowed(directory)
+            } else {
+                super::filesystem_adapter::normalize_path(directory)?
+            };
+            let mut entries = self.entries(&path, recursive, directories);
+            while let Some(entry) = entries.next().await {
+                yield entry?;
+            }
+        })
+    }
+
     fn make_directory<'a>(&'a self, path: &'a str) -> Future<'a, Result<bool>> {
         Box::pin(Self::make_directory(self, path))
     }

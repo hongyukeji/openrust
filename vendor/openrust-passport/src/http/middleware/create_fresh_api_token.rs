@@ -1,7 +1,7 @@
 use crate::{ApiTokenCookieFactory, Passport};
 use openrust::{
     contracts::{container::Container as _, http::Middleware, session::Session as _},
-    http::{HttpError, HttpFuture, Method, Next, Request, Response},
+    http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response},
     support::facades::{Auth, Cookie},
 };
 /// Add to the web group after Session and cookie middleware.
@@ -20,7 +20,7 @@ impl Middleware for CreateFreshApiToken {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let passport = openrust::container::Container::get_instance().make::<Passport>()?;

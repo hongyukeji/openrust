@@ -92,6 +92,25 @@ pub trait Filesystem: Send + Sync {
         directory: Option<&'a str>,
         recursive: bool,
     ) -> FilesystemFuture<'a, FilesystemResult<Vec<String>>>;
+    /// 按需列出相对磁盘根目录的路径。分页驱动可覆盖此方法，避免一次加载整个目录。
+    fn list_entries<'a>(
+        &'a self,
+        directory: &'a str,
+        recursive: bool,
+        directories: bool,
+    ) -> crate::stream::BoxStream<'a, FilesystemResult<String>> {
+        Box::pin(async_stream::try_stream! {
+            let entries = if directories {
+                self.directories(Some(directory), recursive).await?
+            } else {
+                self.files(Some(directory), recursive).await?
+            };
+            for entry in entries {
+                yield entry;
+            }
+        })
+    }
+
     fn make_directory<'a>(&'a self, path: &'a str) -> FilesystemFuture<'a, FilesystemResult<bool>>;
     fn delete_directory<'a>(
         &'a self,

@@ -386,6 +386,22 @@ impl Store for MemoizedStore {
         })
     }
 
+    fn replace_pair<'a>(
+        &'a self,
+        entries: &'a [(String, Value); 2],
+        expected: [&'a Value; 2],
+        ttl: Option<NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<bool>>> {
+        Box::pin(async move {
+            if self.tags.is_some() {
+                return Ok(None);
+            }
+            let _value = self.begin_write(memo_key(None, &entries[0].0));
+            let _version = self.begin_write(memo_key(None, &entries[1].0));
+            self.backend().replace_pair(entries, expected, ttl).await
+        })
+    }
+
     fn compare_and_swap<'a>(
         &'a self,
         key: &'a str,

@@ -53,6 +53,9 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     async fn confirmation(resume: workflow::Resume<u32>) -> openrust::Result<String> {
         Ok(format!("{}:{:?}", resume.value, resume.outcome))
     }
+    async fn text_confirmation(resume: workflow::Resume<String>) -> openrust::Result<String> {
+        Ok(format!("{}:{:?}", resume.value, resume.outcome))
+    }
     struct ConfirmationDetails(String, String);
     impl openrust::http::FromRequestParts for ConfirmationDetails {
         async fn from_request_parts(
@@ -89,7 +92,11 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                 Ok([
                     (
                         "app".into(),
-                        json!({"locale":"en", "key":"fixture-key-only-for-testing-32a"}),
+                        json!({
+                            "locale":"en",
+                            "key":"fixture-key-only-for-testing-32a",
+                            "signed_url_ignore":["tracking", "workflow_token", "workflow_value"]
+                        }),
                     ),
                     (
                         "workflow".into(),
@@ -107,12 +114,16 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                     let custom = workflow::resume_url("replay-approval", 2u32)?.respond(confirmation, ())?.to_string();
                     let details = workflow::webhook_url("replay-approval")?.respond(confirmation_details, [("order", "42"), ("source", "portal")])?.to_string();
                     let expired = workflow::resume_url("replay-approval", 2u32)?.expires(Timestamp::UNIX_EPOCH).to_string();
+                    let text = workflow::resume_url("unknown-text", "a b+c&d".to_owned())?
+                        .respond(text_confirmation, [("source", "mail box")])?
+                        .to_string();
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
                         openrust::http::StatusCode::OK,
-                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"details":details,"expired":expired}),
+                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"details":details,"expired":expired,"text":text}),
                     )?)
                 })?;
                 Route::get("/workflow-confirmation", confirmation)?;
+                Route::get("/workflow-text", text_confirmation)?;
                 Route::post("/workflow-confirmation/{order}", confirmation_details)?;
                 Ok(())
             }))
@@ -120,6 +131,21 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     .unwrap();
     let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let link = started["link"].as_str().unwrap();
+    let text = started["text"].as_str().unwrap();
+    assert!(text.contains("workflow_token=unknown-text&workflow_value=%22a+b%2Bc%26d%22&signature="));
+    app.get(text)
+        .await
+        .unwrap()
+        .assert_status(200)
+        .assert_content("a b+c&d:NotFound");
+    for invalid in [
+        link.replacen("workflow_token=replay-approval", "workflow_token=other", 1),
+        link.replacen("workflow_value=2", "workflow_value=3", 1),
+        link.replacen("signature=", "signature=invalid&signature=", 1),
+        format!("{link}&expires=1&expires=2"),
+    ] {
+        app.get(invalid.as_str()).await.unwrap().assert_status(403);
+    }
     app.get(started["expired"].as_str().unwrap())
         .await
         .unwrap()
@@ -132,7 +158,10 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     .await
     .unwrap()
     .assert_status(405);
-    app.get(link).await.unwrap().assert_status(202);
+    app.get(format!("{link}&tracking=mail").as_str())
+        .await
+        .unwrap()
+        .assert_status(202);
     app.get(link).await.unwrap().assert_status(404);
     let id: RunId = serde_json::from_value(started["id"].clone()).unwrap();
     let store = app
@@ -149,6 +178,15 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     );
     let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let webhook = started["webhook"].as_str().unwrap();
+    app.call(
+        http::Request::post(format!("{webhook}&workflow_value=3"))
+            .header("content-type", "application/json")
+            .body(openrust::http::Body::from("2"))
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(403);
     app.call(
         http::Request::post(webhook)
             .header("content-type", "application/json")
@@ -603,6 +641,7 @@ async fn workflow_span_subscriber_fixture() {
 
 #[tokio::test]
 async fn workflow_worker_reschedules_an_early_wakeup() {
+    use openrust::time::ToSpan;
     use openrust::{database::migrations::MigrationEntry, support::facades::Db, workflow};
     static MIGRATIONS: &[MigrationEntry] = &[
         MigrationEntry::new(
@@ -626,7 +665,7 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
     app.freeze_time().await.unwrap();
     let id = app
         .app()
-        .scope(async { DelayedWorkflow.start().await.unwrap() })
+        .scope(async { DelayedWorkflow.start().delay(2.seconds()).await.unwrap() })
         .await;
     let worker = [
         "queue:work",
@@ -635,6 +674,19 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
         "--once",
         "--force",
     ];
+    app.app().scope(expose_one_job()).await;
+    app.artisan(worker).await.assert_successful();
+    app.app()
+        .scope(async {
+            let store = workflow::store().await.unwrap();
+            let run = store.find(id).await.unwrap().unwrap();
+            assert_eq!(run.status, Status::Pending);
+            assert!(store.entries(id).await.unwrap().is_empty());
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+    app.travel(3).seconds().await.unwrap();
+    app.app().scope(expose_one_job()).await;
     app.artisan(worker).await.assert_successful();
 
     async fn waiting(app: &TestApp, id: RunId) -> Timestamp {
@@ -867,7 +919,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
                     use openrust::database::Db;
                     let mut transaction = Db::begin_transaction().await?;
                     let rolled_back = transaction
-                        .scope(|_| {
+                        .scope_boxed(|_| {
                             Box::pin(async {
                                 let started = ReplayWorkflow
                                     .start()
@@ -886,7 +938,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
                     let mut transaction = Db::begin_transaction().await?;
                     let committed = transaction
-                        .scope(|_| {
+                        .scope_boxed(|_| {
                             Box::pin(async {
                                 let started = ReplayWorkflow
                                     .start()
@@ -914,7 +966,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
                     use openrust::database::Db;
                     let mut transaction = Db::begin_transaction().await?;
                     transaction
-                        .scope(|_| {
+                        .scope_boxed(|_| {
                             Box::pin(async {
                                 assert_eq!(
                                     workflow::resume("replay-approval", 99u32).await.unwrap(),
@@ -929,7 +981,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
                     let mut transaction = Db::begin_transaction().await?;
                     transaction
-                        .scope(|_| {
+                        .scope_boxed(|_| {
                             Box::pin(async {
                                 assert_eq!(
                                     workflow::resume("replay-approval", 2u32).await.unwrap(),
@@ -992,6 +1044,45 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         .checked_sub(Duration::from_secs(300))
         .unwrap();
     assert_eq!(stored.create(pending).await.unwrap(), Created::Saved);
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    // 模拟另一名 Worker 在恢复扫描结束后改期。
+    let future = Timestamp::now().checked_add(Duration::from_secs(300)).unwrap();
+    for deadline in [future, Timestamp::now()] {
+        let Claim::Claimed { lease, .. } = stored
+            .claim(missing_wakeup, Duration::from_secs(60))
+            .await
+            .unwrap()
+        else {
+            panic!("无法领取待改期的运行");
+        };
+        assert!(
+            stored
+                .release(
+                    missing_wakeup,
+                    &lease,
+                    Outcome::Waiting { wake_at: Some(deadline) },
+                    Timestamp::now(),
+                )
+                .await
+                .unwrap()
+        );
+        if deadline == future {
+            app.artisan([
+                "queue:work",
+                "database",
+                "--queue=workflow",
+                "--once",
+                "--sleep=0",
+                "--force",
+            ])
+            .await
+            .assert_successful();
+            let run = stored.find(missing_wakeup).await.unwrap().unwrap();
+            assert_eq!(run.status, Status::Waiting);
+            assert_eq!(run.wake_at, Some(future));
+            assert!(stored.entries(missing_wakeup).await.unwrap().is_empty());
+        }
+    }
     for _ in 0..2 {
         app.artisan(["workflow:recover"]).await.assert_successful();
     }
@@ -1848,7 +1939,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
         .scope(async {
             let mut transaction = Db::begin_transaction().await.unwrap();
             let start = transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         Ok(FakeWorkflow { value: 99 }
                             .start()
@@ -1866,7 +1957,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
 
             let mut transaction = Db::begin_transaction().await.unwrap();
             let start = transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         Ok(FakeWorkflow { value: 100 }
                             .start()
@@ -2578,13 +2669,19 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
     let factory_calls = calls.clone();
     let mut app = TestApp::create(move |builder| {
         builder.with_config(|_, _| {
-            Ok([("app".into(), json!({"locale":"en"})), ("workflow".into(), json!({"default":"external","stores":{"external":{"driver":"custom","driver_name":"mock","settings":{"name":"external"}},"other":{"driver":"memory"}}}))].into())
+            Ok([("app".into(), json!({"locale":"en"}))].into())
         }).with_services(move |services| {
+            use openrust::config::workflow::{StoreConfig, Workflow};
+            let mut config = Workflow { default: "external".into(), stores: Default::default() };
+            config.add_store("external", StoreConfig::custom("mock").settings(factory_calls.clone()));
+            config.add_store("other", StoreConfig::Memory);
+            services.workflow().configure(config);
             services.workflow().extend("MOCK", move |_, definition| {
                 let calls = factory_calls.clone();
                 async move {
                     assert_eq!(definition.name(), "external");
-                    assert_eq!(definition.settings::<serde_json::Value>()?, json!({"name":"external"}));
+                    assert!(definition.settings::<String>().is_err());
+                    assert!(Arc::ptr_eq(definition.settings::<Arc<AtomicUsize>>()?, &calls));
                     calls.fetch_add(1, Ordering::SeqCst);
                     Ok(MemoryStore::default())
                 }

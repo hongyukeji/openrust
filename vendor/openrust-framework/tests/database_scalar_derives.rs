@@ -67,6 +67,32 @@ struct Contact {
 }
 
 async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
+    if matches!(connection.get_driver_name(), "pgsql" | "mysql" | "mariadb") {
+        assert_eq!(
+            query!(connection, "SELECT SUM(CAST(42.00 AS DECIMAL(20, 2)))")
+                .scalar::<OptionalContactId>()
+                .await?,
+            Some(OptionalContactId(Some(42)))
+        );
+        assert!(
+            query!(connection, "SELECT CAST(42.01 AS DECIMAL(20, 2))")
+                .scalar::<i64>()
+                .await
+                .is_err()
+        );
+        assert!(
+            query!(connection, "SELECT CAST(9223372036854775808 AS DECIMAL(20, 0))")
+                .scalar::<i64>()
+                .await
+                .is_err()
+        );
+        assert!(
+            query!(connection, "SELECT '42'")
+                .scalar::<ContactId>()
+                .await
+                .is_err()
+        );
+    }
     query!(connection, "CREATE TABLE neutral_scalar_bindings (id BIGINT NOT NULL, email TEXT NOT NULL, status TEXT)")
         .statement()
         .await?;

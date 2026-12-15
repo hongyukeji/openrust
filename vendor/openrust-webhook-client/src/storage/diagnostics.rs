@@ -46,7 +46,56 @@ pub struct ProcessingAttemptsPage {
     pub next_after: Option<u64>,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct HintDiagnostics {
+    pub id: String,
+    pub profile: String,
+    pub revision: String,
+    pub status: &'static str,
+    pub expires_at: i64,
+    pub recoverable: bool,
+}
+
 impl DatabaseWebhookStore {
+    /// 只读取提示的调度状态，不查询原业务任务号。
+    pub async fn inspect_lookup_hint(&self, id: &str) -> Result<Option<HintDiagnostics>> {
+        if id.len() != 36 {
+            return Ok(None);
+        }
+        let expired = crate::hints::expired_condition(self.clock());
+        let Some(row) = self.connection
+            .table("webhook_hints")
+            .use_write_pdo()
+            .r#where("scope_key", "=", scope_key(&self.scope))
+            .where_exact_text("scope", &self.scope)
+            .r#where("id", "=", id)
+            .where_exact_text("id", id)
+            .select(["profile", "revision", "status", "expires_at"])
+            .select_raw(&format!("case when {expired} then 1 else 0 end as due"), vec![])
+            .first_row()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let status = match text(&row, "status")? {
+            "pending" => "pending",
+            "running" => "running",
+            "completed" => "completed",
+            "ignored" => "ignored",
+            "failed" => "failed",
+            "expired" => "expired",
+            _ => return Err(Error::InvalidRecord),
+        };
+        Ok(Some(HintDiagnostics {
+            id: id.to_owned(),
+            profile: text(&row, "profile")?.to_owned(),
+            revision: text(&row, "revision")?.to_owned(),
+            status,
+            expires_at: required_number(&row, "expires_at")?,
+            recoverable: matches!(status, "pending" | "running") && required_number(&row, "due")? == 1,
+        }))
+    }
+
     /// 读取当前授权范围内的接收状态。仅选择诊断所需列。
     pub async fn inspect_receipt(&self, id: &str) -> Result<Option<ReceiptDiagnostics>> {
         if id.len() != 36 {

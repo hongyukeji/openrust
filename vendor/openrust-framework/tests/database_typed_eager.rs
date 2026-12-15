@@ -303,7 +303,7 @@ async fn exercise_generated_writes(
             .is_none()
     );
     let result: DatabaseResult<()> = connection
-        .transaction(
+        .transaction_boxed(
             |_| {
                 Box::pin(async {
                     DeclaredWrite::create()
@@ -458,7 +458,7 @@ async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResul
             verify_find_create_race(update, continuation).await?;
         } else {
             connection
-                .transaction(
+                .transaction_boxed(
                     move |_| Box::pin(verify_find_create_race(update, continuation)),
                     if connection.get_driver_name() == "mariadb" {
                         2
@@ -818,7 +818,7 @@ async fn exercise_generated_rows(
     assert!(row("具名连接批量").first().await?.is_none());
 
     let result: DatabaseResult<()> = connection
-        .transaction(
+        .transaction_boxed(
             |_| {
                 Box::pin(async move {
                     assert_eq!(
@@ -4688,7 +4688,7 @@ async fn exercise_bound_pivot_callback(
 
     let inside = scoped.clone();
     let rollback = connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let inside = inside.clone();
                 Box::pin(async move {
@@ -5116,7 +5116,7 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
             Ok(())
         },
     )?;
-    let scoped = Db::union([early, query().filter(id.eq(7))])?.filter(id.ge(2));
+    let scoped = openrust::db::union([early, query().filter(id.eq(7))]).filter(id.ge(2));
     assert_eq!(scoped.order_by(id.asc()).pluck(id).await?, [2, 7]);
 
     let authors = Db::union([
@@ -5150,6 +5150,7 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
     );
     let empty =
         std::iter::empty::<openrust::database::eloquent::DeclaredBuilder<ProjectionTrack>>();
+    assert!(openrust::db::union_all(empty.clone()).pluck(id).await.is_err());
     assert!(matches!(
         Db::union(empty),
         Err(DatabaseError::InvalidQuery(_))
@@ -6839,7 +6840,7 @@ async fn exercise_factory_child_rollback(connection: &Connection) -> DatabaseRes
     let mut transaction = connection.begin_transaction().await?;
     let active = connection.clone();
     transaction
-        .scope(move |_| {
+        .scope_boxed(move |_| {
             Box::pin(async move {
                 let survivor = create!(EagerVideo {
                     id: 9630_i64,
@@ -10433,6 +10434,21 @@ async fn postgres_typed_eager() -> DatabaseResult<()> {
 
 #[tokio::test]
 async fn sqlite_typed_eager_through_http() {
+    #[openrust::query]
+    struct SortAuthors {
+        direction: String,
+    }
+
+    async fn sorted(input: openrust::http::Query<SortAuthors>) -> openrust::Result<ResponseJson<Json>> {
+        let direction = input.direction.parse::<openrust::db::Direction>()?;
+        let ids = openrust::db::table("eager_authors")
+            .select(["id"])
+            .order_by(openrust::db::col("id").order(direction))
+            .get::<i64>()
+            .await?;
+        Ok(ResponseJson(json!(ids)))
+    }
+
     async fn index() -> Result<ResponseJson<Json>, HttpError> {
         Ok(ResponseJson(json!(authors().await?.to_array()?)))
     }
@@ -10637,6 +10653,7 @@ async fn sqlite_typed_eager_through_http() {
         .with_config(configuration)
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.get("/authors", index)?;
+            router.get("/authors/sorted", sorted)?;
             router.get("/authors/missing", missing)?;
             router.get("/authors/ranked", ranked)?;
             router.get("/authors/with-comment", with_comment)?;
@@ -10705,6 +10722,21 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(post["comments"].as_array().unwrap().len(), 2);
     assert_eq!(post["tags"].as_array().unwrap().len(), 1);
     assert_eq!(body[1]["mentor"]["id"], 1);
+    for (direction, expected) in [("asc", [1, 2, 3]), ("DeSc", [3, 2, 1])] {
+        let response = client
+            .get(format!("{url}/sorted?direction={direction}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.json::<Json>().await.unwrap(), json!(expected));
+    }
+    let invalid = client
+        .get(format!("{url}/sorted?direction=sideways"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), 400);
     let response = client.get(format!("{url}/missing")).send().await.unwrap();
     let status = response.status();
     let body: Json = response.json().await.unwrap();

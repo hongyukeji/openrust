@@ -327,7 +327,7 @@ fn extension_method(id: &str, name: &str) -> Option<Builtin> {
         },
         (FILE, "mimetype") => |faker, _| Ok(faker.mime_type().into()),
         (FILE, "extension") => |faker, _| Ok(faker.file_extension().into()),
-        (UUID, "uuid3") => |faker, _| Ok(faker.uuid().to_string().into()),
+        (UUID, "uuid3") => |faker, _| Ok(faker.uuid3().to_string().into()),
         (NUMBER, "randomdigit") => |faker, _| Ok(i64::from(faker.random_digit()).into()),
         (NUMBER, "randomdigitnotzero") => {
             |faker, _| Ok(i64::from(faker.random_digit_not_null()).into())
@@ -400,6 +400,8 @@ fn defaults(name: &str) -> Option<Builtin> {
         "safeemail" => |faker, _| Ok(faker.safe_email().into()),
         "username" => |faker, _| Ok(faker.user_name().into()),
         "uuid" => |faker, _| Ok(faker.uuid().to_string().into()),
+        "uuid3" => |faker, _| Ok(faker.uuid3().to_string().into()),
+        "ulid" => |faker, _| Ok(faker.ulid().to_string().into()),
         "randomdigitnotnull" => |faker, _| Ok(i64::from(faker.random_digit_not_null()).into()),
         "boolean" => |faker, args| {
             let [chance] = arguments(args)?;

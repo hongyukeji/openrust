@@ -676,7 +676,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
                         use crate::contracts::container::Container as _;
                         return container
                             .get::<crate::database::DatabaseManager>("db")?
-                            .connection(Some(&name));
+                            .connection(name.as_str());
                     }
                 }
                 return Db::connection(Some(&name));

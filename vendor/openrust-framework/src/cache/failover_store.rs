@@ -3,7 +3,7 @@ use std::{
     collections::HashSet,
     num::NonZeroU64,
     sync::{Arc, Mutex, Weak},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use crate::{
@@ -29,13 +29,61 @@ tokio::task_local! {
 pub struct FailoverStore {
     manager: Weak<CacheManagerState>,
     owner: Weak<Container>,
-    stores: Vec<String>,
+    stores: Vec<Member>,
     prefix: String,
-    failed: Mutex<HashSet<String>>,
+}
+
+const COOLDOWN: Duration = Duration::from_secs(10);
+
+struct Member {
+    name: String,
+    repository: Option<Arc<Repository>>,
+    retry_at: Mutex<Option<SystemTime>>,
+}
+
+impl Member {
+    fn skip(&self) -> bool {
+        let now = super::engine::system_now();
+        let mut retry = self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match *retry {
+            None => false,
+            Some(at) if now < at => true,
+            Some(_) => {
+                // 冷却结束后只允许第一个请求探测恢复情况。
+                *retry = Some(now.checked_add(COOLDOWN).unwrap_or(now));
+                false
+            }
+        }
+    }
+
+    fn failed(&self) -> bool {
+        let now = super::engine::system_now();
+        self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+            .replace(now.checked_add(COOLDOWN).unwrap_or(now)).is_none()
+    }
+
+    fn recovered(&self) {
+        *self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+}
+
+fn value_error(error: &CacheError) -> bool {
+    // 字符串驱动和扩展可以通过框架错误包装计数器错误。
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(error) = cause {
+        if matches!(error.downcast_ref::<CacheError>(), Some(
+            CacheError::MissingCounter | CacheError::InvalidType { .. } | CacheError::InvalidValue
+        )) {
+            return true;
+        }
+        cause = error.source();
+    }
+    false
 }
 
 impl FailoverStore {
     pub(super) fn new(
+        resolver: &CacheManager,
         manager: Weak<CacheManagerState>,
         owner: Weak<Container>,
         stores: Vec<String>,
@@ -47,18 +95,23 @@ impl FailoverStore {
         Ok(Self {
             manager,
             owner,
-            stores,
+            stores: stores.into_iter().map(|name| Member {
+                // 和直接取得的仓储一样，已解析成员不跟随同名存储的运行期替换。
+                repository: resolver.driver(Some(&name)).ok(),
+                name,
+                retry_at: Mutex::default(),
+            }).collect(),
             prefix,
-            failed: Mutex::default(),
         })
     }
 
-    fn manager(&self) -> CacheResult<CacheManager> {
-        Ok(CacheManager::from_state(
-            self.manager
-                .upgrade()
-                .ok_or(CacheError::InvalidConfiguration)?,
-        ))
+    fn repository(&self, member: &Member) -> CacheResult<Arc<Repository>> {
+        if let Some(repository) = &member.repository {
+            return Ok(repository.clone());
+        }
+        // 独立管理器允许部分成员暂时无法解析。重试不缓存强引用，避免循环配置互相持有。
+        let state = self.manager.upgrade().ok_or(CacheError::InvalidConfiguration)?;
+        CacheManager::from_state(state).driver(Some(&member.name))
     }
 
     fn identity(&self) -> usize {
@@ -83,22 +136,26 @@ impl FailoverStore {
             // Each nested attempt receives the path taken by its caller, including across awaits.
             ACTIVE_FAILOVERS
                 .scope(self.enter()?, async move {
-                    let manager = self.manager()?;
                     let mut failed = Vec::new();
                     let mut outcome = Err(CacheError::InvalidConfiguration);
-                    for name in &self.stores {
-                        outcome = match manager.store(Some(name)) {
+                    for (index, member) in self.stores.iter().enumerate() {
+                        if index + 1 < self.stores.len() && member.skip() {
+                            continue;
+                        }
+                        outcome = match self.repository(member) {
                             Ok(store) => operation(store).await,
                             Err(error) => Err(error),
                         };
-                        match &outcome {
-                            // the framework stores can return false for a missing counter. It
-                            // ends failover even though Rust represents it as a typed error.
-                            Ok(_) | Err(CacheError::MissingCounter) => break,
-                            Err(error) => failed.push(CacheFailedOver {
-                                store_name: name.clone(),
+                        if outcome.as_ref().err().is_none_or(value_error) {
+                            member.recovered();
+                            break;
+                        }
+                        if let Err(error) = &outcome && member.failed() {
+                            tracing::warn!(failed_store = %member.name, %error, "缓存存储发生故障");
+                            failed.push(CacheFailedOver {
+                                store_name: member.name.clone(),
                                 exception: error.to_string(),
-                            }),
+                            });
                         }
                     }
                     self.notify(failed).await;
@@ -108,19 +165,7 @@ impl FailoverStore {
         })
     }
 
-    async fn notify(&self, mut events: Vec<CacheFailedOver>) {
-        {
-            let mut previous = self
-                .failed
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let next = events
-                .iter()
-                .map(|event| event.store_name.clone())
-                .collect();
-            events.retain(|event| !previous.contains(&event.store_name));
-            *previous = next;
-        }
+    async fn notify(&self, events: Vec<CacheFailedOver>) {
         if events.is_empty() {
             return;
         }
@@ -142,22 +187,10 @@ impl FailoverStore {
         operation: impl Fn(&dyn LockProvider) -> CacheResult<Box<dyn Lock>>,
     ) -> CacheResult<Box<dyn Lock>> {
         ACTIVE_FAILOVERS.sync_scope(self.enter()?, || {
-            let manager = self.manager()?;
-            let mut last = CacheError::LocksUnsupported;
-            for name in &self.stores {
-                let result = manager.store(Some(name)).and_then(|store| {
-                    let backend = crate::contracts::cache::Repository::get_store(store.as_ref());
-                    let locks = backend
-                        .lock_provider()
-                        .ok_or(CacheError::LocksUnsupported)?;
-                    operation(locks)
-                });
-                match result {
-                    Ok(lock) => return Ok(lock),
-                    Err(error) => last = error,
-                }
-            }
-            Err(last)
+            // 锁不能切换后端，否则主存储恢复时可能同时出现两个持有者。
+            let store = self.repository(&self.stores[0])?;
+            let backend = store.get_store();
+            operation(backend.lock_provider().ok_or(CacheError::LocksUnsupported)?)
         })
     }
 }
@@ -226,15 +259,10 @@ impl CanFlushLocks for FailoverStore {
         Box::pin(async move {
             ACTIVE_FAILOVERS
                 .scope(self.enter()?, async {
-                    let manager = self.manager()?;
-                    let mut flushed = true;
-                    for name in &self.stores {
-                        let store = manager.store(Some(name))?;
-                        if let Some(flusher) = store.get_store().lock_flusher() {
-                            flushed &= flusher.flush_locks().await?;
-                        }
-                    }
-                    Ok(flushed)
+                    let store = self.repository(&self.stores[0])?;
+                    let backend = store.get_store();
+                    let flusher = backend.lock_flusher().ok_or(CacheError::LockFlushUnsupported)?;
+                    flusher.flush_locks().await
                 })
                 .await
         })

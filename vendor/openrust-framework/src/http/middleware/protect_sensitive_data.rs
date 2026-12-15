@@ -1,7 +1,7 @@
 use crate::{
     container::ParameterValue,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, RequestAttributes, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, RequestAttributes, Response},
 };
 
 const KEY: &str = "openrust.http.sensitive_data";
@@ -41,7 +41,7 @@ impl Middleware for ProtectSensitiveData {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             Self::mark(request, "[sensitive request]");

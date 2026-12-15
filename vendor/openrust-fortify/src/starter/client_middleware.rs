@@ -1,7 +1,7 @@
 //! 客户端认证路径保持不可缓存，敏感凭据只接受请求正文或正式认证标头。
 use openrust::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 pub(super) struct NoStore;
@@ -9,7 +9,7 @@ impl Middleware for NoStore {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             request
@@ -30,7 +30,7 @@ impl Middleware for BodyCredentials {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !matches!(
@@ -83,7 +83,7 @@ impl<M: openrust::contracts::auth::Authenticatable> Middleware for UserModel<M> 
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let user = openrust::auth::Auth::user(request)

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{container::ServiceKey, support::facades::Facade};
 
 use super::{
-    MailFake, MailManager, MailResult, Mailable, Mailer, PendingMail, SentMessage,
+    BoundPendingMail, MailFake, MailManager, MailResult, Mailable, Mailer, DeliveredMessage,
     mailables::Address, message::Preview,
 };
 
@@ -90,7 +90,7 @@ impl Mail {
             .mailer(name)
     }
 
-    pub fn to(address: impl Into<Address>) -> MailResult<PendingMail> {
+    pub fn to(address: impl super::Recipients) -> MailResult<BoundPendingMail> {
         Ok(Self::get_facade_root()
             .map_err(super::transport)?
             .to(address))
@@ -109,11 +109,11 @@ impl Mail {
         Self::mailer(None)?.always_return_path(address)
     }
 
-    pub async fn send(mailable: &dyn Mailable) -> MailResult<Option<SentMessage>> {
+    pub async fn send(mailable: &dyn Mailable) -> MailResult<Option<DeliveredMessage>> {
         Self::mailer(mailable.mailer())?.send(mailable).await
     }
 
-    pub async fn send_now(mailable: &dyn Mailable) -> MailResult<Option<SentMessage>> {
+    pub async fn send_now(mailable: &dyn Mailable) -> MailResult<Option<DeliveredMessage>> {
         Self::mailer(mailable.mailer())?.send_now(mailable).await
     }
 }

@@ -822,15 +822,29 @@ async fn console_span_subscriber_fixture() -> TestResult {
     fn register_traced_commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         artisan
             .command("span:daemon", |output| {
+                let context = openrust::context::Context::current().unwrap();
+                assert!(openrust::console::command_span(&context).is_disabled());
                 output.stdout.push_str("daemon ran\n")
             })?
             .long_running();
         artisan.command("span:pass {token}", |output| {
+            let context = openrust::context::Context::current().unwrap();
+            let span = openrust::console::command_span(&context);
+            assert_eq!(span.metadata().unwrap().name(), "command");
             output.stdout.push_str("command ran\n");
         })?;
         artisan.command_with(
             "span:fail",
-            AsyncCommandCallback::new(|_, _, _| Box::pin(async { Ok(23) })),
+            AsyncCommandCallback::new(|_, _, _| Box::pin(async {
+                let context = openrust::context::Context::current().unwrap();
+                let expected = openrust::console::command_span(&context).id().unwrap();
+                context.scope(async {
+                    tokio::task::yield_now().await;
+                    let restored = openrust::context::Context::current().unwrap();
+                    assert_eq!(openrust::console::command_span(&restored).id(), Some(expected));
+                }).await;
+                Ok(23)
+            })),
         )?;
         Schedule::configure(|schedule| {
             schedule.command_args("span:pass", ["private-argument".into()]);

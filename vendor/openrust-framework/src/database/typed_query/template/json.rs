@@ -47,8 +47,8 @@ impl<T: Serialize, const N: usize> JsonElement for [T; N] where [T; N]: Serializ
 
 #[doc(hidden)]
 pub fn __query_json(value: impl Serialize) -> QueryValue<'static> {
-    match serde_json::value::to_raw_value(&value) {
-        Ok(value) => QueryValue::RawJson(crate::database::value::RawJson(value)),
+    match crate::database::RawJson::encode(value) {
+        Ok(value) => QueryValue::RawJson(value),
         Err(error) => QueryValue::Invalid(error.into()),
     }
 }

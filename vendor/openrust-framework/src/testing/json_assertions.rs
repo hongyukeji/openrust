@@ -33,11 +33,9 @@ impl TestResponse {
     pub fn assert_json(&self, expected: impl Serialize) -> &Self {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
-        assert!(
-            contains_json(actual, &expected),
-            "响应 JSON 缺少预期子集 {expected}，实际为 {actual}{}",
-            self.response_diagnostic()
-        );
+        if let Some(reason) = json_difference(actual, &expected, false) {
+            panic!("响应 JSON 缺少预期子集：{reason}{}", self.response_diagnostic());
+        }
         self
     }
 
@@ -51,12 +49,9 @@ impl TestResponse {
     pub fn assert_exact_json(&self, expected: impl Serialize) -> &Self {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
-        assert_eq!(
-            actual,
-            &expected,
-            "响应 JSON 不完全相同{}",
-            self.response_diagnostic()
-        );
+        if let Some(reason) = json_difference(actual, &expected, true) {
+            panic!("响应 JSON 不完全相同：{reason}{}", self.response_diagnostic());
+        }
         self
     }
 
@@ -70,12 +65,9 @@ impl TestResponse {
     pub fn assert_similar_json(&self, expected: impl Serialize) -> &Self {
         let actual = sort_json(self.assertion_json_document());
         let expected = sort_json(&self.serialize_expectation(expected));
-        assert_eq!(
-            actual,
-            expected,
-            "响应 JSON 不相似{}",
-            self.response_diagnostic()
-        );
+        if let Some(reason) = json_difference(&actual, &expected, true) {
+            panic!("响应 JSON 不相似（排序后）：{reason}{}", self.response_diagnostic());
+        }
         self
     }
 
@@ -493,26 +485,69 @@ impl TestResponse {
     }
 }
 
-fn contains_json(actual: &Value, expected: &Value) -> bool {
-    match (actual, expected) {
-        (Value::Object(actual), Value::Object(expected)) => expected.iter().all(|(key, value)| {
-            actual
-                .get(key)
-                .is_some_and(|actual| contains_json(actual, value))
-        }),
-        (Value::Array(actual), Value::Array(expected)) => {
-            actual.len() >= expected.len()
-                && actual
-                    .iter()
-                    .zip(expected)
-                    .all(|(a, e)| contains_json(a, e))
+// 片段搜索只需要匹配结果，不为每次尝试构造差异文本。
+fn json_difference(actual: &Value, expected: &Value, exact: bool) -> Option<String> {
+    let mut path = String::new();
+    let reason = compare_json(actual, expected, exact, Some(&mut path))?;
+    let subject = if path.is_empty() { "响应根" } else { &path };
+    Some(format!("{subject}：{reason}"))
+}
+
+fn compare_json(
+    actual: &Value,
+    expected: &Value,
+    exact: bool,
+    mut path: Option<&mut String>,
+) -> Option<String> {
+    let mut child = |key: &dyn std::fmt::Display, found: Option<&Value>, value: &Value| {
+        use std::fmt::Write as _;
+        let path = path.as_deref_mut();
+        let length = path.as_ref().map_or(0, |path| path.len());
+        let mut path = path;
+        if let Some(path) = path.as_deref_mut() {
+            if length != 0 {
+                path.push('.');
+            }
+            let _ = write!(path, "{key}");
         }
-        _ => actual == expected,
+        let reason = match found {
+            Some(found) => compare_json(found, value, exact, path.as_deref_mut()),
+            None => Some(path.as_ref().map_or_else(String::new, |_| "缺少字段或数组项".into())),
+        };
+        if reason.is_none() && let Some(path) = path {
+            path.truncate(length);
+        }
+        reason
+    };
+    match (actual, expected) {
+        (Value::Object(actual), Value::Object(expected)) => {
+            for (key, value) in expected {
+                if let Some(reason) = child(key, actual.get(key), value) {
+                    return Some(reason);
+                }
+            }
+            if exact && let Some(key) = actual.keys().find(|key| !expected.contains_key(*key)) {
+                return Some(format!("多余字段 {key}"));
+            }
+            None
+        }
+        (Value::Array(actual), Value::Array(expected)) => {
+            for (index, value) in expected.iter().enumerate() {
+                if let Some(reason) = child(&index, actual.get(index), value) {
+                    return Some(reason);
+                }
+            }
+            (exact && actual.len() > expected.len()).then(|| {
+                format!("预期 {} 项，实际 {} 项", expected.len(), actual.len())
+            })
+        }
+        _ if actual == expected => None,
+        _ => Some(path.map_or_else(String::new, |_| format!("预期 {expected}，实际 {actual}"))),
     }
 }
 
 fn find_json_fragment(actual: &Value, expected: &Value, path: &str) -> Option<String> {
-    if contains_json(actual, expected) {
+    if compare_json(actual, expected, false, None).is_none() {
         return Some(path.to_owned());
     }
     let descend = |segment: &str, value| {

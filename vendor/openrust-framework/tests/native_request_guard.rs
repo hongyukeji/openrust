@@ -5,7 +5,7 @@ use std::sync::{
 
 use openrust::{
     auth::{
-        AuthResult, Authenticatable, Authenticate, Authenticated, RememberToken,
+        Authenticatable, Authenticate, Authenticated, RememberToken,
         guard::{Auth, RequestGuard},
     },
     container::{Inject, singleton},
@@ -46,8 +46,9 @@ struct ApiKeys {
 impl RequestGuard for ApiKeys {
     type User = ApiAccount;
 
-    async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
+    async fn user(&self, request: &Request) -> openrust::Result<Option<ApiAccount>> {
         self.keys.calls.fetch_add(1, Ordering::AcqRel);
+        tokio::task::yield_now().await;
         match request.try_bearer_token()? {
             Some(key) if key == self.keys.accepted => Ok(Some(ApiAccount {
                 id: "0007".into(),
@@ -66,7 +67,7 @@ struct OperatorKeys;
 impl RequestGuard for OperatorKeys {
     type User = Operator;
 
-    async fn user(&self, _: &mut Request) -> AuthResult<Option<Operator>> {
+    async fn user(&self, _: &Request) -> openrust::Result<Option<Operator>> {
         Ok(Some(Operator {
             id: 13,
             password: None,
@@ -81,9 +82,38 @@ struct UnusedApiKeys;
 impl RequestGuard for UnusedApiKeys {
     type User = ApiAccount;
 
-    async fn user(&self, _: &mut Request) -> AuthResult<Option<ApiAccount>> {
+    async fn user(&self, _: &Request) -> openrust::Result<Option<ApiAccount>> {
         panic!("同类型身份只能读取一次");
     }
+}
+
+#[derive(Clone)]
+struct NativeOnly(String);
+
+impl Authenticatable for NativeOnly {
+    type Id = String;
+
+    fn auth_id(&self) -> String {
+        self.0.clone()
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+async fn native_only(
+    Authenticated(user): Authenticated<NativeOnly>,
+    auth: Auth<NativeOnly>,
+) -> Result<Json<Value>, HttpError> {
+    assert!(auth.check().await?);
+    assert_eq!(auth.user().await?.unwrap().auth_id(), user.auth_id());
+    assert!(!auth.check_password(&openrust::hash::Password::from("fixture")).await?);
+    Ok(Json(json!({"id":auth.id().await?})))
 }
 
 async fn current(
@@ -91,10 +121,11 @@ async fn current(
     Authenticated(operator): Authenticated<Operator>,
     auth: Auth<ApiAccount>,
 ) -> Result<Json<Value>, HttpError> {
+    let id: Option<String> = auth.id().await?;
     Ok(Json(json!({
         "account":account.auth_id(),
         "operator":operator.auth_id(),
-        "auth":auth.id().await?,
+        "auth":id,
     })))
 }
 
@@ -105,10 +136,20 @@ async fn logout(auth: Auth<ApiAccount>) -> Result<&'static str, HttpError> {
 
 fn request_account(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let auth = Auth::<ApiAccount>::of(request.parts()).await?;
+        let (mut other, _) = http::Request::new(()).into_parts();
+        other.extensions.insert(openrust::auth::AuthCache::default());
+        assert!(Auth::<ApiAccount>::of(&other).await.is_err());
+        let id = request.with_container(auth.id()).await?;
         let account = request
             .user_as::<ApiAccount>(None)
             .await?
             .map(|user| user.auth_id());
+        assert_eq!(id, account);
+        assert_eq!(
+            openrust::auth::user_id(request).await?,
+            account.as_ref().map(|id| (serde_json::json!(id), "id".to_owned()))
+        );
         Response::json(StatusCode::OK, account)
     })
 }
@@ -124,6 +165,7 @@ fn app(accepted: &'static str) -> TestApp {
                 });
             })
             .with_routing(Routing::default().api(|router: &mut Router| {
+                router.get("/native-only", native_only)?;
                 router
                     .get("/current", current)?
                     .middleware(Arc::new(Authenticate::via::<ApiKeys>()))
@@ -152,6 +194,20 @@ fn request(method: &str, path: &str, key: Option<&str>) -> http::Request<Body> {
         request
     };
     request.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn native_user_is_bound_only_to_the_current_request() {
+    use openrust::auth::RequestUser;
+
+    let mut app = app("one");
+    let mut incoming = request("GET", "/api/native-only", None);
+    RequestUser::insert(incoming.extensions_mut(), NativeOnly("first".into()));
+    RequestUser::insert(incoming.extensions_mut(), NativeOnly("0007".into()));
+    let actor = incoming.extensions().get::<RequestUser<NativeOnly>>().unwrap();
+    assert!(!format!("{actor:?}").contains("0007"));
+    app.call(incoming).await.unwrap().assert_ok().assert_exact_json(json!({"id":"0007"}));
+    app.call(request("GET", "/api/native-only", None)).await.unwrap().assert_status(401);
 }
 
 #[tokio::test]

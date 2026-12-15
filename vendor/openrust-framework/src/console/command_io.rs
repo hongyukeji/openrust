@@ -17,13 +17,78 @@ impl Input {
     }
 }
 impl<'a> CommandIo<'a> {
-    /// 在当前命令中收到指定信号时调用回调。
+    pub fn is_interactive(&self) -> bool {
+        use std::io::{self, IsTerminal};
+        !self.no_interaction()
+            && self.input.is_interactive()
+            && self.output.streams_to_terminal()
+            && io::stdin().is_terminal()
+            && io::stderr().is_terminal()
+    }
+
+    pub(super) fn can_prompt(&self) -> bool {
+        self.is_interactive()
+            || (!self.no_interaction() && self.input.is_interactive() && self.input.get_stream().is_some())
+    }
+
+    pub fn verbosity(&self) -> OutputVerbosity {
+        self.output.get_verbosity()
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.output.is_quiet()
+    }
+
+    pub fn is_verbose(&self) -> bool {
+        self.output.is_verbose()
+    }
+
+    pub fn is_very_verbose(&self) -> bool {
+        self.output.is_very_verbose()
+    }
+
+    pub fn is_debug(&self) -> bool {
+        self.output.is_debug()
+    }
+
+    pub fn verbose(&mut self, message: impl AsRef<str>) {
+        self.output.diagnostic(message.as_ref(), OutputVerbosity::Verbose);
+    }
+
+    pub fn very_verbose(&mut self, message: impl AsRef<str>) {
+        self.output.diagnostic(message.as_ref(), OutputVerbosity::VeryVerbose);
+    }
+
+    pub fn debug(&mut self, message: impl AsRef<str>) {
+        self.output.diagnostic(message.as_ref(), OutputVerbosity::Debug);
+    }
+
+    pub(super) fn no_interaction(&self) -> bool {
+        self.input.no_interaction()
+    }
+
+    pub fn trap_shutdown(&self) -> std::io::Result<super::Shutdown> {
+        super::trap_stop(self).map(super::Shutdown)
+    }
+
+    pub fn shutdown(&self) -> impl Future<Output = ()> + Send + 'static {
+        let terminal = self.output.streams_to_terminal();
+        async move {
+            if terminal {
+                super::shutdown_signal().await;
+            } else {
+                std::future::pending().await
+            }
+        }
+    }
+
+    /// 一次注册一个或多个信号，共享可变回调。
     pub fn trap(
         &self,
-        signal: super::CommandSignal,
-        callback: impl Fn(super::CommandSignal) + Send + Sync + 'static,
-    ) -> Result<(), ConsoleError> {
-        self.trap_many([signal], callback)
+        signals: impl Into<super::Signals>,
+        callback: impl FnMut(super::CommandSignal) + Send + 'static,
+    ) -> std::io::Result<()> {
+        super::command_signals::trap(signals.into().0, callback)
     }
 
     /// 用同一个回调处理多个信号。每种信号先执行最新注册的回调。
@@ -32,7 +97,7 @@ impl<'a> CommandIo<'a> {
         signals: impl IntoIterator<Item = super::CommandSignal>,
         callback: impl Fn(super::CommandSignal) + Send + Sync + 'static,
     ) -> Result<(), ConsoleError> {
-        super::command_signals::trap(signals, callback)
+        super::command_signals::trap(signals, callback).map_err(ConsoleError::from_source)
     }
 
     /// 清除本次命令注册的回调，保留外层命令的注册。
@@ -239,8 +304,33 @@ impl<'a> CommandIo<'a> {
         self.input = input;
     }
 
-    pub fn line(&mut self, message: &str) -> Result<(), ConsoleError> {
-        self.line_with(message, None, None)
+    pub fn markup(&mut self, message: impl AsRef<str>) {
+        if self.verbosity() < OutputVerbosity::Normal {
+            return;
+        }
+        let output = self.output.get_output();
+        if !output.stdout_closed {
+            let line = super::markup::line(message.as_ref(), output.streams_to_terminal() && output.is_decorated());
+            self.write_stdout(&line);
+        }
+    }
+
+    pub fn ensure_written(&mut self) -> std::io::Result<()> {
+        self.output.get_output().output.write_failure.take().map_or(Ok(()), Err)
+    }
+
+    fn write_stdout(&mut self, text: &str) {
+        let output = self.output.get_output();
+        if let Err(error) = output.write_raw(text) {
+            output.output.stdout_closed = true;
+            output.output.write_failure.get_or_insert(error);
+        }
+    }
+
+    pub fn line(&mut self, message: impl AsRef<str>) {
+        if self.verbosity() >= OutputVerbosity::Normal && !self.output.get_output().stdout_closed {
+            self.write_stdout(&format!("{}\n", message.as_ref()));
+        }
     }
     pub fn line_with(
         &mut self,
@@ -255,8 +345,48 @@ impl<'a> CommandIo<'a> {
         self.output
             .writeln(wrapped.as_str(), verbosity.unwrap_or_default())
     }
-    pub fn info(&mut self, message: &str) -> Result<(), ConsoleError> {
-        self.info_with(message, OutputVerbosity::Normal)
+    pub fn info(&mut self, message: impl AsRef<str>) {
+        self.status(message.as_ref(), '●', 34, OutputVerbosity::Normal);
+    }
+
+    pub fn success(&mut self, message: impl AsRef<str>) {
+        self.status(message.as_ref(), '◆', 32, OutputVerbosity::Normal);
+    }
+
+    pub fn step(&mut self, message: impl AsRef<str>) {
+        self.status(message.as_ref(), '◇', 32, OutputVerbosity::Normal);
+    }
+
+    pub fn note(&mut self, title: impl AsRef<str>, message: impl AsRef<str>) {
+        self.info(format!("{}\n{}", title.as_ref(), message.as_ref()));
+    }
+
+    fn status(&mut self, message: &str, marker: char, color: u8, minimum: OutputVerbosity) {
+        use std::io::{self, IsTerminal};
+        if self.verbosity() < minimum {
+            return;
+        }
+        if !self.output.streams_to_terminal() || !io::stderr().is_terminal()
+            || std::env::var_os("TERM").is_some_and(|term| term == "dumb")
+        {
+            self.output.diagnostic(message, minimum);
+            return;
+        }
+        let mut marked = if self.output.get_output().error_decorated {
+            format!("\x1b[{color}m{marker}\x1b[39m")
+        } else {
+            marker.to_string()
+        };
+        for (index, line) in message.lines().enumerate() {
+            if index > 0 {
+                marked.push('\n');
+            }
+            if !line.is_empty() {
+                marked.push_str(if index == 0 { " " } else { "  " });
+                marked.push_str(line);
+            }
+        }
+        self.output.diagnostic(&marked, minimum);
     }
     pub fn info_with(
         &mut self,
@@ -285,8 +415,8 @@ impl<'a> CommandIo<'a> {
     ) -> Result<(), ConsoleError> {
         self.line_with(message, Some("question"), Some(verbosity))
     }
-    pub fn warn(&mut self, message: &str) -> Result<(), ConsoleError> {
-        self.warn_with(message, OutputVerbosity::Normal)
+    pub fn warn(&mut self, message: impl AsRef<str>) {
+        self.status(message.as_ref(), '▲', 33, OutputVerbosity::Normal);
     }
     pub fn warn_with(
         &mut self,
@@ -296,8 +426,8 @@ impl<'a> CommandIo<'a> {
         self.output.get_output().formatter().register_warning();
         self.line_with(message, Some("warning"), Some(verbosity))
     }
-    pub fn error(&mut self, message: &str) -> Result<(), ConsoleError> {
-        self.error_with(message, OutputVerbosity::Normal)
+    pub fn error(&mut self, message: impl AsRef<str>) {
+        self.status(message.as_ref(), '■', 31, OutputVerbosity::Quiet);
     }
     pub fn error_with(
         &mut self,
@@ -320,7 +450,11 @@ impl<'a> CommandIo<'a> {
         self.comment_with(&border, verbosity)?;
         self.comment_with("", verbosity)
     }
-    pub fn new_line(&mut self, count: usize) -> Result<&mut Self, ConsoleError> {
+    pub fn new_line(&mut self) {
+        self.line("");
+    }
+
+    pub fn new_lines(&mut self, count: usize) -> Result<&mut Self, ConsoleError> {
         self.output.new_line(count)?;
         Ok(self)
     }

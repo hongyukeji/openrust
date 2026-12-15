@@ -311,7 +311,7 @@ pub(super) async fn update_values<M: Model>(
 
     let state = model.state().clone();
     let saved = connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let mut updating = M::from_state(state.clone());
                 let values = values.clone();
@@ -675,7 +675,7 @@ async fn insert_declared_row<M: Model>(
         .await;
     }
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let attributes = std::mem::take(&mut attributes);
                 Box::pin(read_inserted_row::<M>(
@@ -1171,7 +1171,7 @@ pub(super) async fn change_counters<M: Model>(
 
     let original = model.state().clone();
     let (next, affected) = connection
-        .transaction(
+        .transaction_boxed(
             |transaction| {
                 let model = M::from_state(original.clone());
                 let connection = connection.clone();

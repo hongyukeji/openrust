@@ -112,8 +112,8 @@ async fn redis_metadata_is_atomic_bounded_isolated_and_uses_server_time() {
         "database".into(),
         json!({"redis":{"options":{"prefix":format!("test-{}:",uuid::Uuid::now_v7())},"default":{"url":url()}}}),
     )])));
-    let connection = openrust::redis::RedisManager::new(config)
-        .connection(None)
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
         .unwrap();
     let store = Arc::new(Repository::new(connection.clone(), "horizon:".into(), 60).unwrap());
     let item = record();
@@ -268,7 +268,7 @@ async fn same_named_master_cannot_overwrite_an_owner_or_remove_its_replacement()
             let redis = App::make::<openrust::redis::RedisManager>()
                 .await
                 .unwrap()
-                .connection(None)
+                .raw_connection(None)
                 .unwrap();
             let prefix = Config::get("horizon.prefix").unwrap().unwrap();
             let prefix = prefix.as_str().unwrap();
@@ -853,7 +853,7 @@ async fn redis_public_transport_events_follow_writes_reservations_and_commit() {
         .await
         .unwrap();
     redis
-        .connection(None)
+        .raw_connection(None)
         .unwrap()
         .set("queues:broken", b"wrong type")
         .await
@@ -1480,7 +1480,7 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
         .make::<openrust::redis::RedisManager>()
         .await
         .unwrap()
-        .connection(None)
+        .raw_connection(None)
         .unwrap();
     let payload = Payload::new("migration", json!({"precise": 9_007_199_254_740_993u64})).unwrap();
     let name = Some("migration");
@@ -1702,8 +1702,8 @@ async fn redis_horizon_repositories_preserve_job_lifecycle_tags_snapshots_and_pr
         "database".into(),
         json!({"redis":{"default":{"url":url()}}}),
     )])));
-    let connection = openrust::redis::RedisManager::new(config)
-        .connection(None)
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
         .unwrap();
     let store = Repository::new(
         connection,
@@ -2959,7 +2959,7 @@ async fn native_retries_keep_transport_ids_separate_from_the_failed_payload_uuid
         .make::<openrust::redis::RedisManager>()
         .await
         .unwrap();
-    let redis = redis.connection(None).unwrap();
+    let redis = redis.raw_connection(None).unwrap();
     let raw = json!({
         "id": "legacy-delivery",
         "payload": serde_json::to_string(&success).unwrap(),
@@ -3718,7 +3718,7 @@ async fn failover_selects_deferred_target_before_commit_and_surfaces_its_write_e
         .make::<openrust::redis::RedisManager>()
         .await
         .unwrap();
-    let primary = redis.connection(None).unwrap();
+    let primary = redis.raw_connection(None).unwrap();
     let backup = manager.connection(Some("backup")).unwrap();
     let database = app
         .app()

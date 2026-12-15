@@ -190,7 +190,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
     let factory = Factory::new().unwrap();
     assert!(matches!(
         factory.pending_request().get(&url).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert_eq!(
         factory
@@ -205,7 +205,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
     );
     assert!(matches!(
         factory.pending_request().get(&url).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert_eq!(
         factory
@@ -226,7 +226,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
             .connect_timeout(Duration::from_secs(2))
             .get(&url)
             .await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     let pending = Arc::new(Mutex::new(None));
     let captured = pending.clone();
@@ -251,7 +251,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
     };
     assert!(matches!(
         pinned().get(&pinned_url).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert!(matches!(
         pinned().with_tls_ca(Vec::new()).get(&pinned_url).await,
@@ -370,7 +370,7 @@ async fn reports_connection_setup_separately_only_when_requested() {
     let factory = Factory::new().unwrap();
     let default_failure = factory.pending_request().get(&url).await;
     assert!(
-        matches!(default_failure, Err(Error::Connection)),
+        matches!(default_failure, Err(Error::Connection(_))),
         "{default_failure:?}"
     );
     assert!(matches!(
@@ -397,7 +397,7 @@ async fn reports_connection_setup_separately_only_when_requested() {
             .timeout(Duration::from_secs(2))
             .get(&url)
             .await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     peer.await.unwrap();
 }

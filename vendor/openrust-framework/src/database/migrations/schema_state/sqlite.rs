@@ -26,24 +26,18 @@ pub(super) async fn dump(
         .map(|table| connection.grammar.table(table))
         .transpose()?;
     let statements = connection
-        .transaction(
-            move |transaction| {
-                let ledger = ledger.clone();
-                Box::pin(async move {
-                    let mut statements = transaction.select(OBJECTS, &[]).await?;
-                    if let Some(table) = ledger {
-                        let insert = format!("INSERT INTO {table} (id, migration, batch) VALUES (");
-                        let query = format!(
-                            "select ? || quote(id) || ', ' || quote(migration) || ', ' ||
-                             quote(batch) || ')' from {table} order by id"
-                        );
-                        statements.extend(transaction.select(&query, &[insert.into()]).await?);
-                    }
-                    Ok(statements)
-                })
-            },
-            1,
-        )
+        .transaction(async move |transaction| {
+            let mut statements = transaction.select(OBJECTS, &[]).await?;
+            if let Some(table) = ledger {
+                let insert = format!("INSERT INTO {table} (id, migration, batch) VALUES (");
+                let query = format!(
+                    "select ? || quote(id) || ', ' || quote(migration) || ', ' ||
+                     quote(batch) || ')' from {table} order by id"
+                );
+                statements.extend(transaction.select(&query, &[insert.into()]).await?);
+            }
+            Ok(statements)
+        })
         .await?;
     for row in statements {
         let Some(Value::Text(sql)) = row.get_at(0) else {

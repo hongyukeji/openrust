@@ -147,6 +147,14 @@ impl<'files> FormValue<'files> {
         })
     }
 }
+pub(super) fn parse_bool(value: &str) -> Option<bool> {
+    match value {
+        "1" | "true" | "on" | "yes" => Some(true),
+        "0" | "false" | "off" | "no" => Some(false),
+        _ => None,
+    }
+}
+
 macro_rules! number {
     ($method:ident,$visit:ident,$ty:ty) => {
         fn $method<V: Visitor<'de>>(
@@ -220,11 +228,8 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
         if let Value::String(value) = self.0 {
-            let boolean = match value.as_str() {
-                "1" | "true" | "on" | "yes" => true,
-                "0" | "false" | "off" | "no" => false,
-                _ => return Err(de::Error::custom("表单值不是布尔值")),
-            };
+            let boolean = parse_bool(&value)
+                .ok_or_else(|| <Self::Error as de::Error>::custom("表单值不是布尔值"))?;
             visitor.visit_bool(boolean)
         } else {
             self.0.deserialize_bool(visitor).map_err(de::Error::custom)
@@ -392,8 +397,13 @@ impl<'de> MapAccess<'de> for Mapping<'_> {
                 .as_ref()
                 .and_then(|position| position.child(&key));
             self.value = Some(FormValue(value, position, self.lists));
-            seed.deserialize(FormValue::new(Value::String(key)))
-                .map(Some)
+            let result = super::input_key::KeySeed::new(seed, &key)
+                .deserialize(FormValue::new(Value::String(key)))
+                .map(Some);
+            if result.is_err() && let Some(lists) = self.lists {
+                lists.failed_key(self.entries.len());
+            }
+            result
         } else {
             Ok(None)
         }

@@ -127,7 +127,7 @@ pub(super) async fn drop_schema_objects(
     let grammar = connection.grammar.clone();
     let excluded = Arc::clone(&connection.postgres_dont_drop);
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let grammar = grammar.clone();
                 let excluded = Arc::clone(&excluded);

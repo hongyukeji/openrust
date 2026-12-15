@@ -54,7 +54,7 @@ async fn typed_login(
     Valid(form): Valid<LoginForm>,
 ) -> Result<Json<AuthIdentifier>, HttpError> {
     let user = auth
-        .attempt(&form.email, &form.password)
+        .attempt_legacy(&form.email, &form.password)
         .remember(form.remember)
         .await?;
     Ok(Json(user.get_auth_identifier()))
@@ -64,7 +64,7 @@ async fn validate_credentials(
     auth: TypedAuth<DatabaseUser>,
     Valid(form): Valid<LoginForm>,
 ) -> Result<Json<serde_json::Value>, HttpError> {
-    let user = auth.validate(&form.email, &form.password).await?;
+    let user = auth.validate_legacy(&form.email, &form.password).await?;
     Ok(Json(json!({
         "user": user.as_ref().map(Authenticatable::get_auth_identifier),
         "logged_in": auth.check().await?,
@@ -76,10 +76,10 @@ async fn login_validated_user(
     Valid(form): Valid<LoginForm>,
 ) -> Result<Response, HttpError> {
     let user = auth
-        .validate(&form.email, &form.password)
+        .validate_legacy(&form.email, &form.password)
         .await?
         .ok_or(HttpError::Unauthenticated)?;
-    auth.login(&user).remember(form.remember).await?;
+    auth.login_legacy(&user).remember(form.remember).await?;
     Ok(Response::no_content())
 }
 
@@ -87,7 +87,7 @@ async fn typed_identity(
     auth: TypedAuth<DatabaseUser>,
 ) -> Result<Json<serde_json::Value>, HttpError> {
     Ok(Json(json!({
-        "id": auth.id().await?,
+        "id": auth.identifier().await?,
         "check": auth.check().await?,
         "user": auth.user().await?.as_ref().map(Authenticatable::get_auth_identifier)
     })))
@@ -109,7 +109,7 @@ async fn confirm_current_password(
     auth: TypedAuth<DatabaseUser>,
     Valid(form): Valid<ConfirmPassword>,
 ) -> Result<Json<serde_json::Value>, HttpError> {
-    let matches = auth.check_password(&form.password).await?;
+    let matches = auth.check_legacy_password(&form.password).await?;
     Ok(Json(json!({"matches":matches})))
 }
 

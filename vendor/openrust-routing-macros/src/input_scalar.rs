@@ -123,10 +123,22 @@ pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
 
         impl ::openrust::database::QueryDecode for #name
         where for<'__input> #ty: ::openrust::database::QueryDecode {
+            const NULLABLE: bool = <#ty as ::openrust::database::QueryDecode>::NULLABLE;
+            const RAW_JSON: bool = <#ty as ::openrust::database::QueryDecode>::RAW_JSON;
+            const POSTGRES_TEXT: bool = <#ty as ::openrust::database::QueryDecode>::POSTGRES_TEXT;
+            const INTEGER: bool = <#ty as ::openrust::database::QueryDecode>::INTEGER;
+
             fn decode_query_value(
                 value: ::openrust::database::Value,
             ) -> ::openrust::database::DatabaseResult<Self> {
                 <#ty as ::openrust::database::QueryDecode>::decode_query_value(value)
+                    .map(#construct)
+            }
+
+            fn decode_sqlite_value(
+                value: ::openrust::database::Value,
+            ) -> ::openrust::database::DatabaseResult<Self> {
+                <#ty as ::openrust::database::QueryDecode>::decode_sqlite_value(value)
                     .map(#construct)
             }
         }

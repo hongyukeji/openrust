@@ -6,7 +6,8 @@ use std::{
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use tokio::sync::OnceCell;
+use crate::config::search::{CustomEngine, EngineConfig, Search as SearchConfig};
+use crate::container::DriverCell;
 
 use crate::{
     Result, container::Container, contracts::container::Container as _, database::query::Vector,
@@ -175,10 +176,24 @@ type Factory = Arc<
 #[derive(Default)]
 pub struct Drivers {
     factories: HashMap<String, Factory>,
+    config: Option<SearchConfig>,
+    definitions: HashMap<String, CustomEngine>,
     embedder: Option<Embedder>,
 }
 
 impl Drivers {
+    /// 整体替换当前应用的搜索配置，保留自定义驱动参数的 Rust 类型。
+    pub fn configure(&mut self, config: SearchConfig) -> &mut Self {
+        self.config = Some(config);
+        self
+    }
+
+    /// 为当前应用提供驱动参数，驱动仍由 search.engine 选择。
+    pub fn define_engine(&mut self, engine: CustomEngine) -> &mut Self {
+        self.definitions.insert(engine.driver.to_ascii_lowercase(), engine);
+        self
+    }
+
     pub fn extend<E, F, Work>(&mut self, name: &str, factory: F) -> &mut Self
     where
         E: Engine,
@@ -205,13 +220,31 @@ impl Drivers {
         self
     }
 
-    pub(crate) fn install(self, container: &Container) -> Result<()> {
+    pub(crate) fn install(mut self, container: &Container) -> Result<()> {
         let runtime = container.make::<Runtime>()?;
+        if let Some(mut config) = self.config {
+            if runtime.engine.get().is_some() {
+                return Err(crate::fail("搜索引擎已经初始化，不能再替换搜索配置"));
+            }
+            if let EngineConfig::Custom(custom) = &mut config.engine {
+                // 只有可序列化的部分进入配置仓库；进程内参数随应用注册。
+                self.definitions.insert(custom.driver.to_ascii_lowercase(), custom.clone());
+                custom.settings = None;
+            }
+            container
+                .make::<dyn crate::contracts::config::Repository>()?
+                .set("search", config.into_value()?)?;
+        }
         runtime
             .drivers
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .extend(self.factories);
+        runtime
+            .definitions
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(self.definitions);
         if let Some(embedder) = self.embedder {
             *runtime
                 .embedder
@@ -225,6 +258,12 @@ impl Drivers {
 /// 自定义驱动工厂收到的应用配置。
 #[derive(Clone)]
 pub struct EngineDefinition {
+    config: EngineConfig,
+    raw: EngineParameters,
+}
+
+#[derive(Clone)]
+pub(super) struct EngineParameters {
     driver: String,
     settings: Value,
 }
@@ -232,24 +271,42 @@ pub struct EngineDefinition {
 impl std::fmt::Debug for EngineDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EngineDefinition")
-            .field("driver", &self.driver)
+            .field("driver", &self.driver())
             .finish_non_exhaustive()
     }
 }
 
 impl EngineDefinition {
-    pub fn driver(&self) -> &str {
-        &self.driver
+    pub const fn config(&self) -> &EngineConfig {
+        &self.config
     }
 
-    pub fn settings<T: DeserializeOwned>(&self) -> Result<T> {
+    pub fn driver(&self) -> &str {
+        &self.raw.driver
+    }
+
+    pub fn settings<T: 'static>(&self) -> Result<&T> {
+        let settings = match &self.config {
+            EngineConfig::Custom(engine) => engine.settings.as_ref(),
+            _ => None,
+        };
+        crate::config::DriverSettings::downcast(settings, format_args!("搜索引擎 `{}`", self.driver()))
+    }
+
+    pub fn json_settings<T: DeserializeOwned>(&self) -> Result<T> {
+        self.raw.json_settings()
+    }
+}
+
+impl EngineParameters {
+    pub(super) fn json_settings<T: DeserializeOwned>(&self) -> Result<T> {
         serde_json::from_value(self.settings.clone()).map_err(|error| {
             crate::Error::from(error).context(format!("无法读取搜索引擎 `{}` 的设置", self.driver))
         })
     }
 
     fn builtin(&self) -> Result<Option<Arc<dyn ErasedEngine>>> {
-        match self.driver() {
+        match self.driver.as_str() {
             "meilisearch" => Ok(Some(Arc::new(Meilisearch::configured(self)?))),
             "typesense" => Ok(Some(Arc::new(Typesense::configured(self)?))),
             "turbopuffer" => Ok(Some(Arc::new(Turbopuffer::configured(self)?))),
@@ -261,8 +318,9 @@ impl EngineDefinition {
 #[derive(Default)]
 pub(crate) struct Runtime {
     drivers: RwLock<HashMap<String, Factory>>,
+    definitions: RwLock<HashMap<String, CustomEngine>>,
     embedder: RwLock<Option<Embedder>>,
-    engine: OnceCell<Arc<dyn ErasedEngine>>,
+    engine: DriverCell<Arc<dyn ErasedEngine>>,
 }
 
 impl Runtime {
@@ -296,27 +354,40 @@ impl Runtime {
         }
         super::queued::debounce_window(config)?;
         let (driver, settings) = configured(config);
-        let definition = EngineDefinition { driver, settings };
-        if !matches!(definition.driver(), "database" | "discard") && definition.builtin()?.is_none()
+        let definition = EngineParameters { driver, settings };
+        if !matches!(definition.driver.as_str(), "database" | "discard") && definition.builtin()?.is_none()
         {
-            self.factory(definition.driver())?;
+            self.factory(&definition.driver)?;
         }
         Ok(())
     }
 
     pub(super) async fn current(
-        &self,
+        self: &Arc<Self>,
         container: Arc<Container>,
-        definition: EngineDefinition,
+        mut definition: EngineParameters,
     ) -> Result<Arc<dyn ErasedEngine>> {
+        let runtime = self.clone();
+        let owner = container.clone();
         let engine = self
             .engine
-            .get_or_try_init(|| async {
+            .resolve(&container, || "搜索引擎".into(), move || async move {
                 if let Some(engine) = definition.builtin()? {
                     return Ok(engine);
                 }
-                let factory = self.factory(&definition.driver)?;
-                factory(container, definition).await
+                let factory = runtime.factory(&definition.driver)?;
+                let mut custom = runtime.definitions
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get(&definition.driver)
+                    .cloned()
+                    .unwrap_or_else(|| EngineConfig::custom(&definition.driver));
+                if let Some(json) = &custom.json {
+                    definition.settings = json.clone();
+                } else if !definition.settings.is_null() {
+                    custom.json = Some(definition.settings.clone());
+                }
+                factory(owner, EngineDefinition { config: custom.into(), raw: definition }).await
             })
             .await?;
         Ok(engine.clone())
@@ -339,7 +410,7 @@ pub(super) fn http_success(
     if response.successful() {
         Ok(response)
     } else {
-        Err(crate::http::client::Error::RequestFailed(Box::new(response)).into())
+        Err(crate::http::client::Error::Status(Box::new(response)).into())
     }
 }
 
@@ -372,7 +443,7 @@ pub(crate) async fn current(container: Arc<Container>) -> Result<Option<Arc<dyn 
     }
     container
         .make::<Runtime>()?
-        .current(container, EngineDefinition { driver, settings })
+        .current(container, EngineParameters { driver, settings })
         .await
         .map(Some)
 }

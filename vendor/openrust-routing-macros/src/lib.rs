@@ -91,6 +91,54 @@ pub fn derive_event(input: TokenStream) -> TokenStream {
         .into()
 }
 
+mod slack_markdown;
+mod notification_channel;
+mod notification;
+mod mailable;
+
+#[proc_macro_derive(Mailable, attributes(mail))]
+pub fn derive_mailable(input: TokenStream) -> TokenStream {
+    mailable::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 根据接收人和消息方法生成类型化通知实现。
+#[proc_macro_attribute]
+pub fn notification(args: TokenStream, input: TokenStream) -> TokenStream {
+    if !args.is_empty() {
+        return Error::new(proc_macro2::Span::call_site(), "通知属性不接受参数")
+            .into_compile_error().into();
+    }
+    notification::expand(parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 注册类型化通知渠道和对应的投递任务。
+#[proc_macro_attribute]
+pub fn notification_channel(args: TokenStream, input: TokenStream) -> TokenStream {
+    notification_channel::expand(args.into(), parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 格式化 Slack 消息，转义普通参数，保留显式 Markdown。
+#[proc_macro]
+pub fn slack_markdown(input: TokenStream) -> TokenStream {
+    slack_markdown::expand_markdown(parse_macro_input!(input as slack_markdown::Markdown))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 注册 Slack 交互及其加密队列任务。
+#[proc_macro_attribute]
+pub fn slack_action(args: TokenStream, input: TokenStream) -> TokenStream {
+    job::slack_action(args.into(), parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 声明类型化队列任务并注册 Worker 处理器。
 #[proc_macro_attribute]
 pub fn job(args: TokenStream, input: TokenStream) -> TokenStream {
@@ -299,7 +347,7 @@ pub fn test(args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 /// 根据具名字段生成用户身份和凭据访问。
-#[proc_macro_derive(Authenticatable, attributes(auth))]
+#[proc_macro_derive(Authenticatable, attributes(auth, __auth_column))]
 pub fn derive_authenticatable(input: TokenStream) -> TokenStream {
     authenticatable::expand(parse_macro_input!(input as syn::DeriveInput))
         .unwrap_or_else(Error::into_compile_error)

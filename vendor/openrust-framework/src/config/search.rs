@@ -52,7 +52,7 @@ impl Search {
     }
 
     /// 保持搜索运行时、配置缓存和队列消费者使用的配置结构。
-    pub fn into_value(self) -> Value {
+    pub fn into_value(self) -> Result<Value, ConfigError> {
         let name = self.engine.driver().to_ascii_lowercase();
         let mut config = json!({
             "engine": name,
@@ -68,7 +68,12 @@ impl Search {
         }
         let settings = match self.engine {
             EngineConfig::Database | EngineConfig::Discard => None,
-            EngineConfig::Custom(engine) => engine.settings,
+            EngineConfig::Custom(engine) => {
+                if engine.settings.is_some() {
+                    return Err(invalid("search.engines", "可缓存的 JSON 参数，请通过 json_settings 设置"));
+                }
+                engine.json
+            }
             EngineConfig::Typesense(engine) => Some(json!(engine)),
             EngineConfig::Turbopuffer(engine) => Some(json!(engine)),
             EngineConfig::Meilisearch(engine) => Some(engine.into_value()),
@@ -76,7 +81,7 @@ impl Search {
         if let Some(settings) = settings {
             config["engines"] = json!({ (name): settings });
         }
-        config
+        Ok(config)
     }
 }
 
@@ -117,19 +122,27 @@ impl EngineConfig {
     }
 
     pub fn custom(driver: impl Into<String>) -> CustomEngine {
-        CustomEngine { driver: driver.into(), settings: None }
+        CustomEngine { driver: driver.into(), settings: None, json: None }
     }
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct CustomEngine {
     pub driver: String,
-    pub settings: Option<Value>,
+    pub settings: Option<super::DriverSettings>,
+    pub json: Option<Value>,
 }
 
 impl CustomEngine {
-    pub fn settings<T: Serialize>(mut self, settings: T) -> Result<Self, ConfigError> {
-        self.settings = Some(__serialize_section("search.engines", settings)?);
+    pub fn settings(mut self, settings: impl fmt::Debug + Send + Sync + 'static) -> Self {
+        self.settings = Some(super::DriverSettings::new(settings));
+        self.json = None;
+        self
+    }
+
+    pub fn json_settings(mut self, settings: impl Serialize) -> Result<Self, ConfigError> {
+        self.json = Some(__serialize_section("search.engines", settings)?);
+        self.settings = None;
         Ok(self)
     }
 }
@@ -216,6 +229,11 @@ pub struct TypesenseEngine {
 }
 
 impl TypesenseEngine {
+    #[must_use]
+    pub fn url(&self) -> String {
+        format!("{}://{}:{}", self.protocol, self.host, self.port)
+    }
+
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         Ok(Self {
             host: env.get_utf8("TYPESENSE_HOST")?.unwrap_or("localhost").into(),

@@ -119,7 +119,11 @@ impl Repository {
     }
 
     async fn put_flexible_millis(
-        &self, key: String, created_key: String, value: Value, ttl: Option<std::num::NonZeroU64>,
+        &self,
+        key: String,
+        created_key: String,
+        value: Value,
+        ttl: Option<std::num::NonZeroU64>,
     ) -> CacheResult<()> {
         let entries = flexible_entries(key, created_key, value)?;
         match ttl {
@@ -131,15 +135,17 @@ impl Repository {
 }
 
 fn flexible_entries(
-    key: String, created_key: String, value: Value,
+    key: String,
+    created_key: String,
+    value: Value,
 ) -> CacheResult<[(String, Value); 2]> {
-        let time = engine::system_now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|_| CacheError::InvalidValue)?;
-        let timestamp =
-            uuid::Timestamp::from_unix(uuid::NoContext, time.as_secs(), time.subsec_nanos());
-        let revision = Value::from(Uuid::new_v7(timestamp).to_string().as_str());
-        Ok([(key, value), (created_key, revision)])
+    let time = engine::system_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| CacheError::InvalidValue)?;
+    let timestamp =
+        uuid::Timestamp::from_unix(uuid::NoContext, time.as_secs(), time.subsec_nanos());
+    let revision = Value::from(Uuid::new_v7(timestamp).to_string().as_str());
+    Ok([(key, value), (created_key, revision)])
 }
 
 impl super::TypedRepository {
@@ -158,11 +164,18 @@ impl super::TypedRepository {
         let fresh = u64::try_from(Duration::from(fresh.into()).as_millis()).unwrap_or(u64::MAX);
         let stale = super::native::millis(stale.into())?;
         let created_key = format!("{CREATED_KEY}{key}");
-        let mut entries = self.view.many(&[key, &created_key]).await?.into_iter();
+        let mut entries = self
+            .read_view()?
+            .many(&[key, &created_key])
+            .await?
+            .into_iter();
         let value = entries.next().flatten();
         let revision = entries.next().flatten();
-        if let (Some(value), Some(revision)) = (value, revision)
-            && let Ok(value) = super::native::decode::<T>(key, value)
+        if let (Some(original), Some(revision)) = (value, revision)
+            && let Ok(value) = match &original {
+                Value::Json(json) => T::deserialize(json),
+                Value::Bytes(bytes) => serde_json::from_slice::<T>(bytes),
+            }
         {
             let (revision, created) = revision_time(revision).ok_or(CacheError::InvalidValue)?;
             if (engine::now()?.saturating_sub(created).max(0) as u64) < fresh {
@@ -171,6 +184,7 @@ impl super::TypedRepository {
 
             // 后台复查必须绕过请求内的 memo 快照。
             let repository = self.source.clone();
+            let writer = self.write_view()?;
             let key = key.to_owned();
             let lease = Duration::from_millis(stale.map_or(0, |ttl| ttl.get()).max(1000));
             let _ = crate::task::background(async move {
@@ -178,24 +192,69 @@ impl super::TypedRepository {
                 let Some(mut guard) = super::lock::acquire_scoped(lock, None).await? else {
                     return Ok(());
                 };
-                let result: crate::Result<()> = guard.track(async {
-                    if repository.get(&created_key).await?.as_ref() == Some(&revision) {
+                let result: crate::Result<()> = guard
+                    .track(async {
+                        if !unchanged(&repository, &key, &created_key, &original, &revision).await?
+                        {
+                            return Ok(());
+                        }
                         let value = Value::Json(serde_json::to_value(callback().await?)?);
-                        repository.put_flexible_millis(key, created_key, value, stale).await?;
-                    }
-                    Ok(())
-                }).await;
-                guard.release().await?;
-                result
+                        let entries = flexible_entries(key, created_key, value)?;
+                        let store = writer.get_store();
+                        let replace = store.replace_pair(&entries, [&original, &revision], stale);
+                        if writer.trace_store("cache.put", replace).await?.is_some() {
+                            // 比较失败也是最终结果，不能再走无条件写入。
+                            return Ok(());
+                        }
+                        // 回调可能耗时较长；普通 put 和 forget 不一定改动版本键。
+                        if unchanged(
+                            &repository,
+                            &entries[0].0,
+                            &entries[1].0,
+                            &original,
+                            &revision,
+                        )
+                        .await?
+                        {
+                            match stale {
+                                Some(ms) => writer.put_many_millis(&entries, ms).await?,
+                                None => writer.put_many(&entries, Some(Ttl::Seconds(0))).await?,
+                            };
+                        }
+                        Ok(())
+                    })
+                    .await;
+                let released = guard.release().await;
+                result?;
+                released?;
+                Ok(())
             });
             return Ok(value);
         }
 
         let value = callback().await?;
         let encoded = Value::Json(serde_json::to_value(&value)?);
-        self.view.put_flexible_millis(key.to_owned(), created_key, encoded, stale).await?;
+        self.write_view()?
+            .put_flexible_millis(key.to_owned(), created_key, encoded, stale)
+            .await?;
         Ok(value)
     }
+}
+
+async fn unchanged(
+    repository: &Repository,
+    key: &str,
+    created_key: &str,
+    original: &Value,
+    revision: &Value,
+) -> CacheResult<bool> {
+    let keys = [key, created_key];
+    let store = repository.get_store();
+    let entries = repository
+        .trace_store("cache.get", store.many(&keys))
+        .await?;
+    Ok(matches!(entries.as_slice(), [Some(value), Some(version)]
+        if value == original && version == revision))
 }
 
 fn revision_time(revision: Value) -> Option<(Value, i64)> {

@@ -8,8 +8,9 @@ use crate::{Result, contracts::cache::Repository as _, support::facades::Facade}
 /// 与 Facade 共用存储、事件及作用域，按调用方指定的类型解码。
 #[derive(Clone)]
 pub struct TypedRepository {
-    pub(super) view: Arc<Repository>,
+    pub(super) memoized: bool,
     pub(super) source: Arc<Repository>,
+    pub(super) owner: std::sync::Weak<crate::container::Container>,
 }
 
 pub fn manager() -> Result<Arc<CacheManager>> {
@@ -17,17 +18,15 @@ pub fn manager() -> Result<Arc<CacheManager>> {
 }
 
 pub fn store(name: &str) -> Result<TypedRepository> {
-    let repository = Cache::store(Some(name))?;
-    Ok(TypedRepository { view: repository.clone(), source: repository })
+    Ok(manager()?.store(name)?)
 }
 
 pub fn memo() -> Result<TypedRepository> {
-    default_store()?.memo()
+    Ok(default_store()?.memo())
 }
 
 fn default_store() -> Result<TypedRepository> {
-    let repository = Cache::store(None)?;
-    Ok(TypedRepository { view: repository.clone(), source: repository })
+    Ok(manager()?.default_store()?)
 }
 
 pub(super) fn decode<T: DeserializeOwned>(key: &str, value: Value) -> Result<T> {
@@ -52,19 +51,40 @@ impl TypedRepository {
         self.source.get_name().unwrap_or_default()
     }
 
-    pub fn memo(&self) -> Result<Self> {
-        Ok(Self {
-            view: Cache::memo(self.source.get_name())?,
-            source: self.source.clone(),
-        })
+    /// 每次操作时解析当前作用域，句柄本身不持有请求或任务的记忆值。
+    #[must_use]
+    pub fn memo(&self) -> Self {
+        Self {
+            memoized: true,
+            ..self.clone()
+        }
+    }
+
+    pub(super) fn read_view(&self) -> Result<Arc<Repository>> {
+        if !self.memoized {
+            return Ok(self.source.clone());
+        }
+        self.scoped_view()
+    }
+
+    // 普通读不使用记忆值，但写入必须与当前作用域的记忆仓储共享失效保护。
+    pub(super) fn write_view(&self) -> Result<Arc<Repository>> {
+        self.scoped_view()
+    }
+
+    fn scoped_view(&self) -> Result<Arc<Repository>> {
+        if let Some(owner) = self.owner.upgrade().filter(|owner| owner.has_active_scope()) {
+            return Ok(CacheManager::memo_repository(self.source.clone(), Some(owner))?);
+        }
+        Ok(self.source.clone())
     }
 
     pub async fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
-        self.view.get(key).await?.map(|value| decode(key, value)).transpose()
+        self.read_view()?.get(key).await?.map(|value| decode(key, value)).transpose()
     }
 
     pub async fn has(&self, key: &str) -> Result<bool> {
-        Ok(self.view.get(key).await?.is_some())
+        Ok(self.read_view()?.get(key).await?.is_some())
     }
 
     pub async fn many<T: DeserializeOwned>(
@@ -73,7 +93,7 @@ impl TypedRepository {
     ) -> Result<Vec<Option<T>>> {
         let keys: Vec<_> = keys.into_iter().map(|key| key.as_ref().to_owned()).collect();
         let names: Vec<_> = keys.iter().map(String::as_str).collect();
-        self.view.many(&names).await?.into_iter().zip(names)
+        self.read_view()?.many(&names).await?.into_iter().zip(names)
             .map(|(value, key)| value.map(|value| decode(key, value)).transpose())
             .collect()
     }
@@ -90,7 +110,7 @@ impl TypedRepository {
             return Ok(());
         };
         let value = Value::Json(serde_json::to_value(value)?);
-        self.view.write_millis(key, &value, ttl, false).await?;
+        self.write_view()?.write_millis(key, &value, ttl, false).await?;
         Ok(())
     }
 
@@ -102,9 +122,10 @@ impl TypedRepository {
         let values = values.into_iter().map(|(key, value)| {
             Ok((key.as_ref().to_owned(), Value::Json(serde_json::to_value(value)?)))
         }).collect::<Result<Vec<_>>>()?;
+        let view = self.write_view()?;
         match millis(ttl.into())? {
-            Some(ms) => self.view.put_many_millis(&values, ms).await?,
-            None => self.view.put_many(&values, Some(super::Ttl::Seconds(0))).await?,
+            Some(ms) => view.put_many_millis(&values, ms).await?,
+            None => view.put_many(&values, Some(super::Ttl::Seconds(0))).await?,
         };
         Ok(())
     }
@@ -114,20 +135,22 @@ impl TypedRepository {
             return Ok(false);
         };
         let value = Value::Json(serde_json::to_value(value)?);
-        Ok(self.view.write_millis(key, &value, ttl, true).await?)
+        Ok(self.write_view()?.write_millis(key, &value, ttl, true).await?)
     }
 
     pub async fn touch(&self, key: &str, ttl: impl Into<crate::time::ExactDuration>) -> Result<bool> {
         let Some(ttl) = millis(ttl.into())? else {
             return self.forget(key).await;
         };
-        let backend = self.view.get_store();
-        Ok(self.view.trace_store("cache.put", backend.touch_millis(key, ttl)).await?)
+        let view = self.write_view()?;
+        let backend = view.get_store();
+        Ok(view.trace_store("cache.put", backend.touch_millis(key, ttl)).await?)
     }
 
     async fn adjust(&self, key: &str, by: i64, create_ms: Option<std::num::NonZeroU64>) -> Result<Option<i64>> {
-        let backend = self.view.get_store();
-        Ok(self.view.trace_store("cache.increment", backend.adjust_counter(key, by, create_ms)).await?)
+        let view = self.write_view()?;
+        let backend = view.get_store();
+        Ok(view.trace_store("cache.increment", backend.adjust_counter(key, by, create_ms)).await?)
     }
 
     pub async fn increment(&self, key: &str, by: i64) -> Result<Option<i64>> {
@@ -143,15 +166,15 @@ impl TypedRepository {
     }
 
     pub async fn forget(&self, key: &str) -> Result<bool> {
-        Ok(self.view.forget(key).await?)
+        Ok(self.write_view()?.forget(key).await?)
     }
 
     pub async fn prune(&self) -> Result<bool> {
-        Ok(self.view.prune().await?)
+        Ok(self.source.prune().await?)
     }
 
     pub async fn flush(&self) -> Result<()> {
-        self.view.flush().await?;
+        self.write_view()?.flush().await?;
         Ok(())
     }
 
@@ -161,7 +184,7 @@ impl TypedRepository {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<T>>,
     {
-        if let Some(value) = self.view.get(key).await?
+        if let Some(value) = self.read_view()?.get(key).await?
             && let Ok(hit) = decode(key, value)
         {
             return Ok(hit);

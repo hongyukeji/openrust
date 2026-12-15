@@ -262,7 +262,7 @@ pub(crate) fn connection<M: Model>(
             crate::client::configured_connection(config.get("passport.connection"))
         })?;
     match name {
-        Some(name) => database.connection(Some(&name)),
+        Some(name) => database.connection(name.as_str()),
         None => Ok(parent.clone()),
     }
 }

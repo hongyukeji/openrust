@@ -680,7 +680,7 @@ impl<'connection> Builder<'connection> {
             Executor::Connection(connection) => {
                 let statements: Arc<[String]> = statements.into();
                 connection
-                    .transaction(
+                    .transaction_boxed(
                         |transaction| Box::pin(run_statements(transaction, statements.clone())),
                         1,
                     )

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use openrust::config::{ConfigError, Environment, Value};
+use openrust::config::{ConfigError, Environment, Value, cache::StoreConfig};
 use serde_json::json;
 
 use super::env::{get, optional_integer, path, slug};
@@ -34,7 +34,8 @@ pub(super) fn load(
         */
         "stores": {
             "array": {"driver": "array", "serialize": false},
-            "discard": {"driver": "discard"},
+            "memory": StoreConfig::Memory,
+            "discard": StoreConfig::Discard,
             "session": {"driver": "session", "key": get(env, "SESSION_CACHE_KEY", "_cache")?},
             "database": {
                 "driver": "database",
@@ -75,7 +76,7 @@ pub(super) fn load(
                 "table": get(env, "DYNAMODB_CACHE_TABLE", "cache")?,
                 "endpoint": get(env, "DYNAMODB_ENDPOINT", Value::Null)?,
             },
-            "failover": {"driver": "failover", "stores": ["database", "array"]},
+            "failover": StoreConfig::failover(["database", "array"]),
         },
 
         /*

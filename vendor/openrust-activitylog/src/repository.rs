@@ -83,13 +83,7 @@ impl ActivityRepository {
         let rows: Vec<_> = records.iter().map(PreparedActivity::row).collect();
         let table = self.table;
         self.connection
-            .transaction(
-                move |tx| {
-                    let rows = rows.clone();
-                    Box::pin(async move { tx.table(table).insert(&rows).await.map(|_| ()) })
-                },
-                1,
-            )
+            .transaction(async move |tx| tx.table(table).insert(&rows).await.map(|_| ()))
             .await
             .map_err(Into::into)
     }
@@ -148,7 +142,7 @@ impl ActivityRepository {
         let table = self.table;
         let before = sql_timestamp(before)?;
         connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let before = before.clone();
                     Box::pin(async move {

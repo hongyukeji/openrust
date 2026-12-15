@@ -2,7 +2,7 @@ use std::any::Any;
 
 use crate::{
     foundation::{Application, BootstrapError},
-    http::{HttpError, HttpFuture, Next, Request, RequestParts, Response, ResponseParts},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts},
 };
 
 /// Bootstraps HTTP services, dispatches requests, and terminates the lifecycle.
@@ -42,7 +42,7 @@ pub trait Middleware: Any + Send + Sync {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>>;
 }
 

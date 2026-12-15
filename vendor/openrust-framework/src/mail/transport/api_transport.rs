@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
 
 use crate::mail::{
-    MailFuture, MailResult, Message, SentMessage,
+    MailFuture, MailResult, Email, SentMessage,
     mailables::{Address, Attachment},
     message::{ApiMessage, mailbox},
     transport,
@@ -31,6 +31,15 @@ impl ApiTransport {
         provider: Provider,
         key: &str,
         endpoint: Option<&str>,
+    ) -> MailResult<Self> {
+        Self::with_timeout(provider, key, endpoint, Duration::from_secs(30))
+    }
+
+    pub(in crate::mail) fn with_timeout(
+        provider: Provider,
+        key: &str,
+        endpoint: Option<&str>,
+        timeout: Duration,
     ) -> MailResult<Self> {
         let endpoint = match (endpoint, &provider) {
             (Some(endpoint), _) => endpoint,
@@ -62,7 +71,7 @@ impl ApiTransport {
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(30))
+            .timeout(timeout)
             .build()
             .map_err(|_| transport("Could not configure the mail API client."))?;
         Ok(Self {
@@ -73,7 +82,10 @@ impl ApiTransport {
         })
     }
 
-    fn request(&self, message: &Message) -> MailResult<reqwest::RequestBuilder> {
+    fn request(&self, message: &Email) -> MailResult<reqwest::RequestBuilder> {
+        if !matches!(&self.provider, Provider::Resend) {
+            message.require_body()?;
+        }
         let data = &message.1;
         let envelope = &data.envelope;
         let from_address = envelope
@@ -138,23 +150,52 @@ impl ApiTransport {
                 let mut payload = json!({
                     "from": from, "to": to, "cc": cc, "bcc": bcc, "reply_to": reply_to,
                     "subject": envelope.subject, "headers": headers,
-                    "tags": envelope.tags.iter().map(|tag| json!({"name":"X-Tag", "value":tag})).collect::<Vec<_>>(),
-                    "attachments": json_attachments(data, |attachment, cid| {
-                        let mut part = json!({
-                            "filename": attachment.name, "content_type": attachment.mime, "content": STANDARD.encode(&attachment.bytes),
-                        });
-                        if let Some(cid) = cid {
-                            part["content_id"] = json!(cid);
-                        }
-                        part
-                    }),
+                    "tags": envelope.tags.iter().map(|tag| json!({"name":"X-Tag", "value":tag}))
+                        .chain(message.tags().iter().map(|(name, value)| json!({"name":name, "value":value})))
+                        .collect::<Vec<_>>(),
                 });
                 let fields = payload.as_object_mut().expect("object payload");
+                let mut attachments = Vec::with_capacity(message.attachments().len());
+                for source in message.attachments() {
+                    let mut part = json!({
+                        "filename": source.file_name(),
+                        "content_type": source.mime_type(),
+                    });
+                    if let Some(path) = source.url() {
+                        part["path"] = json!(path);
+                    } else {
+                        let bytes = source.held_bytes().ok_or_else(|| transport("Resend 附件尚未读取"))?;
+                        part["content"] = json!(STANDARD.encode(bytes));
+                    }
+                    if let Some(id) = source.content_id() {
+                        part["content_id"] = json!(id);
+                    }
+                    attachments.push(part);
+                }
+                if !attachments.is_empty() {
+                    fields.insert("attachments".into(), Value::Array(attachments));
+                }
+                if let Some(template) = message.option::<crate::mail::resend::Template>().map_err(transport)? {
+                    if data.text.is_some() || data.html.is_some() {
+                        return Err(transport("Resend 托管模板不能与 HTML 或纯文本正文同时使用"));
+                    }
+                    fields.insert("template".into(), json!(template));
+                }
+                if let Some(topic) = message.option::<crate::mail::resend::Topic>().map_err(transport)? {
+                    fields.insert("topic_id".into(), topic.id.into());
+                }
+                if envelope.subject.is_empty() {
+                    fields.remove("subject");
+                }
+                if envelope.reply_to.is_empty() {
+                    fields.remove("reply_to");
+                }
                 insert_text(fields, "text", data.text.as_deref());
                 insert_text(fields, "html", data.html.as_deref());
                 (
                     payload,
-                    request.header(reqwest::header::AUTHORIZATION, self.key.clone()),
+                    request.header(reqwest::header::AUTHORIZATION, self.key.clone())
+                        .header("Idempotency-Key", message.id()),
                 )
             }
             Provider::Cloudflare => {
@@ -286,10 +327,15 @@ fn json_attachments(
 }
 
 impl Transport for ApiTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
+            let prepared = if matches!(&self.provider, Provider::Resend) {
+                std::borrow::Cow::Borrowed(message)
+            } else {
+                message.materialize().await?
+            };
             let response = self
-                .request(message)?
+                .request(&prepared)?
                 .send()
                 .await
                 .map_err(|_| transport("Mail API connection or request failed."))?;
@@ -305,8 +351,9 @@ impl Transport for ApiTransport {
                 if matches!(&self.provider, Provider::Resend) {
                     crate::foundation::observability::notification_rejected("Resend", status.as_u16());
                 }
-                return Err(transport(format!(
-                    "Mail API rejected the request ({status})."
+                return Err(transport(crate::queue::delivery::http_error(
+                    status.as_u16(),
+                    format!("Mail API rejected the request ({status})."),
                 )));
             }
             let result: Value = response
@@ -323,9 +370,7 @@ impl Transport for ApiTransport {
                 Provider::Resend => (&result["id"], "X-Resend-Email-ID"),
                 Provider::Mailgun { .. } => (&result["id"], "X-Message-ID"),
                 Provider::Cloudflare if result["success"].as_bool() != Some(false) => {
-                    return Ok(SentMessage {
-                        message: message.clone(),
-                    });
+                    return Ok(SentMessage::default());
                 }
                 Provider::Cloudflare => return Err(transport("Cloudflare rejected the request.")),
             };
@@ -333,14 +378,7 @@ impl Transport for ApiTransport {
                 .as_str()
                 .filter(|id| !id.is_empty() && !id.chars().any(char::is_control))
                 .ok_or_else(|| transport("Mail API receipt did not contain a valid message ID."))?;
-            let mut sent = message.clone();
-            sent.0
-                .headers_mut()
-                .insert_raw(lettre::message::header::HeaderValue::new(
-                    lettre::message::header::HeaderName::new_from_ascii_str(header),
-                    id.into(),
-                ));
-            Ok(SentMessage { message: sent })
+            Ok(SentMessage::new(id).with_header(header))
         })
     }
 }

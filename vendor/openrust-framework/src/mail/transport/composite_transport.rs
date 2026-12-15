@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::mail::{MailFuture, MailResult, Message, SentMessage, transport};
+use crate::mail::{MailFuture, MailResult, Email, SentMessage, transport};
 
 use super::Transport;
 
@@ -43,7 +43,7 @@ impl CompositeTransport {
 }
 
 impl Transport for CompositeTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
             let count = self.transports.len();
             let mut last_error = None;

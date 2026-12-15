@@ -81,6 +81,10 @@ impl Pool {
         self.0.timeout
     }
 
+    pub(in crate::database) fn drained(&self) -> bool {
+        self.0.leases.try_write().is_ok()
+    }
+
     pub(in crate::database) fn retire(&self) {
         self.0.permits.close();
         self.0
@@ -253,11 +257,12 @@ impl Lease {
     pub(in crate::database) async fn control(
         &mut self,
         command: TransactionCommand,
-    ) -> DatabaseResult<()> {
+    ) -> DatabaseResult<Option<String>> {
+        let mut rollback = None;
         let sql = match (command, self.depth) {
             (TransactionCommand::Begin, 0) => "START TRANSACTION".into(),
             (TransactionCommand::Begin, depth) => format!("SAVEPOINT framework_savepoint_{depth}"),
-            (TransactionCommand::Commit | TransactionCommand::RollBack, 0) => return Ok(()),
+            (TransactionCommand::Commit | TransactionCommand::RollBack, 0) => return Ok(None),
             (TransactionCommand::Commit, 1) => "COMMIT".into(),
             (TransactionCommand::RollBack, 1) => "ROLLBACK".into(),
             (TransactionCommand::Commit, depth) => {
@@ -265,7 +270,9 @@ impl Lease {
             }
             (TransactionCommand::RollBack, depth) => {
                 let name = format!("framework_savepoint_{}", depth - 1);
-                self.raw(&format!("ROLLBACK TO SAVEPOINT {name}")).await?;
+                let statement = format!("ROLLBACK TO SAVEPOINT {name}");
+                self.raw(&statement).await?;
+                rollback = Some(statement);
                 format!("RELEASE SAVEPOINT {name}")
             }
             (TransactionCommand::BeginImmediate, _) => {
@@ -280,6 +287,9 @@ impl Lease {
         } else {
             self.depth -= 1;
         }
-        Ok(())
+        Ok(Some(match rollback {
+            Some(first) => format!("{first}; {sql}"),
+            None => sql,
+        }))
     }
 }

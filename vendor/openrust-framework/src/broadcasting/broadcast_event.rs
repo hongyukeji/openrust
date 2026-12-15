@@ -9,7 +9,7 @@ use crate::{
 
 use super::{BroadcastChannel, BroadcastException, BroadcastPayload, BroadcastResult};
 
-pub(crate) const JOB: &str = "openrust.broadcast.event";
+pub(crate) const JOB: &str = "broadcast.deliver.v1";
 
 /// The delivery data for a compiled broadcastable event.
 #[derive(Serialize, Deserialize)]
@@ -180,13 +180,18 @@ impl crate::contracts::queue::JobHandler for DeliverBroadcast {
 
     fn handle<'a>(
         &'a self,
-        _: &'a mut JobContext<'_>,
+        context: &'a mut JobContext<'_>,
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             let event: BroadcastEvent = serde_json::from_value(payload.data().clone())
                 .map_err(|_| QueueError::InvalidPayload)?;
-            event.handle(self.0.as_ref()).await.map_err(execution)
+            event.handle(self.0.as_ref()).await.map_err(|error| {
+                if crate::queue::delivery::refused_source(&error) {
+                    context.fail_without_retry();
+                }
+                execution(error)
+            })
         })
     }
 }

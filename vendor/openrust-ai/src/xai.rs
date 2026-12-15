@@ -68,7 +68,6 @@ impl AudioProvider for XaiAudioProvider {
             )?;
             if !response
                 .header("content-type")
-                .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.split(';').next())
                 .is_some_and(|mime| mime.trim().eq_ignore_ascii_case(prompt.format.mime_type()))
             {

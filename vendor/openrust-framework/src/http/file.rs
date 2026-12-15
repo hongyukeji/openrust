@@ -16,7 +16,7 @@ use crate::{
 use super::{
     HttpError, IntoResponse, Response, StatusCode,
     binary_file_response::{BinaryFile, FileMode},
-    filename_header,
+    content_disposition,
     response::{InvalidResponseHeader, pending_header},
 };
 
@@ -147,7 +147,7 @@ impl File {
             } else {
                 "inline"
             };
-            let value = filename_header(disposition, name)?;
+            let value = content_disposition(disposition, name);
             headers.entry(CONTENT_DISPOSITION).or_insert(value);
         }
         let mut response = BinaryFile::open(&path, headers, FileMode::Typed).await?;

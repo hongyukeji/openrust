@@ -400,7 +400,7 @@ async fn queried_model_projection_flows_into_the_real_table_helper() {
     let mut output = Output::default();
     input
         .io(&mut output)
-        .table(["Name", "Email"], rows)
+        .table_dynamic(["Name", "Email"], rows)
         .unwrap();
     assert_eq!(
         output.stdout,

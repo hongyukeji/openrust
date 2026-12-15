@@ -7,8 +7,6 @@ use std::{
     time::Duration,
 };
 
-use aws_lc_rs::digest::{SHA256, digest};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq as _;
 
@@ -160,6 +158,8 @@ struct Recaller {
     password: String,
 }
 
+const WEB_CLEANUP_KEY: &str = "auth_web_cleanup_fingerprint";
+
 /// A named session guard borrowing only the current HTTP request.
 pub struct SessionGuard<'a> {
     request: &'a mut Request,
@@ -286,19 +286,22 @@ impl<'a> SessionGuard<'a> {
         attributes: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> AuthResult<bool> {
         let identity = serde_json::to_value(user.get_auth_identifier())?;
-        if attributes.get(&Self::storage_key(guard)) != Some(&identity) {
+        if crate::session::get_attribute(attributes, &Self::storage_key(guard)) != Some(&identity) {
             return Ok(false);
         }
-        let expected = SessionFingerprint::for_guard(config, guard)?.sign_for_guard(user, guard)?;
-        Ok(attributes
-            .get(&SessionFingerprint::session_key(guard))
-            .cloned()
-            .and_then(|value| serde_json::from_value::<Vec<u8>>(value).ok())
-            .is_some_and(|stored| bool::from(stored.ct_eq(&expected))))
+        let Some(stored) = attributes.get(&SessionFingerprint::session_key(guard)) else {
+            return Ok(false);
+        };
+        SessionFingerprint::for_guard(config, guard)?.matches_session(user, guard, stored)
     }
 
-    pub(crate) fn storage_key(guard: &str) -> String {
-        format!("login_{guard}")
+    /// 返回指定守卫在会话中使用的身份路径。
+    pub fn storage_key(guard: &str) -> String {
+        if guard == "web" {
+            super::USER_ID_KEY.to_owned()
+        } else {
+            format!("login_{guard}")
+        }
     }
 
     pub fn get_name(&self) -> &str {
@@ -370,6 +373,13 @@ impl<'a> SessionGuard<'a> {
             let key = SessionFingerprint::session_key(&self.name);
             // 登录或经有效remember凭据恢复时立即建立指纹，不能延至首次受保护请求。
             self.session()?.put(&key, serde_json::json!(value))?;
+        } else if self.name == "web" && self.owner.upgrade().is_some() {
+            // 未启用逐请求校验时也区分重置前后的登录，不改变 auth.session 的校验策略。
+            let value = self
+                .fingerprint_signer()?
+                .sign_for_guard(user, &self.name)?;
+            self.session()?
+                .put(WEB_CLEANUP_KEY, serde_json::json!(value))?;
         }
         Ok(())
     }
@@ -383,22 +393,33 @@ impl<'a> SessionGuard<'a> {
             .upgrade()
             .ok_or(AuthError::Configuration("认证会话所属应用"))?;
         let config = owner.get::<dyn Repository>("config")?;
-        let expected = SessionFingerprint::for_guard(config.as_ref(), &self.name)?
-            .sign_for_guard(user, &self.name)?;
+        let signer = SessionFingerprint::for_guard(config.as_ref(), &self.name)?;
         let key = SessionFingerprint::session_key(&self.name);
-        Ok(self.session()?.get(&key).cloned().is_some_and(|stored| {
-            serde_json::from_value::<Vec<u8>>(stored)
-                .is_ok_and(|stored| bool::from(stored.ct_eq(&expected)))
-        }))
+        let guard = self.name.clone();
+        let Some(stored) = self.session()?.get(&key) else {
+            return Ok(false);
+        };
+        if !signer.matches_session(user, &guard, stored)? {
+            return Ok(false);
+        }
+        let current = serde_json::to_value(signer.sign_for_guard(user, &guard)?)?;
+        if stored != &current {
+            self.session()?.put(&key, current)?;
+        }
+        Ok(true)
     }
 
     async fn update_session(&mut self, id: &AuthIdentifier) -> AuthResult<()> {
         let value = serde_json::to_value(id)?;
         let key = self.session_key.clone();
         let password_key = SessionFingerprint::session_key(&self.name);
+        let web = self.name == "web";
         let session = self.session()?;
         session.regenerate(true).await?;
         session.forget(&[&password_key, PASSWORD_CONFIRMED_AT]);
+        if web {
+            session.forget(&[WEB_CLEANUP_KEY]);
+        }
         session.put(&key, value).map_err(AuthError::backend)
     }
 
@@ -424,6 +445,13 @@ impl<'a> SessionGuard<'a> {
             .await
     }
 
+    async fn invalidate_session(&mut self) -> AuthResult<()> {
+        self.session()?.invalidate().await?;
+        AuthContext::forget_guards(self.request);
+        self.session()?.regenerate_token()?;
+        Ok(())
+    }
+
     async fn reject_session(
         &mut self,
         user: Box<dyn Authenticatable>,
@@ -431,7 +459,7 @@ impl<'a> SessionGuard<'a> {
     ) -> AuthResult<()> {
         self.clear_device()?;
         if flush {
-            self.session()?.flush();
+            self.invalidate_session().await?;
         }
         AuthContext::set(self.request, &self.name, None, false);
         self.emit(
@@ -449,15 +477,27 @@ impl<'a> SessionGuard<'a> {
         if self.state().is_some_and(|state| state.resolved) {
             return Ok(());
         }
-        let id = self
+        let stored = self
             .request
             .session()
             .ok()
             .and_then(|session| session.get(&self.session_key))
-            .and_then(|value| serde_json::from_value::<AuthIdentifier>(value.clone()).ok());
-        if let Some(id) = id
-            && let Some(user) = self.provider.retrieve_by_id(&id).await?
-        {
+            .cloned();
+        if let Some(stored) = stored {
+            let user = match serde_json::from_value::<AuthIdentifier>(stored) {
+                Ok(id) => self.provider.retrieve_by_id(&id).await?
+                    .filter(|user| super::providers::same_identity(&id, &user.get_auth_identifier())),
+                Err(_) => None,
+            };
+            let Some(user) = user else {
+                // 原身份失效时不能再用另一个账号的记住登录凭据恢复。
+                self.clear_device()?;
+                if self.name == "web" {
+                    self.invalidate_session().await?;
+                }
+                AuthContext::set(self.request, &self.name, None, false);
+                return Ok(());
+            };
             if !self.login_fingerprint_matches(user.as_ref())? {
                 // 密码／凭据指纹失效保留既有的整份会话清理契约。
                 return self.reject_session(user, true).await;
@@ -502,21 +542,47 @@ impl<'a> SessionGuard<'a> {
         if !self.request.cookie_is_protected(&self.recaller) {
             return Ok(None);
         }
-        let Some(recaller) = value
+        let recaller = value
             .as_str()
-            .and_then(|raw| serde_json::from_str::<Recaller>(raw).ok())
-        else {
+            .and_then(|raw| serde_json::from_str::<Recaller>(raw).ok());
+        if let Some(recaller) = recaller
+            && !recaller.token.is_empty()
+            && let Some(user) = self.provider.retrieve_by_token(&recaller.id, &recaller.token).await?
+            && self.matches_recaller(user.as_ref(), &recaller)?
+        {
+            return Ok(Some(user));
+        }
+        Cookie::expire(&self.recaller, None, None)?;
+        Ok(None)
+    }
+
+    fn matches_recaller(&self, user: &dyn Authenticatable, recaller: &Recaller) -> AuthResult<bool> {
+        let mut tag = [0_u8; 32];
+        if !super::providers::same_identity(&recaller.id, &user.get_auth_identifier())
+            || !super::providers::matches_token(user, &recaller.token)
+            || hex::decode_to_slice(&recaller.password, &mut tag).is_err()
+        {
+            return Ok(false);
+        }
+        self.fingerprint_signer()?.matches(user, &self.name, &tag)
+    }
+
+    fn remembered_token(&self, user: &dyn Authenticatable) -> AuthResult<Option<String>> {
+        if !self.request.cookie_is_protected(&self.recaller) {
             return Ok(None);
+        }
+        // 本次请求中排队的签发或删除操作优先于浏览器发来的旧值。
+        let recaller = match Cookie::queued(&self.recaller, None)? {
+            Some(cookie) => cookie.value().and_then(|raw| serde_json::from_str::<Recaller>(raw).ok()),
+            None => self.request.cookie_input(Some(&self.recaller))?
+                .as_ref()
+                .and_then(|value| value.as_str())
+                .and_then(|raw| serde_json::from_str::<Recaller>(raw).ok()),
         };
-        let user = self
-            .provider
-            .retrieve_by_token(&recaller.id, &recaller.token)
-            .await?;
-        Ok(user.filter(|user| {
-            fingerprint(user.as_ref()).is_some_and(|current| {
-                bool::from(current.as_bytes().ct_eq(recaller.password.as_bytes()))
-            })
-        }))
+        match recaller {
+            Some(recaller) if self.matches_recaller(user, &recaller)? => Ok(Some(recaller.token)),
+            _ => Ok(None),
+        }
     }
 
     async fn validated(
@@ -566,7 +632,7 @@ impl<'a> SessionGuard<'a> {
         Ok(None)
     }
 
-    pub(super) async fn validate_user<U: Authenticatable + Clone>(
+    pub(super) async fn validate_user<U: Clone + Send + Sync + 'static>(
         &mut self,
         credentials: &Credentials,
     ) -> AuthResult<Option<U>> {
@@ -726,7 +792,7 @@ impl<'a> SessionGuard<'a> {
             if !self.request.cookie_is_protected(&self.recaller) {
                 return Err(AuthError::UnprotectedRememberCookie);
             }
-            let password = fingerprint(user.as_ref()).ok_or(AuthError::InvalidIdentity)?;
+            let password = self.remember_fingerprint(user.as_ref())?;
             let token = match user.get_remember_token().filter(|token| !token.is_empty()) {
                 Some(token) => token.to_owned(),
                 None => {
@@ -806,10 +872,8 @@ impl<'a> SessionGuard<'a> {
         {
             return Err(AuthError::InvalidPassword);
         }
-        let previous = fingerprint(user.as_ref()).ok_or(AuthError::InvalidIdentity)?;
-        let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
-            && (self.request.cookie_input(Some(&self.recaller))?.is_some()
-                || Cookie::has_queued(&self.recaller, None)?);
+        let previous = user.get_auth_password().ok_or(AuthError::InvalidIdentity)?.to_owned();
+        let remembered_token = self.remembered_token(user.as_ref())?;
         self.provider
             .rehash_password_if_required(user.as_mut(), &credentials, true)
             .await?;
@@ -819,8 +883,7 @@ impl<'a> SessionGuard<'a> {
             .await?
             .ok_or(AuthError::InvalidIdentity)?
             .into();
-        let changed = fingerprint(user.as_ref()).ok_or(AuthError::InvalidIdentity)?;
-        if changed == previous {
+        if user.get_auth_password().is_none_or(|changed| changed == previous) {
             return Err(AuthError::Configuration(
                 "provider did not update the password hash",
             ));
@@ -832,10 +895,11 @@ impl<'a> SessionGuard<'a> {
             let key = SessionFingerprint::session_key(&self.name);
             self.session()?.put(&key, serde_json::json!(value))?;
         }
-        if refresh_cookie
-            && let Some(token) = user.get_remember_token().filter(|token| !token.is_empty())
+        if let Some(token) = remembered_token
+            && super::providers::matches_token(user.as_ref(), &token)
         {
-            let cookie = self.remember_cookie(id, token.to_owned(), changed)?;
+            let changed = self.remember_fingerprint(user.as_ref())?;
+            let cookie = self.remember_cookie(id, token, changed)?;
             Cookie::queue(cookie)?;
         }
         AuthContext::set_shared(self.request, &self.name, Some(user.clone()), remembered);
@@ -850,15 +914,12 @@ impl<'a> SessionGuard<'a> {
     }
 
     // 会话与路由守卫可能识别同类型的不同账户，禁止替他人写入凭据或验证状态。
-    fn ensure_request_identity<U: Authenticatable + Clone>(
+    fn ensure_request_identity<U: super::Authenticatable>(
         &self,
         session_user: &dyn Authenticatable,
     ) -> AuthResult<()> {
         if let Some(route_user) = self.request.request_guard_user::<U>()
-            && !super::providers::same_identity(
-                &route_user.get_auth_identifier(),
-                &session_user.get_auth_identifier(),
-            )
+            && route_user.auth_id() != super::authenticated::typed_user::<U>(session_user)?.auth_id()
         {
             return Err(HttpError::AuthorizationDenied(String::new()).into());
         }
@@ -867,7 +928,7 @@ impl<'a> SessionGuard<'a> {
 
     pub(super) async fn verify_email<U>(&mut self) -> Result<U, HttpError>
     where
-        U: Authenticatable + super::MustVerifyEmail,
+        U: super::MustVerifyEmail,
     {
         use super::native_email_verification::{InvalidVerificationLink, matches_link};
 
@@ -876,12 +937,11 @@ impl<'a> SessionGuard<'a> {
         let user = state.user.clone().ok_or(HttpError::Unauthenticated)?;
         self.ensure_request_identity::<U>(user.as_ref())?;
         let typed = super::authenticated::typed_user::<U>(user.as_ref())?;
-        if !self.request.try_has_valid_signature(true)? {
-            return Err(HttpError::InvalidSignature);
-        }
+        self.request.validate_signature(&[])?;
         let id = user.get_auth_identifier();
         let email = typed.email_for_verification();
-        if !matches_link(self.request, &id, email) {
+        let typed_id = typed.auth_id();
+        if !matches_link(self.request, &super::id_string(&typed_id)?, email) {
             return Err(InvalidVerificationLink.into());
         }
         if typed.has_verified_email() {
@@ -896,6 +956,7 @@ impl<'a> SessionGuard<'a> {
             .ok_or(HttpError::Unauthenticated)?;
         let verified = super::authenticated::typed_user::<U>(refreshed.as_ref())?;
         if !super::providers::same_identity(&id, &refreshed.get_auth_identifier())
+            || verified.auth_id() != typed_id
             || verified.email_for_verification() != email
         {
             return Err(InvalidVerificationLink.into());
@@ -908,7 +969,7 @@ impl<'a> SessionGuard<'a> {
         Ok(verified)
     }
 
-    pub(super) async fn update_password<U: Authenticatable + Clone>(
+    pub(super) async fn update_password<U: super::Authenticatable>(
         &mut self,
         password: &Password,
     ) -> AuthResult<()> {
@@ -928,11 +989,9 @@ impl<'a> SessionGuard<'a> {
         }
         let previous_fingerprint = self
             .fingerprint_signer()?
-            .sign_for_guard(user.as_ref(), &self.name)?;
+            .signatures(user.as_ref(), &self.name)?;
         let remembered = state.via_remember;
-        let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
-            && (self.request.cookie_input(Some(&self.recaller))?.is_some()
-                || Cookie::has_queued(&self.recaller, None)?);
+        let remembered_token = self.remembered_token(user.as_ref())?;
         let hash = hash::make(password).await.map_err(HttpError::from)?;
         if user.get_auth_password() == Some(hash.as_str()) {
             return Err(AuthError::Configuration("密码哈希未更新，无法撤销其他设备"));
@@ -954,14 +1013,13 @@ impl<'a> SessionGuard<'a> {
             return Err(AuthError::InvalidIdentity);
         }
         self.refresh_session(refreshed.as_ref()).await?;
-        self.schedule_old_session_cleanup(&id, previous_fingerprint)?;
-        if refresh_cookie
-            && let Some(token) = refreshed
-                .get_remember_token()
-                .filter(|token| !token.is_empty())
+        let guard = self.name.clone();
+        Self::schedule_old_session_cleanup(self.session()?, &guard, &id, previous_fingerprint)?;
+        if let Some(token) = remembered_token
+            && super::providers::matches_token(refreshed.as_ref(), &token)
         {
-            let changed = fingerprint(refreshed.as_ref()).ok_or(AuthError::InvalidIdentity)?;
-            Cookie::queue(self.remember_cookie(id, token.to_owned(), changed)?)?;
+            let changed = self.remember_fingerprint(refreshed.as_ref())?;
+            Cookie::queue(self.remember_cookie(id, token, changed)?)?;
         }
         let user: Arc<dyn Authenticatable> = refreshed.into();
         AuthContext::set_shared(self.request, &self.name, Some(user.clone()), remembered);
@@ -975,25 +1033,37 @@ impl<'a> SessionGuard<'a> {
         .await
     }
 
-    fn schedule_old_session_cleanup(
-        &mut self,
+    fn remember_fingerprint(&self, user: &dyn Authenticatable) -> AuthResult<String> {
+        Ok(hex::encode(self.fingerprint_signer()?.sign_for_guard(user, &self.name)?))
+    }
+
+    pub(super) fn schedule_old_session_cleanup(
+        session: &mut crate::session::Store,
+        guard: &str,
         identity: &AuthIdentifier,
-        previous_fingerprint: Vec<u8>,
+        previous_fingerprint: Vec<Vec<u8>>,
     ) -> AuthResult<()> {
-        let login_key = self.session_key.clone();
-        let fingerprint_key = SessionFingerprint::session_key(&self.name);
+        let login_key = Self::storage_key(guard);
+        let fingerprint_key = SessionFingerprint::session_key(guard);
+        let web = guard == "web";
         let identity_value = serde_json::to_value(identity)?;
-        let previous_fingerprint = serde_json::to_value(previous_fingerprint)?;
-        self.session()?.destroy_other_sessions_after_save(
+        let previous_fingerprints = previous_fingerprint.into_iter()
+            .map(serde_json::to_value)
+            .collect::<Result<Vec<_>, _>>()?;
+        session.destroy_other_sessions_after_save(
             crate::database::Value::from(identity.clone()),
             move |payload| {
                 let Ok(data) =
-                    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(payload)
+                    serde_json::from_slice::<std::collections::BTreeMap<String, serde_json::Value>>(payload)
                 else {
                     return false;
                 };
-                data.get(&login_key) == Some(&identity_value)
-                    && data.get(&fingerprint_key) == Some(&previous_fingerprint)
+                crate::session::get_attribute(&data, &login_key) == Some(&identity_value)
+                    && (web || crate::session::get_attribute(&data, super::USER_ID_KEY).is_none())
+                    && data
+                        .get(&fingerprint_key)
+                        .or_else(|| if web { data.get(WEB_CLEANUP_KEY) } else { None })
+                        .is_some_and(|stored| previous_fingerprints.contains(stored))
                     && !data
                         .keys()
                         .any(|key| key != &login_key && key.starts_with("login_"))
@@ -1028,9 +1098,9 @@ impl<'a> SessionGuard<'a> {
     /// Logs out, invalidates the application session and rotates its CSRF token.
     pub async fn logout_and_invalidate(&mut self) -> AuthResult<()> {
         self.logout().await?;
-        let session = self.session()?;
-        session.invalidate().await?;
-        session.regenerate_token().map_err(AuthError::backend)
+        self.invalidate_session().await?;
+        AuthContext::set(self.request, &self.name, None, false);
+        Ok(())
     }
 
     async fn end(&mut self, current_device_only: bool) -> AuthResult<()> {
@@ -1085,15 +1155,14 @@ impl<'a> SessionGuard<'a> {
         let password_key = SessionFingerprint::session_key(&self.name);
         self.session()?
             .forget(&[&key, &password_key, PASSWORD_CONFIRMED_AT]);
+        if self.name == "web" {
+            self.session()?.forget(&[WEB_CLEANUP_KEY]);
+        }
         if self.request.cookie_is_protected(&self.recaller) {
             Cookie::expire(&self.recaller, None, None)?;
         }
         Ok(())
     }
-}
-
-fn fingerprint(user: &dyn Authenticatable) -> Option<String> {
-    Some(URL_SAFE_NO_PAD.encode(digest(&SHA256, user.get_auth_password()?.as_bytes())))
 }
 
 fn random_token() -> AuthResult<String> {

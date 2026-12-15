@@ -156,6 +156,17 @@ impl ChildGroup {
         self.child.wait().await.map(|_| ())
     }
 
+    /// 原生接口正常退出时只回收主进程。等待被取消时仍由 Drop 清理进程组。
+    pub(super) async fn wait_native(&mut self) -> io::Result<ExitStatus> {
+        let status = self.child.wait().await?;
+        self.kill_on_drop = false;
+        #[cfg(unix)]
+        {
+            self.group = None;
+        }
+        Ok(status)
+    }
+
     pub(crate) async fn wait(&mut self) -> io::Result<ExitStatus> {
         #[cfg(unix)]
         if self.group.is_some() {

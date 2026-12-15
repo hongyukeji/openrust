@@ -100,7 +100,7 @@ impl Command for Make {
                 None => {
                     let mut io = input.io(output);
                     let name = io
-                        .ask(&message("name", "类型名称"))
+                        .ask_optional(&message("name", "类型名称"))
                         .await?
                         .filter(|name| !name.trim().is_empty())
                         .ok_or_else(|| {

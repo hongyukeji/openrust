@@ -1,4 +1,4 @@
-use super::WebhookHint;
+use super::{PendingHint, WebhookHint};
 use crate::{
     Error, Result,
     storage::{database_clock, scope_key},
@@ -15,6 +15,22 @@ use std::sync::Arc;
 
 const RUNNING_GRACE_SECONDS: i64 = 60;
 
+pub(crate) fn expired_condition(clock: &str) -> String {
+    format!(
+        "expires_at <= {clock} and (status <> 'running' or expires_at <= {clock} - {RUNNING_GRACE_SECONDS})"
+    )
+}
+
+/// 收尾失联任务时不重新执行未经验证的提示，也不覆盖 Worker 写入的终态。
+pub(crate) async fn recover_expired_hints(
+    connection: Connection,
+    scope: &str,
+    limit: u32,
+    pretend: bool,
+) -> Result<u64> {
+    expired_hints(connection, scope, limit, pretend, true).await
+}
+
 /// 清理本范围已过期提示，给领到提示的 Worker 保留退出时间。
 pub(crate) async fn prune_expired_hints(
     connection: Connection,
@@ -22,20 +38,32 @@ pub(crate) async fn prune_expired_hints(
     limit: u32,
     pretend: bool,
 ) -> Result<u64> {
+    expired_hints(connection, scope, limit, pretend, false).await
+}
+
+async fn expired_hints(
+    connection: Connection,
+    scope: &str,
+    limit: u32,
+    pretend: bool,
+    recover: bool,
+) -> Result<u64> {
     if !super::valid_identifier(scope) || !(1..=500).contains(&limit) {
         return Err(Error::InvalidConfig("unverified_hint_retention"));
     }
     let clock = database_clock(&connection);
     let key = scope_key(scope);
     let expired = || {
-        connection
+        let query = connection
             .table("webhook_hints")
             .r#where("scope_key", "=", key.as_str())
             .where_exact_text("scope", scope)
-            .where_raw(
-                &format!("expires_at <= {clock} and (status <> 'running' or expires_at <= {clock} - {RUNNING_GRACE_SECONDS})"),
-                Vec::new(),
-            )
+            .where_raw(&expired_condition(clock), Vec::new());
+        if recover {
+            query.where_in("status", vec![Value::from("pending"), Value::from("running")])
+        } else {
+            query
+        }
     };
     let ids = expired()
         .use_write_pdo()
@@ -47,7 +75,16 @@ pub(crate) async fn prune_expired_hints(
     if ids.is_empty() || pretend {
         return Ok(ids.len() as u64);
     }
-    Ok(expired().where_in("id", ids).delete().await?)
+    let candidates = expired().where_in("id", ids);
+    if !recover {
+        return Ok(candidates.delete().await?);
+    }
+    let status = openrust::database::query::Expression::new(
+        "CASE WHEN status = 'pending' THEN 'expired' ELSE 'failed' END",
+    );
+    Ok(candidates
+        .update_with([("status".into(), status.into())].into_iter().collect())
+        .await?)
 }
 
 #[derive(Clone)]
@@ -81,11 +118,9 @@ impl HintStore {
         )
     }
 
-    pub(super) fn new_hint(&self, revision: String, task_id: String) -> Result<WebhookHint> {
-        Ok(WebhookHint {
+    pub(super) fn new_hint(&self, revision: String, task_id: String) -> Result<PendingHint> {
+        Ok(PendingHint {
             id: Str::uuid().map_err(|_| Error::InvalidRecord)?.to_string(),
-            scope: self.scope.clone(),
-            profile: self.profile.clone(),
             revision,
             task_id,
         })
@@ -93,7 +128,7 @@ impl HintStore {
 
     pub(super) async fn save_and_enqueue(
         &self,
-        hint: WebhookHint,
+        hint: PendingHint,
         queue: Arc<QueueManager>,
         task: Payload,
         destination: DispatchOptions,
@@ -108,9 +143,9 @@ impl HintStore {
                 .ok_or(Error::InvalidRecord)?;
             let row: Record = [
                 ("id".into(), hint.id.into()),
-                ("scope_key".into(), scope_key(&hint.scope).into()),
-                ("scope".into(), hint.scope.into()),
-                ("profile".into(), hint.profile.into()),
+                ("scope_key".into(), scope_key(&self.scope).into()),
+                ("scope".into(), self.scope.as_str().into()),
+                ("profile".into(), self.profile.as_str().into()),
                 ("revision".into(), hint.revision.into()),
                 ("task_id".into(), hint.task_id.into()),
                 ("status".into(), "pending".into()),
@@ -141,20 +176,29 @@ impl HintStore {
         self.database
             .table("webhook_hints")
             .r#where("id", "=", id)
+            .where_exact_text("id", id)
             .r#where("scope_key", "=", scope_key(&self.scope))
             .where_exact_text("scope", &self.scope)
             .where_exact_text("profile", &self.profile)
             .where_exact_text("revision", revision)
     }
 
-    pub(super) async fn claim(&self, id: &str, revision: &str) -> Result<Option<WebhookHint>> {
+    pub(super) async fn claim(
+        &self,
+        id: &str,
+        revision: &str,
+        claim: &str,
+    ) -> Result<Option<WebhookHint>> {
         let clock = database_clock(&self.database);
         let changed = self
             .receipt(id, revision)
             .r#where("status", "=", "pending")
             .where_raw(&format!("expires_at > {clock}"), vec![])
             .update(
-                [("status".to_owned(), Value::from("running"))]
+                [
+                    ("status".to_owned(), Value::from("running")),
+                    ("claim_key".to_owned(), Value::from(claim)),
+                ]
                     .into_iter()
                     .collect(),
             )
@@ -173,12 +217,19 @@ impl HintStore {
         }
         let row = self
             .receipt(id, revision)
+            .r#where("claim_key", "=", claim)
+            .r#where("status", "=", "running")
             .use_write_pdo()
-            .select(["task_id"])
+            .select(["task_id", "expires_at"])
             .first_row()
-            .await?
-            .ok_or(Error::InvalidRecord)?;
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
         let Some(Value::Text(task_id)) = row.get("task_id") else {
+            return Err(Error::InvalidRecord);
+        };
+        let Some(Value::Integer(expires_at)) = row.get("expires_at") else {
             return Err(Error::InvalidRecord);
         };
         Ok(Some(WebhookHint {
@@ -187,22 +238,69 @@ impl HintStore {
             profile: self.profile.clone(),
             revision: revision.to_owned(),
             task_id: task_id.clone(),
+            expires_at: *expires_at,
         }))
     }
 
-    pub(super) async fn finish(&self, hint: &WebhookHint, status: &str) -> Result<()> {
-        let changed = self
-            .receipt(hint.id(), hint.revision())
+    fn running(&self, hint: &WebhookHint, claim: &str) -> Builder<'static> {
+        self.receipt(hint.id(), hint.revision())
+            .r#where("claim_key", "=", claim)
+            .where_exact_text("task_id", hint.task_id())
             .r#where("status", "=", "running")
+    }
+
+    // 登记核对可能等待外部资源。无论返回何种结果，都按写库时间复核。
+    pub(super) async fn can_process(&self, hint: &WebhookHint, claim: &str) -> Result<bool> {
+        let clock = database_clock(&self.database);
+        if self.running(hint, claim)
+            .use_write_pdo()
+            .where_raw(&format!("expires_at > {clock}"), vec![])
+            .select(["id"])
+            .first_row()
+            .await?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        self.running(hint, claim)
+            .where_raw(&format!("expires_at <= {clock}"), vec![])
+            .update(
+                [("status".to_owned(), Value::from("expired"))]
+                    .into_iter()
+                    .collect(),
+            )
+            .await?;
+        Ok(false)
+    }
+
+    // 超时可能中断正常收尾。重复失败回调不得覆盖已落库的处理结果。
+    pub(super) async fn fail_unfinished(&self, id: &str, revision: &str, claim: &str) -> Result<()> {
+        self.receipt(id, revision)
+            .where_raw(
+                "(status = 'pending' OR (status = 'running' AND claim_key = ?))",
+                vec![Value::from(claim)],
+            )
+            .update(
+                [("status".to_owned(), Value::from("failed"))]
+                    .into_iter()
+                    .collect(),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn finish(&self, hint: &WebhookHint, claim: &str, status: &str) -> Result<bool> {
+        let changed = self
+            .running(hint, claim)
             .update(
                 [("status".to_owned(), Value::from(status))]
                     .into_iter()
                     .collect(),
             )
             .await?;
-        if changed != 1 {
+        if changed > 1 {
             return Err(Error::InvalidRecord);
         }
-        Ok(())
+        Ok(changed == 1)
     }
 }

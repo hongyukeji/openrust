@@ -25,13 +25,13 @@ impl RunningProcess {
     pub(super) fn new(
         command: String,
         process: InvokedProcess,
-        receiver: mpsc::UnboundedReceiver<Output>,
+        receiver: Option<mpsc::UnboundedReceiver<Output>>,
         limits: (Option<std::time::Duration>, Option<std::time::Duration>),
     ) -> Self {
         Self {
             command,
             process,
-            chunks: Some(Chunks(receiver)),
+            chunks: receiver.map(Chunks),
             limits,
         }
     }
@@ -66,7 +66,7 @@ impl RunningProcess {
     #[cfg(unix)]
     #[track_caller]
     pub fn signal(&self, signal: crate::console::Signal) -> Result<()> {
-        let number = signal.number()?;
+        let number = signal.number();
         // sigaddset 验证系统支持的信号编号，且仅写入本地集合。
         let valid = unsafe {
             let mut set = std::mem::zeroed();
@@ -88,8 +88,8 @@ impl RunningProcess {
     ) -> impl Future<Output = Result<ProcessResult>> + Send {
         let caller = Location::caller();
         let grace = crate::task::exact_duration(grace);
+        drop(self.chunks);
         async move {
-            drop(self.chunks);
             let result = self.process.stop(grace).await;
             native_result(result, self.limits).map_err(|error| error.at(caller))
         }
@@ -98,8 +98,8 @@ impl RunningProcess {
     #[track_caller]
     pub fn wait(self) -> impl Future<Output = Result<ProcessResult>> + Send {
         let caller = Location::caller();
+        drop(self.chunks);
         async move {
-            drop(self.chunks);
             native_result(self.process.wait().await, self.limits).map_err(|error| error.at(caller))
         }
     }

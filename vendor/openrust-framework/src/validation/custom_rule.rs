@@ -15,6 +15,8 @@ use super::{
 #[derive(Clone, Copy)]
 pub enum InputValue<'a> {
     Json(&'a Value),
+    /// 包含文件或原始数值的数组或对象，附带规则输入及容器路径。
+    Container(&'a Value, RuleInput<'a>, &'a str),
     /// 带原始数字字面量及普通 JSON 投影的数值。
     Number(&'a InputNumber, &'a Value),
     File(&'a UploadedFile),
@@ -23,7 +25,7 @@ pub enum InputValue<'a> {
 impl<'a> InputValue<'a> {
     pub fn as_json(self) -> Option<&'a Value> {
         match self {
-            Self::Json(value) | Self::Number(_, value) => Some(value),
+            Self::Json(value) | Self::Number(_, value) | Self::Container(value, ..) => Some(value),
             Self::File(_) => None,
         }
     }
@@ -95,20 +97,63 @@ impl<'a> InputValue<'a> {
         }
     }
 
-    /// 返回数组的 JSON 视图。读取其中的上传文件时使用 RuleInput::array。
+    /// 返回数组的 JSON 视图。读取其中的上传文件时使用 Self::array。
     pub fn as_array(self) -> Option<&'a [Value]> {
         self.as_json()?.as_array().map(Vec::as_slice)
     }
 
-    /// 返回对象的 JSON 视图。读取其中的上传文件时使用 RuleInput::object。
+    /// 返回对象的 JSON 视图。读取其中的上传文件时使用 Self::object。
     pub fn as_object(self) -> Option<&'a serde_json::Map<String, Value>> {
         self.as_json()?.as_object()
+    }
+
+    /// 按字面键读取对象的直接成员，不解析点路径或通配符。
+    pub fn get(self, key: &str) -> Option<Self> {
+        Some(self.child(key, self.as_object()?.get(key)?))
+    }
+
+    /// 读取数组中的指定成员，保留上传文件和数字原文。
+    pub fn at(self, index: usize) -> Option<Self> {
+        Some(self.element(index, self.as_array()?.get(index)?))
+    }
+
+    /// 按数组顺序遍历类型化成员。
+    pub fn array(self) -> Option<impl ExactSizeIterator<Item = Self>> {
+        Some(
+            self.as_array()?
+                .iter()
+                .enumerate()
+                .map(move |(index, value)| self.element(index, value)),
+        )
+    }
+
+    /// 遍历对象的字面键和类型化成员。
+    pub fn object(self) -> Option<impl ExactSizeIterator<Item = (&'a str, Self)>> {
+        Some(
+            self.as_object()?
+                .iter()
+                .map(move |(key, value)| (key.as_str(), self.child(key, value))),
+        )
+    }
+
+    fn element(self, index: usize, value: &'a Value) -> Self {
+        match self {
+            Self::Container(_, input, parent) => input.item(parent, &index.to_string(), value),
+            _ => Self::Json(value),
+        }
+    }
+
+    fn child(self, key: &str, value: &'a Value) -> Self {
+        match self {
+            Self::Container(_, input, parent) => input.item(parent, key, value),
+            _ => Self::Json(value),
+        }
     }
 
     pub fn as_file(self) -> Option<&'a UploadedFile> {
         match self {
             Self::File(file) => Some(file),
-            Self::Json(_) | Self::Number(..) => None,
+            Self::Json(_) | Self::Number(..) | Self::Container(..) => None,
         }
     }
 }
@@ -137,14 +182,7 @@ impl<'a> RuleInput<'a> {
 
     /// 按提交位置读取数组成员。上传项保留原文件对象。
     pub fn array(self, name: &str) -> Option<impl ExactSizeIterator<Item = InputValue<'a>>> {
-        let (parent, value) = self.field(name)?;
-        Some(
-            value?
-                .as_array()?
-                .iter()
-                .enumerate()
-                .map(move |(index, value)| self.item(&parent, &index.to_string(), value)),
-        )
+        self.get(name)?.array()
     }
 
     /// 读取对象的键和直接子项，保留上传项。
@@ -152,13 +190,7 @@ impl<'a> RuleInput<'a> {
         self,
         name: &str,
     ) -> Option<impl ExactSizeIterator<Item = (&'a str, InputValue<'a>)>> {
-        let (parent, value) = self.field(name)?;
-        Some(
-            value?
-                .as_object()?
-                .iter()
-                .map(move |(key, value)| (key.as_str(), self.item(&parent, key, value))),
-        )
+        self.get(name)?.object()
     }
 
     /// 读取输入根对象的字段。
@@ -211,6 +243,11 @@ impl<'a> RuleInput<'a> {
             return Some(InputValue::File(file));
         }
         let value = value?;
+        if (value.is_object() || value.is_array())
+            && let Some(parent) = self.data.input_container_path(self.submitted, path)
+        {
+            return Some(InputValue::Container(value, self, parent));
+        }
         Some(
             self.data
                 .input_number(self.submitted, path, value)

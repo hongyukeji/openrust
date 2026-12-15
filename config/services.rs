@@ -17,6 +17,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
     | TWITTER_SCOPE 为 OAuth1 可选访问级别，与 OAuth2 scopes 分开。
     |
     */
+    let slack = openrust::config::slack::Slack::try_from_env(env)?;
     Ok(json!({
         "wechat": {
             "web": {
@@ -110,11 +111,13 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
             "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
         },
         "slack": {
-            "client_id": get(env, "SLACK_CLIENT_ID", Value::Null)?,
-            "client_secret": get(env, "SLACK_CLIENT_SECRET", Value::Null)?,
+            "client_id": slack.client_id,
+            "client_secret": slack.client_secret,
+            "signing_secret": slack.signing_secret,
+            "timeout": slack.timeout.as_secs(),
             "redirect": get(env, "SLACK_REDIRECT_URI", Value::Null)?,
             "notifications": {
-                "bot_user_oauth_token": get(env, "SLACK_BOT_USER_OAUTH_TOKEN", Value::Null)?,
+                "bot_user_oauth_token": slack.bot_token,
                 "channel": get(env, "SLACK_BOT_USER_DEFAULT_CHANNEL", Value::Null)?,
             },
         },

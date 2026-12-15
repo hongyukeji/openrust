@@ -13,6 +13,35 @@ use super::{
     streamed_response::{ByteStream, StreamError, report_stream_errors},
 };
 
+// 原生响应沿用固定 Laravel Rust Framework v0.1.3 的文件名编码，见 LICENSE-UPSTREAM.md。
+pub(crate) fn content_disposition(kind: &str, name: &str) -> HeaderValue {
+    use std::fmt::Write as _;
+
+    let fallback: String = deunicode::deunicode(name)
+        .chars()
+        .filter(|&c| c != '%')
+        .map(|c| {
+            if c.is_ascii_control() || matches!(c, '"' | '\\' | '/') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut value = format!("{kind}; filename=\"{fallback}\"");
+    if fallback != name {
+        value.push_str("; filename*=UTF-8''");
+        for byte in name.bytes() {
+            if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
+                value.push(byte as char);
+            } else {
+                let _ = write!(value, "%{byte:02X}");
+            }
+        }
+    }
+    HeaderValue::try_from(value).expect("文件名响应头仅包含可见 ASCII 字符")
+}
+
 pub(crate) fn filename_header(disposition: &str, name: &str) -> Result<HeaderValue, HttpError> {
     if !matches!(disposition, "attachment" | "inline")
         || name.is_empty()
@@ -139,8 +168,9 @@ impl ResponseOutput for Download {
             let (_, value) = parse_response_header(CONTENT_TYPE, media.essence_str())?;
             headers.insert(CONTENT_TYPE, value);
         }
-        let filename = filename_header("attachment", &self.name)?;
-        headers.entry(CONTENT_DISPOSITION).or_insert(filename);
+        headers
+            .entry(CONTENT_DISPOSITION)
+            .or_insert_with(|| content_disposition("attachment", &self.name));
 
         let response = match self.body {
             DownloadBody::Ready(body) => Response::new((StatusCode::OK, body)),

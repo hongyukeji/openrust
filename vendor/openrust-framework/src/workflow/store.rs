@@ -290,6 +290,8 @@ pub enum Claim {
     },
     Held,
     Ended,
+    /// 当前运行已不再等待这次定时唤醒。
+    Superseded,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -335,6 +337,24 @@ impl Filter {
 pub trait Store: Send + Sync + 'static {
     fn create(&self, run: NewRun) -> impl Future<Output = Result<Created>> + Send;
     fn claim(&self, id: RunId, lease: Duration) -> impl Future<Output = Result<Claim>> + Send;
+    /// 自定义存储可覆盖此方法，在领取租约时原子核对唤醒时间。
+    fn claim_for(
+        &self,
+        id: RunId,
+        lease: Duration,
+        scheduled_for: Option<Timestamp>,
+    ) -> impl Future<Output = Result<Claim>> + Send {
+        async move {
+            if let Some(deadline) = scheduled_for
+                && let Some(run) = self.find(id).await?
+                && !run.status.has_ended()
+                && run.wake_at != Some(deadline)
+            {
+                return Ok(Claim::Superseded);
+            }
+            self.claim(id, lease).await
+        }
+    }
     fn record(
         &self,
         id: RunId,

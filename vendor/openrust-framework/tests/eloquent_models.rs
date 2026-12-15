@@ -1932,7 +1932,7 @@ async fn model_persistence_and_scopes_on_mysql_8_4() {
         .unwrap();
         assert_eq!(
             db.table("generated_keys")
-                .insert_get_id(attrs([("name", "signed".into())]))
+                .insert_get_id_untyped(attrs([("name", "signed".into())]))
                 .await
                 .unwrap(),
             Value::Integer(1)
@@ -1946,7 +1946,7 @@ async fn model_persistence_and_scopes_on_mysql_8_4() {
         let mut tx = db.begin_transaction().await.unwrap();
         assert_eq!(
             tx.table("generated_keys")
-                .insert_get_id(attrs([("name", "unsigned".into())]))
+                .insert_get_id_untyped(attrs([("name", "unsigned".into())]))
                 .await
                 .unwrap(),
             Value::Unsigned(i64::MAX as u64 + 1)

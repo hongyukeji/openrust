@@ -160,7 +160,7 @@ async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> Database
             assert!(error.query_error().is_none());
 
             calls.lock().unwrap().clear();
-            db.transaction(
+            db.transaction_boxed(
                 |tx| {
                     let db = db.clone();
                     let calls = calls.clone();
@@ -213,8 +213,8 @@ async fn managed_query_events_report_build_site_and_transaction_ownership() -> D
         for name in ["main", "native"] {
             let db = Db::connection(Some(name))?;
             let probe = Arc::new(ExecutionProbe::default());
-            db.listen(probe.clone())?;
-            db.transaction(
+            db.listen_event(probe.clone())?;
+            db.transaction_boxed(
                 |tx| {
                     let db = db.clone();
                     let probe = probe.clone();
@@ -235,7 +235,7 @@ async fn managed_query_events_report_build_site_and_transaction_ownership() -> D
                         assert!(implicit.read && explicit.read);
                         assert!(implicit.joined_transaction && !explicit.joined_transaction);
                         assert_eq!(implicit.connection, name);
-                        assert_eq!(implicit.driver, "sqlite");
+                        assert_eq!(implicit.driver, openrust::db::Driver::Sqlite);
                         assert_eq!(implicit.bindings[0].value.as_deref(), Some("Some(42)"));
                         assert!(!implicit.elapsed.is_zero() && !explicit.elapsed.is_zero());
                         Ok(())
@@ -305,7 +305,7 @@ async fn ordinary_query_events_preserve_timing_and_transaction_context() -> Data
         for name in names {
             let db = Db::connection(Some(name))?;
             let probe = Arc::new(ExecutionProbe::default());
-            db.listen(probe.clone())?;
+            db.listen_event(probe.clone())?;
             let mut holder = db.begin_transaction().await?;
             db.enable_query_log();
             let delay = Duration::from_millis(60);
@@ -342,7 +342,7 @@ async fn ordinary_query_events_preserve_timing_and_transaction_context() -> Data
             assert_eq!(direct.location.line(), line);
             assert_eq!(
                 (direct.connection.as_str(), direct.driver),
-                (*name, db.get_driver_name())
+                (*name, db.driver())
             );
             assert_eq!(direct.sql, sql);
             assert!(direct.read && !direct.joined_transaction);
@@ -376,7 +376,7 @@ async fn ordinary_query_events_preserve_timing_and_transaction_context() -> Data
             assert!(matches!(&named.bindings, QueryBindings::Named(values)
                 if values.as_slice() == [("secret".to_owned(), params[0].1.clone())]));
 
-            db.transaction(
+            db.transaction_boxed(
                 |tx| {
                     let db = db.clone();
                     let probe = probe.clone();
@@ -474,8 +474,11 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                     connection_name: Some((*name).into()),
                     ..ListenerProbe::default()
                 });
-                connection.listen(probe.clone())?;
+                connection.listen_event(probe.clone())?;
                 connection.enable_query_log();
+                let notifications = Arc::new(Mutex::new(Vec::new()));
+                let observed = notifications.clone();
+                connection.listen(move |query| observed.lock().unwrap().push(query.sql.clone()));
                 let mut cursor = connection.cursor(QUERY, &[]);
                 assert!(cursor.try_next_with_source().await?.is_some());
                 assert_eq!(connection.get_query_log()[0].query, QUERY);
@@ -486,7 +489,7 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                 assert_eq!(probe.completed.load(Ordering::SeqCst), 1);
 
                 connection
-                    .transaction(
+                    .transaction_boxed(
                         |_| {
                             let connection = connection.clone();
                             let probe = probe.clone();
@@ -512,13 +515,16 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                         .is_none()
                 );
                 let missing = "SELECT * FROM missing_cursor_observation_table";
-                assert!(
-                    connection
-                        .cursor(missing, &[])
-                        .try_next_with_source()
-                        .await
-                        .is_err()
-                );
+                let line = line!() + 1;
+                let mut cursor = connection.cursor(missing, &[]);
+                let failure = cursor.try_next_with_source().await.unwrap_err();
+                drop(cursor);
+                let details = failure.query_error().unwrap();
+                assert_eq!(details.location.line(), line);
+                assert_eq!(details.sql, missing);
+                assert_eq!(details.driver, connection.driver());
+                assert!(details.read && !details.joined_transaction);
+                assert!(!notifications.lock().unwrap().iter().any(|sql| sql == missing));
                 let entries = connection.get_query_log();
                 assert_eq!(
                     entries.iter().filter(|entry| entry.query == QUERY).count(),
@@ -530,11 +536,32 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                 );
                 assert!(entries.iter().all(|entry| entry.query != missing));
 
+                if connection.driver() == openrust::db::Driver::Postgres {
+                    // 第一次 FETCH 返回 1000 行，第二批才触发除零。
+                    let sql = "SELECT 1 / (1001 - n) FROM generate_series(1, 1001) AS t(n)";
+                    let mut tx = connection.begin().await?;
+                    let line = line!() + 1;
+                    let mut cursor = tx.cursor(sql, &[]);
+                    for _ in 0..1000 {
+                        assert!(cursor.try_next_with_source().await?.is_some());
+                    }
+                    let failure = cursor.try_next_with_source().await.unwrap_err();
+                    drop(cursor);
+                    let details = failure.query_error().unwrap();
+                    assert_eq!(details.sql, sql);
+                    assert_eq!(details.location.line(), line);
+                    assert_eq!(notifications.lock().unwrap().iter().filter(|item| *item == sql).count(), 1);
+                    tx.roll_back(None).await?;
+                }
+
                 if connection.get_driver_name() == "sqlite" {
                     let overflow = "SELECT 1 UNION ALL SELECT abs(-9223372036854775808)";
                     let mut cursor = connection.cursor(overflow, &[]);
                     assert!(cursor.try_next_with_source().await?.is_some());
-                    assert!(cursor.try_next_with_source().await.is_err());
+                    let failure = cursor.try_next_with_source().await.unwrap_err();
+                    drop(cursor);
+                    assert_eq!(failure.query_error().unwrap().sql, overflow);
+                    assert_eq!(notifications.lock().unwrap().iter().filter(|sql| *sql == overflow).count(), 1);
                     assert_eq!(
                         connection
                             .get_query_log()
@@ -543,6 +570,18 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                             .count(),
                         1
                     );
+                    let mut tx = connection.begin().await?;
+                    let line = line!() + 1;
+                    let mut cursor = tx.cursor(overflow, &[]);
+                    assert!(cursor.try_next_with_source().await?.is_some());
+                    let failure = cursor.try_next_with_source().await.unwrap_err();
+                    drop(cursor);
+                    let details = failure.query_error().unwrap();
+                    assert_eq!(details.sql, overflow);
+                    assert_eq!(details.location.line(), line);
+                    assert!(details.read && !details.joined_transaction);
+                    assert_eq!(notifications.lock().unwrap().iter().filter(|sql| *sql == overflow).count(), 2);
+                    tx.roll_back(None).await?;
                 }
             }
             Ok(())
@@ -565,7 +604,7 @@ async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry(
     app.scope(async {
         let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
-        connection.listen(probe.clone())?;
+        connection.listen_event(probe.clone())?;
         connection.enable_query_log();
         let mut cursor = connection.query(QUERY).cursor();
         assert!(
@@ -610,10 +649,10 @@ async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() 
     app.scope(async {
         let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
-        connection.listen(probe.clone())?;
+        connection.listen_event(probe.clone())?;
         connection.enable_query_log();
         connection
-            .transaction(
+            .transaction_boxed(
                 |_| {
                     let connection = connection.clone();
                     let probe = probe.clone();
@@ -667,7 +706,7 @@ async fn dropping_a_typed_cursor_resumes_its_pending_pooled_listener() -> Databa
     app.scope(async {
         let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
-        connection.listen(probe.clone())?;
+        connection.listen_event(probe.clone())?;
         connection.enable_query_log();
         let mut cursor = connection.query(QUERY).cursor();
         assert!(cursor.try_next_with_source().await?.is_some());

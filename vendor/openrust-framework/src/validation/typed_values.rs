@@ -1,5 +1,3 @@
-use std::any::TypeId;
-
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::{
@@ -16,8 +14,9 @@ pub(super) struct Choices {
 #[derive(Clone)]
 enum ChoiceComparison {
     Exact,
+    Parsed(super::typed_condition::ConditionMatcher),
+    Decimal(Vec<bigdecimal::BigDecimal>),
     Typed(Vec<Option<Value>>),
-    RawScalar,
 }
 
 impl Choices {
@@ -32,6 +31,12 @@ impl Choices {
     pub(super) fn passes(&self, value: &Value) -> bool {
         let found = match &self.comparison {
             ChoiceComparison::Exact => self.values.contains(value),
+            ChoiceComparison::Parsed(matches) => {
+                self.values.iter().any(|candidate| matches(value, candidate))
+            }
+            ChoiceComparison::Decimal(candidates) => {
+                numeric_rule::number(value).is_some_and(|actual| candidates.contains(&actual))
+            }
             ChoiceComparison::Typed(normalized) => {
                 normalized
                     .iter()
@@ -46,16 +51,12 @@ impl Choices {
                                 .is_some_and(|(actual, expected)| actual == expected)
                     })
             }
-            ChoiceComparison::RawScalar => self
-                .values
-                .iter()
-                .any(|candidate| raw_scalar_matches(value, candidate)),
         };
         found != self.excluded
     }
 }
 
-fn raw_scalar_matches(value: &Value, candidate: &Value) -> bool {
+pub(super) fn raw_scalar_matches(value: &Value, candidate: &Value) -> bool {
     let Some(text) = candidate.as_str() else {
         return value == candidate;
     };
@@ -71,17 +72,36 @@ fn raw_scalar_matches(value: &Value, candidate: &Value) -> bool {
     }
 }
 
-pub trait ChoiceField {
-    fn choice_rule(&self, values: Vec<Value>, excluded: bool) -> Rule;
+impl<T> FieldInput<T> {
+    pub fn decimal_choice_rule(&self, values: Vec<Value>, excluded: bool) -> Rule {
+        let candidates = values.iter().filter_map(numeric_rule::number).collect();
+        Rule::new(Kind::Choices(Choices {
+            values,
+            excluded,
+            comparison: ChoiceComparison::Decimal(candidates),
+        }))
+    }
 }
 
-impl<T: DeserializeOwned + Serialize + 'static> ChoiceField for FieldInput<T> {
-    fn choice_rule(&self, values: Vec<Value>, excluded: bool) -> Rule {
-        let comparison = if TypeId::of::<T>() == TypeId::of::<Value>() {
-            ChoiceComparison::RawScalar
-        } else {
-            ChoiceComparison::Typed(values.iter().cloned().map(normalize_value::<T>).collect())
-        };
+pub trait ChoiceField {
+    fn choice_rule(self, values: Vec<Value>, excluded: bool) -> Rule;
+}
+
+// 优先按字段类型比较；自定义类型沿用 Serde，不能反序列化时才精确比较。
+impl<T: super::typed_condition::ParsedChoice> ChoiceField for &&&FieldInput<T> {
+    fn choice_rule(self, values: Vec<Value>, excluded: bool) -> Rule {
+        Rule::new(Kind::Choices(Choices {
+            values,
+            excluded,
+            comparison: ChoiceComparison::Parsed(T::matches_choice),
+        }))
+    }
+}
+
+impl<T: DeserializeOwned + Serialize> ChoiceField for &&FieldInput<T> {
+    fn choice_rule(self, values: Vec<Value>, excluded: bool) -> Rule {
+        let comparison =
+            ChoiceComparison::Typed(values.iter().cloned().map(normalize_value::<T>).collect());
         Rule::new(Kind::Choices(Choices {
             values,
             excluded,
@@ -91,7 +111,7 @@ impl<T: DeserializeOwned + Serialize + 'static> ChoiceField for FieldInput<T> {
 }
 
 impl<T> ChoiceField for &FieldInput<T> {
-    fn choice_rule(&self, values: Vec<Value>, excluded: bool) -> Rule {
+    fn choice_rule(self, values: Vec<Value>, excluded: bool) -> Rule {
         Choices::exact(values, excluded)
     }
 }

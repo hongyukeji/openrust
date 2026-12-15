@@ -120,7 +120,7 @@ impl Remote {
 }
 
 pub(super) async fn load<M: Searchable>(
-    mut base: Builder<'static, M>,
+    base: Builder<'static, M>,
     hits: Hits,
 ) -> DatabaseResult<Collection<M>> {
     if hits.keys.is_empty() {
@@ -132,10 +132,5 @@ pub(super) async fn load<M: Searchable>(
         .into_iter()
         .map(|key| lookup_key(schema, key))
         .collect::<DatabaseResult<Vec<_>>>()?;
-    let column = base.qualify_column(M::__primary_key());
-    base.where_in(&column, keys.clone());
-    base.reorder()
-        .in_order_of(column.as_str(), keys)
-        .get_collection()
-        .await
+    SearchBuilder::load_keys(base, keys).await
 }

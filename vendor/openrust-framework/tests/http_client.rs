@@ -129,7 +129,7 @@ async fn client_span_subscriber_fixture() {
             .pending_request()
             .get(&format!("http://{address}/private-failure"))
             .await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     close.await.unwrap();
     server.abort();
@@ -167,7 +167,7 @@ async fn client_span_subscriber_fixture() {
         .unwrap();
     let mut body = response.into_stream().unwrap();
     assert_eq!(body.next().await.unwrap().unwrap(), "first");
-    assert!(matches!(body.next().await, Some(Err(Error::Connection))));
+    assert!(matches!(body.next().await, Some(Err(Error::Connection(_)))));
     assert!(body.next().await.is_none());
     close.await.unwrap();
 
@@ -380,10 +380,20 @@ async fn sends_real_requests_and_classifies_responses() {
             .unwrap()
             .found()
     );
+    let error = factory.pending_request().without_redirecting().ensure_successful()
+        .get(&redirect).await.unwrap_err();
+    assert!(error.response().unwrap().found());
+    assert_eq!(error.response().unwrap().url(), redirect);
+    assert!(!error.is_permanent());
+    assert!(!error.is_timeout());
     let missing = factory.get(&redirect).await.unwrap();
+    assert_eq!(missing.url(), format!("{origin}/missing"));
+    let error = missing.clone().ensure_successful().unwrap_err();
+    assert!(error.is_permanent());
+    assert!(openrust::queue::delivery::refused(&error.into()));
     assert!(missing.not_found());
     assert!(
-        matches!(missing.throw(), Err(Error::RequestFailed(response)) if response.body().unwrap().as_ref() == b"missing")
+        matches!(missing.throw(), Err(Error::Status(response)) if response.body().unwrap().as_ref() == b"missing")
     );
     task.abort();
 }
@@ -427,7 +437,7 @@ async fn retries_status_and_times_out_real_requests() {
     assert!(matches!(
         factory.pending_request().retry(2, Duration::ZERO)
             .get(&format!("{origin}/failed")).await,
-        Err(Error::RequestFailed(response)) if response.server_error()
+        Err(Error::Status(response)) if response.server_error()
     ));
     assert!(
         factory
@@ -466,7 +476,7 @@ async fn fake_records_retries_and_rejects_stray_requests_per_factory() {
     left.fake(move |request| {
         (request.url().host_str() == Some("example.test")).then(|| {
             if calls.fetch_add(1, Ordering::Relaxed) == 0 {
-                Err(Error::Connection)
+                Err(Error::connection_failed())
             } else {
                 Response::from_json(StatusCode::OK, &json!({"side": "left"}))
             }
@@ -642,11 +652,344 @@ async fn http_factory_delivers_typed_events_to_its_own_application() {
     server.abort();
 }
 
+#[test]
+fn native_response_views_preserve_the_original_bytes_and_resource_cursor() {
+    use std::io::{Seek, Write};
+
+    let mut headers = HeaderMap::new();
+    headers.insert("x-opaque", http::HeaderValue::from_bytes(b"\xff").unwrap());
+    headers.insert("x-label", http::HeaderValue::from_static("ok"));
+    let response = Response::new(StatusCode::OK, headers, b"a\xff");
+    assert_eq!(response.header("x-label"), Some("ok"));
+    assert_eq!(response.header("x-opaque"), None);
+    assert_eq!(response.header_value("x-opaque").unwrap().as_bytes(), b"\xff");
+    let mut resource = response.resource().unwrap();
+    resource.write_all(b"b").unwrap();
+    assert_eq!(response.text(), "a\u{fffd}");
+    assert_eq!(response.bytes().as_ref(), b"a\xff");
+    assert_eq!(resource.stream_position().unwrap(), 1);
+    assert_eq!(response.body().unwrap().as_ref(), b"b\xff");
+}
+
+#[tokio::test]
+async fn native_connection_errors_keep_only_the_safe_address_and_timeout_flag() {
+    use openrust::{foundation::Application, http::client};
+    let (origin, task) = serve(Router::new().route("/slow", get(|| async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        "late"
+    }))).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        {
+            let _fake = client::fake().with("*", client::failed_connection());
+            let error = client::get("https://example.test/path?secret=value#fragment").await.unwrap_err();
+            let Error::Connection(reason) = error else { panic!("缺少连接错误") };
+            assert_eq!(reason.url(), "https://example.test/path");
+            assert!(!reason.is_timeout());
+        }
+        let error = client::get(format!("{origin}/slow?secret=value"))
+            .redact_url().timeout(Duration::from_millis(50)).await.unwrap_err();
+        assert!(error.is_timeout());
+        let Error::Connection(reason) = error else { panic!("缺少连接超时") };
+        assert_eq!(reason.url(), origin);
+        assert!(reason.is_timeout());
+    }).await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_status_error_limits_the_preview_and_preserves_the_response() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let prefix = "错".repeat(120);
+        let body = format!("{prefix}tail");
+        let _fake = client::fake().with("*", client::response().status(503).body(body.clone()));
+        let request = client::get("https://example.test/private?token=hidden").ensure_successful();
+        let error = request.clone().await.unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains(&prefix) && message.contains("503"));
+        assert!(!message.contains("tail") && !message.contains("hidden"));
+        let Error::Status(response) = error else { panic!("缺少 HTTP 状态错误") };
+        assert_eq!(response.body().unwrap().as_ref(), body.as_bytes());
+        let error = request.redact_url().redact_payload().await.unwrap_err();
+        let message = error.to_string();
+        assert!(!message.contains("private") && !message.contains(&prefix));
+        assert_eq!(error.response().unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+    }).await;
+}
+
+#[tokio::test]
+async fn native_decode_errors_keep_status_and_source_without_exposing_secrets() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let _fake = client::fake().with("*", client::response().status(422).body("broken-response"));
+        let request = client::get("https://example.test/private?token=hidden");
+        let error = request.clone().await.unwrap().json::<u32>().unwrap_err();
+        let Error::Decode(decode) = error else { panic!("缺少响应解码错误") };
+        assert_eq!(decode.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(std::error::Error::source(&decode).unwrap().is::<serde_json::Error>());
+        let message = decode.to_string();
+        assert!(message.contains("broken-response") && message.contains("u32"));
+        assert!(!message.contains("hidden"));
+        let response = request.redact_url().redact_payload().await.unwrap();
+        let error = response.json::<u32>().unwrap_err();
+        let message = format!("{error} {error:?}");
+        assert!(message.contains("example.test"));
+        assert!(!message.contains("private") && !message.contains("broken-response"));
+    }).await;
+}
+
+#[tokio::test]
+async fn native_fake_redacts_recordings_without_consuming_a_live_stream() {
+    use openrust::{foundation::Application, http::client};
+    let (origin, task) = serve(Router::new().route("/live", get(|| async { "live-body" }))).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let live = format!("{origin}/live");
+        let fake = client::fake().prevent_stray_requests()
+            .allow_stray_requests([live.clone()])
+            .with("example.test/private?key=value", |request: &client::Request| {
+                assert!(request.has_header("authorization", "Bearer example"));
+                assert_eq!(request.data()["private"], true);
+                "private-reply"
+            });
+        let reply = client::post("https://example.test/private?key=value")
+            .token("example").json(json!({"private": true})).redact_url().redact_payload()
+            .await.unwrap();
+        assert_eq!(reply.body().unwrap(), "private-reply");
+        let stream = client::get(&live).stream().await.unwrap();
+        let records = fake.recorded();
+        assert_eq!(records.len(), 2);
+        let (request, recorded) = &records[0];
+        assert_eq!(request.url(), "https://example.test/");
+        assert_eq!(recorded.url(), request.url());
+        assert!(request.body().is_empty() && recorded.body().unwrap().is_empty());
+        assert!(request.header("authorization").is_none());
+        assert!(records[1].1.body().unwrap().is_empty());
+        let buffered = stream.into_response().await.unwrap();
+        assert_eq!(buffered.text(), "live-body");
+        assert_eq!(buffered.body().unwrap(), "live-body");
+    }).await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_fake_restores_outer_sequence_and_records_uploads() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let url = "https://example.test/upload";
+        let outer = client::fake()
+            .with("example.test/*", client::sequence().push(client::failed_connection())
+                .push(client::response().status(201).json(json!({"id": 1}))))
+            .prevent_stray_requests();
+        {
+            let inner = client::fake().with("*", 204);
+            assert_eq!(client::get(url).await.unwrap().status(), StatusCode::NO_CONTENT);
+            inner.assert_sent_count(1);
+        }
+        outer.assert_nothing_sent();
+        let response = client::post(url).form([("name", "report")])
+            .attach("file", client::Attachment::from_data("abc", "report.txt"))
+            .retry(2, Duration::ZERO).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert!(client::get("https://blocked.test").await.unwrap_err().is_stray());
+        outer.assert_sent_count(2).assert_sent(|request| {
+            request.data()["name"] == "report"
+                && request.has_file("file", "report.txt")
+                && request.files()[0].contents() == b"abc"
+        });
+        assert_eq!(outer.recorded().len(), 1);
+    }).await;
+}
+
+#[tokio::test]
+async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
+    use openrust::{foundation::Application, http::client::Client, support::facades::App};
+    let (origin, task) = serve(Router::new().route("/", get(|| async { "ok" }))).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let factory = App::make::<Factory>().await.unwrap();
+        let url = "https://hooks.test/status";
+        let sequence = factory.fake_sequence(url);
+        sequence.push(Ok(Response::new(StatusCode::SERVICE_UNAVAILABLE, HeaderMap::new(), b"busy")))
+            .push(Ok(Response::new(StatusCode::OK, HeaderMap::new(), b"ready")));
+        let builds = Arc::new(AtomicUsize::new(0));
+        let before = Arc::new(AtomicUsize::new(0));
+        let after = Arc::new(AtomicUsize::new(0));
+        let built = builds.clone();
+        let sent = before.clone();
+        let replies = after.clone();
+        let client = Client::new().user_agent("hooks-test")
+            .configure_transport(move |builder| {
+                built.fetch_add(1, Ordering::Relaxed);
+                builder
+            })
+            .before_sending(move |request| {
+                assert!(request.header_value("user-agent").is_none());
+                sent.fetch_add(1, Ordering::Relaxed);
+                request.header("x-hook", "present")
+            })
+            .after_response(move |_| { replies.fetch_add(1, Ordering::Relaxed); });
+        client.get(url).retry(2, Duration::ZERO).await.unwrap();
+        assert_eq!(before.load(Ordering::Relaxed), 1);
+        assert_eq!(after.load(Ordering::Relaxed), 2);
+        assert_eq!(builds.load(Ordering::Relaxed), 0);
+        factory.assert_sent(|request, _| request.headers["user-agent"] == "hooks-test"
+            && request.headers["x-hook"] == "present");
+        client.get(&origin).await.unwrap();
+        client.clone().get(&origin).await.unwrap();
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+        client.get(&origin).configure_transport(|builder| builder).await.unwrap();
+        client.get(&origin).await.unwrap();
+        assert_eq!(builds.load(Ordering::Relaxed), 2);
+    }).await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_upload_replays_files_and_reuses_the_configured_transport() {
+    use openrust::{foundation::Application, http::client};
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let calls = attempts.clone();
+    let (origin, task) = serve(Router::new().route("/", any(move |body: String| {
+        let call = calls.fetch_add(1, Ordering::Relaxed);
+        async move {
+            let status = if call % 2 == 0 { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK };
+            (status, body)
+        }
+    }))).await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("report.txt"), b"upload-data").unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let count = builds.clone();
+        let base = client::base_url(&origin).retry(2, Duration::ZERO)
+            .configure_transport(move |builder| {
+                count.fetch_add(1, Ordering::Relaxed);
+                builder
+            });
+        let raw = base.post("/").body_file("report.txt", "text/plain");
+        assert!(raw.body_bytes().is_none());
+        assert_eq!(raw.await.unwrap().body().unwrap(), "upload-data");
+        let upload = base.post("/").form([("title", "sample")])
+            .attach("report", client::Attachment::from_path("report.txt"));
+        assert!(upload.body_bytes().is_none());
+        let body = upload.await.unwrap().body().unwrap();
+        let text = std::str::from_utf8(&body).unwrap();
+        assert!(text.contains("sample") && text.contains("report.txt") && text.contains("upload-data"));
+        let invalid = base.post("/").json(json!({})).attach("file", client::Attachment::fake("a", 1));
+        assert!(matches!(invalid.await, Err(Error::Invalid(_))));
+        assert_eq!(attempts.load(Ordering::Relaxed), 4);
+        assert_eq!(builds.load(Ordering::Relaxed), 2);
+    }).await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_client_reuses_base_settings_and_sends_the_inspected_request() {
+    use openrust::{foundation::Application, http::client};
+    let (origin, task) = serve(Router::new().route("/v1/users", any(
+        |uri: http::Uri, headers: HeaderMap, body: String| async move {
+            axum::Json(json!([uri.query(), headers["accept"].to_str().unwrap(), body]))
+        }
+    ))).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let base = client::base_url(format!("{origin}/v1")).accept_json();
+        let pending = base.post("users?a=1").query([("page", 2)]).form([("name", "A B")]);
+        assert_eq!(pending.body_bytes().unwrap(), "name=A+B");
+        let url = pending.url().unwrap();
+        let response = pending.await.unwrap();
+        assert_eq!(response.url(), url.as_str());
+        assert_eq!(response.json::<Value>().unwrap(), json!(["a=1&page=2", "application/json", "name=A+B"]));
+        assert!(matches!(base.get("users").header("bad name", "x").await, Err(Error::Invalid(_))));
+        assert!(base.get("users").await.unwrap().successful());
+    }).await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_invalid_requests_preserve_first_cause_and_classify_stray_requests() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned()).create().unwrap();
+    app.scope(async {
+        let url = "https://example.test/empty";
+        let fake = client::fake().with(url, client::sequence()).prevent_stray_requests();
+        let invalid = client::get(url).header("bad name", "x").query(json!({"bad": []}));
+        let Err(Error::Invalid(reason)) = invalid.await else { panic!("未返回请求构造错误") };
+        assert!(std::error::Error::source(&reason).unwrap().is::<http::header::InvalidHeaderName>());
+        assert!(!reason.is_stray());
+        assert!(matches!(client::get("https://blocked.test/").await,
+            Err(Error::Invalid(error)) if error.is_stray()));
+        fake.assert_nothing_sent();
+        assert!(matches!(client::get(url).await,
+            Err(Error::Invalid(error)) if !error.is_stray()));
+        fake.assert_sent_count(1);
+    }).await;
+}
+
+#[tokio::test]
+async fn client_events_preserve_fields_across_chunks_and_stop_after_errors() {
+    use futures_util::{StreamExt, stream};
+    let chunks = stream::iter([
+        Ok(": comment\r\nid: 7\revent: update\r".into()),
+        Ok("\ndata: first\ndata: second\r\n\r".into()),
+        Ok("\ndata: 42\n\ndata: unfinished".into()),
+    ]);
+    let response = Response::new_stream(StatusCode::OK, HeaderMap::new(), Box::pin(chunks));
+    let mut events = response.events();
+    let first = events.next().await.unwrap().unwrap();
+    assert_eq!(first.name(), Some("update"));
+    assert_eq!(first.data(), "first\nsecond");
+    let second = events.next().await.unwrap().unwrap();
+    assert_eq!(second.id(), Some("7"));
+    assert_eq!(second.name(), None);
+    assert_eq!(second.json::<u32>().unwrap(), 42);
+    assert!(events.next().await.is_none());
+
+    let broken = stream::iter([Err(Error::Timeout), Ok("data: ignored\n\n".into())]);
+    let mut events = Response::new_stream(StatusCode::OK, HeaderMap::new(), Box::pin(broken)).events();
+    assert!(matches!(events.next().await, Some(Err(Error::Timeout))));
+    assert!(events.next().await.is_none());
+}
+
+#[tokio::test]
+async fn retry_budget_counts_fake_retry_after_and_exponential_backoff() {
+    use openrust::{http::client::Backoff, time::ToSpan};
+    let factory = Factory::new().unwrap();
+    let url = "https://budget.test/status";
+    let sequence = factory.fake_sequence(url);
+    let mut headers = HeaderMap::new();
+    headers.insert(header::RETRY_AFTER, HeaderValue::from_static("3"));
+    sequence
+        .push(Ok(Response::new(StatusCode::TOO_MANY_REQUESTS, headers, b"limit")))
+        .push(Ok(Response::new(StatusCode::SERVICE_UNAVAILABLE, HeaderMap::new(), b"busy")))
+        .push(Ok(Response::new(StatusCode::OK, HeaderMap::new(), b"ready")));
+    let error = factory.pending_request()
+        .retry(3, Backoff::exponential(1.seconds()))
+        .total_timeout(5.seconds())
+        .get(url).await.unwrap_err();
+    assert_eq!(error.response().unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(factory.get(url).await.unwrap().successful());
+}
+
 #[tokio::test]
 async fn named_pool_keeps_order_and_per_request_results() {
     let factory = Factory::new().unwrap();
     let sequence = factory.fake_sequence("https://pool.test/slow");
-    sequence.push(Err(Error::Connection)).push(Ok(Response::new(
+    sequence.push(Err(Error::connection_failed())).push(Ok(Response::new(
         StatusCode::OK,
         HeaderMap::new(),
         b"retried",
@@ -858,7 +1201,7 @@ async fn batch_empty_redirect_and_conditional_http_errors_preserve_callback_boun
                 .catch(|counts, key, result| {
                     assert_eq!(key, "1");
                     assert_eq!(counts.failed_requests, 1);
-                    assert!(matches!(result, Err(Error::RequestFailed(response)) if response.bad_request()));
+                    assert!(matches!(result, Err(Error::Status(response)) if response.bad_request()));
                 })
                 .then(|_, _| panic!("failed batch must skip then"))
                 .finally(|counts, results| {
@@ -999,7 +1342,7 @@ async fn events_cover_redirect_hops_retries_and_the_wire_request_on_failure() {
     assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
     assert!(matches!(
         pending().get(&format!("{base}/broken?ignored=value")).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert!(matches!(
         factory.get(&format!("{base}/loop")).await,
@@ -1596,7 +1939,7 @@ async fn retry_callback_modifies_the_next_request_and_preserves_changes_on_later
                 request
                     .retry_delays(vec![Duration::ZERO; 2])
                     .retry_when_request(|error, next| {
-                        let Error::RequestFailed(response) = error else {
+                        let Error::Status(response) = error else {
                             return Ok(false);
                         };
                         assert_eq!(next.method(), Method::POST);
@@ -1623,7 +1966,7 @@ async fn retry_callback_modifies_the_next_request_and_preserves_changes_on_later
         .retry_when_request(|_, _| Ok(false))
         .post(&url, &body)
         .await;
-    assert!(matches!(denied, Err(Error::RequestFailed(response)) if response.unauthorized()));
+    assert!(matches!(denied, Err(Error::Status(response)) if response.unauthorized()));
     factory.assert_sent_count(4);
 
     let failed = factory
@@ -1857,7 +2200,7 @@ async fn global_middleware_observes_failures_and_redacted_events_keep_measured_d
     });
     assert!(matches!(
         factory.get(&format!("http://{address}/broken")).await,
-        Err(Error::Connection)
+        Err(Error::Connection(_))
     ));
     assert_eq!(failures.lock().unwrap().len(), 2);
     broken.await.unwrap();
@@ -1903,6 +2246,8 @@ async fn redacted_urls_preserve_network_and_fake_targets_and_hide_diagnostics() 
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let origin = format!("{base}/");
+    assert_ne!(response.url(), origin);
+    assert!(response.url().starts_with(&origin));
     let sending = events.dispatched(r"OpenRust\Http\Client\Events\RequestSending");
     assert_eq!(sending.len(), 2);
     for event in sending {
@@ -1914,6 +2259,7 @@ async fn redacted_urls_preserve_network_and_fake_targets_and_hide_diagnostics() 
     assert_eq!(received.len(), 1);
     let event = received[0].downcast_ref::<ResponseReceived>().unwrap();
     assert_eq!(event.request.url.as_str(), origin);
+    assert_eq!(event.response.url(), origin);
     assert!(
         event
             .response
@@ -1927,7 +2273,8 @@ async fn redacted_urls_preserve_network_and_fake_targets_and_hide_diagnostics() 
         factory
             .recorded()
             .iter()
-            .all(|(request, _)| request.url.as_str() == origin)
+            .all(|(request, response)| request.url.as_str() == origin
+                && response.as_ref().is_some_and(|response| response.url() == origin))
     );
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1942,7 +2289,7 @@ async fn redacted_urls_preserve_network_and_fake_targets_and_hide_diagnostics() 
         .get(&format!("http://{address}/hidden-error"))
         .await
         .unwrap_err();
-    assert!(matches!(error, Error::Connection));
+    assert!(matches!(error, Error::Connection(_)));
     let failed = events.dispatched(r"OpenRust\Http\Client\Events\ConnectionFailed");
     let event = failed[0].downcast_ref::<ConnectionFailed>().unwrap();
     assert_eq!(event.request.url.as_str(), format!("http://{address}/"));
@@ -2386,7 +2733,7 @@ async fn multipart_replays_buffered_and_file_parts_on_redirect_and_retry() {
             .await
             .retry(2, Duration::ZERO)
             .retry_when_request(move |error, request| {
-                assert!(matches!(error, Error::RequestFailed(response) if response.status() == StatusCode::UNPROCESSABLE_ENTITY));
+                assert!(matches!(error, Error::Status(response) if response.status() == StatusCode::UNPROCESSABLE_ENTITY));
                 std::fs::rename(&original_path, original_path.with_extension("moved")).unwrap();
                 std::fs::write(&original_path, b"replacement").unwrap();
                 request.headers_mut().insert("x-retry", HeaderValue::from_static("yes"));

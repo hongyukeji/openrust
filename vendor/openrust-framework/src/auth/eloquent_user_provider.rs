@@ -25,7 +25,7 @@ pub struct EloquentUserProvider<M> {
 }
 
 impl<M: Model + Authenticatable> EloquentUserProvider<M> {
-    fn query(&self) -> AuthResult<crate::database::eloquent::Builder<'static, M>> {
+    pub(super) fn query(&self) -> AuthResult<crate::database::eloquent::Builder<'static, M>> {
         let mut query = M::query_on(&self.connection);
         let model = M::from_state(ModelState::default());
         let table = model.get_table();
@@ -196,8 +196,13 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
             let mut query = self.query()?;
             let mut constrained = false;
             for (field, value) in credentials.fields() {
-                if field != &self.password && field != &self.remember {
-                    query.r#where(field, "=", value.clone());
+                let column = if field == M::username_field() {
+                    M::username_column()
+                } else {
+                    field.as_str()
+                };
+                if column != self.password && column != self.remember {
+                    query.r#where(column, "=", value.clone());
                     constrained = true;
                 }
             }
@@ -233,6 +238,60 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
                 force,
             )
             .await
+        })
+    }
+
+    fn verify_email<'a>(
+        &'a self,
+        user: &'a dyn Authenticatable,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async move {
+            let verify = super::verify_of::<M>()
+                .ok_or(AuthError::Configuration("模型未派生 MustVerifyEmail"))?;
+            let email_column = M::password_reset_email_field()
+                .ok_or(AuthError::Configuration("模型未声明邮箱字段"))?;
+            let original = super::authenticated::typed_user::<M>(user)?;
+            let Some(Value::Text(email)) = original.get_attribute(email_column) else {
+                return Err(AuthError::InvalidIdentity);
+            };
+            let id = original.get_auth_identifier();
+            let mut query = self.query()?.use_write_pdo();
+            query.r#where(&self.identifier, "=", Value::from(id.clone()));
+            let Some(mut current) = query.first().await? else {
+                return Ok(None);
+            };
+            if !providers::same_identity(&id, &current.get_auth_identifier())
+                || current.get_attribute(email_column) != original.get_attribute(email_column)
+            {
+                return Ok(None);
+            }
+            if super::native_email_verification::verified(&current) {
+                return Ok(Some(erase(current)));
+            }
+            let before = current.__update_snapshot().ok_or(AuthError::InvalidIdentity)?;
+            verify(&mut current);
+            let changes = current.__declared_column_changes()?;
+            if changes.len() != 1 {
+                return Err(AuthError::Configuration("邮箱验证必须只变更验证状态列"));
+            }
+            let field = changes.keys().next().ok_or(AuthError::InvalidIdentity)?;
+            let previous = before.get_attribute(field).cloned().ok_or(AuthError::InvalidIdentity)?;
+            let expected = Attributes::from([(field.clone(), previous)]);
+            let guard = UpdateGuard {
+                expected: &expected,
+                exact_text: Some((email_column, email.as_str())),
+                required_change: field,
+            };
+            if !Box::pin(save_guarded_update(&mut current, before, guard)).await? {
+                return Ok(None);
+            }
+            let mut query = self.query()?.use_write_pdo();
+            query.r#where(&self.identifier, "=", Value::from(id.clone()));
+            Ok(query.first().await?.filter(|saved| {
+                providers::same_identity(&id, &saved.get_auth_identifier())
+                    && saved.get_attribute(email_column) == original.get_attribute(email_column)
+                    && super::native_email_verification::verified(saved)
+            }).map(erase))
         })
     }
 

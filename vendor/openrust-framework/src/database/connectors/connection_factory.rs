@@ -32,8 +32,56 @@ use super::super::{
 pub struct ConnectionFactory;
 
 impl ConnectionFactory {
+    pub(in crate::database) fn configuration(
+        value: Value,
+    ) -> DatabaseResult<crate::config::database::ConnectionConfig> {
+        use crate::config::database::{ConnectionConfig, Source};
+        use crate::time::ExactDuration;
+        use sqlx::SqlSafeStr as _;
+
+        let settings = match value {
+            Value::Object(settings) => settings,
+            Value::String(url) => return Ok(ConnectionConfig::new(url)),
+            _ => return Err(invalid("database.connections")),
+        };
+        let mut options = Options(settings);
+        let mut config = ConnectionConfig::new("");
+        config.max_connections = u32::try_from(options.integer("max_connections", 10)?)
+            .map_err(|_| invalid("max_connections"))?;
+        config.time_precision = u8::try_from(options.integer("time_precision", 6)?)
+            .map_err(|_| invalid("time_precision"))?;
+        config.sticky = options.boolean("sticky", true)?;
+        config.acquire_timeout = ExactDuration::new(
+            options.duration("acquire_timeout", 30)?.unwrap_or(Duration::from_secs(30)),
+        );
+        config.idle_timeout = options.duration("idle_timeout", 600)?.map(ExactDuration::new);
+        config.max_lifetime = options.duration("max_lifetime", 1800)?.map(ExactDuration::new);
+        config.init_sql = options.init_sql()?.iter()
+            .map(|sql| sqlx::AssertSqlSafe(sql.clone()).into_sql_str())
+            .collect();
+        for key in ["max_connections", "time_precision", "sticky", "acquire_timeout",
+            "idle_timeout", "max_lifetime", "init_sql"] {
+            options.0.remove(key);
+        }
+        // 仅转换类型化端点，保留传统读写配置中的其他驱动选项。
+        for (key, endpoint) in [("read", &mut config.read), ("write", &mut config.write)] {
+            if let Some(value) = options.0.get(key)
+                && value.as_object().is_some_and(|map| map.len() == 1 && map.contains_key("hosts"))
+                && let Ok(parsed) = serde_json::from_value(value.clone())
+            {
+                *endpoint = Some(parsed);
+                options.0.remove(key);
+            }
+        }
+        config.source = match options.0.get("url") {
+            Some(Value::String(url)) if options.0.len() == 1 => Source::Url(url.clone()),
+            _ => Source::Configured(options.0),
+        };
+        Ok(config)
+    }
+
     pub fn make(&self, name: &str, config: Value, root: &Path) -> DatabaseResult<Connection> {
-        self.make_for_role(name, root, None, None, move || Ok(config.clone()))
+        self.make_for_role(name, root, None, None, None, move || Ok(config.clone()))
     }
 
     pub(in crate::database) fn make_for_role(
@@ -42,9 +90,15 @@ impl ConnectionFactory {
         root: &Path,
         role: Option<QueryRole>,
         server_test_owner: Option<ServerTestOwner>,
+        snapshot: Option<Arc<crate::config::database::ConnectionConfig>>,
         reload: impl Fn() -> DatabaseResult<Value> + Send + Sync + 'static,
     ) -> DatabaseResult<Connection> {
-        let options = resolve(reload()?, root, role, server_test_owner.as_ref())?;
+        let raw = reload()?;
+        let configuration = match snapshot {
+            Some(snapshot) => snapshot,
+            None => Arc::new(Self::configuration(raw.clone())?),
+        };
+        let options = resolve(raw, root, role, server_test_owner.as_ref())?;
         let sqlite = matches!(
             options.pools.writer.first().pool,
             Pool::Sqlite(_) | Pool::NativeSqlite(_)
@@ -53,6 +107,7 @@ impl ConnectionFactory {
         Ok(Connection {
             name: name.into(),
             config: options.config,
+            configuration,
             time_precision: options.time_precision,
             prefix_indexes: options.prefix_indexes,
             sqlite_json_types: options.sqlite_json_types,
@@ -84,6 +139,7 @@ impl ConnectionFactory {
             model_container: std::sync::Weak::new(),
             schema_defaults: Arc::default(),
             routing: Arc::default(),
+            transaction_identity: Arc::new(()),
             track_modifications: true,
             query_duration: Arc::default(),
             query_role: role,
@@ -91,7 +147,10 @@ impl ConnectionFactory {
             test_query_counts: None,
             before_executing: Arc::default(),
             manager_before_executing: Arc::default(),
+            manager_query_listeners: Arc::default(),
+            query_listeners: Arc::default(),
             before_transaction: Arc::default(),
+            manager_before_transaction: Arc::default(),
         })
     }
 }

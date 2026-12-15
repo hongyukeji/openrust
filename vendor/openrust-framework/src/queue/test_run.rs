@@ -88,6 +88,7 @@ impl<J: Job> TestJob<J> {
                 connection,
                 queue,
                 attempts: attempt,
+                test_chain: Some(JobList::default()),
                 ..Default::default()
             };
             let execution = crate::errors::panic::catch(
@@ -108,16 +109,7 @@ impl<J: Job> TestJob<J> {
                 Ok(Ok(())) if context.deleted => Outcome::Deleted,
                 Ok(Ok(())) => Outcome::Succeeded,
             };
-            if let Some(edit) = context.chain_update {
-                let mut jobs = vec![edit.next.clone()];
-                jobs.extend(
-                    edit.next
-                        .chain
-                        .iter()
-                        .flat_map(|chain| chain.remaining.iter().cloned()),
-                );
-                result.chain = JobList(jobs);
-            }
+            result.chain = context.test_chain.unwrap_or_default();
             result.added = JobList(
                 context
                     .batch_additions

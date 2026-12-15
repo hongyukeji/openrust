@@ -386,8 +386,13 @@ impl Question {
             Answer::Text(value) => self.answer_from_text(value),
             Answer::Password(mut value) => self.answer_from_text(std::mem::take(&mut *value)),
             Answer::Confirmation(value) => Value::Bool(value),
-            Answer::Choice(value) => return self.answer_scripted_choices(&[value]).await,
-            Answer::Multiple(values) => return self.answer_scripted_choices(&values).await,
+            Answer::Choice(value) => {
+                return self.answer_scripted_choices(&[super::testing::json_choice(value)?]).await;
+            }
+            Answer::Multiple(values) => {
+                let values = values.into_iter().map(super::testing::json_choice).collect::<Result<Vec<_>, _>>()?;
+                return self.answer_scripted_choices(&values).await;
+            }
         };
         self.validate_answer(value).await
     }
@@ -490,10 +495,11 @@ pub(super) async fn ask(
     lifecycle: bool,
     styled_output: bool,
 ) -> Result<Value, ConsoleError> {
-    if let Some(answer) = super::testing::scripted_answer(question).await {
+    let no_interaction = style.question_input().no_interaction();
+    if let Some(answer) = super::testing::scripted_answer(question, no_interaction).await {
         return answer;
     }
-    if !style.question_input().is_interactive() {
+    if no_interaction || !style.question_input().is_interactive() {
         return question.default_answer().await;
     }
     let mut attempt = 0;

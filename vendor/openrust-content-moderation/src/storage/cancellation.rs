@@ -26,7 +26,7 @@ impl ModerationStore {
         let scope = self.scope_key.clone();
         let clock = database_clock_query(&self.connection);
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (scope, clock, review) = (scope.clone(), clock.clone(), review.clone());
                     Box::pin(async move {
@@ -55,7 +55,7 @@ impl ModerationStore {
         let clock = database_clock_query(&self.connection);
         let result = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (scope, clock, active) = (scope.clone(), clock.clone(), active.clone());
                     Box::pin(async move {
@@ -89,18 +89,25 @@ impl ModerationStore {
         if status == ProviderCancellation::Unconfirmed {
             return Ok(());
         }
+        let VideoSubmission::Submitted(task) = review.submission() else {
+            return Ok(());
+        };
+        let task = task.clone();
+        let profile = review.stored_profile.clone();
         let scope = self.scope_key.clone();
         let (id, check) = (review.id().to_owned(), review.check_id().to_owned());
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (scope, id, check) = (scope.clone(), id.clone(), check.clone());
+                    let (profile, task) = (profile.clone(), task.clone());
                     Box::pin(async move {
                         let cancelled = tx
                             .table(REVIEWS)
                             .r#where("id", "=", id.as_str())
                             .r#where("scope_key", "=", scope.as_str())
                             .r#where("version", "=", version)
+                            .where_exact_text("profile_revision", &profile)
                             .r#where("state", "=", ReviewState::Cancelled.as_str())
                             .select(["id"])
                             .lock_for_update()
@@ -113,6 +120,8 @@ impl ModerationStore {
                             .table(CHECKS)
                             .r#where("id", "=", check.as_str())
                             .r#where("review_id", "=", id.as_str())
+                            .r#where("submission", "=", "Submitted")
+                            .where_exact_text("remote_task_id", task.as_str())
                             .r#where(
                                 "provider_cancellation",
                                 "=",
@@ -158,6 +167,7 @@ async fn freeze_check(
         .r#where("id", "=", review.id())
         .r#where("scope_key", "=", scope)
         .r#where("version", "=", review.version())
+        .where_exact_text("profile_revision", &review.stored_profile)
         .r#where("state", "=", review.state().as_str())
         .update(
             [
@@ -171,10 +181,16 @@ async fn freeze_check(
     if changed == 0 {
         return Ok(None);
     }
-    let saved = transaction
+    let check = transaction
         .table(CHECKS)
         .r#where("id", "=", review.check_id())
         .r#where("review_id", "=", review.id())
+        .r#where("submission", "=", review.submission().as_str());
+    let check = match review.submission() {
+        VideoSubmission::Submitted(task) => check.where_exact_text("remote_task_id", task.as_str()),
+        _ => check.where_null("remote_task_id"),
+    };
+    let saved = check
         .update(
             [
                 ("provider_cancellation".into(), status),

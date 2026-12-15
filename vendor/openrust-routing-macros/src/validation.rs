@@ -520,6 +520,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut aliases_by_field = Vec::new();
     let mut field_methods = Vec::new();
     let mut condition_fields = Vec::new();
+    let mut confirmation_fields = Vec::new();
     let mut flattened = false;
     let has_default = serde_attributes(&input.attrs)?
         .iter()
@@ -603,7 +604,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     }
                 });
             }
-            normalization.push(quote!(aliases.field(input, #name, &[#(#aliases),*], #child);));
+            normalization.push(quote! {
+                (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                    .register_comparison(aliases, #name);
+                aliases.field(input, #name, &[#(#aliases),*], #child);
+            });
         }
         if inspect_decode && accepts_field {
             let default = has_default || serde.iter().any(|attr| attr.path().is_ident("default"));
@@ -772,6 +777,12 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             field_path.push(character);
         }
         if accepts_field {
+            confirmation_fields.push(quote! {
+                if let Some(child) = value.get_mut(#name) {
+                    (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                        .order_child_confirmation(child);
+                }
+            });
             condition_fields.push(quote! {
                 let actual_value = actual.get(#name).unwrap_or(&::openrust::validation::Value::Null);
                 let expected_value = expected.get(#name).unwrap_or(&::openrust::validation::Value::Null);
@@ -1037,6 +1048,13 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
 
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            const NORMALIZE_COMPARISON: bool = true;
+
+            fn order_confirmation(value: &mut ::openrust::validation::Value) {
+                use ::openrust::validation::__private::InspectChildren as _;
+                #(#confirmation_fields)*
+            }
+
             fn collect_json_fields(&self, paths: &mut ::openrust::validation::__private::JsonProjectionPaths) {
                 use ::openrust::validation::__private::{ProjectJsonField as _, ScalarField as _, StructuredField as _};
                 #(#json_fields)*
@@ -1132,9 +1150,7 @@ impl FormAuthorization {
         match self {
             Self::Anyone => quote!(let _ = request;),
             Self::Authenticated => quote! {
-                if !request.authenticated().await? {
-                    return Err(::openrust::http::HttpError::Unauthenticated);
-                }
+                ::openrust::auth::__authenticated(request).await?;
             },
             Self::Policy { method, parameters } => {
                 let bindings: Vec<_> = (0..parameters.len())
@@ -1706,8 +1722,9 @@ fn declared_rule(
         }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
         "distinct" => quote!({
-            use ::openrust::validation::__private::CollectionDistinct as _;
-            (&::openrust::validation::__private::FieldInput::<#ty>::NEW).distinct_rule()
+            use ::openrust::validation::__private::{CollectionDistinct as _, InspectChildren as _};
+            let field = &::openrust::validation::__private::FieldInput::<#ty>::NEW;
+            field.distinct_projection(field.distinct_rule())
         }),
         "one_of" | "not_one_of" => {
             let content;
@@ -1719,11 +1736,14 @@ fn declared_rule(
             let choices = choices.iter();
             let excluded = rule == "not_one_of";
             quote!({
-                use ::openrust::validation::__private::ChoiceField as _;
-                (&::openrust::validation::__private::FieldInput::<#ty>::NEW).choice_rule(
-                    ::std::vec![#(::openrust::validation::Value::from(#choices)),*],
-                    #excluded,
-                )
+                use ::openrust::validation::__private::{ChoiceField as _, InspectChildren as _};
+                let values = ::std::vec![#(::openrust::validation::Value::from(#choices)),*];
+                let field = &::openrust::validation::__private::FieldInput::<#ty>::NEW;
+                if field.accepts_child_decimal(&[]) {
+                    field.decimal_choice_rule(values, #excluded)
+                } else {
+                    (&&field).choice_rule(values, #excluded)
+                }
             })
         }
         "starts_with" | "ends_with" | "doesnt_start_with" | "doesnt_end_with" | "date_format" => {
@@ -1826,9 +1846,12 @@ fn declared_rule(
             }
             let items = items.iter();
             let contains = rule == "contains";
-            quote!(::openrust::validation::__private::typed_members::<#ty>(
-                vec![#(::openrust::validation::Value::from(#items)),*], #contains
-            ))
+            quote!({
+                use ::openrust::validation::__private::MemberField as _;
+                (&::openrust::validation::__private::FieldInput::<#ty>::NEW).member_rule(
+                    ::std::vec![#(::openrust::validation::Value::from(#items)),*], #contains
+                )
+            })
         }
         "decimal" => {
             let content;
@@ -2032,18 +2055,21 @@ fn probe_children(ty: &Type) -> TokenStream {
     };
     let map = ["BTreeMap", "HashMap", "IndexMap"]
         .iter()
-        .find_map(|name| generic_at(ty, name, 1));
-    let collection = list
-        .map(|item| (quote!(sequence), item))
-        .or_else(|| map.map(|item| (quote!(map), item)));
-    if let Some((method, item)) = collection {
+        .find_map(|name| Some((first_generic(ty, name)?, generic_at(ty, name, 1)?)));
+    if let Some(item) = list.or_else(|| map.map(|(_, item)| item)) {
         let nested = probe_children(item);
-        return quote!(|value, probe| {
-            probe.#method(value, |item, probe| {
-                (&::openrust::validation::__private::DecodeField::<#item>::NEW)
-                    .inspect_value(item, probe, #nested);
-            });
+        let inspect = quote!(|item, probe| {
+            (&::openrust::validation::__private::DecodeField::<#item>::NEW)
+                .inspect_value(item, probe, #nested);
         });
+        return match map {
+            Some((key, _)) => quote!(|value, probe| {
+                use ::openrust::validation::__private::CheckMap as _;
+                (&::openrust::validation::__private::DecodeField::<#key>::NEW)
+                    .inspect_map(value, probe, #inspect);
+            }),
+            None => quote!(|value, probe| probe.sequence(value, #inspect)),
+        };
     }
     quote!(|value, probe| {
         (&::openrust::validation::__private::FieldInput::<#ty>::NEW).inspect_children(value, probe);

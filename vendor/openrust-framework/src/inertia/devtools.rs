@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 const ENTRIES: &str = "/_inertia/devtools/entries/";
@@ -124,7 +124,7 @@ impl Middleware for DevToolsRecorder {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !is_loopback(request) {

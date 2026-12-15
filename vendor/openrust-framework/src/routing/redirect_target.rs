@@ -129,7 +129,6 @@ impl RedirectTarget {
     pub(super) fn fill(&self, request: &Request) -> UrlResult<String> {
         let mut path = String::new();
         let mut separator = "";
-        let mut expanded_wildcard = false;
         let mut omitted = false;
         for parts in &self.segments {
             if let [Part::Parameter(parameter)] = parts.as_slice()
@@ -146,10 +145,7 @@ impl RedirectTarget {
                     Part::Text(text) => path.push_str(text),
                     Part::Parameter(parameter) => match parameter.value(request) {
                         Some(_) if omitted => return Err(UrlError::MissingParameter),
-                        Some(value) if parameter.wildcard => {
-                            append_path(&mut path, value);
-                            expanded_wildcard = true;
-                        }
+                        Some(value) if parameter.wildcard => append_path(&mut path, value),
                         Some(value) => append_segment(&mut path, value),
                         None if parameter.optional => {}
                         None => return Err(UrlError::MissingParameter),
@@ -160,7 +156,8 @@ impl RedirectTarget {
         if path.is_empty() && self.segments.len() > 1 {
             path.push('/');
         }
-        if expanded_wildcard && self.origin.is_empty() && path.starts_with("//") {
+        // 省略可选段或展开模板后，站内路径不能被浏览器解释为另一个主机。
+        if self.origin.is_empty() && path.starts_with("//") {
             path = format!("/{}", path.trim_start_matches('/'));
         }
 

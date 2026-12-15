@@ -1614,9 +1614,21 @@ impl Validator {
                         .into_iter()
                         .next()
                         .and_then(|(_, value)| value);
-                    if (*same && !strict_same(value, actual.unwrap_or(&Value::Null)))
-                        || (!*same && actual.is_some_and(|other| strict_same(value, other)))
-                    {
+                    if !*same && actual.is_none() {
+                        continue;
+                    }
+                    let right = actual.unwrap_or(&Value::Null);
+                    let equal = if *relative {
+                        relation_equal(
+                            value,
+                            self.data.comparison(attribute)?,
+                            right,
+                            self.data.comparison(&other)?,
+                        )
+                    } else {
+                        strict_same(value, right)
+                    };
+                    if *same != equal {
                         failed = true;
                         let first = resolve(fields[0].as_str())?;
                         display = self.display_attribute(&fields[0], &first);
@@ -1848,7 +1860,7 @@ impl Validator {
                     vec![failure]
                 });
             }
-            (Kind::CollectionDistinct { set: true }, Some(Value::Array(items)))
+            (Kind::CollectionDistinct { set: true, .. }, Some(Value::Array(items)))
                 if self
                     .data
                     .submitted_count(attribute)
@@ -1856,8 +1868,12 @@ impl Validator {
             {
                 Some("distinct")
             }
-            (Kind::CollectionDistinct { .. }, Some(value)) => {
-                match super::collection_members::members(value) {
+            (Kind::CollectionDistinct { normalize, .. }, Some(value)) => {
+                let mut projected = Cow::Borrowed(value);
+                if let Some(normalize) = normalize {
+                    normalize(projected.to_mut());
+                }
+                match super::collection_members::members(projected.as_ref()) {
                     Some(mut items) => {
                         let mut seen =
                             std::collections::HashSet::with_capacity(items.size_hint().0);
@@ -1866,15 +1882,26 @@ impl Validator {
                     None => Some("array"),
                 }
             }
-            (Kind::TypedMembers { expected, contains }, Some(value)) => {
+            (
+                Kind::TypedMembers {
+                    expected,
+                    contains,
+                    matcher,
+                },
+                Some(value),
+            ) => {
                 let Some(items) = super::collection_members::members(value) else {
                     return Ok(vec![RuleFailure::new("validation.array")]);
                 };
-                let submitted = items.collect::<std::collections::HashSet<_>>();
+                let submitted = matcher
+                    .is_none()
+                    .then(|| items.collect::<std::collections::HashSet<_>>());
                 let has = |candidate: &Option<Value>| {
-                    candidate
-                        .as_ref()
-                        .is_some_and(|candidate| submitted.contains(candidate))
+                    candidate.as_ref().is_some_and(|candidate| match matcher {
+                        Some(compare) => super::collection_members::members(value)
+                            .is_some_and(|mut items| items.any(|item| compare(item, candidate))),
+                        None => submitted.as_ref().is_some_and(|set| set.contains(candidate)),
+                    })
                 };
                 let failed = if *contains {
                     !expected.iter().all(has)
@@ -2883,7 +2910,43 @@ pub(super) fn fallback(rule: &str) -> &str {
     }
 }
 
-// PHP array identity includes key order and the types of every nested value.
+fn relation_equal(
+    left: &Value,
+    left_kind: Option<super::input_aliases::Comparison>,
+    right: &Value,
+    right_kind: Option<super::input_aliases::Comparison>,
+) -> bool {
+    use super::input_aliases::Comparison;
+    if left.is_null() || right.is_null() {
+        return left == right;
+    }
+    match (left_kind, right_kind) {
+        (Some(Comparison::Json), Some(Comparison::Json)) => {
+            return strict_condition_value_matches(left, right, true);
+        }
+        (Some(Comparison::Json), _) | (_, Some(Comparison::Json)) => return false,
+        _ => {}
+    }
+    let left_decimal = matches!(left_kind, Some(Comparison::Decimal));
+    let right_decimal = matches!(right_kind, Some(Comparison::Decimal));
+    if left_decimal || right_decimal {
+        return (left_decimal || left.is_number())
+            && (right_decimal || right.is_number())
+            && super::numeric_rule::number(left)
+                .zip(super::numeric_rule::number(right))
+                .is_some_and(|(a, b)| a == b);
+    }
+    if let (Some(Comparison::Normalize(a)), Some(Comparison::Normalize(b))) = (left_kind, right_kind) {
+        let mut left = left.clone();
+        let mut right = right.clone();
+        a(&mut left);
+        b(&mut right);
+        return left == right;
+    }
+    strict_same(left, right)
+}
+
+// PHP 数组的严格比较同时检查键顺序和嵌套值的类型。
 fn strict_same(left: &Value, right: &Value) -> bool {
     fn entries(value: &Value) -> Option<Vec<(String, &Value)>> {
         match value {
@@ -3001,7 +3064,7 @@ pub(super) fn json_condition_matches(actual: &Value, expected: &Value) -> bool {
     }
 }
 
-fn strict_condition_value_matches(
+pub(super) fn strict_condition_value_matches(
     actual: &Value,
     expected: &Value,
     same_number_type: bool,

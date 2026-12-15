@@ -1,7 +1,7 @@
 use clap::{Arg, ArgAction, ArgMatches, Command as Syntax, value_parser};
 use jiff::{SignedDuration, Timestamp};
 
-use super::{ErasedStore, RunId, RunInfo, Status, StoreManager, cancel, store::Filter};
+use super::{ErasedStore, Manager, RunId, RunInfo, Status, cancel, store::Filter};
 use crate::{
     console::{
         Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
@@ -34,11 +34,10 @@ impl Command for WorkflowCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let store = app
-                .make::<StoreManager>()
+                .make::<Manager>()
                 .await
                 .map_err(error)?
-                .store(None)
-                .await
+                .store()
                 .map_err(error)?;
             let args = input.matches();
             match self.1 {
@@ -47,17 +46,19 @@ impl Command for WorkflowCommand {
                 Action::Cancel => cancel_runs(&*store, input, output).await,
                 Action::Retry => retry_runs(&*store, args, output).await,
                 Action::Recover => {
-                    let runs = store
-                        .overdue(crate::time::clock_timestamp())
-                        .await
-                        .map_err(error)?;
+                    let now = crate::time::clock_timestamp();
+                    let runs = store.overdue(now).await.map_err(error)?;
                     for run in &runs {
+                        // 到期任务按扫描时的排期领取；通知和失联租约仍立即恢复。
+                        let deadline = run.wake_at.filter(|at| {
+                            matches!(run.status, Status::Pending | Status::Waiting) && *at <= now
+                        });
                         super::advance::schedule(
                             run.id,
                             &run.workflow,
                             &run.connection,
                             &run.queue,
-                            None,
+                            deadline,
                         )
                         .await
                         .map_err(error)?;
@@ -95,18 +96,21 @@ async fn retry_runs(
             failed = true;
             continue;
         };
-        if !store
-            .retry(run.id, crate::time::clock_timestamp())
-            .await
-            .map_err(error)?
-        {
+        let retry_at = crate::time::clock_timestamp();
+        if !store.retry(run.id, retry_at).await.map_err(error)? {
             output.error(&format!("工作流运行 {} 尚未失败或数据已清除。", run.id));
             failed = true;
             continue;
         }
-        super::advance::schedule(run.id, &run.workflow, &run.connection, &run.queue, None)
-            .await
-            .map_err(error)?;
+        super::advance::schedule(
+            run.id,
+            &run.workflow,
+            &run.connection,
+            &run.queue,
+            Some(retry_at),
+        )
+        .await
+        .map_err(error)?;
         output.info(&format!("已重试工作流运行 {}。", run.id));
     }
     Ok(i32::from(failed))

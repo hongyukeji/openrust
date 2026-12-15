@@ -53,6 +53,7 @@ impl Entry {
 
 #[derive(Clone, Copy)]
 struct Invocation<'a> {
+    verbosity: u8,
     invoked: &'a str,
     matches: &'a clap::ArgMatches,
     input: Option<&'a Input>,
@@ -347,6 +348,13 @@ impl Application {
         !matches!(self.commands.get(name), Some(Entry::Planned(_)))
     }
 
+    pub(super) fn resolve_exact(&self, name: &str) -> Option<&str> {
+        self.commands.iter().find_map(|(canonical, entry)| {
+            (canonical == name || entry.definition().syntax.get_all_aliases().any(|alias| alias == name))
+                .then_some(canonical.as_str())
+        })
+    }
+
     pub(super) fn resolve(&self, name: &str) -> Result<&str, ConsoleError> {
         let matches = |candidate: &str| {
             candidate.starts_with(name)
@@ -395,6 +403,7 @@ impl Application {
                 Arg::new("quiet")
                     .long("quiet")
                     .short('q')
+                    .conflicts_with("verbose")
                     .global(true)
                     .action(ArgAction::SetTrue)
                     .help("Suppress normal output"),
@@ -501,7 +510,7 @@ impl Application {
     ) -> i32 {
         let flags = || arguments.iter().take_while(|argument| *argument != "--");
         let silent = flags().any(|argument| argument == "--silent");
-        let quiet = flags().any(|argument| argument == "--quiet" || argument == "-q");
+        let quiet = flags().any(|argument| quiet_flag(argument));
         let stdout_start = output.stdout.len();
         let stderr_start = output.stderr.len();
         let status = self
@@ -543,11 +552,11 @@ impl Application {
             }
         }
         let parse = |syntax: &mut Syntax, arguments: &[OsString]| {
-            syntax.try_get_matches_from_mut(
+            parse_command(syntax,
                 std::iter::once(OsString::from("artisan")).chain(arguments.iter().cloned()),
             )
         };
-        let mut parsing = self.parsing_syntax(application.version());
+        let mut parsing = local_verbosity(self.parsing_syntax(application.version()));
         let mut result = parse(&mut parsing, &normalized);
         if matches!(&result, Err(error) if error.kind() == ErrorKind::MissingRequiredArgument)
             && output.streams_to_terminal()
@@ -566,10 +575,12 @@ impl Application {
                 }
             }
         }
-        let mut matches = match result {
+        let (mut matches, verbosity) = match result {
             Ok(matches) => matches,
             Err(error) if error.use_stderr() => {
                 let message = localization::argument_error(&error);
+                let failure = ConsoleError::arguments(message.clone());
+                let status = failure.command_exit_code();
                 if let Some(command) = command {
                     let _ = self
                         .rejected_arguments(
@@ -578,12 +589,12 @@ impl Application {
                             &normalized,
                             output,
                             super::CommandExecution::Application,
-                            ConsoleError::new(message.clone()),
+                            failure,
                         )
                         .await;
                 }
                 output.stderr.push_str(&message);
-                return 1;
+                return status;
             }
             Err(help) if help.kind() == clap::error::ErrorKind::DisplayHelp => {
                 let target = command
@@ -649,6 +660,7 @@ impl Application {
                 entry,
                 application,
                 Invocation {
+                    verbosity,
                     invoked: position
                         .and_then(|p| arguments[p].to_str())
                         .unwrap_or(&name),
@@ -746,6 +758,7 @@ impl Application {
             entry,
             application,
             Invocation {
+                verbosity: input.verbosity_count.max(verbosity_count(input.matches())),
                 invoked: command,
                 matches: input.matches(),
                 input: Some(input),
@@ -790,9 +803,8 @@ impl Application {
         };
         let mut syntax = self.syntax(application.version());
         syntax.build();
-        let parsed = self
-            .parsing_syntax(application.version())
-            .try_get_matches_from_mut(
+        let parsed = parse_command(
+                &mut local_verbosity(self.parsing_syntax(application.version())),
                 ["artisan", name]
                     .into_iter()
                     .map(OsStr::new)
@@ -800,9 +812,9 @@ impl Application {
             );
         let flags = || arguments.iter().take_while(|argument| *argument != "--");
         let suppress_stdout = || {
-            flags().any(|argument| matches!(argument.to_str(), Some("--silent" | "--quiet" | "-q")))
+            flags().any(|argument| argument == "--silent" || quiet_flag(argument))
         };
-        let mut parsed = match parsed {
+        let (mut parsed, verbosity) = match parsed {
             Ok(matches) => matches,
             Err(help) if help.kind() == ErrorKind::DisplayHelp => {
                 let input = help_command::event_matches(name);
@@ -839,7 +851,7 @@ impl Application {
                         &normalized,
                         output,
                         execution,
-                        ConsoleError::new(localization::argument_error(&error)),
+                        ConsoleError::arguments(localization::argument_error(&error)),
                     )
                     .await;
             }
@@ -867,6 +879,7 @@ impl Application {
                 &self.commands[name],
                 application,
                 Invocation {
+                    verbosity,
                     invoked: command,
                     matches: &matches,
                     input: None,
@@ -913,6 +926,7 @@ impl Application {
             entry,
             application,
             Invocation {
+                verbosity: verbosity_count(&matches),
                 invoked: name,
                 matches: &matches,
                 input: None,
@@ -943,14 +957,7 @@ impl Application {
             .flatten()
             .copied()
             .unwrap_or(false);
-        output.verbosity = verbosity.max(
-            matches
-                .try_get_one::<u8>("verbose")
-                .ok()
-                .flatten()
-                .copied()
-                .unwrap_or(0),
-        );
+        output.verbosity = verbosity.max(invocation.verbosity);
         output.suppressed = suppressed
             || ["quiet", "silent"].into_iter().any(|name| {
                 matches
@@ -960,11 +967,7 @@ impl Application {
                     .copied()
                     .unwrap_or(false)
             });
-        if matches
-            .try_get_one::<u8>("verbose")
-            .ok()
-            .flatten()
-            .is_some_and(|level| *level > 0)
+        if invocation.verbosity > 0
             || ["quiet", "silent"].into_iter().any(|name| {
                 matches
                     .try_get_one::<bool>(name)
@@ -1035,7 +1038,7 @@ impl Application {
             execution,
         );
         if entry.definition().long_running {
-            return execution.await;
+            return crate::task::with_command_span(tracing::Span::none(), execution).await;
         }
         let name = entry.definition().name();
         let parent = if matches!(invocation.execution, super::CommandExecution::Application)
@@ -1171,6 +1174,7 @@ impl Application {
                     .clone(),
             ),
             invoked_name: Some(invocation.invoked.to_owned()),
+            verbosity_count: invocation.verbosity,
             matches: matches.clone(),
             shutdown: shutdown
                 .or_else(|| invocation.input.and_then(|input| input.shutdown.clone())),
@@ -1240,7 +1244,7 @@ async fn trace_command(
         sentry.name = name,
         sentry.op = "console.command",
     );
-    let result = command.instrument(span.clone()).await;
+    let result = crate::task::with_command_span(span.clone(), command.instrument(span.clone())).await;
     let code = result
         .as_ref()
         .map_or_else(ConsoleError::command_exit_code, |code| *code);
@@ -1299,6 +1303,11 @@ async fn run_command(
         .await;
     if root && application.host().is_some() {
         application.begin_shutdown();
+    }
+    if let Some(error) = output.write_failure.take()
+        && result.is_ok()
+    {
+        return Err(ConsoleError::from_source(error));
     }
     let status = match result {
         Ok(status) => status,
@@ -1362,6 +1371,65 @@ impl Drop for ScopedOutput<'_> {
         self.output.silent = self.silent;
         self.output.error_verbosity = self.error_verbosity;
     }
+}
+
+pub fn is_global_option(argument: &OsStr) -> bool {
+    let Some(value) = argument.to_str() else { return false };
+    matches!(value, "--quiet" | "--verbose" | "--no-interaction")
+        || value.strip_prefix('-').is_some_and(|flags| {
+            !flags.is_empty() && flags.bytes().all(|b| matches!(b, b'q' | b'n' | b'v'))
+        })
+}
+
+// clap 的全局 Count 只保留最后一层；改为每层独立计数，保留原始参数顺序。
+fn local_verbosity(command: Syntax) -> Syntax {
+    let verbose = command.get_arguments().find(|arg| arg.get_id() == "verbose")
+        .expect("Artisan 已定义 verbose").clone().global(false);
+    fn configure(mut command: Syntax, verbose: &Arg) -> Syntax {
+        let defined = command.get_arguments().any(|arg| arg.get_id() == "verbose");
+        command = if defined {
+            command.mut_arg("verbose", |arg| arg.global(false))
+        } else {
+            command.arg(verbose.clone())
+        };
+        let names: Vec<_> = command.get_subcommands().map(|child| child.get_name().to_owned()).collect();
+        for name in names {
+            command = command.mut_subcommand(name, |child| configure(child, verbose));
+        }
+        command
+    }
+    configure(command, &verbose)
+}
+
+pub(super) fn verbosity_count(matches: &clap::ArgMatches) -> u8 {
+    let count = matches.try_get_one::<u8>("verbose").ok().flatten().copied().unwrap_or(0);
+    count.saturating_add(matches.subcommand().map_or(0, |(_, child)| verbosity_count(child)))
+}
+
+fn parse_command<I, T>(syntax: &mut Syntax, tokens: I) -> clap::error::Result<(clap::ArgMatches, u8)>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let matches = syntax.try_get_matches_from_mut(tokens)?;
+    let verbosity = verbosity_count(&matches);
+    if verbosity > 0 && matches.get_flag("quiet") {
+        use clap::error::{ContextKind, ContextValue};
+        let mut error = clap::Error::new(ErrorKind::ArgumentConflict).with_cmd(syntax);
+        error.insert(ContextKind::InvalidArg, ContextValue::String("--quiet".into()));
+        error.insert(ContextKind::PriorArg, ContextValue::String("--verbose".into()));
+        return Err(error);
+    }
+    Ok((matches, verbosity))
+}
+
+// 帮助与版本可能在 clap 返回匹配结果之前结束，仍需识别组合短选项。
+fn quiet_flag(argument: &OsStr) -> bool {
+    argument == "--quiet" || argument.to_str().is_some_and(|value| {
+        value.strip_prefix('-').is_some_and(|flags| {
+            flags.contains('q') && flags.bytes().all(|b| matches!(b, b'q' | b'n' | b'v' | b'h' | b'V'))
+        })
+    })
 }
 
 fn command_position(arguments: &[OsString]) -> Option<usize> {

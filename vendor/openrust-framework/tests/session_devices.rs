@@ -241,9 +241,9 @@ async fn verify(encrypt: bool) {
             restored.session().unwrap().get("login_admin"),
             Some(&serde_json::json!(99))
         );
-        assert!(restored.session().unwrap().get("login_web").is_none());
+        assert!(restored.session().unwrap().get(openrust::auth::USER_ID_KEY).is_none());
         assert_eq!(*order.lock().unwrap(), [1, 2]);
-        assert!(!restored.session().unwrap().has("login_web"));
+        assert!(!restored.session().unwrap().has(openrust::auth::USER_ID_KEY));
         let replacement_order = order.clone();
         order.lock().unwrap().clear();
         Auth::add_session_validator("first", move |_, _, _| {
@@ -319,7 +319,7 @@ async fn verify(encrypt: bool) {
             .read_database_session(&"z".repeat(40))
             .await
             .unwrap();
-        assert!(!missing.contains_key("login_web"));
+        assert!(!missing.contains_key("_auth"));
         assert_eq!(
             db.table(&table).get_rows().await.unwrap(),
             before,
@@ -344,7 +344,7 @@ async fn verify(encrypt: bool) {
                 .read_database_session(request.session().unwrap().get_id())
                 .await
                 .unwrap()
-                .contains_key("login_web")
+                .contains_key("_auth")
         );
         manager
             .extend("database", |_, _| {

@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use openrust::{
     auth::{
-        AuthResult, Authenticatable, Authenticate, Authenticated, RememberToken, UserProvider,
+        Authenticatable, Authenticate, Authenticated, RememberToken, UserProvider,
         guard::{Auth, RequestGuard},
     },
     contracts::{container::Container as _, foundation::Application as _, session::Session as _},
@@ -37,19 +37,23 @@ struct Members(PhantomData<Member>);
 impl UserProvider for Members {
     type User = Member;
 
-    async fn find(&self, _: &u64) -> AuthResult<Option<Member>> {
+    fn __id_column() -> &'static str {
+        "member_key"
+    }
+
+    async fn find(&self, _: &u64) -> openrust::Result<Option<Member>> {
         panic!("模拟身份不应加载用户提供器")
     }
 
-    async fn find_for_login(&self, _: &str) -> AuthResult<Option<Member>> {
+    async fn find_for_login(&self, _: &str) -> openrust::Result<Option<Member>> {
         panic!("模拟身份不应读取登录凭据")
     }
 
-    async fn update_password(&self, _: &Member, _: &PasswordHash) -> AuthResult<()> {
+    async fn update_password(&self, _: &Member, _: &PasswordHash) -> openrust::Result<()> {
         panic!("该测试不会修改密码")
     }
 
-    async fn update_remember_token(&self, _: &Member, _: &str) -> AuthResult<()> {
+    async fn update_remember_token(&self, _: &Member, _: &str) -> openrust::Result<()> {
         panic!("该测试不会修改记住登录凭据")
     }
 }
@@ -59,7 +63,7 @@ struct ApiKey;
 impl RequestGuard for ApiKey {
     type User = Member;
 
-    async fn user(&self, _: &mut Request) -> AuthResult<Option<Member>> {
+    async fn user(&self, _: &Request) -> openrust::Result<Option<Member>> {
         panic!("模拟身份不应运行 API 守卫")
     }
 }
@@ -88,7 +92,7 @@ struct NativeKey;
 impl RequestGuard for NativeKey {
     type User = NativeAccount;
 
-    async fn user(&self, request: &mut Request) -> AuthResult<Option<NativeAccount>> {
+    async fn user(&self, request: &Request) -> openrust::Result<Option<NativeAccount>> {
         Ok((request.try_bearer_token()? == Some("fixture-key")).then_some(NativeAccount(71)))
     }
 }
@@ -99,10 +103,12 @@ async fn native_account(Authenticated(user): Authenticated<NativeAccount>) -> Js
 
 fn web_user(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let identity = openrust::auth::user_id(request).await?;
         let user = request
             .user(None)
             .await?
             .ok_or(HttpError::Unauthenticated)?;
+        assert_eq!(identity, Some((json!(user.get_auth_identifier()), "member_key".to_owned())));
         Response::json(
             StatusCode::OK,
             json!({
@@ -151,6 +157,7 @@ async fn fixture() -> TestApp {
         builder
             .with_services(|services| {
                 services.instance(NativeKey);
+                services.instance(Members(PhantomData));
             })
             .with_config(|_, _| {
                 let external = std::env::var("TEST_MYSQL_URL")

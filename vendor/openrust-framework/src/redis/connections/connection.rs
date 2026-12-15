@@ -2,7 +2,7 @@ use std::{collections::HashSet, time::Duration};
 
 use ::redis::{
     AsyncConnectionConfig, Client, ConnectionInfo, FromRedisValue,
-    aio::{ConnectionManager, ConnectionManagerConfig},
+    aio::ConnectionManagerConfig,
     cluster::{ClusterClient, ClusterConfig},
 };
 use tokio::sync::OnceCell;
@@ -14,6 +14,7 @@ use crate::redis::commands::expiry_seconds;
 use super::{
     Subscription,
     cluster::{Cluster, ClusterTransport},
+    shared::Shared,
 };
 use crate::redis::{RedisError, RedisFuture, RedisResult, Value, backend};
 
@@ -39,11 +40,11 @@ enum Backend {
 
 #[derive(Clone)]
 enum Transport {
-    Standalone(ConnectionManager),
+    Standalone(Shared),
     Cluster(ClusterTransport),
 }
 
-pub(crate) struct BlockingTransport<'a>(BlockingBackend<'a>);
+pub(crate) struct BlockingTransport<'a>(BlockingBackend<'a>, &'a str);
 
 enum BlockingBackend<'a> {
     Standalone(::redis::aio::MultiplexedConnection),
@@ -55,7 +56,7 @@ impl BlockingTransport<'_> {
         &mut self,
         command: &::redis::Cmd,
     ) -> RedisResult<T> {
-        trace_command(Some(command), async {
+        trace_command(self.1, Some(command), 1, |_| None, async {
             match &mut self.0 {
                 BlockingBackend::Standalone(transport) => command.query_async(transport).await,
                 BlockingBackend::Cluster(cluster, transport) => {
@@ -167,7 +168,7 @@ impl Connection {
         known_single_target: bool,
     ) -> RedisResult<T> {
         let started = std::time::Instant::now();
-        let result = trace_command(Some(command), async {
+        let result = trace_command(self.name(), Some(command), 1, |_| None, async {
             match self.transport().await? {
                 Transport::Standalone(mut transport) => command.query_async(&mut transport).await,
                 Transport::Cluster(transport) => {
@@ -217,7 +218,7 @@ impl Connection {
 
     /// Executes a native command pipeline. Keys must already include their configured prefix.
     pub async fn pipeline(&self, pipeline: &::redis::Pipeline) -> RedisResult<()> {
-        trace_command(None, async {
+        trace_command(self.name(), None, pipeline.len(), |_| None, async {
             match self.transport().await? {
                 Transport::Standalone(mut transport) => pipeline.query_async(&mut transport).await,
                 Transport::Cluster(mut transport) => pipeline.query_async(&mut transport).await,
@@ -252,7 +253,7 @@ impl Connection {
         })
         .await
         .map_err(backend)?
-        .map(BlockingTransport)
+        .map(|transport| BlockingTransport(transport, self.name()))
     }
 
     pub(crate) fn name(&self) -> &str {
@@ -266,7 +267,7 @@ impl Connection {
         count: usize,
     ) -> RedisResult<Vec<Value>> {
         use ::redis::aio::ConnectionLike;
-        trace_command(None, async {
+        trace_command(self.name(), None, pipeline.len(), pipeline_error, async {
             match self.transport().await? {
                 Transport::Standalone(mut transport) => {
                     transport.req_packed_commands(pipeline, offset, count).await
@@ -284,10 +285,9 @@ impl Connection {
         self.transport
             .get_or_try_init(|| async {
                 match &self.client {
-                    Backend::Standalone { client, config } => client
-                        .get_connection_manager_with_config(config.clone())
-                        .await
-                        .map(Transport::Standalone),
+                    Backend::Standalone { client, config } => {
+                        Ok(Transport::Standalone(Shared::new(client.clone(), config.clone())))
+                    }
                     Backend::Cluster(cluster) => cluster
                         .client
                         .get_async_generic_connection()
@@ -444,8 +444,18 @@ impl Connection {
     }
 }
 
+fn pipeline_error(replies: &Vec<Value>) -> Option<&str> {
+    replies.iter().find_map(|value| match value {
+        Value::ServerError(error) => Some(error.code()),
+        _ => None,
+    })
+}
+
 async fn trace_command<T>(
+    connection: &str,
     command: Option<&::redis::Cmd>,
+    commands: usize,
+    reply_error: impl FnOnce(&T) -> Option<&str>,
     operation: impl Future<Output = RedisResult<T>>,
 ) -> RedisResult<T> {
     let span = tracing::debug_span!(
@@ -461,7 +471,8 @@ async fn trace_command<T>(
         error.type = tracing::field::Empty,
         db.operation.name = tracing::field::Empty,
     );
-    if span.is_disabled() {
+    let logging = tracing::enabled!(target: "redis", tracing::Level::DEBUG);
+    if span.is_disabled() && !logging {
         return operation.await;
     }
     let name = match command {
@@ -482,13 +493,36 @@ async fn trace_command<T>(
     span.record("otel.name", name.as_ref());
     span.record("sentry.name", name.as_ref());
     span.record("db.operation.name", name.as_ref());
+    let started = std::time::Instant::now();
     let result = operation.instrument(span.clone()).await;
-    if result.is_err() {
-        span.record("otel.status_code", "ERROR");
-        #[cfg(feature = "opentelemetry")]
-        if let Err(error) = &result {
-            crate::foundation::observability::failure::error(&span, error, "redis error _OTHER");
+    let code = match &result {
+        Ok(reply) => reply_error(reply),
+        Err(error) => {
+            use std::error::Error as _;
+            Some(error.source()
+                .and_then(|source| source.downcast_ref::<::redis::RedisError>())
+                .and_then(|source| source.code())
+                .unwrap_or("_OTHER"))
         }
+    };
+    let duration_ms = started.elapsed().as_secs_f64() * 1000.0;
+    if let Some(raw) = code {
+        // 服务端消息可能回显键名、脚本或认证参数，只记录规范化错误码。
+        let code = crate::redis::diagnostic_code(raw);
+        span.record("otel.status_code", "ERROR");
+        span.record("db.response.status_code", code);
+        span.record("error.type", code);
+        #[cfg(feature = "opentelemetry")]
+        crate::foundation::observability::failure::record(&span, code, format!("redis error {code}"));
+        tracing::debug!(
+            target: "redis", connection, command = %name, commands, duration_ms,
+            error = code, "Redis command failed"
+        );
+    } else {
+        tracing::debug!(
+            target: "redis", connection, command = %name, commands, duration_ms,
+            "Redis command executed"
+        );
     }
     result
 }

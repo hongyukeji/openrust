@@ -35,7 +35,7 @@ fn commands() -> Result<(), ConsoleError> {
                     .open(app.base_path().join("executed.jsonl"))
                     .map_err(ConsoleError::from_source)?;
                 writeln!(file, "{result}").map_err(ConsoleError::from_source)?;
-                input.io(output).line("worker input captured")?;
+                input.io(output).line_with("worker input captured", None, None)?;
                 Ok(if input.option("urgent") == Some(json!(true)) {
                     7
                 } else {

@@ -20,6 +20,7 @@ mod factory;
 mod fluent;
 mod form_value;
 mod input_aliases;
+mod input_key;
 mod input_number;
 mod input_shape;
 mod invalid;

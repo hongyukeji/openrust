@@ -23,7 +23,11 @@ mod database_lock;
 mod database_store;
 mod drivers;
 pub use drivers::{Drivers, StoreDefinition};
-pub use crate::contracts::cache::Store;
+mod string_store;
+mod string_adapter;
+mod memory;
+pub use memory::MemoryStore;
+pub use string_store::{Store, ErasedStore};
 mod dynamo_db_lock;
 mod dynamo_db_store;
 mod engine;
@@ -77,7 +81,7 @@ use crate::time::{ExactDuration, SignedDuration, Span};
 
 pub use array_lock::ArrayLock;
 pub use array_store::ArrayStore;
-pub use cache_manager::CacheManager;
+pub use cache_manager::{CacheManager, StoreSelector};
 pub use cache_service_provider::CacheServiceProvider;
 pub use database_lock::DatabaseLock;
 pub use database_store::DatabaseStore;
@@ -325,14 +329,26 @@ impl Error for CacheError {
     }
 }
 
-pub(super) fn backend(source: impl Error + Send + Sync + 'static) -> CacheError {
+pub(super) fn backend(source: impl Into<Box<dyn Error + Send + Sync>>) -> CacheError {
     CacheError::Backend {
-        source: Box::new(source),
+        source: source.into(),
+    }
+}
+
+impl CacheError {
+    pub(crate) fn application_error(&self) -> Option<crate::Error> {
+        match self {
+            Self::Backend { source } => crate::Error::from_boxed_ref(source.as_ref()),
+            _ => None,
+        }
     }
 }
 
 impl From<CacheError> for crate::http::HttpError {
     fn from(source: CacheError) -> Self {
+        if let Some(error) = source.application_error() {
+            return Self::Application(error);
+        }
         Self::Internal {
             source: Box::new(source),
         }

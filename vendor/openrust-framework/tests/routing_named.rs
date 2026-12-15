@@ -5,7 +5,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, Next, Request, ResolvedRoute, Response, RouteResolver,
+        Body, HttpError, HttpFuture, BorrowedNext, Request, ResolvedRoute, Response, RouteResolver,
         StatusCode,
     },
     routing::{RouteMetadata, Router, RoutingError, events::RouteMatched},
@@ -20,7 +20,7 @@ impl Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             request
@@ -380,7 +380,7 @@ impl Middleware for Probe {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.lifecycle.0.lock().unwrap().push(if self.target {

@@ -21,7 +21,7 @@ use crate::{
     },
     cookie::CookieOptions,
     foundation::maintenance::MaintenancePayload,
-    http::{Body, HttpError, HttpFuture, Method, Next, Request, Response, StatusCode, abort},
+    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode, abort},
     support::facades::{Cookie, Redirect},
 };
 
@@ -72,7 +72,7 @@ impl Middleware for PreventRequestsDuringMaintenance {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if self

@@ -6,13 +6,13 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
-    http::client::{Error as HttpError, Http, PendingRequest},
+    http::client::{Error as HttpError, Http, RequestBuilder},
 };
 
 use super::{
-    Document, Engine, EngineDefinition, Field, Filter, Hits, Index, Kind, Operator, Ranking,
+    Document, Engine, Field, Filter, Hits, Index, Kind, Operator, Ranking,
     Search,
-    engine::{http_found, http_success, weighted_text_fields},
+    engine::{EngineParameters, http_found, http_success, weighted_text_fields},
     semantic::{EMBEDDING_COLUMN, document_text},
 };
 
@@ -56,10 +56,10 @@ pub struct Turbopuffer {
 }
 
 impl Turbopuffer {
-    pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
+    pub(super) fn configured(definition: &EngineParameters) -> Result<Self> {
         Self::from_settings(
             definition
-                .settings::<Option<Settings>>()?
+                .json_settings::<Option<Settings>>()?
                 .unwrap_or_default(),
         )
     }
@@ -116,7 +116,7 @@ impl Turbopuffer {
         })
     }
 
-    fn request(&self) -> Result<PendingRequest> {
+    fn request(&self) -> Result<RequestBuilder> {
         let mut request = Http::accept_json()?
             .without_redirecting()
             .with_token(&self.api_key);
@@ -131,10 +131,10 @@ impl Turbopuffer {
                 .retry(self.attempts, Duration::from_millis(250))
                 .throw_on_retry_failure(false)
                 .retry_when(|error| match error {
-                    HttpError::Connection
+                    HttpError::Connection(_)
                     | HttpError::ConnectionNotEstablished
                     | HttpError::Timeout => true,
-                    HttpError::RequestFailed(response) => matches!(
+                    HttpError::Status(response) => matches!(
                         response.status().as_u16(),
                         408 | 409 | 429 | 500 | 502 | 503 | 504
                     ),

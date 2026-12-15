@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     auth::middleware::Authorize,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 use super::MiddlewareEntry;
@@ -50,7 +50,7 @@ impl ControllerMiddleware {
 
     pub fn from_fn<F>(callback: F) -> Self
     where
-        F: for<'a> Fn(&'a mut Request, Next<'a>) -> HttpFuture<'a, Result<Response, HttpError>>
+        F: for<'a> Fn(&'a mut Request, BorrowedNext<'a>) -> HttpFuture<'a, Result<Response, HttpError>>
             + Send
             + Sync
             + 'static,
@@ -101,7 +101,7 @@ struct InlineMiddleware<F>(F);
 
 impl<F> Middleware for InlineMiddleware<F>
 where
-    F: for<'a> Fn(&'a mut Request, Next<'a>) -> HttpFuture<'a, Result<Response, HttpError>>
+    F: for<'a> Fn(&'a mut Request, BorrowedNext<'a>) -> HttpFuture<'a, Result<Response, HttpError>>
         + Send
         + Sync
         + 'static,
@@ -109,7 +109,7 @@ where
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         (self.0)(request, next)
     }

@@ -70,6 +70,10 @@ impl CanResetPassword for ResetUser {
 }
 
 impl openrust::auth::Authenticatable for ResetUser {
+    fn __session_user(self) -> AuthResult<Box<dyn Authenticatable>> {
+        Ok(Box::new(self))
+    }
+
     type Id = String;
     const LOGIN_FIELD: &'static str = "handle";
 
@@ -89,15 +93,15 @@ struct ResetMembers;
 impl UserProvider for ResetMembers {
     type User = ResetUser;
 
-    async fn find(&self, _: &String) -> AuthResult<Option<ResetUser>> {
+    async fn find(&self, _: &String) -> openrust::Result<Option<ResetUser>> {
         Ok(None)
     }
 
-    async fn find_for_login(&self, _: &str) -> AuthResult<Option<ResetUser>> {
+    async fn find_for_login(&self, _: &str) -> openrust::Result<Option<ResetUser>> {
         panic!("密码重置不应使用登录查找");
     }
 
-    async fn find_by_email(&self, email: &str) -> AuthResult<Option<ResetUser>> {
+    async fn find_by_email(&self, email: &str) -> openrust::Result<Option<ResetUser>> {
         Ok((email == "member@example.test").then(|| ResetUser(email.to_owned())))
     }
 
@@ -105,11 +109,11 @@ impl UserProvider for ResetMembers {
         &self,
         _: &ResetUser,
         _: &openrust::hash::PasswordHash,
-    ) -> AuthResult<()> {
+    ) -> openrust::Result<()> {
         Ok(())
     }
 
-    async fn update_remember_token(&self, _: &ResetUser, _: &str) -> AuthResult<()> {
+    async fn update_remember_token(&self, _: &ResetUser, _: &str) -> openrust::Result<()> {
         Ok(())
     }
 }

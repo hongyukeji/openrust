@@ -134,6 +134,7 @@ impl Job for ReservedJob {
     fn fire<'a>(&'a mut self, context: &'a mut JobContext<'_>) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             context.connection.clone_from(&self.context.connection);
+            context.job_id = Some(self.id.clone());
             context.queue.clone_from(&self.context.queue);
             context.attempts = self.context.attempts;
             context.transaction = None;

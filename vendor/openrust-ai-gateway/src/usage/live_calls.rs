@@ -252,7 +252,7 @@ impl UsageStore {
         let call = call.clone();
         let controller = controller.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let call = call.clone();
                     let controller = controller.clone();

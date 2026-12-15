@@ -1227,7 +1227,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             .extend_insert(&mut pivot_attributes, joining);
         let initial = model.state();
         let saved = connection
-            .transaction(
+            .transaction_boxed(
                 |transaction| {
                     let mut model = R::from_state(initial.clone());
                     let connection = connection.clone();
@@ -1282,7 +1282,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             return Ok(());
         }
         connection
-            .transaction(
+            .transaction_boxed(
                 |transaction| {
                     let state = state.clone();
                     let related = related.clone();
@@ -1545,7 +1545,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let source = connection.clone();
             let rows = Arc::new(rows);
             connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let related_touch = related_touch.clone();
                         let source = source.clone();
@@ -1682,7 +1682,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let source = connection.clone();
                 let related_key = self.keys.related;
                 return connection
-                    .transaction(
+                    .transaction_boxed(
                         move |transaction| {
                             let callback = callback.clone();
                             let related_touch = related_touch.clone();
@@ -1846,7 +1846,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let source = connection.clone();
                 let related_key = self.keys.related;
                 return connection
-                    .transaction(
+                    .transaction_boxed(
                         move |transaction| {
                             let callback = callback.clone();
                             let related_touch = related_touch.clone();
@@ -2106,7 +2106,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let source = connection.clone();
             let (parent_state, related_touch) = self.pivot_touches(parent, &owner, &connection)?;
             connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let callback = callback.clone();
                         let related_touch = related_touch.clone();
@@ -3122,7 +3122,7 @@ impl PivotTouchIdentity<'_> {
         }
         let mut left = self.constraints.apply(connection.table(self.pivot.table));
         let mut right = other.constraints.apply(connection.table(other.pivot.table));
-        Ok(left.to_sql()? == right.to_sql()? && left.get_bindings()? == right.get_bindings()?)
+        Ok(left.to_sql_with_bindings()? == right.to_sql_with_bindings()?)
     }
 }
 

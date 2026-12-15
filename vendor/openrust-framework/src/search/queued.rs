@@ -13,7 +13,7 @@ use crate::{
     contracts::{config::Repository, queue::JobHandler},
     database::{Connection, DatabaseFuture, Db, Value as DbValue},
     queue::{
-        DispatchOptions, JobContext, JobOptions, Payload, QueueError, QueueFacade, QueueFuture,
+        DispatchOptions, JobContext, JobId, JobOptions, Payload, QueueError, QueueFacade, QueueFuture,
         QueueResult,
     },
 };
@@ -35,8 +35,9 @@ struct SyncRows {
 
 #[derive(Clone, Deserialize, Serialize)]
 struct Claim {
-    latest: String,
+    latest: JobId,
     since: Option<Duration>,
+    retention_seconds: i64,
 }
 
 pub(super) fn enabled(config: &dyn Repository) -> bool {
@@ -121,12 +122,16 @@ async fn dispatch_claimed(
 ) -> Result<()> {
     // 手动派发失败时需要恢复旧任务，保留自动同步的完整等待窗口。
     let (debounce_for, max_wait) = window;
-    let lifetime = debounce_for.saturating_add(max_wait);
+    let lifetime = crate::queue::debounce_retention(debounce_for, Some(max_wait));
     let seconds = lifetime.as_secs().saturating_add(u64::from(lifetime.subsec_nanos() != 0));
-    let ttl = Ttl::Seconds(i64::try_from(seconds.max(300)).unwrap_or(i64::MAX));
+    let retention_seconds = i64::try_from(seconds).unwrap_or(i64::MAX);
     let lock = Cache::lock(&format!("{name}:claim"), Some(CLAIM_LEASE))?;
     lock.block_with(CLAIM_WAIT, || async move {
         let previous = read_claim(name).await?;
+        // 配置缩短时，已入队的旧任务仍按原延迟投递。
+        let retention_seconds = previous.as_ref().map_or(retention_seconds, |claim| {
+            retention_seconds.max(claim.retention_seconds)
+        });
         let now = crate::time::as_system_time(crate::time::clock_timestamp())
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
@@ -146,13 +151,17 @@ async fn dispatch_claimed(
             Ok(payload) => payload.with_options(options),
             Err(error) => return Ok(Err(error)),
         };
+        let latest = match payload.uuid().parse() {
+            Ok(id) => id,
+            Err(error) => return Ok(Err(QueueError::backend(error))),
+        };
         set_claim(
             name,
             &Claim {
-                latest: payload.uuid().into(),
+                latest,
                 since: (automatic && !deadline_reached).then_some(since.unwrap_or(now)),
+                retention_seconds,
             },
-            ttl,
         )
         .await?;
         // 持锁取得派发结果后，Worker 才能核对任务身份。
@@ -160,7 +169,7 @@ async fn dispatch_claimed(
         let result = QueueFacade::dispatch(payload, route, None).await;
         if result.is_err() {
             if let Some(previous) = previous {
-                set_claim(name, &previous, ttl).await?;
+                set_claim(name, &previous).await?;
             } else {
                 Cache::forget(name).await?;
             }
@@ -191,14 +200,24 @@ fn duration(config: &dyn Repository, key: &str, default: Duration) -> Result<Dur
 }
 
 async fn read_claim(name: &str) -> crate::cache::CacheResult<Option<Claim>> {
-    Ok(match Cache::get(name).await? {
-        Some(Value::Json(value)) => serde_json::from_value(value).ok(),
-        _ => None,
-    })
+    match Cache::get(name).await? {
+        None => return Ok(None),
+        Some(Value::Json(value)) => {
+            if let Ok(claim) = serde_json::from_value::<Claim>(value)
+                && claim.retention_seconds > 0
+            {
+                return Ok(Some(claim));
+            }
+        }
+        Some(Value::Bytes(_)) => {}
+    }
+    tracing::warn!("搜索同步防抖记录无效，忽略该记录");
+    Ok(None)
 }
 
-async fn set_claim(name: &str, claim: &Claim, ttl: Ttl) -> crate::cache::CacheResult<()> {
-    let value = serde_json::json!({"latest":claim.latest,"since":claim.since});
+async fn set_claim(name: &str, claim: &Claim) -> crate::cache::CacheResult<()> {
+    let value = serde_json::json!(claim);
+    let ttl = Ttl::Seconds(claim.retention_seconds);
     if !Cache::put(name, &Value::Json(value), Some(ttl)).await? {
         return Err(crate::cache::CacheError::InvalidValue);
     }
@@ -206,6 +225,7 @@ async fn set_claim(name: &str, claim: &Claim, ttl: Ttl) -> crate::cache::CacheRe
 }
 
 async fn may_start(name: &str, uuid: &str) -> Result<bool> {
+    let uuid = uuid.parse::<JobId>()?;
     let lock = Cache::lock(&format!("{name}:claim"), Some(CLAIM_LEASE))?;
     Ok(lock
         .block_with(CLAIM_WAIT, || async {
@@ -215,8 +235,10 @@ async fn may_start(name: &str, uuid: &str) -> Result<bool> {
             if claim.latest != uuid {
                 return Ok(false);
             }
-            claim.since = None;
-            set_claim(name, &claim, Ttl::Seconds(300)).await?;
+            // 只结束本轮等待，保留最新任务身份，防止长延迟的旧任务再次执行。
+            if claim.since.take().is_some() {
+                set_claim(name, &claim).await?;
+            }
             Ok(true)
         })
         .await?)

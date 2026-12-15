@@ -18,12 +18,13 @@ mod tables;
 mod token;
 mod url;
 
-pub(crate) use advance::encode_context;
 pub(crate) use service_provider::WorkflowServiceProvider;
 
 #[doc(hidden)]
-pub use advance::{Advanced, advance};
+pub use advance::{Advanced, advance, encode_context, now};
 pub use drivers::{Drivers, StoreDefinition, StoreManager, store};
+#[doc(hidden)]
+pub use drivers::{Factories, Manager};
 pub use erased_store::ErasedStore;
 pub use fake::{WorkflowFake, fake};
 pub use id::{RunId, Status};
@@ -40,11 +41,13 @@ pub use run::{
     retry_after,
 };
 pub use start::{PendingStart, Started};
+pub use store::DatabaseStore;
 pub use tables::WorkflowTables;
 pub use token::Token;
 #[doc(hidden)]
 pub use url::TakesResume;
-pub(crate) use url::register_routes;
+#[doc(hidden)]
+pub use url::routes;
 pub use url::{Resume, ResumeUrl, resume_url, webhook_url};
 
 /// 在应用迁移中注册默认的工作流存储表。

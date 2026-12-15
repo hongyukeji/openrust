@@ -27,7 +27,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             container::{BindingResolutionError, Container as _},
             foundation::Application as _,
         },
-        http::client::{Error as HttpError, Factory, Request, Response},
+        http::client::{Error as HttpError, Factory, TransportRequest as Request, Response},
     };
 
     let files = tempfile::tempdir()?;
@@ -380,7 +380,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
 
 #[tokio::test]
 async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult {
-    use openrust::http::client::{Factory, Request, Response};
+    use openrust::http::client::{Factory, TransportRequest as Request, Response};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -773,7 +773,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         )
         .await;
     match unpriced {
-        Err(openrust::http::client::Error::RequestFailed(response)) => {
+        Err(openrust::http::client::Error::Status(response)) => {
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "budget_unbounded");
@@ -859,7 +859,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         )
         .await;
     match concurrent {
-        Err(openrust::http::client::Error::RequestFailed(response)) => {
+        Err(openrust::http::client::Error::Status(response)) => {
             assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "budget_exceeded");
@@ -950,7 +950,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         )
         .await;
     match rejected {
-        Err(openrust::http::client::Error::RequestFailed(response)) => {
+        Err(openrust::http::client::Error::Status(response)) => {
             assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "upstream_error");
@@ -975,7 +975,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         )
         .await;
     match failed {
-        Err(openrust::http::client::Error::RequestFailed(response)) => {
+        Err(openrust::http::client::Error::Status(response)) => {
             assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "upstream_error");
@@ -1019,7 +1019,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         )
         .await;
     match timed_out {
-        Err(openrust::http::client::Error::RequestFailed(response)) => {
+        Err(openrust::http::client::Error::Status(response)) => {
             assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
             let error = response.json::<Value>()?;
             assert_eq!(error["error"]["code"], "upstream_timeout");
@@ -1060,7 +1060,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         db.unprepared("DROP TRIGGER reject_realtime_admission")
             .await?;
         match unavailable {
-            Err(openrust::http::client::Error::RequestFailed(response)) => {
+            Err(openrust::http::client::Error::Status(response)) => {
                 assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
                 assert_eq!(
                     response.json::<Value>()?["error"],
@@ -1862,7 +1862,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
                 1 => Some(StatusCode::TOO_MANY_REQUESTS),
                 2 => Some(StatusCode::OK),
                 3 => return Some(Err(ClientError::Timeout)),
-                4 => return Some(Err(ClientError::Connection)),
+                4 => return Some(Err(ClientError::connection_failed())),
                 _ => panic!("意外的上游响应读取请求"),
             };
             if let Some(status) = failure {
@@ -8309,11 +8309,11 @@ async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> Test
             assert_eq!(db.table("ai_gateway_usage").count_column("*").await?, 1);
         }
         let billing = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
-        billing.assert_exit_code(i32::from(!billing_enabled));
+        billing.assert_exit_code(u8::from(!billing_enabled));
         let pruner = app
             .artisan(["ai:gateway:batch-files:prune", "--pretend"])
             .await;
-        pruner.assert_exit_code(i32::from(profile != "full"));
+        pruner.assert_exit_code(u8::from(profile != "full"));
         assert_eq!(
             db.get_schema_builder()
                 .has_table("ai_gateway_gemini_batch_files")

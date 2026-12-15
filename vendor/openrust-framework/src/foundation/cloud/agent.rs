@@ -1,4 +1,4 @@
-use crate::http::client::{Error, Factory, PendingRequest, Response};
+use crate::http::client::{Error, Factory, RequestBuilder, Response};
 use futures_util::TryStreamExt as _;
 use serde_json::{Value, json};
 use std::{error::Error as StdError, fmt, path::PathBuf, sync::Arc, time::Duration};
@@ -43,7 +43,7 @@ impl Agent {
     pub fn new(factory: Arc<Factory>, socket: PathBuf) -> Self {
         Self { factory, socket }
     }
-    fn request(&self) -> PendingRequest {
+    fn request(&self) -> RequestBuilder {
         self.factory.without_global_configuration(|http| {
             http.pending_request()
                 .base_url("http://localhost")
@@ -159,14 +159,14 @@ impl Agent {
             .timeout(Duration::from_secs(10))
             .throw()
             .retry(3, Duration::from_millis(100))
-            .retry_when(|e| matches!(e, Error::Connection | Error::Timeout))
+            .retry_when(|e| matches!(e, Error::Connection(_) | Error::Timeout))
             .post("/result", &body)
             .await;
         match result {
             Ok(_) => Ok(()),
             Err(error)
-                if matches!(&error, Error::Connection | Error::Timeout)
-                    || matches!(&error,Error::RequestFailed(response) if response.status().is_server_error()) =>
+                if matches!(&error, Error::Connection(_) | Error::Timeout)
+                    || matches!(&error,Error::Status(response) if response.status().is_server_error()) =>
             {
                 Err(crate::queue::backend(AgentUnreachable::new(
                     "托管 Agent 未接受任务结果",

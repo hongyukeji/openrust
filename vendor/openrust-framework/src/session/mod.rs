@@ -1,5 +1,8 @@
 //! Session state shared within an HTTP request.
 
+/// Web 会话守卫保存登录用户标识的路径。
+pub const USER_ID_KEY: &str = "_auth.web.id";
+
 mod array_session_handler;
 mod blocking;
 mod cache_based_session_handler;

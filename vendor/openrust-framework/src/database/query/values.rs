@@ -19,6 +19,24 @@ pub(in crate::database) struct ColumnArithmetic {
 #[derive(Clone, Default)]
 pub struct Values(pub(super) Vec<(String, ValueOperand)>);
 
+/// 保留记录更新与显式有序赋值各自的 JSON 路径处理顺序。
+pub enum UpdateAssignments {
+    Record(super::Record),
+    Ordered(Values),
+}
+
+impl From<super::Record> for UpdateAssignments {
+    fn from(record: super::Record) -> Self {
+        Self::Record(record)
+    }
+}
+
+impl From<Values> for UpdateAssignments {
+    fn from(values: Values) -> Self {
+        Self::Ordered(values)
+    }
+}
+
 impl Values {
     #[must_use]
     pub fn new() -> Self {

@@ -283,6 +283,13 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             Ok(Boxed(error)) => return error,
             Err(cause) => cause,
         };
+        // 缓存工厂经驱动契约返回的应用错误仍携带原状态码和响应头。
+        if let Some(original) = cause
+            .downcast_ref::<crate::cache::CacheError>()
+            .and_then(crate::cache::CacheError::application_error)
+        {
+            return original;
+        }
         let trace = (cause.backtrace().status() != BacktraceStatus::Captured
             && !cause.is::<crate::errors::Panic>()
             && crate::errors::panic::captures_trace())

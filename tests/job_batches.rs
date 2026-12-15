@@ -956,7 +956,7 @@ async fn exercise(mysql: Option<&str>) {
         app.container()
             .make::<RedisManager>()
             .unwrap()
-            .connection(None)
+            .raw_connection(None)
             .unwrap()
     });
     let queue = app.container().make::<QueueManager>().unwrap();

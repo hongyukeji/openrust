@@ -6,13 +6,13 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
-    http::client::{Http, PendingRequest},
+    http::client::{Http, RequestBuilder},
 };
 
 use super::semantic::EMBEDDING_COLUMN;
 use super::{
-    Document, Engine, EngineDefinition, Filter, Hits, Index, Operator, Ranking, Search,
-    engine::{http_found as found, http_success as success, weighted_text_fields},
+    Document, Engine, Filter, Hits, Index, Operator, Ranking, Search,
+    engine::{EngineParameters, http_found as found, http_success as success, weighted_text_fields},
 };
 
 const HOST: &str = "http://localhost:7700";
@@ -68,10 +68,10 @@ pub struct Meilisearch {
 }
 
 impl Meilisearch {
-    pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
+    pub(super) fn configured(definition: &EngineParameters) -> Result<Self> {
         Self::from_settings(
             definition
-                .settings::<Option<Settings>>()?
+                .json_settings::<Option<Settings>>()?
                 .unwrap_or_default(),
         )
     }
@@ -146,7 +146,7 @@ impl Meilisearch {
         })
     }
 
-    fn request(&self) -> Result<PendingRequest> {
+    fn request(&self) -> Result<RequestBuilder> {
         let request = Http::accept_json()?.without_redirecting();
         Ok(match self.key.as_deref().filter(|key| !key.is_empty()) {
             Some(key) => request.with_token(key),

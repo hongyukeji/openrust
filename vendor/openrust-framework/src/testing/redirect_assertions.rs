@@ -1,6 +1,6 @@
 use crate::{
     contracts::routing::UrlGenerator as _,
-    routing::{HandlerId, RouteHandler, RouteParameter, SignatureMode},
+    routing::{HandlerId, RouteHandler, RouteParameter, signed::InvalidSignature},
     url::{RouteParams, route_from},
 };
 
@@ -52,10 +52,20 @@ impl TestResponse {
         let current = self.urls().current().ok();
         let mut location = resolve_url(current.as_deref(), location)
             .unwrap_or_else(|| panic!("签名重定向地址无效{}", self.response_diagnostic()));
-        self.assert_signed_location(
-            &location[..url::Position::AfterQuery],
-            SignatureMode::Absolute,
-        );
+        if let Err(error) = self.urls().validate_absolute_signature_at(
+            &location.origin().ascii_serialization(),
+            location.path(),
+            location.query(),
+            &[],
+            &[],
+            self.assertion_time(),
+        ) {
+            let reason = match error {
+                InvalidSignature::Expired => "签名链接已过期",
+                InvalidSignature::Incorrect => "重定向签名无效",
+            };
+            panic!("{reason}{}", self.response_diagnostic());
+        }
         let expected = self.redirect_url(
             route_from(self.urls(), HandlerId::of(handler), parameters),
             "无法生成预期签名处理器路由",

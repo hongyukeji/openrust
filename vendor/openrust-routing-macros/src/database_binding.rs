@@ -127,6 +127,8 @@ pub(super) fn enum_binding(input: &DeriveInput) -> TokenStream {
         impl #implementation ::openrust::database::QueryDecode for #name #types
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonDeserializeOwned
         {
+            const POSTGRES_TEXT: bool = true;
+
             fn decode_query_value(
                 value: ::openrust::database::Value,
             ) -> ::openrust::database::DatabaseResult<Self> {

@@ -1248,7 +1248,7 @@ pub(crate) async fn sync_subscription(
     let (client, owner, id) = (client.clone(), owner.to_owned(), id.to_owned());
     store
         .connection()
-        .transaction(
+        .transaction_boxed(
             move |tx| {
                 let (client, owner, id) = (client.clone(), owner.clone(), id.clone());
                 Box::pin(async move {

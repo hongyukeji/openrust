@@ -143,18 +143,22 @@ impl RouteUrlGenerator {
             origin.to_owned()
         };
         let mut path = encode_path_text(&path).into_owned();
-        let mut query = ::url::form_urlencoded::Serializer::new(String::new());
-        for parameter in remaining {
-            if let RouteParameter::Named(name, value) = parameter {
-                query.append_pair(&name, &value.scalar()?.unwrap_or_default());
-            }
-        }
-        let query = query.finish();
+        let query = Self::handler_query(&remaining)?;
         if !query.is_empty() {
             path.push('?');
             path.push_str(&query);
         }
         Ok(super::table::Destination { origin, path })
+    }
+
+    fn handler_query(remaining: &[RouteParameter<'_>]) -> UrlResult<String> {
+        let mut query = ::url::form_urlencoded::Serializer::new(String::new());
+        for parameter in remaining {
+            if let RouteParameter::Named(name, value) = parameter {
+                query.append_pair(name, &value.scalar()?.unwrap_or_default());
+            }
+        }
+        Ok(query.finish())
     }
 
     fn build(
@@ -182,7 +186,12 @@ impl RouteUrlGenerator {
             root.as_str().trim_end_matches('/').to_owned()
         };
         let output = if let Some(formatter) = formatter {
-            formatter.format(&root_text, &path, Some(self))
+            formatter.format(
+                &root_text,
+                &path,
+                Some(self),
+                mode == Parameters::Handler && self.path.contains("{*"),
+            )
         } else {
             format!("{root_text}{path}")
         };
@@ -208,7 +217,11 @@ impl RouteUrlGenerator {
                 path.to_owned()
             };
         }
-        let query = query_string(&remaining, true)?;
+        let query = if mode == Parameters::Handler {
+            Self::handler_query(&remaining)?
+        } else {
+            query_string(&remaining, true)?
+        };
         if !query.is_empty() {
             output.push(if output.contains('?') { '&' } else { '?' });
             output.push_str(&query);
@@ -235,7 +248,13 @@ impl RouteUrlGenerator {
         {
             return Err(UrlError::InvalidParameter);
         }
-        Ok((domain, format!("/{}", path.trim_start_matches('/'))))
+        // 通配符值中的空段属于参数，不是路由模板的分隔符。
+        if mode == Parameters::Handler && self.path.contains("{*") {
+            let path = if self.path.starts_with('/') { path } else { format!("/{path}") };
+            Ok((domain, path))
+        } else {
+            Ok((domain, format!("/{}", path.trim_start_matches('/'))))
+        }
     }
 
     fn map_positional_defaults(

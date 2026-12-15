@@ -50,6 +50,12 @@ impl From<Duration> for ExactDuration {
 
 impl From<Span> for ExactDuration {
     fn from(span: Span) -> Self {
+        Self::from(ZonedDateTimeArithmetic::from(span))
+    }
+}
+
+impl From<ZonedDateTimeArithmetic> for ExactDuration {
+    fn from(span: ZonedDateTimeArithmetic) -> Self {
         let start = clock_timestamp().to_zoned(TimeZone::UTC);
         let duration = match start.checked_add(span) {
             Ok(end) => Duration::try_from(end.timestamp().duration_since(start.timestamp()))

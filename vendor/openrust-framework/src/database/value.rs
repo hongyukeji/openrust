@@ -29,12 +29,60 @@ pub enum Value {
     Json(serde_json::Value),
     #[doc(hidden)]
     RawJson(RawJson),
+    #[doc(hidden)]
+    InvalidJson(JsonEncodingError),
+}
+
+impl Value {
+    /// 显式编码为 JSON 参数，序列化错误在执行查询时返回。
+    pub fn json(value: impl serde::Serialize) -> Self {
+        match RawJson::encode(value) {
+            Ok(raw) => Self::RawJson(raw),
+            Err(error) => Self::InvalidJson(error),
+        }
+    }
 }
 
 /// 已验证且保留数字原文的 JSON 参数或列值。
 #[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct RawJson(pub(crate) Box<serde_json::value::RawValue>);
+
+impl RawJson {
+    pub(super) fn encode(value: impl serde::Serialize) -> Result<Self, JsonEncodingError> {
+        serde_json::value::to_raw_value(&value)
+            .map(Self)
+            .map_err(|error| JsonEncodingError(Arc::new(error)))
+    }
+}
+
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct JsonEncodingError(Arc<serde_json::Error>);
+
+impl fmt::Debug for JsonEncodingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON 参数序列化失败")
+    }
+}
+
+impl fmt::Display for JsonEncodingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::error::Error for JsonEncodingError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.0.as_ref())
+    }
+}
+
+impl PartialEq for JsonEncodingError {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 impl PartialEq for RawJson {
     fn eq(&self, other: &Self) -> bool {
@@ -362,6 +410,22 @@ impl Row {
             (_, None) => Err(DatabaseError::InvalidQuery("查询结果缺少指定列")),
         };
         value
+            .and_then(|value| {
+                // SUM 等聚合可返回精确小数；不能把普通文本列也当作整数。
+                if T::INTEGER
+                    && let Value::Text(text) = &value
+                    && index.is_some_and(|index| self.is_decimal(index))
+                {
+                    return text
+                        .parse::<crate::numeric::Decimal>()
+                        .ok()
+                        .filter(|number| number.is_integer())
+                        .and_then(|number| number.to_i64())
+                        .map(Value::Integer)
+                        .ok_or(DatabaseError::InvalidQuery("精确小数不是 i64 范围内的整数"));
+                }
+                Ok(value)
+            })
             .and_then(if self.1 {
                 T::decode_sqlite_value
             } else {
@@ -374,6 +438,17 @@ impl Row {
                 },
                 source: Box::new(source),
             })
+    }
+
+    fn is_decimal(&self, index: usize) -> bool {
+        match &self.0 {
+            RowStorage::Driver(row) => row.driver.is_decimal(index),
+            RowStorage::Materialized(_, kinds) => kinds.as_ref().is_some_and(|kinds| {
+                kinds.iter().any(|(i, kind)| {
+                    *i == index && matches!(kind, CursorValueKind::Decimal)
+                })
+            }),
+        }
     }
 
     pub(in crate::database) fn cursor_value(
@@ -553,7 +628,46 @@ pub(super) fn postgres_text(
     Ok(std::str::from_utf8(bytes)?.to_owned())
 }
 
+// PostgreSQL 二进制日期以 2000 年为纪元，时间戳和时间的单位是微秒。
+pub(super) fn postgres_temporal(
+    kind: &str,
+    raw: &[u8],
+) -> Result<String, sqlx::error::BoxDynError> {
+    let epoch = time::Date::from_calendar_date(2000, time::Month::January, 1)?;
+    let invalid = "PostgreSQL 时间值超出支持的有限范围";
+    if kind == "DATE" {
+        let days = i32::from_be_bytes(raw.try_into()?);
+        let date = epoch.checked_add(time::Duration::days(i64::from(days))).ok_or(invalid)?;
+        return Ok(date.to_string());
+    }
+    let micros = i64::from_be_bytes(raw.try_into()?);
+    if kind == "TIME" {
+        if !(0..86_400_000_000).contains(&micros) {
+            return Err(invalid.into());
+        }
+        return Ok(time_text(time::Time::MIDNIGHT + time::Duration::microseconds(micros)));
+    }
+    let stamp = epoch
+        .midnight()
+        .checked_add(time::Duration::microseconds(micros))
+        .ok_or(invalid)?;
+    match kind {
+        "TIMESTAMP" => Ok(timestamp_text(stamp)),
+        "TIMESTAMPTZ" => Ok(format!("{}T{}+00:00", stamp.date(), time_text(stamp.time()))),
+        _ => Err("无法识别 PostgreSQL 时间类型".into()),
+    }
+}
+
 pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
+    if matches!(kind, "DATE" | "TIME" | "TIMESTAMP" | "TIMESTAMPTZ") {
+        let raw = row.try_get_raw(index).map_err(DatabaseError::driver("decode"))?;
+        if raw.format() == PgValueFormat::Binary {
+            return raw.as_bytes()
+                .and_then(|bytes| postgres_temporal(kind, bytes))
+                .map(Value::Text)
+                .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)));
+        }
+    }
     if kind == "vector" {
         let raw = row
             .try_get_raw(index)

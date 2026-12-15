@@ -496,7 +496,7 @@ async fn direct_default_helper_entries_and_associative_variants_read_the_same_st
     ))));
     let mut output = Output::default();
     let mut io = input.io(&mut output);
-    assert_eq!(io.choice("Command", ["red", "green"]).await.unwrap(), "red");
+    assert_eq!(io.choice_json("Command", ["red", "green"]).await.unwrap(), "red");
     assert_eq!(
         io.get_output()
             .choice("Style", ["red", "green"])

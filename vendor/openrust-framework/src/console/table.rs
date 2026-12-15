@@ -551,7 +551,36 @@ fn cell_lines(value: &str, unsplit: bool) -> impl Iterator<Item = &str> {
 }
 
 impl super::CommandIo<'_> {
-    pub fn table<H, HT, R, RT>(&mut self, headers: H, rows: R) -> Result<(), ConsoleError>
+    /// 表头和每行列数由同一个数组长度约束。
+    ///
+    /// ```compile_fail
+    /// fn report(console: &mut openrust::console::Console<'_>) {
+    ///     console.table(["Name", "Status"], [["Ada", "Ready", "Extra"]]);
+    /// }
+    /// ```
+    pub fn table<H, R, C, const N: usize>(&mut self, headers: [H; N], rows: R)
+    where
+        H: AsRef<str>,
+        R: IntoIterator<Item = [C; N]>,
+        C: AsRef<str>,
+    {
+        use comfy_table::{ContentArrangement, presets::UTF8_FULL_CONDENSED};
+        use std::io::IsTerminal;
+
+        let mut table = comfy_table::Table::new();
+        table.load_preset(UTF8_FULL_CONDENSED)
+            .set_header(headers.map(|cell| cell.as_ref().to_owned()));
+        if self.get_output().streams_to_terminal() && std::io::stdout().is_terminal() {
+            table.set_content_arrangement(ContentArrangement::Dynamic)
+                .set_width(::console::Term::stdout().size().1);
+        }
+        for row in rows {
+            table.add_row(row.map(|cell| cell.as_ref().to_owned()));
+        }
+        self.line(table.to_string());
+    }
+
+    pub fn table_dynamic<H, HT, R, RT>(&mut self, headers: H, rows: R) -> Result<(), ConsoleError>
     where
         H: IntoIterator<Item = HT>,
         HT: Into<TableCell>,

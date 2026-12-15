@@ -1,7 +1,7 @@
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
-    http::{Body, HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode},
     routing::RoutingError,
     support::{
         ProviderResult, ServiceProvider,
@@ -166,7 +166,7 @@ impl Middleware for RejectRequests {
     fn handle<'a>(
         &'a self,
         _: &'a mut Request,
-        _: Next<'a>,
+        _: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async { Ok(Response::empty(StatusCode::FORBIDDEN)) })
     }

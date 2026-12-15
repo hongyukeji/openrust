@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use openrust::http::{
     Method, StatusCode,
-    client::{PendingRequest, Response, ResponseStream},
+    client::{RequestBuilder, Response, ResponseStream},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ impl VertexBatchJobs {
 
     pub(crate) async fn count_tokens(
         &self,
-        request: PendingRequest,
+        request: RequestBuilder,
         model: &str,
         body: Value,
     ) -> AiResult<Response> {
@@ -69,7 +69,7 @@ impl VertexBatchJobs {
 
     pub async fn create(
         &self,
-        request: PendingRequest,
+        request: RequestBuilder,
         model: &str,
         display_name: &str,
         input: &str,
@@ -81,7 +81,7 @@ impl VertexBatchJobs {
 
     pub(crate) async fn create_job(
         &self,
-        request: PendingRequest,
+        request: RequestBuilder,
         model: &str,
         display_name: &str,
         input: &str,
@@ -115,13 +115,13 @@ impl VertexBatchJobs {
         self.decode(response, None)
     }
 
-    pub async fn get(&self, request: PendingRequest, name: &str) -> AiResult<Value> {
+    pub async fn get(&self, request: RequestBuilder, name: &str) -> AiResult<Value> {
         self.validate_name(name)?;
         let response = validate(request.without_redirecting().get(&self.url(name)).await)?;
         self.decode(response, Some(name))
     }
 
-    pub async fn cancel(&self, request: PendingRequest, name: &str) -> AiResult<()> {
+    pub async fn cancel(&self, request: RequestBuilder, name: &str) -> AiResult<()> {
         self.validate_name(name)?;
         let url = self.url(&format!("{name}:cancel"));
         validate(
@@ -134,7 +134,7 @@ impl VertexBatchJobs {
         Ok(())
     }
 
-    pub async fn delete(&self, request: PendingRequest, name: &str) -> AiResult<()> {
+    pub async fn delete(&self, request: RequestBuilder, name: &str) -> AiResult<()> {
         self.validate_name(name)?;
         validate(
             request
@@ -220,7 +220,7 @@ impl VertexBatchObjects {
         Ok(format!("gs://{}/{}{relative}", self.bucket, self.prefix))
     }
 
-    pub async fn upload(&self, request: PendingRequest, uri: &str, jsonl: Vec<u8>) -> AiResult<()> {
+    pub async fn upload(&self, request: RequestBuilder, uri: &str, jsonl: Vec<u8>) -> AiResult<()> {
         let object = self.object(uri)?;
         let mut url = self.object_url(true, None);
         url.query_pairs_mut()
@@ -238,7 +238,7 @@ impl VertexBatchObjects {
         Ok(())
     }
 
-    pub async fn download(&self, request: PendingRequest, uri: &str) -> AiResult<ResponseStream> {
+    pub async fn download(&self, request: RequestBuilder, uri: &str) -> AiResult<ResponseStream> {
         let mut url = self.object_url(false, Some(self.object(uri)?));
         url.query_pairs_mut().append_pair("alt", "media");
         validate(
@@ -255,7 +255,7 @@ impl VertexBatchObjects {
     /// 列出指定任务目录中的对象。返回对象 URI 和上游分页标记。
     pub async fn list(
         &self,
-        request: PendingRequest,
+        request: RequestBuilder,
         directory: &str,
         cursor: Option<&str>,
     ) -> AiResult<(Vec<String>, Option<String>)> {
@@ -294,7 +294,7 @@ impl VertexBatchObjects {
         ))
     }
 
-    pub async fn delete(&self, request: PendingRequest, uri: &str) -> AiResult<bool> {
+    pub async fn delete(&self, request: RequestBuilder, uri: &str) -> AiResult<bool> {
         let url = self.object_url(false, Some(self.object(uri)?));
         let response = request
             .without_redirecting()

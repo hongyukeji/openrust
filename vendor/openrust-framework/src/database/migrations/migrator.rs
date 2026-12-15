@@ -218,7 +218,7 @@ impl Migrator {
             .migrations_to_skip
             .read()
             .expect("migration exclusions lock poisoned");
-        let mut config = self.manager.configuration().all();
+        let mut config = self.manager.repository().all();
         if let Some(serde_json::Value::Object(connections)) = config
             .get_mut("database")
             .and_then(|database| database.get_mut("connections"))
@@ -284,7 +284,7 @@ impl Migrator {
     ) -> DatabaseResult<Connection> {
         let name = entry
             .migration
-            .get_connection(self.manager.configuration().as_ref())?;
+            .get_connection(self.manager.repository().as_ref())?;
         self.resolve_connection(name.as_deref().or(database))
     }
 
@@ -296,7 +296,7 @@ impl Migrator {
     ) -> DatabaseResult<MigrationContext> {
         Ok(MigrationContext::new(
             self.migration_connection(entry, database)?,
-            self.manager.configuration().clone(),
+            self.manager.repository().clone(),
             pretend,
         ))
     }

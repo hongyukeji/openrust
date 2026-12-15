@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use crate::{
     contracts::{container::Container as _, http::Middleware, session::Session},
     cookie::CookieValuePrefix,
-    http::{BodyTimeout, HttpError, HttpFuture, Method, Next, Request, Response},
+    http::{BodyTimeout, HttpError, HttpFuture, Method, BorrowedNext, Request, Response},
     session::{SessionError, SessionManager},
     support::facades::current_container,
 };
@@ -106,7 +106,7 @@ impl Middleware for PreventRequestForgery {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.allowed_without_token(request)? {

@@ -141,7 +141,7 @@ impl UsageStore {
         let resource = resource.to_owned();
         let operation = operation.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let attempt = attempt.clone();
                     let resource = resource.clone();

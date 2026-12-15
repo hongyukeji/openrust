@@ -2,6 +2,7 @@
 
 mod cluster;
 mod connection;
+mod shared;
 mod subscription;
 
 pub use connection::Connection;

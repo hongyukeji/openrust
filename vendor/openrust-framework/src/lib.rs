@@ -1,5 +1,7 @@
 //! Public module layout and contracts for the OpenRust framework.
 
+extern crate self as openrust;
+
 pub mod auth;
 pub mod broadcast;
 pub mod broadcasting;
@@ -44,9 +46,9 @@ pub mod log;
 pub mod lottery;
 pub mod mail;
 pub mod model {
-    pub use crate::auth::EloquentUserProvider as Users;
+    pub use crate::auth::Users;
     pub use crate::database::eloquent::UpdateValue;
-    pub use crate::database::eloquent::factories::{Faker, IntoModels};
+    pub use crate::database::eloquent::factories::{FakeInteger, Faker, IntoModels, Unique};
     pub use crate::database::eloquent::relations::{
         IntoJoinKeys, JoinRelation, JoinedCollection, JoinedQuery, ManyToMany, SyncChanges,
     };
@@ -71,6 +73,9 @@ pub mod model {
     };
 }
 pub mod notifications;
+pub mod notification;
+pub use openrust_routing_macros::notification;
+pub use notifications::slack;
 pub mod numeric;
 pub use openrust_routing_macros::{Enum, Newtype, embed, input, once, query, test};
 pub mod pagination;

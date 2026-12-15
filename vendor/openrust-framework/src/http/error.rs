@@ -72,6 +72,12 @@ pub async fn abort_responsable(response: impl Responsable, request: &mut Request
 
 impl HttpError {
     pub(crate) fn for_rendering(&self) -> &Self {
+        if let Self::Application(error) = self
+            && error.status() == StatusCode::UNAUTHORIZED
+            && let Some(guest @ Self::Unauthenticated) = error.downcast_ref::<Self>()
+        {
+            return guest;
+        }
         let Self::Internal { source } = self else {
             return self;
         };

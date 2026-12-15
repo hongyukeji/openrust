@@ -420,7 +420,7 @@ impl openrust::contracts::http::Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut openrust::http::Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> openrust::http::HttpFuture<'a, Result<openrust::http::Response, openrust::http::HttpError>>
     {
         Box::pin(async move {

@@ -1,11 +1,11 @@
 use crate::contracts::events::Event;
 
-use super::{Message, SentMessage};
+use super::{Email, DeliveredMessage};
 
 /// Emitted before a composed message is handed to a mail transport.
 pub struct MessageSending {
     pub mailer: String,
-    pub message: Message,
+    pub message: Email,
 }
 
 impl Event for MessageSending {
@@ -17,7 +17,7 @@ impl Event for MessageSending {
 /// Emitted when the selected transport accepts the message.
 pub struct MessageSent {
     pub mailer: String,
-    pub sent: SentMessage,
+    pub sent: DeliveredMessage,
     pub mailable: String,
     pub queued: bool,
 }

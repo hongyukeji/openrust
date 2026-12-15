@@ -38,7 +38,7 @@ impl ModerationStore {
         let clock = database_clock_query(&self.connection);
         let result = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (record, control, scope, clock) = (
                         record.clone(),
@@ -133,6 +133,7 @@ async fn lock_terminal_review(
         .table(REVIEWS)
         .r#where("scope_key", "=", scope)
         .where_exact_text("id", review.id())
+        .where_exact_text("profile_revision", &review.stored_profile)
         .select(["state", "intent_key", "version"])
         .lock_for_update()
         .first_row()
@@ -170,12 +171,16 @@ async fn remove_review(
         .where_exact_text("review_id", review.id())
         .delete()
         .await?;
-    let removed = tx
+    let check = tx
         .table(CHECKS)
         .where_exact_text("id", review.check_id())
         .where_exact_text("review_id", review.id())
-        .delete()
-        .await?;
+        .r#where("submission", "=", review.submission().as_str());
+    let check = match review.submission() {
+        crate::VideoSubmission::Submitted(task) => check.where_exact_text("remote_task_id", task.as_str()),
+        _ => check.where_null("remote_task_id"),
+    };
+    let removed = check.delete().await?;
     if removed != 1 {
         return Err(DatabaseError::InvalidQuery(PURGE_CHANGED));
     }

@@ -44,7 +44,7 @@ use crate::{
         http::Middleware as HttpMiddleware, routing::Handler as _,
     },
     http::{
-        BodyTimeout, HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts,
+        BodyTimeout, HttpFuture, Method, BorrowedNext, Request, RequestParts, Response, ResponseParts,
         StatusCode,
         middleware::{BodyLimits, MethodOverrideApplied, SpoofMethods, Timeout},
         request_id::{self, RequestId},
@@ -494,6 +494,11 @@ impl Kernel {
                 }
                 request
                     .extensions_mut()
+                    .insert(crate::http::RequestServices(Arc::downgrade(
+                        &self.application.container_handle(),
+                    )));
+                request
+                    .extensions_mut()
                     .insert(crate::encryption::RequestEncrypter::new(
                         &self.application.container_handle(),
                     ));
@@ -535,6 +540,7 @@ impl Kernel {
                         .expect("ready kernel has an API prefix")
                         .clone(),
                 );
+                request.extensions_mut().insert(crate::auth::AuthCache::default());
                 if let Err(error) = self.prepare_request_origin(request).await {
                     return crate::http::request_context::scope(
                         self.application.container_handle(),
@@ -637,7 +643,7 @@ impl Kernel {
                                         }
                                     }
                                     Ok(()) => {
-                                        Next::new(
+                                        BorrowedNext::new(
                                             &self.global,
                                             self.routes
                                                 .as_deref()

@@ -148,20 +148,21 @@ impl Unique {
     ) -> ValidationResult<Option<RequestExclusion>> {
         match &self.exclusion {
             Some(Exclusion::User) => {
-                let user = if let Some(request) = request {
-                    if let Some((column, id)) = request
-                        .request_guard_exclusion()
-                        .map_err(|error| request_error(error.into()))?
-                    {
-                        return Ok(Some(RequestExclusion::User(column, id)));
-                    }
-                    request
-                        .user(None)
+                if let Some(request) = request {
+                    let Some((id, column)) = crate::auth::user_id(request)
                         .await
                         .map_err(|error| request_error(error.into()))?
-                } else {
-                    user_resolver.ok_or_else(|| missing_request("unique"))?(None)?
-                };
+                    else {
+                        return Ok(None);
+                    };
+                    let id = match id {
+                        serde_json::Value::String(id) => id,
+                        serde_json::Value::Number(id) => id.to_string(),
+                        _ => return Err(request_error(crate::auth::AuthError::InvalidIdentity.into())),
+                    };
+                    return Ok(Some(RequestExclusion::User(column, id)));
+                }
+                let user = user_resolver.ok_or_else(|| missing_request("unique"))?(None)?;
                 Ok(user.map(|user| {
                     RequestExclusion::User(
                         user.get_auth_identifier_name().to_owned(),

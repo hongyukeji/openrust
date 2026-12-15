@@ -8,7 +8,7 @@ use aws_sdk_ses::{
 use serde::Deserialize;
 use tokio::sync::OnceCell;
 
-use crate::mail::{MailFuture, MailResult, Message, SentMessage, mailables::Envelope, transport};
+use crate::mail::{MailFuture, MailResult, Email, SentMessage, mailables::Envelope, transport};
 
 use super::Transport;
 
@@ -94,7 +94,7 @@ impl SesTransport {
         config.load().await
     }
 
-    async fn send_v2(&self, message: &Message) -> MailResult<SentMessage> {
+    async fn send_v2(&self, message: &Email) -> MailResult<SentMessage> {
         use aws_sdk_sesv2::types::{
             Destination, EmailContent, ListManagementOptions, MessageTag, RawMessage,
         };
@@ -182,13 +182,16 @@ impl SesTransport {
             .send()
             .await
             .map_err(|_| transport("SES v2 request failed."))?;
-        receipt(message, response.message_id().unwrap_or_default())
+        receipt(response.message_id().unwrap_or_default())
     }
 }
 
 impl Transport for SesTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
+            let prepared = message.materialize().await?;
+            let message = prepared.as_ref();
+            message.require_body()?;
             if self.use_v2 {
                 return self.send_v2(message).await;
             }
@@ -207,7 +210,7 @@ impl Transport for SesTransport {
                 .await
                 .send_raw_email()
                 .raw_message(raw)
-                .set_source(message.0.envelope().from().map(ToString::to_string))
+                .set_source(message.mime()?.envelope().from().map(ToString::to_string))
                 .set_destinations(Some(message.recipients()))
                 .set_configuration_set_name(options.configuration_set_name.clone())
                 .set_from_arn(options.from_arn.clone())
@@ -217,7 +220,7 @@ impl Transport for SesTransport {
                 .send()
                 .await
                 .map_err(|_| transport("SES request failed."))?;
-            receipt(message, response.message_id())
+            receipt(response.message_id())
         })
     }
 }
@@ -230,6 +233,7 @@ fn message_tags<'a>(
         .unwrap_or_default()
         .iter()
         .map(|tag| (tag.name.as_str(), tag.value.as_str()))
+        .chain(envelope.named_tags.iter().map(|(name, value)| (name.as_str(), value.as_str())))
         .chain(
             envelope
                 .metadata
@@ -238,18 +242,9 @@ fn message_tags<'a>(
         )
 }
 
-fn receipt(message: &Message, id: &str) -> MailResult<SentMessage> {
+fn receipt(id: &str) -> MailResult<SentMessage> {
     if id.is_empty() || id.chars().any(char::is_control) {
         return Err(transport("SES receipt did not contain a valid message ID."));
     }
-    let mut sent = message.clone();
-    for header in ["X-Message-ID", "X-SES-Message-ID"] {
-        sent.0
-            .headers_mut()
-            .insert_raw(lettre::message::header::HeaderValue::new(
-                lettre::message::header::HeaderName::new_from_ascii_str(header),
-                id.into(),
-            ));
-    }
-    Ok(SentMessage { message: sent })
+    Ok(SentMessage::new(id).with_header("X-Message-ID").with_header("X-SES-Message-ID"))
 }

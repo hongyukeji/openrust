@@ -98,7 +98,7 @@ impl Factory for BroadcastManager {
         }
         let config = self.config.get(&format!("broadcasting.connections.{name}"));
         let fallback = match (name, &config) {
-            ("null" | "log", None) => Some(serde_json::json!({ "driver": name })),
+            ("null" | "discard" | "log", None) => Some(serde_json::json!({ "driver": name })),
             _ => None,
         };
         let config = config
@@ -109,7 +109,7 @@ impl Factory for BroadcastManager {
             .and_then(Value::as_str)
             .ok_or_else(|| BroadcastException::InvalidConnection(name.into()))?;
         let connection: Arc<dyn Broadcaster> = match driver {
-            "null" => Arc::new(LocalBroadcaster::Null),
+            "null" | "discard" => Arc::new(LocalBroadcaster::Null),
             "log" => Arc::new(LocalBroadcaster::Log(self.log.clone())),
             _ => {
                 let constructor = self

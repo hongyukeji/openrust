@@ -49,7 +49,11 @@ impl From<InvalidSignature> for HttpError {
 #[derive(Clone)]
 pub(crate) struct SigningApplication(pub(crate) Weak<Container>);
 
-pub(crate) fn validate(request: &Request, ignore: &[String]) -> Result<(), InvalidSignature> {
+pub(crate) fn validate(
+    request: &Request,
+    ignore: &[String],
+    protected: &[&str],
+) -> Result<(), InvalidSignature> {
     let container = request
         .extension::<SigningApplication>()
         .and_then(|app| app.0.upgrade())
@@ -57,7 +61,7 @@ pub(crate) fn validate(request: &Request, ignore: &[String]) -> Result<(), Inval
     let urls = container
         .get::<UrlGenerator>("url")
         .map_err(|_| InvalidSignature::Incorrect)?;
-    urls.validate_absolute_signature(request, ignore)
+    urls.validate_absolute_signature(request, ignore, protected)
 }
 
 pub(super) fn verify(

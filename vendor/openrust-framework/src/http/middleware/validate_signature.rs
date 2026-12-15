@@ -1,6 +1,6 @@
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// 校验绝对签名链接。签名无效或已过期时返回 403。
@@ -18,7 +18,7 @@ impl Middleware for ValidateSignature {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         validate(request, next, &[])
     }
@@ -42,7 +42,7 @@ impl Middleware for ValidateSignatureIgnoring {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         validate(request, next, &self.ignored)
     }
@@ -50,7 +50,7 @@ impl Middleware for ValidateSignatureIgnoring {
 
 fn validate<'a>(
     request: &'a mut Request,
-    next: Next<'a>,
+    next: BorrowedNext<'a>,
     ignored: &'a [String],
 ) -> HttpFuture<'a, Result<Response, HttpError>> {
     Box::pin(async move {

@@ -161,9 +161,7 @@ impl TypedConfirmation {
         if value == &other {
             return true;
         }
-        if let Some(order) = self.order
-            && (value.is_array() || value.is_object())
-        {
+        if let Some(order) = self.order {
             let mut left = value.clone();
             order(&mut left);
             order(&mut other);

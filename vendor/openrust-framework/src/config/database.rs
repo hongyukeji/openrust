@@ -139,6 +139,8 @@ fn normalize_cloud_credentials(url: &str) -> Cow<'_, str> {
 #[derive(Clone)]
 #[non_exhaustive]
 pub enum Source {
+    /// 保留配置仓库中驱动专用的连接参数。
+    Configured(serde_json::Map<String, Value>),
     Url(String),
     Sqlite(SqliteOptions),
     Postgres(PostgresOptions),
@@ -150,6 +152,7 @@ impl fmt::Debug for Source {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Url(_) => formatter.write_str("Url([redacted])"),
+            Self::Configured(_) => formatter.write_str("Configured([redacted])"),
             Self::Sqlite(options) => formatter.debug_tuple("Sqlite").field(options).finish(),
             Self::Postgres(options) => formatter.debug_tuple("Postgres").field(options).finish(),
             Self::MySql(options) => formatter.debug_tuple("MySql").field(options).finish(),
@@ -303,6 +306,7 @@ impl TryFrom<ConnectionConfig> for Value {
             ));
         }
         let mut config = match connection.source {
+            Source::Configured(settings) => Value::Object(settings),
             Source::Url(url) => json!({"url": url}),
             Source::Postgres(options) => options.into_config()?,
             Source::MySql(options) => options.into_config("mysql")?,

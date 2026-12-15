@@ -63,6 +63,26 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    /// 沿用默认接收控制器的 HTTP 错误处理，保留框架原始读取错误。
+    pub fn into_http_error(self) -> openrust::http::HttpError {
+        use openrust::http::{HttpError, StatusCode, abort};
+        match self {
+            Self::Http(error) => error,
+            Self::PayloadTooLarge => HttpError::PayloadTooLarge,
+            Self::HeadersTooLarge => abort(
+                StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+                self.to_string(),
+                Default::default(),
+            ),
+            Self::VerifiedEventConflict => {
+                abort(StatusCode::CONFLICT, self.to_string(), Default::default())
+            }
+            source => HttpError::Internal {
+                source: Box::new(source),
+            },
+        }
+    }
+
     pub(crate) fn binding(source: openrust::contracts::container::BindingResolutionError) -> Self {
         Self::Runtime {
             source: Box::new(source),

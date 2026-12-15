@@ -20,7 +20,7 @@ use openrust::{
         },
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::{
         BindingContext, ResourceAction, ResourceController, ResourceRegistration, RouteParameter,
         Router, RoutingError, SignatureMode, UrlError,
@@ -287,7 +287,7 @@ impl Middleware for RequiresBoundPost {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.route_model::<Post>("post").is_none() {

@@ -837,7 +837,7 @@ async fn redis_tags_physically_flush_values_and_prune_stale_indexes() {
         .container()
         .make::<RedisManager>()
         .unwrap()
-        .connection(Some("cache"))
+        .raw_connection(Some("cache"))
         .unwrap();
     let exists = async |key: &str| {
         redis.command("EXISTS", &[key.as_bytes()]).await.unwrap() == RedisValue::Int(1)
@@ -1160,7 +1160,7 @@ async fn redis_lock_flush_distinguishes_servers_from_aliases() {
         .store(None)
         .unwrap();
     let manager = separate_app.container().make::<RedisManager>().unwrap();
-    let backend = manager.connection(Some("default")).unwrap();
+    let backend = manager.raw_connection(Some("default")).unwrap();
     backend.set("locks-db-marker", b"dedicated").await.unwrap();
 
     assert!(cache.forever("shared", &"data".into()).await.unwrap());

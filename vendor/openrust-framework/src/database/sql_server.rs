@@ -8,7 +8,7 @@ use futures_util::{Stream, TryStreamExt as _};
 use tiberius::{Client, ColumnData, Config, FromSql as _, Query, error::Error};
 use tokio::{
     net::TcpStream,
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, RwLock, Semaphore},
 };
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt as _};
 
@@ -22,6 +22,7 @@ pub(super) struct Pool(Arc<PoolState>);
 struct PoolState {
     config: Config,
     permits: Arc<Semaphore>,
+    leases: Arc<RwLock<()>>,
     idle: Mutex<Vec<TdsClient>>,
     timeout: Duration,
 }
@@ -31,9 +32,14 @@ impl Pool {
         Self(Arc::new(PoolState {
             config,
             permits: Arc::new(Semaphore::new(max as usize)),
+            leases: Arc::default(),
             idle: Mutex::default(),
             timeout,
         }))
+    }
+
+    pub(super) fn drained(&self) -> bool {
+        self.0.leases.try_write().is_ok()
     }
 
     pub(super) fn retire(&self) {
@@ -45,6 +51,10 @@ impl Pool {
             .clear();
     }
 
+    pub(super) async fn wait_closed(&self) {
+        let _leases = self.0.leases.write().await;
+    }
+
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
         tokio::time::timeout(self.0.timeout, async {
             let permit = self
@@ -54,6 +64,10 @@ impl Pool {
                 .acquire_owned()
                 .await
                 .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            let lease = self.0.leases.clone().read_owned().await;
+            if self.0.permits.is_closed() {
+                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            }
             let idle = self
                 .0
                 .idle
@@ -74,10 +88,14 @@ impl Pool {
                         .map_err(|source| error("connect", source))?
                 }
             };
+            if self.0.permits.is_closed() {
+                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            }
             Ok(Lease {
                 client: Some(client),
                 pool: self.clone(),
                 _permit: permit,
+                _lease: lease,
                 dirty: false,
                 retire: false,
                 depth: 0,
@@ -92,6 +110,7 @@ pub(super) struct Lease {
     client: Option<TdsClient>,
     pool: Pool,
     _permit: OwnedSemaphorePermit,
+    _lease: OwnedRwLockReadGuard<()>,
     pub(super) dirty: bool,
     pub(super) retire: bool,
     pub(super) depth: u32,
@@ -175,7 +194,7 @@ impl Lease {
         self.finish("execute", result)
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<()> {
+    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
         let sql = match command {
             TransactionCommand::Begin if self.depth > 0 => {
                 format!("save transaction transaction_savepoint_{}", self.depth + 1)
@@ -186,7 +205,7 @@ impl Lease {
                     return Err(DatabaseError::TransactionInterrupted);
                 }
                 self.depth -= 1;
-                return Ok(());
+                return Ok(None);
             }
             TransactionCommand::Commit => "commit transaction".into(),
             TransactionCommand::RollBack => return self.rollback().await,
@@ -202,15 +221,15 @@ impl Lease {
         } else {
             self.depth -= 1;
         }
-        Ok(())
+        Ok(Some(sql))
     }
 
-    async fn rollback(&mut self) -> DatabaseResult<()> {
+    async fn rollback(&mut self) -> DatabaseResult<Option<String>> {
         if self.depth <= 1 {
-            self.raw("if xact_state() <> 0 rollback transaction")
-                .await?;
+            let sql = "if xact_state() <> 0 rollback transaction";
+            self.raw(sql).await?;
             self.depth = 0;
-            return Ok(());
+            return Ok(Some(sql.into()));
         }
 
         // A doomed transaction cannot roll back to a savepoint. State zero
@@ -231,7 +250,7 @@ impl Lease {
                 return Err(DatabaseError::TransactionInterrupted);
             }
         };
-        Ok(())
+        Ok(Some(sql))
     }
 
     pub(super) async fn select<'a>(
@@ -239,7 +258,7 @@ impl Lease {
         sql: &'a str,
         bindings: impl Iterator<Item = &'a Value>,
     ) -> DatabaseResult<Vec<Vec<Row>>> {
-        let query = query(sql, bindings);
+        let query = query(sql, bindings)?;
         let result = match query.query(self.start()?).await {
             Ok(stream) => stream.into_results().await,
             Err(source) => Err(source),
@@ -257,7 +276,7 @@ impl Lease {
     ) -> impl Stream<Item = DatabaseResult<Row>> + Send + 'a {
         async_stream::try_stream! {
             let result = {
-                let query = query(sql, bindings);
+                let query = query(sql, bindings)?;
                 let client = self.start()?;
                 match query.query(client).await {
                     Ok(stream) => {
@@ -282,12 +301,12 @@ impl Lease {
         sql: &'a str,
         bindings: impl Iterator<Item = &'a Value>,
     ) -> DatabaseResult<u64> {
-        let result = query(sql, bindings).execute(self.start()?).await;
+        let result = query(sql, bindings)?.execute(self.start()?).await;
         self.finish("execute", result).map(|result| result.total())
     }
 }
 
-fn query<'a>(sql: &'a str, bindings: impl Iterator<Item = &'a Value>) -> Query<'a> {
+fn query<'a>(sql: &'a str, bindings: impl Iterator<Item = &'a Value>) -> DatabaseResult<Query<'a>> {
     let mut query = Query::new(sql);
     for value in bindings {
         let data = match value {
@@ -306,10 +325,11 @@ fn query<'a>(sql: &'a str, bindings: impl Iterator<Item = &'a Value>) -> Query<'
             Value::Bytes(value) => ColumnData::Binary(Some(Cow::Borrowed(value))),
             Value::Json(value) => ColumnData::String(Some(Cow::Owned(value.to_string()))),
             Value::RawJson(value) => ColumnData::String(Some(Cow::Borrowed(value.0.get()))),
+            Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
         };
         query.bind(data);
     }
-    query
+    Ok(query)
 }
 
 fn decode(row: tiberius::Row) -> DatabaseResult<Row> {
@@ -406,5 +426,5 @@ fn error(operation: &'static str, source: Error) -> DatabaseError {
             kind, message,
         )));
     }
-    DatabaseError::SqlServer { operation, source }
+    DatabaseError::SqlServer { operation, source, query: None }
 }

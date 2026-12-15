@@ -17,6 +17,23 @@ use crate::Result;
 pub trait ErasedStore: Send + Sync + 'static {
     fn create(&self, run: NewRun) -> BoxFuture<'_, Result<Created>>;
     fn claim(&self, id: RunId, lease: Duration) -> BoxFuture<'_, Result<Claim>>;
+    fn claim_for(
+        &self,
+        id: RunId,
+        lease: Duration,
+        scheduled_for: Option<Timestamp>,
+    ) -> BoxFuture<'_, Result<Claim>> {
+        Box::pin(async move {
+            if let Some(deadline) = scheduled_for
+                && let Some(run) = self.find(id).await?
+                && !run.status.has_ended()
+                && run.wake_at != Some(deadline)
+            {
+                return Ok(Claim::Superseded);
+            }
+            self.claim(id, lease).await
+        })
+    }
     fn record<'a>(
         &'a self,
         id: RunId,
@@ -78,6 +95,15 @@ impl<S: Store> ErasedStore for S {
 
     fn claim(&self, id: RunId, lease: Duration) -> BoxFuture<'_, Result<Claim>> {
         Box::pin(Store::claim(self, id, lease))
+    }
+
+    fn claim_for(
+        &self,
+        id: RunId,
+        lease: Duration,
+        scheduled_for: Option<Timestamp>,
+    ) -> BoxFuture<'_, Result<Claim>> {
+        Box::pin(Store::claim_for(self, id, lease, scheduled_for))
     }
 
     fn record<'a>(

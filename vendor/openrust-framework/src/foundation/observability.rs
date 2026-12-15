@@ -266,6 +266,10 @@ pub enum Outcome {
 #[derive(Clone, Copy)]
 pub enum JobOutcome {
     Processed,
+    Deleted,
+    Debounced,
+    MissingModels,
+    Retrying,
     Released,
     TimedOut,
     Failed,

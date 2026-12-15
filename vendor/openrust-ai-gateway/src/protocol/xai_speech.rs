@@ -155,7 +155,6 @@ pub(super) async fn respond(
     };
     if !upstream
         .header("content-type")
-        .and_then(|value| value.to_str().ok())
         .is_some_and(|value| mime_matches(value, expected_type))
     {
         return reject(call).await;

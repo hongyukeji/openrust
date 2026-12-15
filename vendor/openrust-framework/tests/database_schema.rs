@@ -268,7 +268,7 @@ async fn postgres_ordinary_index_methods_and_renames_preserve_schema() {
         assert_eq!(index.index_type.as_deref(), Some(method));
     }
     let rollback = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async {
                     tx.get_schema_builder()
@@ -352,7 +352,7 @@ async fn postgres_unique_constraints_support_null_semantics_and_existing_indexes
         })
         .await
         .unwrap();
-    db.transaction(|tx| Box::pin(async {
+    db.transaction_boxed(|tx| Box::pin(async {
         tx.statement("insert into tenant.accounts values (null), (null)", &[]).await?;
                 tx.statement("update tenant.accounts set reference = 1 where ctid = (select ctid from tenant.accounts limit 1)", &[]).await?;
         Ok(())
@@ -671,7 +671,7 @@ async fn postgres_foreign_keys_support_validation_timing_and_qualified_targets()
     assert_eq!(settings.get_at(0), Some(&true.into()));
     assert_eq!(settings.get_at(1), Some(&true.into()));
     assert_eq!(settings.get_at(2), Some(&false.into()));
-    db.transaction(
+    db.transaction_boxed(
         |tx| {
             Box::pin(async move {
                 tx.statement("insert into children.records values (2, 200)", &[])
@@ -686,7 +686,7 @@ async fn postgres_foreign_keys_support_validation_timing_and_qualified_targets()
     .await
     .unwrap();
     let failed = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.statement("insert into children.records values (3, 300)", &[])
@@ -1687,7 +1687,7 @@ async fn verify_additional_column_types(db: Connection, mysql: bool) {
 
     let id = db
         .table("additional_column_types")
-        .insert_get_id(BTreeMap::from([
+        .insert_get_id_untyped(BTreeMap::from([
             ("state".into(), "customer's choice".into()),
             ("fixed_data".into(), Value::Bytes(vec![0, 1, 2, 3])),
         ]))
@@ -1892,7 +1892,7 @@ async fn postgres_ulid_columns_support_text_index_lookups() -> DatabaseResult<()
             .await?,
         1
     );
-    db.transaction(
+    db.transaction_boxed(
         |tx| {
             Box::pin(async move {
                 tx.statement("set local enable_seqscan = off", &[]).await?;
@@ -3059,7 +3059,7 @@ async fn mysql_adds_auto_increment_and_compound_primary_key_to_existing_rows() {
     assert_eq!(db.table(unkeyed).count_column("*").await.unwrap(), 2);
     assert_eq!(
         db.table(unkeyed)
-            .insert_get_id(BTreeMap::from([
+            .insert_get_id_untyped(BTreeMap::from([
                 ("tenant_id".into(), 2.into()),
                 ("payload".into(), "third".into())
             ]))
@@ -3158,7 +3158,7 @@ async fn mysql_replaces_primary_keys_in_one_alter_statement() {
         .unwrap();
     assert_eq!(
         db.table(serial)
-            .insert_get_id(BTreeMap::from([("tenant_id".into(), 1.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("tenant_id".into(), 1.into())]))
             .await
             .unwrap(),
         24.into()
@@ -3190,7 +3190,7 @@ async fn mysql_replaces_primary_keys_in_one_alter_statement() {
     );
     assert_eq!(
         db.table(serial)
-            .insert_get_id(BTreeMap::from([("tenant_id".into(), 2.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("tenant_id".into(), 2.into())]))
             .await
             .unwrap(),
         25.into()
@@ -3691,7 +3691,7 @@ async fn mysql_preserves_explicit_primary_and_integer_signedness_with_auto_incre
     .unwrap();
     assert_eq!(
         db.table(name)
-            .insert_get_id(BTreeMap::from([("tenant_id".into(), 1.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("tenant_id".into(), 1.into())]))
             .await
             .unwrap(),
         500.into()
@@ -3713,7 +3713,7 @@ async fn mysql_preserves_explicit_primary_and_integer_signedness_with_auto_incre
     );
     assert_eq!(
         db.table(name)
-            .insert_get_id(BTreeMap::from([("tenant_id".into(), 1.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("tenant_id".into(), 1.into())]))
             .await
             .unwrap(),
         501.into()
@@ -3752,7 +3752,7 @@ async fn mysql_applies_instant_column_changes_locks_and_starting_values() {
 
     assert_eq!(
         db.table("online_column_ddl")
-            .insert_get_id(BTreeMap::from([("rank".into(), 1.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("rank".into(), 1.into())]))
             .await
             .unwrap(),
         500.into()
@@ -3809,7 +3809,7 @@ async fn mysql_applies_instant_column_changes_locks_and_starting_values() {
         .unwrap();
     assert_eq!(
         db.table("online_column_ddl")
-            .insert_get_id(BTreeMap::from([("label".into(), "online".into())]))
+            .insert_get_id_untyped(BTreeMap::from([("label".into(), "online".into())]))
             .await
             .unwrap(),
         900.into()
@@ -3846,7 +3846,7 @@ async fn sqlite_keeps_native_autoincrement_and_rejects_mysql_online_ddl() {
         .unwrap();
     assert_eq!(
         db.table("online_column_ddl")
-            .insert_get_id(BTreeMap::from([("rank".into(), 1.into())]))
+            .insert_get_id_untyped(BTreeMap::from([("rank".into(), 1.into())]))
             .await
             .unwrap(),
         1.into()

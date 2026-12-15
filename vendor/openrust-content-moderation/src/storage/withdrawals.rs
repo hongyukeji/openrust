@@ -21,7 +21,7 @@ impl ModerationStore {
         let control = self.revision_control(content_id, content_revision);
         let clock = database_clock_query(&self.connection);
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (control, clock) = (control.clone(), clock.clone());
                     Box::pin(async move {

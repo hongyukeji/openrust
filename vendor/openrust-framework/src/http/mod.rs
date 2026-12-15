@@ -18,6 +18,9 @@ mod json;
 mod json_formatter;
 mod jsonp_response;
 mod method_override;
+mod around;
+pub(crate) use around::apply_group;
+pub use around::{Around, AroundLayer, AroundService, call_next};
 pub mod middleware;
 mod next;
 mod tower_layer;
@@ -58,10 +61,11 @@ pub use body::Body;
 pub use body::BodyTimedOut;
 pub(crate) use body::{BodyTimeout, is_body_timeout, is_length_limit_error};
 pub use download::Download;
-pub(crate) use download::filename_header;
+pub(crate) use download::{content_disposition, filename_header};
 pub(crate) use error::api_error_code;
 pub use error::{HttpError, abort, abort_responsable, abort_response};
 pub(crate) use extract::RequestPartsGuard;
+pub(crate) use extract::RequestServices;
 pub use extract::{AxumBody, AxumParts, FromRequest, FromRequestParts};
 pub use file::File;
 pub use html::Html;
@@ -70,7 +74,9 @@ pub use into_response::IntoResponse;
 pub use json::Json;
 pub(crate) use json::native_rejection;
 pub(crate) use json::parse_json_value;
-pub use next::Next;
+pub use next::BorrowedNext;
+mod owned_middleware;
+pub use owned_middleware::{Middleware, Next};
 pub use openrust_routing_macros::middleware;
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};
 pub use proxy::{RequestSecurity, TrustedProxyHeaders};
@@ -98,7 +104,7 @@ pub(crate) use trusted_hosts::TrustedHosts;
 pub use uploaded_file::{PendingStore, UploadedFile, UploadedFileValue};
 pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
 
-pub use crate::contracts::http::Middleware;
+pub use crate::contracts::http::Middleware as BorrowedMiddleware;
 pub use crate::foundation::configuration::{Middleware as MiddlewareConfig, MiddlewareGroup};
 pub use crate::routing::IntoMiddleware;
 #[doc(hidden)]
@@ -113,6 +119,41 @@ pub trait __MiddlewareResult {
 impl __MiddlewareResult for Response {
     fn into_result(self) -> Result<Response, HttpError> {
         Ok(self)
+    }
+}
+
+#[doc(hidden)]
+pub fn __extract<T>(request: &mut Request) -> HttpFuture<'_, Result<T, Box<Response>>>
+where
+    T: axum::extract::FromRequestParts<()>,
+{
+    Box::pin(async move {
+        T::from_request_parts(request.parts_mut(), &())
+            .await
+            .map_err(|error| Box::new(Response::from_http(axum::response::IntoResponse::into_response(error))))
+    })
+}
+
+#[doc(hidden)]
+pub trait __OwnedMiddlewareResult {
+    fn into_result(self) -> crate::Result<Response>;
+}
+
+impl __OwnedMiddlewareResult for Response {
+    fn into_result(self) -> crate::Result<Response> {
+        Ok(self)
+    }
+}
+
+impl __OwnedMiddlewareResult for crate::Result<Response> {
+    fn into_result(self) -> crate::Result<Response> {
+        self
+    }
+}
+
+impl __MiddlewareResult for crate::Result<Response> {
+    fn into_result(self) -> Result<Response, HttpError> {
+        self.map_err(HttpError::Application)
     }
 }
 

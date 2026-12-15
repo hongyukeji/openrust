@@ -22,7 +22,7 @@ use openrust::{
         http::{Kernel as _, Middleware},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{ApiResult, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{ApiResult, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::{ControllerDispatcher, Router, RoutingError, middleware::SubstituteBindings},
 };
 use serde_json::{Value, json};
@@ -158,7 +158,7 @@ impl Middleware for Attach {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             assert!(request.route("id").is_none());

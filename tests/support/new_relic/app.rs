@@ -367,7 +367,7 @@ fn probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     .await;
                 assert!(matches!(timed_out, Err(Error::Timeout)));
                 let interrupted = Http::get(&format!("{upstream}/interrupted-body")).await;
-                assert!(matches!(interrupted, Err(Error::Connection)));
+                assert!(matches!(interrupted, Err(Error::Connection(_))));
                 let retried = Http::retry(2, Duration::ZERO)
                     .expect("configure request retry")
                     .get(&format!("{upstream}/retry"))

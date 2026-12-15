@@ -230,6 +230,10 @@ impl AssertableJson {
         segments: Vec<String>,
         assertions: impl for<'a> FnOnce(&'a Self) -> &'a Self,
     ) {
+        // 空路径上的 first / each 直接进入当前集合的子项，父层也要记录访问。
+        if let Some(key) = segments.get(self.segments.len()) {
+            self.checked.borrow_mut().insert(key.clone());
+        }
         let scoped = Self {
             document: Arc::clone(&self.document),
             diagnostic: Rc::clone(&self.diagnostic),
@@ -251,6 +255,7 @@ impl AssertableJson {
         let checked = self.checked.borrow();
         let unexpected: Vec<_> = keys(self.value())
             .filter(|key| !checked.contains(key))
+            .map(|key| self.full_path(&key))
             .collect();
         if !unexpected.is_empty() {
             self.fail(

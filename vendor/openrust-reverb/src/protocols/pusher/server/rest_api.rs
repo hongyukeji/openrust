@@ -11,7 +11,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{App, ServerState, debug_channel, signatures};
@@ -30,6 +29,7 @@ pub(super) fn routes(prefix: &str) -> Router<Arc<ServerState>> {
         .route(&format!("{app}/events"), post(event))
         .route(&format!("{app}/batch_events"), post(batch))
         .route(&format!("{app}/connections"), get(connections))
+        .route(&format!("{app}/users/{{user}}/terminate_connections"), post(terminate_user))
         .route(&format!("{app}/channels"), get(channels))
         .route(&format!("{app}/channels/{{channel}}"), get(channel))
         .route(&format!("{app}/channels/{{channel}}/users"), get(users))
@@ -39,6 +39,7 @@ struct SignedRequest {
     state: Arc<ServerState>,
     app: Arc<App>,
     channel: Option<String>,
+    user: Option<String>,
     query: BTreeMap<String, String>,
     body: Bytes,
 }
@@ -70,7 +71,14 @@ impl FromRequest<Arc<ServerState>> for SignedRequest {
             }
         }
         let path = uri.path().strip_prefix(&state.prefix).unwrap_or(uri.path());
-        if query.get("auth_key") != Some(&app.configuration.key)
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?
+            .as_secs();
+        let recent = query.get("auth_timestamp")
+            .and_then(|value| value.parse::<u64>().ok())
+            .is_some_and(|timestamp| now.abs_diff(timestamp) <= 600);
+        if !recent || query.get("auth_key") != Some(&app.configuration.key)
             || !signatures::verify_request(
                 app.configuration.secret.as_bytes(),
                 method.as_str(),
@@ -85,6 +93,7 @@ impl FromRequest<Arc<ServerState>> for SignedRequest {
             state: state.clone(),
             app,
             channel: parameters.remove("channel"),
+            user: parameters.remove("user"),
             query,
             body,
         })
@@ -137,59 +146,119 @@ impl SignedRequest {
     }
 }
 
-#[derive(Deserialize)]
-struct EventInput {
-    name: String,
-    data: String,
-    socket_id: Option<String>,
-    info: Option<String>,
+enum Refusal {
+    NotAnObject,
+    Invalid(BTreeMap<String, Vec<String>>),
+    Transport(StatusCode),
 }
 
-impl EventInput {
-    fn into_delivery(
-        self,
-        app: &App,
-        mut channels: Vec<String>,
-    ) -> Result<(Delivery, Option<String>), StatusCode> {
-        if self.name.trim().is_empty()
-            || self.data.trim().is_empty()
-            || channels.is_empty()
-            || channels.iter().any(|name| !valid_delivery_channel(name))
-        {
-            return Err(StatusCode::UNPROCESSABLE_ENTITY);
-        }
-        channels.sort_unstable();
-        channels.dedup();
-        Ok((
-            Delivery {
-                app_id: app.configuration.id.clone(),
-                channels,
-                event: self.name,
-                data: self.data,
-                excluded: self.socket_id,
-                user_id: None,
-            },
-            self.info,
-        ))
+impl From<StatusCode> for Refusal {
+    fn from(status: StatusCode) -> Self {
+        Self::Transport(status)
     }
 }
 
-#[derive(Deserialize)]
-struct Single {
-    #[serde(flatten)]
-    event: EventInput,
-    channel: Option<String>,
-    channels: Option<Vec<String>>,
+impl IntoResponse for Refusal {
+    fn into_response(self) -> Response {
+        match self {
+            Self::NotAnObject => (StatusCode::BAD_REQUEST, "The request body must be a JSON object.").into_response(),
+            Self::Invalid(errors) => (StatusCode::UNPROCESSABLE_ENTITY, Json(errors)).into_response(),
+            Self::Transport(status) => status.into_response(),
+        }
+    }
 }
 
-async fn event(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
-    let event: Single =
-        serde_json::from_slice(&request.body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let channels = event
-        .channels
-        .filter(|channels| !channels.is_empty())
-        .unwrap_or_else(|| event.channel.into_iter().collect());
-    let (delivery, info) = event.event.into_delivery(&request.app, channels)?;
+#[derive(Default)]
+struct Errors(BTreeMap<String, Vec<String>>);
+
+impl Errors {
+    fn add(&mut self, field: &str, reason: &str) {
+        let label = field.replace('_', " ");
+        self.0.entry(field.into()).or_default().push(format!("The {label} field {reason}."));
+    }
+
+    fn check(self) -> Result<(), Refusal> {
+        if self.0.is_empty() { Ok(()) } else { Err(Refusal::Invalid(self.0)) }
+    }
+
+    fn channel(&mut self, field: &str, value: &Value) -> Option<String> {
+        match value.as_str() {
+            Some(name) if valid_delivery_channel(name) => return Some(name.to_owned()),
+            Some(_) => self.add(field, "is invalid"),
+            None => self.add(field, "must be a string"),
+        }
+        None
+    }
+
+    fn channels(&mut self, body: &Value) -> Vec<String> {
+        match body.get("channels") {
+            Some(Value::Array(names)) => names.iter().enumerate()
+                .filter_map(|(index, name)| self.channel(&format!("channels.{index}"), name))
+                .collect(),
+            Some(_) => {
+                self.add("channels", "must be an array");
+                Vec::new()
+            }
+            None => match body.get("channel") {
+                Some(name) => self.channel("channel", name).into_iter().collect(),
+                None => {
+                    self.add("channels", "is required when channel is not present");
+                    self.add("channel", "is required when channels is not present");
+                    Vec::new()
+                }
+            },
+        }
+    }
+
+    fn delivery(&mut self, app: &App, body: &Value, index: Option<usize>) -> (Delivery, Option<String>) {
+        let prefix = index.map_or_else(String::new, |i| format!("batch.{i}."));
+        let mut field = |key: &str, required: bool| {
+            match body.get(key) {
+                None if !required => return None,
+                Some(Value::String(text)) if !required || !text.is_empty() => return Some(text.clone()),
+                None | Some(Value::Null | Value::String(_)) if required =>
+                    self.add(&format!("{prefix}{key}"), "is required"),
+                _ => self.add(&format!("{prefix}{key}"), "must be a string"),
+            }
+            None
+        };
+        let event = field("name", true).unwrap_or_default();
+        let data = field("data", true).unwrap_or_default();
+        let excluded = field("socket_id", false);
+        let info = field("info", false);
+        let mut channels = if index.is_some() {
+            let key = format!("{prefix}channel");
+            match body.get("channel") {
+                None | Some(Value::Null) => {
+                    self.add(&key, "is required when channels is not present");
+                    Vec::new()
+                }
+                Some(name) => self.channel(&key, name).into_iter().collect(),
+            }
+        } else {
+            self.channels(body)
+        };
+        channels.sort_unstable();
+        channels.dedup();
+        (Delivery { app_id: app.configuration.id.clone(), channels, event, data, excluded, user_id: None }, info)
+    }
+}
+
+fn json_body(body: &[u8]) -> Result<Value, Refusal> {
+    match serde_json::from_slice(body) {
+        Ok(value @ Value::Object(_)) => Ok(value),
+        _ => Err(Refusal::NotAnObject),
+    }
+}
+
+async fn event(request: SignedRequest) -> Result<Json<Value>, Refusal> {
+    let body = json_body(&request.body)?;
+    let mut errors = Errors::default();
+    let (delivery, info) = errors.delivery(&request.app, &body, None);
+    errors.check()?;
+    if delivery.channels.is_empty() {
+        return Ok(Json(if info.is_some() { json!({"channels": {}}) } else { json!({}) }));
+    }
     let channels = delivery.channels.clone();
     request.dispatch(vec![delivery]).await?;
     let Some(info) = info else {
@@ -206,33 +275,26 @@ async fn event(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
     Ok(Json(json!({"channels": info})))
 }
 
-#[derive(Deserialize)]
-struct Batch {
-    batch: Vec<BatchItem>,
-}
-
-#[derive(Deserialize)]
-struct BatchItem {
-    #[serde(flatten)]
-    event: EventInput,
-    channel: String,
-}
-
-async fn batch(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
-    let batch: Batch =
-        serde_json::from_slice(&request.body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    if batch.batch.is_empty() {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+async fn batch(request: SignedRequest) -> Result<Json<Value>, Refusal> {
+    let body = json_body(&request.body)?;
+    let mut errors = Errors::default();
+    let items = match body.get("batch") {
+        Some(Value::Array(items)) => items.as_slice(),
+        other => {
+            errors.add("batch", if other.is_none() { "is required" } else { "must be an array" });
+            &[]
+        }
+    };
+    let mut deliveries = Vec::with_capacity(items.len());
+    let mut fields = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let (delivery, info) = errors.delivery(&request.app, item, Some(index));
+        if let Some(channel) = delivery.channels.first() {
+            fields.push((channel.clone(), info));
+            deliveries.push(delivery);
+        }
     }
-    let mut deliveries = Vec::with_capacity(batch.batch.len());
-    let mut fields = Vec::with_capacity(batch.batch.len());
-    for item in batch.batch {
-        let (delivery, info) = item
-            .event
-            .into_delivery(&request.app, vec![item.channel.clone()])?;
-        deliveries.push(delivery);
-        fields.push((item.channel, info));
-    }
+    errors.check()?;
     request.dispatch(deliveries).await?;
     let selected: Vec<_> = fields
         .iter()
@@ -253,6 +315,17 @@ async fn batch(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
         })
         .collect();
     Ok(Json(json!({"batch": batch})))
+}
+
+async fn terminate_user(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
+    let user = request.user.ok_or(StatusCode::BAD_REQUEST)?;
+    if let Some(publisher) = &request.state.publisher {
+        publisher.terminate_user(&request.app.configuration.id, &user)
+            .await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    } else {
+        request.app.broker.terminate_user(&user);
+    }
+    Ok(Json(json!({})))
 }
 
 async fn connections(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
@@ -288,15 +361,17 @@ async fn channel(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
     )))
 }
 
-async fn users(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
+async fn users(request: SignedRequest) -> Result<(StatusCode, Json<Value>), StatusCode> {
     let name = request.channel.clone().ok_or(StatusCode::BAD_REQUEST)?;
     let metrics = request.metrics(std::slice::from_ref(&name), None).await?;
-    let channel = metrics.channels.get(&name).ok_or(StatusCode::NOT_FOUND)?;
+    let Some(channel) = metrics.channels.get(&name) else {
+        return Ok((StatusCode::NOT_FOUND, Json(json!({}))));
+    };
     if !name.starts_with("presence-") {
-        return Err(StatusCode::BAD_REQUEST);
+        return Ok((StatusCode::BAD_REQUEST, Json(json!({}))));
     }
     let users: Vec<_> = channel.users.iter().map(|id| json!({"id": id})).collect();
-    Ok(Json(json!({"users": users})))
+    Ok((StatusCode::OK, Json(json!({"users": users}))))
 }
 
 fn channel_info(
@@ -305,7 +380,7 @@ fn channel_info(
     info: &str,
     occupied: bool,
 ) -> Value {
-    let requested = |field| info.split(',').any(|name| name == field);
+    let requested = |field| info.split(',').any(|name| name.trim() == field);
     let mut result = Map::new();
     if occupied || requested("occupied") {
         result.insert("occupied".into(), json!(snapshot.is_some()));

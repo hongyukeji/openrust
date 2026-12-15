@@ -75,6 +75,7 @@ pub(super) enum Pool {
 pub struct Connection {
     pub(super) name: Arc<str>,
     pub(super) config: Arc<serde_json::Value>,
+    pub(super) configuration: Arc<crate::config::database::ConnectionConfig>,
     pub(super) time_precision: Option<u8>,
     pub(super) prefix_indexes: bool,
     pub(super) sqlite_json_types: super::schema::SqliteJsonTypes,
@@ -92,6 +93,7 @@ pub struct Connection {
     pub(super) model_container: std::sync::Weak<crate::container::Container>,
     pub(super) schema_defaults: Arc<std::sync::RwLock<super::schema::SchemaDefaults>>,
     pub(super) routing: Arc<ReadRouting>,
+    pub(super) transaction_identity: Arc<()>,
     pub(super) track_modifications: bool,
     pub(super) query_duration: Arc<QueryDuration>,
     pub(super) query_role: Option<QueryRole>,
@@ -100,7 +102,10 @@ pub struct Connection {
         Option<std::sync::Weak<super::test_query_counts::TestQueryCounts>>,
     pub(super) before_executing: Arc<Mutex<Vec<BeforeExecutingHook>>>,
     pub(super) manager_before_executing: Arc<Mutex<Vec<BeforeQueryCallback>>>,
+    pub(super) manager_query_listeners: Arc<super::events::QueryListeners>,
+    pub(super) query_listeners: Arc<super::events::QueryListeners>,
     pub(super) before_transaction: Arc<Mutex<Vec<BeginCallback>>>,
+    pub(super) manager_before_transaction: Arc<Mutex<Vec<super::events::BeforeTransaction>>>,
 }
 
 tokio::task_local! {
@@ -207,7 +212,11 @@ impl<D: Database> Lease<D> {
         &mut self,
         operation: &'static str,
         command: TransactionCommand,
-    ) -> DatabaseResult<()> {
+    ) -> DatabaseResult<Option<String>> {
+        use sqlx_core::transaction::{
+            begin_ansi_transaction_sql, commit_ansi_transaction_sql, rollback_ansi_transaction_sql,
+        };
+        let depth = D::TransactionManager::get_transaction_depth(&self.connection);
         self.start()?;
         let result = match command {
             TransactionCommand::Begin => {
@@ -226,7 +235,15 @@ impl<D: Database> Lease<D> {
             }
         };
         self.finish(result)
-            .map_err(DatabaseError::driver(operation))
+            .map_err(DatabaseError::driver(operation))?;
+        let sql = match command {
+            TransactionCommand::Begin => begin_ansi_transaction_sql(depth),
+            TransactionCommand::BeginImmediate => return Ok(Some("BEGIN IMMEDIATE".into())),
+            TransactionCommand::Commit | TransactionCommand::RollBack if depth == 0 => return Ok(None),
+            TransactionCommand::Commit => commit_ansi_transaction_sql(depth),
+            TransactionCommand::RollBack => rollback_ansi_transaction_sql(depth),
+        };
+        Ok(Some(sql.as_str().to_owned()))
     }
 }
 
@@ -255,6 +272,38 @@ pub(super) enum TransactionCommand {
 }
 
 impl Pool {
+    pub(super) fn drained(&self) -> bool {
+        match self {
+            Self::Sqlite(pool) => pool.size() == 0,
+            Self::NativeSqlite(pool) => pool.drained(),
+            Self::Postgres(pool, _) => pool.size() == 0,
+            Self::NativePostgres(pool) => pool.drained(),
+            Self::SqlServer(pool) => pool.drained(),
+            Self::Mysql(pools) => pools.iter().all(|pool| pool.size() == 0),
+            Self::NativeMysql(pools) => pools.iter().all(|pool| pool.drained()),
+        }
+    }
+
+    pub(super) async fn wait_closed(&self) {
+        match self {
+            Self::Sqlite(pool) => pool.close().await,
+            Self::NativeSqlite(pool) => pool.close().await,
+            Self::Postgres(pool, _) => pool.close().await,
+            Self::NativePostgres(pool) => pool.wait_closed().await,
+            Self::SqlServer(pool) => pool.wait_closed().await,
+            Self::Mysql(pools) => {
+                for pool in pools.iter() {
+                    pool.close().await;
+                }
+            }
+            Self::NativeMysql(pools) => {
+                for pool in pools.iter() {
+                    pool.wait_closed().await;
+                }
+            }
+        }
+    }
+
     pub(super) fn retire(&self) {
         fn retire<D: Database>(pool: &sqlx::Pool<D>) {
             // close() marks the pool closed immediately. Awaiting it would wait for active leases.
@@ -325,6 +374,7 @@ macro_rules! bind {
                 Value::Bytes(value) => query.bind(value.as_slice()),
                 Value::Json(value) => query.bind(sqlx::types::Json(value)),
                 Value::RawJson(value) => query.bind(sqlx::types::Json(value.0.as_ref())),
+                Value::InvalidJson(_) => Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"))?,
             };
         }
         query
@@ -357,6 +407,7 @@ fn bind_postgres<'a, 'b: 'a>(
                 Value::Bool(value) => Some(u8::from(*value).to_string()),
                 Value::Json(value) => Some(value.to_string()),
                 Value::RawJson(value) => Some(value.0.get().to_owned()),
+                Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
                 Value::Bytes(value) => Some(
                     String::from_utf8(value.clone())
                         .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL text parameter"))?,
@@ -745,6 +796,14 @@ impl PhysicalConnection {
         operation: &'static str,
         command: TransactionCommand,
     ) -> DatabaseResult<()> {
+        self.control_statement(operation, command).await.map(drop)
+    }
+
+    pub(super) async fn control_statement(
+        &mut self,
+        operation: &'static str,
+        command: TransactionCommand,
+    ) -> DatabaseResult<Option<String>> {
         match self {
             Self::Sqlite(lease) => lease.control(operation, command).await,
             Self::NativeSqlite(lease) => Box::pin(lease.control(command)).await,
@@ -1426,7 +1485,7 @@ macro_rules! observed_query {
                                     &error,
                                     &mut replayed,
                                 ) => {}
-                        Err(error) => break Err(error),
+                        Err(error) => break Err(error.execution_error($connection, $sql, $values)),
                     }
                 }
             },
@@ -1552,6 +1611,40 @@ impl Connection {
     /// Retires the current pools while leaving the logical connection intact.
     pub fn disconnect(&self) {
         self.pools.disconnect();
+    }
+
+    /// 等待当前读写池的借用结束。所有克隆在 disconnect 前均不能重新借用。
+    pub async fn close(&self) {
+        self.pools.close().await;
+    }
+
+    /// 创建句柄时的配置快照，可能包含凭据。
+    pub fn configuration(&self) -> &crate::config::database::ConnectionConfig {
+        &self.configuration
+    }
+
+    /// 底层驱动名称，MariaDB 使用 MySQL 驱动。
+    pub fn driver_name(&self) -> &'static str {
+        match self.driver() {
+            super::Driver::MariaDb | super::Driver::MySql => "MySQL",
+            super::Driver::Postgres => "PostgreSQL",
+            super::Driver::Sqlite => "SQLite",
+            super::Driver::SqlServer => "SQL Server",
+        }
+    }
+
+    /// 每次从写库读取版本，不缓存结果。
+    pub async fn server_version(&self) -> DatabaseResult<String> {
+        let sql = match self.driver() {
+            super::Driver::Sqlite => "SELECT sqlite_version()",
+            super::Driver::SqlServer => "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))",
+            _ => "SELECT version()",
+        };
+        let rows = self.select_from_write_connection(sql, &[]).await?;
+        match rows.first().and_then(|row| row.get_at(0)) {
+            Some(Value::Text(version)) => Ok(version.clone()),
+            _ => Err(DatabaseError::InvalidQuery("数据库未返回服务器版本")),
+        }
     }
 
     /// Delivers `ConnectionEstablished` once for the current pool generation.
@@ -1750,7 +1843,7 @@ impl Connection {
     }
 
     /// Subscribes to queries on this application's database connections.
-    pub fn listen(&self, listener: Arc<dyn Listener>) -> DatabaseResult<()> {
+    pub fn listen_event(&self, listener: Arc<dyn Listener>) -> DatabaseResult<()> {
         let Some(owner) = Self::model_container(Some(self)).filter(|owner| owner.has("events"))
         else {
             return Ok(());
@@ -1779,7 +1872,7 @@ impl Connection {
         threshold: Duration,
         listener: Arc<dyn Listener>,
     ) -> DatabaseResult<()> {
-        self.listen(Arc::new(QueryDurationHandler::new(
+        self.listen_event(Arc::new(QueryDurationHandler::new(
             &self.query_duration,
             threshold,
             listener,
@@ -1922,6 +2015,9 @@ impl Connection {
     ) -> DatabaseResult<Option<QueryNotification>> {
         self.query_duration.add(time);
         let muted = test_events::muted(self);
+        if !muted && !self.pretending() && let Some(execution) = bindings.execution() {
+            self.notify_listeners(|| execution.query(self, sql, bindings.diagnostic_parameters()));
+        }
         if !muted
             && let Some(counts) = self
                 .test_query_counts
@@ -2066,6 +2162,10 @@ impl Connection {
         self.model_timezone.clone()
     }
 
+    pub fn name(&self) -> &str {
+        self.get_name()
+    }
+
     pub fn get_name(&self) -> &str {
         &self.name
     }
@@ -2079,19 +2179,12 @@ impl Connection {
         Some(value.clone())
     }
 
-    /// Returns the configured database driver's the framework name.
+    pub fn driver(&self) -> super::Driver {
+        self.grammar.driver()
+    }
+
     pub fn get_driver_name(&self) -> &'static str {
-        if self.grammar.is_mariadb() {
-            "mariadb"
-        } else if self.grammar.is_mysql() {
-            "mysql"
-        } else if self.grammar.is_postgres() {
-            "pgsql"
-        } else if self.grammar.is_sql_server() {
-            "sqlsrv"
-        } else {
-            "sqlite"
-        }
+        self.driver().as_str()
     }
 
     pub fn get_database_name(&self) -> &str {
@@ -2144,8 +2237,9 @@ impl Connection {
         self.set_record_modification_state(false);
     }
 
-    pub fn use_write_connection_when_reading(&self, value: bool) {
+    pub fn use_write_connection_when_reading(&self, value: bool) -> &Self {
         self.routing().read_on_write.store(value, Ordering::Relaxed);
+        self
     }
 
     fn reads_from_writer(&self) -> bool {
@@ -2257,7 +2351,7 @@ impl Connection {
                         Some(pending) => pending.finish().await,
                         None => Ok(()),
                     };
-                    result?;
+                    result.map_err(|error| error.execution_error(self, sql, bindings))?;
                     dispatch?;
                     break;
                 }

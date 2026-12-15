@@ -6,7 +6,6 @@ use std::{
     pin::Pin,
 };
 
-use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::{
@@ -87,18 +86,18 @@ impl TestCommand {
         self.expect(question, Answer::Confirmation(answer))
     }
 
-    pub fn expects_choice(self, question: impl Into<String>, answer: impl Into<Value>) -> Self {
-        self.expect(question, Answer::Choice(answer.into()))
+    pub fn expects_choice<T: Send + 'static>(self, question: impl Into<String>, answer: T) -> Self {
+        self.expect(question, Answer::Choice(Box::new(answer)))
     }
 
     pub fn expects_multiselect(
         self,
         question: impl Into<String>,
-        answers: impl IntoIterator<Item = impl Into<Value>>,
+        answers: impl IntoIterator<Item = impl Send + 'static>,
     ) -> Self {
         self.expect(
             question,
-            Answer::Multiple(answers.into_iter().map(Into::into).collect()),
+            Answer::Multiple(answers.into_iter().map(|item| Box::new(item) as _).collect()),
         )
     }
 
@@ -138,11 +137,9 @@ impl IntoFuture for TestCommand {
             );
             assert!(
                 failures.is_empty(),
-                "{}\n\n退出状态 {}\n标准输出 {}\n标准错误 {}\n调用位置 {}",
+                "{}\n\n{}\n调用位置 {}",
                 failures.join("\n"),
-                result.status,
-                result.stdout,
-                result.stderr,
+                result.diagnostics(),
                 self.caller
             );
             result
@@ -167,6 +164,18 @@ pub struct TestCommandResult {
 }
 
 impl TestCommandResult {
+    /// 与 Artisan 进程一致的退出码；原始命令状态仍可通过 status 读取。
+    pub const fn exit_code(&self) -> u8 {
+        crate::foundation::console_exit_code(self.status)
+    }
+
+    fn diagnostics(&self) -> String {
+        format!(
+            "退出状态 {}（原始状态 {}）\n标准输出：\n{}\n标准错误：\n{}",
+            self.exit_code(), self.status, self.stdout, self.stderr
+        )
+    }
+
     pub fn output(&self) -> &str {
         &self.stdout
     }
@@ -183,15 +192,15 @@ impl TestCommandResult {
     pub fn assert_asked(&self, expected: &str) -> &Self {
         assert!(
             self.questions.iter().any(|question| question == expected),
-            "命令未询问 {expected:?}，实际问题为 {:?}",
-            self.questions
+            "命令未询问 {expected:?}，实际问题为 {:?}\n{}",
+            self.questions, self.diagnostics()
         );
         self
     }
 
     #[track_caller]
     pub fn assert_failed(&self) -> &Self {
-        assert_ne!(self.status, 0, "Artisan 命令应执行失败");
+        assert_ne!(self.exit_code(), 0, "Artisan 命令应执行失败\n{}", self.diagnostics());
         self
     }
 
@@ -199,8 +208,8 @@ impl TestCommandResult {
     pub fn assert_output_contains(&self, expected: &str) -> &Self {
         assert!(
             self.stdout.contains(expected),
-            "Artisan 标准输出缺少 {expected:?}，实际为 {:?}",
-            self.stdout
+            "Artisan 标准输出缺少 {expected:?}\n{}",
+            self.diagnostics()
         );
         self
     }
@@ -209,8 +218,8 @@ impl TestCommandResult {
     pub fn assert_error_output_contains(&self, expected: &str) -> &Self {
         assert!(
             self.stderr.contains(expected),
-            "Artisan 标准错误缺少 {expected:?}，实际为 {:?}",
-            self.stderr
+            "Artisan 标准错误缺少 {expected:?}\n{}",
+            self.diagnostics()
         );
         self
     }
@@ -219,7 +228,7 @@ impl TestCommandResult {
     pub fn assert_output_missing(&self, unexpected: &str) -> &Self {
         assert!(
             !self.stdout.contains(unexpected),
-            "Artisan 标准输出包含 {unexpected:?}"
+            "Artisan 标准输出包含 {unexpected:?}\n{}", self.diagnostics()
         );
         self
     }
@@ -228,7 +237,7 @@ impl TestCommandResult {
     pub fn assert_error_output_missing(&self, unexpected: &str) -> &Self {
         assert!(
             !self.stderr.contains(unexpected),
-            "Artisan 标准错误包含 {unexpected:?}"
+            "Artisan 标准错误包含 {unexpected:?}\n{}", self.diagnostics()
         );
         self
     }
@@ -237,14 +246,14 @@ impl TestCommandResult {
     pub fn assert_no_output(&self) -> &Self {
         assert!(
             self.stdout.is_empty() && self.stderr.is_empty(),
-            "Artisan 仍产生了输出"
+            "Artisan 仍产生了输出\n{}", self.diagnostics()
         );
         self
     }
 
     #[track_caller]
-    pub fn assert_exit_code(&self, expected: i32) -> &Self {
-        assert_eq!(self.status, expected, "Artisan stderr: {}", self.stderr);
+    pub fn assert_exit_code(&self, expected: u8) -> &Self {
+        assert_eq!(self.exit_code(), expected, "预期退出码 {expected}\n{}", self.diagnostics());
         self
     }
 
@@ -257,8 +266,8 @@ impl TestCommandResult {
     pub fn expects_output(&self, expected: &str) -> &Self {
         assert!(
             self.stdout.lines().any(|line| line == expected),
-            "expected Artisan output line {expected:?}, got {:?}",
-            self.stdout
+            "Artisan 标准输出缺少完整行 {expected:?}\n{}",
+            self.diagnostics()
         );
         self
     }

@@ -8,6 +8,11 @@ use crate::{
 /// Identity and credential fields exposed by an authenticatable user.
 pub trait Authenticatable: Any + Send + Sync {
     #[doc(hidden)]
+    fn wrapped_auth_user(&self) -> Option<&dyn Any> {
+        None
+    }
+
+    #[doc(hidden)]
     fn auth_model_type(&self) -> &'static str {
         std::any::type_name::<Self>()
     }
@@ -18,6 +23,14 @@ pub trait Authenticatable: Any + Send + Sync {
         Self: Sized,
     {
         "email"
+    }
+
+    /// 登录表单字段对应的存储列。
+    fn username_column() -> &'static str
+    where
+        Self: Sized,
+    {
+        Self::username_field()
     }
 
     /// 编译时已知的密码重置邮箱字段。

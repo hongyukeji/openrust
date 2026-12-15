@@ -69,6 +69,11 @@ async fn native_chain_matches_the_actual_json_response() {
         .assert_ok()
         .assert_json_matches(assert_users)
         .assert_json_matches(|json| {
+            json.scope("data", |items| {
+                items.each("", |user| user.has("id").has("name"))
+            }).has("meta")
+        })
+        .assert_json_matches(|json| {
             assert_eq!(json.prop("data.1.name"), Some(&json!("Grace")));
             json.has("meta.cursor")
         });
@@ -92,6 +97,14 @@ async fn native_chain_matches_the_actual_json_response() {
 async fn object_scopes_use_literal_keys_from_the_http_response() {
     let fixture = app();
     let response = fixture.app().get("/api/dictionary").await;
+    response.assert_json_matches(|json| {
+        json.scope("data", |entries| entries.each("", |entry| entry.has("name")))
+    });
+    fails(&response, "data.last.name", |r| {
+        r.assert_json_matches(|json| {
+            json.scope("data", |entries| entries.first("", |entry| entry.has("name")))
+        })
+    });
     let mut names = Vec::new();
     response.assert_ok().assert_json_matches(|json| {
         json.first("data", |first: &openrust::testing::json::AssertableJson| {

@@ -12,7 +12,7 @@ pub use throttles_exceptions::{
 
 use std::{
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 use crate::{cache::Cache, contracts::queue::JobHandler};
@@ -135,7 +135,7 @@ impl WithoutOverlapping {
     }
 
     pub fn expire_after(mut self, delay: impl Into<Delay>) -> Self {
-        self.expires_after = overlap_delay(delay.into());
+        self.expires_after = delay.into().remaining();
         self
     }
 
@@ -158,13 +158,6 @@ impl WithoutOverlapping {
     }
 }
 
-fn overlap_delay(delay: Delay) -> Duration {
-    match delay {
-        Delay::For(duration) => duration,
-        Delay::Until(time) => time.duration_since(SystemTime::now()).unwrap_or_default(),
-    }
-}
-
 impl JobMiddleware for WithoutOverlapping {
     fn handle<'a>(
         &'a self,
@@ -177,7 +170,7 @@ impl JobMiddleware for WithoutOverlapping {
             let mut lock = Cache::lock(&key, Some(self.expires_after)).map_err(backend)?;
             if !lock.get().await.map_err(backend)? {
                 if let Some(delay) = self.release_after {
-                    context.release(overlap_delay(delay));
+                    context.release(delay.remaining());
                 }
                 return Ok(());
             }

@@ -174,6 +174,7 @@ impl<'a> WebhookProcessor<'a> {
             Err(Error::VerifiedEventConflict) => ReceiptOutcome::Conflict,
             Err(Error::InvalidSignature) => ReceiptOutcome::InvalidSignature,
             Err(Error::MissingVerifiedEventId | Error::PayloadTooLarge) => ReceiptOutcome::Rejected,
+            Err(_) if matches!(outcome, ReceiptOutcome::Rejected) => ReceiptOutcome::Rejected,
             Err(Error::Http(
                 HttpError::Aborted {
                     status: StatusCode::TOO_MANY_REQUESTS,
@@ -203,7 +204,9 @@ impl<'a> WebhookProcessor<'a> {
     }
 
     async fn process_inner(&self, outcome: &mut ReceiptOutcome) -> Result<Response> {
-        // 资源预算由流程入口再次检查，自定义验证器不能绕过正文上限。
+        // 手动构造的快照也必须在验签、审计和提示派发前满足持久化约束。
+        WebhookRequest::validate_target(self.request.method(), &self.request.uri().to_string())
+            .inspect_err(|_| *outcome = ReceiptOutcome::Rejected)?;
         if self.request.body().len() > self.config.max_body_bytes() {
             return Err(Error::PayloadTooLarge);
         }

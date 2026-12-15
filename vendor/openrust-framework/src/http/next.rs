@@ -5,12 +5,12 @@ use crate::contracts::{http::Middleware, routing::Handler};
 use super::{Request, Response};
 
 /// A continuation consumed when middleware passes a request downstream.
-pub struct Next<'a> {
+pub struct BorrowedNext<'a> {
     middleware: &'a [Arc<dyn Middleware>],
     handler: &'a dyn Handler,
 }
 
-impl<'a> Next<'a> {
+impl<'a> BorrowedNext<'a> {
     pub(crate) fn new(middleware: &'a [Arc<dyn Middleware>], handler: &'a dyn Handler) -> Self {
         Self {
             middleware,
@@ -24,7 +24,7 @@ impl<'a> Next<'a> {
         before: &[Arc<dyn Middleware>],
         request: &mut Request,
     ) -> Response {
-        Next::new(before, &Continuation(self)).run(request).await
+        BorrowedNext::new(before, &Continuation(self)).run(request).await
     }
 
     pub async fn run(self, request: &mut Request) -> Response {
@@ -74,7 +74,7 @@ impl<'a> Next<'a> {
 }
 
 #[cfg(feature = "sanctum")]
-struct Continuation<'a>(Next<'a>);
+struct Continuation<'a>(BorrowedNext<'a>);
 
 #[cfg(feature = "sanctum")]
 impl Handler for Continuation<'_> {
@@ -83,7 +83,7 @@ impl Handler for Continuation<'_> {
         request: &'a mut Request,
     ) -> super::HttpFuture<'a, Result<Response, super::HttpError>> {
         Box::pin(async move {
-            Ok(Next::new(self.0.middleware, self.0.handler)
+            Ok(BorrowedNext::new(self.0.middleware, self.0.handler)
                 .run(request)
                 .await)
         })

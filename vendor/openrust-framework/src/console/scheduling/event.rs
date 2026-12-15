@@ -312,12 +312,6 @@ impl Event {
         self.after_hooks.push((kind, AfterHook::Typed(hook)));
     }
 
-    pub(super) fn has_completion_hooks(&self) -> bool {
-        self.after_hooks
-            .iter()
-            .any(|(_, hook)| matches!(hook, AfterHook::Typed(_)))
-    }
-
     pub(super) async fn call_before_hooks(
         &self,
         app: &Application,
@@ -929,8 +923,8 @@ impl Event {
         self
     }
 
-    pub fn environments(&mut self, names: &[&str]) -> &mut Self {
-        self.environments = names.iter().map(|name| (*name).into()).collect();
+    pub fn environments(&mut self, names: impl IntoIterator<Item = impl AsRef<str>>) -> &mut Self {
+        self.environments = names.into_iter().map(|name| name.as_ref().to_owned()).collect();
         self
     }
 
@@ -1104,9 +1098,14 @@ impl Event {
         Ok(self)
     }
 
-    pub fn on_one_server(&mut self) -> &mut Self {
+    /// 每个调度分钟只允许一个运行器取得执行权。
+    pub const fn on_one_runner(&mut self) -> &mut Self {
         self.one_server = true;
         self
+    }
+
+    pub fn on_one_server(&mut self) -> &mut Self {
+        self.on_one_runner()
     }
 
     pub(super) fn due(&self, now: Timestamp, zone: TimeZone) -> Result<bool, ConsoleError> {
@@ -1177,10 +1176,12 @@ impl Event {
     pub(super) fn mutex_key(&self) -> String {
         let mut digest = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
         let mut field = |bytes: &[u8]| {
-            digest.update(&bytes.len().to_be_bytes());
+            digest.update(&(bytes.len() as u64).to_be_bytes());
             digest.update(bytes);
         };
         field(self.cron_text.as_bytes());
+        // 五段 cron 无法区分同一分钟内不同的重复频率。
+        field(&[self.interval.map_or(0, |interval| interval.as_secs() as u8)]);
         match &self.action {
             Action::Callback(..) => field(b"callback"),
             Action::Command(_) => field(b"command"),

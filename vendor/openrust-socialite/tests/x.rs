@@ -258,7 +258,7 @@ async fn twitter_and_x_default_pkce_browser_sessions_exchange_refresh_and_reject
         let start = call(&client, &format!("{one}/login?driver={name}"), None).await;
         assert_eq!(start.status(), 302);
         let session = cookie(&start);
-        let location = start.header("location").unwrap().to_str().unwrap();
+        let location = start.header("location").unwrap();
         assert!(location.contains("users.read%20users.email%20tweet.read"));
         assert!(!location.contains('+'));
         let url = url::Url::parse(location).unwrap();
@@ -327,7 +327,7 @@ async fn stateless_keeps_default_pkce_session_and_literal_state_and_rfc3986_para
             )
             .await;
             let session = cookie(&start);
-            let location = start.header("location").unwrap().to_str().unwrap();
+            let location = start.header("location").unwrap();
             let url = url::Url::parse(location).unwrap();
             let mut fields = url
                 .query_pairs()
@@ -444,7 +444,7 @@ async fn remote_failures_and_revocation_reject_without_exposing_provider_body() 
             *r.mode.lock().unwrap() = mode.into();
             let start = call(&client, &format!("{one}/login?driver={name}"), None).await;
             let session = cookie(&start);
-            let url = url::Url::parse(start.header("location").unwrap().to_str().unwrap()).unwrap();
+            let url = url::Url::parse(start.header("location").unwrap()).unwrap();
             let state = url
                 .query_pairs()
                 .find(|(k, _)| k == "state")

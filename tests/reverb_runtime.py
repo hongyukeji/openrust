@@ -9,6 +9,7 @@ import runpy
 import socket
 import subprocess
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -146,7 +147,7 @@ async def verify(base):
 def signed_api(port, path, payload=None, *, server_prefix="", **parameters):
     method = "POST" if payload is not None else "GET"
     body = json.dumps(payload, separators=(",", ":")).encode() if payload is not None else None
-    query = {"auth_key": "probe", "auth_timestamp": "1700000000", "auth_version": "1.0", **parameters}
+    query = {"auth_key": "probe", "auth_timestamp": str(int(time.time())), "auth_version": "1.0", **parameters}
     if body is not None:
         query["body_md5"] = hashlib.md5(body).hexdigest()
     signing = f"{method}\n{path}\n" + "&".join(f"{key}={value}" for key, value in sorted(query.items()))

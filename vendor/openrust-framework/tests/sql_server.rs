@@ -18,6 +18,16 @@ async fn sql_server_tds_bindings_transactions_and_schema() {
         .await
         .unwrap();
     assert_eq!(tls, "TRUE".into());
+    let sql = "select ? as [value], missing_diagnostic_column";
+    let hidden = "hidden-bind-probe";
+    let failure = db.select(sql, &[Value::from(hidden)]).await.unwrap_err();
+    let details = failure.query_error().unwrap();
+    assert_eq!(details.driver, openrust::db::Driver::SqlServer);
+    assert_eq!(details.sql, sql);
+    assert!(details.read);
+    assert!(details.bindings[0].value.is_none());
+    assert!(std::error::Error::source(&failure).is_some());
+    assert!(!format!("{failure:?} {details:?}").contains(hidden));
     let rows = db.select_result_sets(
         "select :name as [value], 'literal ? :n' as [literal]; select cast(:amount as decimal(20,4)) as [amount]",
         Bindings::Named(&[("name","测试 ' 声称?".into()), ("amount","1234567890123.1234".into())]), true,
@@ -74,7 +84,7 @@ async fn sql_server_tds_bindings_transactions_and_schema() {
     };
     assert_eq!(
         db.table(&table)
-            .insert_get_id(record("first", 1))
+            .insert_get_id_untyped(record("first", 1))
             .await
             .unwrap(),
         1.into()
@@ -829,6 +839,9 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
         })
         .await
         .unwrap_err();
+    let details = failure.query_error().unwrap();
+    assert!(!details.read);
+    assert!(details.sql.contains("throw 51017"));
     assert!(
         matches!(failure, DatabaseError::SqlServer { source: tiberius::error::Error::Server(error), .. } if error.code() == 51017)
     );
@@ -842,7 +855,7 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
     assert_eq!(db.table(table).count_column("*").await.unwrap(), 0);
 
     let failure = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.get_schema_builder()
@@ -866,7 +879,7 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
         db.scalar("select xact_state()", &[]).await.unwrap(),
         0.into()
     );
-    db.transaction(
+    db.transaction_boxed(
         |tx| {
             Box::pin(async move {
                 tx.statement("insert into dbo.automatic_rollback_probe values (3)", &[])

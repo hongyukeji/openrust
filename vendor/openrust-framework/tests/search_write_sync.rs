@@ -132,7 +132,7 @@ struct Recording {
     documents: Mutex<HashMap<(String, String), Document>>,
     searches: Mutex<Vec<Search>>,
     changes: AtomicUsize,
-    attempts: AtomicUsize,
+    attempts: Arc<AtomicUsize>,
     fail_once: AtomicBool,
     synced_indexes: Mutex<Vec<String>>,
 }
@@ -413,7 +413,7 @@ async fn verify_write_sync(connection: Value) {
         "app":{"locale":"en","env":"testing"},
         "database":{"default":"search","connections":{"search":connection}},
         "cache":{"default":"array","stores":{"array":{"driver":"array"}}},
-        "search":{"engine":"recording","prefix":"site_","engines":{"recording":{"tag":"write-fixture"}}},
+        "search":{"engine":"discard","prefix":"unused_"},
     });
     std::fs::write(root.path().join("search.json"), config.to_string()).unwrap();
     let mut application = Application::configure(root.path().into())
@@ -424,12 +424,24 @@ async fn verify_write_sync(connection: Value) {
         .with_services({
             let recording = recording.clone();
             move |services| {
+                use openrust::config::search::{EngineConfig, Search as SearchConfig};
+                services.search().configure(SearchConfig {
+                    engine: EngineConfig::custom("RECORDING")
+                        .settings(recording.attempts.clone())
+                        .into(),
+                    prefix: "site_".into(),
+                    ..Default::default()
+                });
                 services.search().extend("Recording", move |_, definition| {
                     let recording = recording.clone();
                     async move {
                         assert_eq!(definition.driver(), "recording");
-                        assert_eq!(definition.settings::<Value>()?["tag"], "write-fixture");
-                        recording.attempts.fetch_add(1, Ordering::SeqCst);
+                        assert_eq!(definition.json_settings::<Value>()?, Value::Null);
+                        assert_eq!(definition.config().driver(), "RECORDING");
+                        assert!(definition.settings::<String>().is_err());
+                        let attempts = definition.settings::<Arc<AtomicUsize>>()?;
+                        assert!(Arc::ptr_eq(attempts, &recording.attempts));
+                        attempts.fetch_add(1, Ordering::SeqCst);
                         Ok(RecordingEngine(recording))
                     }
                 });
@@ -960,13 +972,21 @@ async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
             ("database".into(), json!({"default":"search","connections":{"search":{"driver":"sqlite","database":":memory:"}}})),
             ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
             ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","connection":"search","table":"jobs","queue":"search","retry_after":90}},"failed":{"driver":"null"}})),
-            ("search".into(), json!({"engine":"recording","prefix":"site_","queue":true,"debounce_for":120,"max_wait":120})),
+            ("search".into(), json!({
+                "engine":"recording","prefix":"site_","queue":true,
+                "debounce_for":120,"max_wait":120,
+                "engines":{"recording":{"tag":"write-fixture"}}
+            })),
         ]))).with_services({
             let recording = recording.clone();
             move |services| {
-                services.search().extend("recording", move |_, _| {
+                services.search().extend("recording", move |_, definition| {
                     let recording = recording.clone();
-                    async move { Ok(RecordingEngine(recording)) }
+                    async move {
+                        assert_eq!(definition.json_settings::<Value>()?["tag"], "write-fixture");
+                        assert!(definition.settings::<Arc<AtomicUsize>>().is_err());
+                        Ok(RecordingEngine(recording))
+                    }
                 });
             }
         })

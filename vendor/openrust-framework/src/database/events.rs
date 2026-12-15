@@ -129,7 +129,7 @@ impl From<Bindings<'_>> for QueryBindings {
 #[non_exhaustive]
 pub struct QueryInfo {
     pub connection: String,
-    pub driver: &'static str,
+    pub driver: super::Driver,
     pub sql: String,
     pub bindings: Vec<TypedQueryBinding>,
     /// 查询从读取方法执行，包括显式走写库的读取。
@@ -143,6 +143,42 @@ pub struct QueryInfo {
 }
 
 pub(super) type BeforeQueryCallback = Arc<dyn Fn(&QueryInfo) -> DatabaseResult<()> + Send + Sync>;
+pub(super) type BeforeTransaction = Arc<dyn Fn(&str, usize) -> DatabaseResult<()> + Send + Sync>;
+
+type QueryListener = Arc<dyn Fn(&QueryInfo) + Send + Sync>;
+
+#[derive(Default)]
+pub(super) struct QueryListeners(Mutex<Vec<QueryListener>>);
+
+impl QueryListeners {
+    pub(super) fn push(&self, callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(Arc::new(callback));
+    }
+
+    fn snapshot(&self) -> Vec<QueryListener> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+}
+
+impl Connection {
+    /// 监听此连接成功执行的查询。克隆的连接共享监听器。
+    pub fn listen(&self, callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
+        self.query_listeners.push(callback);
+    }
+
+    pub(super) fn notify_listeners(&self, info: impl FnOnce() -> QueryInfo) {
+        // 在用户代码运行前释放两级锁；回调中新登记的监听器从下一次查询生效。
+        let global = self.manager_query_listeners.snapshot();
+        let local = self.query_listeners.snapshot();
+        if global.is_empty() && local.is_empty() {
+            return;
+        }
+        let info = info();
+        for callback in global.into_iter().chain(local) {
+            callback(&info);
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ExecutionInfo {
@@ -161,7 +197,7 @@ impl ExecutionInfo {
     ) -> QueryInfo {
         QueryInfo {
             connection: connection.get_name().into(),
-            driver: connection.get_driver_name(),
+            driver: connection.driver(),
             sql: sql.into(),
             bindings,
             read: self.read,

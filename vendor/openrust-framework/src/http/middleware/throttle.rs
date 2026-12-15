@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     rate_limit::{self, Limit},
     time::ZonedDateTimeArithmetic,
 };
@@ -73,12 +73,8 @@ impl Throttle {
             Scope::Global => key.push_str("|global"),
             Scope::Custom(value) => { let _ = write!(key, "|by:{value:?}"); }
             Scope::Client => {
-                if let Some(identity) = request.request_guard_key()? {
-                    let _ = write!(key, "|user:{identity}");
-                } else if let Some(user) = request.user(None).await? {
-                    let id = serde_json::to_value(user.get_auth_identifier())
-                        .map_err(|_| crate::auth::AuthError::InvalidIdentity)?;
-                    let _ = write!(key, "|user:{}:{id}", user.auth_model_type());
+                if let Some(identity) = request.resolve_identity().await? {
+                    let _ = write!(key, "|user:{}", identity.key);
                 } else {
                     let _ = write!(key, "|ip:{}", request.ip());
                 }
@@ -89,7 +85,7 @@ impl Throttle {
 }
 
 impl Middleware for Throttle {
-    fn handle<'a>(&'a self, request: &'a mut Request, next: Next<'a>) -> HttpFuture<'a, Result<Response, HttpError>> {
+    fn handle<'a>(&'a self, request: &'a mut Request, next: BorrowedNext<'a>) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let key = self.key(request).await?;
             let keys: Vec<_> = self.limits.iter().map(|limit| format!("{key}|per:{}", limit.millis())).collect();

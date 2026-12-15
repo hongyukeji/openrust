@@ -393,7 +393,7 @@ async fn begin(rp: &Rp) -> (String, String) {
         .next()
         .unwrap()
         .to_owned();
-    let location = response.header("location").unwrap().to_str().unwrap();
+    let location = response.header("location").unwrap();
     let url = url::Url::parse(location).unwrap();
     let r = Factory::new()
         .unwrap()
@@ -403,7 +403,7 @@ async fn begin(rp: &Rp) -> (String, String) {
         .await
         .unwrap();
     assert_eq!(r.status(), 302);
-    let callback = url::Url::parse(r.header("location").unwrap().to_str().unwrap()).unwrap();
+    let callback = url::Url::parse(r.header("location").unwrap()).unwrap();
     (cookie, format!("/callback?{}", callback.query().unwrap()))
 }
 #[tokio::test]

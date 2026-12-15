@@ -1,8 +1,24 @@
 use openrust::{
+    notification::ReceivesMail,
     notifications::{Notifiable, Notification, NotificationResult, messages::{MailDelivery, MailMessage}},
 };
 
 pub struct {{class}};
+
+impl {{class}} {
+    fn mail_message(&self) -> MailMessage {
+        MailMessage::new()
+            .subject({{subject}})
+            .markdown({{view}}, Default::default())
+    }
+}
+
+#[openrust::notification]
+impl<N: ReceivesMail> {{class}} {
+    fn mail(&self, _: &N) -> MailMessage {
+        self.mail_message()
+    }
+}
 
 impl Notification for {{class}} {
     fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
@@ -10,10 +26,6 @@ impl Notification for {{class}} {
     }
 
     fn to_mail(&self, _: &dyn Notifiable) -> NotificationResult<Option<MailDelivery>> {
-        Ok(Some(MailDelivery::Message(Box::new(
-            MailMessage::new()
-                .subject({{subject}})
-                .markdown({{view}}, Default::default()),
-        ))))
+        Ok(Some(MailDelivery::Message(Box::new(self.mail_message()))))
     }
 }

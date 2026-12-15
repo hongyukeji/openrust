@@ -3,11 +3,40 @@
 use crate::contracts::config::Repository;
 
 pub use crate::console::scheduling::{
-    FilterResult, Schedule, TaskInfo, TaskOutput, TaskResult, Weekday,
+    Event as Task, FilterResult, Schedule, TaskInfo, TaskOutput, TaskResult, Weekday,
 };
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::schedule_tasks as tasks;
+
+/// 调度运行器通过类型化事件分发器发出的生命周期事件。
+pub mod events {
+    use super::{TaskInfo, TaskResult};
+
+    #[derive(Clone, Debug)]
+    #[non_exhaustive]
+    pub struct ScheduledTaskStarting {
+        pub task: TaskInfo,
+    }
+
+    #[derive(Clone, Debug)]
+    #[non_exhaustive]
+    pub struct ScheduledTaskSkipped {
+        pub task: TaskInfo,
+    }
+
+    #[derive(Clone, Debug)]
+    #[non_exhaustive]
+    pub struct ScheduledTaskFinished {
+        pub result: TaskResult,
+    }
+
+    #[derive(Clone, Debug)]
+    #[non_exhaustive]
+    pub struct ScheduledTaskFailed {
+        pub result: TaskResult,
+    }
+}
 
 #[doc(hidden)]
 pub struct __Registration {

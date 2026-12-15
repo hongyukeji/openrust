@@ -9,8 +9,7 @@ use crate::{
     contracts::routing::UrlGenerator as _,
     http::{FromRequest, HttpError, Method, Request, StatusCode},
     routing::{
-        HandlerId, RouteHandler, RouteParameter, Router, RoutingError, SignatureMode, UrlError,
-        UrlGenerator, UrlResult,
+        HandlerId, RouteHandler, Router, RoutingError, UrlError, UrlGenerator, UrlResult,
     },
     support::facades::Url,
     time::Moment,
@@ -82,21 +81,20 @@ impl ResumeUrl {
     }
 
     fn url(&self) -> UrlResult<String> {
-        let mut parameters = vec![RouteParameter::named(TOKEN, self.token.clone())];
+        let mut target = match &self.target {
+            Some(target) => target.clone(),
+            None => self.generator.route(ROUTE, &[], true)?,
+        };
+        // 原路由查询串保持原文，只有恢复参数采用表单编码。
+        target.push(if target.contains('?') { '&' } else { '?' });
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair(TOKEN, &self.token);
         if let Some(value) = &self.value {
-            parameters.push(RouteParameter::named(VALUE, value.clone()));
+            query.append_pair(VALUE, value);
         }
-        if let Some(target) = &self.target {
-            self.generator
-                .signed_absolute_url(target, &parameters, self.expiration)
-        } else {
-            self.generator.signed_route(
-                ROUTE,
-                &parameters,
-                self.expiration,
-                SignatureMode::Absolute,
-            )
-        }
+        target.push_str(&query.finish());
+        self.generator
+            .signed_absolute_url(target, self.expiration)
     }
 }
 
@@ -163,21 +161,11 @@ impl<T: DeserializeOwned + Send + 'static> FromRequest for Resume<T> {
                 allowed: vec![Method::GET, Method::POST],
             });
         }
-        if !request.try_has_valid_signature(true)? {
-            return Err(HttpError::InvalidSignature);
-        }
+        // 令牌与恢复值决定实际写入内容，即使全局忽略了同名参数也必须验签。
+        crate::routing::signed::validate(request, &[], &[TOKEN, VALUE])?;
         let query: Vec<(String, String)> =
             serde_urlencoded::from_str(request.uri().query().unwrap_or_default())
                 .map_err(|_| HttpError::InvalidRequest)?;
-        if query.iter().any(|(key, value)| {
-            key == "expires"
-                && value
-                    .parse::<u64>()
-                    .ok()
-                    .is_none_or(|timestamp| timestamp == 0)
-        }) {
-            return Err(HttpError::InvalidSignature);
-        }
         let token = query
             .iter()
             .find(|(key, _)| key == TOKEN)
@@ -214,7 +202,7 @@ async fn accept(resume: Resume<Value>) -> StatusCode {
     }
 }
 
-pub(crate) fn register_routes(router: &mut Router) -> std::result::Result<(), RoutingError> {
+pub fn routes(router: &mut Router) -> std::result::Result<(), RoutingError> {
     router
         .on(&[Method::GET, Method::POST], "/_workflow/resume", accept)?
         .name(ROUTE);

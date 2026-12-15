@@ -6,7 +6,7 @@ use std::sync::{
 use openrust::{
     errors::Panic,
     foundation::configuration::{ReportDecision, Routing},
-    http::{HttpError, Next, Request, Response, middleware},
+    http::{HttpError, BorrowedNext, Request, Response, middleware},
     routing::{MiddlewareEntry, RouteGroup},
     support::facades::Route,
     testing::{MakesHttpRequests, TestApp},
@@ -49,7 +49,7 @@ async fn handler_panic_is_rendered_and_the_application_remains_available() {
 }
 
 #[middleware]
-async fn global_panic(request: &mut Request, next: Next<'_>) -> Response {
+async fn global_panic(request: &mut Request, next: BorrowedNext<'_>) -> Response {
     if request.trimmed_path() == "global-panic" {
         tokio::task::yield_now().await;
         panic!("global middleware fixture");
@@ -58,7 +58,7 @@ async fn global_panic(request: &mut Request, next: Next<'_>) -> Response {
 }
 
 #[middleware]
-async fn group_panic(request: &mut Request, next: Next<'_>) -> Response {
+async fn group_panic(request: &mut Request, next: BorrowedNext<'_>) -> Response {
     if request.trimmed_path() == "group-panic" {
         panic!("group middleware fixture");
     }

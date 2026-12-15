@@ -87,7 +87,7 @@ impl Transaction {
     /// 在当前事务上构造由运行时驱动执行的 SQL 查询。
     #[track_caller]
     pub fn query(&mut self, sql: impl SqlSafeStr) -> Query<'_> {
-        Query::new(Source::Transaction(self), sql)
+        Query::new(Source::Transaction(super::TransactionHandle::Borrowed(self)), sql)
     }
 
     #[doc(hidden)]
@@ -251,6 +251,11 @@ impl<'a> Query<'a> {
                 None => value,
             },
         };
+        let value = if driver == "sqlite" {
+            value.sqlite_temporal()
+        } else {
+            value
+        };
         dispatch!(&mut self.0, query => {
             if query.report_positional {
                 if let Some(values) = &query.positional {
@@ -271,15 +276,16 @@ impl<'a> Query<'a> {
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
+                QueryValue::Vector(value) => parameter::encode_mariadb_vector(
+                    query.source.connection().is_mariadb(),
+                    value,
+                )
+                .map(|bytes| bytes.map_or(Value::Null, Value::Bytes)),
                 QueryValue::Timestamp(value) if matches!(driver, "mysql" | "mariadb") => {
                     QueryValue::DateTime(parameter::mysql_timestamp(value))
                         .into_positional()
                         .map_err(Into::into)
                 }
-                QueryValue::Timestamp(Some(value)) if driver == "sqlite" => value
-                    .format(&time::format_description::well_known::Rfc3339)
-                    .map(Value::Text)
-                    .map_err(Into::into),
                 value => value.into_positional().map_err(Into::into),
             };
             match positional {
@@ -297,6 +303,10 @@ impl<'a> Query<'a> {
             let postgres_type = native.then(|| value.postgres_type()).flatten();
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
+                QueryValue::Vector(value) if native => value
+                    .map(parameter::postgres_vector)
+                    .transpose()
+                    .map(|bytes| bytes.map_or(Value::Null, Value::Bytes)),
                 value => value.into_positional().map_err(Into::into),
             };
             match positional {
@@ -681,10 +691,10 @@ impl<'a> TypedQuery<'a, Sqlite> {
                 connection.select_from_write_connection(sql, values).await
             }
             Source::Connection(connection) => connection.select(sql, values).await,
-            Source::Transaction(transaction) if returning => {
+            Source::Transaction(mut transaction) if returning => {
                 transaction.insert_returning(sql, values).await
             }
-            Source::Transaction(transaction) => transaction.select(sql, values).await,
+            Source::Transaction(mut transaction) => transaction.select(sql, values).await,
         }
         .map_err(|error| error.with_query(&connection, sql, values))
     }
@@ -700,7 +710,7 @@ impl<'a> TypedQuery<'a, Sqlite> {
                     .select_one_with_role(sql.as_str(), values, !force_writer)
                     .await
             }
-            Source::Transaction(transaction) => transaction.select_one(sql.as_str(), values).await,
+            Source::Transaction(mut transaction) => transaction.select_one(sql.as_str(), values).await,
         }
         .map_err(|error| error.with_query(&connection, sql.as_str(), values))
     }
@@ -716,7 +726,7 @@ impl<'a> TypedQuery<'a, Sqlite> {
                     .positional_projection_names(sql.as_str(), values, !force_writer)
                     .await
             }
-            Source::Transaction(transaction) => {
+            Source::Transaction(mut transaction) => {
                 transaction
                     .positional_projection_names(sql.as_str(), values)
                     .await
@@ -742,7 +752,7 @@ impl<'a> TypedQuery<'a, Sqlite> {
                 Source::Connection(connection) => {
                     connection.unprepared_with_bindings(sql, values).await
                 }
-                Source::Transaction(transaction) => {
+                Source::Transaction(mut transaction) => {
                     transaction.unprepared_with_bindings(sql, values).await
                 }
             }
@@ -751,7 +761,7 @@ impl<'a> TypedQuery<'a, Sqlite> {
         }
         let result = match source {
             Source::Connection(connection) => connection.positional_query_result(sql, values).await,
-            Source::Transaction(transaction) => {
+            Source::Transaction(mut transaction) => {
                 transaction.positional_query_result(sql, values).await
             }
         }
@@ -770,7 +780,7 @@ impl<'a> TypedQuery<'a, Sqlite> {
                     .positional_result_sets(sql.as_str(), values, !force_writer)
                     .await
             }
-            Source::Transaction(transaction) => {
+            Source::Transaction(mut transaction) => {
                 transaction
                     .positional_result_sets(sql.as_str(), values)
                     .await
@@ -820,10 +830,10 @@ impl<'a> TypedQuery<'a, Postgres> {
                 connection.select_from_write_connection(sql, values).await
             }
             Source::Connection(connection) => connection.select(sql, values).await,
-            Source::Transaction(transaction) if returning => {
+            Source::Transaction(mut transaction) if returning => {
                 transaction.insert_returning(sql, values).await
             }
-            Source::Transaction(transaction) => transaction.select(sql, values).await,
+            Source::Transaction(mut transaction) => transaction.select(sql, values).await,
         }
         .map_err(|error| error.with_query(&connection, sql, values))
     }
@@ -841,7 +851,7 @@ impl<'a> TypedQuery<'a, Postgres> {
                     .select_one_with_role(sql, values, !force_writer)
                     .await
             }
-            Source::Transaction(transaction) => transaction.select_one(sql, values).await,
+            Source::Transaction(mut transaction) => transaction.select_one(sql, values).await,
         }
         .map_err(|error| error.with_query(&connection, sql, values))
     }
@@ -859,7 +869,7 @@ impl<'a> TypedQuery<'a, Postgres> {
                     .postgres_projection_names(sql, values, !force_writer)
                     .await
             }
-            Source::Transaction(transaction) => {
+            Source::Transaction(mut transaction) => {
                 transaction.postgres_projection_names(sql, values).await
             }
         }
@@ -886,7 +896,7 @@ impl<'a> TypedQuery<'a, Postgres> {
                     .map_err(context)?;
                 0
             }
-            Source::Transaction(transaction) if unprepared => {
+            Source::Transaction(mut transaction) if unprepared => {
                 transaction
                     .unprepared_with_bindings(sql, values)
                     .await
@@ -897,7 +907,7 @@ impl<'a> TypedQuery<'a, Postgres> {
                 .affecting_statement(sql, values)
                 .await
                 .map_err(context)?,
-            Source::Transaction(transaction) => transaction
+            Source::Transaction(mut transaction) => transaction
                 .affecting_statement(sql, values)
                 .await
                 .map_err(context)?,

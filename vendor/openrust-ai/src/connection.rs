@@ -4,7 +4,7 @@ use http::{HeaderMap, HeaderName, HeaderValue};
 
 use openrust::{
     config::Environment,
-    http::client::{Factory, PendingRequest, Response},
+    http::client::{Factory, RequestBuilder, Response},
     support::Str,
 };
 use serde::{Deserialize, Serialize};
@@ -252,7 +252,7 @@ impl Connection {
         })
     }
 
-    pub(crate) fn request(&self, timeout: Option<Duration>) -> AiResult<PendingRequest> {
+    pub(crate) fn request(&self, timeout: Option<Duration>) -> AiResult<RequestBuilder> {
         self.request_with_headers(timeout, self.headers.clone())
     }
 
@@ -260,7 +260,7 @@ impl Connection {
         &self,
         timeout: Option<Duration>,
         overrides: &HeaderMap,
-    ) -> AiResult<PendingRequest> {
+    ) -> AiResult<RequestBuilder> {
         let mut headers = self.headers.clone();
         for (name, value) in overrides {
             if reserved_header(name) || overrides.get_all(name).iter().count() > 1 {
@@ -277,7 +277,7 @@ impl Connection {
         &self,
         timeout: Option<Duration>,
         headers: HeaderMap,
-    ) -> AiResult<PendingRequest> {
+    ) -> AiResult<RequestBuilder> {
         let mut request = self
             .http
             .pending_request()
@@ -458,7 +458,7 @@ impl Connection {
         Ok(protocol)
     }
 
-    pub(crate) fn live_request(&self) -> AiResult<PendingRequest> {
+    pub(crate) fn live_request(&self) -> AiResult<RequestBuilder> {
         let protocol = self.validate_live_connection()?;
         let mut request = self
             .request(None)?
@@ -706,7 +706,7 @@ impl Connection {
     }
 
     async fn post(
-        mut request: PendingRequest,
+        mut request: RequestBuilder,
         endpoint: TextEndpoint,
         body: &impl Serialize,
         stream: bool,

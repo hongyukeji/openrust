@@ -58,9 +58,15 @@ impl CacheTokenRepository {
         key: &str,
         operation: impl Future<Output = AuthResult<T>>,
     ) -> AuthResult<T> {
-        let mut lock =
-            self.store
-                .lock(&format!("{key}:lock"), Some(Duration::from_secs(30)), None)?;
+        Self::with_lock(&self.store, key, operation).await
+    }
+
+    pub(in crate::auth) async fn with_lock<T>(
+        store: &Repository,
+        key: &str,
+        operation: impl Future<Output = AuthResult<T>>,
+    ) -> AuthResult<T> {
+        let mut lock = store.lock(&format!("{key}:lock"), Some(Duration::from_secs(30)), None)?;
         lock.block(Duration::from_secs(3)).await?;
         let result = operation.await;
         let released = lock.release().await.map_err(AuthError::backend);

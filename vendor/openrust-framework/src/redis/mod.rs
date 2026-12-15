@@ -27,6 +27,16 @@ pub type RedisFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// The result of a Redis operation.
 pub type RedisResult<T> = Result<T, RedisError>;
 
+pub(crate) fn diagnostic_code(code: &str) -> &str {
+    if !code.is_empty() && code.len() <= 32
+        && code.bytes().all(|byte| byte.is_ascii_uppercase() || byte == b'_')
+    {
+        code
+    } else {
+        "_OTHER"
+    }
+}
+
 /// A Redis configuration, connection, or command failure.
 #[derive(Debug)]
 #[non_exhaustive]

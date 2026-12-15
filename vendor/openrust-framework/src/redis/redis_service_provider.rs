@@ -19,7 +19,7 @@ impl ServiceProvider for RedisServiceProvider {
         Box::pin(async move {
             let container = app.container();
             container.singleton_named("redis", |container| {
-                Ok(Arc::new(RedisManager::new(
+                Ok(Arc::new(RedisManager::from_repository(
                     container.get::<dyn Repository>("config")?,
                 )))
             })?;

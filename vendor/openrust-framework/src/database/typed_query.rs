@@ -34,7 +34,32 @@ pub(super) mod template;
 
 pub(super) enum Source<'a> {
     Connection(Connection),
-    Transaction(&'a mut Transaction),
+    Transaction(TransactionHandle<'a>),
+}
+
+pub(super) enum TransactionHandle<'a> {
+    Borrowed(&'a mut Transaction),
+    View(Box<Transaction>),
+}
+
+impl std::ops::Deref for TransactionHandle<'_> {
+    type Target = Transaction;
+
+    fn deref(&self) -> &Transaction {
+        match self {
+            Self::Borrowed(tx) => tx,
+            Self::View(tx) => tx,
+        }
+    }
+}
+
+impl std::ops::DerefMut for TransactionHandle<'_> {
+    fn deref_mut(&mut self) -> &mut Transaction {
+        match self {
+            Self::Borrowed(tx) => tx,
+            Self::View(tx) => tx,
+        }
+    }
 }
 
 impl Source<'_> {
@@ -86,7 +111,7 @@ impl Transaction {
     /// 在当前事务上构造使用指定驱动的原生参数查询。
     #[track_caller]
     pub fn typed_query<DB: Database>(&mut self, sql: impl SqlSafeStr) -> TypedQuery<'_, DB> {
-        TypedQuery::new(Source::Transaction(self), sql)
+        TypedQuery::new(Source::Transaction(TransactionHandle::Borrowed(self)), sql)
     }
 }
 
@@ -555,12 +580,13 @@ where
             let connection = self.source.connection().clone();
             let implicit = matches!(&self.source, Source::Connection(_));
             let mut joined;
-            let mut transaction = match self.source {
+            let mut source = self.source;
+            let mut transaction = match &mut source {
                 Source::Connection(_) => {
                     joined = transaction::joined(Some(&connection)).map_err(locate)?;
                     joined.as_mut()
                 }
-                Source::Transaction(transaction) => Some(transaction),
+                Source::Transaction(transaction) => Some(&mut **transaction),
             };
             let sql = self.sql.as_str();
             let parameters = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
@@ -622,7 +648,10 @@ where
                         execution.record(started.elapsed());
                         rows = next.map_err(context)?;
                     }
-                    cursor.close().await.map_err(context)?;
+                    let started = Instant::now();
+                    let closed = cursor.close().await;
+                    execution.record(started.elapsed());
+                    closed.map_err(context)?;
                     return;
                 }
                 transaction.hold_cursor(lease);
@@ -727,12 +756,13 @@ where
         let connection = self.source.connection().clone();
         let implicit = matches!(&self.source, Source::Connection(_));
         let mut joined;
-        let mut transaction = match self.source {
+        let mut source = self.source;
+        let mut transaction = match &mut source {
             Source::Connection(_) => {
                 joined = transaction::joined(Some(&connection)).map_err(locate)?;
                 joined.as_mut()
             }
-            Source::Transaction(transaction) => Some(transaction),
+            Source::Transaction(transaction) => Some(&mut **transaction),
         };
         let sql = self.sql.as_str();
         let parameters = diagnostic_bindings(

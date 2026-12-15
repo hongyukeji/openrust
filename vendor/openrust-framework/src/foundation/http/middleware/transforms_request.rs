@@ -4,8 +4,7 @@ use serde_json::Value;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, matches_pattern},
-    support::Str,
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, matches_pattern},
 };
 
 type SkipCallback = Arc<dyn Fn(&Request) -> bool + Send + Sync>;
@@ -29,8 +28,27 @@ impl Default for TrimStrings {
     }
 }
 
+impl std::fmt::Debug for TrimStrings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrimStrings")
+            .field("except", &self.except)
+            .finish_non_exhaustive()
+    }
+}
+
 impl TrimStrings {
-    pub fn except(&mut self, patterns: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
+    /// 在默认密码字段之外，保留指定路径的首尾空白。
+    pub fn except(patterns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        let mut middleware = Self::default();
+        middleware.extend_exceptions(patterns);
+        middleware
+    }
+
+    /// 向已有实例追加例外，保留先前的规则与跳过回调。
+    pub fn extend_exceptions(
+        &mut self,
+        patterns: impl IntoIterator<Item = impl Into<String>>,
+    ) -> &mut Self {
         Arc::make_mut(&mut self.except).extend(patterns.into_iter().map(Into::into));
         self
     }
@@ -48,7 +66,7 @@ impl Middleware for TrimStrings {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.skip.iter().any(|callback| callback(request)) {
@@ -56,7 +74,8 @@ impl Middleware for TrimStrings {
                 request.try_transform_input(move |input| {
                     transform_values(input, |path, value| {
                         if let Value::String(text) = value {
-                            let trimmed = Str::trim(text);
+                            let trimmed =
+                                text.trim_matches(|c: char| c.is_whitespace() || c == '\0');
                             if trimmed.len() != text.len()
                                 && !except.iter().any(|pattern| matches_pattern(path, pattern))
                             {
@@ -76,6 +95,14 @@ impl Middleware for TrimStrings {
 pub struct ConvertEmptyStringsToNull {
     except: Arc<Vec<String>>,
     skip: Vec<SkipCallback>,
+}
+
+impl std::fmt::Debug for ConvertEmptyStringsToNull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConvertEmptyStringsToNull")
+            .field("except", &self.except)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ConvertEmptyStringsToNull {
@@ -100,7 +127,7 @@ impl Middleware for ConvertEmptyStringsToNull {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.skip.iter().any(|callback| callback(request)) {

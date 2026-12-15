@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    Batch, Error, Middleware, Next, PendingRequest, Pool, Response, Result, transport::Incoming,
+    Batch, Error, Middleware, Next, RequestBuilder, Pool, Response, Result, transport::Incoming,
 };
 
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -28,6 +28,7 @@ type Stub = dyn Fn(&reqwest::Request) -> Option<Result<Response>> + Send + Sync;
 /// The application-local client pool and fake registry.
 #[derive(Clone)]
 pub struct Factory {
+    pub(super) fakes: Arc<super::fake::Fakes>,
     pub(super) client: reqwest::Client,
     testing: Arc<Mutex<Testing>>,
     middleware: Arc<Mutex<Vec<Arc<Middleware>>>>,
@@ -253,7 +254,7 @@ pub(super) fn build_client_with_socket(
     builder.build().map_err(|_| Error::Configuration)
 }
 
-fn client_builder(connect_timeout: Duration, verify_tls: bool) -> reqwest::ClientBuilder {
+pub(super) fn client_builder(connect_timeout: Duration, verify_tls: bool) -> reqwest::ClientBuilder {
     crate::tls::install_crypto_provider();
     reqwest::Client::builder()
         .connect_timeout(connect_timeout)
@@ -292,6 +293,7 @@ impl Factory {
         Ok(Self {
             client: build_client(CONNECT_TIMEOUT, true)?,
             testing: Arc::default(),
+            fakes: Arc::default(),
             middleware: Arc::default(),
             events: None,
         })
@@ -397,20 +399,20 @@ impl Factory {
         owners.push(self.identity());
         WITHOUT_GLOBAL.scope(owners, operation).await
     }
-    pub fn with_user_agent(&self, user_agent: &str) -> PendingRequest {
+    pub fn with_user_agent(&self, user_agent: &str) -> RequestBuilder {
         self.pending_request().with_user_agent(user_agent)
     }
 
-    pub fn without_verifying(&self) -> PendingRequest {
+    pub fn without_verifying(&self) -> RequestBuilder {
         self.pending_request().without_verifying()
     }
 
-    pub fn sink(&self, sink: impl Into<super::Sink>) -> PendingRequest {
+    pub fn sink(&self, sink: impl Into<super::Sink>) -> RequestBuilder {
         self.pending_request().sink(sink)
     }
 
-    pub fn pending_request(&self) -> PendingRequest {
-        PendingRequest::new(self.clone())
+    pub fn pending_request(&self) -> RequestBuilder {
+        RequestBuilder::new(self.clone())
     }
 
     pub fn batch<'a>(&self, build: impl FnOnce(&mut Batch<'a>)) -> Batch<'a> {
@@ -500,7 +502,7 @@ impl Factory {
     pub fn with_url_parameters(
         &self,
         parameters: serde_json::Map<String, serde_json::Value>,
-    ) -> PendingRequest {
+    ) -> RequestBuilder {
         self.pending_request().with_url_parameters(parameters)
     }
 
@@ -551,15 +553,44 @@ impl Factory {
 
     pub(super) async fn dispatch<F: Future<Output = Result<Response>>>(
         &self,
-        client: &reqwest::Client,
+        client: impl FnOnce() -> Result<reqwest::Client>,
         mut request: reqwest::Request,
         remaining: Duration,
         distinguish_connection_setup_failure: bool,
         span: &tracing::Span,
+        faked: &mut bool,
+        transport: &super::transport::Transport<'_>,
         finish: impl FnOnce(Incoming) -> F,
     ) -> Result<(Response, bool)> {
+        let recording = self.fakes.active().map(|fake| {
+            let mut headers = request.headers().clone();
+            let body = transport.sent_body.clone().unwrap_or_else(|| {
+                let bytes = request.body().and_then(reqwest::Body::as_bytes).unwrap_or_default();
+                super::request::SentBody::Bytes(axum::body::Bytes::copy_from_slice(bytes))
+            });
+            if matches!(body, super::request::SentBody::Multipart { .. }) {
+                headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("multipart/form-data"));
+            }
+            let sent = super::Request {
+                method: request.method().clone(),
+                url: request.url().clone(),
+                headers,
+                body,
+            };
+            (fake, sent)
+        });
         let stubs = self.testing().stubs.clone();
-        match stubs.iter().find_map(|callback| callback(&request)) {
+        let stub = if let Some((fake, sent)) = &recording {
+            match fake.answer(sent) {
+                super::fake::Answer::Faked(answer) => Some(answer),
+                super::fake::Answer::Allowed => None,
+                super::fake::Answer::Stray(error) => return Err(error),
+            }
+        } else {
+            stubs.iter().find_map(|callback| callback(&request))
+        };
+        *faked = stub.is_some();
+        let outcome = async { match stub {
             Some(result) => tokio::time::timeout(remaining, finish(Incoming::Fake(result?)))
                 .await
                 .unwrap_or(Err(Error::Timeout))
@@ -568,6 +599,7 @@ impl Factory {
                 Err(Error::StrayRequest)
             }
             None => {
+                let client = client()?;
                 use crate::foundation::observability::{self, Operation, Outcome};
                 let owner = self.events.as_ref().and_then(|events| events.owner());
                 let method = request.method().clone();
@@ -624,6 +656,19 @@ impl Factory {
                     }
                 }
             }
+        }}.await;
+        if let Some((fake, mut sent)) = recording {
+            transport.redact_request(&mut sent.url, &mut sent.headers);
+            if transport.redact_payload {
+                sent.body = super::request::SentBody::Bytes(Default::default());
+            }
+            let response = outcome.as_ref().ok().map(|(response, network)| {
+                let mut snapshot = transport.response_snapshot(response, *network);
+                snapshot.url = Some(Arc::from(sent.url()));
+                snapshot
+            });
+            fake.record(&sent, response);
         }
+        outcome
     }
 }

@@ -277,6 +277,27 @@ impl<'a> OutputStyle<'a> {
     pub fn get_verbosity(&self) -> OutputVerbosity {
         self.output.get_verbosity()
     }
+
+    pub(super) fn streams_to_terminal(&self) -> bool {
+        self.output.streams_to_terminal()
+    }
+
+    pub(super) fn diagnostic(&mut self, message: &str, minimum: OutputVerbosity) {
+        use std::io::Write as _;
+        if self.get_verbosity() < minimum || self.output.stderr_closed {
+            return;
+        }
+        let output = &mut *self.output.output;
+        if output.streams_to_terminal() {
+            if let Err(error) = writeln!(std::io::stderr().lock(), "{message}") {
+                output.stderr_closed = true;
+                output.write_failure.get_or_insert(super::OutputClosed::mark(error));
+            }
+        } else {
+            output.stderr.push_str(message);
+            output.stderr.push('\n');
+        }
+    }
     pub fn get_formatter(&self) -> super::FormatterHandle {
         self.output.get_formatter()
     }

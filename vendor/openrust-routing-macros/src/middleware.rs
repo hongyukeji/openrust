@@ -23,23 +23,24 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
     let position = types
         .windows(2)
         .position(|pair| {
-            matches!(pair[0], Type::Reference(request)
-            if request.mutability.is_some() && named(&request.elem, "Request"))
-                && named(pair[1], "Next")
+            (named(pair[0], "Request") || matches!(pair[0], Type::Reference(request)
+            if request.mutability.is_some() && named(&request.elem, "Request")))
+                && (named(pair[1], "Next") || named(pair[1], "BorrowedNext"))
         })
         .ok_or_else(|| {
             Error::new_spanned(
                 &function.sig.inputs,
-                "middleware 需要连续的 &mut Request 与 Next 参数，抽取项在前，配置项在后",
+                "middleware 需要连续的 &mut Request 与 Next 或 Request 与 Next 参数，抽取项在前，配置项在后",
             )
         })?;
     let ReturnType::Type(_, output) = &function.sig.output else {
         return Err(Error::new_spanned(
             &function.sig,
-            "middleware 必须返回 Response 或 Result<Response, HttpError>",
+            "middleware 必须返回 Response、openrust::Result<Response> 或 Result<Response, HttpError>",
         ));
     };
 
+    let owned = named(types[position], "Request");
     let visibility = std::mem::replace(&mut function.vis, Visibility::Inherited);
     let name = &function.sig.ident;
     let type_name = name
@@ -57,8 +58,12 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
             )
         })
         .collect::<String>();
-    let type_name: syn::Ident = syn::parse_str(&type_name)
-        .map_err(|_| Error::new_spanned(name, "无法从函数名生成有效的中间件类型名"))?;
+    let type_name: syn::Ident = if owned {
+        name.clone()
+    } else {
+        syn::parse_str(&type_name)
+            .map_err(|_| Error::new_spanned(name, "无法从函数名生成有效的中间件类型名"))?
+    };
     let docs: Vec<_> = function
         .attrs
         .iter()
@@ -77,6 +82,14 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
         .map(|index| format_ident!("argument_{index}"))
         .collect();
     let extraction = types[..position].iter().zip(&extracted).map(|(ty, value)| {
+        if owned {
+            return quote_spanned! {ty.span()=>
+                let #value = match ::openrust::http::__extract::<#ty>(&mut request).await {
+                    ::std::result::Result::Ok(value) => value,
+                    ::std::result::Result::Err(response) => return ::std::result::Result::Ok(*response),
+                };
+            };
+        }
         quote_spanned! {ty.span()=>
             let #value = <#ty as ::openrust::http::__MiddlewareDependency>::resolve(request).await?;
         }
@@ -86,33 +99,74 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
             #name(#(#extracted,)* request, next, #(#field_values),*).await
         )
     };
+    let (definition, destructure) = if owned && fields.is_empty() {
+        (quote! {
+            #[allow(non_camel_case_types)]
+            #[derive(Debug, Clone, Copy, Default)]
+            #visibility struct #type_name;
+        }, quote!())
+    } else {
+        let definition = if owned {
+            quote! {
+                #[allow(non_camel_case_types)]
+                #[derive(Clone)]
+                #visibility struct #type_name(#(#visibility #fields),*);
+            }
+        } else {
+            quote! {
+                #[derive(Clone)]
+                #visibility struct #type_name(#(#fields),*);
+
+                #(#cfg)*
+                #(#docs)*
+                #visibility fn #name(#(#field_values: #fields),*) -> #type_name {
+                    #type_name(#(#field_values),*)
+                }
+            }
+        };
+        (definition, quote!(let Self(#(#field_values),*) = ::std::clone::Clone::clone(self);))
+    };
+    let implementation = if owned {
+        quote! {
+            impl ::openrust::http::Middleware for #type_name {
+                async fn handle(
+                    &self,
+                    mut request: ::openrust::http::Request,
+                    next: ::openrust::http::Next,
+                ) -> ::openrust::Result<::openrust::http::Response> {
+                    #function
+                    #(#extraction)*
+                    #destructure
+                    ::openrust::http::__OwnedMiddlewareResult::into_result(
+                        #name(#(#extracted,)* request, next, #(#field_values),*).await
+                    )
+                }
+            }
+        }
+    } else {
+        quote! {
+            impl ::openrust::http::BorrowedMiddleware for #type_name {
+                fn handle<'a>(
+                    &'a self,
+                    request: &'a mut ::openrust::http::Request,
+                    next: ::openrust::http::BorrowedNext<'a>,
+                ) -> ::openrust::http::HttpFuture<'a, ::std::result::Result<::openrust::http::Response, ::openrust::http::HttpError>> {
+                    #function
+                    ::std::boxed::Box::pin(async move {
+                        #(#extraction)*
+                        #destructure
+                        #output
+                    })
+                }
+            }
+        }
+    };
     Ok(quote! {
         #(#cfg)*
         #(#docs)*
-        #[derive(Clone)]
-        #visibility struct #type_name(#(#fields),*);
-
+        #definition
         #(#cfg)*
-        #(#docs)*
-        #visibility fn #name(#(#field_values: #fields),*) -> #type_name {
-            #type_name(#(#field_values),*)
-        }
-
-        #(#cfg)*
-        impl ::openrust::http::Middleware for #type_name {
-            fn handle<'a>(
-                &'a self,
-                request: &'a mut ::openrust::http::Request,
-                next: ::openrust::http::Next<'a>,
-            ) -> ::openrust::http::HttpFuture<'a, ::std::result::Result<::openrust::http::Response, ::openrust::http::HttpError>> {
-                #function
-                ::std::boxed::Box::pin(async move {
-                    #(#extraction)*
-                    let Self(#(#field_values),*) = ::std::clone::Clone::clone(self);
-                    #output
-                })
-            }
-        }
+        #implementation
     })
 }
 

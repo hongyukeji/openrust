@@ -6,7 +6,7 @@ use openrust::{
         http::{Kernel as _, Middleware},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::{RouteParameter, Router, SignatureMode, UrlValue, middleware::SubstituteBindings},
     support::{Uri, facades::Url},
 };
@@ -31,7 +31,7 @@ impl Middleware for Defaults {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.0.0.lock().unwrap().push("defaults");
@@ -44,7 +44,7 @@ impl Middleware for After {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.0.0.lock().unwrap().push("after");

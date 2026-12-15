@@ -35,7 +35,7 @@ use http::{HeaderMap, HeaderValue, Method, header::RETRY_AFTER};
 use openrust::{
     config::Environment,
     filesystem::FilesystemManager,
-    http::client::{Error as HttpError, Factory, Part, PendingRequest, Response},
+    http::client::{Error as HttpError, Factory, Part, RequestBuilder, Response},
 };
 use serde_json::Value;
 use url::Url;
@@ -194,7 +194,7 @@ impl Endpoint {
         &self,
         method: Method,
         headers: HeaderMap,
-        payload: impl FnOnce(PendingRequest) -> PendingRequest,
+        payload: impl FnOnce(RequestBuilder) -> RequestBuilder,
     ) -> ModerationResult<Response> {
         self.http
             .without_global_configuration_async(async {

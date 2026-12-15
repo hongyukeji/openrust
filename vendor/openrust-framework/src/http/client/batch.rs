@@ -2,7 +2,7 @@ use std::num::NonZeroUsize;
 
 use indexmap::IndexMap;
 
-use super::{Error, Factory, PendingRequest, Pool, Response, Result};
+use super::{Error, Factory, RequestBuilder, Pool, Response, Result};
 
 pub type BatchResults = IndexMap<String, Result<Response>>;
 
@@ -56,7 +56,7 @@ impl<'a> Batch<'a> {
     pub fn r#as<F>(
         &mut self,
         key: impl Into<String>,
-        build: impl FnOnce(PendingRequest) -> F,
+        build: impl FnOnce(RequestBuilder) -> F,
     ) -> &mut Self
     where
         F: Future<Output = Result<Response>> + Send + 'a,
@@ -65,7 +65,7 @@ impl<'a> Batch<'a> {
         self
     }
 
-    pub fn new_request<F>(&mut self, build: impl FnOnce(PendingRequest) -> F) -> &mut Self
+    pub fn new_request<F>(&mut self, build: impl FnOnce(RequestBuilder) -> F) -> &mut Self
     where
         F: Future<Output = Result<Response>> + Send + 'a,
     {

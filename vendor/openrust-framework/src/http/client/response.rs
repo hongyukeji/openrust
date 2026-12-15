@@ -100,9 +100,51 @@ pub(super) fn transfer_error_category(error: &Error) -> &'static str {
     match error {
         Error::Timeout => "timeout",
         Error::BodyTooLarge => "body_too_large",
-        Error::Connection | Error::ResponseBody(_) => "response_body",
+        Error::Connection(_) | Error::ResponseBody(_) => "response_body",
         Error::Sink(_) => "sink",
         _ => "transport",
+    }
+}
+
+/// 出站响应无法解码为指定类型，保留状态及原始 JSON 错误。
+#[derive(Clone)]
+pub struct DecodeError {
+    status: StatusCode,
+    target: &'static str,
+    address: String,
+    summary: Option<String>,
+    source: std::sync::Arc<serde_json::Error>,
+}
+
+impl DecodeError {
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+}
+
+impl std::fmt::Debug for DecodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DecodeError")
+            .field("status", &self.status)
+            .field("target", &self.target)
+            .field("address", &self.address)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "无法将 {} 的 HTTP 响应（{}）解码为 {}", self.address, self.status, self.target)?;
+        if let Some(summary) = &self.summary {
+            write!(f, "，正文开头：{summary:?}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for DecodeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.source.as_ref())
     }
 }
 
@@ -112,8 +154,12 @@ pub struct Response {
     #[cfg(feature = "opentelemetry")]
     pub(super) decode_span: Option<tracing::Span>,
     pub transfer_stats: Option<TransferStats>,
+    pub(super) url: Option<std::sync::Arc<str>>,
+    pub(super) redact_url: bool,
+    pub(super) redact_body: bool,
     status: StatusCode,
     headers: HeaderMap,
+    original: axum::body::Bytes,
     body: super::body::Body,
 }
 
@@ -145,20 +191,36 @@ impl Response {
             #[cfg(feature = "opentelemetry")]
             decode_span: None,
             transfer_stats: None,
+            url: None,
+            redact_url: false,
+            redact_body: true,
             status,
             headers,
+            original: Default::default(),
             body: super::body::Body::stream(stream),
         }
     }
 
     pub fn new(status: StatusCode, headers: HeaderMap, body: impl Into<Vec<u8>>) -> Self {
+        Self::from_bytes(status, headers, axum::body::Bytes::from(body.into()))
+    }
+
+    pub(super) fn from_bytes(
+        status: StatusCode,
+        headers: HeaderMap,
+        original: axum::body::Bytes,
+    ) -> Self {
         Self {
             #[cfg(feature = "opentelemetry")]
             decode_span: None,
             transfer_stats: None,
+            url: None,
+            redact_url: false,
+            redact_body: true,
             status,
             headers,
-            body: super::body::Body::new(axum::body::Bytes::from(body.into())),
+            body: super::body::Body::new(original.clone()),
+            original,
         }
     }
 
@@ -170,6 +232,11 @@ impl Response {
             .unwrap_or_default()
     }
 
+    /// 最终响应的请求地址，尚未派发的手工响应为空字符串。
+    pub fn url(&self) -> &str {
+        self.url.as_deref().unwrap_or_default()
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -178,13 +245,64 @@ impl Response {
         &self.headers
     }
 
-    pub fn header(&self, name: &str) -> Option<&http::HeaderValue> {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.header_value(name)?.to_str().ok()
+    }
+
+    pub fn header_value(&self, name: &str) -> Option<&http::HeaderValue> {
         self.headers.get(name)
+    }
+
+    /// 原始缓冲快照，不移动资源游标。文件与流在 into_response 前为空。
+    pub fn bytes(&self) -> &axum::body::Bytes {
+        &self.original
+    }
+
+    /// 按 UTF-8 读取快照，遇到无效序列时使用替换字符。
+    pub fn text(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(self.bytes())
     }
 
     /// 按需读取完整正文；文件响应在调用此方法时才分配完整内存。
     pub fn body(&self) -> Result<axum::body::Bytes> {
         self.body.read().map_err(Error::ResponseBody)
+    }
+
+    pub(super) fn body_stream(self) -> Result<ResponseStream> {
+        if self.body.is_stream()? {
+            return self.into_stream();
+        }
+        let bytes = self.body()?;
+        Ok(Box::pin(async_stream::stream! {
+            let mut start = 0;
+            for (index, byte) in bytes.iter().enumerate() {
+                if *byte == b'\n' {
+                    yield Ok(bytes.slice(start..=index));
+                    start = index + 1;
+                }
+            }
+            if start < bytes.len() {
+                yield Ok(bytes.slice(start..));
+            }
+        }))
+    }
+
+    /// 读取流式正文，保留响应头及传输统计。
+    pub async fn into_response(mut self) -> Result<Self> {
+        use futures_util::StreamExt;
+        if self.body.is_stream()? {
+            let mut stream = self.body.take_stream()?;
+            let mut bytes = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                bytes.extend_from_slice(&chunk?);
+            }
+            self.original = bytes.into();
+            self.body = super::body::Body::new(self.original.clone());
+        } else if self.body.buffered().is_none() {
+            self.original = self.body()?;
+            self.body = super::body::Body::new(self.original.clone());
+        }
+        Ok(self)
     }
 
     /// 读取流式正文；缓冲响应（包括 HTTP Fake）作为单块读取。
@@ -205,13 +323,51 @@ impl Response {
         self.body.len().map_err(Error::ResponseBody)
     }
 
+    fn diagnostic_address(&self) -> String {
+        let Ok(url) = url::Url::parse(self.url()) else {
+            return "未知地址".to_owned();
+        };
+        super::diagnostic_url(&url, self.redact_url)
+    }
+
+    fn diagnostic_summary(&self, body: &[u8]) -> Option<String> {
+        if self.redact_body {
+            return None;
+        }
+        let text = String::from_utf8_lossy(body);
+        let mut chars = text.trim().chars();
+        let mut prefix: String = chars.by_ref().take(120).collect();
+        if chars.next().is_some() {
+            prefix.push_str("...");
+        }
+        (!prefix.is_empty()).then_some(prefix)
+    }
+
+    pub(super) fn fmt_status_error(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "请求 {} 返回 HTTP {}", self.diagnostic_address(), self.status)?;
+        if !self.redact_body
+            && let Some(body) = self.body.buffered()
+            && let Some(summary) = self.diagnostic_summary(&body)
+        {
+            write!(f, "，正文开头：{summary:?}")?;
+        }
+        Ok(())
+    }
+
     pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_slice(&self.body()?).map_err(|error| {
+        let body = self.body()?;
+        serde_json::from_slice(&body).map_err(|error| {
             #[cfg(feature = "opentelemetry")]
             if let Some(span) = &self.decode_span {
                 crate::foundation::observability::failure::record(span, "decode", "HTTP response decode failed");
             }
-            Error::InvalidJson(error)
+            Error::Decode(DecodeError {
+                status: self.status,
+                target: std::any::type_name::<T>(),
+                address: self.diagnostic_address(),
+                summary: self.diagnostic_summary(&body),
+                source: std::sync::Arc::new(error),
+            })
         })
     }
 
@@ -295,9 +451,18 @@ impl Response {
         self.status == StatusCode::TOO_MANY_REQUESTS
     }
 
+    /// 要求 2xx 响应，未跟随的重定向同样返回错误。
+    pub fn ensure_successful(self) -> Result<Self> {
+        if self.successful() {
+            Ok(self)
+        } else {
+            Err(Error::Status(Box::new(self)))
+        }
+    }
+
     pub fn throw(self) -> Result<Self> {
         if self.failed() {
-            return Err(Error::RequestFailed(Box::new(self)));
+            return Err(Error::Status(Box::new(self)));
         }
         Ok(self)
     }
@@ -333,8 +498,12 @@ impl Response {
                 #[cfg(feature = "opentelemetry")]
                 decode_span: None,
                 transfer_stats: None,
+                url: None,
+                redact_url: false,
+                redact_body: true,
                 status: response.status(),
                 headers,
+                original: Default::default(),
                 body: super::body::Body::file(sink.finish().await?),
             })
         } else {
@@ -345,7 +514,9 @@ impl Response {
     pub(super) fn from_transport_stream(
         mut response: reqwest::Response,
         limit: usize,
-        deadline: tokio::time::Instant,
+        idle: std::time::Duration,
+        redact_url: bool,
+        native: bool,
     ) -> Result<Self> {
         if response
             .content_length()
@@ -355,12 +526,13 @@ impl Response {
         }
         let status = response.status();
         let headers = std::mem::take(response.headers_mut());
+        let url = response.url().clone();
         let stream = async_stream::try_stream! {
             let mut remaining = limit;
-            while let Some(chunk) = tokio::time::timeout_at(deadline, response.chunk())
+            while let Some(chunk) = tokio::time::timeout(idle, response.chunk())
                 .await
-                .map_err(|_| Error::Timeout)?
-                .map_err(transport_error)?
+                .map_err(|_| Error::Timeout.at_url(&url, redact_url, native))?
+                .map_err(|error| transport_error(error).at_url(&url, redact_url, native))?
             {
                 remaining = remaining.checked_sub(chunk.len()).ok_or(Error::BodyTooLarge)?;
                 yield chunk;
@@ -370,8 +542,12 @@ impl Response {
             #[cfg(feature = "opentelemetry")]
             decode_span: None,
             transfer_stats: None,
+            url: None,
+            redact_url: false,
+            redact_body: true,
             status,
             headers,
+            original: Default::default(),
             body: super::body::Body::stream(Box::pin(stream)),
         })
     }

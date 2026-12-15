@@ -1337,7 +1337,7 @@ async fn verify_connections(
             "database".to_owned(),
             serde_json::json!({"redis":{"options":{"prefix":value(env,"REDIS_PREFIX", "")},"default":default.take(),"cache":cache}}),
         )]));
-        let manager = crate::redis::RedisManager::new(std::sync::Arc::new(repository));
+        let manager = crate::redis::RedisManager::from_repository(std::sync::Arc::new(repository));
         let mut names = Vec::new();
         if value(env, "CACHE_STORE", "") == "redis" {
             names.push(value(env, "REDIS_CACHE_CONNECTION", "cache"));
@@ -1357,7 +1357,7 @@ async fn verify_connections(
             );
         }
         for name in names {
-            let connection=manager.connection(Some(name)).map_err(|_| ConsoleError::new("Unsupported Redis connection configuration; check selected connection names and REDIS_* settings."))?;
+            let connection=manager.raw_connection(Some(name)).map_err(|_| ConsoleError::new("Unsupported Redis connection configuration; check selected connection names and REDIS_* settings."))?;
             tokio::time::timeout(std::time::Duration::from_secs(10), async {
                 connection.command("PING", &[]).await?;
                 if full {

@@ -549,7 +549,7 @@ async fn vector_queries_run_on_pgvector() {
     verify_public_vectors(&db, "pgsql", std::env::var("TEST_PGVECTOR_URL").unwrap())
         .await
         .unwrap();
-    db.transaction(
+    db.transaction_boxed(
         |transaction| {
             Box::pin(async move {
                 let mut schema = transaction.get_schema_builder();

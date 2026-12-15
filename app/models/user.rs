@@ -32,6 +32,21 @@ pub(crate) struct User {
     pub updated_at: Option<Timestamp>,
 }
 
+impl From<&User> for openrust::mail::Address {
+    fn from(user: &User) -> Self {
+        Self {
+            address: user.email.clone(),
+            name: Some(user.name.clone()),
+        }
+    }
+}
+
+impl openrust::notification::ReceivesMail for User {
+    fn mail_address(&self) -> Option<openrust::mail::Address> {
+        (!self.email.trim().is_empty()).then(|| self.into())
+    }
+}
+
 impl Authenticatable for User {
     fn get_auth_identifier_name(&self) -> &str {
         self.get_key_name()

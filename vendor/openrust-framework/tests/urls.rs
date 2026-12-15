@@ -786,12 +786,17 @@ async fn signs_and_redirects_over_real_http() {
     server.abort();
 }
 
+#[cfg(windows)]
+const SIGNED_FILE: &str = "nested/report + 100%&#%2F.txt";
+#[cfg(not(windows))]
+const SIGNED_FILE: &str = "nested/report + 100%?&#%2F.txt";
+
 fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         use openrust::time::{Moment, ToSpan};
         let disk = openrust::support::facades::Storage::disk(None)?;
         let expiration = Moment::from(60.seconds()).time();
-        let name = "nested/report + 100%?#.txt";
+        let name = SIGNED_FILE;
         assert!(matches!(
             disk.temporary_download_request(name, expiration, |_| panic!(
                 "local disk must not invoke SDK configuration"
@@ -913,6 +918,14 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     exchange(address, upload, &host, 404).await;
     exchange_with(address, "PUT", download, &host, "unexpected", "", 404).await;
     exchange_with(address, "PUT", upload, &host, "private data", "", 204).await;
+    // 上传和下载若同时重复编码，仅靠 HTTP 往返检查无法发现路径错误。
+    assert_eq!(
+        std::fs::read(root_guard.0.join("private").join(SIGNED_FILE)).unwrap(),
+        b"private data"
+    );
+    for link in [download, upload] {
+        assert!(link.contains("%23%252F.txt?"), "{link}");
+    }
     let response = exchange(address, download, &host, 200).await;
     assert!(response.contains(
         "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"

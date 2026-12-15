@@ -81,10 +81,10 @@ async fn discovery_probe(
     console: &mut openrust::console::Console<'_>,
 ) -> Result<u8, ConsoleError> {
     if !quiet_output {
-        console.line(&format!(
+        console.line(format!(
             "event-count={}",
             label.0.load(std::sync::atomic::Ordering::Relaxed)
-        ))?;
+        ));
     }
     Ok(value)
 }
@@ -151,13 +151,17 @@ async fn registrar_discovers_crate_consumers_once_per_application() {
         .assert_see_html("1");
     let command = app.artisan(["discover-probe", "23"]).await;
     command.assert_exit_code(23).expects_output("event-count=1");
+    let code: u8 = command.exit_code();
+    assert_eq!(code, 23);
+    app.artisan(["discovery:probe", "255"]).await.assert_exit_code(u8::MAX);
     let command = app
         .artisan(["discovery:probe", "0", "--quiet-output"])
         .await;
     command.assert_successful();
     assert!(!command.stdout.contains("event-count="));
     app.artisan(["discovery-named"]).await.assert_exit_code(19);
-    assert_ne!(app.artisan(["discovery:probe", "invalid"]).await.status, 0);
+    let invalid = app.artisan(["discovery:probe", "invalid"]).await;
+    assert_ne!(invalid.assert_failed().exit_code(), 0);
     let command = app.artisan(["schedule:run"]).await;
     command.assert_successful();
     assert_eq!(command.stdout.matches("discovered schedule").count(), 1);

@@ -352,7 +352,7 @@ impl ResourceCleanup {
     }
     /// 请求失败时尽快补偿；已附着的新头像不会被取消，延迟任务仍可处理进程中断。
     pub async fn cancel_upload(&self, reservation: &UploadReservation) -> AuthResult<()> {
-        let connection = self.database.connection(Some(&reservation.connection))?;
+        let connection = self.database.connection(reservation.connection.as_str())?;
         if reservation.scope != self.scope(&connection)? {
             return Err(AuthError::Configuration("头像上传取消范围不匹配"));
         }
@@ -479,7 +479,7 @@ impl ResourceCleanup {
     }
     async fn run(&self, payload: &Payload) -> AuthResult<Option<Duration>> {
         let job: JobData = serde_json::from_value(payload.data().clone())?;
-        let connection = self.database.connection(Some(&job.connection))?;
+        let connection = self.database.connection(job.connection.as_str())?;
         if job.scope != self.scope(&connection)? {
             return Err(AuthError::Configuration(
                 "用户资源清理Worker的数据库或模型范围已变化",
@@ -581,7 +581,7 @@ impl ResourceCleanup {
     }
     async fn mark_failed(&self, payload: &Payload) -> AuthResult<()> {
         let job: JobData = serde_json::from_value(payload.data().clone())?;
-        let connection = self.database.connection(Some(&job.connection))?;
+        let connection = self.database.connection(job.connection.as_str())?;
         if job.scope != self.scope(&connection)? {
             return Err(AuthError::Configuration("用户资源清理失败回调范围不匹配"));
         }

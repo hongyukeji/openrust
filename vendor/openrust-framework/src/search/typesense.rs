@@ -10,12 +10,12 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Result,
-    http::client::{Error as HttpError, Http, PendingRequest, Response},
+    http::client::{Error as HttpError, Http, RequestBuilder, Response},
 };
 
 use super::{
-    Document, Engine, EngineDefinition, Filter, Hits, Index, Kind, Operator, Ranking, Search,
-    engine::{http_found, http_success, weighted_text_fields},
+    Document, Engine, Filter, Hits, Index, Kind, Operator, Ranking, Search,
+    engine::{EngineParameters, http_found, http_success, weighted_text_fields},
     semantic::EMBEDDING_COLUMN,
 };
 
@@ -124,9 +124,9 @@ pub struct TypesenseRetry {
 }
 
 impl Typesense {
-    pub(super) fn configured(definition: &EngineDefinition) -> Result<Self> {
+    pub(super) fn configured(definition: &EngineParameters) -> Result<Self> {
         let settings = definition
-            .settings::<Option<Settings>>()?
+            .json_settings::<Option<Settings>>()?
             .unwrap_or_default();
         Self::from_settings(settings)
     }
@@ -179,7 +179,7 @@ impl Typesense {
         })
     }
 
-    fn request(&self) -> Result<PendingRequest> {
+    fn request(&self) -> Result<RequestBuilder> {
         Ok(Http::accept_json()?
             .without_redirecting()
             .distinguish_connection_setup_failure()
@@ -195,7 +195,7 @@ impl Typesense {
         method: Method,
         path: &str,
         replay: bool,
-        configure: impl Fn(PendingRequest) -> PendingRequest + Send + Sync,
+        configure: impl Fn(RequestBuilder) -> RequestBuilder + Send + Sync,
     ) -> Result<Response> {
         let now = Instant::now();
         let mut nodes: Vec<_> = self.nodes.iter().collect();
@@ -217,7 +217,7 @@ impl Typesense {
                     false
                 }
                 Err(HttpError::ConnectionNotEstablished) => true,
-                Err(HttpError::Connection | HttpError::Timeout) => replay,
+                Err(HttpError::Connection(_) | HttpError::Timeout) => replay,
                 Err(_) => false,
             };
             if !retry {

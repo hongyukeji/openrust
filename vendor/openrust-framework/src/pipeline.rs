@@ -233,7 +233,7 @@ impl<T: Send + 'static, R: Send + 'static> TransactionalPipeline<T, R> {
             Ok(connection) => {
                 let mut run = Some((self.pipeline, destination));
                 connection
-                    .transaction(
+                    .transaction_boxed(
                         move |transaction| {
                             let (pipeline, destination) = run.take().expect("事务管道仅执行一次");
                             Box::pin(pipeline.then_with(transaction, destination))

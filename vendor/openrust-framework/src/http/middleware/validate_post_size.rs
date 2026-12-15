@@ -1,6 +1,6 @@
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode, abort},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode, abort},
 };
 
 /// Rejects an oversized declared body without polling its stream.
@@ -10,7 +10,7 @@ impl Middleware for ValidatePostSize {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.declared_body_exceeds_limit() {

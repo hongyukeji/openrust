@@ -1921,7 +1921,7 @@ impl<M: Model> IntoFuture for CreateMany<M> {
             let connection = first.model.get_connection()?;
             let mut pending = Some((first, pending));
             connection
-                .transaction(
+                .transaction_boxed(
                     move |transaction| {
                         let (first, creates) = pending.take().expect("创建事务只尝试一次");
                         Box::pin(async move {

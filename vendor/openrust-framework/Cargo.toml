@@ -51,6 +51,8 @@ jiff = { version = "=0.2.46", features = ["serde"] }
 jsonwebtoken = { version = "=11.1.0", default-features = false, features = ["aws_lc_rs"] }
 css-inline = { version = "=0.20.0", default-features = false }
 clap = { version = "4.6.1", features = ["derive"] }
+cliclack = "0.5"
+comfy-table = { version = "7.2", default-features = false, features = ["tty"] }
 console = "0.16.6"
 cookie-wire = { package = "cookie", version = "=0.18.3", features = ["percent-encode"] }
 toml_edit = "0.25.18"
@@ -64,6 +66,7 @@ flate2 = "=1.1.11"
 async-stream = "0.3.6"
 futures-util = { version = "0.3", default-features = false }
 gif = "=0.14.2"
+hex = "=0.4.3"
 hickory-resolver = { version = "=0.25.2", default-features = false, features = ["tokio", "system-config"] }
 http = "1.0"
 http-body = "1.0"
@@ -162,6 +165,7 @@ crossterm = { version = "=0.29.0", default-features = false, features = ["events
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+signal-hook = "0.3"
 rustix = { version = "1.1.6", features = ["fs", "process", "termios", "stdio"] }
 
 [target.'cfg(windows)'.dependencies]

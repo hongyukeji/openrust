@@ -266,7 +266,7 @@ impl MigrationContext {
                 "事务迁移函数需要活动事务，请用连接迁移函数执行非事务操作",
             ))?;
         transaction
-            .scope(|transaction| Box::pin(async move { step(&mut transaction.query_view()).await }))
+            .scope(async move |transaction| step(&mut transaction.query_view()).await)
             .await
     }
 

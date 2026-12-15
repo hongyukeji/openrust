@@ -181,8 +181,8 @@ mod tests {
         let expected =
             "https://via.placeholder.com/640x480.JPEG/CCCCCC?text=a+b+%E4%BD%A0%E5%A5%BD%7E%2A";
         assert_eq!(faker.image_url(&options).unwrap(), expected);
-        assert_eq!(faker.unique(false).image_url(&options).unwrap(), expected);
-        assert!(faker.unique(false).image_url(&options).is_err());
+        assert_eq!(faker.unique_with_reset(false).image_url(&options).unwrap(), expected);
+        assert!(faker.unique_with_reset(false).image_url(&options).is_err());
         options.format = "gif";
         assert!(faker.image_url(&options).is_err());
         options.format = "png";

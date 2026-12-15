@@ -551,6 +551,14 @@ impl Factory {
         self.render_view_in_context(view, &mut RenderContext::new(Some(self)))
     }
 
+    pub(super) fn render_mail(&self, view: View, format: Format) -> ViewResult<String> {
+        let mut context = RenderContext::new(Some(self));
+        context.request = Default::default();
+        context.mail = true;
+        context.format = format;
+        self.render_view_in_context(view, &mut context)
+    }
+
     pub(crate) fn render_with_components(
         &self,
         name: &str,
@@ -710,8 +718,12 @@ impl Factory {
                 return self.render_custom(self.minijinja.as_ref(), view, file, block, context);
             }
         }
-        let mut data = self.get_shared();
-        if let Some(errors) = super::middleware::shared_errors() {
+        let mut data = if context.mail {
+            self.events.read().unwrap().shared.clone()
+        } else {
+            self.get_shared()
+        };
+        if !context.mail && let Some(errors) = super::middleware::shared_errors() {
             data.insert("errors".into(), errors);
         }
         data.extend(
@@ -737,10 +749,12 @@ impl Factory {
         context: &RenderContext<'_>,
     ) -> ViewResult<String> {
         let shared = json_data(&self.events.read().unwrap().shared.clone())?;
-        let mut request = self
-            .shared_data()
-            .map_or_else(ViewData::new, |data| data.lock().unwrap().clone());
-        if let Some(errors) = super::middleware::shared_errors() {
+        let mut request = if context.mail {
+            ViewData::new()
+        } else {
+            self.shared_data().map_or_else(ViewData::new, |data| data.lock().unwrap().clone())
+        };
+        if !context.mail && let Some(errors) = super::middleware::shared_errors() {
             request.insert("errors".into(), errors);
         }
         let request = json_data(&request)?;
@@ -797,6 +811,7 @@ impl Factory {
             old_input: view
                 .options
                 .as_ref()
+                .filter(|_| !context.mail)
                 .and_then(|options| options.old_input.as_ref()),
             config,
             #[cfg(feature = "minijinja")]

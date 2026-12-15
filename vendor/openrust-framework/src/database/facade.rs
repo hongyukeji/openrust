@@ -16,6 +16,26 @@ pub trait UnionQuery: Sized {
     fn combine(queries: impl IntoIterator<Item = Self>, all: bool) -> DatabaseResult<Self>;
 }
 
+/// 创建延迟解析默认连接的表查询。
+pub fn table(source: impl Into<super::query::Source>) -> super::query::Builder<'static> {
+    super::query::Builder::on_default(source)
+}
+
+#[doc(hidden)]
+pub trait DeferredUnionQuery: UnionQuery {
+    fn failed_union(error: DatabaseError) -> Self;
+}
+
+/// 合并查询并去重。构造错误在预览或执行时返回。
+pub fn union<Q: DeferredUnionQuery>(queries: impl IntoIterator<Item = Q>) -> Q {
+    Q::combine(queries, false).unwrap_or_else(Q::failed_union)
+}
+
+/// 合并查询并保留重复行。
+pub fn union_all<Q: DeferredUnionQuery>(queries: impl IntoIterator<Item = Q>) -> Q {
+    Q::combine(queries, true).unwrap_or_else(Q::failed_union)
+}
+
 impl UnionQuery for super::query::Builder<'static> {
     fn combine(queries: impl IntoIterator<Item = Self>, all: bool) -> DatabaseResult<Self> {
         let mut queries = queries.into_iter();
@@ -58,7 +78,7 @@ impl Db {
     pub fn table(
         source: impl Into<super::query::Source>,
     ) -> DatabaseResult<super::query::Builder<'static>> {
-        Ok(super::query::Builder::on_default(source))
+        Ok(table(source))
     }
 
     /// 捕获表查询或模型查询作为具名来源。
@@ -175,7 +195,7 @@ impl Db {
     pub fn listen(
         listener: std::sync::Arc<dyn crate::contracts::events::Listener>,
     ) -> DatabaseResult<()> {
-        Self::connection(None)?.listen(listener)
+        Self::connection(None)?.listen_event(listener)
     }
 
     pub fn when_querying_for_longer_than(
@@ -286,7 +306,7 @@ impl Db {
         + Sync
         + 'static,
     ) -> DatabaseResult<()> {
-        Self::connection(None)?.before_starting_transaction(callback);
+        Self::connection(None)?.before_starting_transaction_with_context(callback);
         Ok(())
     }
 
@@ -312,8 +332,8 @@ impl Db {
         F: FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     {
         match super::transaction::joined(None)? {
-            Some(mut transaction) => {
-                transaction.after_commit(callback)?;
+            Some(transaction) => {
+                transaction.after_commit_boxed(callback)?;
                 Ok(None)
             }
             None => Ok(Some(callback)),
@@ -329,7 +349,7 @@ impl Db {
         Work: Future<Output = DatabaseResult<()>> + Send + 'static,
     {
         match super::transaction::joined(connection)? {
-            Some(mut transaction) => transaction.after_commit(|| Box::pin(callback())),
+            Some(transaction) => transaction.after_commit(callback).await,
             None => callback().await,
         }
     }
@@ -345,7 +365,7 @@ impl Db {
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             Self::connection(None)?
-                .transaction(callback, attempts)
+                .transaction_boxed(callback, attempts)
                 .await
         })
     }

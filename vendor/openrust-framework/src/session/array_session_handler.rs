@@ -136,6 +136,7 @@ impl SessionHandler for ArraySessionHandler {
     ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             let user_id = self.user.as_ref().and_then(|user| user.get())
+                .filter(|id| !matches!(id, crate::database::Value::Null))
                 .map(super::drivers::json_id).transpose()?;
             self.store.save(id, payload.to_vec(), user_id, mode)
         })

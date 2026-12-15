@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -139,6 +139,10 @@ enum MysqlEndpoint {
 }
 
 impl PoolGeneration {
+    fn pools(&self) -> impl Iterator<Item = &Pool> {
+        self.writer.pools().chain(self.reader.iter().flat_map(PoolGroup::pools))
+    }
+
     fn mysql_endpoints(&self) -> Option<BTreeSet<MysqlEndpoint>> {
         let writer = self.writer.mysql_options()?;
         let reader = match &self.reader {
@@ -186,21 +190,78 @@ impl Pool {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Lifecycle {
+    closed: AtomicBool,
+    generations: Mutex<Vec<Arc<PoolGeneration>>>,
+}
+
+impl Lifecycle {
+    fn register(&self, generation: &Arc<PoolGeneration>) {
+        let mut generations = self.generations.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.closed.load(Ordering::Acquire) {
+            drop(generations);
+            generation.retire();
+            return;
+        }
+        // 已移除的连接仍可能有借出的原生句柄，归还后才可移出关闭清单。
+        generations.retain(|old| Arc::strong_count(old) > 1 || !old.pools().all(Pool::drained));
+        generations.push(generation.clone());
+    }
+
+    pub(super) fn shutdown(&self) -> impl Future<Output = ()> + Send + use<> {
+        let generations = {
+            let generations = self.generations.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            self.closed.store(true, Ordering::Release);
+            generations.clone()
+        };
+        for generation in &generations {
+            generation.retire();
+        }
+        async move {
+            for generation in &generations {
+                for pool in generation.pools() {
+                    pool.wait_closed().await;
+                }
+            }
+        }
+    }
+}
+
+struct PoolState {
+    // 关闭空池也必须阻止下一次自动重建。
+    closed: bool,
+    generation: Option<Arc<PoolGeneration>>,
+}
+
 /// Shares pool replacement with every handle for the cached connection.
 pub(super) struct ConnectionPools {
-    current: Mutex<Option<Arc<PoolGeneration>>>,
+    lifecycle: OnceLock<Arc<Lifecycle>>,
+    current: Mutex<PoolState>,
     resolve: Box<dyn Fn() -> DatabaseResult<PoolGeneration> + Send + Sync>,
     server_test_owner: Option<ServerTestOwner>,
 }
 
 impl ConnectionPools {
+    pub(super) fn manage(&self, lifecycle: &Arc<Lifecycle>) -> DatabaseResult<()> {
+        let generation = self.generation()?;
+        lifecycle.register(&generation);
+        self.lifecycle.set(lifecycle.clone()).map_err(|_| {
+            DatabaseError::InvalidConfiguration("重复注册数据库连接池")
+        })
+    }
+
     pub(super) fn new(
         initial: PoolGeneration,
         server_test_owner: Option<ServerTestOwner>,
         resolve: impl Fn() -> DatabaseResult<PoolGeneration> + Send + Sync + 'static,
     ) -> Self {
         Self {
-            current: Mutex::new(Some(Arc::new(initial))),
+            lifecycle: OnceLock::new(),
+            current: Mutex::new(PoolState {
+                closed: false,
+                generation: Some(Arc::new(initial)),
+            }),
             resolve: Box::new(resolve),
             server_test_owner,
         }
@@ -216,11 +277,20 @@ impl ConnectionPools {
             .current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(generation) = current.as_ref() {
+        if current.closed {
+            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+        }
+        if let Some(generation) = current.generation.as_ref() {
             return Ok(generation.clone());
         }
+        if self.lifecycle.get().is_some_and(|lifecycle| lifecycle.closed.load(Ordering::Acquire)) {
+            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+        }
         let generation = Arc::new((self.resolve)()?);
-        *current = Some(generation.clone());
+        if let Some(lifecycle) = self.lifecycle.get() {
+            lifecycle.register(&generation);
+        }
+        current.generation = Some(generation.clone());
         Ok(generation)
     }
 
@@ -254,6 +324,7 @@ impl ConnectionPools {
         self.current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .generation
             .as_ref()
             .is_some_and(|generation| generation.reader.is_some())
     }
@@ -264,6 +335,7 @@ impl ConnectionPools {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         current
+            .generation
             .iter()
             .flat_map(|generation| std::iter::once(&generation.writer).chain(&generation.reader))
             .flat_map(PoolGroup::pools)
@@ -272,17 +344,30 @@ impl ConnectionPools {
             .collect()
     }
 
+    pub(super) async fn close(&self) {
+        let generation = {
+            let mut current = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            current.closed = true;
+            let Some(generation) = current.generation.as_ref() else { return };
+            generation.clone()
+        };
+        generation.retire();
+        for pool in generation.pools() {
+            pool.wait_closed().await;
+        }
+    }
+
     pub(super) fn retire_if_current(&self, failed: &Arc<PoolGeneration>) {
         let mut current = self
             .current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if current
+        if !current.closed && current.generation
             .as_ref()
             .is_some_and(|generation| Arc::ptr_eq(generation, failed))
         {
             failed.retire();
-            current.take();
+            current.generation.take();
         }
     }
 
@@ -291,8 +376,17 @@ impl ConnectionPools {
             .current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(generation) = current.take() {
+        current.closed = false;
+        if let Some(generation) = current.generation.take() {
             generation.retire();
+        }
+    }
+}
+
+impl Drop for ConnectionPools {
+    fn drop(&mut self) {
+        if self.lifecycle.get().is_some() {
+            self.disconnect();
         }
     }
 }

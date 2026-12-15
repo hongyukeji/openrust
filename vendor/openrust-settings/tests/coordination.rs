@@ -34,8 +34,8 @@ fn cache() -> Arc<Cache> {
             "database".into(),
             json!({"redis":{"default":{"url":url,"max_retries":0}}}),
         )]));
-        let redis = RedisManager::new(Arc::new(cfg));
-        let connection = redis.connection(None).unwrap();
+        let redis = RedisManager::from_repository(Arc::new(cfg));
+        let connection = redis.raw_connection(None).unwrap();
         Arc::new(Cache::new(Arc::new(RedisStore::new(
             connection.clone(),
             connection,

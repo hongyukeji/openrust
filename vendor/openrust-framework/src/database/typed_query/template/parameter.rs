@@ -58,6 +58,24 @@ pub enum QueryValue<'a> {
 }
 
 impl QueryValue<'_> {
+    pub(super) fn sqlite_temporal(self) -> Self {
+        match self {
+            Self::Date(value) => Self::OwnedText(value.map(|date| date.to_string())),
+            Self::Time(value) => Self::OwnedText(value.map(time_text)),
+            Self::DateTime(value) => Self::OwnedText(value.map(timestamp_text)),
+            Self::Timestamp(Some(value)) => match value.checked_to_offset(UtcOffset::UTC) {
+                Some(utc) => Self::OwnedText(Some(format!(
+                    "{}T{}+00:00",
+                    utc.date(),
+                    time_text(utc.time())
+                ))),
+                None => Self::Invalid("SQLite 时间戳超出 UTC 日期范围".into()),
+            },
+            Self::Timestamp(None) => Self::OwnedText(None),
+            other => other,
+        }
+    }
+
     pub(super) fn truncate_time(self, precision: u8) -> Self {
         let nanos = |fraction| super::super::super::truncate_time_fraction(fraction, precision);
         match self {
@@ -94,12 +112,12 @@ impl QueryValue<'_> {
             Self::Timestamp(_) => Type::TIMESTAMPTZ,
             Self::Uuid(_) => Type::UUID,
             Self::OwnedText(_) => Type::TEXT,
+            Self::Vector(_) => Type::new("vector".into(), 0, tokio_postgres::types::Kind::Simple, String::new()),
             Self::Text(_)
             | Self::Ulid(_)
             | Self::Enum(_)
             | Self::Json(_)
             | Self::RawJson(_)
-            | Self::Vector(_)
             | Self::Invalid(_) => {
                 return None;
             }
@@ -374,6 +392,7 @@ impl QueryParameter for Value {
             Value::Bytes(value) => value.query_value(),
             Value::Json(value) => value.query_value(),
             Value::RawJson(value) => QueryValue::RawJson(value.clone()),
+            Value::InvalidJson(error) => QueryValue::Invalid(error.clone().into()),
         }
     }
     fn null_query_value() -> QueryValue<'static> {
@@ -455,19 +474,25 @@ struct PgVector<T>(T);
 
 impl<T> Type<Postgres> for PgVector<T> {
     fn type_info() -> PgTypeInfo {
-        PgTypeInfo::with_oid(Oid(0))
+        PgTypeInfo::with_name("vector")
     }
+}
+
+pub(super) fn postgres_vector(components: &[f32]) -> Result<Vec<u8>, BoxDynError> {
+    validate_components(components)?;
+    let dimensions = u16::try_from(components.len())?;
+    let mut bytes = Vec::with_capacity(4 + components.len() * 4);
+    bytes.extend_from_slice(&dimensions.to_be_bytes());
+    bytes.extend_from_slice(&[0, 0]);
+    for component in components {
+        bytes.extend_from_slice(&component.to_be_bytes());
+    }
+    Ok(bytes)
 }
 
 impl<T: AsRef<[f32]>> Encode<'_, Postgres> for PgVector<T> {
     fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        let components = self.0.as_ref();
-        validate_components(components)?;
-        buffer.extend_from_slice(&u16::try_from(components.len())?.to_be_bytes());
-        buffer.extend_from_slice(&[0, 0]);
-        for component in components {
-            buffer.extend_from_slice(&component.to_be_bytes());
-        }
+        buffer.extend_from_slice(&postgres_vector(self.0.as_ref())?);
         Ok(IsNull::No)
     }
 }
@@ -483,10 +508,20 @@ fn bind_mariadb_vector<'a>(
     query: TypedQuery<'a, MySql>,
     value: Option<&[f32]>,
 ) -> TypedQuery<'a, MySql> {
-    if !query.source.connection().is_mariadb() {
-        return bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into());
+    match encode_mariadb_vector(query.source.connection().is_mariadb(), value) {
+        Ok(value) => query.encode(value),
+        Err(error) => bind_invalid(query, error),
     }
-    let encoded = value
+}
+
+pub(super) fn encode_mariadb_vector(
+    is_mariadb: bool,
+    value: Option<&[f32]>,
+) -> Result<Option<Vec<u8>>, BoxDynError> {
+    if !is_mariadb {
+        return Err("向量参数需要 PostgreSQL 或 MariaDB".into());
+    }
+    value
         .map(|components| {
             validate_components(components)?;
             Ok::<Vec<_>, crate::database::DatabaseError>(
@@ -496,11 +531,8 @@ fn bind_mariadb_vector<'a>(
                     .collect(),
             )
         })
-        .transpose();
-    match encoded {
-        Ok(value) => query.encode(value),
-        Err(error) => bind_invalid(query, error.into()),
-    }
+        .transpose()
+        .map_err(Into::into)
 }
 
 fn reject_sqlite_vector<'a>(

@@ -166,7 +166,7 @@ pub(crate) async fn process(
     let (client, event, handler) = (client.clone(), event.clone(), Arc::new(handler));
     store
         .connection()
-        .transaction(
+        .transaction_boxed(
             move |tx| {
                 let (client, mut event, handler) = (client.clone(), event.clone(), handler.clone());
                 Box::pin(async move {

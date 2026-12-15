@@ -4,7 +4,7 @@ use crate::{AccessToken, ResourceServer, guards::TokenGuard};
 pub use create_fresh_api_token::CreateFreshApiToken;
 use openrust::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     support::facades::{Auth, Facade},
 };
 use std::sync::Arc;
@@ -88,7 +88,7 @@ macro_rules! middleware {
             fn handle<'a>(
                 &'a self,
                 request: &'a mut Request,
-                next: Next<'a>,
+                next: BorrowedNext<'a>,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async move {
                     check(request, &self.scopes, $rule).await?;

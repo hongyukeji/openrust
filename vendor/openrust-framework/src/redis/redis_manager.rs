@@ -1,9 +1,10 @@
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, Condvar, Mutex, RwLock,
         atomic::{AtomicBool, Ordering},
     },
+    thread::ThreadId,
     time::Duration,
 };
 
@@ -23,20 +24,49 @@ type Connector = dyn Fn(&serde_json::Value, &str) -> RedisResult<Connection> + S
 pub struct RedisManager {
     config: Arc<dyn Repository>,
     registry: Mutex<Registry>,
+    ready: Condvar,
     pub(crate) events: Arc<CommandEvents>,
     custom_creators: RwLock<HashMap<String, Arc<Connector>>>,
 }
 
+type ConnectionKey = (String, bool);
+
 #[derive(Default)]
 struct Registry {
-    connections: HashMap<(String, bool), Arc<Connection>>,
+    connections: HashMap<ConnectionKey, Arc<Connection>>,
+    building: HashMap<ConnectionKey, Arc<ThreadId>>,
+    waiting: HashMap<ThreadId, ConnectionKey>,
     // None 遮蔽应用配置中的同名定义，直到再次注册。
-    overrides: HashMap<String, Option<serde_json::Value>>,
+    overrides: HashMap<String, Option<crate::config::redis::ConnectionConfig>>,
 }
 
 impl Registry {
     fn purge(&mut self, name: &str) {
         self.connections.retain(|(cached, _), _| cached != name);
+        self.building.retain(|(cached, _), _| cached != name);
+        self.waiting.retain(|_, (cached, _)| cached != name);
+    }
+}
+
+// 清理失败、提前返回或 panic 的初始化；替换配置后旧工厂不能发布结果。
+struct Building<'a> {
+    manager: &'a RedisManager,
+    key: ConnectionKey,
+    owner: Arc<ThreadId>,
+    result: Option<Arc<Connection>>,
+}
+
+impl Drop for Building<'_> {
+    fn drop(&mut self) {
+        let mut registry = self.manager.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if registry.building.get(&self.key).is_some_and(|owner| Arc::ptr_eq(owner, &self.owner)) {
+            registry.building.remove(&self.key);
+            registry.waiting.retain(|_, key| *key != self.key);
+            if let Some(connection) = self.result.take() {
+                registry.connections.insert(self.key.clone(), connection);
+            }
+            self.manager.ready.notify_all();
+        }
     }
 }
 
@@ -114,10 +144,25 @@ impl Default for Settings {
 }
 
 impl RedisManager {
-    pub fn new(config: Arc<dyn Repository>) -> Self {
+    /// 只保存定义；单条连接配置错误在解析该名称时返回。
+    pub fn new(config: &crate::config::redis::Redis) -> Self {
+        let repository = crate::config::Repository::new(std::collections::BTreeMap::from([(
+            "database".into(),
+            serde_json::json!({"redis": {"options": {"default_connection": config.default}}}),
+        )]));
+        let mut manager = Self::from_repository(Arc::new(repository));
+        let registry = manager.registry.get_mut().unwrap();
+        for (name, connection) in &config.connections {
+            registry.overrides.insert(name.clone(), Some(connection.clone()));
+        }
+        manager
+    }
+
+    pub fn from_repository(config: Arc<dyn Repository>) -> Self {
         Self {
             config,
             registry: Mutex::default(),
+            ready: Condvar::new(),
             events: Arc::default(),
             custom_creators: RwLock::default(),
         }
@@ -140,37 +185,40 @@ impl RedisManager {
     }
 
     /// 清除后续解析的缓存；已交给消费者的连接仍有效。
-    pub fn purge(&self, name: Option<&str>) {
-        let name = self.connection_name(name);
-        self.registry.lock().unwrap().purge(&name);
+    pub fn purge(&self, name: &str) {
+        self.registry.lock().unwrap().purge(name);
+        self.ready.notify_all();
+    }
+
+    pub fn purge_raw(&self, name: Option<&str>) {
+        self.purge(&self.connection_name(name));
     }
 
     pub fn add_connection(
         &self,
         name: impl Into<String>,
         connection: crate::config::redis::ConnectionConfig,
-    ) -> RedisResult<()> {
+    ) {
         let name = name.into();
-        let config = crate::config::redis::Redis {
-            default: name.clone(),
-            connections: [(name.clone(), connection)].into(),
-        }
-        .into_value()
-        .map_err(|_| RedisError::InvalidConfiguration)?;
         let mut registry = self.registry.lock().unwrap();
         registry.purge(&name);
-        registry.overrides.insert(name, Some(config));
-        Ok(())
+        registry.overrides.insert(name, Some(connection));
+        self.ready.notify_all();
     }
 
     pub fn remove_connection(&self, name: &str) {
         let mut registry = self.registry.lock().unwrap();
         registry.purge(name);
         registry.overrides.insert(name.into(), None);
+        self.ready.notify_all();
     }
 
-    pub fn default_connection(&self) -> RedisResult<Arc<Connection>> {
-        self.connection(None)
+    pub fn default_connection(&self) -> RedisResult<super::Connection> {
+        self.connection(&self.connection_name(None))
+    }
+
+    pub fn connection(&self, name: &str) -> RedisResult<super::Connection> {
+        self.resolve_connection(name, false).map(super::Connection)
     }
 
     pub fn extend(
@@ -195,7 +243,7 @@ impl RedisManager {
             .unwrap_or_else(|| "default".into())
     }
 
-    pub fn connection(&self, name: Option<&str>) -> RedisResult<Arc<Connection>> {
+    pub fn raw_connection(&self, name: Option<&str>) -> RedisResult<Arc<Connection>> {
         self.resolve_connection(&self.connection_name(name), false)
     }
 
@@ -210,23 +258,56 @@ impl RedisManager {
             .registry
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let caller = std::thread::current().id();
+        while let Some(owner) = registry.building.get(&cache_key) {
+            // 同步工厂每个线程最多等待一个名称，沿等待链检查跨线程循环。
+            let mut next = **owner;
+            loop {
+                if next == caller {
+                    return Err(RedisError::InvalidConfiguration);
+                }
+                let Some(parent) = registry.waiting.get(&next).and_then(|key| registry.building.get(key)) else {
+                    break;
+                };
+                next = **parent;
+            }
+            registry.waiting.insert(caller, cache_key.clone());
+            registry = self.ready.wait(registry).unwrap_or_else(std::sync::PoisonError::into_inner);
+            registry.waiting.remove(&caller);
+        }
         if let Some(connection) = registry.connections.get(&cache_key) {
             return Ok(connection.clone());
         }
-        let config = self.config.get("database.redis").unwrap_or_default();
-        let definitions = match registry.overrides.get(name) {
+        let definition = match registry.overrides.get(name) {
             Some(None) => return Err(RedisError::UnknownConnection { name: name.into() }),
-            Some(Some(definitions)) => definitions,
-            None => &config,
+            Some(Some(connection)) => Some(
+                connection.definition().map_err(|_| RedisError::InvalidConfiguration)?,
+            ),
+            None => None,
         };
+        let owner = Arc::new(caller);
+        registry.building.insert(cache_key.clone(), owner.clone());
+        drop(registry);
+        let mut building = Building { manager: self, key: cache_key, owner, result: None };
+        let config = self.config.get("database.redis").unwrap_or_default();
         let prefix = match config.pointer("/options/prefix") {
             None | Some(serde_json::Value::Null) => String::new(),
             Some(serde_json::Value::String(prefix)) => prefix.clone(),
             _ => return Err(RedisError::InvalidConfiguration),
         };
-        let direct = definitions.get(name).filter(|value| {
-            !cluster_only && !value.is_null() && !matches!(name, "options" | "clusters" | "client")
-        });
+        // 类型化定义独立存放，不把连接名解释为骨架配置中的保留字段。
+        let (direct, seeds) = match definition.as_ref() {
+            Some(nodes) if nodes.is_array() => (None, Some(nodes)),
+            Some(node) => (Some(node), None),
+            None => (
+                config.get(name).filter(|value| {
+                    !value.is_null() && !matches!(name, "options" | "clusters" | "client")
+                }),
+                config.get("clusters").and_then(|clusters| clusters.get(name))
+                    .filter(|_| name != "options"),
+            ),
+        };
+        let direct = direct.filter(|_| !cluster_only);
         let driver = config
             .get("client")
             .and_then(serde_json::Value::as_str)
@@ -243,17 +324,13 @@ impl RedisManager {
             let settings: Settings = serde_json::from_value(value.clone())
                 .map_err(|_| RedisError::InvalidConfiguration)?;
             settings.connect(&config, prefix)?
-        } else if let Some(seeds) = definitions
-            .get("clusters")
-            .and_then(|clusters| clusters.get(name))
-            .filter(|_| name != "options")
-        {
+        } else if let Some(seeds) = seeds {
             cluster_connection(&config, seeds, prefix)?
         } else {
             return Err(RedisError::UnknownConnection { name: name.into() });
         };
         let connection = Arc::new(connection.with_events(name, self.events.clone()));
-        registry.connections.insert(cache_key, connection.clone());
+        building.result = Some(connection.clone());
         Ok(connection)
     }
 }
@@ -263,7 +340,7 @@ impl Factory for RedisManager {
         &self,
         name: Option<&str>,
     ) -> RedisResult<Arc<dyn crate::contracts::redis::Connection>> {
-        Ok(self.connection(name)?)
+        Ok(self.raw_connection(name)?)
     }
 }
 

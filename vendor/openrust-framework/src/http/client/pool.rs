@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 
 use crate::http::HttpFuture;
 
-use super::{Factory, PendingRequest, Response, Result};
+use super::{Factory, RequestBuilder, Response, Result};
 
 /// Builds requests which run together with a bounded concurrency.
 pub struct Pool<'a> {
@@ -26,7 +26,7 @@ impl<'a> Pool<'a> {
     pub fn r#as<F>(
         &mut self,
         key: impl Into<String>,
-        build: impl FnOnce(PendingRequest) -> F,
+        build: impl FnOnce(RequestBuilder) -> F,
     ) -> &mut Self
     where
         F: Future<Output = Result<Response>> + Send + 'a,
@@ -43,7 +43,7 @@ impl<'a> Pool<'a> {
         self
     }
 
-    pub fn new_request<F>(&mut self, build: impl FnOnce(PendingRequest) -> F) -> &mut Self
+    pub fn new_request<F>(&mut self, build: impl FnOnce(RequestBuilder) -> F) -> &mut Self
     where
         F: Future<Output = Result<Response>> + Send + 'a,
     {

@@ -150,6 +150,8 @@ impl Driver for ArrayDriver {
             match entry {
                 indexmap::map::Entry::Occupied(mut entry) if !valid(entry.get()) => {
                     entry.insert(value.clone());
+                    drop(states);
+                    tracing::warn!(feature, "特性存储值无法解码，已重新解析");
                     Ok(value)
                 }
                 entry => Ok(entry.or_insert(value).clone()),

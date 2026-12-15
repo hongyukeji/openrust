@@ -87,7 +87,7 @@ impl BillingStore {
         let owner = owner.to_owned();
         let remote = remote.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (client, owner, remote) = (client.clone(), owner.clone(), remote.clone());
                     Box::pin(async move {

@@ -101,7 +101,7 @@ impl MaintenanceMode for Backend {
                     .map_err(MaintenanceError::Io)
                 }
                 Self::Cache(manager, name) => {
-                    let cache = manager.store(Some(name)).map_err(MaintenanceError::Cache)?;
+                    let cache = manager.driver(Some(name)).map_err(MaintenanceError::Cache)?;
                     if cache
                         .put_with_default(
                             CACHE_KEY,
@@ -135,7 +135,7 @@ impl MaintenanceMode for Backend {
                     }
                 }
                 Self::Cache(manager, name) => manager
-                    .store(Some(name))
+                    .driver(Some(name))
                     .map_err(MaintenanceError::Cache)?
                     .forget(CACHE_KEY)
                     .await
@@ -158,7 +158,7 @@ impl MaintenanceMode for Backend {
                     .await
                     .map_err(MaintenanceError::Io),
                 Self::Cache(manager, name) => manager
-                    .store(Some(name))
+                    .driver(Some(name))
                     .map_err(MaintenanceError::Cache)?
                     .has(CACHE_KEY)
                     .await
@@ -176,7 +176,7 @@ impl MaintenanceMode for Backend {
             match self {
                 Self::File(path) => read_file(&path.storage_path("framework/down")).await,
                 Self::Cache(manager, name) => match manager
-                    .store(Some(name))
+                    .driver(Some(name))
                     .map_err(MaintenanceError::Cache)?
                     .get(CACHE_KEY)
                     .await

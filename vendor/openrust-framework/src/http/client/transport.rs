@@ -102,6 +102,9 @@ impl MultipartObservation {
 }
 
 pub(super) struct Transport<'a> {
+    pub sent_body: Option<super::request::SentBody>,
+    pub configure: &'a [super::native::Configure],
+    pub configured: super::service::TransportCache,
     pub middleware: &'a [std::sync::Arc<super::Middleware>],
     pub factory: &'a Factory,
     pub client: &'a reqwest::Client,
@@ -113,6 +116,8 @@ pub(super) struct Transport<'a> {
     pub form_body: Option<reqwest::Body>,
     pub redact_payload: bool,
     pub redact_response: bool,
+    pub decode_summary: bool,
+    pub native: bool,
     pub redact_url: bool,
     pub digest: Option<&'a DigestCredentials>,
     pub digest_origin: url::Origin,
@@ -127,10 +132,22 @@ pub(super) struct Transport<'a> {
 }
 
 impl Transport<'_> {
+    fn network_client(&self) -> Result<reqwest::Client> {
+        if self.configure.is_empty() {
+            return Ok(self.client.clone());
+        }
+        self.configured.get_or_init(|| {
+            let builder = reqwest::Client::builder();
+            self.configure.iter().fold(builder, |builder, configure| configure(builder))
+                .build().map_err(|_| ())
+        }).clone().map_err(|()| Error::Configuration)
+    }
+
     pub(super) async fn send(
         &self,
         mut request: Request,
         send_count: &mut u64,
+        faked: &mut bool,
     ) -> Result<Response> {
         let has_events = self.factory.events.is_some();
         let observe_payload = has_events && !self.redact_payload;
@@ -138,14 +155,7 @@ impl Transport<'_> {
             .then(|| self.event_source(&request))
             .flatten();
         let started_at = Instant::now();
-        let stream_deadline = self
-            .stream
-            .then(|| {
-                started_at
-                    .checked_add(self.timeout)
-                    .ok_or(Error::Configuration)
-            })
-            .transpose()?;
+        let stream_idle = self.stream.then_some((self.timeout, self.redact_url, self.native));
         let mut redirects = 0;
         let mut authentications = 0;
         loop {
@@ -154,6 +164,7 @@ impl Transport<'_> {
             let mut redirect = None;
             let mut replay = None;
             let mut stats = None;
+            let mut effective_url: Arc<str> = Arc::from(request.url().as_str());
             let recording = self.factory.is_recording();
             let remaining = self.timeout.saturating_sub(started_at.elapsed());
             let next = super::Next::new(|mut request: Request| {
@@ -180,6 +191,9 @@ impl Transport<'_> {
                         destination.check_request(&request)?;
                     }
                     sent = (recording || has_events).then(|| self.snapshot(&request));
+                    if effective_url.as_ref() != request.url().as_str() {
+                        effective_url = Arc::from(request.url().as_str());
+                    }
                     redirect = self
                         .max_redirects
                         .is_some()
@@ -227,12 +241,17 @@ impl Transport<'_> {
                     let result = self
                         .factory
                         .dispatch(
-                            self.client,
+                            || self.network_client(),
                             request,
                             remaining,
                             distinguish_setup,
                             &span,
+                            faked,
+                            self,
                             |incoming| async {
+                                if let Incoming::Network(response) = &incoming {
+                                    effective_url = Arc::from(response.url().as_str());
+                                }
                                 let status = incoming.status();
                                 span.record("http.response.status_code", status.as_u16());
                                 if status.is_client_error() || status.is_server_error() {
@@ -267,7 +286,7 @@ impl Transport<'_> {
                                         redirect.can_follow(incoming.status(), incoming.headers())
                                     });
                                 incoming
-                                    .finish(self.body_limit, following, sink, stream_deadline)
+                                    .finish(self.body_limit, following, sink, stream_idle)
                                     .await
                             },
                         )
@@ -277,12 +296,15 @@ impl Transport<'_> {
                         span.record("otel.status_code", "ERROR");
                         #[cfg(feature = "opentelemetry")]
                         if let Err(error) = &result
-                            && !matches!(error, Error::Connection | Error::ConnectionNotEstablished)
+                            && !matches!(error, Error::Connection(_) | Error::ConnectionNotEstablished)
                         {
                             crate::foundation::observability::failure::error(&span, error, "_OTHER");
                         }
                     }
                     let (mut response, network) = result?;
+                    response.url = Some(Arc::clone(&effective_url));
+                    response.redact_url = self.redact_url;
+                    response.redact_body = !self.decode_summary;
                     #[cfg(feature = "opentelemetry")]
                     if !span.is_disabled() {
                         response.decode_span = Some(span);
@@ -302,6 +324,9 @@ impl Transport<'_> {
             });
             let result = super::middleware::run(self.middleware, request, next).await;
             let result = result.map(|mut response| {
+                response.url = Some(effective_url);
+                response.redact_url = self.redact_url;
+                response.redact_body = !self.decode_summary;
                 if response.transfer_stats.is_none() {
                     response.transfer_stats = stats;
                 }
@@ -316,7 +341,7 @@ impl Transport<'_> {
                     result
                         .as_ref()
                         .ok()
-                        .map(|response| self.observed_response(response)),
+                        .map(|response| self.observed_response(response, sent)),
                 );
             }
             let response = match result {
@@ -362,8 +387,8 @@ impl Transport<'_> {
             if let Some(request) = sending {
                 self.factory
                     .emit(ResponseReceived {
+                        response: self.observed_response(&response, &request),
                         request,
-                        response: self.observed_response(&response),
                     })
                     .await?;
             }
@@ -399,8 +424,14 @@ impl Transport<'_> {
         }
     }
 
-    fn observed_response(&self, response: &Response) -> Response {
-        if self.redact_response || (self.stream && response.successful()) {
+    fn observed_response(&self, response: &Response, request: &RecordedRequest) -> Response {
+        let mut observed = self.response_snapshot(response, true);
+        observed.url = Some(Arc::from(request.url.as_str()));
+        observed
+    }
+
+    pub(super) fn response_snapshot(&self, response: &Response, omit_stream: bool) -> Response {
+        if self.redact_response || (omit_stream && self.stream && response.successful()) {
             let headers = if self.redact_response {
                 HeaderMap::new()
             } else {
@@ -416,6 +447,27 @@ impl Transport<'_> {
                 snapshot.decode_span = None;
             }
             snapshot
+        }
+    }
+
+    pub(super) fn redact_request(&self, url: &mut url::Url, headers: &mut HeaderMap) {
+        if self.redact_url {
+            let _ = url.set_username("");
+            let _ = url.set_password(None);
+            url.set_path("/");
+            url.set_query(None);
+            url.set_fragment(None);
+        }
+        if self.redact_payload {
+            url.set_query(None);
+            headers.remove(header::AUTHORIZATION);
+            let sensitive = headers.iter()
+                .filter(|(_, value)| value.is_sensitive())
+                .map(|(name, _)| name.clone())
+                .collect::<Vec<_>>();
+            for name in sensitive {
+                headers.remove(name);
+            }
         }
     }
 
@@ -448,27 +500,10 @@ impl Transport<'_> {
             };
         }
         snapshot.attributes.clone_from(self.attributes);
-        if self.redact_url {
-            let _ = snapshot.url.set_username("");
-            let _ = snapshot.url.set_password(None);
-            snapshot.url.set_path("/");
-            snapshot.url.set_query(None);
-            snapshot.url.set_fragment(None);
-        }
+        self.redact_request(&mut snapshot.url, &mut snapshot.headers);
         if self.redact_payload {
-            snapshot.url.set_query(None);
             snapshot.diagnostic_source = None;
             snapshot.body = None;
-            snapshot.headers.remove(header::AUTHORIZATION);
-            let sensitive = snapshot
-                .headers
-                .iter()
-                .filter(|(_, value)| value.is_sensitive())
-                .map(|(name, _)| name.clone())
-                .collect::<Vec<_>>();
-            for name in sensitive {
-                snapshot.headers.remove(name);
-            }
         } else if let Some(multipart) = &self.multipart
             && request.body().is_some_and(|body| body.as_bytes().is_none())
             && request.headers().get(header::CONTENT_TYPE) == Some(&multipart.content_type)
@@ -586,7 +621,7 @@ impl Incoming {
         limit: usize,
         following: bool,
         sink: Option<super::sink::Writer>,
-        stream_deadline: Option<Instant>,
+        stream_idle: Option<(Duration, bool, bool)>,
     ) -> Result<Response> {
         match self {
             Self::Network(mut response) if following && sink.is_none() => {
@@ -595,8 +630,8 @@ impl Incoming {
                 Ok(Response::new(status, headers, Vec::new()))
             }
             Self::Network(response) => {
-                if let Some(deadline) = stream_deadline.filter(|_| response.status().is_success()) {
-                    Response::from_transport_stream(response, limit, deadline)
+                if let Some((idle, redact, native)) = stream_idle.filter(|_| response.status().is_success()) {
+                    Response::from_transport_stream(response, limit, idle, redact, native)
                 } else {
                     Response::from_transport(response, limit, sink).await
                 }

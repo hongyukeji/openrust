@@ -13,6 +13,19 @@ impl ModerationStore {
         account: &str,
         task: &TaskId,
     ) -> ModerationResult<bool> {
+        self.active_video_tombstone(driver, account, task)
+            .exists()
+            .await
+            .map_err(|_| ModerationError::ReviewStorage)
+    }
+
+    #[cfg(feature = "webhooks")]
+    pub(super) fn active_video_tombstone(
+        &self,
+        driver: &str,
+        account: &str,
+        task: &TaskId,
+    ) -> openrust::database::query::Builder<'_> {
         let id = key(&self.scope_key, driver, account, task);
         let now = database_clock(&self.connection);
         self.connection
@@ -21,9 +34,6 @@ impl ModerationStore {
             .r#where("id", "=", id.as_str())
             .r#where("scope_key", "=", self.scope_key.as_str())
             .where_raw(&format!("expires_at > {now}"), Vec::new())
-            .exists()
-            .await
-            .map_err(|_| ModerationError::ReviewStorage)
     }
 
     /// 在本应用和租户内清除已超过保留时长的供应商任务关联。

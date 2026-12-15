@@ -873,14 +873,18 @@ async fn start_with(
                 "/native-cache",
                 || "cache me",
                 |route| {
-                    use openrust::{http::middleware::CacheHeaders, time::ToSpan};
+                    use openrust::{
+                        http::middleware::CacheHeaders,
+                        time::{ToSpan, ZonedDateTimeArithmetic},
+                    };
+                    let shared_age: ZonedDateTimeArithmetic = 1.hour().into();
                     route.middleware(
                         CacheHeaders::new()
                             .public()
                             .max_age(1.minute())
                             .private()
                             .max_age(5.minutes())
-                            .s_maxage(1.hour())
+                            .s_maxage(shared_age)
                             .etag(),
                     );
                     Ok(())
@@ -1306,7 +1310,7 @@ impl openrust::contracts::http::Middleware for AddJsonSource {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             request.transform_input(|fields| {

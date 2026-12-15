@@ -38,19 +38,22 @@ struct Output {
 }
 
 impl Output {
-    fn append(&mut self, stream: OutputStream, bytes: &[u8]) {
+    fn append(&mut self, stream: OutputStream, bytes: &[u8], index_chunks: bool) {
         let buffer = match stream {
             OutputStream::Stdout => &mut self.stdout,
             OutputStream::Stderr => &mut self.stderr,
         };
         let start = buffer.len();
         buffer.extend_from_slice(bytes);
-        self.chunks.push((stream, start..buffer.len()));
+        if index_chunks {
+            self.chunks.push((stream, start..buffer.len()));
+        }
     }
 }
 
 #[derive(Default)]
 struct LiveOutput {
+    native_api: bool,
     data: Mutex<Output>,
     changed: Notify,
     #[cfg(windows)]
@@ -104,7 +107,10 @@ pub struct InvokedProcess {
 impl InvokedProcess {
     pub(super) fn spawn(command: Command, child: ChildGroup, options: Options) -> Self {
         let id = child.child.id();
-        let output = Arc::default();
+        let output = Arc::new(LiveOutput {
+            native_api: options.native_api,
+            ..LiveOutput::default()
+        });
         let (signals, receiver) = mpsc::unbounded_channel();
         let capture = options.capture;
         let native_api = options.native_api;
@@ -158,7 +164,10 @@ impl InvokedProcess {
         native_timeout: Option<(bool, bool)>,
         native_api: bool,
     ) -> Self {
-        let output = Arc::new(LiveOutput::default());
+        let output = Arc::new(LiveOutput {
+            native_api,
+            ..LiveOutput::default()
+        });
         let fake = result.description.as_ref().map(|description| {
             let deliver = capture || callback.is_some();
             Mutex::new(description.invocation(callback.take(), deliver))
@@ -481,13 +490,19 @@ impl InvokedProcess {
     }
 
     fn finish(&self, status: Completion) -> Result<FactoryProcessResult> {
-        let output = self.read_output();
+        let mut output = self.read_output();
+        // 原生句柄只能消费一次，工厂句柄则允许再次读取已完成的输出。
+        let (stdout, stderr) = if self.output.native_api {
+            (std::mem::take(&mut output.stdout), std::mem::take(&mut output.stderr))
+        } else {
+            (output.stdout.clone(), output.stderr.clone())
+        };
         let result = FactoryProcessResult {
             command: self.command.clone(),
             exit_code: status.exit_code,
             actual_exit_code: status.actual_exit_code,
-            stdout: output.stdout.clone(),
-            stderr: output.stderr.clone(),
+            stdout,
+            stderr,
             description: None,
         };
         match status.idle_timeout {
@@ -545,7 +560,8 @@ async fn drive_with_pipes(
     tokio::pin!(input);
     let mut writing = true;
     let mut status = None;
-    let total_deadline = deadline(options.timeout)?;
+    let mut total_deadline = deadline(options.timeout)?;
+    let mut draining = false;
     let mut idle_deadline = deadline(options.idle_timeout)?;
     let mut out_buffer = [0; 8192];
     let mut err_buffer = [0; 8192];
@@ -555,12 +571,30 @@ async fn drive_with_pipes(
         if status.is_some() && stdout.is_none() && stderr.is_none() {
             break None;
         }
+        if draining && total_deadline.is_some_and(|end| Instant::now() >= end) {
+            break None;
+        }
         tokio::select! {
-            result = group.wait(), if status.is_none() => {
+            result = async {
+                if options.native_api {
+                    group.wait_native().await
+                } else {
+                    group.wait().await
+                }
+            }, if status.is_none() => {
                 let exit = result?;
                 #[cfg(windows)]
                 let _ = output.leader_exit_code.set(exit_code(exit));
                 status = Some(exit);
+                if options.native_api {
+                    // 主进程已回收，继承管道的其他进程不能无限延长等待。
+                    signals.close();
+                    writing = false;
+                    draining = true;
+                    total_deadline = Some(Instant::now() + Duration::from_millis(100));
+                    options.idle_timeout = None;
+                    idle_deadline = None;
+                }
             },
             result = &mut input, if writing => {
                 result?;
@@ -602,7 +636,7 @@ async fn drive_with_pipes(
                 }
             }
             () = wait_deadline(total_deadline) => {
-                break Some(false);
+                break (!draining).then_some(false);
             }
             () = wait_deadline(idle_deadline) => {
                 break Some(true);
@@ -680,8 +714,10 @@ fn record(
             .data
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .append(stream, bytes);
-        output.changed.notify_one();
+            .append(stream, bytes, !output.native_api);
+        if !output.native_api {
+            output.changed.notify_one();
+        }
     }
     if let Some(callback) = callback {
         callback(stream, bytes);

@@ -524,7 +524,7 @@ async fn browser_session_state_is_consumed_and_cross_application_callbacks_are_r
         assert_eq!(start.status(), 302);
         let session = cookie(&start);
         let redirect =
-            url::Url::parse(start.header("location").unwrap().to_str().unwrap()).unwrap();
+            url::Url::parse(start.header("location").unwrap()).unwrap();
         let state = redirect
             .query_pairs()
             .find(|(k, _)| k == "state")

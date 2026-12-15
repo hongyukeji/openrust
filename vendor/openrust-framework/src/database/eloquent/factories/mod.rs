@@ -90,14 +90,16 @@ mod faker_miscellaneous;
 mod faker_payment;
 mod faker_provider;
 mod faker_rng;
+mod faker_ranges;
 mod regex_pattern;
 mod relationships;
 mod typed;
 mod typed_parent;
 
-pub use faker::{Coordinates, CreditCardDetails, Faker, UniqueFaker, fake};
+pub use faker::{BooleanChance, Coordinates, CreditCardDetails, Faker, Unique, UniqueFaker, fake};
 pub use faker_image::ImageOptions;
 pub use faker_provider::{FakerExtension, FakerProvider};
+pub use faker_ranges::FakeInteger;
 
 pub use join_children::{FactoryChildInput, FactoryChildOperation};
 pub use relationships::{FactoryChild, FactoryParent};

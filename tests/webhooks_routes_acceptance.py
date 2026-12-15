@@ -969,15 +969,30 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             assert wire["name"] == "openrust_webhook_client::hints::hint"
             assert wire["data"] == {"id": stored_id, "revision": "hint-one"}
             assert wire["options"]["max_tries"] == 1
+            assert wire["options"]["fail_on_timeout"] is True
+            original_job = sql("SELECT id FROM jobs WHERE queue='webhook-hints'")
+            identity = json.dumps(["database", "webhook-hints", original_job, 1], separators=(",", ":"))
+            expected_claim = hashlib.sha256(identity.encode()).hexdigest()
             write_database(driver, sql,
                            "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
                            "SELECT queue,payload,0,NULL,available_at,created_at FROM jobs")
             worker("hint-handled")
+            claim = sql("SELECT claim_key FROM webhook_hints WHERE status='completed'")
+            assert claim == expected_claim
             worker("hint-duplicate")
+            assert sql("SELECT claim_key FROM webhook_hints WHERE status='completed'") == claim
             assert (root / "hint-handled").read_text() == "local-task"
             assert not (root / "hint-duplicate").exists()
 
             send(target, 202)
+            write_database(driver, sql,
+                           "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
+                           "SELECT queue,payload,0,NULL,available_at,created_at FROM jobs")
+            worker("hint-expired-on-check", FIXTURE_HINT_EXPIRE_ON_CHECK="1")
+            assert not (root / "hint-expired-on-check").exists()
+            assert sql("SELECT COUNT(*) FROM webhook_hints WHERE status='expired'") == "1"
+            # 复用剩余的同载荷任务，覆盖领取前已过期的分支。
+            write_database(driver, sql, "UPDATE webhook_hints SET status='pending' WHERE status='expired'")
             write_database(driver, sql, "UPDATE webhook_hints SET expires_at=0 WHERE status='pending'")
             worker("hint-expired")
             assert not (root / "hint-expired").exists()
@@ -1031,14 +1046,45 @@ def check_hint_retention(binary, env, driver, sql):
     insert_hint(2, "running", now - 180)
     insert_hint(3, "pending", now + 300)
     insert_hint(4, "failed", 1, "unrelated-scope")
+    insert_hint(5, "pending", 1)
+    insert_hint(6, "running", 1, "unrelated-scope")
+    recover = ("webhook-client:recover", "--lookup-hints", f"--scope={scope}")
+
+    def inspect_hint(suffix):
+        hint_id = f"11111111-1111-4111-8111-{suffix:012d}"
+        return json.loads(command(binary, env, "webhook-client:inspect", hint_id,
+                                  "--lookup-hint", f"--scope={scope}"))
+
+    assert inspect_hint(6) is None
+    assert inspect_hint(1)["recoverable"] is False
+    assert inspect_hint(2) == {
+        "id": "11111111-1111-4111-8111-000000000002", "profile": "hint",
+        "revision": "hint-one", "status": "running", "expires_at": now - 180,
+        "recoverable": True,
+    }
+
+    def status(suffix):
+        return sql(f"SELECT status FROM webhook_hints WHERE id='11111111-1111-4111-8111-{suffix:012d}'")
+
+    assert "可收尾 2 条" in command(binary, env, *recover, "--pretend")
+    assert status(5) == "pending" and status(2) == "running"
+    assert "已收尾 1 条" in command(binary, env, *recover, "--limit=1")
+    assert status(5) == "expired" and status(2) == "running"
+    assert "已收尾 1 条" in command(binary, env, *recover)
+    assert "已收尾 0 条" in command(binary, env, *recover)
+    assert inspect_hint(2)["recoverable"] is False
+    assert inspect_hint(5)["status"] == "expired"
+    assert [status(i) for i in range(1, 7)] == [
+        "running", "failed", "pending", "failed", "expired", "running",
+    ]
     result = command(binary, env, *command_args, f"--scope={scope}", "--pretend", "--limit=2")
-    assert "可清理 2 条" in result and sql("SELECT COUNT(*) FROM webhook_hints") == "7"
+    assert "可清理 2 条" in result and sql("SELECT COUNT(*) FROM webhook_hints") == "9"
     result = command(binary, env, *command_args, f"--scope={scope}", "--limit=1")
-    assert "已清理 1 条" in result and sql("SELECT COUNT(*) FROM webhook_hints") == "6"
+    assert "已清理 1 条" in result and sql("SELECT COUNT(*) FROM webhook_hints") == "8"
     result = command(binary, env, *command_args, f"--scope={scope}")
-    assert "已清理 2 条" in result
+    assert "已清理 3 条" in result
     assert sql("SELECT status FROM webhook_hints ORDER BY status").splitlines() == [
-        "failed", "ignored", "pending", "running",
+        "failed", "ignored", "pending", "running", "running",
     ]
     assert sql("SELECT COUNT(*) FROM jobs") == "0"
     assert sql("SELECT COUNT(*) FROM webhook_calls") == before

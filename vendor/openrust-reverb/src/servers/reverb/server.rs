@@ -10,7 +10,7 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::protocols::pusher::server::{Application, ClientEvents, Server};
+use crate::protocols::pusher::server::{Application, ClientEvents, RateLimit, Server};
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct Settings {
@@ -19,6 +19,8 @@ pub(crate) struct Settings {
     pub(crate) path: String,
     pub(crate) hostname: Option<String>,
     pub(crate) max_request_size: usize,
+    #[serde(default)]
+    options: super::tls::Options,
     scaling: Option<Scaling>,
 }
 
@@ -80,6 +82,8 @@ struct AppSettings {
     activity_timeout: u64,
     ping_interval: u64,
     max_connections: Option<usize>,
+    max_channels_per_connection: Option<usize>,
+    rate_limit: Option<RateLimit>,
     max_message_size: usize,
     accept_client_events_from: String,
 }
@@ -122,7 +126,7 @@ impl ReverbRuntime {
     }
 }
 
-pub(crate) struct ReverbRunner(pub std::sync::Arc<dyn Repository>);
+pub(crate) struct ReverbRunner(pub std::sync::Arc<dyn Repository>, pub std::path::PathBuf);
 
 impl Runner for ReverbRunner {
     fn signature(&self) -> &str {
@@ -158,7 +162,7 @@ impl Runner for ReverbRunner {
     fn run(&self, context: RunnerContext) -> HttpFuture<'_, RuntimeResult<()>> {
         Box::pin(async move {
             ReverbRuntime::from_config(self.0.as_ref())?
-                .prepare(context)
+                .prepare(context, &self.1)
                 .await?
                 .await
         })
@@ -171,7 +175,7 @@ impl Runner for ReverbRunner {
         Box::pin(async move {
             Ok(Some(
                 ReverbRuntime::from_config(self.0.as_ref())?
-                    .prepare(context)
+                    .prepare(context, &self.1)
                     .await?,
             ))
         })
@@ -179,16 +183,18 @@ impl Runner for ReverbRunner {
 }
 
 impl ReverbRuntime {
-    pub(crate) fn prepare(
-        &self,
+    pub(crate) fn prepare<'a>(
+        &'a self,
         shutdown: CancellationToken,
-    ) -> HttpFuture<'_, RuntimeResult<RunningService>> {
+        base: &'a std::path::Path,
+    ) -> HttpFuture<'a, RuntimeResult<RunningService>> {
         Box::pin(async move {
+            let tls = self.settings.options.acceptor(base)?;
             let applications = self
                 .applications
                 .iter()
                 .map(|app| {
-                    Ok(Application {
+                    let application = Application {
                         id: app.app_id.clone(),
                         key: app.key.clone(),
                         secret: app.secret.clone(),
@@ -208,10 +214,11 @@ impl ReverbRuntime {
                                 ));
                             }
                         },
-                    })
+                    };
+                    Ok((application, app.max_channels_per_connection.unwrap_or(1000), app.rate_limit))
                 })
                 .collect::<Result<Vec<_>, io::Error>>()?;
-            let mut server = Server::new(
+            let mut server = Server::with_limits(
                 applications,
                 &self.settings.path,
                 self.settings.max_request_size,
@@ -260,8 +267,14 @@ impl ReverbRuntime {
                 format!("/{path}")
             };
             Ok(Box::pin(async move {
-                println!("Reverb listening on ws://{address}{path}{advertised}");
-                server.serve(listener, shutdown).await?;
+                let scheme = if tls.is_some() { "wss" } else { "ws" };
+                println!("Reverb listening on {scheme}://{address}{path}{advertised}");
+                if let Some(acceptor) = tls {
+                    let listener = super::tls::TlsListener::new(listener, acceptor);
+                    server.serve_listener(listener, shutdown).await?;
+                } else {
+                    server.serve(listener, shutdown).await?;
+                }
                 Ok(())
             }) as RunningService)
         })

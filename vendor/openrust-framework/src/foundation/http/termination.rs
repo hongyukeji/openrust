@@ -12,7 +12,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 use super::Kernel;
 use crate::{
     contracts::http::{Kernel as _, Middleware, TerminableMiddleware},
-    http::{Body, HttpError, HttpFuture, Next, Request, RequestParts, Response, ResponseParts},
+    http::{Body, HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts},
 };
 
 struct Terminable<M>(Arc<M>);
@@ -37,7 +37,7 @@ impl<M: TerminableMiddleware> Middleware for Terminable<M> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         self.0.handle(request, next)
     }

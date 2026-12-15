@@ -877,11 +877,11 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
     let db = root.connection(Some(&mysql));
     let prefix = format!("migration-isolation-{}:", std::process::id());
     let key = format!("{prefix}framework/command-migrate");
-    let redis = RedisManager::new(Arc::new(Repository::new(BTreeMap::from([(
+    let redis = RedisManager::from_repository(Arc::new(Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"redis":{"default":{"url":redis_url}}}),
     )]))))
-    .connection(None)
+    .raw_connection(None)
     .unwrap();
 
     let command = |args: &[&str]| {

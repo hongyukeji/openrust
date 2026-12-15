@@ -27,6 +27,7 @@ pub(super) fn load(
         "default": get(env, "MAIL_MAILER", "log")?,
         "queue_connection": get(env, "MAIL_QUEUE_CONNECTION", Value::Null)?,
         "queue": get(env, "MAIL_QUEUE", Value::Null)?,
+        "logo": get(env, "MAIL_LOGO_URL", Value::Null)?,
 
         /*
         |--------------------------------------------------------------------------
@@ -75,7 +76,7 @@ pub(super) fn load(
         */
         "from": {
             "address": get(env, "MAIL_FROM_ADDRESS", "hello@example.com")?,
-            "name": get(env, "MAIL_FROM_NAME", "Example")?,
+            "name": get(env, "MAIL_FROM_NAME", get(env, "APP_NAME", "OpenRust")?)?,
         },
 
         /*

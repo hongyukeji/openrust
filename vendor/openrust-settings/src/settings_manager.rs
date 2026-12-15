@@ -787,7 +787,7 @@ impl SettingsRepository for SettingsManager {
             let group = group.to_owned();
             let version = snapshot.version.clone();
             transaction
-                .after_commit(move || {
+                .after_commit_boxed(move || {
                     Box::pin(async move {
                         manager.announce(&group, version).await;
                         Ok(())

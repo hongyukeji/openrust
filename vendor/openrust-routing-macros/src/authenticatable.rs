@@ -109,14 +109,22 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         .marked
         .get("username")
         .copied()
-        .or(email)
-        .map(|field| field_name(field).unraw().to_string());
+        .or(email);
+    let username_column = username.map(column_name).transpose()?.unwrap_or_else(|| "email".into());
+    let username = username.map(|field| field_name(field).unraw().to_string());
     let (login_field, username) = match username {
         Some(name) => (
             quote!(const LOGIN_FIELD: &'static str = #name;),
             quote!(::core::option::Option::Some(#name)),
         ),
         None => (quote!(), quote!(::core::option::Option::None)),
+    };
+    let email_column = match email {
+        Some(field) => {
+            let column = column_name(field)?;
+            quote!(::core::option::Option::Some(#column))
+        }
+        None => quote!(::core::option::Option::None),
     };
     let email = match email {
         Some(field) => {
@@ -127,14 +135,14 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
     };
 
     let id_type = &id.ty;
+    let id_column = column_name(id)?;
     let id = field_name(id);
-    let id_column = id.unraw().to_string();
     let password_type = &password.ty;
+    let password_column = column_name(password)?;
     let password = field_name(password);
-    let password_column = password.unraw().to_string();
     let token_type = &token.ty;
+    let token_column = column_name(token)?;
     let token = field_name(token);
-    let token_column = token.unraw().to_string();
 
     let password_value = quote_spanned! {password_type.span()=>
         ::openrust::auth::__private::PasswordField::password(&self.#password)
@@ -148,6 +156,13 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         impl #generics ::openrust::auth::Authenticatable for #name #usage #constraints {
             type Id = #id_type;
             #login_field
+            const RESET_EMAIL_FIELD: ::core::option::Option<&'static str> = #email;
+
+            fn __session_user(self) -> ::openrust::auth::AuthResult<
+                ::std::boxed::Box<dyn ::openrust::contracts::auth::Authenticatable>
+            > {
+                Ok(::std::boxed::Box::new(self))
+            }
 
             fn auth_id(&self) -> Self::Id {
                 ::core::clone::Clone::clone(&self.#id)
@@ -184,8 +199,12 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
                 <Self as ::openrust::auth::Authenticatable>::LOGIN_FIELD
             }
 
+            fn username_column() -> &'static str {
+                #username_column
+            }
+
             fn password_reset_email_field() -> ::core::option::Option<&'static str> {
-                <Self as ::openrust::auth::__private::DerivedAuthenticatable>::EMAIL
+                #email_column
             }
 
             fn get_auth_identifier_name(&self) -> &str { #id_column }
@@ -211,6 +230,13 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         }
     });
     Ok(quote!(#native #legacy))
+}
+
+fn column_name(field: &Field) -> syn::Result<String> {
+    match field.attrs.iter().find(|attr| attr.path().is_ident("__auth_column")) {
+        Some(attr) => Ok(attr.parse_args::<syn::LitStr>()?.value()),
+        None => Ok(field_name(field).unraw().to_string()),
+    }
 }
 
 fn field_name(field: &Field) -> &syn::Ident {

@@ -52,6 +52,29 @@ struct PreciseNumber {
 #[derive(database::Json)]
 struct InvalidJson;
 
+#[test]
+fn json_parameters_redact_debug_but_keep_the_serialization_error() {
+    use database::{QueryParameter, QueryValue};
+
+    let explicit = database::Value::json(InvalidJson);
+    let wrapped = database::Json(InvalidJson);
+    let items = vec![InvalidJson];
+    let derived = InvalidJson;
+    for parameter in [
+        explicit.query_value(),
+        wrapped.query_value(),
+        items.query_value(),
+        derived.query_value(),
+    ] {
+        assert!(!format!("{parameter:?}").contains("JSON 探针拒绝序列化"));
+        let QueryValue::Invalid(error) = parameter else {
+            panic!("应保留序列化错误");
+        };
+        assert_eq!(error.to_string(), "JSON 探针拒绝序列化");
+        assert!(error.source().unwrap().is::<serde_json::Error>());
+    }
+}
+
 impl Serialize for InvalidJson {
     fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
         Err(serde::ser::Error::custom("JSON 探针拒绝序列化"))
@@ -143,7 +166,7 @@ async fn exercise(
     assert_eq!(row.try_get::<Value>(3_usize)?, json!([0, 255]));
 
     connection
-        .transaction(
+        .transaction_boxed(
             |transaction| {
                 Box::pin(async move {
                     let invalid = InvalidJson;

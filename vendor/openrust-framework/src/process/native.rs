@@ -32,11 +32,14 @@ type OnOutput = Box<dyn FnMut(&Output) + Send + 'static>;
 struct OutputChunks {
     pending: [Vec<u8>; 2],
     callback: Option<OnOutput>,
-    sender: tokio::sync::mpsc::UnboundedSender<Output>,
+    sender: Option<tokio::sync::mpsc::UnboundedSender<Output>>,
 }
 
 impl OutputChunks {
     fn receive(&mut self, kind: OutputKind, bytes: &[u8]) {
+        if self.callback.is_none() && self.sender.as_ref().is_none_or(|sender| sender.is_closed()) {
+            return;
+        }
         let index = match kind {
             OutputKind::Stdout => 0,
             OutputKind::Stderr => 1,
@@ -58,7 +61,9 @@ impl OutputChunks {
         if let Some(callback) = &mut self.callback {
             callback(&output);
         }
-        let _ = self.sender.send(output);
+        if let Some(sender) = &self.sender {
+            let _ = sender.send(output);
+        }
     }
 }
 
@@ -171,10 +176,10 @@ impl Process {
     #[track_caller]
     pub fn start(self) -> Result<RunningProcess> {
         let caller = Location::caller();
-        self.start_at(caller).map_err(|error| error.at(caller))
+        self.start_at(caller, true).map_err(|error| error.at(caller))
     }
 
-    fn start_at(self, caller: &'static Location<'static>) -> Result<RunningProcess> {
+    fn start_at(self, caller: &'static Location<'static>, stream: bool) -> Result<RunningProcess> {
         let factory = ProcessFacade::get_facade_root().unwrap_or_else(|_| {
             panic!(
                 "process 需要应用上下文（{}:{}）",
@@ -188,17 +193,20 @@ impl Process {
         let command = pending.command().display();
         let invocation = pending.invocation();
         let limits = pending.limits();
-        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-        let mut chunks = OutputChunks {
-            pending: Default::default(),
-            callback: self.callback,
-            sender,
-        };
-        let process = pending
-            .start_with_output(move |kind: OutputStream, bytes| {
+        let (sender, receiver) = stream.then(tokio::sync::mpsc::unbounded_channel).unzip();
+        let process = if sender.is_some() || self.callback.is_some() {
+            let mut chunks = OutputChunks {
+                pending: Default::default(),
+                callback: self.callback,
+                sender,
+            };
+            pending.start_with_output(move |kind: OutputStream, bytes| {
                 chunks.receive(kind, bytes);
             })
-            .map_err(|error| match error {
+        } else {
+            pending.start()
+        };
+        let process = process.map_err(|error| match error {
                 super::Error::Io(error) => {
                     let hint = if invocation
                         .program()
@@ -227,7 +235,7 @@ impl Process {
     }
 
     async fn run_at(self, caller: &'static Location<'static>) -> Result<ProcessResult> {
-        let running = self.start_at(caller).map_err(|error| error.at(caller))?;
+        let running = self.start_at(caller, false).map_err(|error| error.at(caller))?;
         running.wait().await.map_err(|error| error.at(caller))
     }
 }

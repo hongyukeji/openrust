@@ -6,7 +6,7 @@ use openrust::{
     contracts::http::Middleware,
     database::DatabaseManager,
     foundation::Application,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     queue::{JobContext, JobOptions, QueueManager},
     routing::RoutingError,
     support::{ProviderResult, ServiceProvider, facades::Route},
@@ -32,7 +32,7 @@ impl Middleware for AwaitShutdownRelease {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let response = next.run(request).await;

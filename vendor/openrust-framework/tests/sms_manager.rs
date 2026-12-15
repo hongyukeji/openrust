@@ -119,7 +119,7 @@ async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
             drop(nested);
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         sms::to("+15555550123").queue("rollback").await.unwrap();
                         Ok(())
@@ -131,7 +131,7 @@ async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
             transaction.roll_back(None).await.unwrap();
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         sms::to("+15555550123")
                             .queue("commit")
@@ -417,7 +417,7 @@ async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
         .scope(async {
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         sms::to("+15555550123").queue("rolled back").await.unwrap();
                         assert_eq!(Db::table("jobs")?.count().await?, 0);
@@ -430,7 +430,7 @@ async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             let mut transaction = Db::begin_transaction().await.unwrap();
             transaction
-                .scope(|_| {
+                .scope_boxed(|_| {
                     Box::pin(async {
                         sms::to("+1 (555) 555-0123")
                             .queue("private fixture text")

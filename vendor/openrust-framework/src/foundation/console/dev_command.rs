@@ -237,7 +237,8 @@ async fn shutdown(input: &Input, terminal: bool) -> io::Result<()> {
     }
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{SignalKind, signal};
+        use crate::console::unix::signal;
+        use tokio::signal::unix::SignalKind;
         let mut hangup = signal(SignalKind::hangup())?;
         let mut quit = signal(SignalKind::quit())?;
         tokio::select! {

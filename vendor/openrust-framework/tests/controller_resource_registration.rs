@@ -77,7 +77,7 @@ impl openrust::contracts::http::Middleware for ResourceTrace {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await.with_header("x-resource", "traced")) })
     }

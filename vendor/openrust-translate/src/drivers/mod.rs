@@ -11,7 +11,7 @@ use std::{net::IpAddr, sync::Arc, time::Duration};
 use http::{HeaderMap, HeaderValue, Method};
 use openrust::{
     config::Environment,
-    http::client::{Error as HttpError, Factory, PendingRequest, Response},
+    http::client::{Error as HttpError, Factory, RequestBuilder, Response},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -134,7 +134,7 @@ impl Endpoint {
     async fn post(
         &self,
         body: &(impl Serialize + ?Sized),
-        configure: impl FnOnce(PendingRequest) -> PendingRequest,
+        configure: impl FnOnce(RequestBuilder) -> RequestBuilder,
     ) -> TranslationResult<Response> {
         self.http
             .without_global_configuration_async(async {
@@ -164,7 +164,7 @@ impl Endpoint {
             .map_err(transport_error)
     }
 
-    fn pending(&self) -> PendingRequest {
+    fn pending(&self) -> RequestBuilder {
         self.http
             .pending_request()
             .accept_json()
@@ -179,7 +179,7 @@ impl Endpoint {
 fn transport_error(error: HttpError) -> TranslationError {
     match error {
         HttpError::Timeout => TranslationError::Timeout,
-        HttpError::BodyTooLarge | HttpError::InvalidJson(_) => TranslationError::InvalidResponse,
+        HttpError::BodyTooLarge | HttpError::InvalidJson(_) | HttpError::Decode(_) => TranslationError::InvalidResponse,
         _ => TranslationError::Transport,
     }
 }

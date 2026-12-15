@@ -70,7 +70,7 @@ impl UsageStore {
             attempt.to_owned(),
         );
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (id, upstream, attempt) = (id.clone(), upstream.clone(), attempt.clone());
                     Box::pin(async move {

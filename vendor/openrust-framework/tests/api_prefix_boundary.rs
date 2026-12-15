@@ -95,7 +95,7 @@ fn request_span_names_use_effective_methods_and_route_templates() {
 async fn request_span_subscriber_fixture() {
     use openrust::{
         contracts::http::Middleware,
-        http::{Method, Next},
+        http::{Method, BorrowedNext},
     };
     use std::{fmt::Debug, sync::Mutex};
     use tracing::{
@@ -149,7 +149,7 @@ async fn request_span_subscriber_fixture() {
         fn handle<'a>(
             &'a self,
             request: &'a mut Request,
-            next: Next<'a>,
+            next: BorrowedNext<'a>,
         ) -> HttpFuture<'a, Result<Response, HttpError>> {
             Box::pin(async move {
                 Ok(next

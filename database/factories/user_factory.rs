@@ -11,7 +11,7 @@ pub(crate) struct UserFactory;
 
 impl UserFactory {
     fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<User>> {
-        let email = fake.unique(false).safe_email()?;
+        let email = fake.unique_with_reset(false).safe_email()?;
         let remember_token = fake.regexify("[A-Za-z0-9]{10}")?;
         Ok(create!(User {
             name: fake.name(),

@@ -93,7 +93,7 @@ impl ModerationStore {
         let clock = database_clock_query(&self.connection);
         let transaction = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let request = record.clone();
                     let scope_key = scope_key.clone();
@@ -341,6 +341,7 @@ fn decode(row: Row) -> ModerationResult<VideoReview> {
         }
     }
     Ok(VideoReview {
+        stored_profile: text("profile_revision")?.into(),
         id: text("review_id")?.into(),
         check_id: text("check_id")?.into(),
         content_id: text("content_id")?.into(),

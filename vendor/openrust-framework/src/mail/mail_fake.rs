@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::queue::DispatchOptions;
 
-use super::{SentMessage, mailables::Envelope};
+use super::{DeliveredMessage, mailables::Envelope};
 
 pub(super) type FakeState = Arc<RwLock<Option<Arc<MailFake>>>>;
 
@@ -13,7 +13,7 @@ pub struct RecordedMail {
     pub mailer: String,
     pub envelope: Envelope,
     pub locale: Option<String>,
-    pub message: Option<SentMessage>,
+    pub message: Option<DeliveredMessage>,
     pub queue: Option<DispatchOptions>,
 }
 

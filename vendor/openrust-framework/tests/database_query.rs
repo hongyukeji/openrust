@@ -3155,7 +3155,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .unwrap()
         .order_by_column("id", "desc")
         .limit(1)
-        .max("id")
+        .max_untyped("id")
         .await
         .unwrap();
     assert_eq!(union_count, Value::Integer(3));
@@ -3567,7 +3567,7 @@ async fn postgres_transaction_pool_binds_without_named_statements() {
         .unwrap();
     assert_eq!(rows[0].get("label"), Some(&label.into()));
     for number in 2..10 {
-        pool.transaction(
+        pool.transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.statement(
@@ -3592,7 +3592,7 @@ async fn postgres_transaction_pool_binds_without_named_statements() {
         .unwrap();
     }
     let failed = pool
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 Box::pin(async move {
                     tx.statement(
@@ -3816,7 +3816,7 @@ async fn verify_queries(db: Connection) {
     assert_eq!(
         table()
             .where_between("score", [5.into(), 20.into()])
-            .max("score")
+            .max_untyped("score")
             .await
             .unwrap(),
         20.into()
@@ -3826,7 +3826,7 @@ async fn verify_queries(db: Connection) {
         2
     );
     assert_eq!(
-        table().r#where("id", "=", 50).sum("score").await.unwrap(),
+        table().r#where("id", "=", 50).sum_untyped("score").await.unwrap(),
         0.into()
     );
     assert!(table().r#where("id", "=", 1).exists().await.unwrap());
@@ -5053,7 +5053,7 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         ));
         assert!(
             db.table("json_updates")
-                .update_or_insert(
+                .update_or_insert_untyped(
                     BTreeMap::from([("id".into(), 1.into())]),
                     BTreeMap::from([("options->profile->committed".into(), true.into())]),
                 )

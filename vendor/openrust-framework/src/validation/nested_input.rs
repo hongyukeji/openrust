@@ -17,6 +17,7 @@ use super::{
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
+    const NORMALIZE_COMPARISON: bool = false;
     fn order_confirmation(_value: &mut Value) {}
     const HAS_CHILD_RULES: bool = true;
     const NULLABLE_ITEM: bool = false;
@@ -47,6 +48,10 @@ pub trait NestedInput {
         None
     }
     fn inspect_nested(_value: &Value, _probe: &mut InputProbe) {}
+    // 派生宏无法展开类型别名，集合自身负责逐个检查成员。
+    fn inspect_member(value: &Value, probe: &mut InputProbe) {
+        Self::inspect_nested(value, probe);
+    }
     fn normalize_nested_aliases(_value: &mut Value, _aliases: &mut InputAliases) {}
 }
 
@@ -81,6 +86,13 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn inspect_member(value: &Value, probe: &mut InputProbe) {
+        if !value.is_null() {
+            T::inspect_member(value, probe);
+        }
+    }
+
+    const NORMALIZE_COMPARISON: bool = T::NORMALIZE_COMPARISON;
     fn order_confirmation(value: &mut Value) {
         T::order_confirmation(value);
     }
@@ -137,6 +149,11 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn inspect_member(value: &Value, probe: &mut InputProbe) {
+        T::inspect_member(value, probe);
+    }
+
+    const NORMALIZE_COMPARISON: bool = T::NORMALIZE_COMPARISON;
     fn order_confirmation(value: &mut Value) {
         T::order_confirmation(value);
     }
@@ -191,6 +208,11 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn inspect_member(value: &Value, probe: &mut InputProbe) {
+        T::inspect_member(value, probe);
+    }
+
+    const NORMALIZE_COMPARISON: bool = T::NORMALIZE_COMPARISON;
     fn order_confirmation(value: &mut Value) {
         T::order_confirmation(value);
     }
@@ -255,14 +277,17 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    const NORMALIZE_COMPARISON: bool = T::NORMALIZE_COMPARISON;
     fn order_confirmation(value: &mut Value) {
         if let Value::Array(items) = value {
             items.iter_mut().for_each(T::order_confirmation);
         }
     }
     fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+        let keys = paths.sequence_keys(self.len());
         for (index, value) in self.iter().enumerate() {
-            paths.under(&index.to_string(), |paths| value.collect_json_fields(paths));
+            let key = keys.as_ref().map_or_else(|| index.to_string(), |keys| keys[index].clone());
+            paths.under(&key, |paths| value.collect_json_fields(paths));
         }
     }
 
@@ -299,7 +324,7 @@ impl<T: NestedInput> NestedInput for Vec<T> {
         aliases.sequence(value, T::normalize_nested_aliases);
     }
     fn inspect_nested(value: &Value, probe: &mut InputProbe) {
-        probe.sequence(value, T::inspect_nested);
+        probe.sequence(value, T::inspect_member);
     }
     const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
@@ -320,8 +345,30 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 }
 
 // 仅支持能按标准文本形式投影到输入路径的键，不假定自定义 Display 等同于 Serde 名称。
-trait InputMapKey: ToString + std::str::FromStr + Eq + std::hash::Hash {
+pub(super) trait InputMapKey: ToString + std::str::FromStr + Eq + std::hash::Hash {
     const CHECK_COLLISIONS: bool = true;
+
+    fn decode_key(key: &str) -> Option<Self> {
+        key.parse().ok()
+    }
+
+    fn valid_key(key: &str, _: bool) -> bool {
+        !Self::CHECK_COLLISIONS || Self::decode_key(key).is_some()
+    }
+}
+
+impl InputMapKey for bool {
+    fn valid_key(key: &str, json: bool) -> bool {
+        if json {
+            matches!(key, "true" | "false")
+        } else {
+            Self::decode_key(key).is_some()
+        }
+    }
+
+    fn decode_key(key: &str) -> Option<Self> {
+        super::form_value::parse_bool(key)
+    }
 }
 
 impl InputMapKey for String {
@@ -332,37 +379,52 @@ macro_rules! input_map_keys {
     ($($key:ty),+ $(,)?) => {$(impl InputMapKey for $key {})+};
 }
 
+macro_rules! integer_inputs {
+    ($apply:ident) => {
+        $apply!(
+            i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize,
+            std::num::NonZeroI8, std::num::NonZeroI16, std::num::NonZeroI32,
+            std::num::NonZeroI64, std::num::NonZeroI128, std::num::NonZeroIsize,
+            std::num::NonZeroU8, std::num::NonZeroU16, std::num::NonZeroU32,
+            std::num::NonZeroU64, std::num::NonZeroU128, std::num::NonZeroUsize
+        );
+    };
+}
+
+pub(super) use integer_inputs;
+
+macro_rules! integer_map_keys {
+    ($($key:ty),+ $(,)?) => {$(
+        impl InputMapKey for $key {
+            fn decode_key(key: &str) -> Option<Self> {
+                if !super::input_key::canonical_integer(key) {
+                    return None;
+                }
+                key.parse().ok()
+            }
+        }
+    )+};
+}
+
+integer_inputs!(integer_map_keys);
 input_map_keys!(
-    i8,
-    i16,
-    i32,
-    i64,
-    i128,
-    isize,
-    u8,
-    u16,
-    u32,
-    u64,
-    u128,
-    usize,
-    std::num::NonZeroI8,
-    std::num::NonZeroI16,
-    std::num::NonZeroI32,
-    std::num::NonZeroI64,
-    std::num::NonZeroI128,
-    std::num::NonZeroIsize,
-    std::num::NonZeroU8,
-    std::num::NonZeroU16,
-    std::num::NonZeroU32,
-    std::num::NonZeroU64,
-    std::num::NonZeroU128,
-    std::num::NonZeroUsize,
-    uuid::Uuid
+    uuid::Uuid,
+    ulid::Ulid,
+    std::net::IpAddr,
+    std::net::Ipv4Addr,
+    std::net::Ipv6Addr,
+    char,
+    jiff::Timestamp,
+    jiff::civil::Date,
+    jiff::civil::DateTime,
+    jiff::civil::Time,
+    jiff::SignedDuration,
 );
 
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<K: InputMapKey, T: NestedInput $(, $hasher)?> NestedInput for $map<K, T $(, $hasher)?> {
+            const NORMALIZE_COMPARISON: bool = T::NORMALIZE_COMPARISON;
             fn order_confirmation(value: &mut Value) {
                 if let Value::Object(items) = value {
                     items.values_mut().for_each(T::order_confirmation);
@@ -401,16 +463,13 @@ macro_rules! nested_map_values {
             }
 
             fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
-                if K::CHECK_COLLISIONS && let Some(fields) = value.as_object() {
-                    let mut seen = std::collections::HashSet::new();
-                    if fields.keys().filter_map(|key| key.parse::<K>().ok()).any(|key| !seen.insert(key)) {
-                        aliases.mark_map_collision();
-                    }
+                if K::CHECK_COLLISIONS && let Some(fields) = value.as_object_mut() {
+                    aliases.normalize_map_keys::<K>(fields);
                 }
                 aliases.map(value, T::normalize_nested_aliases);
             }
             fn inspect_nested(value: &Value, probe: &mut InputProbe) {
-                probe.map(value, T::inspect_nested);
+                probe.typed_map::<K>(value, T::inspect_member);
             }
             const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
             fn nested_rules() -> ValidationResult<RuleSet> {
@@ -433,9 +492,28 @@ macro_rules! nested_map_values {
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
+// 集合按转换后的值查找成员，映射键与提交位置保持原样。
+fn transform_set_item(item: &mut Value, transform: super::TextTransform) {
+    match item {
+        Value::String(text) => super::TransformText::transform_text(text, transform),
+        Value::Array(items) => {
+            for item in items {
+                transform_set_item(item, transform);
+            }
+        }
+        Value::Object(entries) => {
+            for value in entries.values_mut() {
+                transform_set_item(value, transform);
+            }
+        }
+        _ => {}
+    }
+}
+
 macro_rules! nested_sets {
     ($(($set:path, $bound:path $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput + serde::de::DeserializeOwned + Eq + $bound $(, $hasher: std::hash::BuildHasher)?> NestedInput for $set {
+            const NORMALIZE_COMPARISON: bool = true;
             fn order_confirmation(value: &mut Value) {
                 if let Value::Array(items) = value {
                     for item in items.iter_mut() {
@@ -476,7 +554,7 @@ macro_rules! nested_sets {
             }
 
             fn inspect_nested(value: &Value, probe: &mut InputProbe) {
-                probe.sequence(value, T::inspect_nested);
+                probe.sequence(value, T::inspect_member);
             }
 
             fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
@@ -487,8 +565,8 @@ macro_rules! nested_sets {
                 let mut items = value.clone();
                 let transform = aliases.set_transform();
                 let decode = |item: &mut Value| {
-                    if let (Value::String(text), Some(transform)) = (&mut *item, transform) {
-                        super::TransformText::transform_text(text, transform);
+                    if let Some(transform) = transform {
+                        transform_set_item(item, transform);
                     }
                     if !aliases.has_decoded_value
                         && let Ok(decoded) = T::deserialize(super::form_value::FormValue::new(item.clone()))
@@ -515,8 +593,39 @@ nested_sets!(
     (indexmap::IndexSet<T, S>, std::hash::Hash, S)
 );
 
+macro_rules! inspect_scalar_member {
+    () => {
+        fn inspect_member(value: &Value, probe: &mut InputProbe) {
+            probe.collect_value::<Self>(value, Self::inspect_nested);
+        }
+    };
+}
+
 // 标量本身没有子规则，但外层映射仍需检查解码后的键是否唯一。
 macro_rules! scalar_input {
+    (@value $value:expr) => { super::__private::field_value($value).map(Some) };
+    (@value $value:expr, $fmt:literal) => { Ok(Some(Value::String(format!($fmt, $value)))) };
+    ($($ty:ty $(=> $fmt:literal)?),+ $(,)?) => {$(
+        impl NestedInput for $ty {
+            inspect_scalar_member!();
+
+            const HAS_CHILD_RULES: bool = false;
+
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                Ok(RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                scalar_input!(@value self $(, $fmt)?)
+            }
+        }
+    )+};
+}
+
+integer_inputs!(scalar_input);
+scalar_input!(String, bool, char);
+
+macro_rules! json_input {
     ($($ty:ty),+ $(,)?) => {$(
         impl NestedInput for $ty {
             const HAS_CHILD_RULES: bool = false;
@@ -525,20 +634,32 @@ macro_rules! scalar_input {
                 Ok(RuleSet::new())
             }
 
+            fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+                paths.include_current(json_condition_matches);
+            }
+
             fn nested_value(&self) -> ValidationResult<Option<Value>> {
-                super::__private::field_value(self).map(Some)
+                Ok(Some(Value::from(self.clone())))
             }
         }
     )+};
 }
 
+json_input!(Value, serde_json::Map<String, Value>);
+
 scalar_input!(
-    String, bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+    jiff::civil::DateTime => "{}",
+    jiff::civil::Time => "{}",
+    jiff::Zoned => "{}",
+    jiff::SignedDuration => "{}",
+    crate::time::ExactDuration => "{:?}",
 );
 
 macro_rules! scalar_format {
     ($($ty:ty => $rule:expr),+ $(,)?) => {$(
         impl NestedInput for $ty {
+            inspect_scalar_member!();
+
             fn field_rule() -> Option<Rule> {
                 Some($rule)
             }
@@ -565,7 +686,16 @@ scalar_format!(
 );
 
 impl NestedInput for crate::numeric::Decimal {
+    inspect_scalar_member!();
+
+    const NORMALIZE_COMPARISON: bool = true;
     const HAS_CHILD_RULES: bool = false;
+
+    fn order_confirmation(value: &mut Value) {
+        if let Some(number) = super::numeric_rule::number(value) {
+            *value = Value::String(number.normalized().to_string());
+        }
+    }
 
     fn accepts_decimal(path: &[String]) -> bool {
         path.is_empty()
@@ -584,6 +714,8 @@ impl NestedInput for crate::numeric::Decimal {
 macro_rules! float_input {
     ($($ty:ty),+) => {$(
         impl NestedInput for $ty {
+            inspect_scalar_member!();
+
             const HAS_CHILD_RULES: bool = false;
 
             fn accepts_input_number(path: &[String]) -> bool {
@@ -604,6 +736,8 @@ macro_rules! float_input {
 float_input!(f32, f64);
 
 impl NestedInput for super::InputNumber {
+    inspect_scalar_member!();
+
     const HAS_CHILD_RULES: bool = false;
 
     fn accepts_input_number(path: &[String]) -> bool {
@@ -620,6 +754,8 @@ impl NestedInput for super::InputNumber {
 }
 
 impl NestedInput for crate::http::UploadedFile {
+    inspect_scalar_member!();
+
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
         Some(files.push(self))
     }
@@ -642,6 +778,8 @@ impl NestedInput for crate::http::UploadedFile {
 }
 
 impl NestedInput for crate::hash::Password {
+    inspect_scalar_member!();
+
     fn field_rule() -> Option<Rule> {
         Some(Rule::password_bytes())
     }
@@ -845,6 +983,14 @@ impl<T> ProjectJsonField<T> for &FieldInput<T> {
 }
 
 pub trait InspectChildren {
+    fn register_comparison(&self, _aliases: &mut InputAliases, _name: &str) {}
+
+    fn distinct_projection(&self, rule: Rule) -> Rule {
+        rule
+    }
+
+    fn order_child_confirmation(&self, _value: &mut Value) {}
+
     fn accepts_child_decimal(&self, _path: &[String]) -> bool {
         false
     }
@@ -860,6 +1006,31 @@ pub trait InspectChildren {
 }
 
 impl<T: NestedInput> InspectChildren for FieldInput<T> {
+    fn register_comparison(&self, aliases: &mut InputAliases, name: &str) {
+        use super::input_aliases::Comparison;
+        if T::accepts_decimal(&[]) {
+            aliases.field_comparison(name, Comparison::Decimal);
+        } else if T::NORMALIZE_COMPARISON {
+            aliases.field_comparison(name, Comparison::Normalize(T::order_confirmation));
+        }
+    }
+
+    fn distinct_projection(&self, mut rule: Rule) -> Rule {
+        if T::NORMALIZE_COMPARISON
+            && let super::rule::Kind::CollectionDistinct {
+                normalize,
+                set: false,
+            } = &mut rule.0
+        {
+            *normalize = Some(T::order_confirmation);
+        }
+        rule
+    }
+
+    fn order_child_confirmation(&self, value: &mut Value) {
+        T::order_confirmation(value);
+    }
+
     fn accepts_child_decimal(&self, path: &[String]) -> bool {
         T::accepts_decimal(path)
     }

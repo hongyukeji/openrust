@@ -30,12 +30,23 @@ impl TypedRepository {
     }
 }
 
+#[derive(Clone)]
 pub struct TypedLock {
     repository: Arc<Repository>,
     name: String,
     owner: String,
     ttl: Duration,
     interval: Duration,
+}
+
+impl fmt::Debug for TypedLock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TypedLock")
+            .field("name", &self.name)
+            .field("ttl", &self.ttl)
+            .field("interval", &self.interval)
+            .finish_non_exhaustive()
+    }
 }
 
 impl TypedLock {
@@ -57,6 +68,7 @@ impl TypedLock {
         &self.owner
     }
 
+    #[must_use]
     pub fn between_attempts(mut self, wait: impl Into<ExactDuration>) -> Self {
         self.interval = wait.into().into();
         self
@@ -128,6 +140,8 @@ async fn run<T, Fut: Future<Output = Result<T>>>(
     Ok(value)
 }
 
+#[derive(Debug)]
+#[must_use = "等待该句柄或调用 get 才会尝试获取锁"]
 pub struct Block<'a> {
     lock: &'a TypedLock,
     wait: Duration,

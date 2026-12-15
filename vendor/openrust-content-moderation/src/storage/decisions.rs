@@ -49,7 +49,7 @@ impl ModerationStore {
         let control = self.revision_control(&request.content_id, &request.content_revision);
         let written = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (fields, clock, control) = (fields.clone(), clock.clone(), control.clone());
                     Box::pin(async move {

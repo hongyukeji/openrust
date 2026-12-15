@@ -5,7 +5,7 @@ use tokio::{
     process::Command,
 };
 
-use crate::mail::{MailFuture, MailResult, Message, SentMessage, transport};
+use crate::mail::{MailFuture, MailResult, Email, SentMessage, transport};
 
 use super::Transport;
 
@@ -33,14 +33,14 @@ impl SendmailTransport {
         })
     }
 
-    async fn deliver(&self, message: &Message) -> MailResult<()> {
+    async fn deliver(&self, message: &Email) -> MailResult<()> {
         let mut process = Command::new(&self.program);
         process
             .args(&self.args)
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stderr(Stdio::null());
-        let envelope = message.0.envelope();
+        let envelope = message.mime()?.envelope();
         let sender = envelope
             .from()
             .ok_or_else(|| transport("A sendmail sender is required."))?;
@@ -116,14 +116,15 @@ impl SendmailTransport {
 }
 
 impl Transport for SendmailTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
+            let prepared = message.materialize().await?;
+            let message = prepared.as_ref();
+            message.require_body()?;
             tokio::time::timeout(Duration::from_secs(60), self.deliver(message))
                 .await
                 .map_err(|_| transport("Sendmail timed out."))??;
-            Ok(SentMessage {
-                message: message.clone(),
-            })
+            Ok(SentMessage::default())
         })
     }
 }

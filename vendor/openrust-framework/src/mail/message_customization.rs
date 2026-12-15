@@ -28,6 +28,7 @@ impl MessageCustomization {
 }
 
 /// The shared message data used to build both MIME and provider requests.
+#[derive(Deserialize, Serialize)]
 pub struct MessageDraft {
     pub envelope: Envelope,
     pub headers: Headers,

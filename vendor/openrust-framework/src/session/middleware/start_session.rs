@@ -2,7 +2,7 @@ use crate::{
     contracts::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
-    http::{HttpError, HttpFuture, Method, Next, Request, Response, ResponseFlash},
+    http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response, ResponseFlash},
     session::{SessionError, SessionManager, session_manager::RequestSession, store::valid_id},
     support::facades::{Auth, Url, current_container},
     testing::TestSessionSeed,
@@ -15,7 +15,7 @@ impl Middleware for StartSession {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let manager = current_container()
@@ -56,7 +56,7 @@ impl Middleware for StartSession {
 async fn handle_session(
     manager: &SessionManager,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
     RequestSession {
         store: mut session,
         database_user,

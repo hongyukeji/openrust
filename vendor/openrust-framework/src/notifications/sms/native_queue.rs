@@ -35,38 +35,44 @@ impl NativeSmsDelivery {
     pub(in crate::notifications) const NAME: &'static str = "sms.deliver.v1";
 }
 
+impl super::SmsManager {
+    pub(crate) fn apply_queue_defaults(&self, options: &mut DispatchOptions) -> Result<()> {
+        if options.connection.is_none() {
+            options.connection = self.queue_setting("sms.queue_connection").map_err(crate::fail)?;
+        }
+        if options.queue.is_none() {
+            options.queue = self.queue_setting("sms.queue").map_err(crate::fail)?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) async fn queue_native(
     sender: Option<String>,
     message: crate::sms::Sms,
     mut options: DispatchOptions,
+    display_name: Option<&'static str>,
 ) -> Result<()> {
     let manager = Sms::get_facade_root()?;
     let sender = manager.select_profile(sender.as_deref())?;
-    if options.connection.is_none() {
-        options.connection = manager.queue_setting("sms.queue_connection").map_err(crate::fail)?;
-    }
-    if options.queue.is_none() {
-        options.queue = manager.queue_setting("sms.queue").map_err(crate::fail)?;
-    }
+    manager.apply_queue_defaults(&mut options)?;
     let queue = Queue::get_facade_root()?;
     let (connection, queue_name) = queue.route_chain_step(&options)?;
     if let Some(recording) = manager.native_fakes.active() {
-        let delay = match options.delay {
-            None => std::time::Duration::ZERO,
-            Some(crate::queue::Delay::For(duration)) => duration,
-            Some(crate::queue::Delay::Until(time)) => crate::time::Moment::from(time).remaining(),
-        };
         Db::after_commit(move || async move {
+            let delay = options.delay.map(crate::queue::Delay::remaining).unwrap_or_default();
             recording.queued(message, connection, queue_name, delay);
             Ok(())
         })
         .await?;
         return Ok(());
     }
+    options.connection = Some(connection);
+    options.queue = Some(queue_name);
     let message = message.transport()?;
     let encrypted_message =
         Crypt::encrypt_string(serde_json::to_vec(&Message { sender, message })?)?;
-    let dispatch = move || async move { dispatch_native(encrypted_message, options).await };
+    let dispatch = move || async move { dispatch_native(encrypted_message, options, display_name).await };
     if Db::has_active_transaction()? {
         Db::after_commit(move || async move {
             dispatch()
@@ -82,15 +88,22 @@ pub(crate) async fn queue_native(
     Ok(())
 }
 
-async fn dispatch_native(encrypted_message: String, options: DispatchOptions) -> Result<()> {
+async fn dispatch_native(
+    encrypted_message: String,
+    options: DispatchOptions,
+    display_name: Option<&'static str>,
+) -> Result<()> {
     let ticket = SmsTicket::admit().await?;
-    let payload = Payload::new(
+    let mut payload = Payload::new(
         NativeSmsDelivery::NAME,
         serde_json::to_value(Job {
             ticket,
             encrypted_message,
         })?,
-    )?;
+    )?.with_options(crate::queue::delivery::options());
+    if let Some(name) = display_name {
+        payload = payload.with_display_name(name.into());
+    }
     crate::log::context::Context::scope(
         Queue::dispatch(payload, options, None),
         Default::default(),

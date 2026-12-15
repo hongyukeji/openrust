@@ -2,7 +2,7 @@ use crate::{
     auth::AuthResult,
     contracts::container::Container as _,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     support::facades::current_container,
 };
 
@@ -31,7 +31,7 @@ impl Middleware for RedirectIfAuthenticated {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if authenticate(request, &self.guards).await? {

@@ -51,7 +51,7 @@ impl Command for Report {
             let calls = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
             input
                 .io(output)
-                .line(&format!("{}:{user}:{calls}", sender.0))?;
+                .line_with(&format!("{}:{user}:{calls}", sender.0), None, None)?;
             Ok(if input.matches().get_flag("urgent") {
                 7
             } else {

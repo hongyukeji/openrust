@@ -38,9 +38,9 @@ fn faker_regexify_generates_matching_strings_and_rejects_unsupported_patterns() 
             "Faker regex exceeds generation limits"
         ))
     ));
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     assert_eq!(unique.regexify("AB")?, "AB");
     assert!(unique.regexify("AB").is_err());
-    assert_eq!(faker.unique(true).regexify("AB")?, "AB");
+    assert_eq!(faker.unique_with_reset(true).regexify("AB")?, "AB");
     Ok(())
 }

@@ -24,7 +24,7 @@ PATH = "/api/drivers/moderation/hive-video-hint"
 PRIVATE = "hint-body-confidential-canary"
 
 
-def exercise(binary, driver, url, root, storage_env, storage):
+def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_enqueue=False):
     first, _, original, _ = VIDEO["versioned_clips"](root, storage)
     vendor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HIVE["Supplier"])
     vendor.storage = urlsplit(storage_env["AWS_ENDPOINT"])
@@ -123,6 +123,18 @@ def exercise(binary, driver, url, root, storage_env, storage):
                 assert vendor.summary_calls == []
                 submitted = review("submit", intent["id"])
                 assert submitted["submission"]["task"] == HIVE["TASK"]
+                if expire_after_enqueue:
+                    notify()
+                    assert sql("SELECT status FROM webhook_hints") == "pending"
+                    sql(f"UPDATE moderation_reviews SET deadline_at = 1 WHERE id = '{intent['id']}'")
+                    artisan("queue:work", "database", f"--queue={HINT_QUEUE}", "--once")
+                    assert sql("SELECT status FROM webhook_hints") == "ignored"
+                    after = review("find", intent["id"])
+                    assert after["lookup_hint"] is None and after["query_attempts"] == 0
+                    assert after["next_query_at"] == submitted["next_query_at"]
+                    assert vendor.summary_calls == []
+                    assert sql("SELECT COUNT(*) FROM failed_jobs") == "0"
+                    return
                 notify(project=HIVE["PROJECT"] + 1)
                 notify(task="8069a216-a581-43ab-8440-3b642a8f169d")
                 notify(task="wrong-shape")
@@ -180,9 +192,14 @@ def exercise(binary, driver, url, root, storage_env, storage):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-hive-hint-") as root, \
             VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True) as (env, storage):
-        exercise(args.binary.resolve(), driver, url, Path(root), env, storage)
-    print(f"{driver}: Hive 无签名提示、限流、认证查单通过实际 HTTP、Artisan 和独立 Worker")
+        exercise(args.binary.resolve(), driver, url, Path(root), env, storage,
+                 expire_after_enqueue=args.expire_after_enqueue)
+    if args.expire_after_enqueue:
+        print(f"{driver}: Hive 审核过期后提示由独立 Worker 忽略")
+    else:
+        print(f"{driver}: Hive 无签名提示、限流、认证查单通过实际 HTTP、Artisan 和独立 Worker")

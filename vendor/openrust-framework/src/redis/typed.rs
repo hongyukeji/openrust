@@ -6,21 +6,24 @@ use futures_util::Stream;
 use super::{Pipeline, Redis, RedisError, RedisFuture, RedisManager, RedisResult, Value, backend, connections};
 use crate::support::facades::Facade;
 
-pub fn manager() -> RedisResult<Arc<RedisManager>> {
-    Ok(Redis::get_facade_root()?)
+#[track_caller]
+pub fn manager() -> crate::container::Inject<RedisManager> {
+    Redis::get_facade_root()
+        .expect("redis::manager 需要已注册 Redis 的应用作用域")
+        .into()
 }
 
 pub fn default_connection() -> RedisResult<Connection> {
-    Redis::default_connection().map(Connection)
+    Redis::get_facade_root()?.default_connection()
 }
 
 pub fn connection(name: &str) -> RedisResult<Connection> {
-    Redis::connection(Some(name)).map(Connection)
+    Redis::get_facade_root()?.connection(name)
 }
 
 /// 与 Facade 共用传输的类型化连接，原生命令的键按原样传递。
 #[derive(Clone)]
-pub struct Connection(Arc<connections::Connection>);
+pub struct Connection(pub(super) Arc<connections::Connection>);
 
 impl fmt::Debug for Connection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

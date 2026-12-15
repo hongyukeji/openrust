@@ -15,18 +15,18 @@ pub(crate) async fn parent_closed(
 
 pub(crate) struct ControlSignals {
     #[cfg(unix)]
-    pause: tokio::signal::unix::Signal,
+    pause: openrust::console::unix::Signal,
     #[cfg(unix)]
-    resume: tokio::signal::unix::Signal,
+    resume: openrust::console::unix::Signal,
 }
 impl ControlSignals {
     pub(crate) fn new() -> Result<Self> {
         Ok(Self {
             #[cfg(unix)]
-            pause: tokio::signal::unix::signal(tokio::signal::unix::SignalKind::user_defined2())
+            pause: openrust::console::unix::signal(tokio::signal::unix::SignalKind::user_defined2())
                 .map_err(|_| Error::Process)?,
             #[cfg(unix)]
-            resume: tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(
+            resume: openrust::console::unix::signal(tokio::signal::unix::SignalKind::from_raw(
                 rustix::process::Signal::CONT.as_raw(),
             ))
             .map_err(|_| Error::Process)?,

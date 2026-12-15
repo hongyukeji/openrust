@@ -201,7 +201,7 @@ pub(crate) async fn import(
     report.validate(&actor)?;
     let query_source = connection.clone();
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let report = report.clone();
                 let actor = actor.clone();
@@ -218,7 +218,7 @@ pub(crate) async fn read(
     id: String,
 ) -> DatabaseResult<Option<StoredReport>> {
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let id = id.clone();
                 Box::pin(async move {

@@ -20,6 +20,7 @@ use crate::{
 /// 调整默认路由中间件组，按配置顺序应用更改。
 #[derive(Clone, Default)]
 pub struct MiddlewareGroup {
+    defaults: Vec<MiddlewareEntry>,
     edits: Vec<MiddlewareEdit>,
     members: Vec<MiddlewareMember>,
     registry: MiddlewareRegistry,
@@ -138,6 +139,29 @@ impl MiddlewareGroup {
         self.members.iter().map(MiddlewareMember::name)
     }
 
+    /// 在匹配路由之前运行整组中间件，包括未命中的请求。
+    pub fn apply_to_router(&self, router: axum::Router) -> axum::Router {
+        self.ensure_ready();
+        // 编辑时允许前向引用，装配时必须展开所有引用，不能依赖仅供查看的成员列表。
+        let entries = self.apply_edits(&self.registry, self.defaults.clone());
+        let stack = self
+            .registry
+            .expand_selected(&entries)
+            .unwrap_or_else(|error| panic!("无法装配独立路由中间件：{error}"));
+        crate::http::apply_group(router, stack)
+    }
+
+    fn ensure_ready(&self) {
+        #[cfg(feature = "sanctum")]
+        assert!(
+            !self
+                .members
+                .iter()
+                .any(|item| matches!(item, MiddlewareMember::StatefulApi)),
+            "有状态 API 中间件必须由应用启动流程初始化"
+        );
+    }
+
     pub fn is_empty(&self) -> bool {
         self.members.is_empty()
     }
@@ -147,7 +171,16 @@ impl MiddlewareGroup {
         self.edits.push(edit);
     }
 
-    fn prepare(&mut self, registry: &MiddlewareRegistry, mut members: Vec<MiddlewareMember>) {
+    fn prepare(
+        &mut self,
+        registry: &MiddlewareRegistry,
+        defaults: Vec<MiddlewareEntry>,
+        mut members: Vec<MiddlewareMember>,
+    ) {
+        members.extend(defaults.iter().filter_map(|entry| {
+            registry.entry_middleware(entry).map(MiddlewareMember::Instance)
+        }));
+        self.defaults = defaults;
         for edit in &self.edits {
             Self::inspect(&mut members, registry, edit);
         }
@@ -185,8 +218,10 @@ impl MiddlewareGroup {
         registry.groups.insert(name.to_owned(), entries);
     }
 
-    pub(crate) fn into_route_entries(self) -> Vec<MiddlewareEntry> {
-        self.apply_edits(&self.registry, Vec::new())
+    pub(crate) fn into_route_entries(mut self) -> Vec<MiddlewareEntry> {
+        self.ensure_ready();
+        let defaults = std::mem::take(&mut self.defaults);
+        self.apply_edits(&self.registry, defaults)
     }
 
     fn apply_edits(
@@ -377,7 +412,7 @@ impl Middleware {
         &mut self,
         except: impl IntoIterator<Item = impl Into<String>>,
     ) -> &mut Self {
-        self.trim_strings.except(except);
+        self.trim_strings.extend_exceptions(except);
         self
     }
 
@@ -719,50 +754,36 @@ impl Middleware {
 
     /// 调整默认 Web 中间件组，保留应用配置生成的会话和 CSRF 中间件。
     pub fn web(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
-        let members = if self.default_web {
+        let defaults = if self.default_web {
             self.web_stack()
                 .into_iter()
-                .map(MiddlewareMember::Instance)
+                .map(MiddlewareEntry::Instance)
                 .collect()
         } else {
-            self.group_members("web")
+            self.registry.groups.get("web").cloned().unwrap_or_default()
         };
-        self.web_group.prepare(&self.registry, members);
+        self.web_group.prepare(&self.registry, defaults, Vec::new());
         configure(&mut self.web_group);
         self
     }
 
     /// 调整默认 API 中间件组。
     pub fn api(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
-        let members = if self.default_api {
+        let defaults = if self.default_api {
             self.api_stack()
-                .iter()
-                .filter_map(|entry| self.registry.entry_middleware(entry))
-                .map(MiddlewareMember::Instance)
-                .collect()
         } else {
-            self.group_members("api")
+            self.registry.groups.get("api").cloned().unwrap_or_default()
         };
+        let members = Vec::new();
         #[cfg(feature = "sanctum")]
-        let mut members = members;
-        #[cfg(feature = "sanctum")]
-        if self.stateful_api {
-            members.insert(0, MiddlewareMember::StatefulApi);
-        }
-        self.api_group.prepare(&self.registry, members);
+        let members = if self.stateful_api {
+            vec![MiddlewareMember::StatefulApi]
+        } else {
+            members
+        };
+        self.api_group.prepare(&self.registry, defaults, members);
         configure(&mut self.api_group);
         self
-    }
-
-    fn group_members(&self, name: &str) -> Vec<MiddlewareMember> {
-        self.registry
-            .groups
-            .get(name)
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| self.registry.entry_middleware(entry))
-            .map(MiddlewareMember::Instance)
-            .collect()
     }
 
     pub fn alias(

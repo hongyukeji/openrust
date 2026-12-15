@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// 普通正文及 multipart 普通字段合计的字节限制。
@@ -30,7 +30,7 @@ impl Middleware for LimitBody {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await) })
     }
@@ -61,7 +61,7 @@ impl Middleware for LimitUploads {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await) })
     }

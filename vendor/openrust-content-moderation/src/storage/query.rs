@@ -71,6 +71,9 @@ impl ModerationStore {
     }
 
     pub(crate) async fn query_is_live(&self, claim: &VideoReview) -> ModerationResult<bool> {
+        let VideoSubmission::Submitted(task) = claim.submission() else {
+            return Ok(false);
+        };
         let now = database_clock(&self.connection);
         self.connection
             .table(REVIEWS)
@@ -82,6 +85,7 @@ impl ModerationStore {
             .r#where("moderation_reviews.scope_key", "=", self.scope_key.as_str())
             .r#where("moderation_reviews.id", "=", claim.id.as_str())
             .r#where("moderation_reviews.version", "=", claim.version)
+            .where_exact_text("moderation_reviews.profile_revision", &claim.stored_profile)
             .r#where(
                 "moderation_reviews.state",
                 "=",
@@ -89,6 +93,7 @@ impl ModerationStore {
             )
             .r#where("moderation_checks.id", "=", claim.check_id.as_str())
             .r#where("moderation_checks.submission", "=", "Submitted")
+            .where_exact_text("moderation_checks.remote_task_id", task.as_str())
             .where_raw(
                 &format!("deadline_at > {now} and query_lease_until > {now}"),
                 Vec::new(),
@@ -114,7 +119,7 @@ impl ModerationStore {
         let review = Arc::new(review.clone());
         let result = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let review = review.clone();
                     let scope = scope.clone();
@@ -128,6 +133,7 @@ impl ModerationStore {
                             .and_then(|row| integer(&row, "created_at"))
                             .ok_or(DatabaseError::InvalidQuery("无法读取审核存储时钟"))?;
                         let closed_remotely = matches!(&action, Action::Stop(_, _, _, true));
+                        let waiting = matches!(&action, Action::Wait(None, None));
                         let Some((mut next, assessment)) = plan_query(&review, action, now) else {
                             return Ok(None);
                         };
@@ -149,6 +155,7 @@ impl ModerationStore {
                             .r#where("id", "=", next.id.as_str())
                             .r#where("scope_key", "=", scope.as_str())
                             .r#where("version", "=", review.version)
+                            .where_exact_text("profile_revision", &review.stored_profile)
                             .update(
                                 [
                                     ("version".into(), next.version.into()),
@@ -185,6 +192,37 @@ impl ModerationStore {
                         {
                             return Ok(None);
                         }
+                        // 领取时固定已消费的通知；查单期间新到的通知只提前下一次普通轮询。
+                        if next.state == ReviewState::Running
+                            && (next.query_lease_until.is_some() || waiting)
+                            && (review.confirmation_callback_id.is_none()
+                                || review.lookup_hint_id.is_none())
+                        {
+                            let row = transaction
+                                .table(CHECKS)
+                                .select(["confirmation_callback_id", "lookup_hint_id"])
+                                .r#where("id", "=", next.check_id.as_str())
+                                .r#where("review_id", "=", next.id.as_str())
+                                .lock_for_update()
+                                .first_row()
+                                .await?
+                                .ok_or(DatabaseError::InvalidQuery("查单检查记录缺失"))?;
+                            let reference = |column| match row.get(column) {
+                                Some(Value::Text(id)) => Ok(Some(id.to_owned())),
+                                Some(Value::Null) => Ok(None),
+                                _ => Err(DatabaseError::InvalidQuery("查单通知引用无效")),
+                            };
+                            next.confirmation_callback_id = reference("confirmation_callback_id")?;
+                            next.lookup_hint_id = reference("lookup_hint_id")?;
+                            if waiting
+                                && ((review.confirmation_callback_id.is_none()
+                                    && next.confirmation_callback_id.is_some())
+                                    || (review.lookup_hint_id.is_none()
+                                        && next.lookup_hint_id.is_some()))
+                            {
+                                next.available_at = now;
+                            }
+                        }
                         let failure = match next.query_failure {
                             Some(failure) => serde_json::to_value(failure)
                                 .ok()
@@ -192,11 +230,15 @@ impl ModerationStore {
                                 .ok_or(DatabaseError::InvalidQuery("无法保存查询失败原因"))?,
                             None => Value::Null,
                         };
+                        let VideoSubmission::Submitted(task) = review.submission() else {
+                            return Err(DatabaseError::InvalidQuery("查单缺少供应商任务号"));
+                        };
                         let changed_check = transaction
                             .table(CHECKS)
                             .r#where("id", "=", next.check_id.as_str())
                             .r#where("review_id", "=", next.id.as_str())
                             .r#where("submission", "=", "Submitted")
+                            .where_exact_text("remote_task_id", task.as_str())
                             .update(
                                 [
                                     ("available_at".into(), next.available_at.into()),

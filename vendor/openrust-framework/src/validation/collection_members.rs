@@ -25,6 +25,10 @@ impl CollectionInput for Value {
     type Item = Value;
 }
 
+impl CollectionInput for serde_json::Map<String, Value> {
+    type Item = Value;
+}
+
 macro_rules! collection_members {
     ($sets:literal; $( $collection:ident < $($parameter:ident),+ > => $item:ident ),+ $(,)?) => {
         $(
@@ -68,7 +72,39 @@ where
         .into_iter()
         .map(normalize_value::<C::Item>)
         .collect();
-    Rule::new(Kind::TypedMembers { expected, contains })
+    Rule::new(Kind::TypedMembers {
+        expected,
+        contains,
+        matcher: None,
+    })
+}
+
+pub trait MemberField {
+    fn member_rule(&self, expected: Vec<Value>, contains: bool) -> Rule;
+}
+
+impl<C: CollectionInput> MemberField for FieldInput<C>
+where
+    C::Item: super::typed_condition::ConditionOperand,
+{
+    fn member_rule(&self, expected: Vec<Value>, contains: bool) -> Rule {
+        use super::typed_condition::ConditionOperand;
+        Rule::new(Kind::TypedMembers {
+            expected: expected.into_iter().map(Some).collect(),
+            contains,
+            matcher: Some(C::Item::matches_member),
+        })
+    }
+}
+
+// 未声明类型化比较的自定义成员仍使用 Serde 解码候选。
+impl<C: CollectionInput> MemberField for &FieldInput<C>
+where
+    C::Item: DeserializeOwned + Serialize,
+{
+    fn member_rule(&self, expected: Vec<Value>, contains: bool) -> Rule {
+        typed_members::<C>(expected, contains)
+    }
 }
 
 pub trait CollectionDistinct {
@@ -79,6 +115,7 @@ impl<C: CollectionInput> CollectionDistinct for FieldInput<C> {
     fn distinct_rule(&self) -> Rule {
         Rule::new(Kind::CollectionDistinct {
             set: C::REMOVES_DUPLICATES,
+            normalize: None,
         })
     }
 }

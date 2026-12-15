@@ -1,9 +1,7 @@
-use subtle::ConstantTimeEq as _;
-
 use crate::{
     auth::{Auth, AuthManager, session_fingerprint::SessionFingerprint},
     contracts::{http::Middleware, session::Session as _},
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// Rejects sessions issued before the account password hash changed.
@@ -14,7 +12,7 @@ impl Middleware for AuthenticateSession {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !request.has_session() {
@@ -41,9 +39,7 @@ impl Middleware for AuthenticateSession {
             let key = SessionFingerprint::session_key(&guard);
             let session = request.session_mut()?;
             match session.get(&key) {
-                Some(stored)
-                    if !serde_json::from_value::<Vec<u8>>(stored.clone())
-                        .is_ok_and(|stored| bool::from(stored.ct_eq(&fingerprint))) =>
+                Some(stored) if !signer.matches_session(user.as_ref(), &guard, stored)? =>
                 {
                     let result = manager
                         .session_guard(request, Some(&guard))?

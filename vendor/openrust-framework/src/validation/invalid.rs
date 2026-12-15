@@ -89,17 +89,18 @@ impl InvalidInput {
         crate::http::request_context::page_form().unwrap_or_else(|| "default".to_owned())
     }
 
-    pub(crate) async fn form_for_request(&self, request: &mut Request) -> String {
-        if let Some(form) = &self.form {
-            return form.clone();
-        }
-        let submitted = request.input(Some("_form")).await.ok().flatten();
-        submitted
+    pub(crate) fn explicit_form(&self) -> Option<&str> {
+        self.form.as_deref()
+    }
+
+    pub(crate) async fn request_form(request: &mut Request) -> Result<String, HttpError> {
+        let submitted = request.input(Some("_form")).await?;
+        Ok(submitted
             .as_ref()
             .and_then(form_name)
             .or_else(|| request.validated_form())
             .unwrap_or("default")
-            .to_owned()
+            .to_owned())
     }
 }
 

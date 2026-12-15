@@ -27,83 +27,118 @@ pub struct __Page {
 
 inventory::collect!(__Page);
 
-#[derive(Default)]
-pub(crate) struct AuthPages {
-    login: Option<HandlerId>,
-    home: Option<HandlerId>,
-    reset_password: Option<HandlerId>,
-    verification_notice: Option<HandlerId>,
-    verify_email: Option<HandlerId>,
+/// 认证页面的处理器和标记位置。
+#[derive(Clone, Copy, Debug)]
+pub struct Page {
+    pub handler: HandlerId,
+    location: &'static str,
 }
 
-impl AuthPages {
+/// 当前应用发现的认证页面。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pages {
+    login: Option<Page>,
+    home: Option<Page>,
+    pub reset_password: Option<Page>,
+    verification_notice: Option<Page>,
+    pub verify_email: Option<Page>,
+}
+
+pub(crate) type AuthPages = Pages;
+
+impl Pages {
+    pub(super) fn mark(
+        &mut self,
+        kind: __PageKind,
+        handler: HandlerId,
+        location: &'static str,
+        problems: &mut Vec<String>,
+    ) {
+        let slot = match kind {
+            __PageKind::Login => &mut self.login,
+            __PageKind::Home => &mut self.home,
+            __PageKind::ResetPassword => &mut self.reset_password,
+            __PageKind::VerificationNotice => &mut self.verification_notice,
+            __PageKind::VerifyEmail => &mut self.verify_email,
+        };
+        let existing = slot.get_or_insert(Page { handler, location });
+        if existing.handler != handler {
+            problems.push(format!(
+                "{kind:?} 认证页面重复登记：{} ({}) 和 {} ({})",
+                existing.handler.name, existing.location, handler.name, location
+            ));
+        }
+    }
+
     pub(crate) fn discover(
         routes: &RouteTable,
         service_crates: &[&str],
         auth_crates: &super::configuration::AuthPageCrates,
     ) -> Result<Self, RoutingError> {
         let mut pages = Self::default();
+        let mut problems = Vec::new();
+        for &(kind, handler, location) in &auth_crates.explicit {
+            pages.mark(kind, handler, location, &mut problems);
+        }
         let mut marks: Vec<_> = inventory::iter::<__Page>.into_iter().collect();
         marks.sort_unstable_by_key(|mark| (mark.crate_name, mark.location));
         for mark in marks {
             let handler = (mark.handler)();
-            let mut routes = routes.for_handler(handler);
-            let active = routes.next();
-            if active.is_none()
-                && !service_crates.contains(&mark.crate_name)
+            if !service_crates.contains(&mark.crate_name)
                 && !auth_crates.contains(mark.crate_name)
+                && routes.for_handler(handler).next().is_none()
             {
                 continue;
             }
-            let mut get = active
-                .into_iter()
-                .chain(routes)
-                .filter(|route| {
-                    route
-                        .methods
-                        .iter()
-                        .any(|method| matches!(method.as_str(), "GET" | "ANY"))
-                })
-                .peekable();
-            if get.peek().is_none() {
-                return Err(page_error(format!(
-                    "{:?} 认证页面 {} 需要登记 GET 路由",
-                    mark.kind, mark.location
-                )));
-            }
-            let required: &[&str] = match mark.kind {
+            pages.mark(mark.kind, handler, mark.location, &mut problems);
+        }
+        problems.extend(pages.check_routes(routes));
+        if problems.is_empty() {
+            Ok(pages)
+        } else {
+            Err(page_error(problems.join("\n")))
+        }
+    }
+
+    /// 检查已标记页面的 GET 路由及生成链接所需的路径参数。
+    pub fn check_routes(&self, routes: &RouteTable) -> Vec<String> {
+        let mut problems = Vec::new();
+        for (kind, page) in [
+            (__PageKind::Login, self.login),
+            (__PageKind::Home, self.home),
+            (__PageKind::ResetPassword, self.reset_password),
+            (__PageKind::VerificationNotice, self.verification_notice),
+            (__PageKind::VerifyEmail, self.verify_email),
+        ] {
+            let Some(page) = page else { continue };
+            let required: &[&str] = match kind {
                 __PageKind::ResetPassword => &["token"],
                 __PageKind::VerifyEmail => &["id", "hash"],
                 _ => &[],
             };
-            for route in get {
-                if let Some(parameter) = required
-                    .iter()
-                    .find(|name| !route.uri.contains(&format!("{{{name}}}")))
-                {
-                    return Err(page_error(format!(
-                        "{:?} 认证页面 {} 的路由 {} 缺少参数 {{{parameter}}}",
-                        mark.kind, mark.location, route.uri
-                    )));
+            let mut found = false;
+            for route in routes.for_handler(page.handler) {
+                if !route.methods.iter().any(|method| matches!(method.as_str(), "GET" | "ANY")) {
+                    continue;
+                }
+                found = true;
+                for parameter in required {
+                    if !route.uri.contains(&format!("{{{parameter}}}")) {
+                        problems.push(format!(
+                            "{kind:?} 认证页面 {} ({}) 的路由 {} 缺少参数 {{{parameter}}}",
+                            page.handler.name, page.location, route.uri
+                        ));
+                    }
                 }
             }
-            let slot = match mark.kind {
-                __PageKind::Login => &mut pages.login,
-                __PageKind::Home => &mut pages.home,
-                __PageKind::ResetPassword => &mut pages.reset_password,
-                __PageKind::VerificationNotice => &mut pages.verification_notice,
-                __PageKind::VerifyEmail => &mut pages.verify_email,
-            };
-            if let Some(existing) = slot.replace(handler)
-                && existing != handler
-            {
-                return Err(page_error(format!(
-                    "{:?} 认证页面重复登记：{}",
-                    mark.kind, mark.location
-                )));
+            if !found {
+                problems.push(format!(
+                    "{kind:?} 认证页面 {} ({}) 需要登记 GET 路由",
+                    page.handler.name, page.location
+                ));
             }
         }
-        Ok(pages)
+        problems
     }
 
     pub(crate) fn check_verification(&self, container: &Container) -> Result<(), BootstrapError> {
@@ -114,15 +149,28 @@ impl AuthPages {
             return Ok(());
         }
         let session = container.make::<SessionConfigured>()?;
+        let problems = self.verification_problems(Some(&session));
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(BootstrapError::AuthenticationFailed { problems })
+        }
+    }
+
+    pub(super) fn verification_problems(
+        &self,
+        session: Option<&super::configuration::SessionConfigured>,
+    ) -> Vec<String> {
         let mut problems = Vec::new();
-        if session.verifies_email {
+        let user = session.map_or("未配置", |session| session.user);
+        if session.is_some_and(|session| session.verifies_email) {
             if self.verify_email.is_none() {
                 problems.push(format!(
                     "会话用户 `{}` 派生了 MustVerifyEmail，请为含 {{id}} 和 {{hash}} 的 GET 路由标记 #[auth::page(verify_email)]",
-                    session.user,
+                    user,
                 ));
             }
-        } else if !session.legacy_pages {
+        } else if !session.is_some_and(|session| session.legacy_pages) {
             for (kind, page) in [
                 ("verification_notice", self.verification_notice),
                 ("verify_email", self.verify_email),
@@ -130,16 +178,12 @@ impl AuthPages {
                 if page.is_some() {
                     problems.push(format!(
                         "已声明 #[auth::page({kind})]，请为会话用户 `{}` 派生 MustVerifyEmail",
-                        session.user,
+                        user,
                     ));
                 }
             }
         }
-        if problems.is_empty() {
-            Ok(())
-        } else {
-            Err(BootstrapError::AuthenticationFailed { problems })
-        }
+        problems
     }
 
     pub(super) fn marked(kind: __PageKind) -> Option<HandlerId> {
@@ -151,6 +195,7 @@ impl AuthPages {
             __PageKind::VerificationNotice => pages.verification_notice,
             __PageKind::VerifyEmail => pages.verify_email,
         }
+        .map(|page| page.handler)
     }
 
     pub(crate) fn redirect_guest(
@@ -158,7 +203,7 @@ impl AuthPages {
         owner: &Container,
         request: &mut Request,
     ) -> Result<Option<Response>, HttpError> {
-        let Some(handler) = self.login else {
+        let Some(Page { handler, .. }) = self.login else {
             return Ok(None);
         };
         let urls = owner.make::<UrlGenerator>()?.for_request(request);
@@ -170,7 +215,7 @@ impl AuthPages {
         owner: &Container,
         request: &Request,
     ) -> Result<Option<Response>, HttpError> {
-        let Some(handler) = self.home else {
+        let Some(Page { handler, .. }) = self.home else {
             return Ok(None);
         };
         let urls = owner.make::<UrlGenerator>()?.for_request(request);

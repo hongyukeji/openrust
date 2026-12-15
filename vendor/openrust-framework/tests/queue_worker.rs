@@ -1204,7 +1204,7 @@ impl ServiceProvider for Providers {
             #[cfg(unix)]
             if std::env::var_os("QUEUE_WORKER_HOLD_DATABASE_CLAIM").is_some() {
                 let gate = Arc::new(PauseDatabaseClaim(app.base_path().into()));
-                Db::connection(None)?.listen(gate.clone())?;
+                Db::connection(None)?.listen_event(gate.clone())?;
                 Queue::register("claim-shutdown", gate)?;
             }
             #[cfg(unix)]
@@ -1400,7 +1400,7 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .await?;
             let rollback = kind == "entry-update-rollback";
             let result = db
-                .transaction(
+                .transaction_boxed(
                     |_| {
                         let mut entry = entry.clone();
                         entry.draft = "请求内草稿".into();
@@ -2204,6 +2204,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["status"], "starting");
     assert_eq!(rows[1]["status"], "released_after_exception");
+    assert_eq!(rows[1]["retrying"], true);
     assert_eq!(rows[1]["result"], "released");
     assert_eq!(rows[1]["exception"], "QueueError");
     assert_eq!(rows[1]["attempts"], 1);
@@ -2225,7 +2226,9 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     request(address, "manual_release").await;
     let output = run(&root.0, &["queue:work", "--json", "--once", "--tries=2"]).await;
     let rows = json_lines(&output);
-    assert_eq!(rows[1]["status"], "success");
+    assert_eq!(rows[1]["status"], "released");
+    assert_eq!(rows[1]["retrying"], false);
+    assert_eq!(rows[1]["level"], "info");
     assert_eq!(rows[1]["result"], "released");
     assert!(rows[1].get("exception").is_none());
     run(&root.0, &["queue:work", "--quiet", "--once", "--tries=2"]).await;
@@ -3620,6 +3623,7 @@ async fn verify_stop_retry_policy(
     }
     request(address, "policy_unmatched").await;
     let first = run(root, &args).await;
+    assert_eq!(json_lines(&first).last().unwrap()["retrying"], true);
     assert_eq!(
         json_lines(&first).last().unwrap()["status"],
         "released_after_exception"
@@ -3639,6 +3643,8 @@ async fn verify_stop_retry_policy(
     .unwrap();
     assert!(alternate_app.status.success(), "{alternate_app:?}");
     let out = String::from_utf8(alternate_app.stdout).unwrap();
+    assert!(!out.contains("queue-policy:reported"), "{out}");
+    assert_eq!(json_lines(&out).last().unwrap()["retrying"], true);
     assert_eq!(
         json_lines(&out).last().unwrap()["status"],
         "released_after_exception",

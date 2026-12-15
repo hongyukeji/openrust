@@ -45,7 +45,7 @@ impl Event for ConnectionFailed {
 impl ConnectionFailure {
     pub(super) fn from_error(error: &super::Error) -> Option<Self> {
         match error {
-            super::Error::Connection | super::Error::ConnectionNotEstablished => {
+            super::Error::Connection(_) | super::Error::ConnectionNotEstablished => {
                 Some(Self::Connection)
             }
             super::Error::Timeout => Some(Self::Timeout),
@@ -57,7 +57,7 @@ impl ConnectionFailure {
 impl std::fmt::Display for ConnectionFailure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Connection => super::Error::Connection.fmt(formatter),
+            Self::Connection => formatter.write_str("outgoing HTTP connection failed"),
             Self::Timeout => super::Error::Timeout.fmt(formatter),
         }
     }

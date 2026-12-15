@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::{
-    mail::{Mail, PreparedMail, Recipients},
+    mail::{DeliveryRecipients as Recipients, Mail, PreparedMail},
     notifications::{
         Notifiable, Notification, NotificationError, NotificationFuture, NotificationResult,
         NotificationRoute, delivery, messages::MailDelivery,
@@ -43,8 +43,7 @@ impl MailChannel {
             MailDelivery::Mailable(mailable) => (mailable, Recipients::default()),
         };
         let mailer = Mail::mailer(mailable.mailer()).map_err(NotificationError::Mail)?;
-        PreparedMail::prepare(&mailer.name, mailable.as_ref(), recipients)
-            .await
+        PreparedMail::prepare(&mailer, mailable.as_ref(), recipients)
             .map(|message| Some(message.with_kind(notification.kind())))
             .map_err(NotificationError::Mail)
     }
@@ -73,9 +72,9 @@ impl Channel for MailChannel {
         Box::pin(async move {
             Self::prepare(recipient, notification)
                 .await?
-                .map(serde_json::to_value)
+                .map(|message| message.encrypt().map(Value::String))
                 .transpose()
-                .map_err(delivery)
+                .map_err(NotificationError::Mail)
         })
     }
 
@@ -84,7 +83,8 @@ impl Channel for MailChannel {
         payload: Value,
     ) -> NotificationFuture<'_, NotificationResult<Option<ChannelResponse>>> {
         Box::pin(async move {
-            let message: PreparedMail = serde_json::from_value(payload).map_err(delivery)?;
+            let ciphertext = payload.as_str().ok_or_else(|| delivery("邮件通知任务格式无效"))?;
+            let message = PreparedMail::decrypt(ciphertext).map_err(NotificationError::Mail)?;
             let sent = message.send(true).await.map_err(NotificationError::Mail)?;
             Ok(sent.map(ChannelResponse::Mail))
         })

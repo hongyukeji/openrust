@@ -357,7 +357,7 @@ impl<M: Searchable + __Declared> ModelEventListener<M> for Listener {
             let keys = observed_keys(model, None);
             if !keys.is_empty() {
                 let connection = transaction.query_connection().clone();
-                transaction.after_commit(move || {
+                transaction.after_commit_boxed(move || {
                     Box::pin(async move {
                         sync_written::<M>(connection, keys).await;
                         Ok(())

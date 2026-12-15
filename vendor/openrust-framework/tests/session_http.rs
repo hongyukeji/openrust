@@ -841,8 +841,8 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     let id = seeded["id"].as_str().unwrap();
     let container = kernel.get_application().container();
     let redis = container.get::<RedisManager>("redis").unwrap();
-    let sessions = redis.connection(Some("sessions")).unwrap();
-    let ordinary = redis.connection(Some("cache")).unwrap();
+    let sessions = redis.raw_connection(Some("sessions")).unwrap();
+    let ordinary = redis.raw_connection(Some("cache")).unwrap();
     let session_key = sessions.key(&format!("session-only:{id}"));
     let ordinary_key = ordinary.key(&format!("ordinary:{id}"));
     let selected_cache = container

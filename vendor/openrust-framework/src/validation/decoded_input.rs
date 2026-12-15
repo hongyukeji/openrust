@@ -196,6 +196,16 @@ impl DecodeFailure {
             .ok()
     }
 
+    pub(super) fn invalid_key(path: &[String]) -> Self {
+        Self {
+            path: path.to_vec(),
+            enum_hint: None,
+            sequences: Vec::new(),
+            kind: FailureKind::Invalid,
+            message: None,
+        }
+    }
+
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],
@@ -424,12 +434,19 @@ fn failed_decode_at(
             .strip_suffix("`, there are no fields")
             .or_else(|| message.rsplit_once("`, expected ").map(|(field, _)| field))
     });
+    let failed_key = lists.and_then(ListOrders::take_failed_key);
     if let Some(field) = missing.or_else(|| named_field("duplicate field `")) {
         path.push(field.to_owned());
     } else if let Some(field) = unknown
         && path.last().is_none_or(|current| current != field)
     {
         path.push(field.to_owned());
+    } else if unknown.is_none()
+        && let Some(remaining) = failed_key
+        && let Some(map) = submitted.and_then(Value::as_object)
+        && let Some(key) = map.keys().nth_back(remaining)
+    {
+        path.push(key.clone());
     }
     DecodeFailure {
         enum_hint: None,

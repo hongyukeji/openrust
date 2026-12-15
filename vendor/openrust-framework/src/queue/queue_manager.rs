@@ -65,6 +65,8 @@ pub struct QueueManager {
     bus_pipes: RwLock<Vec<Arc<dyn super::middleware::JobMiddleware>>>,
     bus_after_response: AtomicBool,
     connections: Mutex<HashMap<String, Arc<ConfiguredQueue>>>,
+    definitions: RwLock<BTreeMap<String, (Value, crate::config::queue::ConnectionConfig)>>,
+    resolving: AtomicBool,
     connectors: RwLock<HashMap<String, Arc<Connector>>>,
     batch_callbacks: RwLock<HashMap<String, BatchCallback>>,
     chain_callbacks: RwLock<HashMap<String, ChainCallback>>,
@@ -75,7 +77,8 @@ pub struct QueueManager {
     failed_flush_prohibited: AtomicBool,
 }
 
-type Connector = dyn Fn(&Container, &str, &Value) -> QueueResult<Arc<dyn Contract>> + Send + Sync;
+type Connector = dyn Fn(&Container, &str, &Value, Option<crate::config::queue::ConnectionConfig>)
+    -> QueueResult<Arc<dyn Contract>> + Send + Sync;
 type RedisPayloadMetadata = fn(&Payload) -> QueueResult<Value>;
 
 struct ConfiguredQueue {
@@ -201,6 +204,8 @@ impl QueueManager {
             bus_after_response: AtomicBool::new(true),
             owner,
             connections: Mutex::default(),
+            definitions: RwLock::default(),
+            resolving: AtomicBool::new(false),
             connectors: RwLock::default(),
             batch_callbacks: RwLock::default(),
             chain_callbacks: RwLock::default(),
@@ -460,6 +465,27 @@ impl QueueManager {
         }))
     }
 
+    pub(super) fn configure(&self, mut config: crate::config::queue::Queue) -> QueueResult<()> {
+        let original = config.connections.clone();
+        for connection in config.connections.values_mut() {
+            if let crate::config::queue::ConnectionConfig::Custom(custom) = connection {
+                custom.settings = None;
+            }
+        }
+        let raw = config.into_value().map_err(backend)?;
+        let definitions = original.into_iter().map(|(name, connection)| {
+            let snapshot = raw["connections"][&name].clone();
+            (name, (snapshot, connection))
+        }).collect();
+        let mut registered = self.definitions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.resolving.load(Ordering::Acquire) {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        self.config.set("queue", raw).map_err(backend)?;
+        *registered = definitions;
+        Ok(())
+    }
+
     /// Registers a driver factory for connections which have not been resolved.
     /// Concurrent first lookups can build candidates, but only one is cached.
     pub fn extend(
@@ -470,11 +496,15 @@ impl QueueManager {
         + Sync
         + 'static,
     ) {
+        self.register_connector(driver.into(), Arc::new(move |app, name, raw, _| connector(app, name, raw)));
+    }
+
+    fn register_connector(&self, driver: String, connector: Arc<Connector>) {
         let previous = self
             .connectors
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(driver.into().to_ascii_lowercase(), Arc::new(connector));
+            .insert(driver.to_ascii_lowercase(), connector);
         drop(previous);
     }
 
@@ -487,9 +517,9 @@ impl QueueManager {
         + Sync
         + 'static,
     ) {
-        self.extend(driver, move |app, name, raw| {
-            connector(app, super::ConnectionDefinition::new(name, raw))
-        });
+        self.register_connector(driver.into(), Arc::new(move |app, name, raw, registered| {
+            connector(app, super::ConnectionDefinition::new(name, raw, registered)?)
+        }));
     }
 
     pub(crate) fn default_is_synchronous(&self) -> QueueResult<bool> {
@@ -699,10 +729,18 @@ impl QueueManager {
         &self,
         options: &DispatchOptions,
     ) -> QueueResult<(String, String)> {
-        let configured = self.resolve(options.connection.as_deref())?;
+        self.route_delivery(options.connection.as_deref(), options.queue.as_deref())
+    }
+
+    pub(super) fn route_delivery(
+        &self,
+        connection: Option<&str>,
+        queue: Option<&str>,
+    ) -> QueueResult<(String, String)> {
+        let configured = self.resolve(connection)?;
         Ok((
             configured.queue.get_connection_name(),
-            configured.queue_name(options.queue.as_deref())?.to_owned(),
+            configured.queue_name(queue)?.to_owned(),
         ))
     }
 
@@ -878,7 +916,7 @@ impl QueueManager {
                                 payload.redis_metadata_prepared = true;
                             }
                             transaction
-                                .after_commit(move || {
+                                .after_commit_boxed(move || {
                                     Box::pin(async move {
                                         dispatch_unique(&*queue, payload, &options, owner, unique)
                                             .await
@@ -1674,6 +1712,11 @@ impl QueueManager {
     }
 
     fn resolve(&self, name: Option<&str>) -> QueueResult<Arc<ConfiguredQueue>> {
+        if !self.resolving.load(Ordering::Acquire) {
+            // 首次解析与注册互斥，工厂执行期间不持有配置锁。
+            let _registered = self.definitions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+            self.resolving.store(true, Ordering::Release);
+        }
         let default;
         let name = match name {
             Some(name) => name,
@@ -1729,7 +1772,11 @@ impl QueueManager {
                 .owner
                 .upgrade()
                 .ok_or(QueueError::InvalidConfiguration)?;
-            let queue = connector(&owner, name, &raw)?;
+            let registered = self.definitions.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(name)
+                .filter(|(snapshot, _)| snapshot == &raw)
+                .map(|(_, connection)| connection.clone());
+            let queue = connector(&owner, name, &raw, registered)?;
             if queue.get_connection_name() != name
                 || settings
                     .queue
@@ -1921,7 +1968,7 @@ impl QueueManager {
                     .ok_or(QueueError::InvalidConfiguration)?;
                 let manager = owner.make::<RedisManager>()?;
                 let connection = manager
-                    .connection(settings.connection.as_deref())
+                    .raw_connection(settings.connection.as_deref())
                     .map_err(backend)?;
                 let redis = Arc::new(RedisQueue {
                     name: name.into(),

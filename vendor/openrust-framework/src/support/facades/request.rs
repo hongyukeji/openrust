@@ -45,7 +45,7 @@ impl Request {
 /// 当前请求的安全访问句柄；不能把可变引用带出一次访问或跨请求使用。
 /// 使用 `from_request` 构造测试替身，再通过 `Request::swap` 安装。
 pub struct RequestHandle {
-    request: Arc<tokio::sync::Mutex<HttpRequest>>,
+    request: Option<Arc<tokio::sync::Mutex<HttpRequest>>>,
     identity: Option<request_context::RequestIdentity>,
 }
 impl RequestHandle {
@@ -59,13 +59,17 @@ impl RequestHandle {
         let identity = request_context::identity(container.as_ref())
             .ok_or(BindingResolutionError::FacadeNotSet)?;
         Ok(Arc::new(Self {
-            request,
+            request: Some(request),
             identity: Some(identity),
         }))
     }
+    pub(crate) fn scoped(identity: request_context::RequestIdentity) -> Self {
+        Self { request: None, identity: Some(identity) }
+    }
+
     pub fn from_request(request: HttpRequest) -> Self {
         Self {
-            request: Arc::new(tokio::sync::Mutex::new(request)),
+            request: Some(Arc::new(tokio::sync::Mutex::new(request))),
             identity: None,
         }
     }
@@ -73,7 +77,7 @@ impl RequestHandle {
         let source = if self.identity.is_some() {
             request_context::current_request().ok_or(BindingResolutionError::FacadeNotSet)?
         } else {
-            self.request.clone()
+            self.request.clone().ok_or(BindingResolutionError::FacadeNotSet)?
         };
         let request =
             source
@@ -124,7 +128,8 @@ impl Facade for Request {
     }
     fn swap(instance: Arc<RequestHandle>) -> Result<(), BindingResolutionError> {
         let current = Self::get_facade_root()?;
-        if Arc::ptr_eq(&current.request, &instance.request)
+        if current.request.as_ref().zip(instance.request.as_ref())
+            .is_some_and(|(left, right)| Arc::ptr_eq(left, right))
             || current
                 .identity
                 .as_ref()

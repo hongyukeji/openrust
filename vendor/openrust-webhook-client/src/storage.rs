@@ -5,7 +5,7 @@ mod attempts;
 mod diagnostics;
 mod dispatch_recovery;
 pub use diagnostics::{
-    ProcessingAttempt, ProcessingAttemptsPage, ReceiptDiagnostics, ReceiptState,
+    HintDiagnostics, ProcessingAttempt, ProcessingAttemptsPage, ReceiptDiagnostics, ReceiptState,
 };
 pub use dispatch_recovery::DispatchBacklog;
 mod identity;
@@ -153,7 +153,9 @@ struct PreparedReceipt {
 impl DatabaseWebhookStore {
     async fn prepare(&self, webhook: &VerifiedWebhook<'_>) -> Result<PreparedReceipt> {
         let url = webhook.request().uri().to_string();
-        if url.len() > crate::WebhookRequest::MAX_URL_BYTES || webhook.request().method().as_str().len() > 32 {
+        if url.len() > crate::WebhookRequest::MAX_URL_BYTES
+            || webhook.request().method().as_str().len() > crate::WebhookRequest::MAX_METHOD_BYTES
+        {
             return Err(Error::InvalidRecord);
         }
         let payload = crate::payload::ReceiptPayload::prepare(webhook).await?;
@@ -458,7 +460,7 @@ impl WebhookStore for DatabaseWebhookStore {
             crate::payload::attachments(
                 &method,
                 text(&row, "url")?,
-                &self.read_body(&row).await?,
+                self.read_body(&row).await?,
                 &media_type,
             )
             .await

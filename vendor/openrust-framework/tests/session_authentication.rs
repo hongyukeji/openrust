@@ -136,7 +136,7 @@ async fn login_by_identity(
     auth: TypedAuth<User>,
     Valid(form): Valid<IdentityLogin>,
 ) -> Result<JsonResponse<Json>, HttpError> {
-    let user = auth.attempt(&form.identity, &form.password).await?;
+    let user = auth.attempt_legacy(&form.identity, &form.password).await?;
     Ok(JsonResponse(json!({"user":user.get_auth_identifier()})))
 }
 
@@ -144,7 +144,7 @@ async fn login_with_incorrect_model(
     auth: TypedAuth<DatabaseUser>,
     Valid(form): Valid<IdentityLogin>,
 ) -> Result<Response, HttpError> {
-    auth.attempt(&form.identity, &form.password).await?;
+    auth.attempt_legacy(&form.identity, &form.password).await?;
     Ok(Response::no_content())
 }
 
@@ -152,7 +152,7 @@ async fn validate_identity(
     auth: TypedAuth<User>,
     Valid(form): Valid<IdentityLogin>,
 ) -> Result<JsonResponse<Json>, HttpError> {
-    let user = auth.validate(&form.identity, &form.password).await?;
+    let user = auth.validate_legacy(&form.identity, &form.password).await?;
     Ok(JsonResponse(json!({
         "user":user.as_ref().map(Authenticatable::get_auth_identifier),
         "logged_in":auth.check().await?,

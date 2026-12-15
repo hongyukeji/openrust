@@ -635,10 +635,7 @@ impl super::QueueManager {
         }
         let (connection, queue) = self.route_chain_step(options)?;
         let delay = match options.delay {
-            Some(super::Delay::For(duration)) => duration,
-            Some(super::Delay::Until(time)) => time
-                .duration_since(std::time::SystemTime::now())
-                .unwrap_or_default(),
+            Some(delay) => delay.remaining(),
             None => payload.options().debounce_for.unwrap_or_default(),
         };
         state.jobs.push(Record {

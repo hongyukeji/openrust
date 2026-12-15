@@ -621,11 +621,13 @@ impl Dispatcher {
                     .map_err(EventError::Broadcast)?;
             }
         } else {
-            let options = Self::broadcast_options(config.as_ref(), connection, queue);
+            let mut options = Self::broadcast_options(config.as_ref(), connection, queue);
             let manager = self.queue()?;
-            manager
+            let (connection, queue) = manager
                 .route_chain_step(&options)
                 .map_err(EventError::Queue)?;
+            options.connection = Some(connection);
+            options.queue = Some(queue);
             if let Some(recording) = recording {
                 let records = delivery.recordings(true);
                 crate::database::Db::after_commit(move || async move {
@@ -640,7 +642,12 @@ impl Dispatcher {
             }
             let payload = crate::queue::Payload::new(JOB, delivery)
                 .map_err(EventError::Queue)?
-                .with_job_subject(crate::queue::JobType::Broadcast, name);
+                .with_job_subject(crate::queue::JobType::Broadcast, name)
+                .with_display_name(name.to_owned())
+                .with_options(crate::queue::JobOptions::new().tries(3).backoff([
+                    std::time::Duration::from_secs(1),
+                    std::time::Duration::from_secs(5),
+                ]));
             if crate::database::Db::has_active_transaction().map_err(EventError::Transaction)? {
                 crate::database::Db::after_commit(move || async move {
                     manager
@@ -834,7 +841,7 @@ pub(crate) fn defer(
 ) -> EventResult<()> {
     let app = current_container();
     transaction
-        .after_commit(move || {
+        .after_commit_boxed(move || {
             Box::pin(async move {
                 let result = if let Some(app) = app {
                     application_scope(app, callback).await

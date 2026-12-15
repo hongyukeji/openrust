@@ -60,63 +60,63 @@ impl CallbackConfirmation {
         task: TaskId,
     ) -> Result<WebhookProcessingOutcome> {
         use WebhookProcessingOutcome::{Completed, Deferred, PermanentFailure};
-        if self
-            .store
-            .has_video_tombstone(self.driver, &self.account, &task)
-            .await
-            .map_err(storage_error)?
-        {
-            return Ok(Completed);
-        }
-        let review = match self
+        let mut review = match self
             .store
             .find_provider_task(self.driver, &self.account, &task)
             .await
             .map_err(storage_error)?
         {
+            ProviderTask::Retired => return Ok(Completed),
             ProviderTask::Missing => return Ok(Deferred { delay_seconds: 10 }),
             ProviderTask::Ambiguous => return Ok(PermanentFailure),
             ProviderTask::Found(review) => review,
         };
-        if matches!(
-            review.state(),
-            ReviewState::Cancelled | ReviewState::Expired
-        ) {
-            self.store
-                .note_late_callback(&review, receipt)
-                .await
-                .map_err(storage_error)?;
-            return Ok(Completed);
-        }
-        if review.state() != ReviewState::Running
-            || review.confirmation_callback_id().is_some()
-            || self
+        let mut retried = false;
+        loop {
+            if matches!(review.state(), ReviewState::Cancelled | ReviewState::Expired) {
+                self.store
+                    .note_late_callback(&review, receipt)
+                    .await
+                    .map_err(storage_error)?;
+                return Ok(Completed);
+            }
+            if review.state() != ReviewState::Running || review.confirmation_callback_id().is_some() {
+                return Ok(Completed);
+            }
+            if self
                 .store
                 .request_confirmation(&review, receipt)
                 .await
                 .map_err(storage_error)?
-        {
-            return Ok(Completed);
-        }
-        // 领取或终态写入可能在匹配后先胜出，再读取一次后决定是否延期。
-        let current = self.store.find(review.id()).await.map_err(storage_error)?;
-        if let Some(current) = &current
-            && matches!(
-                current.state(),
-                ReviewState::Cancelled | ReviewState::Expired
-            )
-        {
-            self.store
-                .note_late_callback(current, receipt)
+            {
+                return Ok(Completed);
+            }
+
+            // 查单写回可能推进版本。重读归属和终态，只对原审核的新版本立即重试一次。
+            let current = match self
+                .store
+                .find_provider_task(self.driver, &self.account, &task)
                 .await
-                .map_err(storage_error)?;
-        }
-        if current.is_none_or(|review| {
-            review.state() != ReviewState::Running || review.confirmation_callback_id().is_some()
-        }) {
-            Ok(Completed)
-        } else {
-            Ok(Deferred { delay_seconds: 10 })
+                .map_err(storage_error)?
+            {
+                ProviderTask::Retired | ProviderTask::Missing => return Ok(Completed),
+                ProviderTask::Ambiguous => return Ok(PermanentFailure),
+                ProviderTask::Found(current) => current,
+            };
+            if current.id() != review.id()
+                || current.check_id() != review.check_id()
+                || current.profile() != review.profile()
+            {
+                return Ok(PermanentFailure);
+            }
+            if current.state() == ReviewState::Running
+                && current.confirmation_callback_id().is_none()
+                && (retried || current.version() <= review.version())
+            {
+                return Ok(Deferred { delay_seconds: 10 });
+            }
+            review = current;
+            retried = true;
         }
     }
 }

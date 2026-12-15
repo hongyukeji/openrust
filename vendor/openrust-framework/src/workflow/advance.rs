@@ -24,7 +24,7 @@ use super::{
     store::{Claim, Lease, Outcome, RunRecord},
 };
 use crate::{
-    Error, Result, errors::panic, fail, support::facades::Event, time::clock_timestamp as now,
+    Error, Result, errors::panic, fail, support::facades::Event,
 };
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -34,9 +34,13 @@ struct WorkflowContext {
     hidden: crate::log::LogContext,
 }
 
+/// 工作流使用应用时钟，测试中跟随冻结时间。
+pub fn now() -> Timestamp {
+    crate::time::clock_timestamp()
+}
+
 /// 保存启动请求的公开与隐藏上下文。
-pub(crate) fn encode_context() -> Result<String> {
-    let context = crate::log::context::Context::repository()?;
+pub fn encode_context(context: &crate::log::context::Repository) -> Result<String> {
     Ok(serde_json::to_string(&WorkflowContext {
         logged: context.all(),
         hidden: context.all_hidden(),
@@ -62,7 +66,7 @@ impl AdvanceJob {
 impl crate::contracts::queue::JobHandler for AdvanceJob {
     fn handle<'a>(
         &'a self,
-        _context: &'a mut crate::queue::JobContext<'_>,
+        context: &'a mut crate::queue::JobContext<'_>,
         payload: &'a crate::queue::Payload,
     ) -> crate::queue::QueueFuture<'a, crate::queue::QueueResult<()>> {
         Box::pin(async move {
@@ -72,15 +76,21 @@ impl crate::contracts::queue::JobHandler for AdvanceJob {
                 AdvancePayload::Scheduled { run_id, wake_at } => (run_id, Some(wake_at)),
                 AdvancePayload::Immediate(run_id) => (run_id, None),
             };
-            advance_job(id, wake_at).await.map_err(|error| {
-                crate::queue::QueueError::execution(std::io::Error::other(error.to_string()))
-            })
+            match advance_run(id, wake_at, HashMap::new()).await {
+                Ok(Advanced::Failed(error)) => Err(context.settled_error(error)),
+                Ok(outcome) => advance_job(id, wake_at, outcome).await.map_err(|error| {
+                    crate::queue::QueueError::execution(std::io::Error::other(error.to_string()))
+                }),
+                Err(error) => Err(crate::queue::QueueError::execution(std::io::Error::other(
+                    error.to_string(),
+                ))),
+            }
         })
     }
 }
 
-async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>) -> Result<()> {
-    match advance_run(id, scheduled_for, HashMap::new()).await? {
+async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>, outcome: Advanced) -> Result<()> {
+    match outcome {
         Advanced::Waiting {
             wake_at,
             schedule: true,
@@ -103,7 +113,6 @@ async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>) -> Result<()> 
             }
             Ok(())
         }
-        Advanced::Failed(_) => Ok(()),
         _ => Ok(()),
     }
 }
@@ -191,7 +200,26 @@ async fn advance_run(
 ) -> Result<Advanced> {
     let context = crate::log::context::Context::repository()?;
     let store = super::store().await?;
-    let (record, entries, lease) = match store.claim(id, LEASE).await? {
+    // 队列可能提前交付定时任务。尚未到期时不要领取租约或执行工作流第一步。
+    if let Some(deadline) = scheduled_for.filter(|deadline| *deadline > now()) {
+        let Some(run) = store.find(id).await? else {
+            return Ok(Advanced::Ended);
+        };
+        if run.status.has_ended() {
+            return Ok(Advanced::Ended);
+        }
+        if run.wake_at != Some(deadline) {
+            return Ok(Advanced::Lost);
+        }
+        return Ok(Advanced::Waiting {
+            wake_at: Some(deadline),
+            schedule: true,
+            workflow: run.workflow,
+            connection: run.connection,
+            queue: run.queue,
+        });
+    }
+    let (record, entries, lease) = match store.claim_for(id, LEASE, scheduled_for).await? {
         Claim::Claimed {
             run,
             entries,
@@ -199,6 +227,7 @@ async fn advance_run(
         } => (*run, entries, lease),
         Claim::Held => return Ok(Advanced::Held),
         Claim::Ended => return Ok(Advanced::Ended),
+        Claim::Superseded => return Ok(Advanced::Lost),
     };
     let span = tracing::info_span!(
         target: "workflow",

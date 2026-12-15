@@ -210,8 +210,17 @@ pub(crate) fn run_background(
     );
 }
 
+tokio::task_local! {
+    static COMMAND_SPAN: (Option<Arc<()>>, tracing::Span);
+}
+
+pub(crate) async fn with_command_span<F: Future>(span: tracing::Span, future: F) -> F::Output {
+    COMMAND_SPAN.scope((facades::context_identity(), span), future).await
+}
+
 /// 任务和流式响应持有原执行作用域，直至停止使用。
 pub(crate) struct CapturedScope {
+    pub(crate) command_span: tracing::Span,
     owner: Arc<Container>,
     application: ContextSnapshot,
     container: ScopeSnapshot,
@@ -234,7 +243,16 @@ impl CapturedScope {
         let owner = facades::current_container()?;
         let application_lease = facades::retain_context()?;
         let container_lease = ScopeLease::capture(&owner);
+        let command_span = COMMAND_SPAN
+            .try_with(|(owner, span)| {
+                let current = facades::context_identity()?;
+                Arc::ptr_eq(owner.as_ref()?, &current).then(|| span.clone())
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_else(tracing::Span::none);
         Some(Self {
+            command_span,
             owner,
             application: facades::context_snapshot(),
             container: ScopeSnapshot::capture(),
@@ -251,12 +269,15 @@ impl CapturedScope {
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
         crate::database::restore_scope(&self.transactions, || {
             self.application.run(|| {
-                self.container.run(|| {
-                    self.request.run(|| {
-                        self.locale.clone().run(|| {
-                            views::render_scope(self.errors.clone(), || match &self.origin {
-                                Some(origin) => origin.run(&self.owner, operation),
-                                None => Origin::run_without(operation),
+                let command = (facades::context_identity(), self.command_span.clone());
+                COMMAND_SPAN.sync_scope(command, || {
+                    self.container.run(|| {
+                        self.request.run(|| {
+                            self.locale.clone().run(|| {
+                                views::render_scope(self.errors.clone(), || match &self.origin {
+                                    Some(origin) => origin.run(&self.owner, operation),
+                                    None => Origin::run_without(operation),
+                                })
                             })
                         })
                     })

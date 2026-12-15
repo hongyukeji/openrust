@@ -1,4 +1,4 @@
-use std::{num::NonZeroUsize, sync::Arc, time::Duration};
+use std::{num::NonZeroUsize, sync::Arc};
 
 use http::HeaderMap;
 
@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    Batch, Error, Factory, PendingRequest, Pool, RecordedRequest, Response, ResponseSequence,
+    Batch, Error, Factory, RequestBuilder, Pool, RecordedRequest, Response, ResponseSequence,
     Result,
 };
 
@@ -47,7 +47,7 @@ impl Http {
     }
 
     pub fn global_middleware(
-        middleware: impl for<'a> Fn(super::Request, super::Next<'a>) -> HttpFuture<'a, Result<Response>>
+        middleware: impl for<'a> Fn(super::TransportRequest, super::Next<'a>) -> HttpFuture<'a, Result<Response>>
         + Send
         + Sync
         + 'static,
@@ -59,7 +59,7 @@ impl Http {
     }
 
     pub fn global_request_middleware(
-        middleware: impl Fn(&mut super::Request) -> Result<()> + Send + Sync + 'static,
+        middleware: impl Fn(&mut super::TransportRequest) -> Result<()> + Send + Sync + 'static,
     ) -> Result<()> {
         Self::get_facade_root()
             .map_err(Error::Unavailable)?
@@ -76,11 +76,11 @@ impl Http {
         Ok(())
     }
 
-    pub fn sink(sink: impl Into<super::Sink>) -> Result<PendingRequest> {
+    pub fn sink(sink: impl Into<super::Sink>) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.sink(sink))
     }
 
-    pub fn pending_request() -> Result<PendingRequest> {
+    pub fn pending_request() -> Result<RequestBuilder> {
         Ok(Self::get_facade_root()
             .map_err(Error::Unavailable)?
             .pending_request())
@@ -110,53 +110,57 @@ impl Http {
         Self::pending_request()?.delete(url, data).await
     }
 
-    pub fn accept_json() -> Result<PendingRequest> {
+    pub fn accept_json() -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.accept_json())
     }
 
-    pub fn with_headers(headers: HeaderMap) -> Result<PendingRequest> {
+    pub fn with_headers(headers: HeaderMap) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_headers(headers))
     }
 
-    pub fn with_token(token: &str) -> Result<PendingRequest> {
+    pub fn with_token(token: &str) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_token(token))
     }
 
-    pub fn with_user_agent(user_agent: &str) -> Result<PendingRequest> {
+    pub fn with_user_agent(user_agent: &str) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_user_agent(user_agent))
     }
 
-    pub fn without_verifying() -> Result<PendingRequest> {
+    pub fn without_verifying() -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.without_verifying())
     }
 
-    pub fn with_basic_auth(username: &str, password: &str) -> Result<PendingRequest> {
+    pub fn with_basic_auth(username: &str, password: &str) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_basic_auth(username, password))
     }
 
-    pub fn with_digest_auth(username: &str, password: &str) -> Result<PendingRequest> {
+    pub fn with_digest_auth(username: &str, password: &str) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_digest_auth(username, password))
     }
 
-    pub fn base_url(url: impl Into<String>) -> Result<PendingRequest> {
+    pub fn base_url(url: impl Into<String>) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.base_url(url))
     }
 
     pub fn with_url_parameters(
         parameters: serde_json::Map<String, serde_json::Value>,
-    ) -> Result<PendingRequest> {
+    ) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.with_url_parameters(parameters))
     }
 
-    pub fn as_form() -> Result<PendingRequest> {
+    pub fn as_form() -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.as_form())
     }
 
-    pub fn timeout(duration: Duration) -> Result<PendingRequest> {
+    pub fn timeout(duration: impl Into<crate::time::ExactDuration>) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.timeout(duration))
     }
 
-    pub fn retry(attempts: usize, delay: Duration) -> Result<PendingRequest> {
+    pub fn total_timeout(duration: impl Into<crate::time::ExactDuration>) -> Result<RequestBuilder> {
+        Ok(Self::pending_request()?.total_timeout(duration))
+    }
+
+    pub fn retry(attempts: usize, delay: impl Into<super::Backoff>) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.retry(attempts, delay))
     }
 
@@ -273,6 +277,9 @@ pub struct HttpClientServiceProvider;
 impl ServiceProvider for HttpClientServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            if !app.container().bound::<super::Client>() {
+                app.container().singleton::<super::Client, _>(|_| Ok(Arc::new(super::Client::new())))?;
+            }
             app.container().singleton::<Factory, _>(|container| {
                 let factory =
                     Factory::new().map_err(|source| BindingResolutionError::FactoryFailed {

@@ -794,7 +794,11 @@ impl Observation for SpanObservation {
             Outcome::Job(outcome) => {
                 let (label, failed) = match outcome {
                     JobOutcome::Processed => ("processed", false),
+                    JobOutcome::Deleted => ("deleted", false),
+                    JobOutcome::Debounced => ("debounced", false),
+                    JobOutcome::MissingModels => ("missing_models", false),
                     JobOutcome::Released => ("released", false),
+                    JobOutcome::Retrying => ("retrying", false),
                     JobOutcome::TimedOut => ("timed_out", true),
                     JobOutcome::Failed => ("failed", true),
                     JobOutcome::Idle => ("idle", false),

@@ -113,7 +113,7 @@ fn commands() -> Result<(), ConsoleError> {
     Artisan::command_with("io:threshold", |input: &Input, output: &mut Output| {
         output.info("HIDDEN_COMPONENT");
         let mut io = input.io(output);
-        io.info("NORMAL_MESSAGE")?;
+        io.info_with("NORMAL_MESSAGE", Default::default())?;
         io.line_with("QUIET_LINE", Some("info"), Some(OutputVerbosity::Quiet))?;
         io.info_with("QUIET_INFO", OutputVerbosity::Quiet)?;
         io.comment_with("QUIET_COMMENT", OutputVerbosity::Quiet)?;
@@ -134,9 +134,9 @@ fn commands() -> Result<(), ConsoleError> {
         "io:threshold-parent",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                input.io(output).line("PARENT_BEFORE")?;
+                input.io(output).line_with("PARENT_BEFORE", None, None)?;
                 Artisan::call("io:threshold", &["--quiet".into()], output).await?;
-                input.io(output).line("PARENT_AFTER")?;
+                input.io(output).line_with("PARENT_AFTER", None, None)?;
                 Ok(0)
             })
         }),
@@ -148,7 +148,7 @@ fn commands() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 tokio::task::yield_now().await;
                 let count = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-                input.io(output).line(&count.to_string())?;
+                input.io(output).line_with(&count.to_string(), None, None)?;
                 Ok(0)
             })
         }),
@@ -171,15 +171,15 @@ fn commands() -> Result<(), ConsoleError> {
             assert!(!io.has_option("no-ansi"));
             assert!(!io.has_option("unknown"));
             match method.as_str().unwrap() {
-                "line" => io.line(&message)?,
-                "info" => io.info(&message)?,
+                "line" => io.line_with(&message, None, None)?,
+                "info" => io.info_with(&message, Default::default())?,
                 "comment" => io.comment(&message)?,
                 "question" => io.question(&message)?,
-                "warn" => io.warn(&message)?,
-                "error" => io.error(&message)?,
+                "warn" => io.warn_with(&message, Default::default())?,
+                "error" => io.error_with(&message, Default::default())?,
                 "alert" => io.alert(&message)?,
                 "newLine" => {
-                    io.new_line(usize::try_from(io.input().integer("count")).unwrap())?;
+                    io.new_lines(usize::try_from(io.input().integer("count")).unwrap())?;
                 }
                 _ => return Err(ConsoleError::new("未知输出测试方法")),
             }
@@ -193,7 +193,7 @@ fn commands() -> Result<(), ConsoleError> {
                 output.info("OUTER_COMPONENT");
                 Artisan::call("io:output", &["info".into(), "INNER_LINE".into()], output).await?;
                 input.io(output).components().info("AFTER_COMPONENT")?;
-                input.io(output).line("FINAL_LINE")?;
+                input.io(output).line_with("FINAL_LINE", None, None)?;
                 Ok(0)
             })
         }),
@@ -203,7 +203,7 @@ fn commands() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_: &Application, input: &Input, output: &mut Output| {
             Box::pin(async move {
                 let mut io = input.io(output);
-                io.info("IO_BEFORE")?;
+                io.info_with("IO_BEFORE", Default::default())?;
                 assert!(io.components().get_output().stdout.is_empty());
                 let file =
                     std::env::var("COMMAND_IO_RELEASE").map_err(ConsoleError::from_source)?;
@@ -214,7 +214,7 @@ fn commands() -> Result<(), ConsoleError> {
                     }
                     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                 }
-                io.line("IO_AFTER")?;
+                io.line_with("IO_AFTER", None, None)?;
                 assert!(io.components().get_output().stdout.is_empty());
                 Ok(0)
             })
@@ -713,12 +713,12 @@ fn command_io_can_replace_its_input_and_its_real_output_style() {
     let mut second_output = Output::default();
     {
         let mut io = input.io(&mut first_output);
-        io.line("first").unwrap();
+        io.line_with("first", None, None).unwrap();
         io.set_input(&second);
         assert_eq!(io.argument("name"), Some(json!("second")));
         io.set_output(OutputStyle::new(&second, &mut second_output));
         assert_eq!(io.get_output().new_lines_written(), 1);
-        io.line("second").unwrap();
+        io.line_with("second", None, None).unwrap();
         assert_eq!(io.get_output().new_lines_written(), 1);
         io.get_output().get_output().write_raw("raw").unwrap();
     }

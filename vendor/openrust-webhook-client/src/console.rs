@@ -43,7 +43,14 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         );
     Artisan::add(Box::new(Prune(CommandDefinition::new(syntax))))?;
     let recover = Syntax::new("webhook-client:recover")
-        .about("派发当前范围内待恢复的 Webhook 处理任务")
+        .about("派发当前范围内待恢复的 Webhook 处理任务或收尾过期查单提示")
+        .arg(
+            Arg::new("lookup-hints")
+                .long("lookup-hints")
+                .conflicts_with("backlog")
+                .help("标记已过期的待处理和失联提示，不重新派发")
+                .action(ArgAction::SetTrue),
+        )
         .arg(Arg::new("scope").long("scope").required(true))
         .arg(Arg::new("database").long("database"))
         .arg(
@@ -66,7 +73,14 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     );
     Artisan::add(Box::new(Recover(CommandDefinition::new(recover))))?;
     let inspect = Syntax::new("webhook-client:inspect")
-        .about("查询指定范围内的脱敏接收状态或处理尝试")
+        .about("查询指定范围内的脱敏接收状态、查单提示或处理尝试")
+        .arg(
+            Arg::new("lookup-hint")
+                .long("lookup-hint")
+                .conflicts_with("attempts")
+                .help("按提示 ID 查询状态与收尾条件")
+                .action(ArgAction::SetTrue),
+        )
         .arg(Arg::new("id").required(true))
         .arg(Arg::new("scope").long("scope").required(true))
         .arg(Arg::new("database").long("database"))
@@ -225,6 +239,14 @@ impl Command for Recover {
             let connection = manager
                 .connection(connection)
                 .map_err(ConsoleError::from_source)?;
+            if matches.get_flag("lookup-hints") {
+                let rows = crate::hints::recover_expired_hints(connection, scope, limit, pretend)
+                    .await
+                    .map_err(ConsoleError::from_source)?;
+                let action = if pretend { "可收尾" } else { "已收尾" };
+                output.info(&format!("{action} {rows} 条过期 Webhook 查单提示"));
+                return Ok(0);
+            }
             let store =
                 DatabaseWebhookStore::new(connection, scope).map_err(ConsoleError::from_source)?;
             if matches.get_flag("backlog") {
@@ -282,7 +304,10 @@ impl Command for Inspect {
             let store = operations_store(app, input).await?;
             let args = input.matches();
             let id = args.get_one::<String>("id").expect("必填 ID");
-            let json = if args.get_flag("attempts") {
+            let json = if args.get_flag("lookup-hint") {
+                let hint = store.inspect_lookup_hint(id).await.map_err(ConsoleError::from_source)?;
+                serde_json::to_string(&hint)
+            } else if args.get_flag("attempts") {
                 let after = args.get_one::<u64>("after").copied().unwrap_or(0);
                 let limit = args.get_one::<u32>("limit").copied().unwrap_or(50);
                 let page = store

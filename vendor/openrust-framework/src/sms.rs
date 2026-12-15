@@ -181,6 +181,18 @@ pub struct PendingSms {
 }
 
 impl PendingSms {
+    pub(crate) fn prepare(self, message: Message) -> Result<PreparedSms> {
+        let manager = SmsFacade::get_facade_root()?;
+        let sender = manager.select_profile(self.sender.as_deref())?;
+        let default_from = if message.from.is_none() {
+            manager.native_from(&sender)?
+        } else {
+            None
+        };
+        let message = message.render(&self.to, default_from)?;
+        Ok(PreparedSms { sender, message })
+    }
+
     pub fn sender(mut self, sender: impl Into<String>) -> Self {
         self.sender = Some(sender.into());
         self
@@ -200,9 +212,32 @@ impl PendingSms {
         PendingQueue {
             sms: self,
             message: message.into(),
-            options: DispatchOptions::default(),
+            options: crate::queue::Placement::default(),
             caller: Location::caller(),
         }
+    }
+}
+
+pub(crate) struct PreparedSms {
+    sender: String,
+    pub(crate) message: Sms,
+}
+
+impl PreparedSms {
+    pub(crate) async fn queue(self, options: DispatchOptions, display_name: Option<&'static str>) -> Result<()> {
+        crate::notifications::sms::queue_native(Some(self.sender), self.message, options, display_name).await
+    }
+
+    pub(crate) async fn send(self) -> Result<SentSms> {
+        let manager = SmsFacade::get_facade_root()?;
+        if let Some(recording) = manager.native_fakes.active() {
+            recording.sent(self.message);
+            return Ok(SentSms::default());
+        }
+        let submission = manager.driver(&self.sender)?.submit(self.message.transport()?).await?;
+        Ok(SentSms {
+            id: submission.message_ids.into_iter().next(),
+        })
     }
 }
 
@@ -211,7 +246,7 @@ impl PendingSms {
 pub struct PendingQueue {
     sms: PendingSms,
     message: Message,
-    options: DispatchOptions,
+    options: crate::queue::Placement,
     caller: &'static Location<'static>,
 }
 
@@ -227,7 +262,7 @@ impl PendingQueue {
     }
 
     pub fn delay(mut self, delay: impl Into<Moment>) -> Self {
-        self.options = self.options.delay(delay.into());
+        self.options.delay = Some(delay.into());
         self
     }
 }
@@ -239,15 +274,7 @@ impl IntoFuture for PendingQueue {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             require_context(self.caller);
-            let manager = SmsFacade::get_facade_root()?;
-            let name = manager.select_profile(self.sms.sender.as_deref())?;
-            let default_from = if self.message.from.is_none() {
-                manager.native_from(&name)?
-            } else {
-                None
-            };
-            let message = self.message.render(&self.sms.to, default_from)?;
-            crate::notifications::sms::queue_native(Some(name), message, self.options).await
+            self.sms.prepare(self.message)?.queue(self.options.into_options(), None).await
         })
     }
 }
@@ -267,22 +294,7 @@ impl IntoFuture for PendingSend {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             require_context(self.caller);
-            let manager = SmsFacade::get_facade_root()?;
-            let name = manager.select_profile(self.sms.sender.as_deref())?;
-            let default_from = if self.message.from.is_none() {
-                manager.native_from(&name)?
-            } else {
-                None
-            };
-            let message = self.message.render(&self.sms.to, default_from)?;
-            if let Some(recording) = manager.native_fakes.active() {
-                recording.sent(message);
-                return Ok(SentSms::default());
-            }
-            let submission = manager.driver(&name)?.submit(message.transport()?).await?;
-            Ok(SentSms {
-                id: submission.message_ids.into_iter().next(),
-            })
+            self.sms.prepare(self.message)?.send().await
         })
     }
 }

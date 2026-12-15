@@ -32,7 +32,7 @@ impl CommandDefinition {
 
     pub fn with_ticks(mut self) -> Self {
         self.with_ticks = true;
-        self
+        self.long_running()
     }
 
     /// 将常驻循环的观测交给每次执行的任务。
@@ -149,6 +149,7 @@ impl CommandDefinition {
             syntax: self.syntax.clone(),
             parsing_syntax: self.syntax.clone(),
             invoked_name: None,
+            verbosity_count: 0,
             matches,
         })
     }

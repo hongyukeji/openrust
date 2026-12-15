@@ -4,9 +4,16 @@ use std::time::Duration;
 
 use crate::cache::{Cache, Value};
 
-use super::{DispatchOptions, DispatchResult, Payload, QueueFacade, QueueResult, backend};
+use super::{DispatchOptions, DispatchResult, JobId, Payload, QueueFacade, QueueResult, backend};
 
 const MINIMUM_TTL: Duration = Duration::from_secs(300);
+
+pub(crate) fn retention(delay: Duration, max_wait: Option<Duration>) -> Duration {
+    delay
+        .saturating_mul(10)
+        .max(MINIMUM_TTL)
+        .max(max_wait.unwrap_or_default().saturating_add(delay))
+}
 
 fn keys(payload: &Payload) -> Option<(String, String)> {
     let id = payload.debounce_id.as_ref()?;
@@ -41,13 +48,32 @@ pub(super) async fn dispatch(
 
 pub(super) struct Claim {
     latest: String,
-    id: Value,
+    id: JobId,
+}
+
+async fn latest_id(key: &str) -> Option<JobId> {
+    match Cache::get(key).await {
+        Ok(Some(value)) => match value.as_str().and_then(|id| id.parse().ok()) {
+            Some(id) => Some(id),
+            None => {
+                tracing::warn!("任务防抖缓存中的任务标识无效");
+                None
+            }
+        },
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(%error, "任务防抖缓存读取失败");
+            None
+        }
+    }
 }
 
 impl Claim {
     pub(super) async fn release(self) {
-        if Cache::get(&self.latest).await.ok().flatten() == Some(self.id) {
-            let _ = Cache::forget(&self.latest).await;
+        if latest_id(&self.latest).await == Some(self.id)
+            && let Err(error) = Cache::forget(&self.latest).await
+        {
+            tracing::warn!(%error, "任务派发失败后清理防抖记录失败");
         }
     }
 }
@@ -61,12 +87,12 @@ pub(super) async fn claim(
         return Ok(None);
     };
     let max_wait = payload.options().max_wait;
-    let ttl = delay
-        .saturating_mul(10)
-        .max(MINIMUM_TTL)
-        .max(max_wait.unwrap_or_default().saturating_add(delay));
-    let id = Value::from(payload.uuid());
-    if !Cache::put(&latest, &id, ttl).await.map_err(backend)? {
+    let ttl = retention(delay, max_wait);
+    let id = payload.uuid().parse::<JobId>().map_err(backend)?;
+    if !Cache::put(&latest, &Value::from(payload.uuid()), ttl)
+        .await
+        .map_err(backend)?
+    {
         return Err(super::QueueError::InvalidConfiguration);
     }
     let claim = Claim { latest, id };
@@ -114,14 +140,9 @@ pub(super) async fn superseded(payload: &Payload) -> bool {
     let Some((latest, _)) = keys(payload) else {
         return false;
     };
-    match Cache::get(&latest).await {
-        Ok(Some(current)) => current != Value::from(payload.uuid()),
-        Ok(None) => false,
-        Err(error) => {
-            tracing::warn!(%error, "任务防抖缓存读取失败");
-            false
-        }
-    }
+    latest_id(&latest)
+        .await
+        .is_some_and(|current| payload.uuid().parse::<JobId>().is_ok_and(|id| current != id))
 }
 
 pub(super) async fn running(name: &str, id: &str) {

@@ -14,7 +14,7 @@ use openrust::{
         configuration::Routing,
         http::{FormRequest, Kernel, ValidatedFormRequest},
     },
-    http::{Body, HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode},
     routing::{ControllerDispatcher, RouteGroup, RoutingError},
     support::{ProviderResult, ServiceProvider, facades::Route},
     validation::{Data, Factory, RuleSet, ValidatedInput, ValidationFuture, ValidationResult},
@@ -161,7 +161,7 @@ impl Middleware for Early {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if let Some(vary) = request.headers().get("x-early") {
@@ -572,7 +572,7 @@ impl Middleware for SessionProbe {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.headers().contains_key("x-mutate") {

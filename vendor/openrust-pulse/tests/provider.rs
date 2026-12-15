@@ -88,7 +88,7 @@ impl openrust::contracts::http::Middleware for SlowTermination {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await) })
     }
@@ -478,7 +478,7 @@ fn recorder_database_config(
 async fn dashboard_and_partial_metrics_recheck_application_middleware() {
     use openrust::{
         contracts::http::Middleware,
-        http::{Body, Next, StatusCode},
+        http::{Body, BorrowedNext, StatusCode},
     };
 
     struct PulseAccess(&'static str);
@@ -487,7 +487,7 @@ async fn dashboard_and_partial_metrics_recheck_application_middleware() {
         fn handle<'a>(
             &'a self,
             request: &'a mut Request,
-            next: Next<'a>,
+            next: BorrowedNext<'a>,
         ) -> HttpFuture<'a, Result<Response, HttpError>> {
             Box::pin(async move {
                 if request

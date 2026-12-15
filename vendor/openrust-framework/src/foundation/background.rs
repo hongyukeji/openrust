@@ -10,6 +10,7 @@ pub(crate) struct BackgroundTasks {
     state: Mutex<Stage>,
     tasks: TaskTracker,
     stopping: CancellationToken,
+    shutdown_started: std::sync::OnceLock<tokio::time::Instant>,
     cancellation: CancellationToken,
 }
 
@@ -31,6 +32,7 @@ impl BackgroundTasks {
     }
 
     pub(crate) fn begin(&self) {
+        self.shutdown_started.get_or_init(tokio::time::Instant::now);
         let mut stage = self.state.lock().expect("后台任务状态锁中毒");
         if *stage == Stage::Running {
             *stage = Stage::Stopping;
@@ -39,6 +41,7 @@ impl BackgroundTasks {
     }
 
     pub(crate) fn cut_off(&self) {
+        self.shutdown_started.get_or_init(tokio::time::Instant::now);
         *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
         self.tasks.close();
         self.stopping.cancel();
@@ -53,7 +56,14 @@ impl BackgroundTasks {
         self.stopping.cancelled().await;
     }
 
+    pub(crate) fn remaining(&self, timeout: Duration) -> Duration {
+        self.shutdown_started
+            .get()
+            .map_or(timeout, |start| timeout.saturating_sub(start.elapsed()))
+    }
+
     pub(crate) async fn finish(&self, timeout: Duration) {
+        self.shutdown_started.get_or_init(tokio::time::Instant::now);
         *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
         self.tasks.close();
         self.stopping.cancel();

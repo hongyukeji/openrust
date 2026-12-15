@@ -136,6 +136,22 @@ impl MiddlewareRegistry {
             MiddlewareEntry::Named(_) => None,
         }
     }
+    pub(crate) fn expand_selected(
+        &self,
+        entries: &[MiddlewareEntry],
+    ) -> Result<MiddlewareStack, RoutingError> {
+        let mut resolved = HashMap::new();
+        let mut visiting = HashSet::new();
+        for entry in entries {
+            if let MiddlewareEntry::Named(name) = entry
+                && self.groups.contains_key(name)
+            {
+                self.resolve_group(name, &mut visiting, &mut resolved)?;
+            }
+        }
+        self.expand(entries, &resolved)
+    }
+
     pub(crate) fn resolve_groups(&self) -> Result<HashMap<String, MiddlewareStack>, RoutingError> {
         let mut resolved = HashMap::new();
         let mut visiting = HashSet::new();

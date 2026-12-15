@@ -509,6 +509,16 @@ struct Directory {
     groups: indexmap::IndexSet<ContactGroup>,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct GroupList {
+    groups: Vec<ContactGroup>,
+}
+
+async fn save_group_list(Valid(input): Valid<GroupList>) -> Json<Value> {
+    Json(json!(input.groups.len()))
+}
+
 async fn save_directory(Valid(input): Valid<Directory>) -> Json<Value> {
     Json(json!(input.groups[0].contacts[0].name))
 }
@@ -535,6 +545,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/text-sets", save_text_sets)?;
     router.post("/member-sets", save_members)?;
     router.post("/contacts", save_contacts)?;
+    router.post("/group-list", save_group_list)?;
     router.post("/directory", save_directory)?;
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
@@ -1540,6 +1551,32 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     .await;
     assert!(invalid["errors"]["contacts.2.name"].is_array(), "{invalid}");
     assert!(invalid["errors"]["contacts.5.name"].is_array(), "{invalid}");
+    let sparse = send(
+        address,
+        "/api/group-list",
+        "application/x-www-form-urlencoded",
+        "groups[9][contacts][2][id]=1&groups[9][contacts][2][name]=x&groups[9][contacts][5][id]=1&groups[9][contacts][5][name]=Ada",
+        422,
+    ).await;
+    for field in ["groups.9.contacts.2.name", "groups.9.contacts.5.name"] {
+        assert!(sparse["errors"][field].is_array(), "{sparse}");
+    }
+    let malformed = send(
+        address,
+        "/api/group-list",
+        "application/x-www-form-urlencoded",
+        concat!(
+            "groups[9][contacts][31][id]=bad&groups[9][contacts][31][name]=Ada",
+            "&groups[9][contacts][2][id]=1&groups[9][contacts][2][name]=Ada",
+            "&groups[9][contacts][10][id]=bad&groups[9][contacts][10][name]=Ada",
+        ),
+        422,
+    )
+    .await;
+    for field in ["groups.9.contacts.10.id", "groups.9.contacts.31.id"] {
+        assert!(malformed["errors"][field].is_array(), "{malformed}");
+    }
+    assert!(malformed["errors"].get("groups.9.contacts.2.id").is_none());
     let saved = send(
         address,
         "/api/directory",

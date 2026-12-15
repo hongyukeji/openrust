@@ -339,7 +339,7 @@ impl ServiceProvider for ProbeProvider {
                 let connection = app
                     .make::<openrust::redis::RedisManager>()
                     .await?
-                    .connection(None)?;
+                    .raw_connection(None)?;
                 let storage = openrust_horizon::Repository::new(
                     connection,
                     "probe-command-transport:".into(),
@@ -392,7 +392,7 @@ impl ServiceProvider for ProbeProvider {
                 let redis = app
                     .make::<openrust::redis::RedisManager>()
                     .await?
-                    .connection(None)?;
+                    .raw_connection(None)?;
                 let prefix = app
                     .config()?
                     .get("horizon.prefix")

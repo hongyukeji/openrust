@@ -10,7 +10,8 @@ use crate::{
 macro_rules! address_assertions {
     ($has:ident, $assert:ident, $field:ident) => {
         fn $has(&self, address: &str, name: Option<&str>) -> MailResult<bool> {
-            Ok(self.envelope()?.$field.iter().any(|actual| {
+            let message = self.build().map_err(crate::mail::composition)?;
+            Ok(message.envelope()?.$field.iter().any(|actual| {
                 !address.is_empty()
                     && actual.address == address
                     && name.is_none_or(|name| actual.name.as_deref() == Some(name))

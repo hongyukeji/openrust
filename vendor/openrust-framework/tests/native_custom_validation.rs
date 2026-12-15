@@ -270,6 +270,21 @@ impl ValidationRule for AttachmentLayout {
             .and_then(|(_, value)| value.as_file())
             .zip(from_path)
             .is_some_and(|(file, from_path)| std::ptr::eq(file, from_path));
+        let literal_receipt = field
+            .input
+            .get("proofs")
+            .and_then(|proofs| proofs.get("proof.pdf"))
+            .and_then(InputValue::as_file)
+            .zip(from_path)
+            .is_some_and(|(file, from_path)| std::ptr::eq(file, from_path));
+        let indexed_files = field.value.is_some_and(|files| {
+            files.at(2).is_none()
+                && files
+                    .at(1)
+                    .and_then(InputValue::as_file)
+                    .map(UploadedFile::get_client_original_name)
+                    == Some("second.txt")
+        });
         let flags = field
             .input
             .get("about")
@@ -317,6 +332,8 @@ impl ValidationRule for AttachmentLayout {
                 .map(<[_]>::len)
                 == Some(2)
             && valid_receipt
+            && literal_receipt
+            && indexed_files
             && flags
                 .and_then(|flags| flags.get("enabled"))
                 .and_then(Value::as_bool)

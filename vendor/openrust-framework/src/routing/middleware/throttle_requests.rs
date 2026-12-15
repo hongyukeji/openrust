@@ -13,7 +13,7 @@ use crate::{
     },
     contracts::http::Middleware,
     database::Value,
-    http::{HeaderMap, HttpError, HttpFuture, Next, Request, Response},
+    http::{HeaderMap, HttpError, HttpFuture, BorrowedNext, Request, Response},
     redis::limiters::DurationLimiter,
     support::facades::{Facade, RateLimiter, Redis},
 };
@@ -37,7 +37,7 @@ impl Middleware for ThrottleRequests {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(handle(&self.name, false, request, next))
     }
@@ -61,7 +61,7 @@ pub(super) async fn handle(
     name: &str,
     redis: bool,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
 ) -> Result<Response, HttpError> {
     let named = if name.is_empty() || name.contains(',') {
         None
@@ -155,8 +155,6 @@ pub(super) async fn handle(
 }
 
 async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit, HttpError> {
-    use crate::auth::{Auth, AuthIdentifier};
-
     let invalid = || {
         HttpError::from(std::io::Error::other(
             "named rate limiter is unavailable or numeric throttle parameters are invalid",
@@ -184,19 +182,14 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         return Err(invalid());
     }
 
-    let request_key = request.request_guard_key()?;
-    let user = if request_key.is_some() {
-        None
-    } else {
-        match Auth::user(request).await {
-            Ok(user) => user,
-            Err(crate::auth::AuthError::Configuration("guard" | "guard name")) => None,
-            Err(error) => return Err(error.into()),
-        }
+    let identity = match request.resolve_identity().await {
+        Ok(identity) => identity,
+        Err(crate::auth::AuthError::Configuration("guard" | "guard name")) => None,
+        Err(error) => return Err(error.into()),
     };
     let attempts = match attempts.split_once('|') {
         Some((guest, authenticated)) => {
-            if request_key.is_some() || user.is_some() {
+            if identity.is_some() {
                 authenticated
             } else {
                 guest
@@ -209,7 +202,7 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         Ok(max) => Some(max),
         Err(_) => match literal.parse::<f64>() {
             Ok(max) if max.is_finite() => numeric_attempts(max),
-            _ => match &user {
+            _ => match identity.as_ref().and_then(|identity| identity.user.as_ref()) {
                 Some(user) => user
                     .get_auth_attribute(attempts)?
                     .and_then(attribute_attempts),
@@ -218,14 +211,9 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         },
     }
     .ok_or_else(invalid)?;
-    let key = match (request_key, user) {
-        (Some(key), _) => format!("{prefix}:request:{key}"),
-        (None, Some(user)) => match user.get_auth_identifier() {
-            AuthIdentifier::Integer(id) => format!("{prefix}:user:{id}"),
-            AuthIdentifier::UnsignedInteger(id) => format!("{prefix}:user:{id}"),
-            AuthIdentifier::String(id) => format!("{prefix}:user:{id}"),
-        },
-        (None, None) => {
+    let key = match identity {
+        Some(identity) => format!("{prefix}:user:{}", identity.key),
+        None => {
             if !request.matched_route {
                 return Err(HttpError::from(std::io::Error::other(
                     "unable to generate the throttle request signature without a matched route",

@@ -160,6 +160,26 @@ async fn ids(query: Builder<'static, Item>) -> Vec<i64> {
 }
 
 #[tokio::test]
+async fn invalid_json_keys_are_not_coerced_or_logged() {
+    struct Rejected;
+    impl serde::Serialize for Rejected {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("private-field-fixture"))
+        }
+    }
+
+    let db = setup().await;
+    let key = Value::json(Rejected);
+    assert!(!format!("{key:?}").contains("private-field-fixture"));
+    let mut integers = Item::query_on(&db);
+    integers.where_key_not(vec![Value::Integer(1), key.clone()]);
+    assert!(integers.get_collection().await.is_err());
+    let mut strings = TextItem::query_on(&db);
+    strings.where_key(key);
+    assert!(strings.get_collection().await.is_err());
+}
+
+#[tokio::test]
 async fn key_filters_preserve_scalar_list_null_or_groups_and_global_scopes() {
     let db = setup().await;
     let mut query = Item::query_on(&db);

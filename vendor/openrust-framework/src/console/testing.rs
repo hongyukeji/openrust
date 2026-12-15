@@ -8,9 +8,23 @@ use super::{ConsoleError, ConsoleQuestionError, Question, QuestionKind};
 pub(crate) enum Answer {
     Text(String),
     Confirmation(bool),
-    Choice(Value),
-    Multiple(Vec<Value>),
+    Choice(Selection),
+    Multiple(Vec<Selection>),
     Password(Zeroizing<String>),
+}
+
+pub(super) type Selection = Box<dyn std::any::Any + Send>;
+
+pub(super) fn json_choice(answer: Selection) -> Result<Value, ConsoleError> {
+    macro_rules! convert {
+        ($($ty:ty),*) => {
+            $(if let Some(value) = answer.downcast_ref::<$ty>() {
+                return Ok(Value::from(value.clone()));
+            })*
+        };
+    }
+    convert!(Value, String, &'static str, bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, f32, f64);
+    Err(ConsoleError::new("旧版选择题需要 JSON 应答"))
 }
 
 impl Answer {
@@ -83,13 +97,16 @@ pub(crate) async fn script_prompts<T>(
         .await
 }
 
-pub(super) async fn scripted_answer(question: &Question) -> Option<Result<Value, ConsoleError>> {
+pub(super) fn take_answer(
+    label: &str,
+    no_interaction: bool,
+    matches: impl FnOnce(&Answer) -> bool,
+) -> Option<Result<Option<Answer>, ConsoleError>> {
     let next = PROMPTS
         .try_with(|prompts| {
             let mut prompts = prompts.borrow_mut();
-            let label = question.get_question();
             prompts.asked.push(label.into());
-            if !prompts.strict {
+            if no_interaction || !prompts.strict {
                 return Ok(None);
             }
             match prompts.expected.front() {
@@ -97,7 +114,7 @@ pub(super) async fn scripted_answer(question: &Question) -> Option<Result<Value,
                     "预期问题 {:?}，实际问题 {label:?}",
                     expected.question
                 )),
-                Some(expected) if !expected.answer.matches(question) => {
+                Some(expected) if !matches(&expected.answer) => {
                     Err(format!("问题 {label:?} 的应答类型不匹配"))
                 }
                 Some(_) => Ok(prompts.expected.pop_front().map(|prompt| prompt.answer)),
@@ -106,8 +123,29 @@ pub(super) async fn scripted_answer(question: &Question) -> Option<Result<Value,
         })
         .ok()?;
 
-    Some(match next {
-        Err(message) => Err(prompt_failed(message)),
+    Some(next.map_err(prompt_failed))
+}
+
+pub(super) fn scripted_menu(
+    label: &str,
+    multiple: bool,
+    no_interaction: bool,
+) -> Option<Result<Option<Vec<Selection>>, ConsoleError>> {
+    Some(take_answer(label, no_interaction, |answer| matches!(
+        (multiple, answer), (true, Answer::Multiple(_)) | (false, Answer::Choice(_))
+    ))?.map(|answer| answer.map(|answer| match answer {
+        Answer::Choice(value) => vec![value],
+        Answer::Multiple(values) => values,
+        _ => unreachable!(),
+    })))
+}
+
+pub(super) async fn scripted_answer(
+    question: &Question,
+    no_interaction: bool,
+) -> Option<Result<Value, ConsoleError>> {
+    Some(match take_answer(question.get_question(), no_interaction, |answer| answer.matches(question))? {
+        Err(error) => Err(error),
         Ok(Some(answer)) => match question.answer_for_test(answer).await {
             Ok(value) => Ok(value),
             Err(error) => {
@@ -132,7 +170,7 @@ pub(super) async fn scripted_answer(question: &Question) -> Option<Result<Value,
     })
 }
 
-fn prompt_failed(message: String) -> ConsoleError {
+pub(super) fn prompt_failed(message: String) -> ConsoleError {
     PROMPTS.with(|prompts| prompts.borrow_mut().failures.push(message.clone()));
     ConsoleError::new(message)
 }

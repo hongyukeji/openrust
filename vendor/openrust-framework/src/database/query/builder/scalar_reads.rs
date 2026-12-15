@@ -1,6 +1,6 @@
 use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult, Query, QueryDecode};
 
-use super::{Builder, Column, chunks::named_projection};
+use super::{Builder, Column, ColumnOperation, Distinct, OrderClause, SourceKind, Subselect, chunks::named_projection};
 
 enum Projection {
     Single,
@@ -10,6 +10,191 @@ enum Projection {
 }
 
 impl<'connection> Builder<'connection> {
+    pub(in crate::database) fn include_distinct_model(mut self, table: &str) -> Self {
+        if matches!(self.distinct, Distinct::All) && self.groups.is_empty() {
+            self.columns.insert(0, Column::Identifier(format!("{table}.*")));
+        }
+        self
+    }
+
+    /// 读取最小值，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn min<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        self.typed_aggregate("min", column.into())
+    }
+
+    /// 读取最大值，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn max<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        self.typed_aggregate("max", column.into())
+    }
+
+    /// 读取总和，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn sum<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        self.typed_aggregate("sum", column.into())
+    }
+
+    /// 以浮点数读取平均值，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn avg(
+        &self,
+        column: impl Into<Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<f64>>> {
+        self.typed_aggregate("avg", column.into())
+    }
+
+    #[track_caller]
+    fn typed_aggregate<T: QueryDecode + Send + 'static>(
+        &self,
+        function: &'static str,
+        column: Column,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        let prepared = self.typed_snapshot().and_then(|(mut query, tx)| {
+            query.prepare_execution()?;
+            Ok((query, tx.map(super::Transaction::query_view)))
+        });
+        Box::pin(crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                let (query, tx) = prepared?;
+                let statement = Self::aggregate_projection(query, tx.as_ref(), function, column).await?;
+                Ok(statement.scalar::<Option<T>>().await?.flatten())
+            },
+        ))
+    }
+
+    async fn aggregate_projection(
+        mut query: Builder<'static>,
+        tx: Option<&super::Transaction>,
+        function: &'static str,
+        mut column: Column,
+    ) -> DatabaseResult<Query<'static>> {
+        if !query.groups.is_empty() {
+            return Err(DatabaseError::InvalidQuery(
+                "分组查询不能直接读取单个聚合值，请选择聚合表达式并用 get 读取各组",
+            ));
+        }
+        query.use_write |= query.lock.take().is_some();
+        let paged = query.limit.is_some()
+            || query.offset.is_some()
+            || query.union_limit.is_some()
+            || query.union_offset.is_some()
+            || query.group_limit.is_some();
+        if !paged {
+            query.clear_orders();
+        }
+        query.resolve_aggregate_union(&mut column, tx).await?;
+        let distinct = !matches!(query.distinct, Distinct::None);
+        if paged || distinct || !query.havings.is_empty() || !query.unions.is_empty() {
+            // 先保留原查询的行集，再在外层聚合，避免 LIMIT 仅作用于聚合结果。
+            if query.columns.is_empty() && !distinct && query.unions.is_empty() {
+                query = query.select([column.alias("aggregate_value")]);
+                column = Column::from("aggregate_value");
+            } else {
+                if !query.joins.is_empty() || query.columns.len() > 1 {
+                    query.expand_aggregate_wildcards(tx).await?;
+                }
+                unique_outputs(&mut query.columns);
+                map_aggregate_operand(&mut column, &query.columns);
+            }
+            let mut outer = query.clone_connection_query()?.new_query();
+            outer.use_write = query.use_write;
+            outer.timeout_millis = query.timeout_millis;
+            query = outer.from_sub(&mut query, "aggregate_table")?;
+        }
+        Ok(query
+            .select([column.aggregate(function, false).alias("aggregate")])
+            .into_read_query(tx))
+    }
+
+    async fn resolve_aggregate_union(
+        &mut self,
+        operand: &mut Column,
+        tx: Option<&super::Transaction>,
+    ) -> DatabaseResult<()> {
+        let SourceKind::Query(source, alias) = &mut self.source else {
+            return Ok(());
+        };
+        if !matches!(&*source, Subselect::Query(first) if !first.unions.is_empty()) {
+            return Ok(());
+        }
+        let connection = self.executor.compiler()?.clone();
+        let mut first = source.prepared(&connection)?;
+        first.expand_aggregate_wildcards(tx).await?;
+        unique_outputs(&mut first.columns);
+        for (_, branch) in &mut first.unions {
+            let mut member = branch.prepared(&connection)?;
+            member.expand_aggregate_wildcards(tx).await?;
+            *branch = Subselect::Query(std::sync::Arc::new(member));
+        }
+        if self.joins.is_empty() {
+            // UNION 的列名由首分支决定，其余分支只能按位置对应。
+            let resolve = |requested: &mut String| {
+                let Some((_, name)) = requested.rsplit_once('.') else { return };
+                let position = std::iter::once(&first.columns)
+                    .chain(first.unions.iter().filter_map(|(_, branch)| match branch {
+                        Subselect::Query(member) => Some(&member.columns),
+                        Subselect::Failed(_) => None,
+                    }))
+                    .find_map(|columns| columns.iter().position(|column| {
+                        named_projection(column).is_some_and(|(source, _)| {
+                            super::chunks::projection_matches(source, requested.as_str(), name)
+                        })
+                    }));
+                if let Some(output) = position.and_then(|i| first.columns.get(i)?.pluck_output()) {
+                    *requested = format!("{alias}.{output}");
+                }
+            };
+            operand.map_identifiers(&resolve);
+            for selected in &mut self.columns {
+                let original = selected.pluck_output().map(str::to_owned);
+                selected.map_identifiers(&resolve);
+                if let Some(original) = original
+                    && selected.pluck_output() != Some(original.as_str())
+                {
+                    *selected = selected.clone().alias(original);
+                }
+            }
+            for order in &mut self.orders {
+                if let OrderClause::Column { column, .. } | OrderClause::Expression(column) = order {
+                    column.map_identifiers(&resolve);
+                }
+            }
+        }
+        *source = Subselect::Query(std::sync::Arc::new(first));
+        Ok(())
+    }
+
+    async fn expand_aggregate_wildcards(
+        &mut self,
+        tx: Option<&super::Transaction>,
+    ) -> DatabaseResult<()> {
+        let mut selections = std::mem::take(&mut self.columns);
+        if selections.is_empty() {
+            selections.push(Column::from("*"));
+        }
+        for selection in selections {
+            if matches!(&selection, Column::Identifier(name) if name == "*" || name.ends_with(".*")) {
+                let probe = self.clone_connection_query()?.select([selection]);
+                let names = probe.page_projection(true, tx).await?;
+                self.columns.extend(names.into_iter().map(Column::Identifier));
+            } else {
+                self.columns.push(selection);
+            }
+        }
+        Ok(())
+    }
+
     /// 在调用时捕获连接并读取首行的指定列。空值或无匹配行返回 `None`。
     #[track_caller]
     pub fn value<T: QueryDecode + Send + 'static>(
@@ -71,13 +256,13 @@ impl<'connection> Builder<'connection> {
         column: Column,
         limit: Option<u64>,
     ) -> DatabaseResult<(Query<'static>, Projection)> {
-        let mut query = self.clone_connection_query()?;
+        let (mut query, tx) = self.typed_snapshot()?;
         if let Some(limit) = limit {
             query = query.limit(limit);
         }
         query.prepare_execution()?;
         let Column::Identifier(requested) = &column else {
-            return Ok((query.select([column]).into_query(), Projection::Single));
+            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
         };
         if !requested.contains('.') {
             if requested != "*"
@@ -86,9 +271,9 @@ impl<'connection> Builder<'connection> {
                     .iter()
                     .any(|selected| selected.pluck_output() == Some(requested.as_str()))
             {
-                return Ok((query.into_query(), Projection::Name(requested.clone())));
+                return Ok((query.into_read_query(tx), Projection::Name(requested.clone())));
             }
-            return Ok((query.select([column]).into_query(), Projection::Single));
+            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
         }
 
         let name = requested.rsplit('.').next().unwrap_or(requested);
@@ -108,7 +293,7 @@ impl<'connection> Builder<'connection> {
                     .then_some((index, source, output))
                 })
         else {
-            return Ok((query.select([column]).into_query(), Projection::Single));
+            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
         };
         if source != requested {
             let output = output.to_owned();
@@ -128,10 +313,51 @@ impl<'connection> Builder<'connection> {
             probe.group_limit = None;
             probe.use_write |= probe.lock.take().is_some();
             probe.columns.truncate(index + 1);
-            Projection::DescribedPrefix(Box::new(probe.into_query()))
+            Projection::DescribedPrefix(Box::new(probe.into_read_query(tx)))
         } else {
             Projection::Position(index)
         };
-        Ok((query.into_query(), projection))
+        Ok((query.into_read_query(tx), projection))
     }
+}
+
+fn unique_outputs(columns: &mut [Column]) {
+    use std::collections::HashSet;
+
+    let reserved: HashSet<_> = columns.iter().filter_map(Column::pluck_output)
+        .map(str::to_ascii_lowercase).collect();
+    let mut seen = HashSet::new();
+    let mut aliases = (0_u64..).map(|n| format!("aggregate_column_{n}"))
+        .filter(|name| !reserved.contains(name));
+    for column in columns {
+        let Some((source, name)) = named_projection(column) else { continue };
+        if name == "*" || seen.insert(name.to_ascii_lowercase()) {
+            continue;
+        }
+        let source = source.to_owned();
+        let alias = aliases.next().expect("聚合列别名序列不会耗尽");
+        match column {
+            Column::Identifier(_) => *column = Column::Identifier(source).alias(alias),
+            Column::Computed(operation) => {
+                if let ColumnOperation::Alias { name, .. } = operation.0.as_mut() {
+                    *name = alias;
+                }
+            }
+            Column::Raw(_) => {}
+        }
+    }
+}
+
+fn map_aggregate_operand(column: &mut Column, columns: &[Column]) {
+    column.map_identifiers(&|requested| {
+        let Some((_, name)) = requested.rsplit_once('.') else { return };
+        let output = columns.iter().filter_map(named_projection).find(|(source, _)| {
+            super::chunks::projection_matches(source, requested.as_str(), name)
+        });
+        if let Some((_, output)) = output {
+            *requested = output.to_owned();
+        } else if columns.is_empty() || columns.iter().any(|c| c.pluck_output() == Some("*")) {
+            *requested = name.to_owned();
+        }
+    });
 }

@@ -10,7 +10,7 @@ use openrust::{
         configuration::Routing,
         http::{FormRequest, FormRequestDefaults, Kernel, ValidatedFormRequest},
     },
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::Router,
     validation::{RuleSet, ValidationResult},
 };
@@ -60,7 +60,7 @@ impl openrust::contracts::http::Middleware for ValidateBeforeDispatch {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        _next: Next<'a>,
+        _next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         validate(request)
     }

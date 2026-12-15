@@ -24,7 +24,7 @@ mod subqueries;
 mod vectors;
 mod writes;
 
-pub use writes::{IntoUpdates, IntoUpsertRows, UpsertRows};
+pub use writes::{InsertInput, IntoRows, IntoUpdates, IntoUpsertRows, UpsertRows};
 
 pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
@@ -365,12 +365,16 @@ impl Column {
 
     /// 按此列或表达式升序排列。
     pub fn asc(self) -> Order {
-        Order::column(self, "asc", false)
+        self.order(super::Direction::Asc)
     }
 
     /// 按此列或表达式降序排列。
     pub fn desc(self) -> Order {
-        Order::column(self, "desc", false)
+        self.order(super::Direction::Desc)
+    }
+
+    pub fn order(self, direction: super::Direction) -> Order {
+        Order::column(self, direction.as_str(), false)
     }
 
     fn random(seed: Option<i64>) -> Self {
@@ -513,7 +517,7 @@ impl Column {
             return None;
         };
         match operation.as_ref() {
-            ColumnOperation::Bound(value) => Some(super::conditions::search_json(value)),
+            ColumnOperation::Bound(value) => super::conditions::search_json(value),
             ColumnOperation::TemporalValue(TemporalValue::Timestamp(value)) => {
                 Some(value.as_second().into())
             }
@@ -973,6 +977,9 @@ impl Column {
                     distinct,
                     operand,
                 } => {
+                    if *function == "avg" {
+                        sql.push_str("cast(");
+                    }
                     sql.push_str(function);
                     sql.push('(');
                     if *distinct {
@@ -980,6 +987,14 @@ impl Column {
                     }
                     operand.compile(connection, qualifier, sql, bindings, false)?;
                     sql.push(')');
+                    if *function == "avg" {
+                        sql.push_str(match connection.driver() {
+                            crate::database::Driver::Postgres => " as double precision)",
+                            crate::database::Driver::MySql | crate::database::Driver::MariaDb => " as double)",
+                            crate::database::Driver::SqlServer => " as float)",
+                            crate::database::Driver::Sqlite => " as real)",
+                        });
+                    }
                 }
                 ColumnOperation::Alias { name, operand } if projection => {
                     operand.compile(connection, qualifier, sql, bindings, false)?;
@@ -1086,7 +1101,7 @@ pub struct Builder<'connection> {
     union_orders: Vec<OrderClause>,
     union_limit: Option<u64>,
     union_offset: Option<u64>,
-    lock: Option<QueryLock>,
+    lock: Option<(QueryLock, super::LockWait)>,
     index_hint: Option<(IndexHintKind, String)>,
     columns: Vec<Column>,
     distinct: Distinct,
@@ -1631,11 +1646,15 @@ impl<'connection> Builder<'connection> {
 
     /// 清除查询和 UNION 的所有排序及其参数绑定。
     pub fn unordered(mut self) -> Self {
+        self.clear_orders();
+        self
+    }
+
+    fn clear_orders(&mut self) {
         self.orders.clear();
         self.union_orders.clear();
         self.clear_binding_changes(6);
         self.clear_binding_changes(8);
-        self
     }
 
     pub fn reorder(self) -> Self {
@@ -1880,7 +1899,7 @@ impl<'connection> Builder<'connection> {
     fn compile_table_hints(
         &self,
         sql: &mut String,
-        lock: Option<&QueryLock>,
+        lock: Option<&(QueryLock, super::LockWait)>,
     ) -> DatabaseResult<()> {
         let hint = self
             .index_hint
@@ -1891,7 +1910,22 @@ impl<'connection> Builder<'connection> {
 
     /// Routes a pessimistic locking read through the write connection.
     pub fn lock(mut self, lock: impl Into<QueryLock>) -> Self {
-        self.lock = Some(lock.into());
+        self.lock = Some((lock.into(), super::LockWait::Block));
+        self.use_write_connection()
+    }
+
+    /// 跳过已锁定的行，未指定锁时使用更新锁。
+    pub fn skip_locked(self) -> Self {
+        self.wait_for_lock(super::LockWait::SkipLocked)
+    }
+
+    /// 无法立即取得锁时让数据库返回错误。
+    pub fn no_wait(self) -> Self {
+        self.wait_for_lock(super::LockWait::NoWait)
+    }
+
+    fn wait_for_lock(mut self, wait: super::LockWait) -> Self {
+        self.lock.get_or_insert((QueryLock::Exclusive, wait)).1 = wait;
         self.use_write_connection()
     }
 
@@ -2099,6 +2133,24 @@ impl<'connection> Builder<'connection> {
         Err(DatabaseError::DumpAndDie(self.to_raw_sql()?))
     }
 
+    /// 预览当前连接的 SQL 与同一次编译产生的绑定，不执行查询。
+    pub fn to_sql_with_bindings(&mut self) -> DatabaseResult<super::Sql> {
+        self.apply_before_query_callbacks()?;
+        self.preview(|query| {
+            let (text, bindings) = query.compile_with_database(None, None)?;
+            let grammar = query.grammar()?;
+            let parameters = crate::database::Bindings::Positional(&bindings);
+            let text = if grammar.is_postgres() {
+                parameters.prepare_postgres(&text)?.sql.into_owned()
+            } else if grammar.is_sql_server() {
+                parameters.prepare(&text, false)?.sql_server().sql.into_owned()
+            } else {
+                text
+            };
+            Ok(super::Sql { text, bindings })
+        })
+    }
+
     pub fn to_sql(&mut self) -> DatabaseResult<String> {
         self.apply_before_query_callbacks()?;
         self.compile(None).map(|(sql, _)| sql)
@@ -2121,7 +2173,9 @@ impl<'connection> Builder<'connection> {
                 crate::database::typed_query::Source::Connection(connection)
             }
             Executor::Transaction(transaction, _) => {
-                crate::database::typed_query::Source::Transaction(transaction)
+                crate::database::typed_query::Source::Transaction(
+                    crate::database::typed_query::TransactionHandle::Borrowed(transaction),
+                )
             }
             Executor::Detached(..) => {
                 return Query::failed(DatabaseError::InvalidQuery("detached subquery"));
@@ -2269,10 +2323,33 @@ impl<'connection> Builder<'connection> {
         &self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
     ) -> Query<'static> {
-        match self.clone_connection_query() {
-            Ok(query) => configure(query).into_query(),
+        match self.typed_snapshot() {
+            Ok((query, tx)) => configure(query).into_read_query(tx),
             Err(error) => Query::failed(error),
         }
+    }
+
+    fn typed_snapshot(&self) -> DatabaseResult<(Builder<'static>, Option<&Transaction>)> {
+        if let Executor::Transaction(transaction, _) = &self.executor {
+            let mut query = self.snapshot();
+            query.executor = Executor::Connection(self.executor.compiler()?.clone());
+            Ok((query, Some(transaction)))
+        } else {
+            Ok((self.clone_connection_query()?, None))
+        }
+    }
+
+    #[track_caller]
+    fn into_read_query(mut self, transaction: Option<&Transaction>) -> Query<'connection> {
+        use crate::database::typed_query::{Source, TransactionHandle};
+        let Some(tx) = transaction else { return self.into_query() };
+        // 捕获当前事务层级；即使延迟执行也不能改从连接池读取。
+        let (sql, bindings) = match self.prepare_execution().and_then(|()| self.compile(None)) {
+            Ok(compiled) => compiled,
+            Err(error) => return Query::failed(error),
+        };
+        let source = Source::Transaction(TransactionHandle::View(Box::new(tx.query_view())));
+        Query::from_compiled_select(source, sql, bindings)
     }
 
     /// 逐行读取框架 `Row`，并应用构建器注册的结果回调。
@@ -2671,16 +2748,38 @@ impl<'connection> Builder<'connection> {
                     }
                     Value::Json(value) => write!(result, "{value}").expect("写入字符串"),
                     Value::RawJson(value) => result.push_str(value.0.get()),
+                    Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
                 }
             }
             Ok(result)
         })
     }
 
+    fn scalar_snapshot(&self) -> DatabaseResult<(Builder<'static>, Option<(Transaction, Option<Arc<str>>)>)> {
+        match &self.executor {
+            Executor::Transaction(transaction, name) => Ok((
+                self.snapshot(),
+                Some((transaction.query_view(), name.clone())),
+            )),
+            _ => Ok((self.clone_connection_query()?, None)),
+        }
+    }
+
     #[track_caller]
-    pub fn exists(mut self) -> impl Future<Output = DatabaseResult<bool>> {
+    pub fn exists(&self) -> impl Future<Output = DatabaseResult<bool>> + use<'connection> {
+        let snapshot = self.scalar_snapshot();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.exists_query().await
+            let mut view;
+            let (mut query, transaction) = snapshot?;
+            if let Some((transaction, name)) = transaction {
+                view = transaction;
+                query.executor = Executor::Transaction(&mut view, name);
+            }
+            // 分组限额依赖窗口排序；加锁查询的排序可能决定锁定哪些记录。
+            if query.group_limit.is_none() && query.lock.is_none() {
+                query.clear_orders();
+            }
+            query.exists_query().await
         })
     }
 
@@ -2714,30 +2813,25 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn doesnt_exist(self) -> impl Future<Output = DatabaseResult<bool>> {
+    pub fn doesnt_exist(&self) -> impl Future<Output = DatabaseResult<bool>> + use<'connection> {
+        let exists = self.exists();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.exists().await.map(|value| !value)
+            exists.await.map(|value| !value)
         })
     }
 
     /// 统计查询返回的行或分组，包含去重、分页与 UNION 的影响。
     #[track_caller]
     pub fn count(&self) -> impl Future<Output = DatabaseResult<u64>> + use<'connection> {
-        let (query, transaction) = match &self.executor {
-            Executor::Transaction(transaction, name) => (
-                Ok(self.snapshot()),
-                Some((transaction.query_view(), name.clone())),
-            ),
-            _ => (self.clone_connection_query(), None),
-        };
+        let snapshot = self.scalar_snapshot();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let mut view;
-            let mut query = query?;
+            let (mut query, transaction) = snapshot?;
             if let Some((transaction, name)) = transaction {
                 view = transaction;
                 query.executor = Executor::Transaction(&mut view, name);
             }
-            query.count_result_rows(false).await
+            query.count_result_rows().await
         })
     }
 
@@ -2750,12 +2844,7 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    /// 统计查询返回的记录，包括分组、去重和分页的效果。
-    pub(in crate::database) async fn count_selected_rows(self) -> DatabaseResult<u64> {
-        self.count_result_rows(true).await
-    }
-
-    async fn count_result_rows(mut self, model_projection: bool) -> DatabaseResult<u64> {
+    async fn count_result_rows(mut self) -> DatabaseResult<u64> {
         self.prepare_execution()?;
         let grouped = self.has_grouping();
         let paged = self.get_limit().is_some() || self.get_offset().is_some();
@@ -2782,13 +2871,9 @@ impl<'connection> Builder<'connection> {
         if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
             if grouped || !distinct {
                 self.select_implicit_group_projection();
-            } else if model_projection && !self.joins.is_empty() {
-                let columns = format!("{}.*", self.relation_qualifier());
-                self = self.select([columns]);
             }
         }
-        if !model_projection
-            && self.grammar()?.is_mysql()
+        if self.grammar()?.is_mysql()
             && self.unions.is_empty()
             && self.group_limit.is_none()
         {
@@ -2823,21 +2908,21 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn min(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn min_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.aggregate("min", column).await
         })
     }
 
     #[track_caller]
-    pub fn max(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn max_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.aggregate("max", column).await
         })
     }
 
     #[track_caller]
-    pub fn sum(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn sum_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             match self.aggregate("sum", column).await? {
                 Value::Null => Ok(0.into()),
@@ -2847,7 +2932,7 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn avg(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn avg_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.aggregate("avg", column).await
         })
@@ -2856,7 +2941,7 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn average(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.avg(column).await
+            self.avg_untyped(column).await
         })
     }
 
@@ -3072,6 +3157,16 @@ impl<'connection> Builder<'connection> {
         aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
+        if let Some((lock, wait)) = &self.lock {
+            if !self.unions.is_empty()
+                || matches!(&self.source, SourceKind::Query(Subselect::Query(inner), _) if !inner.unions.is_empty())
+            {
+                return Err(DatabaseError::InvalidQuery("联合查询不能锁定行"));
+            }
+            if matches!(lock, QueryLock::Raw(_)) && *wait != super::LockWait::Block {
+                return Err(DatabaseError::InvalidQuery("自定义锁语句不能追加等待策略"));
+            }
+        }
         if let Some(group) = &self.group_limit {
             let (sql, bindings) = self.compile_group_limit(group, database)?;
             return match aggregate {

@@ -11,7 +11,7 @@ use openrust::{
     contracts::cache::{Lock, LockProvider as _, Repository as _},
     encryption::{Crypt, Encrypter},
     filesystem::File,
-    http::client::{self, Factory, PendingRequest},
+    http::client::{self, Factory, RequestBuilder},
     support::facades::Facade,
 };
 use serde::Deserialize;
@@ -233,7 +233,7 @@ impl ClientCredentials {
         Ok(format!("{:x}", Sha256::digest(identity)))
     }
 
-    pub(crate) fn authorize(self: &Arc<Self>, request: PendingRequest) -> PendingRequest {
+    pub(crate) fn authorize(self: &Arc<Self>, request: RequestBuilder) -> RequestBuilder {
         let credentials = self.clone();
         request.with_middleware(move |mut request, next| {
             let credentials = credentials.clone();

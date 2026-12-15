@@ -113,6 +113,29 @@ impl Request {
         );
     }
 
+    pub(in crate::http) fn lend_to_middleware(&mut self) -> Result<Self, HttpError> {
+        let session = self.session.lend()?;
+        let body = self.take_raw_body();
+        Ok(self.copy_metadata(body, self.raw_input.clone(), session))
+    }
+
+    pub(in crate::http) fn resume_middleware(&mut self, mut owned: Self) -> Result<(), HttpError> {
+        // 保留外层会话的归还链；内层租约先归还再由当前请求接管。
+        if self.session.is_lent() {
+            drop(std::mem::take(&mut owned.session));
+            self.restore_handler_session()?;
+            owned.session = std::mem::take(&mut self.session);
+        }
+        *self = owned;
+        Ok(())
+    }
+
+    pub(in crate::http) fn for_axum_router(&mut self) -> NativeRequest<Body> {
+        let body = self.take_raw_body();
+        self.copy_metadata(body, self.raw_input.clone(), Default::default())
+            .into_http()
+    }
+
     pub(in crate::http) fn for_tower_layer(&mut self) -> NativeRequest<Body> {
         let body = match &self.raw_input {
             RawBody::Ready(bytes) | RawBody::Multipart(bytes) => Body::from(bytes.clone()),

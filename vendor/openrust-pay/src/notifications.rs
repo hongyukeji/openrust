@@ -38,7 +38,7 @@ impl DatabaseNotifications {
         let handler = Arc::new(handler);
         let (duplicate, conflict) = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let notice = notice.clone();
                     let handler = handler.clone();

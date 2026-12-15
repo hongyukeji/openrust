@@ -341,6 +341,7 @@ fn postgres_literal(sql: &mut String, value: &Value) -> DatabaseResult<()> {
         }
         Value::Json(value) => string_literal(sql, &value.to_string())?,
         Value::RawJson(value) => string_literal(sql, value.0.get())?,
+        Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
     }
     Ok(())
 }
@@ -748,6 +749,7 @@ fn escape(value: &Value, mysql: bool) -> DatabaseResult<String> {
         Value::Text(value) => return string(value, mysql),
         Value::Json(value) => return string(&value.to_string(), mysql),
         Value::RawJson(value) => return string(value.0.get(), mysql),
+        Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
         Value::Bytes(value) => {
             let mut hex = String::from("x'");
             for byte in value {

@@ -35,6 +35,54 @@ impl RetryWhen {
     }
 }
 
+/// 重试间隔，默认固定，也可逐次加倍。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backoff {
+    base: Duration,
+    exponential: bool,
+}
+
+impl Backoff {
+    pub fn exponential(base: impl Into<crate::time::ExactDuration>) -> Self {
+        Self { base: base.into().into(), exponential: true }
+    }
+}
+
+impl<T: Into<crate::time::ExactDuration>> From<T> for Backoff {
+    fn from(base: T) -> Self {
+        Self { base: base.into().into(), exponential: false }
+    }
+}
+
+fn retry_wait(
+    error: &Error,
+    backoff: Duration,
+    timeout: Duration,
+    deadline: Option<tokio::time::Instant>,
+) -> Option<Duration> {
+    let asked = error.response().and_then(retry_after).unwrap_or_default();
+    let wait = backoff.max(asked);
+    let resume = tokio::time::Instant::now().checked_add(wait)?;
+    let fits = match deadline {
+        Some(end) => resume < end,
+        None => asked <= backoff || asked <= timeout,
+    };
+    fits.then_some(wait)
+}
+
+fn retry_after(response: &Response) -> Option<Duration> {
+    if !matches!(response.status().as_u16(), 429 | 503) {
+        return None;
+    }
+    let value = response.header("retry-after")?.trim();
+    if let Ok(seconds) = value.parse() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let date = httpdate::parse_http_date(value).ok()?;
+    let now = crate::time::as_system_time(crate::time::clock_timestamp());
+    Some(date.duration_since(now).unwrap_or_default())
+}
+
 #[derive(Default)]
 struct Retry {
     delays: RetryDelays,
@@ -46,9 +94,10 @@ struct Retry {
 enum RetryDelays {
     #[default]
     None,
-    Fixed {
+    Policy {
         remaining: usize,
-        delay: Duration,
+        backoff: Backoff,
+        factor: u32,
     },
     Backoff(std::vec::IntoIter<Duration>),
 }
@@ -57,16 +106,20 @@ impl RetryDelays {
     fn len(&self) -> usize {
         match self {
             Self::None => 0,
-            Self::Fixed { remaining, .. } => *remaining,
+            Self::Policy { remaining, .. } => *remaining,
             Self::Backoff(delays) => delays.len(),
         }
     }
 
     fn next(&mut self) -> Option<Duration> {
         match self {
-            Self::Fixed { remaining, delay } if *remaining > 0 => {
+            Self::Policy { remaining, backoff, factor } if *remaining > 0 => {
                 *remaining -= 1;
-                Some(*delay)
+                let delay = backoff.base.saturating_mul(*factor);
+                if backoff.exponential {
+                    *factor = factor.saturating_mul(2);
+                }
+                Some(delay)
             }
             Self::Backoff(delays) => delays.next(),
             _ => None,
@@ -88,7 +141,10 @@ struct Attachment {
 }
 
 /// Builder for one outbound request.
-pub struct PendingRequest {
+pub struct RequestBuilder {
+    pub(super) sent_body: Option<super::request::SentBody>,
+    pub(super) configure: Vec<super::native::Configure>,
+    pub(super) shared_transport: Option<super::service::TransportCache>,
     factory: Factory,
     middleware: Vec<Arc<super::Middleware>>,
     base_url: Option<String>,
@@ -100,6 +156,7 @@ pub struct PendingRequest {
     attributes: serde_json::Map<String, serde_json::Value>,
     redact_payload: bool,
     redact_response: bool,
+    pub(super) native: bool,
     redact_url: bool,
     connect_timeout: Duration,
     distinguish_connection_setup_failure: bool,
@@ -110,6 +167,7 @@ pub struct PendingRequest {
     unix_socket: Option<std::path::PathBuf>,
     destination: Option<PinnedDestination>,
     timeout: Duration,
+    total_timeout: Duration,
     redirects: Option<usize>,
     sink: Option<super::Sink>,
     stream: bool,
@@ -117,11 +175,12 @@ pub struct PendingRequest {
     payload: Payload,
     retry: Retry,
     throw_condition: Option<Box<ThrowCondition>>,
+    ensure_successful: bool,
     before_sending: Vec<Box<RequestMiddleware>>,
     after_response: Vec<Box<ResponseMiddleware>>,
 }
 
-impl std::fmt::Debug for PendingRequest {
+impl std::fmt::Debug for RequestBuilder {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let origin = self.base_url.as_deref().map(|raw| {
             url::Url::parse(raw)
@@ -133,17 +192,24 @@ impl std::fmt::Debug for PendingRequest {
                 )
         });
         formatter
-            .debug_struct("PendingRequest")
+            .debug_struct("RequestBuilder")
             .field("base_origin", &origin)
             .field("redact_url", &self.redact_url)
             .finish_non_exhaustive()
     }
 }
 
-impl PendingRequest {
+impl RequestBuilder {
+    pub(super) fn has_fake(&self) -> bool {
+        self.factory.fakes.active().is_some()
+    }
+
     pub(super) fn new(factory: Factory) -> Self {
         let middleware = factory.middleware();
         Self {
+            configure: Vec::new(),
+            sent_body: None,
+            shared_transport: None,
             factory,
             middleware,
             base_url: None,
@@ -155,6 +221,7 @@ impl PendingRequest {
             attributes: serde_json::Map::new(),
             redact_payload: false,
             redact_response: false,
+            native: false,
             redact_url: false,
             connect_timeout: CONNECT_TIMEOUT,
             distinguish_connection_setup_failure: false,
@@ -165,6 +232,7 @@ impl PendingRequest {
             unix_socket: None,
             destination: None,
             timeout: TIMEOUT,
+            total_timeout: Duration::ZERO,
             redirects: Some(5),
             sink: None,
             stream: false,
@@ -172,6 +240,7 @@ impl PendingRequest {
             payload: Payload::Json,
             retry: Retry::default(),
             throw_condition: None,
+            ensure_successful: false,
             before_sending: Vec::new(),
             after_response: Vec::new(),
         }
@@ -396,17 +465,7 @@ impl PendingRequest {
         path: impl AsRef<std::path::Path>,
     ) -> Result<Self> {
         let path = path.as_ref();
-        let metadata = tokio::fs::metadata(path).await.map_err(Error::Attachment)?;
-        if !metadata.is_file() {
-            return Err(Error::Attachment(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "HTTP 附件必须是常规文件",
-            )));
-        }
-        let file = tokio::fs::File::open(path)
-            .await
-            .map_err(Error::Attachment)?;
-        let length = file.metadata().await.map_err(Error::Attachment)?.len();
+        let (body, length) = super::attachment::file_body(path).await?;
         let filename = path.file_name().map(|name| name.to_string_lossy());
         let content_type = mime_guess::from_path(path).first_or_octet_stream();
         let mut headers = HeaderMap::new();
@@ -416,7 +475,7 @@ impl PendingRequest {
         );
         Ok(self.attach_body(
             name,
-            reqwest::Body::from_seekable_file(file, length),
+            body,
             filename.as_deref(),
             headers,
             Some(length),
@@ -544,8 +603,14 @@ impl PendingRequest {
         self.unix_socket = Some(path.into());
         self
     }
-    pub fn timeout(mut self, duration: Duration) -> Self {
-        self.timeout = duration;
+    pub fn timeout(mut self, duration: impl Into<crate::time::ExactDuration>) -> Self {
+        self.timeout = duration.into().into();
+        self
+    }
+
+    /// 限制全部尝试和退避的总耗时。零表示不另设总时限。
+    pub fn total_timeout(mut self, duration: impl Into<crate::time::ExactDuration>) -> Self {
+        self.total_timeout = duration.into().into();
         self
     }
 
@@ -581,10 +646,11 @@ impl PendingRequest {
         self
     }
 
-    pub fn retry(mut self, attempts: usize, delay: Duration) -> Self {
-        self.retry.delays = RetryDelays::Fixed {
+    pub fn retry(mut self, attempts: usize, delay: impl Into<Backoff>) -> Self {
+        self.retry.delays = RetryDelays::Policy {
             remaining: attempts.saturating_sub(1),
-            delay,
+            backoff: delay.into(),
+            factor: 1,
         };
         self.retry.throw = true;
         self
@@ -612,6 +678,12 @@ impl PendingRequest {
 
     pub fn throw_on_retry_failure(mut self, throw: bool) -> Self {
         self.retry.throw = throw;
+        self
+    }
+
+    /// 仅接受 2xx 响应，包括在请求关闭自动重定向时。
+    pub fn ensure_successful(mut self) -> Self {
+        self.ensure_successful = true;
         self
     }
 
@@ -884,7 +956,10 @@ impl PendingRequest {
         } else {
             Some(request.try_clone().ok_or(Error::UnreplayableRequest)?)
         };
-        let transport = Transport {
+        let mut transport = Transport {
+            sent_body: self.sent_body,
+            configure: &self.configure,
+            configured: self.shared_transport.unwrap_or_default(),
             factory: &self.factory,
             middleware: &self.middleware,
             client: &client,
@@ -896,10 +971,12 @@ impl PendingRequest {
             form_body,
             redact_payload: self.redact_payload,
             redact_response: self.redact_response,
+            native: self.native,
+            decode_summary: self.native && !self.redact_response,
             redact_url: self.redact_url,
             digest: self.digest.as_ref(),
             digest_origin: request.url().origin(),
-            max_redirects: self.redirects.filter(|_| self.destination.is_none()),
+            max_redirects: self.redirects.filter(|_| self.destination.is_none() && self.configure.is_empty()),
             destination: self.destination.as_ref(),
             timeout: self.timeout,
             distinguish_connection_setup_failure: self.distinguish_connection_setup_failure,
@@ -910,10 +987,27 @@ impl PendingRequest {
         };
         let mut request = request;
         let mut send_count = 0;
+        let mut deadline = (!self.total_timeout.is_zero())
+            .then(|| tokio::time::Instant::now().checked_add(self.total_timeout))
+            .flatten();
         loop {
-            let result = transport.send(request, &mut send_count).await;
+            let mut faked = false;
+            let attempt_url = request.url().clone();
+            let result = if let Some(end) = deadline {
+                let remaining = end.saturating_duration_since(tokio::time::Instant::now());
+                if remaining.is_zero() {
+                    return Err(Error::Timeout.at_url(&attempt_url, self.redact_url, self.native));
+                }
+                transport.timeout = self.timeout.min(remaining);
+                tokio::time::timeout_at(end, transport.send(request, &mut send_count, &mut faked))
+                    .await
+                    .unwrap_or(Err(Error::Timeout))
+            } else {
+                transport.send(request, &mut send_count, &mut faked).await
+            };
             let result = result.and_then(|response| {
                 let stats = response.transfer_stats.clone();
+                let url = response.url.clone();
                 let mut response = self
                     .after_response
                     .iter()
@@ -921,32 +1015,43 @@ impl PendingRequest {
                 if response.transfer_stats.is_none() {
                     response.transfer_stats = stats;
                 }
+                response.url = url;
+                response.redact_url = self.redact_url;
+                response.redact_body = !transport.decode_summary;
                 Ok(response)
             });
             let error = match result {
                 Ok(response)
-                    if response.failed()
+                    if self.ensure_successful && !response.successful()
+                        || response.failed()
                         && (throw_on_retry_failure
                             || delays.len() > 0
                             || self.throw_condition.is_some()) =>
                 {
-                    Error::RequestFailed(Box::new(response))
+                    Error::Status(Box::new(response))
                 }
                 Ok(response) => return Ok(response),
-                Err(error) => error,
+                Err(error) => error.at_url(&attempt_url, self.redact_url, self.native),
             };
             let retryable = matches!(
                 error,
-                Error::Connection
+                Error::Connection(_)
                     | Error::ConnectionNotEstablished
                     | Error::Timeout
-                    | Error::RequestFailed(_)
+                    | Error::Status(_)
             ) && match &when {
                 Some(condition) => condition.permits(&error, replay.as_mut())?,
                 None => true,
             };
-            if retryable && let Some(delay) = delays.next() {
-                tokio::time::sleep(delay).await;
+            if retryable && let Some(delay) = delays.next()
+                && let Some(wait) = retry_wait(&error, delay, self.timeout, deadline)
+            {
+                if faked {
+                    // 模拟请求跳过实际等待，但仍消耗同样的总时限。
+                    deadline = deadline.and_then(|end| end.checked_sub(wait));
+                } else {
+                    tokio::time::sleep(wait).await;
+                }
                 request = if delays.len() == 0 {
                     replay.take().ok_or(Error::UnreplayableRequest)?
                 } else {
@@ -958,8 +1063,8 @@ impl PendingRequest {
                 continue;
             }
             return match error {
-                Error::RequestFailed(response)
-                    if !throw_on_retry_failure
+                Error::Status(response)
+                    if !self.ensure_successful && !throw_on_retry_failure
                         && !self
                             .throw_condition
                             .as_ref()
@@ -998,7 +1103,7 @@ fn form_fields(captured: &serde_save::Save<'static>) -> Option<Arc<serde_json::V
     Some(Arc::new(value))
 }
 
-fn parse_url(base: Option<&str>, url: &str, websocket: bool) -> Result<url::Url> {
+pub(super) fn parse_url(base: Option<&str>, url: &str, websocket: bool) -> Result<url::Url> {
     let mut url = match (url::Url::parse(url), base) {
         (Ok(url), _) => url,
         (Err(url::ParseError::RelativeUrlWithoutBase), Some(base)) => url::Url::parse(&format!(

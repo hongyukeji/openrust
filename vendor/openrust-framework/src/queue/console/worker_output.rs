@@ -79,10 +79,26 @@ fn job_status(job: &dyn Job, outcome: Option<JobOutcome<'_>>, timestamp: String)
     let status = match &outcome {
         None => "starting",
         Some(JobOutcome {
-            result: WorkResult::Released,
+            result: WorkResult::Deleted,
+            ..
+        }) => "deleted",
+        Some(JobOutcome {
+            result: WorkResult::Debounced,
+            ..
+        }) => "debounced",
+        Some(JobOutcome {
+            result: WorkResult::MissingModels,
+            ..
+        }) => "missing_models",
+        Some(JobOutcome {
+            result: WorkResult::Released | WorkResult::Retrying,
             cause: Some(_),
             ..
         }) => "released_after_exception",
+        Some(JobOutcome {
+            result: WorkResult::Released,
+            ..
+        }) => "released",
         Some(JobOutcome {
             result: WorkResult::Failed,
             ..
@@ -94,12 +110,15 @@ fn job_status(job: &dyn Job, outcome: Option<JobOutcome<'_>>, timestamp: String)
         Some(_) => "success",
     };
     let mut entry = json!({
-        "level": if matches!(status, "starting" | "success") {"info"} else {"warning"},
+        "level": if matches!(status, "starting" | "success" | "released" | "deleted" | "debounced" | "missing_models") {"info"} else {"warning"},
         "id": job.get_job_id(), "uuid": job.uuid(), "connection": job.get_connection_name(),
         "queue": job.get_queue(), "job": job.payload().display_name(), "status": status,
         "attempts": job.attempts(), "timestamp": timestamp,
     });
     if let Some(outcome) = outcome {
+        if matches!(outcome.result, WorkResult::Released | WorkResult::Retrying) {
+            entry["retrying"] = json!(outcome.result == WorkResult::Retrying);
+        }
         entry["duration"] = json!(outcome.elapsed.as_micros() as f64 / 1_000_000.0);
         if let Some(error) = outcome.cause {
             entry["exception"] = json!("QueueError");
@@ -131,8 +150,12 @@ fn summary(event: WorkerStatus<'_>) -> String {
             Some(outcome) => {
                 let status = match outcome.result {
                     WorkResult::Failed => "FAIL",
+                    WorkResult::Deleted => "DELETED",
+                    WorkResult::Debounced => "DEBOUNCED",
+                    WorkResult::MissingModels => "MISSING MODELS",
                     WorkResult::TimedOut => "TIMED OUT",
-                    WorkResult::Released if outcome.cause.is_some() => "RELEASED",
+                    WorkResult::Released => "RELEASED",
+                    WorkResult::Retrying => "RETRYING",
                     _ => "DONE",
                 };
                 format!(

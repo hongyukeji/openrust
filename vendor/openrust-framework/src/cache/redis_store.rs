@@ -256,6 +256,44 @@ impl Store for RedisStore {
         })
     }
 
+    fn replace_pair<'a>(
+        &'a self,
+        entries: &'a [(String, Value); 2],
+        expected: [&'a Value; 2],
+        ttl: Option<NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<bool>>> {
+        Box::pin(async move {
+            if self.data.is_cluster() {
+                return Ok(None);
+            }
+            const SCRIPT: &str = "
+                if redis.call('GET', KEYS[1]) ~= ARGV[1] or
+                   redis.call('GET', KEYS[2]) ~= ARGV[2] then return 0 end
+                if ARGV[5] == '0' then
+                    redis.call('DEL', KEYS[1], KEYS[2])
+                else
+                    redis.call('SET', KEYS[1], ARGV[3], 'PX', ARGV[5])
+                    redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[5])
+                end
+                return 1";
+            let millis = i64::try_from(ttl.map_or(0, NonZeroU64::get))
+                .map_err(|_| CacheError::InvalidValue)?;
+            let replaced: bool = self.data.query(
+                ::redis::cmd("EVAL")
+                    .arg(SCRIPT)
+                    .arg(2)
+                    .arg(self.data.key(&self.key(&entries[0].0)))
+                    .arg(self.data.key(&self.key(&entries[1].0)))
+                    .arg(encode(expected[0])?)
+                    .arg(encode(expected[1])?)
+                    .arg(encode(&entries[0].1)?)
+                    .arg(encode(&entries[1].1)?)
+                    .arg(millis),
+            ).await.map_err(backend)?;
+            Ok(Some(replaced))
+        })
+    }
+
     fn compare_and_swap<'a>(
         &'a self,
         key: &'a str,

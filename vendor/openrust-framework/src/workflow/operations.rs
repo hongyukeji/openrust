@@ -2,7 +2,7 @@ use std::{future::IntoFuture, sync::Arc};
 
 use futures_util::future::BoxFuture;
 
-use super::{ErasedStore, RunId, RunInfo, StoreManager, events::RunCancelled, store};
+use super::{ErasedStore, Manager, RunId, RunInfo, events::RunCancelled, store};
 use crate::{
     Result, fail,
     foundation::Application,
@@ -118,7 +118,7 @@ impl IntoFuture for PendingCancel {
             let app = self.app?;
             let active = Arc::clone(&app);
             App::set_facade_application(Some(&active), async move {
-                let store = app.make::<StoreManager>().await?.store(None).await?;
+                let store = app.make::<Manager>().await?.store()?;
                 let Some(run) = store.find(self.id).await? else {
                     return Ok(false);
                 };

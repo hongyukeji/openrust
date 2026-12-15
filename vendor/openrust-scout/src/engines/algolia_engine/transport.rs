@@ -208,7 +208,7 @@ impl Transport {
                     {
                         remaining -= 1;
                         let wait = match response
-                            .header("retry-after")
+                            .header_value("retry-after")
                             .and_then(RetryAfter::from_header)
                         {
                             Some(RetryAfter::Seconds(seconds)) if seconds > 0 => {
@@ -227,7 +227,7 @@ impl Transport {
                         || response.status().is_server_error() =>
                 {
                     host.state().down_since = Some(Instant::now());
-                    HttpError::RequestFailed(Box::new(response))
+                    HttpError::Status(Box::new(response))
                 }
                 Ok(response) if response.status() == StatusCode::NOT_FOUND => {
                     return Ok(None);
@@ -237,7 +237,7 @@ impl Transport {
                     return Ok(Some(response));
                 }
                 Ok(response) => {
-                    return Err(openrust::Error::from(HttpError::RequestFailed(Box::new(
+                    return Err(openrust::Error::from(HttpError::Status(Box::new(
                         response,
                     )))
                     .into());
@@ -248,7 +248,7 @@ impl Transport {
                     error
                 }
                 Err(
-                    error @ (HttpError::Connection
+                    error @ (HttpError::Connection(_)
                     | HttpError::ConnectionNotEstablished
                     | HttpError::ResponseBody(_)),
                 ) => {

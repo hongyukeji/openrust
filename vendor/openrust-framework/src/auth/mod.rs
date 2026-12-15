@@ -19,8 +19,11 @@ pub mod guard;
 pub mod listeners;
 pub mod middleware;
 mod model_class;
+mod model_users;
+pub use model_users::Users;
 mod native_authenticatable;
 pub(crate) mod native_email_verification;
+mod native_passwords;
 mod native_provider;
 mod native_request_guard;
 pub mod notifications;
@@ -41,29 +44,36 @@ use std::{future::Future, pin::Pin};
 /// `model!(crate::app::models::User)` corresponds to PHP's `User::class`.
 pub use crate::__auth_model as model;
 pub use auth_manager::AuthManager;
+pub use crate::session::USER_ID_KEY;
 pub use auth_service_provider::AuthServiceProvider;
 pub use authenticated::Authenticated;
-pub use configuration::{AuthConfig, SessionUsers};
+pub use configuration::{AuthConfig, Registry, SessionUsers};
 pub use database_user_provider::{DatabaseUser, DatabaseUserProvider};
 pub use eloquent_user_provider::EloquentUserProvider;
+pub use guard::{AuthCache, AuthenticateVia, PendingAttempt, PendingLogin, RequestUser};
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use middleware::{Authenticate, RequireVerifiedEmail};
+pub use middleware::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
-pub use native_authenticatable::Authenticatable;
+pub use native_authenticatable::{Authenticatable, id_string};
 #[doc(hidden)]
 pub use native_email_verification::__VerifiedUser;
 pub use native_email_verification::{
     EmailVerification, InvalidVerificationLink, MustVerifyEmail, VerificationEmail, verify_of,
 };
+pub use native_passwords::{Passwords, ResetPasswordEmail};
 pub use native_provider::{Provider, UserProvider};
 pub(crate) use native_request_guard::insert_test_actor;
+pub use native_request_guard::user_id;
+#[doc(hidden)]
+pub use native_request_guard::__authenticated;
 pub use openrust_routing_macros::auth_page as page;
 pub use openrust_routing_macros::policy;
 pub use openrust_routing_macros::{Authenticatable, MustVerifyEmail};
 #[doc(hidden)]
 pub use pages::{__Page, __PageKind};
+pub use pages::{Page, Pages};
 pub use policy_method::{Ability, Access, Authorizable, Decision};
 pub use remember_token::RememberToken;
 pub use request_guard::RequestGuard;
@@ -82,6 +92,27 @@ mod facade;
 mod identity;
 mod providers;
 pub use facade::Auth;
+
+/// 拒绝访客。浏览器可跳转到已登记的登录页，JSON 请求保留 401。
+#[track_caller]
+pub fn unauthenticated() -> crate::Error {
+    crate::Error::new(crate::http::StatusCode::UNAUTHORIZED, crate::http::HttpError::Unauthenticated)
+}
+
+/// 用当前密钥或轮换前的密钥校验完整的十六进制 HMAC-SHA256 签名。
+pub fn signed(encrypter: &crate::encryption::Encrypter, value: &[u8], signature: &str) -> bool {
+    let mut tag = [0_u8; 32];
+    hex::decode_to_slice(signature, &mut tag).is_ok() && signed_bytes(encrypter, value, &tag)
+}
+
+fn signed_bytes(encrypter: &crate::encryption::Encrypter, value: &[u8], tag: &[u8]) -> bool {
+    use aws_lc_rs::hmac;
+
+    encrypter.keys().any(|secret| {
+        let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
+        hmac::verify(&key, value, tag).is_ok()
+    })
+}
 
 pub(crate) fn logged_user(
     attributes: &crate::http::RequestAttributes,

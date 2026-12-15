@@ -1,5 +1,5 @@
 use openrust::{
-    auth::VerificationEmail,
+    auth::{ResetPasswordEmail, VerificationEmail},
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
     http::{HttpError, Json},
@@ -40,6 +40,22 @@ fn application(override_view: bool) -> TestApp {
             .with_routing(Routing::default().routes(|router: &mut Router| {
                 router.get("/mail/en", || mail("en"))?;
                 router.get("/mail/zh-hant", || mail("zh-Hant"))?;
+                router.get("/mail/reset", || async {
+                    let message = ResetPasswordEmail {
+                        url: "https://example.test/reset?token=fixture-secret&email=test%40example.test".into(),
+                        token: "fixture-secret".into(),
+                    };
+                    assert!(!format!("{message:?}").contains("fixture-secret"));
+                    let sent = Mail::to("test@example.test")?
+                        .send(&message)
+                        .await?
+                        .unwrap();
+                    Ok::<_, HttpError>(Json(json!({
+                        "html": sent.message.get_html_body(),
+                        "text": sent.message.get_text_body(),
+                        "subject": sent.message.envelope().subject,
+                    })))
+                })?;
                 Ok(())
             }))
     })
@@ -61,6 +77,19 @@ Custom verification, {{ $minutes }} minutes.
         .unwrap();
     }
     app
+}
+
+#[tokio::test]
+async fn reset_email_renders_the_link_without_exposing_it_in_debug() {
+    let mut app = application(false);
+    let response = app.get("/mail/reset").await.unwrap();
+    response.assert_ok().assert_json_path("subject", json!("Reset your password"));
+    for (part, separator) in [("html", "&amp;"), ("text", "&")] {
+        let body = response.json_at(Some(part)).unwrap();
+        let body = body.as_str().unwrap();
+        assert!(body.contains("This link expires in 60 minutes."));
+        assert!(body.contains(&format!("token=fixture-secret{separator}email=test%40example.test")));
+    }
 }
 
 #[tokio::test]

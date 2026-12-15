@@ -45,6 +45,14 @@ async fn secured() -> &'static str {
     "secured"
 }
 
+async fn optional_expiry() -> &'static str {
+    "limited"
+}
+
+async fn files() -> &'static str {
+    "files"
+}
+
 async fn missing() -> &'static str {
     "missing"
 }
@@ -277,6 +285,7 @@ fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
 
 fn register(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/", home)?;
+    router.get("/files/{*path}", files)?;
     router
         .get("/archive/{year?}/{month?}", archive)?
         .name("archive");
@@ -289,6 +298,9 @@ fn register(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/secure/{id}", secured)?
         .middleware_name("signed");
+    router
+        .get("/limited/{expires?}", optional_expiry)?
+        .middleware_name("signed");
     router.get("/jump-direct", jump_direct)?;
     router.get("/invalid-jump", invalid_jump)?;
     router.get("/a", ambiguous)?;
@@ -298,16 +310,23 @@ fn register(router: &mut Router) -> Result<(), RoutingError> {
 }
 
 async fn links() -> Result<Value, HttpError> {
+    use openrust::time::ToSpan;
     let model = Article;
-    let parameters: &[(&str, &Article)] = &[("post", &model)];
+    let parameters = &[("post", url::model(&model))][..];
     Ok(json!({
         "plain": route!(archive)?,
+        "directory": route!(files, "docs//user guide/")?,
+        "signed_directory": url::signed_route(files, "docs//user guide/")?,
         "tuple": openrust::url::route!(archive, (2026_u16, 10_u8))?,
-        "optional": route!(archive, 2026, None::<u8>)?,
-        "domain": route!(report, tenant = "acme", id = 7, "utm-source" = Tab)?,
+        "optional": route!(archive, 2026, &None::<u8>)?,
+        "domain": route!(report, tenant = "acme", id = 7, "utm-source" = &&Tab)?,
         "model": route!(article, parameters)?,
-        "signed": url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?,
+        "query_pairs": url::route(secured, [
+            ("id", Some("7")), ("tag", Some("a b+c")), ("tag", None),
+        ])?,
+        "signed": url::signed_route(secured, [("id", "7"), ("z", "2"), ("a", "1"), ("q", "a b+c")])?,
         "temporary": url::temporary_signed_route(secured, Duration::from_secs(60), 9)?,
+        "limited": url::temporary_signed_route(optional_expiry, 1.minutes(), ())?,
         "explicit_expiry": url::temporary_signed_route_to(
             HandlerId::of(secured),
             SystemTime::from("2030-01-01T00:01:00Z".parse::<jiff::Timestamp>().unwrap()),
@@ -490,6 +509,8 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
             "http://acme.example.test:8300/reports/7?utm-source=reports",
         ),
         ("model", "http://example.test:8300/articles/the%20article"),
+        ("directory", "http://example.test:8300/files/docs//user%20guide/"),
+        ("query_pairs", "http://example.test:8300/secure/7?tag=a+b%2Bc&tag="),
         ("legacy", "http://example.test:8300/archive/10"),
     ] {
         assert_eq!(actual[key], expected, "{key}");
@@ -518,6 +539,8 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         "article"
     );
     assert_eq!(actual["reserved"], true);
+    assert!(actual["signed_directory"].as_str().unwrap()
+        .starts_with("http://example.test:8300/files/docs//user%20guide/?signature="));
     assert_eq!(actual["explicit_expiry"], actual["temporary"]);
     let signed = actual["signed"]
         .as_str()
@@ -529,7 +552,12 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         .unwrap()
         .strip_prefix("http://example.test:8300")
         .unwrap();
-    assert!(signed.starts_with("/secure/7?z=2&a=1&signature="));
+    assert!(signed.starts_with("/secure/7?z=2&a=1&q=a+b%2Bc&signature="));
+    let limited = actual["limited"].as_str().unwrap()
+        .strip_prefix("http://example.test:8300").unwrap();
+    assert!(limited.starts_with(&format!("/limited?expires={}&signature=", time.as_second() + 60)));
+    assert_eq!(send(address, "example.test:8300", limited).await, "limited");
+    exchange(address, "example.test:8300", &format!("{limited}&expires=0"), 403).await;
     assert!(temporary.starts_with(&format!(
         "/secure/9?expires={}&signature=",
         time.as_second() + 60
@@ -552,6 +580,7 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         jiff::tz::TimeZone::UTC,
     )));
     exchange(address, "example.test:8300", temporary, 403).await;
+    exchange(address, "example.test:8300", limited, 403).await;
     assert_eq!(send(address, "example.test:8300", signed).await, "secured");
     let first = exchange_raw(address, "example.test:8300", "/jump", "", 303).await;
     assert!(first.contains(

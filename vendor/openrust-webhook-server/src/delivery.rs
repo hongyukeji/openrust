@@ -510,7 +510,7 @@ impl DeliveryService {
             Err(HttpClientError::Configuration) => AttemptResult::failure("rejected").into(),
             Err(error) => TransportAttempt::failed(match error {
                 HttpClientError::Timeout => WebhookTransportFailure::Timeout,
-                HttpClientError::Connection => WebhookTransportFailure::Connection,
+                HttpClientError::Connection(_) => WebhookTransportFailure::Connection,
                 HttpClientError::ResponseBody(_) => WebhookTransportFailure::ResponseBody,
                 HttpClientError::BodyTooLarge => WebhookTransportFailure::ResponseTooLarge,
                 _ => WebhookTransportFailure::Other,

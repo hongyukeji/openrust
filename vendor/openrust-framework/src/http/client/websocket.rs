@@ -77,7 +77,7 @@ impl Upgrade {
         config: WebSocketConfig,
     ) -> Result<WebSocket> {
         if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            return Err(Error::RequestFailed(Box::new(response)));
+            return Err(Error::Status(Box::new(response)));
         }
         let stream = self
             .stream

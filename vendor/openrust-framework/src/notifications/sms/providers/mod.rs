@@ -13,7 +13,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    http::client::{PendingRequest, Response},
+    http::client::{RequestBuilder, Response},
     notifications::{NotificationResult, channels::secure_endpoint, delivery},
     support::facades::Http,
 };
@@ -204,7 +204,7 @@ fn rpc_endpoint(profile: &Value, default: &str) -> NotificationResult<Url> {
     Ok(url)
 }
 
-fn request() -> NotificationResult<PendingRequest> {
+fn request() -> NotificationResult<RequestBuilder> {
     Ok(Http::accept_json()
         .map_err(|_| delivery("The SMS HTTP client is unavailable."))?
         .redact_request_payload_only()

@@ -74,7 +74,6 @@ impl LiveGateway for Connection {
                     )?;
                     let id = response
                         .header("location")
-                        .and_then(|value| value.to_str().ok())
                         .and_then(location_id)
                         .ok_or(AiError::InvalidResponse)?;
                     let body = response.body().map_err(|_| AiError::InvalidResponse)?;

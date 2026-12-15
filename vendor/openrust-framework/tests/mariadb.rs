@@ -43,7 +43,7 @@ async fn schema_and_query_over_mariadb() {
     }
     let id = db
         .table(&table)
-        .insert_get_id(
+        .insert_get_id_untyped(
             [(
                 "token".into(),
                 "de305d54-75b4-431b-adb2-eb6b9e546014".into(),

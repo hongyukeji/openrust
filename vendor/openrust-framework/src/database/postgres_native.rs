@@ -180,6 +180,10 @@ impl Pool {
         self
     }
 
+    pub(super) fn drained(&self) -> bool {
+        self.0.sessions.try_write().is_ok()
+    }
+
     pub(super) fn retire(&self) {
         self.0.permits.close();
         self.0
@@ -401,7 +405,7 @@ impl Lease {
         self.finish("execute", result).map(|()| true)
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<()> {
+    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
         let sql = match (command, self.depth) {
             (TransactionCommand::BeginImmediate, _) => {
                 return Err(DatabaseError::UnsupportedOperation(
@@ -410,7 +414,7 @@ impl Lease {
             }
             (TransactionCommand::Begin, 0) => "BEGIN".into(),
             (TransactionCommand::Begin, depth) => format!("SAVEPOINT framework_savepoint_{depth}"),
-            (TransactionCommand::Commit, 0) | (TransactionCommand::RollBack, 0) => return Ok(()),
+            (TransactionCommand::Commit, 0) | (TransactionCommand::RollBack, 0) => return Ok(None),
             (TransactionCommand::Commit, 1) => "COMMIT".into(),
             (TransactionCommand::RollBack, 1) => "ROLLBACK".into(),
             (TransactionCommand::Commit, depth) => {
@@ -426,6 +430,26 @@ impl Lease {
         match command {
             TransactionCommand::Begin => self.depth += 1,
             _ => self.depth -= 1,
+        }
+        Ok(Some(sql))
+    }
+
+    // 扩展类型的 OID 随数据库与搜索路径变化，不能在连接池之间复用。
+    async fn resolve_vectors(
+        &mut self,
+        parameters: &mut [(Parameter<'_>, Type)],
+    ) -> DatabaseResult<()> {
+        let unresolved = |ty: &Type| ty.oid() == 0 && ty.name() == "vector";
+        if !parameters.iter().any(|(_, ty)| unresolved(ty)) {
+            return Ok(());
+        }
+        let result = self.start()?.client.describe_unnamed("SELECT NULL::vector", &[]).await;
+        let columns = self.finish("describe vector", result)?;
+        let vector = columns.first().ok_or(DatabaseError::InvalidQuery("无法解析 PostgreSQL 向量类型"))?.type_();
+        for (_, ty) in parameters {
+            if unresolved(ty) {
+                *ty = vector.clone();
+            }
         }
         Ok(())
     }
@@ -450,10 +474,12 @@ impl Lease {
         values: impl Iterator<Item = &'a Value>,
         types: &[Option<Type>],
     ) -> DatabaseResult<Vec<Row>> {
+        let mut parameters = encode(values, types);
+        self.resolve_vectors(parameters.as_mut_slice()).await?;
         let client = &self.start()?.client;
         let result = async {
             client
-                .query_typed_raw(sql, encode(values, types))
+                .query_typed_raw(sql, parameters)
                 .await?
                 .try_collect::<Vec<_>>()
                 .await
@@ -472,7 +498,9 @@ impl Lease {
         values: impl Iterator<Item = &'a Value>,
         types: &[Option<Type>],
     ) -> DatabaseResult<Vec<String>> {
-        let types: Vec<_> = encode(values, types).map(|(_, ty)| ty).collect();
+        let mut parameters = encode(values, types);
+        self.resolve_vectors(parameters.as_mut_slice()).await?;
+        let types: Vec<_> = parameters.map(|(_, ty)| ty).collect();
         let result = self.start()?.client.describe_unnamed(sql, &types).await;
         Ok(self
             .finish("describe", result)?
@@ -536,8 +564,9 @@ impl Lease {
         &mut self,
         operation: &'static str,
         sql: &str,
-        parameters: std::vec::IntoIter<(Parameter<'_>, Type)>,
+        mut parameters: std::vec::IntoIter<(Parameter<'_>, Type)>,
     ) -> DatabaseResult<RowStream> {
+        self.resolve_vectors(parameters.as_mut_slice()).await?;
         let capacity = self.pool.0.cache_capacity;
         let allow_retry = self.depth == 0;
         let session = self.start()?;
@@ -710,6 +739,7 @@ impl ToSql for Parameter<'_> {
             Value::Real(value) => value.to_string(),
             Value::Json(value) => value.to_string(),
             Value::RawJson(value) => value.0.get().to_owned(),
+            Value::InvalidJson(error) => return Err(error.clone().into()),
         };
         output.extend_from_slice(text.as_bytes());
         Ok(IsNull::No)
@@ -748,22 +778,9 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
         Type::UUID => map(row, index, |value: uuid::Uuid| {
             Value::Text(value.to_string())
         }),
-        Type::DATE => map(row, index, |value: time::Date| {
-            Value::Text(value.to_string())
-        }),
-        Type::TIME => map(row, index, |value: time::Time| {
-            Value::Text(super::value::time_text(value))
-        }),
-        Type::TIMESTAMP => map(row, index, |value: time::PrimitiveDateTime| {
-            Value::Text(super::value::timestamp_text(value))
-        }),
-        Type::TIMESTAMPTZ => map(row, index, |value: time::OffsetDateTime| {
-            Value::Text(format!(
-                "{}T{}+00:00",
-                value.date(),
-                super::value::time_text(value.time())
-            ))
-        }),
+        Type::DATE | Type::TIME | Type::TIMESTAMP | Type::TIMESTAMPTZ => {
+            map(row, index, |value: PgTemporal| Value::Text(value.0))
+        }
         _ if matches!(ty.kind(), Kind::Enum(_)) => {
             map(row, index, |value: EnumLabel| Value::Text(value.0))
         }
@@ -777,6 +794,18 @@ pub(super) fn decode_text(row: &NativeRow, index: usize) -> DatabaseResult<Value
     row.try_get::<_, Option<PostgresText>>(index)
         .map(|value| value.map_or(Value::Null, |value| Value::Text(value.0)))
         .map_err(|source| error("decode", source))
+}
+
+struct PgTemporal(String);
+
+impl<'a> FromSql<'a> for PgTemporal {
+    fn accepts(ty: &Type) -> bool {
+        matches!(*ty, Type::DATE | Type::TIME | Type::TIMESTAMP | Type::TIMESTAMPTZ)
+    }
+
+    fn from_sql(ty: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        super::value::postgres_temporal(&ty.name().to_ascii_uppercase(), raw).map(Self)
+    }
 }
 
 struct PostgresText(String);

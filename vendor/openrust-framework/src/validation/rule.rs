@@ -180,10 +180,12 @@ pub(super) enum Kind {
     },
     CollectionDistinct {
         set: bool,
+        normalize: Option<fn(&mut Value)>,
     },
     TypedMembers {
         expected: Vec<Option<Value>>,
         contains: bool,
+        matcher: Option<super::typed_condition::ConditionMatcher>,
     },
     Regex(Arc<pcre2::bytes::Regex>),
     RequiredIf(String, Vec<String>),
@@ -372,7 +374,10 @@ impl Rule {
     }
     /// 检查列表或映射中是否存在相同的元素。
     pub fn distinct_items() -> Self {
-        Self::new(Kind::CollectionDistinct { set: false })
+        Self::new(Kind::CollectionDistinct {
+            set: false,
+            normalize: None,
+        })
     }
     pub fn timezone(
         arguments: impl IntoIterator<Item = impl Into<String>>,

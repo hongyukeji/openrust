@@ -99,6 +99,33 @@ impl Observed {
 
 fn commands() -> Result<(), ConsoleError> {
     Artisan::command_with(
+        "pipe:write",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let mode = std::env::var("PIPE_MODE").unwrap();
+                if mode == "buffer" {
+                    output.stdout.push_str("buffered");
+                } else if mode == "child" {
+                    return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into());
+                } else {
+                    let mut io = input.io(output);
+                    io.line("first");
+                    io.line("second");
+                    io.info("stderr survives");
+                    if mode == "failure" {
+                        return Err(ConsoleError::new("import failed"));
+                    }
+                    if mode == "explicit" {
+                        let error = io.ensure_written().unwrap_err();
+                        assert!(openrust::console::OutputClosed::is(&error.into()));
+                        io.ensure_written()?;
+                    }
+                }
+                Ok(0)
+            })
+        }),
+    )?;
+    Artisan::command_with(
         "signal:inner",
         AsyncCommandCallback::new(|app, input, output| {
             Box::pin(async move {
@@ -124,7 +151,7 @@ fn commands() -> Result<(), ConsoleError> {
                 io.untrap();
                 io.trap(PRIMARY, observed.callback("replacement"))?;
                 observed.deliver(PRIMARY, 6).await;
-                io.line(&observed.value().to_string())?;
+                io.line_with(&observed.value().to_string(), None, None)?;
                 Ok(code)
             })
         }),
@@ -146,7 +173,7 @@ fn commands() -> Result<(), ConsoleError> {
                 io.trap(FOLLOWUP, observed.callback("after"))?;
                 observed.deliver(PRIMARY, before + 1).await;
                 assert_eq!(observed.events.lock().unwrap().len(), before + 1);
-                io.line(&observed.value().to_string())?;
+                io.line_with(&observed.value().to_string(), None, None)?;
                 Ok(0)
             })
         }),
@@ -192,6 +219,54 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         )
     })?;
     Ok(())
+}
+
+#[test]
+fn artisan_distinguishes_a_closed_reader_from_command_failures() {
+    use std::{io::Write, process::Stdio};
+    for (mode, status) in [("direct", 141), ("buffer", 141), ("failure", 1), ("child", 1), ("explicit", 0)] {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "isolated_pipe_driver", "--nocapture"])
+            .env("PIPE_MODE", mode)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // 先读取就绪行，避免测试运行器在命令启动前写入已关闭的管道。
+        let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        while !line.contains("pipe-ready") {
+            line.clear();
+            assert_ne!(std::io::BufRead::read_line(&mut stdout, &mut line).unwrap(), 0);
+        }
+        drop(stdout);
+        child.stdin.take().unwrap().write_all(b"x").unwrap();
+        let result = child.wait_with_output().unwrap();
+        let diagnostics = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(status), "{mode}: {diagnostics}");
+        if matches!(mode, "direct" | "explicit" | "failure") {
+            assert!(diagnostics.contains("stderr survives"));
+        }
+        assert!(!diagnostics.contains("控制台输出已关闭"));
+        if mode == "failure" {
+            assert!(diagnostics.contains("import failed"));
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore]
+async fn isolated_pipe_driver() {
+    use std::io::{Read, Write};
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    println!("pipe-ready");
+    std::io::stdout().flush().unwrap();
+    std::io::stdin().read_exact(&mut [0]).unwrap();
+    let status = app.handle_command(&["pipe:write".into()]).await.unwrap();
+    drop(root);
+    std::process::exit(status);
 }
 
 fn application(root: &Path) -> Application {

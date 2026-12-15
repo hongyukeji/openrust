@@ -72,20 +72,11 @@ impl Redis {
             if name.is_empty() || matches!(name.as_str(), "client" | "options" | "clusters") {
                 return Err(invalid("redis.connections", "非保留连接名"));
             }
-            let node = |url: String| json!({
-                "url": url,
-                "database_override": connection.database,
-                "connect_timeout": connection.connect_timeout,
-                "response_timeout": connection.response_timeout,
-            });
-            match connection.source {
-                Source::Url(url) => config[&name] = node(url),
-                Source::Cluster(nodes) => {
-                    if nodes.is_empty() || connection.database.unwrap_or(0) != 0 {
-                        return Err(invalid("redis.clusters", "非空节点列表和数据库 0"));
-                    }
-                    config["clusters"][&name] = Value::Array(nodes.into_iter().map(node).collect());
-                }
+            let definition = connection.definition()?;
+            if definition.is_array() {
+                config["clusters"][&name] = definition;
+            } else {
+                config[&name] = definition;
             }
         }
         Ok(config)
@@ -101,6 +92,29 @@ pub struct ConnectionConfig {
 }
 
 impl ConnectionConfig {
+    pub(crate) fn definition(&self) -> Result<Value, ConfigError> {
+        let node = |url: &String| {
+            if url.trim().is_empty() {
+                return Err(invalid("redis.url", "非空 Redis 地址"));
+            }
+            Ok(json!({
+                "url": url,
+                "database_override": self.database,
+                "connect_timeout": self.connect_timeout,
+                "response_timeout": self.response_timeout,
+            }))
+        };
+        match &self.source {
+            Source::Url(url) => node(url),
+            Source::Cluster(nodes) => {
+                if nodes.is_empty() || self.database.unwrap_or(0) != 0 {
+                    return Err(invalid("redis.clusters", "非空节点列表和数据库 0"));
+                }
+                nodes.iter().map(node).collect::<Result<Vec<_>, _>>().map(Value::Array)
+            }
+        }
+    }
+
     pub fn new(url: impl Into<String>) -> Self {
         Self::from_source(Source::Url(url.into()))
     }

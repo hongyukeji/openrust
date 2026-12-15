@@ -54,7 +54,8 @@ impl SyncQueue {
                     job
                 };
                 use crate::foundation::observability::{self, JobOutcome, Operation, Outcome};
-                let (discarded, released) = observability::begin(
+                context.deleted = false;
+                let (discarded, released, _, settled) = observability::begin(
                     &owner,
                     Operation::Job {
                         name: job.name(),
@@ -66,18 +67,28 @@ impl SyncQueue {
                     async {
                         self.execute_attempt(&dispatcher, &mut context, job)
                             .await
-                            .map(|discarded| (discarded, context.release_after.is_some()))
+                            .map(|discarded| {
+                                (
+                                    discarded,
+                                    context.release_after.is_some(),
+                                    context.deleted,
+                                    context.settled_failure,
+                                )
+                            })
                     },
                     |result| {
                         Outcome::Job(match result {
-                            Ok((_, true)) => JobOutcome::Released,
-                            Ok((_, false)) => JobOutcome::Processed,
+                            Ok((_, _, _, true)) => JobOutcome::Failed,
+                            Ok((true, _, _, _)) => JobOutcome::MissingModels,
+                            Ok((_, true, _, _)) => JobOutcome::Released,
+                            Ok((false, false, true, _)) => JobOutcome::Deleted,
+                            Ok(_) => JobOutcome::Processed,
                             Err(_) => JobOutcome::Failed,
                         })
                     },
                 )
                 .await?;
-                if discarded || released {
+                if discarded || released || settled {
                     return Ok(None);
                 }
                 next = context
@@ -153,6 +164,9 @@ impl SyncQueue {
         .await;
         let (exception, outcome) = match execution {
             Ok(()) => (None, Ok(discarded)),
+            Err(error) if context.settled_failure => {
+                (Some(attempt_exception_message(&error)), Ok(false))
+            }
             Err(error) => {
                 let message = attempt_exception_message(&error);
                 let failure = self
@@ -188,11 +202,11 @@ impl SyncQueue {
         })
         .await?;
         let failure = async {
-            if matches!(error, QueueError::MissingModel(_)) {
-                return Ok(());
-            }
             if !payload.chain_catches().is_empty() {
                 self.registry.run_chain_catches(payload, error).await?;
+            }
+            if matches!(error, QueueError::MissingModel(_)) {
+                return Ok(());
             }
             let mut failed_context = JobContext {
                 connection: context.connection.clone(),

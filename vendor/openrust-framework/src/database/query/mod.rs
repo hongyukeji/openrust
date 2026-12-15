@@ -22,7 +22,7 @@ pub(in crate::database) use builder::pagination::{
     CursorPage, CursorSelection, make_cursor, validate_cursor_keys,
 };
 pub use builder::{
-    BindingValues, Builder, Column, ComputedColumn, IntoDerivedSource, IntoUpdates, IntoUpsertRows,
+    BindingValues, Builder, Column, ComputedColumn, InsertInput, IntoDerivedSource, IntoRows, IntoUpdates, IntoUpsertRows,
     MappedQuery, Order, QueryProperty, Source, col, excluded, random, sub, vector,
 };
 pub(super) use builder::{
@@ -34,12 +34,39 @@ pub use conditions::{
 };
 pub use expression::Expression;
 pub use join_clause::JoinClause;
-pub use ordering::InOrderOfColumn;
+pub use ordering::{Direction, InOrderOfColumn};
 pub use search::{Search, search};
 pub use selections::IntoSelections;
-pub use values::Values;
+pub use values::{UpdateAssignments, Values};
 pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};
 pub use vector::Vector;
+
+/// 一次编译生成的 SQL 和按占位符顺序排列的绑定值。
+#[derive(Clone, PartialEq)]
+pub struct Sql {
+    text: String,
+    bindings: Vec<crate::database::Value>,
+}
+
+impl Sql {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn bindings(&self) -> &[crate::database::Value] {
+        &self.bindings
+    }
+}
+
+impl std::fmt::Debug for Sql {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Sql")
+            .field("text", &self.text)
+            .field("binding_count", &self.bindings.len())
+            .finish()
+    }
+}
 
 /// 可用于查询的列、绑定值、条件或子查询表达式。
 pub type Expr = Column;
@@ -60,6 +87,13 @@ impl<T: Into<ValueOperand>> From<T> for UpdateValue<'_, '_> {
     fn from(value: T) -> Self {
         Self::Operand(value.into())
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LockWait {
+    Block,
+    SkipLocked,
+    NoWait,
 }
 
 /// A pessimistic lock mode or an application-defined SQL locking clause.

@@ -129,7 +129,7 @@ impl openrust::contracts::http::Middleware for ValidatePreflight {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             preflight(request).await?;

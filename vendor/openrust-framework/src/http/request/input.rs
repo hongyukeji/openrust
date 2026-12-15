@@ -1138,6 +1138,17 @@ impl Request {
         self.storage_upload = false;
     }
 
+    pub(in crate::http) fn overlay_body_limits(
+        &mut self,
+        limits: BodyLimits,
+    ) -> Result<(), HttpError> {
+        self.apply_route_body_limits(
+            limits.or(self.route_body_limits),
+            self.streaming_body_limit,
+            self.storage_upload,
+        )
+    }
+
     pub(crate) fn apply_route_body_limits(
         &mut self,
         route: BodyLimits,

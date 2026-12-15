@@ -2604,7 +2604,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .unwrap();
     let table = || db.table("relation_comments");
     let profile = table()
-        .insert_get_id(Attributes::from([
+        .insert_get_id_untyped(Attributes::from([
             ("body".into(), "named morph profile".into()),
             ("subject_type".into(), "author".into()),
             ("subject_id".into(), author.get_key().unwrap().clone()),
@@ -2612,7 +2612,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .await
         .unwrap();
     let no_target = table()
-        .insert_get_id(Attributes::from([(
+        .insert_get_id_untyped(Attributes::from([(
             "body".into(),
             "named morph null".into(),
         )]))
@@ -2625,7 +2625,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
         .await
         .unwrap();
     let additional = table()
-        .insert_get_id(Attributes::from([
+        .insert_get_id_untyped(Attributes::from([
             ("body".into(), "named morph counted".into()),
             ("subject_type".into(), "post".into()),
             ("subject_id".into(), post.get_key().unwrap().clone()),
@@ -2855,7 +2855,7 @@ async fn verify_morph_paths(db: &Connection, mysql: bool) {
     assert!(missing.model_keys().contains(&no_target));
     Box::pin(verify_discovered_path_targets(db, &expected)).await;
     let unknown = table()
-        .insert_get_id(Attributes::from([
+        .insert_get_id_untyped(Attributes::from([
             ("body".into(), "unknown named morph".into()),
             ("subject_type".into(), "unknown".into()),
             ("deleted_at".into(), "2026-01-01 00:00:00".into()),

@@ -60,7 +60,7 @@ impl crate::contracts::http::Middleware for TrustHosts {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: super::Next<'a>,
+        next: super::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<super::Response, HttpError>> {
         Box::pin(async move {
             use crate::support::facades::Config;

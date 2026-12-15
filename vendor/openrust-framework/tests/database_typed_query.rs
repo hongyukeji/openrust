@@ -287,7 +287,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
     });
 
     let rolled_back: DatabaseResult<()> = db
-        .transaction(
+        .transaction_boxed(
             |tx| {
                 let db = db.clone();
                 Box::pin(async move {
@@ -384,7 +384,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
             .await?,
         Some(tags.clone()),
     );
-    tx.scope(move |_| {
+    tx.scope_boxed(move |_| {
         Box::pin(async move {
             let mut count = 0;
             db.query("SELECT $1::text[] AS tags FROM generate_series(1, 1001)")

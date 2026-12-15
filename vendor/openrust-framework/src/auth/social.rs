@@ -86,6 +86,12 @@ impl From<&Provider> for Value {
     }
 }
 
+impl From<&&Provider> for Value {
+    fn from(provider: &&Provider) -> Self {
+        Self::from(*provider)
+    }
+}
+
 impl QueryParameter for Provider {
     fn query_value(&self) -> QueryValue<'_> {
         self.as_str().query_value()

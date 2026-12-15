@@ -61,7 +61,7 @@ fn faker_html_preserves_the_document_form_and_subtree_limits() {
         }
         assert_eq!(depth, 0);
     }
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     let first = unique.random_html(Some(1), None).unwrap();
     assert_ne!(unique.random_html(Some(1), None).unwrap(), first);
 }

@@ -1,7 +1,7 @@
 use crate::Feature;
 use openrust::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     support::facades::{Config, Facade},
 };
 use std::sync::Arc;
@@ -40,7 +40,7 @@ impl Middleware for EnsureFeaturesAreActive {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let features: Vec<_> = self.features.iter().map(String::as_str).collect();

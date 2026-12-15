@@ -1,7 +1,7 @@
 use crate::{
     auth::{Auth, AuthError},
     contracts::{http::Middleware, session::Session as _},
-    http::{ApiResult, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{ApiResult, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     session::{PASSWORD_CONFIRMED_AT, confirmation_seconds},
     support::facades::{Redirect, Url},
 };
@@ -81,7 +81,7 @@ impl Middleware for RequirePassword {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if let Some(response) = self.challenge(request)? {

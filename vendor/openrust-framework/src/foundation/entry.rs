@@ -142,11 +142,19 @@ pub async fn run_application(
         eprintln!("退出前日志刷新失败：{error}");
     }
     match result {
-        Ok(status) => ExitCode::from(u8::try_from(status).unwrap_or(1)),
+        Ok(status) => ExitCode::from(console_exit_code(status)),
         Err(error) => {
             eprintln!("{error_context}: {error}");
             let status = super::runner::exit_status(error.as_ref()).unwrap_or(1);
             ExitCode::from(status)
         }
+    }
+}
+
+pub(crate) const fn console_exit_code(status: i32) -> u8 {
+    if status >= 0 && status <= u8::MAX as i32 {
+        status as u8
+    } else {
+        1
     }
 }

@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     future::Future,
     path::{Path, PathBuf},
     sync::{
@@ -65,12 +65,22 @@ impl ConnectionDefaults {
     }
 }
 
+#[derive(Default)]
+struct Registry {
+    cached: HashMap<String, Connection>,
+    overrides: HashMap<String, Option<Arc<crate::config::database::ConnectionConfig>>>,
+    identities: HashMap<String, Arc<()>>,
+    routing: HashMap<String, Arc<super::ReadRouting>>,
+    revision: u64,
+}
+
 /// Resolves configured connections and manages application-local pools.
 pub struct DatabaseManager {
     identity: Arc<()>,
     config: Arc<dyn Repository>,
     root: PathBuf,
-    connections: Mutex<HashMap<String, Connection>>,
+    connections: Mutex<Registry>,
+    lifecycle: Arc<super::connection_pools::Lifecycle>,
     test_slot_selected: AtomicBool,
     container: Weak<Container>,
     schema_defaults: Arc<RwLock<SchemaDefaults>>,
@@ -78,6 +88,8 @@ pub struct DatabaseManager {
     server_test_owners: Option<Arc<ServerTestOwners>>,
     test_query_counts: Option<Weak<TestQueryCounts>>,
     before_executing: Arc<Mutex<Vec<BeforeQueryCallback>>>,
+    query_listeners: Arc<super::events::QueryListeners>,
+    before_transaction: Arc<Mutex<Vec<super::events::BeforeTransaction>>>,
 }
 
 impl DatabaseManager {
@@ -87,6 +99,7 @@ impl DatabaseManager {
             config,
             root: root.into(),
             connections: Mutex::default(),
+            lifecycle: Arc::default(),
             test_slot_selected: AtomicBool::new(false),
             container: Weak::new(),
             schema_defaults: Arc::default(),
@@ -94,6 +107,8 @@ impl DatabaseManager {
             server_test_owners: None,
             test_query_counts: None,
             before_executing: Arc::default(),
+            query_listeners: Arc::default(),
+            before_transaction: Arc::default(),
         }
     }
 
@@ -129,7 +144,7 @@ impl DatabaseManager {
         )?))
     }
 
-    pub(super) fn configuration(&self) -> &Arc<dyn Repository> {
+    pub(super) fn repository(&self) -> &Arc<dyn Repository> {
         &self.config
     }
 
@@ -196,6 +211,12 @@ impl DatabaseManager {
             .await
     }
 
+    /// 当前作用域的默认连接名。需要处理配置错误时使用 get_default_connection。
+    #[track_caller]
+    pub fn default_connection_name(&self) -> String {
+        self.get_default_connection().expect("数据库默认连接名称配置无效")
+    }
+
     pub fn get_default_connection(&self) -> DatabaseResult<String> {
         if let Ok(Some(name)) = CONNECTION_OVERRIDES.try_with(|overrides| {
             overrides
@@ -230,7 +251,7 @@ impl DatabaseManager {
             .map_err(|_| DatabaseError::InvalidConfiguration("database.default"))
     }
 
-    fn connections(&self) -> std::sync::MutexGuard<'_, HashMap<String, Connection>> {
+    fn connections(&self) -> std::sync::MutexGuard<'_, Registry> {
         self.connections
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -243,9 +264,133 @@ impl DatabaseManager {
         }
     }
 
-    pub fn connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
-        let name = self.resolve_name(name)?;
+    /// 包含尚未创建连接池的配置，不包含按需连接和派生角色。
+    pub fn connection_names(&self) -> Vec<String> {
+        let mut names: BTreeSet<String> = match self.config.get("database.connections") {
+            Some(Value::Object(sources)) => sources.keys().cloned().collect(),
+            None => BTreeSet::from(["sqlite".to_owned()]),
+            _ => BTreeSet::new(),
+        };
+        for (name, source) in &self.connections().overrides {
+            if source.is_some() {
+                names.insert(name.clone());
+            } else {
+                names.remove(name);
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    /// 读取独立配置副本，不创建连接池。
+    pub fn configuration(&self, name: &str) -> DatabaseResult<crate::config::database::ConnectionConfig> {
+        if let Some(entry) = self.connections().overrides.get(name) {
+            return entry.as_deref().cloned()
+                .ok_or_else(|| DatabaseError::UnknownConnection(name.into()));
+        }
+        let source = match self.config.get("database.connections") {
+            Some(Value::Object(mut entries)) => entries.remove(name),
+            None if name == "sqlite" => Some(serde_json::json!({"driver":"sqlite"})),
+            None => None,
+            _ => return Err(DatabaseError::InvalidConfiguration("database.connections")),
+        };
+        ConnectionFactory::configuration(
+            source.ok_or_else(|| DatabaseError::UnknownConnection(name.into()))?,
+        )
+    }
+
+    /// 替换连接时保留已有句柄与活动事务，不修改应用配置仓库。
+    pub fn add_connection(
+        &self,
+        name: impl Into<String>,
+        config: crate::config::database::ConnectionConfig,
+    ) -> DatabaseResult<()> {
+        self.replace_connection(name.into(), Some(Arc::new(config)));
+        Ok(())
+    }
+
+    pub fn remove_connection(&self, name: &str) {
+        self.replace_connection(name.to_owned(), None);
+    }
+
+    fn replace_connection(&self, name: String, options: Option<Arc<crate::config::database::ConnectionConfig>>) {
+        let mut registry = self.connections();
+        let retired = ["", "::read", "::write", "::direct"].map(|role| {
+            let key = format!("{name}{role}");
+            if options.is_none() {
+                registry.identities.remove(&key);
+            }
+            registry.routing.remove(&key);
+            registry.cached.remove(&key)
+        });
+        registry.overrides.insert(name, options);
+        registry.revision = registry.revision.wrapping_add(1);
+        drop(registry);
+        drop(retired);
+    }
+
+    pub fn default_connection(&self) -> DatabaseResult<Connection> {
+        self.connection(None)
+    }
+
+    /// 每次建立独立连接，重连时仍使用传入配置的快照。
+    pub fn connect(
+        &self,
+        config: crate::config::database::ConnectionConfig,
+    ) -> DatabaseResult<Connection> {
+        let options = Value::try_from(config.clone())
+            .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"))?;
+        let connection = ConnectionFactory.make_for_role(
+            "on-demand",
+            &self.root,
+            None,
+            None,
+            Some(Arc::new(config)),
+            move || Ok(options.clone()),
+        )?;
+        self.configure_connection(connection)
+    }
+
+    /// 立即停止借出连接，等待已借出的连接归还。取消等待不会重新开启连接池。
+    pub fn shutdown(&self) -> impl Future<Output = ()> + Send + use<> {
+        self.lifecycle.shutdown()
+    }
+
+    fn configure_connection(&self, mut connection: Connection) -> DatabaseResult<Connection> {
+        connection.pools.manage(&self.lifecycle)?;
+        connection.model_container.clone_from(&self.container);
+        connection.test_query_counts.clone_from(&self.test_query_counts);
+        connection.schema_defaults.clone_from(&self.schema_defaults);
+        connection.manager_before_executing.clone_from(&self.before_executing);
+        connection.manager_query_listeners.clone_from(&self.query_listeners);
+        connection.manager_before_transaction.clone_from(&self.before_transaction);
+        connection.model_timezone = match self.config.get("app.timezone") {
+            None => jiff::tz::TimeZone::UTC,
+            Some(Value::String(zone)) => crate::support::Date::timezone(&zone)
+                .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
+            _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
+        };
+        Ok(connection)
+    }
+
+    pub fn connection<'a>(&self, name: impl Into<Option<&'a str>>) -> DatabaseResult<Connection> {
+        let name = self.resolve_name(name.into())?;
         self.connection_named(&name)
+    }
+
+    /// 监听管理器下所有连接的成功查询，包括登记前已获取的连接。
+    pub fn listen(&self, callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
+        self.query_listeners.push(callback);
+    }
+
+    /// 在全部连接开始事务或保存点之前执行，最外层的层级为零。
+    pub fn before_starting_transaction(
+        &self,
+        callback: impl Fn(&str, usize) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) {
+        self.before_transaction
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::new(callback));
     }
 
     /// 在本管理器的所有连接上注册查询前回调。
@@ -288,6 +433,7 @@ impl DatabaseManager {
     pub(crate) async fn close_test_sqlite(&self, path: &Path) -> DatabaseResult<()> {
         let pools: Vec<_> = self
             .connections()
+            .cached
             .values()
             .filter(|connection| Path::new(connection.get_database_name()) == path)
             .flat_map(|connection| connection.pools.sqlite_test_pools())
@@ -335,7 +481,7 @@ impl DatabaseManager {
     }
 
     pub(crate) fn test_slot_resolved(&self, name: &str) -> bool {
-        self.test_slot_has_connection(name, &self.connections())
+        self.test_slot_has_connection(name, &self.connections().cached)
     }
 
     fn test_slot_has_connection(
@@ -360,7 +506,9 @@ impl DatabaseManager {
     ) -> DatabaseResult<bool> {
         let name = self.get_default_connection()?;
         let connections = self.connections();
-        if self.test_slot_has_connection(&name, &connections) {
+        if connections.overrides.contains_key(&name)
+            || self.test_slot_has_connection(&name, &connections.cached)
+        {
             return Ok(false);
         }
         let Some(Value::Object(mut sources)) = self.config.get("database.connections") else {
@@ -413,13 +561,6 @@ impl DatabaseManager {
     }
 
     fn connection_named(&self, name: &str) -> DatabaseResult<Connection> {
-        let slot_selected = {
-            let connections = self.connections();
-            if let Some(connection) = connections.get(name).cloned() {
-                return Ok(connection);
-            }
-            self.test_slot_selected.load(Ordering::Relaxed)
-        };
         let (base, role) = if let Some(base) = name.strip_suffix("::read") {
             (base, Some(QueryRole::Read))
         } else if let Some(base) = name.strip_suffix("::write") {
@@ -429,6 +570,42 @@ impl DatabaseManager {
         } else {
             (name, None)
         };
+        loop {
+            let (revision, slot_selected, options) = {
+                let registry = self.connections();
+                if let Some(connection) = registry.cached.get(name) {
+                    return Ok(connection.clone());
+                }
+                let options = match registry.overrides.get(base) {
+                    Some(None) => return Err(DatabaseError::UnknownConnection(name.into())),
+                    Some(Some(options)) => Some(options.clone()),
+                    None => None,
+                };
+                (registry.revision, self.test_slot_selected.load(Ordering::Relaxed), options)
+            };
+            let built = self.build_named(name, base, role, options);
+            let mut registry = self.connections();
+            if revision != registry.revision
+                || slot_selected != self.test_slot_selected.load(Ordering::Relaxed)
+            {
+                continue;
+            }
+            let mut connection = built?;
+            connection.transaction_identity = registry.identities.entry(name.to_owned())
+                .or_default().clone();
+            connection.routing = registry.routing.entry(name.to_owned())
+                .or_insert_with(|| connection.routing.clone()).clone();
+            return Ok(registry.cached.entry(name.to_owned()).or_insert(connection).clone());
+        }
+    }
+
+    fn build_named(
+        &self,
+        name: &str,
+        base: &str,
+        role: Option<QueryRole>,
+        options: Option<Arc<crate::config::database::ConnectionConfig>>,
+    ) -> DatabaseResult<Connection> {
         let connection_name = if role == Some(QueryRole::Direct) {
             name
         } else {
@@ -446,13 +623,18 @@ impl DatabaseManager {
                     .ok_or_else(|| DatabaseError::UnknownConnection(name.into()))
             })
             .transpose()?;
-        let connection = ConnectionFactory
+        ConnectionFactory
             .make_for_role(
                 connection_name,
                 &self.root,
                 role,
                 server_test_owner,
+                options.clone(),
                 move || {
+                    if let Some(options) = &options {
+                        return Value::try_from(options.as_ref().clone())
+                            .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"));
+                    }
                     match config.get("database.connections") {
                         Some(Value::Object(connections)) => connections.get(&base_name).cloned(),
                         None if base_name == "sqlite" => {
@@ -468,59 +650,35 @@ impl DatabaseManager {
                     .ok_or_else(|| DatabaseError::UnknownConnection(resolved_name.clone()))
                 },
             )
-            .and_then(|mut connection| {
-                connection.model_container.clone_from(&self.container);
-                connection
-                    .test_query_counts
-                    .clone_from(&self.test_query_counts);
-                connection.schema_defaults.clone_from(&self.schema_defaults);
-                connection
-                    .manager_before_executing
-                    .clone_from(&self.before_executing);
-                connection.model_timezone = match self.config.get("app.timezone") {
-                    None => jiff::tz::TimeZone::UTC,
-                    Some(Value::String(zone)) => crate::support::Date::timezone(&zone)
-                        .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
-                    _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
-                };
-                Ok(connection)
-            });
-        let mut connections = self.connections();
-        if slot_selected != self.test_slot_selected.load(Ordering::Relaxed) {
-            // 连接构建期间测试库已换成槽位，重新读取配置。
-            drop(connections);
-            return self.connection_named(name);
-        }
-        Ok(connections
-            .entry(name.to_owned())
-            .or_insert(connection?)
-            .clone())
+            .and_then(|connection| self.configure_connection(connection))
     }
 
     /// Retires the cached connection's current physical pools.
-    pub fn disconnect(&self, name: Option<&str>) -> DatabaseResult<()> {
-        let name = self.resolve_name(name)?;
-        let connection = self.connections().get(name.as_ref()).cloned();
+    pub fn disconnect<'a>(&self, name: impl Into<Option<&'a str>>) -> DatabaseResult<()> {
+        let name = self.resolve_name(name.into())?;
+        let connection = self.connections().cached.get(name.as_ref()).cloned();
         if let Some(connection) = connection {
             connection.disconnect();
         }
         Ok(())
     }
 
-    /// Retires the current pools and removes the connection from the manager's cache.
-    pub fn purge(&self, name: Option<&str>) -> DatabaseResult<()> {
-        let name = self.resolve_name(name)?;
-        let connection = self.connections().remove(name.as_ref());
-        if let Some(connection) = connection {
-            connection.disconnect();
-        }
+    /// 后续解析使用新池。已持有的句柄继续使用旧池，事务和读写路由保持不变。
+    pub fn purge<'a>(&self, name: impl Into<Option<&'a str>>) -> DatabaseResult<()> {
+        let name = self.resolve_name(name.into())?;
+        let connection = {
+            let mut registry = self.connections();
+            registry.revision = registry.revision.wrapping_add(1);
+            registry.cached.remove(name.as_ref())
+        };
+        drop(connection);
         Ok(())
     }
 
     /// Rebuilds the named connection's physical pools with the current configuration.
     pub async fn reconnect(&self, name: Option<&str>) -> DatabaseResult<Connection> {
         let name = self.resolve_name(name)?;
-        self.disconnect(Some(&name))?;
+        self.disconnect(name.as_ref())?;
         let connection = self.connection_named(&name)?;
         connection.establish().await?;
         Ok(connection)

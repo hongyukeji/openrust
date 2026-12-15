@@ -2,11 +2,11 @@ use std::{
     collections::BTreeMap,
     io,
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use openrust::{
     auth::AuthIdentifier,
+    config::broadcasting::Reverb,
     broadcasting::{
         BroadcastChannel, BroadcastException, BroadcastFuture, BroadcastManager, BroadcastPayload,
         BroadcastResult, ChannelAuthorization,
@@ -63,6 +63,7 @@ impl ServiceProvider for ReverbServiceProvider {
     fn runners(&self, app: &Application) -> Vec<Arc<dyn Runner>> {
         vec![Arc::new(crate::servers::reverb::server::ReverbRunner(
             app.config().expect("booted application configuration"),
+            app.base_path().to_path_buf(),
         ))]
     }
 }
@@ -72,7 +73,12 @@ struct Settings {
     key: String,
     secret: String,
     app_id: String,
-    options: Options,
+    #[serde(default)]
+    options: Option<Options>,
+    #[serde(default)]
+    endpoint: Option<String>,
+    #[serde(default)]
+    timeout: Option<openrust::time::ExactDuration>,
     #[serde(default)]
     client_options: ClientOptions,
 }
@@ -92,8 +98,7 @@ struct Options {
 }
 
 pub struct ReverbBroadcaster {
-    key: String,
-    secret: String,
+    settings: Reverb,
     url: Url,
     signing_path: String,
     client: reqwest::Client,
@@ -105,27 +110,27 @@ impl ReverbBroadcaster {
     pub fn new(configuration: &Value) -> BroadcastResult<Self> {
         let settings: Settings =
             serde_json::from_value(configuration.clone()).map_err(|_| configuration_error())?;
-        let options = settings.options;
-        if !matches!(options.scheme.as_str(), "http" | "https")
-            || settings.key.is_empty()
-            || settings.key.contains(':')
-            || settings.secret.is_empty()
-            || settings.app_id.is_empty()
-            || !settings
-                .app_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-            || options.host.is_empty()
-        {
-            return Err(configuration_error());
+        let mut connection = Reverb::new(settings.app_id, settings.key, settings.secret);
+        if let Some(timeout) = settings.timeout {
+            connection.timeout = timeout;
         }
-        let mut url = Url::parse(&format!("{}://localhost", options.scheme)).map_err(backend)?;
-        url.set_host(Some(&options.host))
-            .map_err(|_| configuration_error())?;
-        url.set_port(Some(options.port))
-            .map_err(|_| configuration_error())?;
-        let signing_path = format!("/apps/{}/events", settings.app_id);
-        let prefix = options.path.trim_matches('/');
+        let path = match (settings.endpoint, settings.options) {
+            (Some(endpoint), None) => {
+                connection.endpoint = endpoint;
+                String::new()
+            }
+            (None, Some(options)) if matches!(options.scheme.as_str(), "http" | "https") => {
+                let mut url = Url::parse(&format!("{}://localhost", options.scheme)).map_err(backend)?;
+                url.set_host(Some(&options.host)).map_err(|_| configuration_error())?;
+                url.set_port(Some(options.port)).map_err(|_| configuration_error())?;
+                connection.endpoint = url.to_string();
+                options.path
+            }
+            _ => return Err(configuration_error()),
+        };
+        let mut url = connection.origin().map_err(|_| configuration_error())?;
+        let signing_path = format!("/apps/{}/events", connection.app_id);
+        let prefix = path.trim_matches('/');
         if prefix.is_empty() {
             url.set_path(&signing_path);
         } else {
@@ -133,7 +138,7 @@ impl ReverbBroadcaster {
         }
         let mut client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(10));
+            .timeout(*connection.timeout);
         match settings.client_options.verify {
             None | Some(Value::Bool(true)) => {}
             Some(Value::Bool(false)) => {
@@ -151,8 +156,7 @@ impl ReverbBroadcaster {
         }
         let client = client.build().map_err(backend)?;
         Ok(Self {
-            key: settings.key,
-            secret: settings.secret,
+            settings: connection,
             url,
             signing_path,
             client,
@@ -177,21 +181,12 @@ impl ReverbBroadcaster {
             (ChannelAuthorization::Presence(user_info), Some(identity))
                 if channel.starts_with("presence-") =>
             {
-                let id = match identity {
-                    AuthIdentifier::Integer(id) => id.to_string(),
-                    AuthIdentifier::UnsignedInteger(id) => id.to_string(),
-                    AuthIdentifier::String(id) => id,
-                };
+                let id = identity.to_string();
                 Some(json!({"user_id":id,"user_info":user_info}).to_string())
             }
             _ => return Err(BroadcastException::AccessDenied),
         };
-        let signature =
-            signatures::sign_channel(self.secret.as_bytes(), socket, channel, data.as_deref());
-        let mut response = json!({"auth": format!("{}:{signature}", self.key)});
-        if let Some(data) = data {
-            response["channel_data"] = data.into();
-        }
+        let response = openrust::broadcast::grant(&self.settings, socket, channel, data);
         Response::json(StatusCode::OK, response).map_err(backend)
     }
 
@@ -199,8 +194,11 @@ impl ReverbBroadcaster {
         &self,
         request: &mut Request,
     ) -> BroadcastResult<(String, String, Option<AuthIdentifier>, ChannelAuthorization)> {
+        let socket = socket_id(request).await?;
         let channel = input(request, "channel_name").await?;
-        let socket = input(request, "socket_id").await?;
+        if channel.starts_with("private-encrypted-") {
+            return Err(BroadcastException::AccessDenied);
+        }
         let (normalized, kind) = if let Some(name) = channel.strip_prefix("private-") {
             (name, openrust::broadcast::ChannelKind::Private)
         } else if let Some(name) = channel.strip_prefix("presence-") {
@@ -208,17 +206,7 @@ impl ReverbBroadcaster {
         } else {
             return Err(BroadcastException::AccessDenied);
         };
-        if !crate::protocols::pusher::channels::valid_channel(&channel) {
-            return Err(BroadcastException::InvalidChannel);
-        }
-        let valid_socket = socket.split_once('.').is_some_and(|(first, second)| {
-            [first, second].iter().all(|part| {
-                !part.is_empty()
-                    && part.len() <= 20
-                    && part.bytes().all(|byte| byte.is_ascii_digit())
-            })
-        });
-        if !valid_socket {
+        if normalized.is_empty() || !crate::protocols::pusher::channels::valid_channel(&channel) {
             return Err(BroadcastException::InvalidChannel);
         }
         let (identity, result) = Broadcast::channel_registry()?
@@ -249,22 +237,13 @@ impl Broadcaster for ReverbBroadcaster {
             let Some(callback) = callback else {
                 return Ok(None);
             };
+            let socket = socket_id(request).await?;
             let Some(user) = callback(request).await? else {
                 return Ok(None);
             };
-            let socket = input(request, "socket_id").await?;
-            if !socket.split_once('.').is_some_and(|(a, b)| {
-                [a, b].iter().all(|part| {
-                    !part.is_empty()
-                        && part.len() <= 20
-                        && part.bytes().all(|byte| byte.is_ascii_digit())
-                })
-            }) {
-                return Err(BroadcastException::AccessDenied);
-            }
             let user_data = serde_json::to_string(&user).map_err(backend)?;
-            let signature = signatures::sign_user(self.secret.as_bytes(), &socket, &user_data);
-            let body = json!({"auth":format!("{}:{signature}",self.key),"user_data":user_data});
+            let signature = signatures::sign_user(self.settings.secret.as_bytes(), &socket, &user_data);
+            let body = json!({"auth":format!("{}:{signature}",self.settings.key),"user_data":user_data});
             Ok(Some(Response::json(StatusCode::OK, body).map_err(backend)?))
         })
     }
@@ -303,52 +282,64 @@ impl Broadcaster for ReverbBroadcaster {
         socket: Option<&'a str>,
     ) -> BroadcastFuture<'a, BroadcastResult<()>> {
         Box::pin(async move {
-            let timestamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(backend)?
-                .as_secs();
-            for batch in channels.chunks(100) {
-                let channels: Vec<_> = batch.iter().map(BroadcastChannel::wire_name).collect();
-                let mut body = json!({"name": event, "data": Value::Object(payload.clone()).to_string(), "channels": channels});
-                if let Some(socket) = socket {
-                    body["socket_id"] = socket.into();
-                }
-                let body = serde_json::to_vec(&body).map_err(backend)?;
+            let channels = channels.iter().map(|channel| channel.wire_name().into_owned()).collect();
+            let message = openrust::broadcast::Message::new(event.to_owned(), channels, payload)
+                .and_then(|message| message.except_socket(socket))
+                .map_err(|error| BroadcastException::Backend(error.into()))?;
+            for batch in message.batches() {
+                let body = serde_json::to_vec(&batch).map_err(backend)?;
+                let timestamp = openrust::support::Date::now(Some(openrust::support::DateTimezone::UTC))
+                    .map_err(backend)?
+                    .as_date_time()
+                    .timestamp()
+                    .as_second();
                 let mut query = BTreeMap::from([
-                    ("auth_key".into(), self.key.clone()),
+                    ("auth_key".into(), self.settings.key.clone()),
                     ("auth_timestamp".into(), timestamp.to_string()),
                     ("auth_version".into(), "1.0".to_owned()),
                     ("body_md5".into(), signatures::body_checksum(&body)),
                 ]);
                 let signature = signatures::sign_request(
-                    self.secret.as_bytes(),
+                    self.settings.secret.as_bytes(),
                     "POST",
                     &self.signing_path,
                     &query,
                     &body,
                 );
                 query.insert("auth_signature".into(), signature);
-                self.client
+                let response = self.client
                     .post(self.url.clone())
                     .query(&query)
                     .header("content-type", "application/json")
                     .body(body)
                     .send()
                     .await
-                    .map_err(|error| backend(error.without_url()))?
-                    .error_for_status()
                     .map_err(|error| backend(error.without_url()))?;
+                let status = response.status();
+                if !status.is_success() {
+                    let reason = format!("Reverb 拒绝广播，HTTP {}", status.as_u16());
+                    if openrust::queue::delivery::refused_status(status.as_u16()) {
+                        return Err(backend(openrust::queue::delivery::Refused(reason)));
+                    }
+                    return Err(backend(io::Error::other(reason)));
+                }
             }
             Ok(())
         })
     }
 }
 
+async fn socket_id(request: &mut Request) -> BroadcastResult<String> {
+    let socket = input(request, "socket_id").await?;
+    openrust::broadcast::validate_socket(&socket).map_err(|_| BroadcastException::InvalidChannel)?;
+    Ok(socket)
+}
+
 async fn input(request: &mut Request, key: &str) -> BroadcastResult<String> {
     request
         .input(Some(key))
         .await
-        .map_err(|_| BroadcastException::InvalidChannel)?
+        .map_err(BroadcastException::Binding)?
         .and_then(|value| value.as_str().map(str::to_owned))
         .ok_or(BroadcastException::InvalidChannel)
 }

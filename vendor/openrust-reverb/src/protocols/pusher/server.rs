@@ -1,6 +1,6 @@
 mod rest_api;
 
-use std::{collections::HashMap, io, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, io, sync::Arc, time::Duration};
 
 use axum::{
     Router,
@@ -50,7 +50,36 @@ pub enum ClientEvents {
     All,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+pub(crate) struct RateLimit {
+    max_attempts: u32,
+    decay_seconds: u64,
+    terminate: bool,
+}
+
+struct Window {
+    limit: RateLimit,
+    started: Instant,
+    attempts: u32,
+}
+
+impl Window {
+    fn allows(&mut self, now: Instant) -> bool {
+        if now.duration_since(self.started) >= Duration::from_secs(self.limit.decay_seconds) {
+            self.started = now;
+            self.attempts = 0;
+        }
+        if self.attempts >= self.limit.max_attempts {
+            return false;
+        }
+        self.attempts += 1;
+        true
+    }
+}
+
 struct App {
+    max_channels: usize,
+    rate_limit: Option<RateLimit>,
     configuration: Application,
     broker: ChannelBroker,
 }
@@ -78,6 +107,14 @@ impl Server {
         prefix: &str,
         max_request_size: usize,
     ) -> io::Result<Self> {
+        Self::with_limits(applications.into_iter().map(|app| (app, 1000, None)), prefix, max_request_size)
+    }
+
+    pub(crate) fn with_limits(
+        applications: impl IntoIterator<Item = (Application, usize, Option<RateLimit>)>,
+        prefix: &str,
+        max_request_size: usize,
+    ) -> io::Result<Self> {
         let prefix = prefix.trim_matches('/');
         if !prefix.is_empty()
             && !prefix.split('/').all(|segment| {
@@ -91,7 +128,7 @@ impl Server {
         }
         let mut ids = HashMap::new();
         let mut keys = HashMap::new();
-        for configuration in applications {
+        for (configuration, max_channels, rate_limit) in applications {
             if configuration.id.is_empty()
                 || configuration.key.is_empty()
                 || configuration.key.contains(':')
@@ -107,6 +144,8 @@ impl Server {
                 ));
             }
             let app = Arc::new(App {
+                max_channels,
+                rate_limit,
                 configuration,
                 broker: ChannelBroker::default(),
             });
@@ -161,6 +200,14 @@ impl Server {
     }
 
     pub async fn serve(self, listener: TcpListener, shutdown: CancellationToken) -> io::Result<()> {
+        self.serve_listener(listener, shutdown).await
+    }
+
+    pub(crate) async fn serve_listener(
+        self,
+        listener: impl axum::serve::Listener<Addr = std::net::SocketAddr>,
+        shutdown: CancellationToken,
+    ) -> io::Result<()> {
         let socket_shutdown = self.state.shutdown.clone();
         let sockets = self.state.sockets.clone();
         let stop_sockets = socket_shutdown.clone();
@@ -264,6 +311,12 @@ impl ServerState {
             ScalingMessage::Event(delivery) => return self.deliver(delivery),
             ScalingMessage::Presence(delivery) => delivery,
             ScalingMessage::Metrics(_) => return,
+            ScalingMessage::Terminate { app_id, terminate_user } => {
+                if let Some(app) = self.ids.get(&app_id) {
+                    app.broker.terminate_user(&terminate_user);
+                }
+                return;
+            }
         };
         let (Some(app), Some(channel)) = (
             self.ids.get(&delivery.app_id),
@@ -335,14 +388,22 @@ fn origin_allowed(application: &Application, headers: &HeaderMap) -> bool {
     let Some(host) = origin.host_str() else {
         return false;
     };
-    application.allowed_origins.iter().any(|allowed| {
-        allowed.eq_ignore_ascii_case(host)
-            || allowed.strip_prefix("*.").is_some_and(|suffix| {
-                host.len() > suffix.len() + 1
-                    && host[..host.len() - suffix.len()].ends_with('.')
-                    && host[host.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
-            })
-    })
+    let host = host.to_ascii_lowercase();
+    application.allowed_origins.iter().any(|pattern| matches_host(&pattern.to_ascii_lowercase(), &host))
+}
+
+fn matches_host(pattern: &str, host: &str) -> bool {
+    let Some((prefix, rest)) = pattern.split_once('*') else {
+        return pattern == host;
+    };
+    let Some(mut remaining) = host.strip_prefix(prefix) else { return false };
+    let mut parts = rest.split('*');
+    let suffix = parts.next_back().unwrap_or_default();
+    for part in parts {
+        let Some((_, tail)) = remaining.split_once(part) else { return false };
+        remaining = tail;
+    }
+    remaining.ends_with(suffix)
 }
 
 async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: &ServerState) {
@@ -367,43 +428,65 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
     if state.debug {
         eprintln!("[reverb] connected socket={socket}");
     }
-    let hello = Frame::new(
-        "pusher:connection_established",
-        json!({
-            "socket_id": socket,
-            "activity_timeout": app.configuration.activity_timeout.as_secs(),
-        })
-        .to_string(),
-        None,
-    );
+    let hello = handshake(&app, &socket);
     if send_frame(&mut websocket, hello).await {
+        let mut channels = HashSet::new();
+        let mut rate = app.rate_limit.map(|limit| Window {
+            limit,
+            started: Instant::now(),
+            attempts: 0,
+        });
         let mut deadline = Instant::now() + app.configuration.ping_interval;
         let mut waiting = false;
+        let mut control_frames = false;
         loop {
             let outgoing = tokio::select! {
                 biased;
                 () = disconnected.cancelled() => break,
                 () = time::sleep_until(deadline) => {
                     if waiting {
+                        send_frame(&mut websocket, error(4201, "Pong reply not received in time")).await;
                         break;
                     }
                     waiting = true;
-                    deadline = Instant::now() + app.configuration.activity_timeout;
+                    deadline = Instant::now() + app.configuration.ping_interval;
+                    if control_frames {
+                        let ping = websocket.send(Message::Ping(Default::default()));
+                        if !matches!(time::timeout(SEND_TIMEOUT, ping).await, Ok(Ok(()))) {
+                            break;
+                        }
+                        continue;
+                    }
                     Some(Frame::new("pusher:ping", "{}".into(), None))
                 }
                 incoming = websocket.recv() => {
                     let Some(Ok(message)) = incoming else { break };
                     waiting = false;
                     deadline = Instant::now() + app.configuration.ping_interval;
-                    match message {
-                        Message::Text(text) => tokio::select! {
+                    let bytes: &[u8] = match &message {
+                        Message::Text(text) => text.as_bytes(),
+                        Message::Binary(bytes) => bytes.as_ref(),
+                        Message::Close(_) => break,
+                        Message::Ping(_) | Message::Pong(_) => {
+                            control_frames = true;
+                            continue;
+                        }
+                    };
+                    if let Some(window) = &mut rate
+                        && !window.allows(Instant::now())
+                    {
+                        let frame = error(4301, "Rate limit exceeded");
+                        if window.limit.terminate {
+                            send_frame(&mut websocket, frame).await;
+                            break;
+                        }
+                        Some(frame)
+                    } else {
+                        tokio::select! {
                             biased;
                             () = disconnected.cancelled() => break,
-                            frame = client_message(&app, &socket, &text, publisher, state.debug) => frame,
-                        },
-                        Message::Close(_) => break,
-                        Message::Ping(_) | Message::Pong(_) => None,
-                        Message::Binary(_) => Some(error(4200, "Invalid message format")),
+                            frame = client_message(&app, &socket, bytes, publisher, state.debug, &mut channels) => frame,
+                        }
                     }
                 }
                 outgoing = receive.recv() => {
@@ -441,6 +524,17 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
     let _ = time::timeout(SEND_TIMEOUT, websocket.send(Message::Close(None))).await;
 }
 
+fn handshake(app: &App, socket: &str) -> Frame {
+    Frame::new(
+        "pusher:connection_established",
+        json!({
+            "socket_id": socket,
+            "activity_timeout": app.configuration.activity_timeout.as_secs(),
+        }).to_string(),
+        None,
+    )
+}
+
 async fn send_frame(websocket: &mut WebSocket, frame: Frame) -> bool {
     let Ok(text) = serde_json::to_string(&frame) else {
         return false;
@@ -469,13 +563,28 @@ struct Subscription {
 async fn client_message(
     app: &App,
     socket: &str,
-    input: &str,
+    input: &[u8],
     publisher: Option<&Publisher>,
     debug: bool,
+    channels: &mut HashSet<String>,
 ) -> Option<Frame> {
-    let Ok(message) = serde_json::from_str::<ClientMessage>(input) else {
+    let Ok(mut message) = serde_json::from_slice::<ClientMessage>(input) else {
         return Some(error(4200, "Invalid message format"));
     };
+    if let Value::String(encoded) = &message.data
+        && let Ok(decoded) = serde_json::from_str(encoded)
+    {
+        message.data = decoded;
+    }
+    if message.event.starts_with("pusher:") {
+        if !message.data.is_null() && !message.data.is_object() {
+            return Some(error(4200, "Invalid message format"));
+        }
+    } else if message.channel.is_none()
+        || !matches!(&message.data, Value::Null | Value::Object(_) | Value::Array(_))
+    {
+        return Some(error(4200, "Invalid message format"));
+    }
     if debug {
         eprintln!(
             "[reverb] received socket={socket} event={:?}",
@@ -485,17 +594,14 @@ async fn client_message(
     match message.event.as_str() {
         "pusher:ping" => Some(Frame::new("pusher:pong", "{}".into(), None)),
         "pusher:pong" => None,
+        "pusher:connection_established" => Some(handshake(app, socket)),
         "pusher:signin" => Some(user_sign_in(app, socket, message.data)),
         "pusher:subscribe" | "pusher:unsubscribe" => {
-            let subscription = match message.data {
-                Value::String(data) => serde_json::from_str(&data),
-                data => serde_json::from_value(data),
-            };
-            let Ok(subscription) = subscription else {
+            let Ok(subscription) = serde_json::from_value::<Subscription>(message.data) else {
                 return Some(error(4200, "Invalid message format"));
             };
             if message.event == "pusher:unsubscribe" {
-                let subscription: Subscription = subscription;
+                channels.remove(&subscription.channel);
                 if app
                     .broker
                     .remove_subscription(socket, &subscription.channel)
@@ -507,7 +613,15 @@ async fn client_message(
                 }
                 None
             } else {
-                subscribe(app, socket, subscription, publisher).await.err()
+                let name = subscription.channel.clone();
+                let full = channels.len() >= app.max_channels && !channels.contains(&name);
+                match subscribe(app, socket, subscription, publisher, full).await {
+                    Ok(()) => {
+                        channels.insert(name);
+                        None
+                    }
+                    Err(frame) => Some(frame),
+                }
             }
         }
         event if event.starts_with("client-") => {
@@ -515,7 +629,8 @@ async fn client_message(
                 .await
                 .err()
         }
-        _ => Some(error(4200, "Invalid message format")),
+        event if event.starts_with("pusher:") => Some(error(4200, "Invalid message format")),
+        _ => None,
     }
 }
 
@@ -579,6 +694,7 @@ async fn subscribe(
     socket: &str,
     subscription: Subscription,
     publisher: Option<&Publisher>,
+    full: bool,
 ) -> Result<(), Frame> {
     let channel = subscription.channel.as_str();
     let data = subscription.channel_data.as_deref();
@@ -600,6 +716,17 @@ async fn subscribe(
         if !authenticated {
             return Err(error(4009, "Connection is unauthorized"));
         }
+    }
+    if full {
+        return Err(Frame::new(
+            "pusher:subscription_error",
+            json!({
+                "type": "LimitReached",
+                "error": "Connection is over channel quota",
+                "status": 4300,
+            }).to_string(),
+            Some(channel),
+        ));
     }
     let member = if channel.starts_with("presence-") {
         let member = data

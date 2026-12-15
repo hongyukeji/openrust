@@ -96,6 +96,7 @@ impl Input {
             syntax: self.syntax.clone(),
             parsing_syntax: self.parsing_syntax.clone(),
             invoked_name: self.invoked_name.clone(),
+            verbosity_count: self.verbosity_count,
             matches,
             shutdown: self.shutdown.clone(),
             helper_set: self.helper_set.clone(),
@@ -136,6 +137,9 @@ impl Input {
             {
                 return Err(ConsoleError::new(format!("修改会改变其他输入：{id}")));
             }
+        }
+        if key == "verbose" && self.inherited(key) {
+            self.verbosity_count = super::super::application::verbosity_count(&candidate.matches);
         }
         self.matches = candidate.matches;
         Ok(())

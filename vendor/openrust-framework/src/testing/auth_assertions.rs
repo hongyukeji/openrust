@@ -58,8 +58,7 @@ impl TestResponse {
             "请求没有会话{}",
             self.response_diagnostic()
         );
-        self.session
-            .get(self.session_login_key.as_deref()?)
+        self.session(self.session_login_key.as_deref()?)
             .filter(|id| !id.is_null())
     }
 }

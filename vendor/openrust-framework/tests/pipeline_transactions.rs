@@ -33,7 +33,7 @@ async fn transactional_pipeline_defers_execution_and_commits_or_rolls_back_on_se
         let order = Arc::new(Mutex::new(Vec::new()));
         let begins = Arc::new(AtomicUsize::new(0));
         let counter = begins.clone();
-        connection.before_starting_transaction(move |connection, _| {
+        connection.before_starting_transaction_with_context(move |connection, _| {
             assert_eq!(connection.get_name(), "audit");
             counter.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })

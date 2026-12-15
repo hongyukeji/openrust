@@ -57,7 +57,6 @@ pub use vendor_publish_command::VendorPublishCommand;
 use std::{
     ffi::OsString,
     future::Future,
-    io::Write as _,
     sync::{Arc, Weak},
 };
 
@@ -386,10 +385,8 @@ impl Kernel {
         let mut output = Output::for_terminal();
         let status = crate::console::terminal_scope(self.handle(arguments, &mut output)).await;
         self.terminate(arguments, status).await;
-        self.application.finish_background().await;
-        std::io::stdout().write_all(output.stdout.as_bytes())?;
-        std::io::stderr().write_all(output.stderr.as_bytes())?;
-        Ok(status)
+        self.application.finish_runtime().await;
+        output.finish_terminal(status)
     }
 
     pub(super) fn for_artisan(application: Application) -> Self {
@@ -625,8 +622,7 @@ impl Runner for ManagedCommand {
                     ))
                     .await;
                 deferred.invoke(&self.application, status == 0).await;
-                std::io::stdout().write_all(output.stdout.as_bytes())?;
-                std::io::stderr().write_all(output.stderr.as_bytes())?;
+                let status = output.finish_terminal(status)?;
                 if status == 0 {
                     Ok(())
                 } else {

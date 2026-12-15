@@ -56,7 +56,7 @@ impl Command for TestCommand {
             {
                 return tokio::select! {
                     result=crate::testing::parallel::runner::run(app,&arguments,output)=>result,
-                    result=tokio::signal::ctrl_c()=>{result.map_err(|source|ConsoleError::new(source.to_string()))?;Ok(130)}
+                    result=crate::console::ctrl_c()=>{result.map_err(|source|ConsoleError::new(source.to_string()))?;Ok(130)}
                 };
             }
             let mut command = vec![
@@ -100,7 +100,7 @@ impl Command for TestCommand {
                 });
                 return tokio::select! {
                     result = run => Ok(result.map_err(process_error)?.exit_code()),
-                    result = tokio::signal::ctrl_c() => {
+                    result = crate::console::ctrl_c() => {
                         result.map_err(|error| ConsoleError::new(error.to_string()))?;
                         Ok(130)
                     }

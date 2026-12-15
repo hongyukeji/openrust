@@ -102,7 +102,8 @@ async fn update_password(
 }
 
 async fn identity(auth: Auth<User>) -> Result<Json<serde_json::Value>, HttpError> {
-    Ok(Json(json!({"id":auth.id().await?})))
+    let id: Option<u64> = auth.id().await?;
+    Ok(Json(json!({"id":id})))
 }
 
 fn legacy_login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

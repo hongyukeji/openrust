@@ -167,7 +167,7 @@ pub(crate) async fn post(
     input.validate(&actor)?;
     let source = connection.clone();
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let source = source.clone();
                 let input = input.clone();

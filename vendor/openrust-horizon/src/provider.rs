@@ -78,7 +78,7 @@ impl ServiceProvider for HorizonServiceProvider {
                 {
                     redis.cluster_connection(&name)
                 } else {
-                    redis.connection(Some(&name))
+                    redis.raw_connection(Some(&name))
                 }
                 .map_err(|_| binding())?;
                 let mut repository = Repository::new(connection, prefix, retention)

@@ -109,15 +109,15 @@ impl Members {
 impl UserProvider for Members {
     type User = Member;
 
-    async fn find(&self, id: &String) -> AuthResult<Option<Member>> {
-        self.active_member("id", id).await
+    async fn find(&self, id: &String) -> openrust::Result<Option<Member>> {
+        Ok(self.active_member("id", id).await?)
     }
 
-    async fn find_for_login(&self, login: &str) -> AuthResult<Option<Member>> {
-        self.active_member("handle", login).await
+    async fn find_for_login(&self, login: &str) -> openrust::Result<Option<Member>> {
+        Ok(self.active_member("handle", login).await?)
     }
 
-    async fn update_password(&self, user: &Member, password: &PasswordHash) -> AuthResult<()> {
+    async fn update_password(&self, user: &Member, password: &PasswordHash) -> openrust::Result<()> {
         let query = self
             .connection
             .table("native_members")
@@ -136,7 +136,7 @@ impl UserProvider for Members {
         Ok(())
     }
 
-    async fn mark_email_as_verified(&self, user: &Member) -> AuthResult<()> {
+    async fn mark_email_as_verified(&self, user: &Member) -> openrust::Result<()> {
         self.connection
             .table("native_members")
             .where_exact_text("id", &user.id)
@@ -147,7 +147,7 @@ impl UserProvider for Members {
         Ok(())
     }
 
-    async fn update_remember_token(&self, user: &Member, token: &str) -> AuthResult<()> {
+    async fn update_remember_token(&self, user: &Member, token: &str) -> openrust::Result<()> {
         self.connection
             .table("native_members")
             .r#where("id", "=", user.id.as_str())
@@ -221,7 +221,7 @@ struct MemberKey;
 impl RequestGuard for MemberKey {
     type User = Member;
 
-    async fn user(&self, request: &mut Request) -> AuthResult<Option<Member>> {
+    async fn user(&self, request: &Request) -> openrust::Result<Option<Member>> {
         Ok(request
             .try_bearer_token()?
             .filter(|token| *token == "other-account")
@@ -383,8 +383,9 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     assert!(matches!(
-        provider.find_by_email("member@example.test").await,
-        Err(AuthError::Configuration(_))
+        provider.find_by_email("member@example.test").await.err()
+            .as_ref().and_then(|error| error.downcast_ref::<AuthError>()),
+        Some(AuthError::Configuration(_))
     ));
     let before = provider.find_for_login("member").await.unwrap().unwrap();
     signed_in.assert_authenticated_as(&before);
@@ -424,6 +425,13 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .unwrap()
     };
     app.call(visit(&url, "")).await.unwrap().assert_status(401);
+    let duplicate = url.replacen("signature=", "signature=invalid&signature=", 1);
+    assert_ne!(duplicate, url);
+    app.call(visit(&duplicate, session))
+        .await
+        .unwrap()
+        .assert_status(403);
+    assert!(!provider.find(&before.id).await.unwrap().unwrap().has_verified_email());
     app.call(visit(&format!("{url}&changed=true"), session))
         .await
         .unwrap()
@@ -511,10 +519,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let stale_update = provider
         .update_password(&before, before.auth_password().unwrap())
         .await;
-    assert!(matches!(
-        stale_update.map_err(HttpError::from),
-        Err(HttpError::Unauthenticated)
-    ));
+    assert_eq!(stale_update.unwrap_err().status().as_u16(), 401);
     app.call(account(session)).await.unwrap().assert_status(401);
     app.call(account(remember))
         .await

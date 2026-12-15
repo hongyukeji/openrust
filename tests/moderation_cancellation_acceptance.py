@@ -389,6 +389,24 @@ def exercise(binary, driver, url, root, storage_env, storage, *, test_in_flight=
                 assert sql("SELECT COUNT(*) FROM jobs") == "0"
                 assert supplier.stops == [VIDEO["TASK"]] * 3 and supplier.queried == [VIDEO["TASK"]]
                 assert supplier.posted == [(first, original)] * 5
+
+                replaced = stage("changed-profile-during-cancellation")
+                model("submit", replaced["id"])
+                reached, release = supplier.cancel_gate = (threading.Event(), threading.Event())
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pending = pool.submit(cancel, replaced["id"])
+                    try:
+                        assert reached.wait(8), "供应商未收到取消请求"
+                        target = f"WHERE id = '{replaced['id']}'"
+                        profile = json.loads(sql(f"SELECT profile_revision FROM moderation_reviews {target}"))
+                        profile["account"] = "replacement-account"
+                        encoded = json.dumps(profile).replace("'", "''")
+                        sql(f"UPDATE moderation_reviews SET profile_revision = '{encoded}' {target}")
+                    finally:
+                        release.set()
+                    assert_cancelled(pending.result(timeout=15), "unconfirmed")
+                assert sql("SELECT provider_cancellation FROM moderation_checks "
+                           f"WHERE review_id = '{replaced['id']}'") == "unconfirmed"
             finally:
                 HTTP["stop"](server)
         artisan("migrate:rollback", "--force",

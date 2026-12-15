@@ -151,7 +151,7 @@ impl Policy {
             .r#where("id", "=", id)
             .first_row()
             .await?;
-        let remembered = session.get(&format!("login_{}", self.guard)).is_none();
+        let remembered = session.get(&openrust::auth::SessionGuard::storage_key(&self.guard)).is_none();
         match row {
             None => Ok(remembered),
             Some(row) => {
@@ -504,7 +504,7 @@ impl<M: openrust::sanctum::HasApiTokens + Clone> openrust::contracts::http::Midd
     fn handle<'a>(
         &'a self,
         request: &'a mut openrust::http::Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> openrust::http::HttpFuture<'a, Result<openrust::http::Response, HttpError>> {
         use openrust::{
             auth::Auth,
@@ -538,7 +538,7 @@ impl<M: openrust::sanctum::HasApiTokens + Clone> openrust::contracts::http::Midd
                 let had_login = request
                     .session()
                     .map_err(crate::resolver::internal)?
-                    .get(&format!("login_{name}"))
+                    .get(&openrust::auth::SessionGuard::storage_key(name))
                     .is_some();
                 let mut guard = Auth::session_guard(request, Some(name))?;
                 let user = match guard.user().await {

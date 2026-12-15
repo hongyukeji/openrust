@@ -10,7 +10,7 @@ use super::{
 use crate::{
     Result, fail,
     queue::QueueFacade,
-    time::{Moment, Timestamp, clock_timestamp},
+    time::{Moment, Timestamp},
 };
 
 /// 等待后创建持久化运行，并派发首次推进任务。
@@ -131,7 +131,7 @@ impl<W: Workflow, S> PendingStart<W, S> {
                 Started::New(id)
             });
         }
-        let now = clock_timestamp();
+        let now = super::now();
         let wake_at = self
             .delay
             .and_then(|delay| Timestamp::try_from(delay.time()).ok())
@@ -140,7 +140,7 @@ impl<W: Workflow, S> PendingStart<W, S> {
             id,
             W::NAME.to_owned(),
             input.to_string(),
-            super::advance::encode_context()?,
+            super::encode_context(crate::log::context::Context::repository()?.as_ref())?,
             (connection, queue),
             now,
         );

@@ -1,7 +1,7 @@
 use crate::{
     auth::Auth,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// Requires HTTP Basic authentication through a session guard.
@@ -30,7 +30,7 @@ impl Middleware for AuthenticateWithBasicAuth {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             Auth::session_guard(request, self.guard.as_deref())?

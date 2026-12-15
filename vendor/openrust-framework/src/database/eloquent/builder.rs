@@ -67,11 +67,11 @@ impl<M: Model> From<&Collection<M>> for Key {
     }
 }
 
-fn integer_key(value: Value) -> i64 {
+fn integer_key(value: Value) -> Option<i64> {
     use serde_json::Value as Json;
     let value = match value {
-        Value::Integer(value) => return value,
-        Value::Unsigned(value) => return i64::from_ne_bytes(value.to_ne_bytes()),
+        Value::Integer(value) => return Some(value),
+        Value::Unsigned(value) => return Some(i64::from_ne_bytes(value.to_ne_bytes())),
         Value::Real(value) => serde_json::Number::from_f64(value).map_or(Json::Null, Json::Number),
         Value::Text(value) => Json::String(value),
         Value::Bytes(value) => Json::String(String::from_utf8_lossy(&value).into_owned()),
@@ -79,8 +79,9 @@ fn integer_key(value: Value) -> i64 {
         Value::Json(value) => value,
         Value::RawJson(value) => serde_json::from_str(value.0.get()).unwrap_or(Json::Null),
         Value::Null => Json::Null,
+        Value::InvalidJson(_) => return None,
     };
-    crate::support::php_integer_cast(&value)
+    Some(crate::support::php_integer_cast(&value))
 }
 
 fn string_key(value: Value) -> Value {
@@ -98,7 +99,10 @@ fn bind_model_keys(
     keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
 ) -> DatabaseResult<Vec<Value>> {
     keys.into_iter()
-        .map(|key| key.try_into().map_err(Into::into))
+        .map(|key| match key.try_into().map_err(Into::<DatabaseError>::into)? {
+            Value::InvalidJson(_) => Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+            value => Ok(value),
+        })
         .collect()
 }
 
@@ -305,6 +309,12 @@ impl<M: Model> Builder<'static, M> {
             scopes: Box::new(scopes),
             ..Self::empty(query)
         }
+    }
+}
+
+impl<M: Model, Mode: 'static> crate::database::DeferredUnionQuery for Builder<'static, M, Mode> {
+    fn failed_union(error: DatabaseError) -> Self {
+        Builder::<M>::failed_relation(error).with_mode()
     }
 }
 
@@ -1340,7 +1350,11 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
                 if integer { value } else { string_key(value) },
             ),
             Key::Many(values) if integer_list => {
-                let values = values.into_iter().map(integer_key).collect();
+                let Some(values) = values.into_iter().map(integer_key).collect::<Option<Vec<_>>>() else {
+                    let mut group = group;
+                    group.deferred_raw(false, |_| Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")));
+                    return group;
+                };
                 if not {
                     group.where_integer_not_in_raw(&column, values)
                 } else {
@@ -2440,7 +2454,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         source: &mut query::Builder<'_>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.to_base()?.insert_using(columns, source).await
+            self.to_base()?.insert_using_mut(columns, source).await
         })
     }
 
@@ -2458,6 +2472,10 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     /// 编译应用全局作用域后的 SQL 模板。
+    pub fn to_sql_with_bindings(self) -> DatabaseResult<query::Sql> {
+        self.to_base()?.to_sql_with_bindings()
+    }
+
     pub fn to_sql(self) -> DatabaseResult<String> {
         self.to_base()?.to_sql()
     }
@@ -2560,16 +2578,18 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     #[track_caller]
-    pub fn exists(self) -> impl Future<Output = DatabaseResult<bool>> {
+    pub fn exists(&self) -> impl Future<Output = DatabaseResult<bool>> + use<M, Mode> {
+        let query = self.snapshot_connection_query();
         with_query_caller(std::panic::Location::caller(), async move {
-            self.to_base()?.exists().await
+            query?.to_base()?.exists().await
         })
     }
 
     #[track_caller]
-    pub fn doesnt_exist(self) -> impl Future<Output = DatabaseResult<bool>> {
+    pub fn doesnt_exist(&self) -> impl Future<Output = DatabaseResult<bool>> + use<M, Mode> {
+        let exists = self.exists();
         with_query_caller(std::panic::Location::caller(), async move {
-            self.to_base()?.doesnt_exist().await
+            exists.await.map(|found| !found)
         })
     }
 
@@ -2610,37 +2630,91 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     /// 统计模型查询返回的行，包括分组、去重和分页的效果。
     #[track_caller]
     pub fn count_rows(&self) -> impl Future<Output = DatabaseResult<u64>> + use<M, Mode> {
-        let query = self.snapshot_connection_query();
+        let query = self.aggregate_base();
         with_query_caller(std::panic::Location::caller(), async move {
-            query?.to_base()?.count_selected_rows().await
+            query?.count().await
         })
     }
 
+    fn aggregate_base(&self) -> DatabaseResult<query::Builder<'static>> {
+        let scoped = self.snapshot_connection_query()?.apply_default_counts()?.apply_scopes()?;
+        let table = scoped.table_name().to_owned();
+        Ok(scoped.get_query().include_distinct_model(&table))
+    }
+
+    /// 读取最小值，没有非空输入时返回 `None`。
     #[track_caller]
-    pub fn min(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn min<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<query::Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        match self.aggregate_base() {
+            Ok(query) => query.min(column),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    /// 读取最大值，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn max<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<query::Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        match self.aggregate_base() {
+            Ok(query) => query.max(column),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    /// 求和，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn sum<T: QueryDecode + Send + 'static>(
+        &self,
+        column: impl Into<query::Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<T>>> {
+        match self.aggregate_base() {
+            Ok(query) => query.sum(column),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    /// 读取浮点平均值，没有非空输入时返回 `None`。
+    #[track_caller]
+    pub fn avg(
+        &self,
+        column: impl Into<query::Column>,
+    ) -> DatabaseFuture<'static, DatabaseResult<Option<f64>>> {
+        match self.aggregate_base() {
+            Ok(query) => query.avg(column),
+            Err(error) => Box::pin(async move { Err(error) }),
+        }
+    }
+
+    #[track_caller]
+    pub fn min_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         self.aggregate("min", column)
     }
 
     #[track_caller]
-    pub fn max(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn max_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         self.aggregate("max", column)
     }
 
     #[track_caller]
-    pub fn sum(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn sum_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.to_base()?.sum(column).await
+            self.to_base()?.sum_untyped(column).await
         })
     }
 
     #[track_caller]
-    pub fn avg(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn avg_untyped(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         self.aggregate("avg", column)
     }
 
     #[track_caller]
     pub fn average(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
-        self.avg(column)
+        self.avg_untyped(column)
     }
 
     /// 在应用全局作用域后执行数据库聚合。
@@ -2810,6 +2884,16 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     #[must_use]
     pub fn shared_lock(self) -> Self {
         self.lock(query::QueryLock::Shared)
+    }
+
+    pub fn skip_locked(mut self) -> Self {
+        self.query = self.query.skip_locked();
+        self
+    }
+
+    pub fn no_wait(mut self) -> Self {
+        self.query = self.query.no_wait();
+        self
     }
 
     pub(super) fn for_persisted_model(mut self, model: &M) -> DatabaseResult<Self> {
@@ -4653,6 +4737,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
+    pub(super) fn select_page_columns(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.select_page_columns(columns);
+        self
+    }
+
     pub(super) async fn paginate_hydrated(
         self,
         mut options: PageOptions<'_>,
@@ -5799,7 +5888,56 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         })
     }
 
-    /// Writes multiple rows without hydrating or saving individual models.
+    /// 按模型配置补齐缺失的时间戳和唯一标识，冲突时保留显式更新表达式。
+    #[track_caller]
+    pub fn upsert_values(
+        &self,
+        rows: impl query::IntoRows,
+        unique_by: impl IntoIterator<Item = impl Into<query::Column>>,
+        updates: impl query::IntoUpdates,
+    ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        let mut rows = rows.into_rows();
+        if rows.is_empty() {
+            return Box::pin(async { Ok(0) });
+        }
+        let keys: Vec<query::Column> = unique_by.into_iter().map(Into::into).collect();
+        let mut updates = updates.into_updates();
+        let snapshot = self.snapshot_connection_query();
+        Box::pin(with_query_caller(std::panic::Location::caller(), async move {
+            let query = snapshot?;
+            let metadata = M::metadata();
+            let model = query.make_with_attributes(Attributes::new())?;
+            if model.uses_unique_ids_for_instance() {
+                for &column in model.unique_ids_for_instance() {
+                    for row in &mut rows {
+                        if row.get(column).is_none() {
+                            let id = model.new_unique_id()?.map_or(Value::Null, Value::Text);
+                            *row = mem::take(row).set(column, id);
+                        }
+                    }
+                }
+            }
+            let (base, connection) = query.scoped()?;
+            if metadata.created_at.is_some() || metadata.updated_at.is_some() {
+                let now = timestamp(&connection, metadata.date_format)?;
+                for row in &mut rows {
+                    for column in [metadata.created_at, metadata.updated_at].into_iter().flatten() {
+                        if row.get(column).is_none() {
+                            *row = mem::take(row).set(column, now.clone());
+                        }
+                    }
+                }
+                if let Some(column) = metadata.updated_at
+                    && updates.get(column).is_none()
+                {
+                    updates = updates.set(column, query::excluded(column));
+                }
+            }
+            base.upsert(rows, keys, updates).await
+        }))
+    }
+
+    /// 以属性映射写入，省略更新列时使用首行的字段。
     #[track_caller]
     pub fn upsert(
         self,

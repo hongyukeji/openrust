@@ -641,10 +641,14 @@ impl Schedule {
         })
     }
 
-    pub fn on_one_server(&mut self) -> &mut Self {
+    pub fn on_one_runner(&mut self) -> &mut Self {
         self.with_pending(|event| {
-            event.on_one_server();
+            event.on_one_runner();
         })
+    }
+
+    pub fn on_one_server(&mut self) -> &mut Self {
+        self.on_one_runner()
     }
 
     pub fn without_overlapping(&mut self) -> &mut Self {
@@ -677,10 +681,10 @@ impl Schedule {
         }))
     }
 
-    pub fn environments(&mut self, names: &[&str]) -> &mut Self {
-        let names: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();
+    pub fn environments(&mut self, names: impl IntoIterator<Item = impl AsRef<str>>) -> &mut Self {
+        let names: Vec<_> = names.into_iter().map(|name| name.as_ref().to_owned()).collect();
         self.with_pending(move |event| {
-            event.environments(&names.iter().map(String::as_str).collect::<Vec<_>>());
+            event.environments.clone_from(&names);
         })
     }
 

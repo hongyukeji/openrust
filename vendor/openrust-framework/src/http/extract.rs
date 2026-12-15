@@ -2,7 +2,50 @@ use std::future::Future;
 
 use serde::de::DeserializeOwned;
 
+use crate::{
+    config::{ConfigSection, Section},
+    container::{__ServiceDependency, Container, Inject},
+    contracts::container::BindingResolutionError,
+};
+
 use super::{Body, HttpError, HttpResponseException, Request, RequestParts};
+
+/// 提取器只使用发起请求的应用，不回退到其他应用的全局容器。
+#[derive(Clone)]
+pub(crate) struct RequestServices(pub(crate) std::sync::Weak<Container>);
+
+async fn service_from_parts<T: __ServiceDependency>(
+    parts: &RequestParts,
+) -> Result<T, axum::response::Response> {
+    let container = parts
+        .extensions
+        .get::<RequestServices>()
+        .and_then(|services| services.0.upgrade())
+        .ok_or_else(|| super::native_rejection(BindingResolutionError::FacadeNotSet.into()))?;
+    T::resolve(&container)
+        .await
+        .map_err(|error| super::native_rejection(error.into()))
+}
+
+impl<S, T> axum::extract::FromRequestParts<S> for Inject<T>
+where
+    S: Send + Sync,
+    T: ?Sized + Send + Sync + 'static,
+{
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(parts: &mut RequestParts, _: &S) -> Result<Self, Self::Rejection> {
+        service_from_parts(parts).await
+    }
+}
+
+impl<S: Send + Sync, T: ConfigSection> axum::extract::FromRequestParts<S> for Section<T> {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(parts: &mut RequestParts, _: &S) -> Result<Self, Self::Rejection> {
+        service_from_parts(parts).await
+    }
+}
 
 /// 从当前请求的元数据提取处理器参数。
 pub trait FromRequestParts: Send + Sized + 'static {

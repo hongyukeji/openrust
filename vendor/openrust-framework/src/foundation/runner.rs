@@ -273,10 +273,10 @@ impl Drop for FailureNotice {
 /// Waits for the process termination signals used by framework listeners.
 pub async fn wait_for_shutdown() -> io::Result<()> {
     #[cfg(unix)]
-    let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())?;
+    let mut terminate = crate::console::unix::signal(signal::unix::SignalKind::terminate())?;
     #[cfg(unix)]
     let result = tokio::select! {
-        result = signal::ctrl_c() => result,
+        result = crate::console::ctrl_c() => result,
         _ = terminate.recv() => Ok(()),
     };
     #[cfg(windows)]

@@ -1,13 +1,13 @@
 use openrust::{
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
-    http::{Body, File, Next, Request, Response, StatusCode, middleware},
+    http::{Body, File, BorrowedNext, Request, Response, StatusCode, middleware},
     support::facades::Route,
     testing::TestApp,
 };
 
 #[middleware]
-async fn suppress_body(request: &mut Request, next: Next<'_>) -> Response {
+async fn suppress_body(request: &mut Request, next: BorrowedNext<'_>) -> Response {
     next.run(request).await.with_status(StatusCode::NO_CONTENT)
 }
 

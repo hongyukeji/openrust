@@ -203,7 +203,7 @@ impl DatabaseBatchRepository {
         let repository = self.clone();
         let id = id.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let repository = repository.clone();
                     let id = id.clone();
@@ -709,7 +709,7 @@ impl DatabaseBatchRepository {
         let (table, id) = (self.table.clone(), id.to_owned());
         let now = crate::support::timestamp_seconds(now());
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (table, id) = (table.clone(), id.clone());
                     Box::pin(async move {
@@ -866,7 +866,7 @@ impl DatabaseBatchRepository {
         let table = self.table.clone();
         let id = id.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let table = table.clone();
                     let id = id.clone();

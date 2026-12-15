@@ -69,6 +69,10 @@ impl ModelMetadata {
         self
     }
 
+    pub(crate) const fn primary_key_name(&self) -> &'static str {
+        self.primary_key
+    }
+
     pub const fn primary_key(mut self, name: &'static str) -> Self {
         self.primary_key = name;
         self

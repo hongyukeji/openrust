@@ -648,7 +648,7 @@ async fn cache_span_subscriber_fixture() {
     }
 
     #[derive(Clone, Default)]
-    struct Collector(Arc<Mutex<Vec<Fields>>>);
+    struct Collector(Arc<Mutex<Vec<Fields>>>, Arc<Mutex<Vec<Fields>>>);
 
     impl Subscriber for Collector {
         fn enabled(&self, _: &Metadata<'_>) -> bool {
@@ -681,7 +681,15 @@ async fn cache_span_subscriber_fixture() {
         }
 
         fn record_follows_from(&self, _: &Id, _: &Id) {}
-        fn event(&self, _: &Event<'_>) {}
+        fn event(&self, event: &Event<'_>) {
+            if event.metadata().target() == "redis" {
+                let mut fields = Fields::default();
+                event.record(&mut fields);
+                if fields.0.contains_key("duration_ms") && fields.0.contains_key("command") {
+                    self.1.lock().unwrap().push(fields);
+                }
+            }
+        }
         fn enter(&self, _: &Id) {}
         fn exit(&self, _: &Id) {}
     }
@@ -721,6 +729,7 @@ async fn cache_span_subscriber_fixture() {
 
     if std::env::var("CACHE_FACADE_DRIVER").as_deref() == Ok("redis") {
         let start = spans.0.lock().unwrap().len();
+        let log_start = spans.1.lock().unwrap().len();
         kernel
             .get_application()
             .scope(async {
@@ -749,6 +758,23 @@ async fn cache_span_subscriber_fixture() {
                 assert!(connection.pipeline(&failed).await.is_err());
             })
             .await;
+        let logs = spans.1.lock().unwrap();
+        let records = &logs[log_start..];
+        assert_eq!(records.len(), 4);
+        for (record, (name, count, failed)) in records.iter().zip([
+            ("SET", "1", false),
+            ("INCR", "1", true),
+            ("PIPELINE", "2", false),
+            ("PIPELINE", "1", true),
+        ]) {
+            let fields = &record.0;
+            assert_eq!(fields["connection"], "default");
+            assert_eq!(fields["command"], name);
+            assert_eq!(fields["commands"], count);
+            assert_eq!(fields.contains_key("error"), failed);
+            assert!(fields.values().all(|value| !value.contains("private-")));
+        }
+        drop(logs);
         let spans = spans.0.lock().unwrap();
         let actual: Vec<_> = spans[start..]
             .iter()
@@ -923,14 +949,14 @@ async fn trace_cluster_redirects(nodes: &str) {
     let mut first = clients[0].get_multiplexed_async_connection().await.unwrap();
     let mut source = clients[1].get_multiplexed_async_connection().await.unwrap();
     let mut target = clients[2].get_multiplexed_async_connection().await.unwrap();
-    let manager = openrust::redis::RedisManager::new(Arc::new(openrust::config::Repository::new(
+    let manager = openrust::redis::RedisManager::from_repository(Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{"clusters":{"spans":[{"url":nodes.split(',').next().unwrap()}]}}}),
         )]
         .into(),
     )));
-    let cluster = manager.connection(Some("spans")).unwrap();
+    let cluster = manager.raw_connection(Some("spans")).unwrap();
     let key = "private-cluster:{one}";
     assert_eq!(cluster.get(key).await.unwrap(), None);
     let key = cluster.key(key);

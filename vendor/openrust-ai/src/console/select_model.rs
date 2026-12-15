@@ -123,7 +123,7 @@ impl Command for SelectModel {
                         .into(),
                         &format!("将 {provider} 的模型保存到 {variable}？"),
                     );
-                    if !input.io(output).confirm(&prompt).await? {
+                    if !input.io(output).confirm(&prompt).default(false).await? {
                         return Ok(0);
                     }
                 }
@@ -207,13 +207,13 @@ async fn choose_provider(
         )));
     }
     available.sort();
+    let default = available[0].clone();
     input
         .io(output)
-        .choice(&message("choose_connection", "选择 AI 连接"), available)
-        .await?
-        .as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| ConsoleError::new(message("connection_required", "请选择 AI 连接")))
+        .choice(message("choose_connection", "选择 AI 连接"), available)
+        .default(default)
+        .await
+        .map_err(ConsoleError::from)
 }
 
 async fn choose(
@@ -260,9 +260,13 @@ async fn choose(
             return Ok(model.clone());
         }
     }
-    io.ask(&message("input_model", "输入模型 ID"))
-        .await?
-        .ok_or_else(|| ConsoleError::new(message("model_required", "请提供模型 ID")))
+    io.ask(message("input_model", "输入模型 ID"))
+        .validate(|value| {
+            (!value.trim().is_empty()).then_some(())
+                .ok_or_else(|| message("model_required", "请提供模型 ID"))
+        })
+        .await
+        .map_err(ConsoleError::from)
 }
 
 fn message(key: &str, fallback: &str) -> String {

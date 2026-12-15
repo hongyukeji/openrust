@@ -36,7 +36,10 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "port": get(env, "REVERB_SERVER_PORT", 8080)?,
                 "path": get(env, "REVERB_SERVER_PATH", "")?,
                 "hostname": get(env, "REVERB_HOST", Value::Null)?,
-                "options": {"tls": {}},
+                "options": {"tls": {
+                    "certificate": get(env, "REVERB_SERVER_TLS_CERT", Value::Null)?,
+                    "key": get(env, "REVERB_SERVER_TLS_KEY", Value::Null)?,
+                }},
                 "max_request_size": get(env, "REVERB_MAX_REQUEST_SIZE", 10_000)?,
                 "scaling": {
                     "enabled": get(env, "REVERB_SCALING_ENABLED", scaling_enabled)?,
@@ -72,14 +75,29 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "secret": get(env, "REVERB_APP_SECRET", Value::Null)?,
                 "app_id": get(env, "REVERB_APP_ID", Value::Null)?,
                 "options": publish_options(env)?,
-                "allowed_origins": ["*"],
+                "allowed_origins": env.get_utf8("REVERB_APP_ALLOWED_ORIGINS")?
+                    .unwrap_or("*").split(',').map(str::trim)
+                    .filter(|host| !host.is_empty()).collect::<Vec<_>>(),
                 "ping_interval": get(env, "REVERB_APP_PING_INTERVAL", 60)?,
                 "activity_timeout": get(env, "REVERB_APP_ACTIVITY_TIMEOUT", 30)?,
                 "max_connections": optional_integer(env, "REVERB_APP_MAX_CONNECTIONS")?,
+                "max_channels_per_connection": get(env, "REVERB_APP_MAX_CHANNELS_PER_CONNECTION", 1000)?,
+                "rate_limit": rate_limit(env)?,
                 "max_message_size": get(env, "REVERB_APP_MAX_MESSAGE_SIZE", 10_000)?,
                 "accept_client_events_from": get(env, "REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM", "members")?,
             }],
         },
+    }))
+}
+
+fn rate_limit(env: &Environment) -> Result<Value, ConfigError> {
+    if get(env, "REVERB_APP_RATE_LIMITING_ENABLED", false)? != true {
+        return Ok(Value::Null);
+    }
+    Ok(json!({
+        "max_attempts": get(env, "REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS", 60)?,
+        "decay_seconds": get(env, "REVERB_APP_RATE_LIMIT_DECAY_SECONDS", 60)?,
+        "terminate": get(env, "REVERB_APP_RATE_LIMIT_TERMINATE", false)?,
     }))
 }
 

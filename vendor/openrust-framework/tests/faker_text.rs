@@ -36,7 +36,7 @@ fn text_respects_bounds_and_locale_fallback() {
                 .is_err()
         );
     }
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let first = unique.real_text(None, None).unwrap();
     assert_ne!(unique.real_text(None, None).unwrap(), first);
 }

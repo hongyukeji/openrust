@@ -1,5 +1,5 @@
 //! Middleware around an individual HTTP transport attempt.
-use super::{Request, Response, Result};
+use super::{TransportRequest as Request, Response, Result};
 use crate::http::HttpFuture;
 use std::sync::Arc;
 

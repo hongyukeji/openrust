@@ -462,7 +462,7 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
         let primary = Db::connection(None)?;
         let mut manual = primary.begin_transaction().await?;
         manual
-            .scope(|transaction| {
+            .scope_boxed(|transaction| {
                 let committed = committed.clone();
                 let other = other.clone();
                 Box::pin(async move {
@@ -631,7 +631,7 @@ async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() 
 
 pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
-        .transaction(
+        .transaction_boxed(
             |transaction| {
                 let connection = connection.clone();
                 Box::pin(async move {
@@ -670,7 +670,7 @@ async fn documented_transaction_runs_through_a_named_connection() {
 
 pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
     connection
-        .transaction(
+        .transaction_boxed(
             |_| {
                 let connection = connection.clone();
                 Box::pin(async move {
@@ -712,7 +712,7 @@ async fn postgres_transaction_cursor_batches_preserve_the_snapshot_and_savepoint
         )]));
         let connection = DatabaseManager::new(Arc::new(config), ".").connection(None)?;
         connection
-            .transaction(
+            .transaction_boxed(
                 |_| {
                     let connection = connection.clone();
                     Box::pin(async move { verify_postgres_cursor_scope(connection).await })
@@ -721,7 +721,7 @@ async fn postgres_transaction_cursor_batches_preserve_the_snapshot_and_savepoint
             )
             .await?;
         let discarded = connection
-            .transaction(
+            .transaction_boxed(
                 |_| {
                     let connection = connection.clone();
                     Box::pin(async move {
@@ -783,7 +783,7 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
 
     connection.enable_query_log();
     let snapshot = connection
-        .transaction(
+        .transaction_boxed(
             |transaction| {
                 let connection = connection.clone();
                 Box::pin(async move {
@@ -863,7 +863,7 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
     }
     let abandoned = Arc::new(std::sync::Mutex::new(None));
     let rolled_back = connection
-        .transaction(
+        .transaction_boxed(
             |_| {
                 let connection = connection.clone();
                 let abandoned = abandoned.clone();
@@ -887,7 +887,7 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
         Err(DatabaseError::InvalidQuery("discard cursor savepoint"))
     ));
     connection
-        .transaction(
+        .transaction_boxed(
             |_| {
                 let connection = connection.clone();
                 let mut cursor = abandoned.lock().unwrap().take().unwrap();
@@ -950,7 +950,7 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         connection.enable_query_log();
         let mut transaction = connection.begin_transaction().await?;
         let check = transaction
-            .scope(|transaction| {
+            .scope_boxed(|transaction| {
                 let connection = connection.clone();
                 let named = named.clone();
                 Box::pin(async move {
@@ -1050,7 +1050,7 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
         .typed::<Sqlite>()?;
     let mut transaction = connection.begin_transaction().await?;
     transaction
-        .scope(|transaction| {
+        .scope_boxed(|transaction| {
             let connection = connection.clone();
             Box::pin(async move {
                 let mut cursor = connection.cursor("SELECT 5 UNION ALL SELECT 6", &[]);

@@ -70,6 +70,14 @@ impl<T: ?Sized> ConditionField for &FieldNav<T> {
 #[doc(hidden)]
 pub trait ConditionOperand {
     fn matches(actual: &Value, expected: &Value) -> bool;
+
+    fn matches_member(actual: &Value, expected: &Value) -> bool {
+        if actual.is_null() || expected.is_null() {
+            actual == expected
+        } else {
+            Self::matches(actual, expected)
+        }
+    }
 }
 
 fn operands_match<T: ConditionOperand>(actual: &Value, expected: &Value) -> bool {
@@ -81,12 +89,30 @@ fn operands_match<T: ConditionOperand>(actual: &Value, expected: &Value) -> bool
 }
 
 impl ConditionOperand for Value {
+    fn matches_member(actual: &Value, expected: &Value) -> bool {
+        super::validator::strict_condition_value_matches(actual, expected, true)
+    }
+
     fn matches(actual: &Value, expected: &Value) -> bool {
-        declared_condition_matches(actual, expected)
+        super::validator::json_condition_matches(actual, expected)
+    }
+}
+
+impl ConditionOperand for serde_json::Map<String, Value> {
+    fn matches_member(actual: &Value, expected: &Value) -> bool {
+        Value::matches_member(actual, expected)
+    }
+
+    fn matches(actual: &Value, expected: &Value) -> bool {
+        Value::matches(actual, expected)
     }
 }
 
 impl ConditionOperand for String {
+    fn matches_member(actual: &Value, expected: &Value) -> bool {
+        actual == expected
+    }
+
     fn matches(actual: &Value, expected: &Value) -> bool {
         declared_condition_matches(actual, expected)
     }
@@ -99,13 +125,19 @@ impl ConditionOperand for bool {
     }
 }
 
+impl ConditionOperand for crate::numeric::Decimal {
+    fn matches(actual: &Value, expected: &Value) -> bool {
+        number(actual)
+            .zip(number(expected))
+            .is_some_and(|(actual, expected)| actual == expected)
+    }
+}
+
 fn integer_matches(actual: &Value, expected: &Value) -> bool {
     if expected.is_boolean() {
         return declared_condition_matches(actual, expected);
     }
-    number(actual)
-        .zip(number(expected))
-        .is_some_and(|(actual, expected)| actual == expected)
+    crate::numeric::Decimal::matches(actual, expected)
 }
 
 macro_rules! integer_operands {
@@ -118,9 +150,7 @@ macro_rules! integer_operands {
     )+};
 }
 
-integer_operands!(
-    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
-);
+super::nested_input::integer_inputs!(integer_operands);
 
 fn float(value: &Value) -> Option<f64> {
     let number = match value {
@@ -151,6 +181,18 @@ impl ConditionOperand for f64 {
     }
 }
 
+pub(super) trait ParsedChoice: ConditionOperand {
+    fn matches_choice(actual: &Value, expected: &Value) -> bool {
+        Self::matches(actual, expected)
+    }
+}
+
+impl ParsedChoice for Value {
+    fn matches_choice(actual: &Value, expected: &Value) -> bool {
+        super::typed_values::raw_scalar_matches(actual, expected)
+    }
+}
+
 fn parsed<T: FromStr + PartialEq>(actual: &Value, expected: &Value) -> bool {
     actual
         .as_str()
@@ -159,8 +201,10 @@ fn parsed<T: FromStr + PartialEq>(actual: &Value, expected: &Value) -> bool {
         .is_some_and(|(actual, expected)| actual == expected)
 }
 
-macro_rules! temporal_operands {
+macro_rules! parsed_operands {
     ($($value:ty),+ $(,)?) => {$(
+        impl ParsedChoice for $value {}
+
         impl ConditionOperand for $value {
             fn matches(actual: &Value, expected: &Value) -> bool {
                 parsed::<Self>(actual, expected)
@@ -169,17 +213,51 @@ macro_rules! temporal_operands {
     )+};
 }
 
-temporal_operands!(
+parsed_operands!(
+    uuid::Uuid,
+    std::net::IpAddr,
+    std::net::Ipv4Addr,
+    std::net::Ipv6Addr,
     jiff::civil::Date,
     jiff::civil::DateTime,
     jiff::civil::Time,
     jiff::Timestamp,
-    jiff::Zoned
+    jiff::Zoned,
+    jiff::SignedDuration,
 );
+
+impl ParsedChoice for ulid::Ulid {}
+impl ParsedChoice for crate::time::ExactDuration {}
+impl ParsedChoice for f32 {}
+impl ParsedChoice for f64 {}
+
+impl ConditionOperand for ulid::Ulid {
+    fn matches(actual: &Value, expected: &Value) -> bool {
+        expected.as_str().is_some_and(crate::support::Str::is_ulid)
+            && parsed::<Self>(actual, expected)
+    }
+}
+
+impl ConditionOperand for crate::time::ExactDuration {
+    fn matches(_: &Value, _: &Value) -> bool {
+        // 精确时长的调试文本不是条件规则接受的输入格式。
+        false
+    }
+}
 
 macro_rules! wrapped_operands {
     ($($wrapper:ident),+ $(,)?) => {$(
+        impl<T: ParsedChoice> ParsedChoice for $wrapper<T> {
+            fn matches_choice(actual: &Value, expected: &Value) -> bool {
+                T::matches_choice(actual, expected)
+            }
+        }
+
         impl<T: ConditionOperand> ConditionOperand for $wrapper<T> {
+            fn matches_member(actual: &Value, expected: &Value) -> bool {
+                T::matches_member(actual, expected)
+            }
+
             fn matches(actual: &Value, expected: &Value) -> bool {
                 T::matches(actual, expected)
             }

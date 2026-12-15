@@ -2473,7 +2473,7 @@ pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {
 
 pub(crate) fn websocket_error(error: client::Error) -> AiError {
     match error {
-        client::Error::RequestFailed(response) => provider_response_error(&response),
+        client::Error::Status(response) => provider_response_error(&response),
         other => transport_error(other),
     }
 }
@@ -2482,7 +2482,7 @@ pub(crate) fn transport_error(error: client::Error) -> AiError {
     match error {
         client::Error::ConnectionNotEstablished => AiError::ProviderConnectionFailed,
         client::Error::Timeout => AiError::Timeout,
-        client::Error::RequestFailed(response) => {
+        client::Error::Status(response) => {
             AiError::ProviderStatus(response.status().as_u16())
         }
         _ => AiError::Transport,

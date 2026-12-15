@@ -103,7 +103,7 @@ impl<M: Model + Clone, O: Observer<M>> ModelEventListener<M> for AfterCommitObse
         let connection = transaction.query_connection().clone();
         let application = Connection::model_container(Some(&connection));
         Box::pin(async move {
-            transaction.after_commit(move || {
+            transaction.after_commit_boxed(move || {
                 Box::pin(async move {
                     let handle = observer.handle(event, &mut snapshot, &connection);
                     match application {

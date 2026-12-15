@@ -88,7 +88,7 @@ impl Databases {
                 }))].into());
                 let manager =
                     DatabaseManager::new(std::sync::Arc::new(repository), app.base_path());
-                manager.connection(Some(&format!("{connection_name}::direct")))?
+                manager.connection(format!("{connection_name}::direct").as_str())?
             } else {
                 ConnectionFactory.make(
                     "parallel_original",
@@ -137,7 +137,7 @@ impl Databases {
         {
             let manager = app.make::<DatabaseManager>().await?;
             for suffix in ["", "::read", "::write", "::direct"] {
-                manager.purge(Some(&format!("{}{suffix}", state.connection_name)))?;
+                manager.purge(format!("{}{suffix}", state.connection_name).as_str())?;
             }
             state
                 .original
@@ -186,7 +186,7 @@ impl Databases {
         };
         let manager = app.make::<DatabaseManager>().await?;
         for suffix in ["", "::read", "::write", "::direct"] {
-            manager.purge(Some(&format!("{}{suffix}", state.connection_name)))?;
+            manager.purge(format!("{}{suffix}", state.connection_name).as_str())?;
         }
         // 用完整连接映射写入，具名连接中的点号不应被当作配置路径分隔符。
         let mut connections = app
@@ -213,7 +213,7 @@ impl Databases {
         if let Some(target) = Self::target(state, parallel)? {
             let manager = app.make::<DatabaseManager>().await?;
             for suffix in ["", "::read", "::write", "::direct"] {
-                manager.purge(Some(&format!("{}{suffix}", state.connection_name)))?;
+                manager.purge(format!("{}{suffix}", state.connection_name).as_str())?;
             }
             state
                 .original

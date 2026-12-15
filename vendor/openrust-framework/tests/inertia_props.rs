@@ -159,7 +159,7 @@ impl openrust::contracts::http::Middleware for GroupMarker {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> openrust::http::HttpFuture<'a, Result<openrust::http::Response, HttpError>> {
         Box::pin(async move {
             let session = request.session().is_ok();

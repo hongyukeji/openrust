@@ -766,7 +766,7 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
         |session: openrust::session::Session,
          auth: openrust::auth::guard::Auth<Identity>,
          openrust::http::Json(body): openrust::http::Json<Value>| async move {
-            Ok(auth.id().await?.is_some_and(|id| id.to_string() == "42")
+            Ok(auth.identifier().await?.is_some_and(|id| id.to_string() == "42")
                 && session.get::<u64>("authorized_channel")? == Some(42)
                 && body["proof"] == "trusted")
         },
@@ -1539,7 +1539,7 @@ async fn typed_broadcast_derive_uses_actual_broadcaster_and_queue() {
     create_jobs(&db).await;
     app.scope(async {
         let mut tx = Db::begin_transaction().await.unwrap();
-        tx.scope(|_| {
+        tx.scope_boxed(|_| {
             Box::pin(async {
                 TypedBroadcastNotice {
                     id: 42,
@@ -1557,7 +1557,7 @@ async fn typed_broadcast_derive_uses_actual_broadcaster_and_queue() {
         assert!(recorder.delivered.lock().unwrap().is_empty());
         tx.roll_back(None).await.unwrap();
         let mut tx = Db::begin_transaction().await.unwrap();
-        tx.scope(|_| {
+        tx.scope_boxed(|_| {
             Box::pin(async {
                 TypedBroadcastNotice {
                     id: 42,
@@ -1780,7 +1780,7 @@ async fn typed_broadcast_fake_records_delivery_without_queueing_or_publishing() 
         assert_eq!(fake.broadcast_named("order.updated").len(), 1);
         let mut rollback = Db::begin_transaction().await.unwrap();
         rollback
-            .scope(|_| {
+            .scope_boxed(|_| {
                 Box::pin(async {
                     TypedQueuedNotice { id: 40 }.dispatch().await.unwrap();
                     Ok(())
@@ -1791,7 +1791,7 @@ async fn typed_broadcast_fake_records_delivery_without_queueing_or_publishing() 
         rollback.roll_back(None).await.unwrap();
         fake.assert_not_broadcasted::<TypedQueuedNotice>();
         let mut tx = Db::begin_transaction().await.unwrap();
-        tx.scope(|_| {
+        tx.scope_boxed(|_| {
             Box::pin(async {
                 TypedQueuedNotice { id: 43 }.dispatch().await.unwrap();
                 Ok(())
@@ -1990,7 +1990,7 @@ async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries()
         broadcasts.assert_nothing_broadcasted();
         let mut transaction = Db::begin_transaction().await.unwrap();
         transaction
-            .scope(|_| {
+            .scope_boxed(|_| {
                 let payload = payload.clone();
                 Box::pin(async move {
                     broadcast::public("updates")
@@ -2019,7 +2019,7 @@ async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries()
         drop(broadcasts);
         let mut rollback = Db::begin_transaction().await.unwrap();
         rollback
-            .scope(|_| {
+            .scope_boxed(|_| {
                 let payload = payload.clone();
                 Box::pin(async move {
                     broadcast::public("updates")
@@ -2034,7 +2034,7 @@ async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries()
         rollback.roll_back(None).await.unwrap();
         let mut commit = Db::begin_transaction().await.unwrap();
         commit
-            .scope(|_| {
+            .scope_boxed(|_| {
                 let payload = payload.clone();
                 Box::pin(async move {
                     broadcast::private("exports.42")

@@ -21,7 +21,7 @@ impl<'connection> Builder<'connection> {
     pub fn chunk<T: FromRow + Send + 'static>(&self, size: u64) -> DatabaseCursor<'static, Vec<T>> {
         let query = self.native_page_query();
         let stream = async_stream::try_stream! {
-            let mut query = query?;
+            let (mut query, tx) = query?;
             if query.active_orders().is_empty() {
                 Err(DatabaseError::InvalidQuery("chunk 需要 order_by，以避免页面重叠"))?;
             }
@@ -40,7 +40,7 @@ impl<'connection> Builder<'connection> {
                     break;
                 }
                 let page = query.clone_connection_query()?.limit(page_size).offset(offset);
-                let rows = page.into_query().select_as::<T>().await?;
+                let rows = page.into_read_query(tx.as_ref()).select_as::<T>().await?;
                 let length = rows.len() as u64;
                 if length == 0 {
                     break;
@@ -59,10 +59,10 @@ impl<'connection> Builder<'connection> {
         ))
     }
 
-    fn native_page_query(&self) -> DatabaseResult<Builder<'static>> {
-        let mut query = self.clone_connection_query()?;
+    fn native_page_query(&self) -> DatabaseResult<(Builder<'static>, Option<super::Transaction>)> {
+        let (mut query, tx) = self.typed_snapshot()?;
         query.prepare_execution()?;
-        Ok(query)
+        Ok((query, tx.map(super::Transaction::query_view)))
     }
 
     /// 按整数键读取非空页。首批使用原偏移量，之后从上一批的边界继续。
@@ -75,7 +75,7 @@ impl<'connection> Builder<'connection> {
         let query = self.native_page_query();
         let key = key.into();
         let stream = async_stream::try_stream! {
-            let mut query = query?;
+            let (mut query, tx) = query?;
             if size == 0 {
                 Err(DatabaseError::InvalidQuery("chunk_by_id 的批大小至少为 1"))?;
             }
@@ -91,7 +91,7 @@ impl<'connection> Builder<'connection> {
             if !query.unions.is_empty() {
                 Err(DatabaseError::InvalidQuery("chunk_by_id 需要单一查询来源，联合查询可用 from_sub 包装"))?;
             }
-            let read_key = query.native_page_key(&key).await?;
+            let read_key = query.native_page_key(&key, tx.as_ref()).await?;
             let operator = if direction == "desc" { "<" } else { ">" };
             query = query.reorder().order_by_column(&key, &direction).group_predicates();
             let mut remaining = query.limit;
@@ -107,7 +107,7 @@ impl<'connection> Builder<'connection> {
                 if let Some(after) = after {
                     page = page.filter(Conditions::default().r#where(&key, operator, after));
                 }
-                let page = page.into_query();
+                let page = page.into_read_query(tx.as_ref());
                 let decode = page.row_mapper::<T>();
                 let rows = page.select().await?;
                 let length = rows.len() as u64;
@@ -139,7 +139,7 @@ impl<'connection> Builder<'connection> {
         flatten_batches(self.chunk_by_id(size, key), |rows| rows)
     }
 
-    async fn native_page_key(&self, key: &str) -> DatabaseResult<NativePageKey> {
+    async fn native_page_key(&self, key: &str, tx: Option<&super::Transaction>) -> DatabaseResult<NativePageKey> {
         let name = key.rsplit('.').next().unwrap_or(key);
         let explicit_alias = self.columns.iter().find_map(|column| {
             let (source, output) = named_projection(column)?;
@@ -150,7 +150,7 @@ impl<'connection> Builder<'connection> {
         }
         if key.contains('.') && !self.joins.is_empty() {
             return self
-                .page_projection(true)
+                .page_projection(true, tx)
                 .await?
                 .iter()
                 .position(|source| projection_matches(source, key, name))
@@ -173,6 +173,7 @@ impl<'connection> Builder<'connection> {
     pub(super) async fn page_projection(
         &self,
         include_renamed: bool,
+        tx: Option<&super::Transaction>,
     ) -> DatabaseResult<Vec<String>> {
         let mut probe = self.clone_connection_query()?.new_query();
         probe.source = self.source.clone();
@@ -194,19 +195,19 @@ impl<'connection> Builder<'connection> {
                         let qualifier = source.qualifier().ok_or(DatabaseError::InvalidQuery(
                             "确定分页列位置时，通配投影需要具名查询来源",
                         ))?;
-                        projection.extend(page_wildcard_columns(&probe, qualifier).await?);
+                        projection.extend(page_wildcard_columns(&probe, qualifier, tx).await?);
                     }
                 }
                 Column::Identifier(source) if source.ends_with(".*") => {
                     let qualifier = source.strip_suffix(".*").expect("已确认限定通配投影");
-                    projection.extend(page_wildcard_columns(&probe, qualifier).await?);
+                    projection.extend(page_wildcard_columns(&probe, qualifier, tx).await?);
                 }
                 Column::Raw(_) => {
                     let count = self
                         .clone_connection_query()?
                         .select([column.clone()])
                         .unordered()
-                        .into_query()
+                        .into_read_query(tx)
                         .column_names()
                         .await?
                         .len();
@@ -512,11 +513,12 @@ pub(super) fn named_projection(column: &Column) -> Option<(&str, &str)> {
 async fn page_wildcard_columns(
     probe: &Builder<'static>,
     qualifier: &str,
+    tx: Option<&super::Transaction>,
 ) -> DatabaseResult<Vec<String>> {
     let names = probe
         .clone_connection_query()?
         .select([format!("{qualifier}.*")])
-        .into_query()
+        .into_read_query(tx)
         .column_names()
         .await?;
     Ok(names

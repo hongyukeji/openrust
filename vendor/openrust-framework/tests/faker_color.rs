@@ -76,15 +76,15 @@ fn faker_color_names_follow_locale_fallbacks_and_unique_history() {
         ("de-DE", 15, "purple", "AliceBlue"),
     ] {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique(true);
+        let unique = faker.unique_with_reset(true);
         let names: HashSet<_> = (0..count)
             .map(|_| unique.safe_color_name().unwrap())
             .collect();
         assert!(names.contains(safe), "{locale}");
         assert!(unique.safe_color_name().is_err(), "{locale}");
-        assert!(faker.unique(true).safe_color_name().is_ok(), "{locale}");
+        assert!(faker.unique_with_reset(true).safe_color_name().is_ok(), "{locale}");
 
-        let unique = faker.unique(true);
+        let unique = faker.unique_with_reset(true);
         let mut found = false;
         while let Ok(name) = unique.color_name() {
             found |= name == full;
@@ -93,7 +93,7 @@ fn faker_color_names_follow_locale_fallbacks_and_unique_history() {
     }
 
     let faker = fake(None).unwrap();
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     assert_ne!(
         unique.rgb_color_as_array().unwrap(),
         unique.rgb_color_as_array().unwrap()

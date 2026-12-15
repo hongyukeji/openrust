@@ -4,6 +4,8 @@ pub(crate) mod fake;
 pub use fake::{BroadcastFake, Broadcasted, fake};
 mod anonymous;
 mod channels;
+#[doc(hidden)]
+pub mod reverb;
 pub use anonymous::{PendingChannel, PendingSend, presence, private, public};
 pub use channels::{ChannelResult, Channels, Member, TypedChannelHandler};
 
@@ -96,6 +98,11 @@ impl Channel {
         }))
     }
 
+    #[doc(hidden)]
+    pub fn into_wire_name(self) -> String {
+        self.0.wire_name().into_owned()
+    }
+
     pub fn kind(&self) -> ChannelKind {
         match &self.0 {
             BroadcastChannel::Public(_) => ChannelKind::Public,
@@ -110,6 +117,12 @@ impl Channel {
             BroadcastChannel::Private(channel) => &channel.name,
             BroadcastChannel::Presence(channel) => &channel.name,
         }
+    }
+}
+
+impl From<Channel> for BroadcastChannel {
+    fn from(channel: Channel) -> Self {
+        channel.0
     }
 }
 
@@ -282,6 +295,78 @@ fn prepare<E: Broadcast>(event: &(dyn Any + Send + Sync)) -> Result<Option<Broad
         delivery.with_live_props(props)?
     };
     Ok(Some(delivery))
+}
+
+/// 为已通过应用权限检查的私有或在线频道生成订阅响应。
+pub fn grant(
+    settings: &crate::config::broadcasting::Reverb,
+    socket: &str,
+    channel: &str,
+    channel_data: Option<String>,
+) -> serde_json::Value {
+    use aws_lc_rs::hmac;
+    use std::fmt::Write as _;
+
+    let mut message = format!("{socket}:{channel}");
+    if let Some(data) = &channel_data {
+        message.push(':');
+        message.push_str(data);
+    }
+    let key = hmac::Key::new(hmac::HMAC_SHA256, settings.secret.as_bytes());
+    let mut auth = format!("{}:", settings.key);
+    for byte in hmac::sign(&key, message.as_bytes()).as_ref() {
+        write!(auth, "{byte:02x}").expect("写入字符串");
+    }
+    let mut response = serde_json::json!({ "auth": auth });
+    if let Some(data) = channel_data {
+        response["channel_data"] = data.into();
+    }
+    response
+}
+
+/// 已编码的广播消息，各投递批次共享同一份 JSON 载荷。
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct Message {
+    name: String,
+    channels: Vec<String>,
+    data: String,
+    socket: Option<String>,
+}
+
+impl Message {
+    #[doc(hidden)]
+    pub fn new(name: String, channels: Vec<String>, payload: impl serde::Serialize) -> Result<Self> {
+        validate_name(&name)?;
+        let payload = serde_json::to_value(payload)?;
+        if !payload.is_object() {
+            return Err(crate::fail("广播载荷须为 JSON 对象"));
+        }
+        Ok(Self {
+            name,
+            channels,
+            data: serde_json::to_string(&payload)?,
+            socket: None,
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn except_socket(mut self, socket: Option<&str>) -> Result<Self> {
+        if let Some(socket) = socket {
+            validate_socket(socket)?;
+        }
+        self.socket = socket.map(str::to_owned);
+        Ok(self)
+    }
+
+    #[doc(hidden)]
+    pub fn batches(&self) -> impl Iterator<Item = reverb::Event<'_>> {
+        self.channels.chunks(100).map(|channels| reverb::Event {
+            name: &self.name,
+            channels,
+            data: &self.data,
+            socket_id: self.socket.as_deref(),
+        })
+    }
 }
 
 fn validate_name(name: &str) -> Result<()> {

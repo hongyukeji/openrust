@@ -4,10 +4,10 @@ use openrust::{
     config::workflow::DatabaseStore as WorkflowSettings,
     time::Timestamp,
     workflow::{
-        RunId, Status,
+        DatabaseStore, RunId, Status,
         store::{
-            Claim, Created, DatabaseStore, Delivery, Entry, EntryStatus, Filter, Kind, NewRun,
-            Outcome, Waited,
+            Claim, Created, Delivery, Entry, EntryStatus, Filter, Kind, NewRun,
+            Outcome, Store, Waited,
         },
     },
 };
@@ -57,7 +57,7 @@ async fn verify_tables(load: LoadConfig) {
         .connection(None)
         .unwrap();
     let store = DatabaseStore::new(db.clone(), WorkflowSettings::new()).unwrap();
-    let now = Timestamp::now();
+    let now = Timestamp::new(Timestamp::now().as_second(), 500_000_000).unwrap();
     let run = || {
         NewRun::__starting(
             RunId::generate(),
@@ -89,6 +89,10 @@ async fn verify_tables(load: LoadConfig) {
     assert!(store.find(conflict_id).await.unwrap().is_none());
     let stored = store.find(id).await.unwrap().unwrap();
     assert_eq!(stored.status, Status::Pending);
+    assert_eq!(stored.wake_at, Some(now));
+    let stale = now.checked_sub(std::time::Duration::from_nanos(1)).unwrap();
+    assert!(!store.overdue(stale).await.unwrap().iter().any(|run| run.id == id));
+    assert!(store.overdue(now).await.unwrap().iter().any(|run| run.id == id));
     assert_eq!(stored.attributes["tenant"], "fixture");
     let Claim::Claimed { lease, .. } = store
         .claim(id, std::time::Duration::from_secs(60))
@@ -189,12 +193,20 @@ async fn verify_tables(load: LoadConfig) {
             .await
             .unwrap()
     );
+    assert_eq!(
+        store
+            .claim_for(id, std::time::Duration::from_secs(60), Some(stale))
+            .await
+            .unwrap(),
+        Claim::Superseded
+    );
+    assert_eq!(store.find(id).await.unwrap().unwrap().status, Status::Waiting);
     let Claim::Claimed {
         lease: next,
         entries,
         ..
     } = store
-        .claim(id, std::time::Duration::from_secs(60))
+        .claim_for(id, std::time::Duration::from_secs(60), Some(now))
         .await
         .unwrap()
     else {
@@ -331,7 +343,9 @@ async fn verify_tables(load: LoadConfig) {
                 "output",
                 "error",
                 "wake_at",
+                "wake_nanos",
                 "leased_until",
+                "lease_nanos",
                 "lease_token",
                 "created_at",
                 "finished_at",
@@ -352,6 +366,7 @@ async fn verify_tables(load: LoadConfig) {
                 "output",
                 "error",
                 "wake_at",
+                "wake_nanos",
                 "started_at",
                 "finished_at",
             ],

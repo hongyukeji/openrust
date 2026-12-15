@@ -87,7 +87,7 @@ pub(crate) async fn reconcile(
     }
     let source = connection.clone();
     connection
-        .transaction(
+        .transaction_boxed(
             move |transaction| {
                 let source = source.clone();
                 let attempt = attempt.clone();

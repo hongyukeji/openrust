@@ -25,6 +25,11 @@ impl FakerRandom {
         Self(OnceLock::new())
     }
 
+    pub(super) fn seed_default(&self, seed: u64) {
+        self.0
+            .get_or_init(|| Mutex::new(fastrand::Rng::with_seed(seed)));
+    }
+
     pub(super) fn seed(&self, seed: Option<u64>) {
         let rng = seed.map_or_else(fastrand::Rng::new, fastrand::Rng::with_seed);
         *self
@@ -34,7 +39,7 @@ impl FakerRandom {
             .unwrap() = rng;
     }
 
-    integers!(i32, i64, u8, u16, u32, u64, u128, usize);
+    integers!(i32, i64, i128, u8, u16, u32, u64, u128, usize);
 
     pub(super) fn bool(&self) -> bool {
         match self.0.get() {

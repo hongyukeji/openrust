@@ -38,6 +38,7 @@ pub use bootstrap_error::BootstrapError;
 pub use bootstrap_error::BootstrapError as StartupError;
 pub use dev_commands::{DevCommand, DevCommandMode, DevCommands, DevProcess};
 pub use entry::run_application;
+pub(crate) use entry::console_exit_code;
 pub use inspiring::Inspiring;
 pub use maintenance::MaintenanceModeManager;
 pub use package_manifest::{DiscoveredPackage, PackageManifest};

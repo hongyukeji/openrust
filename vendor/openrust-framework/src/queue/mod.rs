@@ -23,6 +23,9 @@ pub use chain_edit::ChainJob;
 pub(crate) use chain_edit::ChainUpdate;
 mod database_queue;
 mod debounce;
+pub mod delivery;
+pub use delivery::Placement;
+pub(crate) use debounce::retention as debounce_retention;
 pub mod events;
 mod facade;
 pub mod failed;
@@ -233,6 +236,15 @@ pub(super) fn backend(source: impl Error + Send + Sync + 'static) -> QueueError 
 pub enum Delay {
     For(Duration),
     Until(SystemTime),
+}
+
+impl Delay {
+    pub(crate) fn remaining(self) -> Duration {
+        match self {
+            Self::For(duration) => duration,
+            Self::Until(at) => crate::time::Moment::from(at).remaining(),
+        }
+    }
 }
 
 impl From<Duration> for Delay {
@@ -703,19 +715,20 @@ impl Payload {
             payload.to_mut().trace = Some(trace);
         }
         if self.options.retry_for.is_some() && self.dispatched_at.is_none() {
-            payload.to_mut().dispatched_at = Some(SystemTime::now());
+            payload.to_mut().dispatched_at =
+                Some(crate::time::as_system_time(crate::time::clock_timestamp()));
         }
         payload
     }
 
-    pub(super) fn retry_window_expires_within(&self, delay: Duration) -> bool {
+    pub(super) fn retry_window_expires_within(&self, now: SystemTime, delay: Duration) -> bool {
         self.options.retry_for.is_some_and(|window| {
             self.dispatched_at.is_none_or(|start| {
-                SystemTime::now()
-                    .duration_since(start)
-                    .unwrap_or_default()
-                    .saturating_add(delay)
-                    >= window
+                // 时钟回拨时，等待时间先抵消与派发时刻的差值。
+                match now.duration_since(start) {
+                    Ok(elapsed) => elapsed.saturating_add(delay) >= window,
+                    Err(ahead) => delay.checked_sub(ahead.duration()).is_some_and(|d| d >= window),
+                }
             })
         })
     }
@@ -732,18 +745,34 @@ impl Payload {
     }
 }
 
+#[test]
+fn retry_deadline_includes_delay_and_clock_rollback() {
+    let start = std::time::UNIX_EPOCH + Duration::from_secs(100);
+    let mut payload = Payload::new("retry.clock", serde_json::json!({})).unwrap()
+        .with_options(JobOptions::default().retry_for(Duration::from_secs(1)));
+    payload.dispatched_at = Some(start);
+    assert!(!payload.retry_window_expires_within(start, Duration::from_millis(999)));
+    assert!(payload.retry_window_expires_within(start, Duration::from_secs(1)));
+    let earlier = start - Duration::from_millis(500);
+    assert!(!payload.retry_window_expires_within(earlier, Duration::from_secs(1)));
+    assert!(payload.retry_window_expires_within(earlier, Duration::from_millis(1500)));
+}
+
 /// The metadata available while a job handler executes.
 #[derive(Default)]
 pub struct JobContext<'tx> {
+    job_id: Option<String>,
     connection: String,
     queue: String,
     attempts: u32,
     transaction: Option<&'tx mut crate::database::Transaction>,
     release_after: Option<Duration>,
     fail_immediately: bool,
+    settled_failure: bool,
     deleted: bool,
     stop_retries: Option<bool>,
     chain_edits: chain_edit::ChainEdits,
+    test_chain: Option<JobList>,
     chain_update: Option<ChainUpdate>,
     batch_additions: Vec<crate::bus::BatchJob>,
     cancel_batch: bool,
@@ -752,6 +781,16 @@ pub struct JobContext<'tx> {
 }
 
 impl JobContext<'_> {
+    pub(crate) fn settled_error(&mut self, error: crate::Error) -> QueueError {
+        self.settled_failure = true;
+        typed_job::execution(error)
+    }
+
+    /// 队列驱动分配的记录 ID，与可被重复投递的载荷 UUID 不同。
+    pub fn job_id(&self) -> Option<&str> {
+        self.job_id.as_deref()
+    }
+
     pub fn release(&mut self, delay: impl Into<crate::time::ExactDuration>) {
         self.release_after = Some(delay.into().into());
     }

@@ -83,6 +83,7 @@ impl ModerationStore {
             .r#where("moderation_reviews.scope_key", "=", self.scope_key.as_str())
             .r#where("moderation_reviews.id", "=", claim.id.as_str())
             .r#where("moderation_reviews.version", "=", claim.version)
+            .where_exact_text("moderation_reviews.profile_revision", &claim.stored_profile)
             .r#where(
                 "moderation_reviews.state",
                 "=",
@@ -110,7 +111,7 @@ impl ModerationStore {
         let clock = database_clock_query(&self.connection);
         let result = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let review = review.clone();
                     let scope = scope.clone();
@@ -173,6 +174,7 @@ impl ModerationStore {
                             .r#where("id", "=", review.id.as_str())
                             .r#where("scope_key", "=", scope.as_str())
                             .r#where("version", "=", review.version)
+                            .where_exact_text("profile_revision", &review.stored_profile)
                             .update(
                                 [
                                     ("version".into(), next.version.into()),

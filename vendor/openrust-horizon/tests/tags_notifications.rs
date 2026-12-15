@@ -366,7 +366,7 @@ impl Listener for MasterLoopObserver {
                 let redis = App::make::<openrust::redis::RedisManager>()
                     .await
                     .unwrap()
-                    .connection(None)
+                    .raw_connection(None)
                     .unwrap();
                 for key in &self.job_indices {
                     assert_eq!(
@@ -445,7 +445,7 @@ fn supervisor_webhook_response(_: &mut Request) -> HttpFuture<'_, Result<Respons
         let redis = App::make::<openrust::redis::RedisManager>()
             .await
             .unwrap()
-            .connection(None)
+            .raw_connection(None)
             .unwrap();
         let prefix = Config::get("horizon.prefix").unwrap().unwrap();
         let stale_indices = ["masters", "supervisors"]
@@ -776,8 +776,8 @@ async fn redis_long_wait_notification_and_snapshot_locks_are_atomic_expiring_and
         "database".into(),
         json!({"redis":{"options":{"prefix":format!("locks-{}:",uuid::Uuid::now_v7())},"default":{"url":std::env::var("HORIZON_TEST_REDIS_URL").unwrap()}}}),
     )])));
-    let connection = openrust::redis::RedisManager::new(config)
-        .connection(None)
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
         .unwrap();
     let repository = Arc::new(Repository::new(connection.clone(), "horizon:".into(), 60).unwrap());
     let mut contenders = Vec::new();
@@ -848,8 +848,8 @@ async fn redis_retry_references_follow_completion_failure_and_fast_retry_complet
         "database".into(),
         json!({"redis":{"options":{"prefix":format!("retry-{}:",uuid::Uuid::now_v7())},"default":{"url":std::env::var("HORIZON_TEST_REDIS_URL").unwrap()}}}),
     )])));
-    let connection = openrust::redis::RedisManager::new(config)
-        .connection(None)
+    let connection = openrust::redis::RedisManager::from_repository(config)
+        .raw_connection(None)
         .unwrap();
     let repository = Repository::new(connection, "horizon:".into(), 60).unwrap();
     let jobs = repository.jobs();

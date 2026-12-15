@@ -1,7 +1,22 @@
 //! Slack notification messages, routes and Block Kit builders.
 
 mod blocks;
+mod check;
+mod message;
+mod route;
+mod text;
+mod typed_blocks;
+
+pub use message::Message;
+pub use route::Route;
+pub use text::{IntoMarkdown, Markdown, date, link, mention};
+pub use typed_blocks::{
+    Block, Button, Confirm, ContextElement, ConversationsSelect, Element, Elements, Image,
+    Overflow, Section, Select, UsersSelect,
+};
 mod event_metadata;
+mod install;
+mod interaction;
 mod selects;
 mod slack_message;
 
@@ -10,8 +25,24 @@ pub use blocks::{
     ImageBlock, ImageElement, PlainText, SectionBlock, TextObject,
 };
 pub use event_metadata::EventMetadata;
+pub use install::{Installation, Webhook, authorize_url, install};
+pub use interaction::{Action, Interaction, interactions};
+pub use openrust_routing_macros::slack_action as action;
+pub use openrust_routing_macros::slack_markdown as markdown;
+#[doc(hidden)]
+pub use interaction::{__Handle, __Registration};
 pub use selects::{StaticSelectElement, UsersSelectElement};
 pub use slack_message::SlackMessage;
+
+pub(super) fn request_timeout() -> super::NotificationResult<std::time::Duration> {
+    let Some(value) = crate::support::facades::Config::get("services.slack.timeout")
+        .map_err(super::delivery)? else {
+        return Ok(crate::config::slack::Slack::DEFAULT_TIMEOUT);
+    };
+    value.as_u64().filter(|seconds| *seconds > 0)
+        .map(std::time::Duration::from_secs)
+        .ok_or_else(|| super::delivery("services.slack.timeout 必须为正整数秒"))
+}
 
 /// A Slack workspace destination or incoming webhook.
 #[derive(Clone, PartialEq)]

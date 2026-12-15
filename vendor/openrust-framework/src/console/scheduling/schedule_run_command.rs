@@ -59,6 +59,42 @@ enum AttemptOutcome {
     Failed,
 }
 
+use crate::schedule::events as lifecycle;
+
+struct Executed {
+    outcome: Result<TaskOutcome, ConsoleError>,
+    result: TaskResult,
+}
+
+async fn emit(app: &Application, event: impl Send + Sync + 'static) -> bool {
+    let dispatched = crate::errors::panic::catch(false, async move {
+        crate::event::dispatch(event).await
+    })
+    .await
+    .unwrap_or_else(|panic| Err(panic.into_error()));
+    if let Err(error) = dispatched {
+        let _ = app.report(&console_error(error)).await;
+        return true;
+    }
+    false
+}
+
+async fn emit_finished(
+    app: &Application,
+    mut result: TaskResult,
+    release: &Result<(), ConsoleError>,
+) -> bool {
+    if let Err(error) = release {
+        result.error.get_or_insert_with(|| crate::Error::from(error.clone()));
+    }
+    let failed = emit(app, lifecycle::ScheduledTaskFinished { result: result.clone() }).await;
+    if result.error.is_some() {
+        emit(app, lifecycle::ScheduledTaskFailed { result }).await;
+        return true;
+    }
+    failed
+}
+
 struct TaskCompletion {
     outcome: Result<TaskOutcome, ConsoleError>,
     captured: Vec<u8>,
@@ -83,15 +119,12 @@ async fn complete_task(
     duration: Duration,
     recorded_timezone: Option<&TimeZone>,
     scheduler_command: &'static str,
-) -> Result<TaskOutcome, ConsoleError> {
+) -> Executed {
     let TaskCompletion {
         outcome,
         captured,
         run_legacy,
     } = completion;
-    if !run_legacy && !event.has_completion_hooks() {
-        return outcome;
-    }
     let (exit_code, error) = match &outcome {
         Ok(TaskOutcome::Succeeded) => (Some(0), None),
         Ok(TaskOutcome::NonZeroExit(code, error)) => (*code, Some(error)),
@@ -112,7 +145,7 @@ async fn complete_task(
             .as_ref()
             .map(|destination| TaskOutput(app.base_path().join(&destination.path))),
     }));
-    event
+    let hooks = event
         .call_after_hooks(
             app,
             output,
@@ -121,8 +154,12 @@ async fn complete_task(
             recorded_timezone,
             scheduler_command,
         )
-        .await?;
-    outcome
+        .await;
+    let mut result = (*result).clone();
+    if let Err(error) = &hooks {
+        result.error.get_or_insert_with(|| crate::Error::from(error.clone()));
+    }
+    Executed { outcome: hooks.and(outcome), result }
 }
 
 fn task_info(event: &Event) -> TaskInfo {
@@ -148,8 +185,8 @@ fn task_info(event: &Event) -> TaskInfo {
 async fn trace_task(
     app: &Application,
     event: &Event,
-    task: ConsoleFuture<'_, Result<TaskOutcome, ConsoleError>>,
-) -> Result<TaskOutcome, ConsoleError> {
+    task: ConsoleFuture<'_, Executed>,
+) -> Executed {
     let name = match (&event.description, &event.action) {
         (Some(name), _) => Cow::Borrowed(name.as_str()),
         (None, Action::Callback(..)) => Cow::Borrowed("Closure"),
@@ -173,17 +210,17 @@ async fn trace_task(
         app.container(),
         ObservedOperation::ScheduledTask { name: &name },
     )
-    .run(task, |result| match result {
+    .run(task, |result| match &result.outcome {
         Ok(TaskOutcome::Succeeded) => ObservedOutcome::Command(0),
         Ok(TaskOutcome::NonZeroExit(code, _)) => ObservedOutcome::Command(code.unwrap_or(1)),
         Err(_) => ObservedOutcome::Failed,
     })
     .instrument(span.clone())
     .await;
-    if !matches!(result, Ok(TaskOutcome::Succeeded)) {
+    if !matches!(result.outcome, Ok(TaskOutcome::Succeeded)) {
         span.record("otel.status_code", "ERROR");
         #[cfg(feature = "opentelemetry")]
-        match &result {
+        match &result.outcome {
             Ok(TaskOutcome::NonZeroExit(Some(code), _)) => observability::failure::exit(&span, *code),
             Ok(TaskOutcome::NonZeroExit(None, _)) => observability::failure::record(&span, "signal", "the process exited with a signal"),
             Err(error) => observability::failure::error(&span, error, "scheduled task failed"),
@@ -215,25 +252,7 @@ pub struct ScheduleRunCommand {
 }
 
 pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), ConsoleError> {
-    for task in schedule.events().filter(|task| task.command_line.is_some()) {
-        let Action::Command(arguments) = &task.action else {
-            continue;
-        };
-        let name = arguments
-            .first()
-            .ok_or_else(|| error("调度命令名不能为空"))?
-            .to_string_lossy();
-        if name.starts_with("schedule:") {
-            return Err(error(format!("调度任务不能调用调度命令 {name}")));
-        }
-        let resolved = artisan.resolve(&name)?;
-        if resolved.starts_with("schedule:") || !artisan.is_implemented(resolved) {
-            return Err(error(format!("命令 {name} 无法作为调度任务运行")));
-        }
-    }
-    let commands = Arc::new(artisan.clone());
-    let schedule = Arc::new(schedule);
-    for (operation, name, description) in [
+    let builtins = [
         (
             Operation::Run,
             "schedule:run",
@@ -263,7 +282,31 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
             "schedule:finish",
             "Complete a background scheduled task",
         ),
-    ] {
+    ];
+    for task in schedule.events() {
+        let Action::Command(arguments) = &task.action else {
+            continue;
+        };
+        let name = arguments
+            .first()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| error("调度命令名不能为空且必须是有效的 UTF-8"))?;
+        if name == "schedule:continue" || builtins.iter().any(|(_, builtin, _)| name == *builtin) {
+            return Err(error(format!("调度任务不能调用调度命令 {name}")));
+        }
+        // command_args 使用进程内的命令快照，允许在列出计划时延迟解析。
+        if task.command_line.is_some() {
+            let resolved = artisan.resolve_exact(name)
+                .ok_or_else(|| error(format!("调度命令 {name} 未注册，请使用完整命令名或别名")))?;
+            if !artisan.is_implemented(resolved) {
+                return Err(error(format!("命令 {name} 无法作为调度任务运行")));
+            }
+        }
+    }
+    let commands = Arc::new(artisan.clone());
+    let schedule = Arc::new(schedule);
+    for (operation, name, description) in builtins {
         let mut syntax = clap::Command::new(name).about(description);
         if matches!(operation, Operation::Run) {
             syntax = syntax.arg(
@@ -657,7 +700,7 @@ impl ScheduleRunCommand {
         if let Some(mutex) = &mutex {
             mutex.forget(task).await.map_err(error)?;
         }
-        result?;
+        result.outcome?;
         Ok(())
     }
 
@@ -944,7 +987,7 @@ impl ScheduleRunCommand {
                     // 避免作用域的多层包装在调试构建中反复搬运完整任务状态。
                     running.push(app.scope(Box::pin(async move {
                         let result = if paused_task {
-                            dispatch_skipped(attempt.event).await
+                            dispatch_skipped(app, attempt.event).await
                         } else {
                             self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
                         };
@@ -974,13 +1017,39 @@ impl ScheduleRunCommand {
     ) -> Result<AttemptOutcome, ConsoleError> {
         let event = entry.event;
         let minute = Timestamp::try_from(time).map_err(error)?;
-        let admission = crate::errors::panic::catch(false, event.filters_pass(app, minute))
-            .await
-            .unwrap_or_else(|panic| Err(panic.into_error()));
+        let overlap = overlap.filter(|_| event.overlap.is_some());
+        let admission = crate::errors::panic::catch(false, async {
+            if !event.filters_pass(app, minute).await? {
+                return Ok(false);
+            }
+            if let Some(election) = election.filter(|_| event.one_server) {
+                if entry.election.is_none() {
+                    entry.election = Some(election.create(event, time).await.map_err(error)?);
+                }
+                if entry.election == Some(false) {
+                    return Ok(false);
+                }
+            }
+            if let Some(overlap) = overlap {
+                return Ok(overlap.create(event).await.map_err(error)?);
+            }
+            Ok::<_, crate::Error>(true)
+        })
+        .await
+        .unwrap_or_else(|panic| Err(panic.into_error()));
         match admission {
             Ok(true) => {}
-            Ok(false) => return dispatch_skipped(event).await,
+            Ok(false) => return dispatch_skipped(app, event).await,
             Err(failure) => {
+                emit(app, lifecycle::ScheduledTaskFailed {
+                    result: TaskResult {
+                        task: task_info(event),
+                        exit_code: None,
+                        error: Some(failure.clone()),
+                        duration: Duration::ZERO.into(),
+                        output: None,
+                    },
+                }).await;
                 if let Err(listener_failure) =
                     report_task_failure(app, output, event, Arc::new(console_error(failure)), None)
                         .await
@@ -990,20 +1059,9 @@ impl ScheduleRunCommand {
                 return Ok(AttemptOutcome::Failed);
             }
         }
-        if let Some(election) = election.filter(|_| event.one_server) {
-            if entry.election.is_none() {
-                entry.election = Some(election.create(event, time).await.map_err(error)?);
-            }
-            if entry.election == Some(false) {
-                return dispatch_skipped(event).await;
-            }
-        }
-        let overlap = overlap.filter(|_| event.overlap.is_some());
-        if let Some(overlap) = overlap
-            && !overlap.create(event).await.map_err(error)?
-        {
-            return dispatch_skipped(event).await;
-        }
+        let mut listener_failed = emit(app, lifecycle::ScheduledTaskStarting {
+            task: task_info(event),
+        }).await;
         let starting_failure = Events::dispatch(ScheduledTaskStarting {
             task: event.clone(),
         })
@@ -1011,18 +1069,29 @@ impl ScheduleRunCommand {
         .err()
         .map(|error| Arc::new(error) as Arc<dyn Error + Send + Sync>);
         let start = Instant::now();
-        let result = if event.background {
-            self.launch_background(app, output, entry.index, event, overlap)
-                .await
+        let (result, completed) = if event.background {
+            let launch = self.launch_background(app, output, entry.index, event, overlap).await;
+            // 后台任务由 schedule:finish 报告最终结果，启动失败才在此结束。
+            let failed = launch.as_ref().err().map(|error| TaskResult {
+                task: task_info(event),
+                exit_code: None,
+                error: Some(crate::Error::from(error.clone())),
+                duration: start.elapsed().into(),
+                output: None,
+            });
+            (launch, failed)
         } else {
-            self.invoke_with_hooks(app, output, event, entry.recorded_timezone, "schedule:run")
-                .await
+            let executed = self.invoke_with_hooks(app, output, event, entry.recorded_timezone, "schedule:run").await;
+            (executed.outcome, Some(executed.result))
         };
         let runtime = start.elapsed();
         let release = match overlap {
             Some(overlap) => overlap.forget(event).await.map_err(error),
             None => Ok(()),
         };
+        if let Some(completed) = completed {
+            listener_failed |= emit_finished(app, completed, &release).await;
+        }
         let failure: Option<Arc<dyn Error + Send + Sync>> = match result {
             Ok(outcome) => Events::dispatch(ScheduledTaskFinished {
                 task: event.clone(),
@@ -1041,6 +1110,8 @@ impl ScheduleRunCommand {
         let outcome = if let Some(error) = failure {
             report_task_failure(app, output, event, error, Some(runtime)).await?;
             AttemptOutcome::Failed
+        } else if listener_failed {
+            AttemptOutcome::Failed
         } else {
             AttemptOutcome::Succeeded
         };
@@ -1055,7 +1126,7 @@ impl ScheduleRunCommand {
         event: &Event,
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
-    ) -> Result<TaskOutcome, ConsoleError> {
+    ) -> Executed {
         // 在进入追踪作用域前固定任务，避免嵌套 Artisan 时逐层搬运钩子状态。
         let task = Box::pin(async {
             let start = Instant::now();
@@ -1097,7 +1168,7 @@ impl ScheduleRunCommand {
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
         start: Instant,
-    ) -> Result<TaskOutcome, ConsoleError> {
+    ) -> Executed {
         let action = Box::pin(self.invoke(app, output, event, scheduler_command));
         let invoked = crate::errors::panic::catch(false, action)
             .await
@@ -1431,7 +1502,7 @@ impl ScheduleRunCommand {
             Some(task) => {
                 let fallback = configured_recording_timezone(app);
                 let recorded_timezone = task.zone.as_ref().or(fallback.as_ref());
-                trace_task(
+                Ok(trace_task(
                     app,
                     task,
                     Box::pin(self.invoke_with_after_hooks(
@@ -1443,13 +1514,21 @@ impl ScheduleRunCommand {
                         start,
                     )),
                 )
-                .await
+                .await)
             }
             None => Err(error("The scheduled background task could not be found.")),
         };
         let release = match lock {
             Some(mut lock) => lock.release().await.map(|_| ()).map_err(error),
             None => Ok(()),
+        };
+        let mut listener_failed = false;
+        let result = match result {
+            Ok(executed) => {
+                listener_failed = emit_finished(app, executed.result, &release).await;
+                executed.outcome
+            }
+            Err(error) => Err(error),
         };
         let (code, failure) = match result {
             Ok(TaskOutcome::Succeeded) => (0, None),
@@ -1484,7 +1563,7 @@ impl ScheduleRunCommand {
             release?;
             return Err(failure.expect("missing task has a failure"));
         }
-        Ok(code)
+        Ok(if listener_failed && code == 0 { 1 } else { code })
     }
 }
 
@@ -1684,13 +1763,14 @@ async fn report_task_failure(
     dispatched.map(|_| ()).map_err(error)
 }
 
-async fn dispatch_skipped(event: &Arc<Event>) -> Result<AttemptOutcome, ConsoleError> {
+async fn dispatch_skipped(app: &Application, event: &Arc<Event>) -> Result<AttemptOutcome, ConsoleError> {
+    let failed = emit(app, lifecycle::ScheduledTaskSkipped { task: task_info(event) }).await;
     Events::dispatch(ScheduledTaskSkipped {
         task: event.clone(),
     })
     .await
     .map_err(error)?;
-    Ok(AttemptOutcome::Skipped)
+    Ok(if failed { AttemptOutcome::Failed } else { AttemptOutcome::Skipped })
 }
 
 fn remaining_in_minute(now: SystemTime) -> Duration {

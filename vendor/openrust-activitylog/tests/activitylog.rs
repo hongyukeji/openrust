@@ -203,7 +203,7 @@ async fn persistence_atomicity_identity_concurrency_pagination_and_retention() {
     let logger2 = logger.clone();
     assert!(
         f.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let logger = logger2.clone();
                     Box::pin(async move {
@@ -241,7 +241,7 @@ async fn persistence_atomicity_identity_concurrency_pagination_and_retention() {
     let cancelled = logger.clone();
     let task = tokio::spawn(async move {
         connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let logger = cancelled.clone();
                     let ready = ready.clone();
@@ -565,7 +565,7 @@ async fn eloquent_events_select_changes_preserve_transaction_rollback_and_scope_
             assert_eq!(repository.query().get().await.unwrap().len(), 2);
             let connection = f.connection.clone();
             let rollback = connection
-                .transaction(
+                .transaction_boxed(
                     move |tx| {
                         let mut model = model.clone();
                         Box::pin(async move {
@@ -938,7 +938,7 @@ async fn lazy_related_attributes_keep_old_foreign_key_and_instance_logging_switc
     transactional.set_attribute("value", "value");
     transactional.set_attribute("owner_id", 3_i64);
     f.connection
-        .transaction(
+        .transaction_boxed(
             move |tx| {
                 let mut model = transactional.clone();
                 Box::pin(async move {
@@ -1085,7 +1085,7 @@ async fn buffered_model_events_wait_for_commit_and_discard_rolled_back_savepoint
                 let pending = buffer.clone();
                 let result = f
                     .connection
-                    .transaction(
+                    .transaction_boxed(
                         move |tx| {
                             let pending = pending.clone();
                             Box::pin(async move {

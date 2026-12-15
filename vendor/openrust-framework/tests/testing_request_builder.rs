@@ -105,6 +105,23 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         .assert_ok()
         .assert_json_path("host", json!("outside.example.test:8080"))
         .assert_json_path("referer", json!("https://elsewhere.example.test/path"));
+    app.get("/request-info")
+        .from("/earlier")
+        .header("host", "later.example.test:9443")
+        .await
+        .assert_ok()
+        .assert_json_path("host", json!("later.example.test:9443"))
+        .assert_json_path("referer", json!("https://example.test:8843/earlier"));
+    app.get("http://outside.example.test:8080/request-info")
+        .from("/earlier")
+        .await
+        .assert_ok()
+        .assert_json_path("referer", json!("https://outside.example.test:8080/earlier"));
+    app.get("/request-info")
+        .from("https://EXAMPLE.test:443/earlier")
+        .await
+        .assert_ok()
+        .assert_json_path("referer", json!("https://EXAMPLE.test:443/earlier"));
     app.get("/request-info?old=1")
         .from("?new=2")
         .await

@@ -102,6 +102,11 @@ impl SendQueuedNotifications {
                 )));
             }
         }
+        let job_options = if matches!(delivery.channel.as_str(), "mail" | "slack") {
+            crate::queue::delivery::with_defaults(job_options)
+        } else {
+            job_options
+        };
         let job = Job { delivery, payload };
         // 短信载荷使用独立外层字段，Worker 需从中读取稳定投递 ID。
         let job = if sms {
@@ -231,6 +236,11 @@ impl JobHandler for SendQueuedNotifications {
                     .await
             });
             let result = operation.await;
+            if let Err(error) = &result
+                && crate::queue::delivery::refused_source(error)
+            {
+                context.fail_without_retry();
+            }
             result.map_err(|source| QueueError::Execution {
                 source: std::sync::Arc::new(source),
             })

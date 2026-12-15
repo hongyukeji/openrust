@@ -56,6 +56,71 @@ impl Drop for Transaction {
     }
 }
 
+/// 在默认连接开启事务；已加入事务时创建保存点。
+pub fn begin() -> impl Future<Output = DatabaseResult<Transaction>> {
+    let connection = super::default_connection();
+    async move { connection?.begin().await }
+}
+
+/// 在调用时选定默认连接，将异步闭包置于事务作用域内。
+#[track_caller]
+pub fn transaction<T, F>(callback: F) -> impl Future<Output = DatabaseResult<T>>
+where
+    F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
+{
+    let connection = super::default_connection();
+    super::events::with_query_caller(std::panic::Location::caller(), async move {
+        connection?.run_once(callback).await
+    })
+}
+
+#[track_caller]
+pub fn transaction_with_attempts<T, F>(
+    attempts: u32,
+    callback: F,
+) -> impl Future<Output = DatabaseResult<T>>
+where
+    F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T> + Clone,
+{
+    let connection = super::default_connection();
+    super::events::with_query_caller(std::panic::Location::caller(), async move {
+        connection?.retry_transaction(attempts, callback).await
+    })
+}
+
+/// 借用父事务的保存点。未显式结束时由内部事务丢弃当前层。
+pub struct NestedTransaction<'a> {
+    transaction: Transaction,
+    parent: std::marker::PhantomData<&'a mut Transaction>,
+}
+
+impl std::ops::Deref for NestedTransaction<'_> {
+    type Target = Transaction;
+
+    fn deref(&self) -> &Transaction {
+        &self.transaction
+    }
+}
+
+impl std::ops::DerefMut for NestedTransaction<'_> {
+    fn deref_mut(&mut self) -> &mut Transaction {
+        &mut self.transaction
+    }
+}
+
+impl NestedTransaction<'_> {
+    pub async fn commit(mut self) -> DatabaseResult<()> {
+        if self.transaction.level() != self.transaction.floor + 1 {
+            return Err(DatabaseError::TransactionSavepointConflict);
+        }
+        self.transaction.commit().await
+    }
+
+    pub async fn rollback(mut self) -> DatabaseResult<()> {
+        self.transaction.roll_back(Some(0)).await
+    }
+}
+
 pub(super) fn joined(connection: Option<&Connection>) -> DatabaseResult<Option<Transaction>> {
     if connection.is_some_and(|connection| connection.outside_transaction) {
         return Ok(None);
@@ -119,38 +184,39 @@ pub(super) fn sqlx_mysql_aborts_transaction(error: &sqlx::Error, mariadb: bool) 
     })
 }
 
-fn concurrency_error(error: &DatabaseError, mariadb: bool) -> bool {
-    if let DatabaseError::Mysql { source, .. } = error {
-        return matches!(source, mysql_async::Error::Server(error) if mysql_aborts_transaction(error.code, mariadb) || error.code == 1205 || error.state == "40001");
-    }
-    if let DatabaseError::Sqlite { source, .. } = error {
-        return matches!(
+fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
+    use super::Driver;
+
+    // 仅解开查询定位包装，不穿透提交或回滚后的回调错误。
+    match (driver, error.original()) {
+        (Driver::MySql | Driver::MariaDb, DatabaseError::Mysql {
+            source: mysql_async::Error::Server(error), ..
+        }) => matches!(error.code, 1020 | 1205 | 1213),
+        (Driver::Sqlite, DatabaseError::Sqlite { source, .. }) => matches!(
             source.sqlite_error_code(),
             Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-        );
-    }
-    if let DatabaseError::Postgres { source, .. } = error {
-        return source
+        ),
+        (Driver::Postgres, DatabaseError::Postgres { source, .. }) => source
             .code()
-            .is_some_and(|code| matches!(code.code(), "40001" | "40P01"));
-    }
-    if let DatabaseError::SqlServer { source, .. } = error {
-        return source.is_deadlock();
-    }
-    let DatabaseError::Driver { source, .. } = error else {
-        return false;
-    };
-    sqlx_mysql_aborts_transaction(source, mariadb)
-        || source.as_database_error().is_some_and(|error| {
-            matches!(error.code().as_deref(), Some("40001" | "40P01"))
-                || error
+            .is_some_and(|code| matches!(code.code(), "40001" | "40P01")),
+        (Driver::SqlServer, DatabaseError::SqlServer { source, .. }) => source.is_deadlock(),
+        (_, DatabaseError::Driver { source, .. }) => source.as_database_error().is_some_and(|error| {
+            match driver {
+                Driver::MySql | Driver::MariaDb => error
                     .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                    .is_some_and(|error| error.number() == 1205)
-                || error
+                    .is_some_and(|error| matches!(error.number(), 1020 | 1205 | 1213)),
+                Driver::Postgres => error
+                    .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                    .is_some_and(|error| matches!(error.code(), "40001" | "40P01")),
+                Driver::Sqlite => error
                     .try_downcast_ref::<sqlx::sqlite::SqliteError>()
                     .and_then(|error| error.code()?.parse::<u32>().ok())
-                    .is_some_and(|code| matches!(code & 0xff, 5 | 6))
-        })
+                    .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
+                Driver::SqlServer => false,
+            }
+        }),
+        _ => false,
+    }
 }
 
 /// 为业务服务复用指定连接上的事务执行。实现者负责选择连接及业务规则。
@@ -165,14 +231,25 @@ pub trait TransactionalService: Sync {
         attempts: u32,
     ) -> impl std::future::Future<Output = DatabaseResult<T>> + Send {
         super::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.connection()?.transaction(callback, attempts).await
+            self.connection()?.transaction_boxed(callback, attempts).await
         })
     }
 }
 
 impl Connection {
-    /// Registers a hook before starting a transaction or savepoint.
+    /// 开启事务或保存点前传入连接名称和当前嵌套层级。
     pub fn before_starting_transaction(
+        &self,
+        callback: impl Fn(&str, usize) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) {
+        self.before_starting_transaction_with_context(move |connection, active| {
+            let result = callback(connection.name(), active.map_or(0, |tx| tx.level()));
+            Box::pin(std::future::ready(result))
+        });
+    }
+
+    /// 异步钩子可借用当前活动事务。
+    pub fn before_starting_transaction_with_context(
         &self,
         callback: impl for<'a> Fn(
             &'a Connection,
@@ -193,15 +270,24 @@ impl Connection {
         &self,
         mut active: Option<&mut Transaction>,
     ) -> DatabaseResult<()> {
+        let global = self
+            .manager_before_transaction
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let callbacks = self
             .before_transaction
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        if callbacks.is_empty() {
+        if global.is_empty() && callbacks.is_empty() {
             return Ok(());
         }
         let work = async {
+            let level = active.as_deref().map_or(0, Transaction::level);
+            for callback in global {
+                callback(self.name(), level)?;
+            }
             for callback in callbacks {
                 callback(self, active.as_deref_mut()).await?;
             }
@@ -210,6 +296,65 @@ impl Connection {
         match Self::model_container(Some(self)) {
             Some(owner) => application_scope(owner, work).await,
             None => work.await,
+        }
+    }
+
+    pub async fn begin(&self) -> DatabaseResult<Transaction> {
+        self.begin_transaction().await
+    }
+
+    /// 运行一次异步闭包；同一连接已有活动事务时使用保存点。
+    #[track_caller]
+    pub fn transaction<T, F>(&self, callback: F) -> impl Future<Output = DatabaseResult<T>>
+    where
+        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
+    {
+        super::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.run_once(callback),
+        )
+    }
+
+    async fn run_once<T, F>(&self, callback: F) -> DatabaseResult<T>
+    where
+        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
+    {
+        let mut tx = self.begin_transaction_inner(false, false).await?;
+        let level = tx.transaction_level();
+        let result = tx.scope_work(move |tx| callback(tx)).await;
+        tx.finish(level, result).await
+    }
+
+    #[track_caller]
+    pub fn transaction_with_attempts<T, F>(
+        &self,
+        attempts: u32,
+        callback: F,
+    ) -> impl Future<Output = DatabaseResult<T>>
+    where
+        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T> + Clone,
+    {
+        super::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.retry_transaction(attempts, callback),
+        )
+    }
+
+    async fn retry_transaction<T, F>(&self, attempts: u32, callback: F) -> DatabaseResult<T>
+    where
+        F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T> + Clone,
+    {
+        if attempts == 0 {
+            return Err(DatabaseError::InvalidTransactionAttempts);
+        }
+        let mut remaining = if joined(Some(self))?.is_some() { 1 } else { attempts };
+        loop {
+            let result = self.run_once(callback.clone()).await;
+            remaining -= 1;
+            match result {
+                Err(ref error) if remaining > 0 && concurrency_error(error, self.driver()) => {}
+                result => return result,
+            }
         }
     }
 
@@ -244,7 +389,7 @@ impl Connection {
                 sqlite_schema_session: None,
             };
             match transaction
-                .begin("begin transaction", TransactionCommand::Begin, false)
+                .begin_level("begin transaction", TransactionCommand::Begin, false)
                 .await
             {
                 Ok(()) => return Ok(transaction),
@@ -292,7 +437,7 @@ impl Connection {
                 }),
             };
             match transaction
-                .begin(
+                .begin_level(
                     "begin schema transaction",
                     TransactionCommand::BeginImmediate,
                     false,
@@ -317,7 +462,7 @@ impl Connection {
     }
 
     #[track_caller]
-    pub fn transaction<T>(
+    pub fn transaction_boxed<T>(
         &self,
         mut callback: impl for<'a> FnMut(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<T>>
         + Send,
@@ -336,15 +481,14 @@ impl Connection {
                 attempts
             };
             loop {
-                let result = self
-                    .begin_transaction_inner(false, false)
-                    .await?
-                    .run(&mut callback)
-                    .await;
+                let result = match self.begin_transaction_inner(false, false).await {
+                    Ok(mut transaction) => transaction.run(&mut callback).await,
+                    Err(error) => Err(error),
+                };
                 remaining -= 1;
                 match result {
                     Err(ref error)
-                        if remaining > 0 && concurrency_error(error, self.is_mariadb()) =>
+                        if remaining > 0 && concurrency_error(error, self.driver()) =>
                     {
                         continue;
                     }
@@ -388,7 +532,7 @@ macro_rules! observed_transaction_query {
                     let started = Instant::now();
                     let result = physical.$operation($sql, bindings).await;
                     bindings.record_execution(started.elapsed());
-                    result?
+                    result.map_err(|error| error.execution_error(&$transaction.connection, $sql, bindings))?
                 };
                 let elapsed = start.elapsed();
                 $after(&result);
@@ -601,6 +745,27 @@ impl Transaction {
         self.levels.len() as u32
     }
 
+    pub fn level(&self) -> usize {
+        self.levels.len()
+    }
+
+    pub fn driver(&self) -> super::Driver {
+        self.connection.driver()
+    }
+
+    pub async fn begin(&mut self) -> DatabaseResult<NestedTransaction<'_>> {
+        let mut transaction = self.query_view();
+        transaction.begin_savepoint(true).await?;
+        Ok(NestedTransaction {
+            transaction,
+            parent: std::marker::PhantomData,
+        })
+    }
+
+    pub async fn rollback(mut self) -> DatabaseResult<()> {
+        self.roll_back(Some(0)).await
+    }
+
     pub async fn begin_transaction(&mut self) -> DatabaseResult<()> {
         self.begin_savepoint(true).await
     }
@@ -612,21 +777,42 @@ impl Transaction {
             .clone()
             .run_before_transaction(Some(self))
             .await?;
-        self.begin("begin transaction", TransactionCommand::Begin, inline)
+        self.begin_level("begin transaction", TransactionCommand::Begin, inline)
             .await
     }
 
-    async fn begin(
+    async fn begin_level(
         &mut self,
         operation: &'static str,
         command: TransactionCommand,
         inline: bool,
     ) -> DatabaseResult<()> {
         let mut physical = self.session.lock(&self.levels).await?;
-        physical.control(operation, command).await?;
+        let started = Instant::now();
+        let sql = physical.control_statement(operation, command).await?;
+        let elapsed = started.elapsed();
         self.levels.push(physical.push(inline));
         drop(physical);
+        self.notify_control(sql, elapsed);
         self.fire::<TransactionBeginning>().await
+    }
+
+    // 仅在释放事务锁后通知，避免在用户回调里持有会话锁。
+    fn notify_control(&self, sql: Option<String>, elapsed: Duration) {
+        let Some(sql) = sql else { return };
+        if test_events::muted(&self.connection) {
+            return;
+        }
+        self.connection.notify_listeners(|| super::QueryInfo {
+            connection: self.connection.name().to_owned(),
+            driver: self.connection.driver(),
+            sql,
+            bindings: Vec::new(),
+            read: false,
+            joined_transaction: false,
+            elapsed: elapsed.into(),
+            location: std::panic::Location::caller(),
+        });
     }
 
     async fn fire<E: TransactionEvent>(&mut self) -> DatabaseResult<()> {
@@ -663,11 +849,26 @@ impl Transaction {
         Ok(())
     }
 
-    /// Runs an owned callback after the outermost successful commit.
-    pub fn after_commit(
-        &mut self,
+    /// 仅在最外层事务提交后执行，回滚至登记层级之前会丢弃回调。
+    pub async fn after_commit<F, Work>(&self, callback: F) -> DatabaseResult<()>
+    where
+        F: FnOnce() -> Work + Send + 'static,
+        Work: Future<Output = DatabaseResult<()>> + Send + 'static,
+    {
+        self.after_commit_boxed(move || Box::pin(callback()))
+    }
+
+    /// 同步登记已装箱的异步回调。
+    pub fn after_commit_boxed(
+        &self,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
+        if self.levels.is_empty() || self.levels.iter().any(|level| !level.is_open()) {
+            return Err(DatabaseError::TransactionClosed);
+        }
+        if self.session.interrupted() {
+            return Err(DatabaseError::TransactionInterrupted);
+        }
         self.session
             .callbacks
             .add(self.transaction_level(), Box::new(callback))
@@ -741,15 +942,18 @@ impl Transaction {
 
     async fn commit_current_level(&mut self) -> DatabaseResult<()> {
         let level = self.transaction_level();
-        let release = {
+        let (release, sql, elapsed) = {
             let mut physical = self.physical().await?;
-            physical
-                .control("commit", TransactionCommand::Commit)
+            let started = Instant::now();
+            let sql = physical
+                .control_statement("commit", TransactionCommand::Commit)
                 .await?;
+            let elapsed = started.elapsed();
             physical.pop();
             self.levels.pop();
-            self.levels.is_empty().then(|| physical.take())
+            (self.levels.is_empty().then(|| physical.take()), sql, elapsed)
         };
+        self.notify_control(sql, elapsed);
         let release = if let Some(physical) = release {
             self.release_session(physical).await
         } else {
@@ -780,6 +984,7 @@ impl Transaction {
             return Ok(());
         }
         let sql_server = self.connection.grammar.is_sql_server();
+        let mut statements = Vec::new();
         let (release, lost) = {
             let mut physical = match self.physical().await {
                 Err(
@@ -793,9 +998,20 @@ impl Transaction {
             };
             let mut lost = false;
             while self.levels.len() > to_level {
-                physical
-                    .control("roll back", TransactionCommand::RollBack)
-                    .await?;
+                let started = Instant::now();
+                let result = physical
+                    .control_statement("roll back", TransactionCommand::RollBack)
+                    .await;
+                match result {
+                    Ok(sql) => statements.push((sql, started.elapsed())),
+                    Err(error) => {
+                        drop(physical);
+                        for (sql, elapsed) in statements {
+                            self.notify_control(sql, elapsed);
+                        }
+                        return Err(error);
+                    }
+                }
                 if sql_server && !physical.in_transaction() {
                     lost = true;
                     break;
@@ -805,6 +1021,9 @@ impl Transaction {
             }
             (self.levels.is_empty().then(|| physical.take()), lost)
         };
+        for (sql, elapsed) in statements {
+            self.notify_control(sql, elapsed);
+        }
         if lost {
             self.session.interrupt();
             for level in self.levels.drain(..) {
@@ -829,22 +1048,33 @@ impl Transaction {
         callback: impl for<'a> FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseResult<T> {
         let level = self.transaction_level();
-        let result = self.scope(callback).await;
+        let result = self.scope_boxed(callback).await;
         self.finish(level, result).await
     }
 
     /// 在此事务中运行代码。同一连接上的普通查询共享当前会话。
-    pub async fn scope<T>(
+    pub async fn scope<T, F>(&mut self, callback: F) -> DatabaseResult<T>
+    where
+        F: AsyncFnOnce(&mut Self) -> DatabaseResult<T>,
+    {
+        self.scope_work(move |tx| callback(tx)).await
+    }
+
+    /// 复用返回装箱 Future 的事务回调。
+    pub async fn scope_boxed<T>(
         &mut self,
         callback: impl for<'a> FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseResult<T> {
         self.scope_work(callback).await
     }
 
-    pub(super) async fn scope_work<'a, T>(
+    pub(super) async fn scope_work<'a, T, Work>(
         &'a mut self,
-        callback: impl FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
-    ) -> DatabaseResult<T> {
+        callback: impl FnOnce(&'a mut Self) -> Work,
+    ) -> DatabaseResult<T>
+    where
+        Work: Future<Output = DatabaseResult<T>>,
+    {
         if self.levels.is_empty() && self.connection.pretending() {
             return callback(self).await;
         }
@@ -1029,6 +1259,8 @@ impl Transaction {
                 let locate = |error| bindings.locate_error(error);
                 let execution = QueryExecution::at_entry(true, joined_transaction);
                 let bindings = bindings.with_execution(&execution);
+                let owner = self.connection.clone();
+                let context = |error: DatabaseError| error.execution_error(&owner, sql, bindings);
                 self.run_before_executing(sql, bindings, true, joined_transaction).await.map_err(locate)?;
                 if self.connection.pretending() {
                     self.dispatch_query(sql, bindings, Duration::ZERO).await.map_err(locate)?;
@@ -1037,14 +1269,18 @@ impl Transaction {
                 let mut physical = self.physical().await.map_err(locate)?;
                 physical.validate(sql, true).map_err(locate)?;
                 let started = Instant::now();
-                if let Some(cursor) = cursor::PostgresCursor::declare(
+                let declared = cursor::PostgresCursor::declare(
                     self, &mut physical, sql, cursor::CursorBindings::Dynamic(bindings),
-                ).await? {
+                ).await;
+                if declared.is_err() {
+                    bindings.record_execution(started.elapsed());
+                }
+                if let Some(cursor) = declared.map_err(context)? {
                     drop(physical);
                     let first = cursor.fetch().await;
                     let elapsed = started.elapsed();
                     bindings.record_execution(elapsed);
-                    let mut rows = first?;
+                    let mut rows = first.map_err(context)?;
                     self.dispatch_cursor_response(sql, bindings, elapsed).await?;
                     loop {
                         let last = rows.len() < cursor::BATCH_SIZE;
@@ -1057,9 +1293,12 @@ impl Transaction {
                         let started = Instant::now();
                         let next = cursor.fetch().await;
                         bindings.record_execution(started.elapsed());
-                        rows = next?;
+                        rows = next.map_err(context)?;
                     }
-                    cursor.close().await?;
+                    let started = Instant::now();
+                    let closed = cursor.close().await;
+                    bindings.record_execution(started.elapsed());
+                    closed.map_err(context)?;
                     return;
                 }
                 self.hold_cursor(&mut physical);
@@ -1068,11 +1307,12 @@ impl Transaction {
                 let mut observed = false;
                 loop {
                     let started = Instant::now();
-                    let next = rows.try_next().await?;
+                    let next = rows.try_next().await;
                     let elapsed = started.elapsed();
+                    bindings.record_execution(elapsed);
+                    let next = next.map_err(context)?;
                     if !observed {
                         observed = true;
-                        bindings.record_execution(elapsed);
                         self.dispatch_cursor_response(sql, bindings, elapsed).await?;
                     }
                     let Some(row) = next else { break };
@@ -1359,7 +1599,7 @@ impl Transaction {
                     let started = Instant::now();
                     let result = physical.unprepared(sql).await;
                     bindings.record_execution(started.elapsed());
-                    result?
+                    result.map_err(|error| error.execution_error(&self.connection, sql, bindings))?
                 };
                 let elapsed = start.elapsed();
                 self.connection.set_record_modification_state(true);

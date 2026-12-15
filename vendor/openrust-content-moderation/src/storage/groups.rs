@@ -50,7 +50,7 @@ impl ModerationStore {
         let group_intent = intent.clone();
         let saved = self
             .connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let (id, intent, scope, clock) = (
                         group_id.clone(),

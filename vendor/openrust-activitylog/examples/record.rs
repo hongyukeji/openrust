@@ -21,18 +21,12 @@ async fn record(
         .with_changes(json!({"enabled":false}), json!({"enabled":true}));
     let prepared = logger.prepare(activity)?;
     connection
-        .transaction(
-            move |tx| {
-                let prepared = prepared.clone();
-                Box::pin(async move {
-                    if let Some(record) = prepared {
-                        record.log_in(tx).await?;
-                    }
-                    Ok(())
-                })
-            },
-            1,
-        )
+        .transaction(async move |tx| {
+            if let Some(record) = prepared {
+                record.log_in(tx).await?;
+            }
+            Ok(())
+        })
         .await?;
     let page = logger
         .query()

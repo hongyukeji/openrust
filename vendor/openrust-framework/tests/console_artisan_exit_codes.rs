@@ -29,12 +29,12 @@ fn commands() -> Result<(), ConsoleError> {
                         )));
                     }
                     Some("nested") => {
-                        io.line("before failure")?;
+                        io.line_with("before failure", None, None)?;
                         stop(input)?;
                     }
                     _ => {}
                 }
-                io.line("finished")?;
+                io.line_with("finished", None, None)?;
                 Ok(0)
             })
         }),

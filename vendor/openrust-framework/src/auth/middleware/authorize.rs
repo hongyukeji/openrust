@@ -2,7 +2,7 @@ use crate::{
     auth::access::Argument,
     container::ParameterValue,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     support::facades::Gate,
 };
 
@@ -74,7 +74,7 @@ impl Middleware for Authorize {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let gate = Gate::for_request(request).await?;

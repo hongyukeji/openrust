@@ -41,7 +41,7 @@ async fn probe(connection: Connection) {
     assert_eq!(saved.properties, prepared.record().properties);
     assert_eq!(repository.query().get().await.unwrap().len(), count + 1);
     let result = connection
-        .transaction(
+        .transaction_boxed(
             move |tx| {
                 let repository = repository.clone();
                 Box::pin(async move {

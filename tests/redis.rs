@@ -127,15 +127,40 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         .container()
         .get::<RedisManager>("redis")
         .unwrap();
-    let default = manager.connection(None).unwrap();
-    let data = manager.connection(Some("cache")).unwrap();
+    let default = manager.raw_connection(None).unwrap();
+    let data = manager.raw_connection(Some("cache")).unwrap();
     assert!(Arc::ptr_eq(
         &default,
-        &manager.connection(Some("default")).unwrap()
+        &manager.raw_connection(Some("default")).unwrap()
     ));
-    assert!(manager.connection(Some("missing")).is_err());
+    assert!(manager.raw_connection(Some("missing")).is_err());
     default.set("sentinel", b"keep").await.unwrap();
     assert_eq!(data.get("sentinel").await.unwrap(), None);
+
+    let mut settings = openrust::config::redis::Redis::default();
+    let endpoint = format!("redis://127.0.0.1:{port}");
+    settings.default = "reports".into();
+    settings.add_connection("reports", openrust::config::redis::ConnectionConfig::new(&endpoint));
+    let typed = RedisManager::new(&settings);
+    let original = typed.default_connection().unwrap();
+    assert_eq!(original.name(), "reports");
+    typed.add_connection(
+        "reports",
+        openrust::config::redis::ConnectionConfig::new(&endpoint).database(1),
+    );
+    let replacement = typed.connection("reports").unwrap();
+    typed.purge("reports");
+    assert!(typed.default_connection().is_ok());
+    typed.remove_connection("reports");
+    assert!(typed.default_connection().is_err());
+    assert_eq!(
+        original.command::<String>("GET").arg("probe:sentinel").await.unwrap(),
+        "keep"
+    );
+    assert_eq!(
+        replacement.command::<Option<String>>("GET").arg("probe:sentinel").await.unwrap(),
+        None
+    );
 
     default
         .command(
@@ -162,7 +187,7 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         .container()
         .get::<RedisManager>("redis")
         .unwrap();
-    let authenticated = authenticated_redis.connection(None).unwrap();
+    let authenticated = authenticated_redis.raw_connection(None).unwrap();
     authenticated.set("authenticated", b"works").await.unwrap();
     assert_eq!(
         authenticated.command("ACL", &[b"WHOAMI"]).await.unwrap(),
@@ -226,7 +251,7 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         .container()
         .get::<RedisManager>("redis")
         .unwrap();
-    let independent_data = independent_manager.connection(Some("cache")).unwrap();
+    let independent_data = independent_manager.raw_connection(Some("cache")).unwrap();
     assert!(!Arc::ptr_eq(&data, &independent_data));
     let independent_cache = independent
         .container()
@@ -325,7 +350,7 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     assert_eq!(request(address).await, "ready");
 
-    // The manager reconnects after a lost transport. Callers decide whether a failed command is safe to retry.
+    // 只发起一次缓存读取，断线恢复不能依赖应用循环重试。
     let openrust::redis::Value::Int(client_id) = data.command("CLIENT", &[b"ID"]).await.unwrap()
     else {
         panic!("expected a numeric Redis client ID");
@@ -335,15 +360,13 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         .command("CLIENT", &[b"KILL", b"ID", client_id.as_bytes()])
         .await
         .unwrap();
-    let recovered = tokio::time::timeout(Duration::from_secs(4), async {
-        loop {
-            if let Ok(Some(value)) = repository.get("reports/latest").await {
-                break value;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
+    let recovered = tokio::time::timeout(
+        Duration::from_secs(4),
+        repository.get("reports/latest"),
+    )
     .await
+    .unwrap()
+    .unwrap()
     .unwrap();
     assert_eq!(recovered, Value::from("ready"));
 
@@ -400,15 +423,15 @@ async fn redis_cluster_routes_commands_and_cache_locks_across_shards() {
     let manager = first.container().get::<RedisManager>("redis").unwrap();
     for invalid in ["invalid", "invalid_url", "overflow", "empty"] {
         assert!(matches!(
-            manager.connection(Some(invalid)),
+            manager.raw_connection(Some(invalid)),
             Err(RedisError::InvalidConfiguration)
         ));
     }
-    assert!(manager.connection(None).is_ok()); // A direct definition precedes the same cluster name.
-    let connection = manager.connection(Some("sharded")).unwrap();
+    assert!(manager.raw_connection(None).is_ok()); // A direct definition precedes the same cluster name.
+    let connection = manager.raw_connection(Some("sharded")).unwrap();
     assert!(Arc::ptr_eq(
         &connection,
-        &manager.connection(Some("sharded")).unwrap()
+        &manager.raw_connection(Some("sharded")).unwrap()
     ));
     assert_eq!(connection.key("{one}:report"), "fixture:{one}:report");
 
@@ -564,7 +587,7 @@ async fn redis_cluster_migrates_and_recovers_without_replaying_a_write() {
     let mut restricted_seed = seed.clone();
     restricted_seed["username"] = json!("fixture-limited");
     restricted_seed["password"] = json!("fixture-limited-password");
-    let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
+    let manager = RedisManager::from_repository(Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{"options":{"prefix":"fixture:"},"clusters":{
@@ -575,7 +598,7 @@ async fn redis_cluster_migrates_and_recovers_without_replaying_a_write() {
         )]
         .into(),
     )));
-    let connection = manager.connection(Some("topology")).unwrap();
+    let connection = manager.raw_connection(Some("topology")).unwrap();
 
     // The server increments the key. The relay drops its acknowledgment once.
     let lost_reply = "{two}:lost-reply";
@@ -708,7 +731,7 @@ async fn redis_cluster_migrates_and_recovers_without_replaying_a_write() {
     assert!(cluster_cli(&container, &source_port, &["GET", &physical]).starts_with("ASK 9084 "));
     assert!(
         manager
-            .connection(Some("no_redirects"))
+            .raw_connection(Some("no_redirects"))
             .unwrap()
             .set(migrating_key, b"must-not-arrive")
             .await
@@ -720,7 +743,7 @@ async fn redis_cluster_migrates_and_recovers_without_replaying_a_write() {
         b"migrated"
     );
 
-    let restricted = manager.connection(Some("restricted")).unwrap();
+    let restricted = manager.raw_connection(Some("restricted")).unwrap();
     let blocked_key = connection.key("{one}:acl");
     let error = restricted
         .command("HSET", &[blocked_key.as_bytes(), b"field", b"denied"])
@@ -964,7 +987,7 @@ async fn redis_cluster_flushes_only_a_separate_lock_database() {
         json!({"host":"127.0.0.1","port":port,"password":"cluster-fixture"})
     };
     let second = seed("TEST_REDIS_CLUSTER_SECOND_PORT");
-    let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
+    let manager = RedisManager::from_repository(Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{
@@ -979,7 +1002,7 @@ async fn redis_cluster_flushes_only_a_separate_lock_database() {
         )]
         .into(),
     )));
-    let connection = |name| manager.connection(Some(name)).unwrap();
+    let connection = |name| manager.raw_connection(Some(name)).unwrap();
     let store =
         |data, locks| RedisStore::new(connection(data), connection(locks), "flush-fixture:".into());
     let sentinel = "{c}:cache";
@@ -1053,11 +1076,11 @@ async fn redis_cluster_tags_flush_and_prune() {
     let root = std::env::temp_dir();
     let databases = Arc::new(DatabaseManager::new(settings.clone(), &root));
     let cache = CacheManager::new(settings.clone(), databases, root);
-    let connection = RedisManager::new(settings.clone())
-        .connection(Some("tags"))
+    let connection = RedisManager::from_repository(settings.clone())
+        .raw_connection(Some("tags"))
         .unwrap();
-    let peer = RedisManager::new(settings)
-        .connection(Some("tags"))
+    let peer = RedisManager::from_repository(settings)
+        .raw_connection(Some("tags"))
         .unwrap();
     let store = |connection: Arc<openrust::redis::connections::Connection>, prefix: &str| {
         Repository::new(Arc::new(RedisStore::new(
@@ -1597,13 +1620,13 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
         )]
         .into(),
     ));
-    let manager = RedisManager::new(config.clone());
-    let connection = manager.connection(Some("tls")).unwrap();
+    let manager = RedisManager::from_repository(config.clone());
+    let connection = manager.raw_connection(Some("tls")).unwrap();
     let initial = connection.get("{one}:tls").await;
     if std::env::var_os("TEST_REDIS_TLS_UNTRUSTED").is_some() {
         assert!(initial.is_err(), "untrusted Redis certificate was accepted");
         let error = manager
-            .connection(Some("direct"))
+            .raw_connection(Some("direct"))
             .unwrap()
             .command("PING", &[])
             .await
@@ -1704,7 +1727,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
     if let Ok(next_cert) = std::env::var("TEST_REDIS_MTLS_NEXT_CERT") {
         let next_key = std::env::var("TEST_REDIS_MTLS_NEXT_KEY").unwrap();
         let cert = std::env::var("TEST_REDIS_MTLS_CERT").unwrap();
-        let direct = manager.connection(Some("direct")).unwrap();
+        let direct = manager.raw_connection(Some("direct")).unwrap();
         assert!(direct.command("PING", &[]).await.is_ok());
 
         assert_ne!(
@@ -1717,9 +1740,9 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
             .set_many([("database.redis.options.tls.cert", json!(missing))])
             .unwrap();
         for name in ["direct", "tls"] {
-            assert!(manager.connection(Some(name)).is_ok());
-            manager.purge(Some(name));
-            assert!(manager.connection(Some(name)).is_err());
+            assert!(manager.raw_connection(Some(name)).is_ok());
+            manager.purge_raw(Some(name));
+            assert!(manager.raw_connection(Some(name)).is_err());
         }
 
         config
@@ -1730,7 +1753,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
             .unwrap();
         assert!(
             manager
-                .connection(Some("direct"))
+                .raw_connection(Some("direct"))
                 .unwrap()
                 .command("PING", &[])
                 .await
@@ -1738,7 +1761,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
         );
         assert_eq!(
             manager
-                .connection(Some("tls"))
+                .raw_connection(Some("tls"))
                 .unwrap()
                 .command("HGET", &[b"{one}:tls", b"field"])
                 .await

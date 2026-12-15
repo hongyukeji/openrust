@@ -57,6 +57,7 @@ use rebinding::RegisteredRebinding;
 mod extensions;
 use extensions::RegisteredExtender;
 mod async_resolution;
+pub(crate) use async_resolution::DriverCell;
 pub(crate) mod deferred;
 pub use async_resolution::FactoryFuture;
 use async_resolution::{AsyncFactory, Owner, OwnerKey};
@@ -358,6 +359,25 @@ impl Drop for Resolution {
 }
 
 impl Container {
+    /// 退出时只读取根容器已发布的实例，不执行工厂或解析回调。
+    pub(crate) fn built<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
+        let entry = {
+            let registry = self.registry.read().expect("container lock poisoned");
+            let key = registry.get_alias(ServiceKey::typed::<T>(), |_| false).ok()?;
+            registry.instances.get(&key).or_else(|| registry.bindings.get(&key))?.clone()
+        };
+        let state = match entry.value.downcast_ref::<Binding<T>>()? {
+            Binding::Instance { state, .. }
+            | Binding::Singleton { state, .. }
+            | Binding::AsyncSingleton { state, .. } => state,
+            Binding::Factory(_) | Binding::AsyncFactory(_) => return None,
+        };
+        match &*state.lock().expect("singleton state poisoned") {
+            SingletonState::Ready(value) => Some(value.clone()),
+            _ => None,
+        }
+    }
+
     /// 获取由应用装配的配置仓库。独立容器未注册配置时返回绑定错误。
     pub fn config(
         &self,

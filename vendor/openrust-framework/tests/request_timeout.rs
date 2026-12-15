@@ -18,7 +18,7 @@ use openrust::{
         http::Kernel,
     },
     http::{
-        Body, HttpError, HttpFuture, Next, Request, Response, StatusCode,
+        Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode,
         middleware::{TimedOut, Timeout},
     },
     routing::{Router, RoutingError},
@@ -41,7 +41,7 @@ impl Middleware for SlowMiddleware {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             tokio::time::sleep(SLOW).await;

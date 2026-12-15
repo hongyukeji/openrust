@@ -93,7 +93,7 @@ fn faker_user_agents_match_pinned_browser_and_platform_formats() {
 #[test]
 fn faker_platform_tokens_preserve_catalogs_and_unique_history() {
     let faker = fake(None).unwrap();
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let windows: HashSet<_> = (0..12)
         .map(|_| unique.windows_platform_token().unwrap())
         .collect();
@@ -101,9 +101,9 @@ fn faker_platform_tokens_preserve_catalogs_and_unique_history() {
     let format = Regex::new(&format!("^{WINDOWS}$")).unwrap();
     assert!(windows.iter().all(|token| format.is_match(token)));
     assert!(unique.windows_platform_token().is_err());
-    assert!(faker.unique(true).windows_platform_token().is_ok());
+    assert!(faker.unique_with_reset(true).windows_platform_token().is_ok());
 
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let linux: HashSet<_> = (0..2).map(|_| unique.linux_processor().unwrap()).collect();
     assert_eq!(linux, HashSet::from(["i686", "x86_64"]));
     assert!(unique.linux_processor().is_err());

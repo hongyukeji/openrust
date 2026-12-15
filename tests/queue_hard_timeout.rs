@@ -267,6 +267,13 @@ mod acceptance {
                         std::hint::spin_loop();
                     },
                     "blocking" | "continue" => {
+                        if kind == "blocking" {
+                            std::fs::write(
+                                self.0.join("blocking.reservation"),
+                                context.job_id().expect("隔离任务缺少队列记录 ID"),
+                            )
+                            .map_err(error)?;
+                        }
                         std::thread::sleep(BLOCKING_TIME);
                         std::fs::write(self.0.join(format!("{kind}.late")), []).map_err(error)?;
                     }
@@ -334,6 +341,13 @@ mod acceptance {
                 if kind == "callback-terminal" {
                     assert_eq!(Context::get("callback_trace").unwrap(), Some(json!(kind)));
                     assert_eq!(Context::get("callback_attempt_only").unwrap(), None);
+                }
+                if kind == "blocking" {
+                    std::fs::write(
+                        self.0.join("blocking.failed-reservation"),
+                        context.job_id().expect("失败回调缺少队列记录 ID"),
+                    )
+                    .map_err(error)?;
                 }
                 if matches!(
                     kind,
@@ -3204,7 +3218,7 @@ mod acceptance {
                     .container()
                     .make::<RedisManager>()
                     .unwrap()
-                    .connection(None)
+                    .raw_connection(None)
                     .unwrap();
                 verify_sqs(&root.0, &manager, &db, &redis).await;
                 let destination = std::env::var("TEST_SQS_URL").unwrap();
@@ -3367,7 +3381,7 @@ mod acceptance {
             app.container()
                 .make::<RedisManager>()
                 .unwrap()
-                .connection(None)
+                .raw_connection(None)
                 .unwrap()
         });
         verify_bus_dispatch(&root.0).await;
@@ -3382,6 +3396,12 @@ mod acceptance {
         assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 4);
         assert!(!root.0.join("cpu.failed").exists());
         assert!(root.0.join("blocking.failed").is_file());
+        let reservation = std::fs::read_to_string(root.0.join("blocking.reservation")).unwrap();
+        assert!(!reservation.is_empty());
+        assert_eq!(
+            reservation,
+            std::fs::read_to_string(root.0.join("blocking.failed-reservation")).unwrap()
+        );
         assert!(root.0.join("external.failed").is_file());
         assert!(!root.0.join("continue.failed").exists());
         verify_failed_handler(&root.0, &app, &manager, &*queue).await;

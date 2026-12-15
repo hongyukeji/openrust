@@ -15,6 +15,27 @@ use tokio_util::io::{ReaderStream, StreamReader};
 pub type EntryStream = BoxStream<'static, Result<String>>;
 pub type ByteStream = BoxStream<'static, Result<Bytes>>;
 
+// 完整读取也用于跨盘移动和回填，不能把提前结束的流视为成功。
+fn checked_stream(mut source: ByteStream, mut remaining: u64) -> ByteStream {
+    Box::pin(async_stream::try_stream! {
+        while let Some(chunk) = source.next().await {
+            let chunk = chunk?;
+            remaining = remaining.checked_sub(chunk.len() as u64).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "存储文件超过声明长度")
+            })?;
+            if !chunk.is_empty() {
+                yield chunk;
+            }
+        }
+        if remaining != 0 {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "存储文件提前结束",
+            ))?;
+        }
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct Metadata {
     pub size: u64,
@@ -36,7 +57,7 @@ impl fmt::Debug for ReadFile {
 
 use crate::{
     Error, Result,
-    config::filesystems::{DiskConfig, Promotion, ReadThroughDisk},
+    config::filesystems::{DiskConfig, Filesystems, Promotion, ReadThroughDisk},
     container::Inject,
     contracts::container::Container as _,
     filesystem::{FilesystemAdapter, FilesystemError, FilesystemManager},
@@ -55,6 +76,7 @@ pub struct SignedRequest {
 pub struct Disk(Arc<FilesystemAdapter>, Option<Arc<ReadThrough>>);
 
 struct ReadThrough {
+    temporary_directory: std::path::PathBuf,
     primary: Disk,
     fallback: Disk,
     promotion: Promotion,
@@ -109,6 +131,17 @@ fn normalize(path: &str, allow_root: bool) -> Result<String> {
 pub struct StorageManager(Arc<FilesystemManager>);
 
 impl StorageManager {
+    /// 从配置快照创建独立管理器；本地盘的相对根目录以 base_path 为准。
+    pub fn new(config: &Filesystems, base_path: &std::path::Path) -> Self {
+        // 逐盘转换，让无法编码的路径仅在解析对应磁盘时报告配置错误。
+        let disks: serde_json::Map<String, serde_json::Value> = config.disks.iter()
+            .map(|(name, disk)| (name.clone(), serde_json::to_value(disk).unwrap_or_default()))
+            .collect();
+        let section = serde_json::json!({ "default": config.default, "disks": disks });
+        let repository = crate::config::Repository::new([("filesystems".into(), section)].into());
+        Self(Arc::new(FilesystemManager::new(Arc::new(repository), base_path.to_owned())))
+    }
+
     pub(crate) fn from_manager(manager: Arc<FilesystemManager>) -> Self {
         Self(manager)
     }
@@ -140,6 +173,7 @@ impl StorageManager {
         let primary = self.resolve(&config.primary, stack)?;
         let fallback = self.resolve(&config.fallback, stack)?;
         Ok(Disk(primary.0.clone(), Some(Arc::new(ReadThrough {
+            temporary_directory: self.0.temporary_directory(),
             primary, fallback, promotion: config.promotion,
         }))))
     }
@@ -277,9 +311,12 @@ impl Disk {
         Ok(self.read_store(&path).await?.public_url(&path)?)
     }
 
-    pub async fn temporary_url(&self, path: &str, expiration: impl Into<Moment>) -> Result<String> {
-        let path = normalize(path, false)?;
-        Ok(self.read_store(&path).await?.temporary_url(&path, expiration).await?)
+    pub fn temporary_url(&self, path: &str, expiration: impl Into<Moment>) -> impl Future<Output = Result<String>> + Send {
+        let expiration = expiration.into().time();
+        async move {
+            let path = normalize(path, false)?;
+            Ok(self.read_store(&path).await?.temporary_url(&path, expiration).await?)
+        }
     }
 
     async fn read_store(&self, path: &str) -> Result<&FilesystemAdapter> {
@@ -306,18 +343,47 @@ impl Disk {
         Ok(false)
     }
 
-    pub async fn temporary_upload_url(
+    pub fn temporary_upload_url(
         &self, path: &str, expiration: impl Into<Moment>,
-    ) -> Result<SignedRequest> {
-        let request = self.0.temporary_upload_url(&normalize(path, false)?, expiration).await?;
-        Ok(SignedRequest { url: request.url, method: Method::PUT, headers: request.headers })
+    ) -> impl Future<Output = Result<SignedRequest>> + Send {
+        let expiration = expiration.into().time();
+        async move {
+            let request = self.0.temporary_upload_url(&normalize(path, false)?, expiration).await?;
+            Ok(SignedRequest { url: request.url, method: Method::PUT, headers: request.headers })
+        }
     }
 
     pub async fn copy(&self, path: &str, destination: &str) -> Result<()> {
+        if let Some(pair) = &self.1 {
+            if pair.primary.exists(path).await? {
+                return Box::pin(pair.primary.copy(path, destination)).await;
+            }
+            // 从备用盘直接复制至目标，避免按读取策略回填原路径。
+            return pair.fallback.copy_to_disk_as(&pair.primary, path, destination).await;
+        }
         self.copy_to_disk_as(self, path, destination).await
     }
 
     pub async fn move_to(&self, path: &str, destination: &str) -> Result<()> {
+        if let Some(pair) = &self.1 {
+            let path = normalize(path, false)?;
+            let target = normalize(destination, false)?;
+            if self.deletes_target(&path, &pair.primary, &target).await? {
+                return Err(Error::new(500, InvalidPath {
+                    path: target,
+                    reason: "源文件和目标文件不能是同一对象",
+                }));
+            }
+            if pair.primary.exists(&path).await? {
+                Box::pin(pair.primary.move_to(&path, &target)).await?;
+            } else {
+                pair.fallback.copy_to_disk_as(&pair.primary, &path, &target).await?;
+            }
+            if pair.fallback.exists(&path).await? {
+                pair.fallback.delete(&path).await?;
+            }
+            return Ok(());
+        }
         self.move_to_disk_as(self, path, destination).await
     }
 
@@ -387,7 +453,11 @@ impl Disk {
             }
             // 分段请求也必须回填完整文件。暂存后复查主盘，优先返回并发写入的新内容。
             let mut file = Box::pin(pair.fallback.read_range(&path, None)).await?;
-            let temp = tokio::task::spawn_blocking(tempfile::tempfile).await??;
+            let directory = pair.temporary_directory.clone();
+            let temp = tokio::task::spawn_blocking(move || {
+                std::fs::create_dir_all(&directory)?;
+                tempfile::tempfile_in(directory)
+            }).await??;
             let mut spool = tokio::fs::File::from_std(temp);
             while let Some(chunk) = file.stream.next().await {
                 spool.write_all(&chunk?).await?;
@@ -403,7 +473,7 @@ impl Disk {
                 if pair.promotion == Promotion::Required {
                     return Err(error);
                 }
-                tracing::warn!(%error, "读穿盘回填失败");
+                crate::report(error);
             }
             let start = range.and_then(|value| single_range(value, file.metadata.size))
                 .flatten().map_or(0, |range| range.start);
@@ -422,6 +492,11 @@ impl Disk {
             last_modified: file.last_modified,
         };
         let stream = ReaderStream::new(file.reader).map(|chunk| chunk.map_err(Error::from)).boxed();
+        let stream = if range.is_none() {
+            checked_stream(stream, size)
+        } else {
+            stream
+        };
         Ok(ReadFile { metadata, stream })
     }
 
@@ -492,6 +567,9 @@ impl Disk {
     pub async fn get_with_limit(&self, path: &str, limit: u64) -> Result<Bytes> {
         if self.1.is_some() {
             let mut file = self.read_stream(path).await?;
+            if file.metadata.size > limit {
+                return Err(Error::new(500, TooLarge { limit }));
+            }
             let mut bytes = Vec::new();
             while let Some(chunk) = file.stream.next().await {
                 let chunk = chunk?;

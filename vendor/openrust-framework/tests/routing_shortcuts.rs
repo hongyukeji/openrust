@@ -5,7 +5,7 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Body, HeaderMap, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{Body, HeaderMap, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::{RouteGroup, Router, RoutingError, ViewRouteOptions},
     support::{
         ProviderResult, ServiceProvider,
@@ -48,7 +48,7 @@ impl Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             Ok(next.run(request).await.header(
@@ -65,7 +65,7 @@ impl Middleware for InspectTarget {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             assert_eq!(request.current_route().unwrap().handler(), self.0);

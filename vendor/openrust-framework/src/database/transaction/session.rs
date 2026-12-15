@@ -29,7 +29,7 @@ impl Level {
         self.open.store(false, Ordering::Release);
     }
 
-    fn is_open(&self) -> bool {
+    pub(super) fn is_open(&self) -> bool {
         self.open.load(Ordering::Acquire)
     }
 
@@ -377,7 +377,10 @@ pub(super) fn joined(connection: Option<&Connection>) -> DatabaseResult<Option<J
         .try_with(|scopes| {
             for scope in scopes.iter().rev() {
                 let belongs = match connection {
-                    Some(connection) => scope.connection.same_query_source(connection),
+                    Some(connection) => Arc::ptr_eq(
+                        &scope.connection.transaction_identity,
+                        &connection.transaction_identity,
+                    ),
                     None => {
                         scope.application.as_ref().map(Weak::as_ptr)
                             == application.as_ref().map(Arc::as_ptr)

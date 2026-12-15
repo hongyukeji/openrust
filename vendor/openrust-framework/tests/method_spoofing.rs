@@ -4,7 +4,7 @@ use openrust::{
     contracts::http::Middleware,
     foundation::configuration::Routing,
     http::{
-        Body, HttpError, HttpFuture, Method, MethodOverride, Next, Request, Response, StatusCode,
+        Body, HttpError, HttpFuture, Method, MethodOverride, BorrowedNext, Request, Response, StatusCode,
         middleware::SpoofMethods,
     },
     routing::Router,
@@ -21,7 +21,7 @@ impl Middleware for ObserveMethod {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let method = request.method().clone();

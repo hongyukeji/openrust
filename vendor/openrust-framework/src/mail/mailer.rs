@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    MailFuture, MailResult, Mailable, Message, MessageDraft, SendQueuedMailable, SentMessage,
+    MailFuture, MailResult, Mailable, Email, MessageDraft, SendQueuedMailable, DeliveredMessage,
     mailables::Address,
     message_customization::MessageCustomizers,
     pending_mail::Recipients,
@@ -35,6 +35,7 @@ pub struct Mailer {
     pub(super) transport: Arc<dyn Transport>,
     pub(super) captured: Option<Arc<ArrayTransport>>,
     pub(super) fake: super::mail_fake::FakeState,
+    pub(super) typed_fakes: Arc<super::typed_fake::Fakes>,
     pub(super) customizers: Arc<MessageCustomizers>,
 }
 
@@ -105,15 +106,15 @@ impl Mailer {
         defaults
     }
 
-    pub fn sent(&self) -> Option<Vec<SentMessage>> {
+    pub fn sent(&self) -> Option<Vec<DeliveredMessage>> {
         self.captured.as_ref().map(|transport| transport.messages())
     }
 
-    pub async fn send(&self, mailable: &dyn Mailable) -> MailResult<Option<SentMessage>> {
+    pub async fn send(&self, mailable: &dyn Mailable) -> MailResult<Option<DeliveredMessage>> {
         self.deliver(mailable, Recipients::default()).await
     }
 
-    pub async fn send_now(&self, mailable: &dyn Mailable) -> MailResult<Option<SentMessage>> {
+    pub async fn send_now(&self, mailable: &dyn Mailable) -> MailResult<Option<DeliveredMessage>> {
         self.send_now_to(mailable, Recipients::default()).await
     }
 
@@ -131,7 +132,7 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: Recipients,
-    ) -> MailResult<Option<SentMessage>> {
+    ) -> MailResult<Option<DeliveredMessage>> {
         if let Some(options) = mailable.queue_options() {
             self.enqueue(mailable, recipients, options, None).await?;
             return Ok(None);
@@ -143,7 +144,7 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: Recipients,
-    ) -> MailResult<Option<SentMessage>> {
+    ) -> MailResult<Option<DeliveredMessage>> {
         self.send_immediately(mailable, recipients).await
     }
 
@@ -151,7 +152,7 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: Recipients,
-    ) -> MailResult<Option<SentMessage>> {
+    ) -> MailResult<Option<DeliveredMessage>> {
         self.send_with_context(mailable, recipients, mailable.kind(), false)
             .await
     }
@@ -162,7 +163,7 @@ impl Mailer {
         recipients: Recipients,
         kind: &str,
         queued: bool,
-    ) -> MailResult<Option<SentMessage>> {
+    ) -> MailResult<Option<DeliveredMessage>> {
         let locale = recipients
             .locale
             .as_deref()
@@ -176,11 +177,21 @@ impl Mailer {
                 .map_err(super::composition)??,
             None => self.compose(mailable, &recipients).await?,
         };
+        self.deliver_composed(message, kind, queued, locale).await
+    }
+
+    pub(super) async fn deliver_composed(
+        &self,
+        message: Email,
+        kind: &str,
+        queued: bool,
+        locale: Option<String>,
+    ) -> MailResult<Option<DeliveredMessage>> {
         let fake = self.fake.read().expect("mail fake lock poisoned").clone();
         if let Some(fake) = fake {
-            let sent = SentMessage { message };
+            let sent = DeliveredMessage::new(message, Default::default());
             fake.record(super::RecordedMail {
-                kind: mailable.kind().into(),
+                kind: kind.into(),
                 mailer: self.name.clone(),
                 envelope: sent.message.1.envelope.clone(),
                 locale: locale.clone().or_else(|| Lang::get_locale().ok()),
@@ -189,6 +200,10 @@ impl Mailer {
             });
             return Ok(Some(sent));
         }
+        self.transmit(message, kind, queued).await
+    }
+
+    pub(super) async fn transmit(&self, message: Email, kind: &str, queued: bool) -> MailResult<Option<DeliveredMessage>> {
         let before = self
             .events
             .until(
@@ -216,7 +231,8 @@ impl Mailer {
             mail.mailer = self.name.as_str(),
             error.type = tracing::field::Empty,
         );
-        let sent = trace_notification(span, async { self.transport.send(&message).await }).await?;
+        let receipt = trace_notification(span, async { self.transport.send(&message).await }).await?;
+        let sent = DeliveredMessage::new(message, receipt);
         self.events
             .dispatch(
                 Arc::new(super::events::MessageSent {
@@ -236,7 +252,7 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: &Recipients,
-    ) -> MailResult<Message> {
+    ) -> MailResult<Email> {
         trace_notification(
             super::render_span(),
             self.compose_message(mailable, recipients),
@@ -248,8 +264,14 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: &Recipients,
-    ) -> MailResult<Message> {
+    ) -> MailResult<Email> {
+        let draft = self.render_draft(mailable, recipients)?;
+        Email::prepare(draft).await
+    }
+
+    pub(super) fn render_draft(&self, mailable: &dyn Mailable, recipients: &Recipients) -> MailResult<MessageDraft> {
         let defaults = self.addresses();
+        let mailable = mailable.build().map_err(super::composition)?;
         let mut envelope = mailable.envelope()?;
         recipients.fill(&mut envelope);
         if envelope.from.is_none() {
@@ -269,23 +291,22 @@ impl Mailer {
             &self.markdown,
         )?;
         self.customizers.apply(&mut draft)?;
+        mailable.append_attachments(&mut draft);
         if let Some(address) = defaults.to {
             draft.envelope.to = vec![address];
             draft.envelope.cc.clear();
             draft.envelope.bcc.clear();
         }
-        // Storage and URL resolution can hold large transport futures.
-        for source in std::mem::take(&mut draft.attachment_sources) {
-            draft.attachments.push(Box::pin(source.resolve()).await?);
+        Ok(draft)
+    }
+
+    pub(crate) fn apply_queue_defaults(&self, options: &mut DispatchOptions) {
+        if options.connection.is_none() {
+            options.connection = self.queue_connection.clone();
         }
-        draft.attachments.extend(mailable.attachments()?);
-        for source in mailable.attachment_sources()? {
-            draft.attachments.push(Box::pin(source.resolve()).await?);
+        if options.queue.is_none() {
+            options.queue = self.queue.clone();
         }
-        draft
-            .inline_attachments
-            .extend(mailable.inline_attachments()?);
-        Message::compose(draft)
     }
 
     pub(super) async fn enqueue(
@@ -295,22 +316,21 @@ impl Mailer {
         mut options: DispatchOptions,
         transaction: Option<&mut Transaction>,
     ) -> MailResult<Option<String>> {
-        options.connection = options.connection.or_else(|| self.queue_connection.clone());
-        options.queue = options.queue.or_else(|| self.queue.clone());
+        self.apply_queue_defaults(&mut options);
         let fake = self.fake.read().expect("mail fake lock poisoned").clone();
         if let Some(fake) = fake {
-            let prepared = super::PreparedMail::prepare(&self.name, mailable, recipients).await?;
+            let prepared = super::PreparedMail::prepare(self, mailable, recipients)?;
             fake.record(super::RecordedMail {
                 kind: mailable.kind().into(),
                 mailer: self.name.clone(),
-                envelope: prepared.envelope,
+                envelope: prepared.draft.envelope,
                 locale: prepared.locale,
                 message: None,
                 queue: Some(options),
             });
             return Ok(None);
         }
-        SendQueuedMailable::dispatch(&self.name, mailable, recipients, options, transaction).await
+        SendQueuedMailable::dispatch(self, mailable, recipients, options, transaction).await
     }
 }
 
@@ -318,14 +338,14 @@ impl Contract for Mailer {
     fn send<'a>(
         &'a self,
         mailable: &'a dyn Mailable,
-    ) -> MailFuture<'a, MailResult<Option<SentMessage>>> {
+    ) -> MailFuture<'a, MailResult<Option<DeliveredMessage>>> {
         Box::pin(self.send(mailable))
     }
 
     fn send_now<'a>(
         &'a self,
         mailable: &'a dyn Mailable,
-    ) -> MailFuture<'a, MailResult<Option<SentMessage>>> {
+    ) -> MailFuture<'a, MailResult<Option<DeliveredMessage>>> {
         Box::pin(self.send_immediately(mailable, Recipients::default()))
     }
 }

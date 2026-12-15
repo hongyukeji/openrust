@@ -84,7 +84,8 @@ impl Running {
     ) -> reqwest::Response {
         let mut query = BTreeMap::from([
             ("auth_key".into(), key.to_owned()),
-            ("auth_timestamp".into(), "1700000000".into()),
+            ("auth_timestamp".into(), std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs().to_string()),
             ("auth_version".into(), "1.0".into()),
         ]);
         query.extend(

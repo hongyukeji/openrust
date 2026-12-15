@@ -2,7 +2,7 @@ use ::http::{HeaderValue, header};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// 为响应补充默认安全头，保留应用显式指定的值。
@@ -25,7 +25,7 @@ impl Middleware for SecurityHeaders {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let mut response = next.run(request).await;

@@ -76,6 +76,9 @@ impl BroadcastController {
     }
 
     async fn authorize(&self, request: &mut Request) -> Result<Response, HttpError> {
+        if let Ok(session) = request.session_mut() {
+            session.reflash();
+        }
         let container = crate::support::facades::current_container()
             .ok_or_else(|| http_error(BroadcastException::NoRegistrationScope))?;
         if self.channels.is_empty() || (self.factory.is_none() && !container.bound::<dyn Factory>())
@@ -89,9 +92,6 @@ impl BroadcastController {
         let broadcaster = factory
             .connection(self.channels.connection())
             .map_err(http_error)?;
-        if let Ok(session) = request.session_mut() {
-            session.reflash();
-        }
         Broadcast::with_channel_registry(
             container,
             self.channels.clone(),
@@ -114,7 +114,7 @@ impl Handler for BroadcastController {
             }
             let response = match result {
                 Ok(response) => response,
-                Err(error) => crate::http::Next::render_error(request, error).await,
+                Err(error) => crate::http::BorrowedNext::render_error(request, error).await,
             };
             Ok(response.header(
                 http::header::CACHE_CONTROL,

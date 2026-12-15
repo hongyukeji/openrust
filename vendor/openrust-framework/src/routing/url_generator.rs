@@ -249,7 +249,7 @@ impl UrlValue<'_> {
     pub(super) fn for_placeholder(
         self,
         field: Option<&str>,
-        handler: bool,
+        preserve_segments: bool,
     ) -> UrlResult<Option<Self>> {
         match self {
             Self::OwnedModel(model) => model.__route_parameter(field),
@@ -370,22 +370,17 @@ impl UrlGenerator {
 
     pub(crate) fn signed_absolute_url(
         &self,
-        target: &str,
-        parameters: &[RouteParameter],
+        target: String,
         expiration: Option<SystemTime>,
     ) -> UrlResult<String> {
-        let parsed = valid_http_url(target)?;
+        let parsed = valid_http_url(&target)?;
         if parsed
             .query_pairs()
             .any(|(name, _)| name == "expires" || name == "signature")
         {
             return Err(UrlError::ReservedSignatureParameter);
         }
-        self.sign_route_url(parameters, expiration, false, |parameters| {
-            let query = query_string(parameters, true)?;
-            let separator = if target.contains('?') { "&" } else { "?" };
-            Ok(format!("{target}{separator}{query}"))
-        })
+        self.sign_route_url(&[], expiration, true, |_| Ok(target))
     }
 
     pub(crate) fn current_time(&self) -> SystemTime {
@@ -406,7 +401,7 @@ impl UrlGenerator {
             return Err(UrlError::ReservedSignatureParameter);
         }
         let mut parameters = parameters.to_vec();
-        if let Some(expiration) = expiration {
+        if let Some(expiration) = expiration.filter(|_| !native) {
             parameters.push(RouteParameter::named(
                 "expires",
                 unix_seconds(expiration)?.to_string(),
@@ -415,6 +410,13 @@ impl UrlGenerator {
         let key = self.signing_key()?;
         let mut target = route_url(&mut parameters)?;
         let signature = if native {
+            // 保留字段不参与路径或域名占位符匹配，必须出现在待签名查询串中。
+            if let Some(expiration) = expiration {
+                let seconds = expiration.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                target.push(if target.contains('?') { '&' } else { '?' });
+                target.push_str("expires=");
+                target.push_str(&seconds.to_string());
+            }
             let uri: Uri = target.parse().map_err(|_| UrlError::InvalidOrigin)?;
             let scheme = uri.scheme_str().ok_or(UrlError::InvalidOrigin)?;
             let authority = uri.authority().ok_or(UrlError::InvalidOrigin)?;
@@ -474,8 +476,13 @@ impl UrlGenerator {
         root: &str,
         path: &str,
         route: Option<&RouteUrlGenerator>,
+        handler: bool,
     ) -> String {
-        let path = format!("/{}", path.trim_matches('/'));
+        let path = if preserve_segments {
+            path.to_owned()
+        } else {
+            format!("/{}", path.trim_matches('/'))
+        };
         let root = self
             .host_formatter
             .as_ref()
@@ -484,6 +491,9 @@ impl UrlGenerator {
             .path_formatter
             .as_ref()
             .map_or(path.clone(), |format| format(&path, route));
+        if preserve_segments && path.starts_with('/') && path != "/" {
+            return format!("{}{path}", root.trim_end_matches('/'));
+        }
         format!(
             "{}/{}",
             root.trim_end_matches('/'),
@@ -648,6 +658,26 @@ impl UrlGenerator {
         &self,
         request: &Request,
         ignore: &[String],
+        protected: &[&str],
+    ) -> Result<(), super::signed::InvalidSignature> {
+        self.validate_absolute_signature_at(
+            &request.origin(),
+            request.path(),
+            request.uri().query(),
+            ignore,
+            protected,
+            self.current_time(),
+        )
+    }
+
+    pub(crate) fn validate_absolute_signature_at(
+        &self,
+        origin: &str,
+        path: &str,
+        query: Option<&str>,
+        ignore: &[String],
+        protected: &[&str],
+        now: SystemTime,
     ) -> Result<(), super::signed::InvalidSignature> {
         let keys = self
             .config
@@ -658,15 +688,17 @@ impl UrlGenerator {
         let configured = configured.as_ref().and_then(Value::as_array);
         super::signed::verify(
             keys,
-            &request.origin(),
-            request.path(),
-            request.uri().query(),
+            origin,
+            path,
+            query,
             |name| {
-                ignore.iter().any(|ignored| ignored == name)
-                    || configured
-                        .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+                !protected.contains(&name)
+                    && (ignore.iter().any(|ignored| ignored == name)
+                        || configured.is_some_and(|names| {
+                            names.iter().any(|item| item.as_str() == Some(name))
+                        }))
             },
-            self.current_time(),
+            now,
         )
     }
 
@@ -843,7 +875,7 @@ impl Contract for UrlGenerator {
         }
         let root_text = root.as_str().trim_end_matches('/');
         let path = output.strip_prefix(root_text).unwrap_or(&output);
-        output = self.format(root_text, path, None);
+        output = self.format(root_text, path, None, false);
         if let Some(query) = query {
             output.push('?');
             output.push_str(query);

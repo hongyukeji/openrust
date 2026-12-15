@@ -70,6 +70,45 @@ pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
     })
 }
 
+pub(super) fn slack_action(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
+    let Options { name, setters, .. } = options(args)?;
+    if item.trait_.is_some() || !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
+        return Err(Error::new_spanned(&item, "Slack 动作需要无泛型的固有 impl"));
+    }
+    let ty = &item.self_ty;
+    let Type::Path(path) = ty.as_ref() else {
+        return Err(Error::new_spanned(ty, "Slack 动作需要具名类型"));
+    };
+    let ident = &path.path.segments.last().expect("具名类型").ident;
+    let name = name.map_or_else(
+        || quote!(concat!(module_path!(), "::", stringify!(#ident))),
+        |name| quote!(#name),
+    );
+    let handle = method(&item, "handle")?
+        .ok_or_else(|| Error::new_spanned(&item, "Slack 动作缺少 handle 方法"))?;
+    let (resolve, values) = resolve_arguments(handle.sig.inputs.iter().skip(1), false, true)?;
+    Ok(quote! {
+        #item
+        impl ::openrust::slack::Action for #ty {
+            const NAME: &'static str = #name;
+            fn options() -> ::openrust::queue::JobOptions {
+                #[allow(unused_imports)] use ::openrust::time::ToSpan as _;
+                ::openrust::queue::JobOptions::new() #(#setters)*
+            }
+            async fn handle(self, __interaction: &::openrust::slack::Interaction) -> ::openrust::Result<()> {
+                #(#resolve)*
+                ::openrust::queue::__JobResult::into_result(<#ty>::handle(self, #(#values),*).await)
+            }
+        }
+        ::openrust::queue::__inventory::submit! {
+            ::openrust::slack::__Registration::new::<#ty>()
+        }
+        ::openrust::queue::__inventory::submit! {
+            ::openrust::queue::__Registration::new::<::openrust::slack::__Handle<#ty>>()
+        }
+    })
+}
+
 pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
     let Options {
         name,
@@ -196,6 +235,14 @@ pub(super) fn arguments<'a>(
     arguments: impl Iterator<Item = &'a FnArg>,
     failed: bool,
 ) -> syn::Result<(Vec<TokenStream>, Vec<TokenStream>)> {
+    resolve_arguments(arguments, failed, false)
+}
+
+fn resolve_arguments<'a>(
+    arguments: impl Iterator<Item = &'a FnArg>,
+    failed: bool,
+    slack: bool,
+) -> syn::Result<(Vec<TokenStream>, Vec<TokenStream>)> {
     let mut provided = HashSet::new();
     let mut resolve = Vec::new();
     let mut values = Vec::new();
@@ -217,11 +264,13 @@ pub(super) fn arguments<'a>(
                 .last()
                 .map(|segment| segment.ident.to_string())
                 .unwrap_or_default();
-            if name == "Attempt" || (failed && name == "Error") {
+            if (slack && name == "Interaction") || (!slack && name == "Attempt") || (failed && name == "Error") {
                 if !provided.insert(name.clone()) {
                     return Err(Error::new_spanned(ty, format!("只能接收一个 &{name}")));
                 }
-                values.push(if name == "Attempt" {
+                values.push(if slack {
+                    quote!(__interaction)
+                } else if name == "Attempt" {
                     quote!(__job_attempt)
                 } else {
                     quote!(__job_error)
@@ -237,7 +286,8 @@ pub(super) fn arguments<'a>(
         } else {
             return Err(Error::new_spanned(
                 ty,
-                "队列任务方法参数须为 Inject<T>、Section<T>、&Attempt 或失败方法的 &Error",
+                if slack { "Slack 动作参数须为 Inject<T>、Section<T> 或 &Interaction" }
+                else { "队列任务方法参数须为 Inject<T>、Section<T>、&Attempt 或失败方法的 &Error" },
             ));
         }
     }

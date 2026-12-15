@@ -330,7 +330,7 @@ impl DatabaseStorage {
         let updates = Arc::new(updates);
         let chunk = self.chunk;
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let batch = batch.clone();
                     let entries = entries.clone();

@@ -4,7 +4,7 @@ use openrust::{
     config::Environment,
     http::{
         HttpFuture,
-        client::{Factory, PendingRequest, Response},
+        client::{Factory, RequestBuilder, Response},
     },
     support::Str,
 };
@@ -53,7 +53,7 @@ impl GeminiTextProvider {
         endpoint: TextEndpoint,
         model: &str,
         timeout: Option<Duration>,
-    ) -> AiResult<(PendingRequest, String)> {
+    ) -> AiResult<(RequestBuilder, String)> {
         if !self.supports_endpoint(endpoint) {
             return Err(AiError::EndpointNotSupported);
         }

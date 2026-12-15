@@ -13,7 +13,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware, TerminableMiddleware},
     foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, Next, Request, RequestParts, Response, ResponseParts,
+        Body, HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts,
         StatusCode,
     },
     routing::{MiddlewareEntry, RoutingError},
@@ -359,7 +359,7 @@ impl<const ID: u8> Middleware for Record<ID> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.events.send(("handle", self.name)).unwrap();

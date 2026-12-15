@@ -20,6 +20,7 @@ type GuardHandler = dyn for<'a> Fn(&'a serde_json::Value) -> NotificationFuture<
 
 /// Resolves notification channels and dispatches notifications.
 pub struct ChannelManager {
+    pub(crate) typed_fakes: crate::notification::Fakes,
     channels: RwLock<HashMap<String, Arc<dyn Channel>>>,
     default_channel: RwLock<String>,
     fake: RwLock<Option<Arc<NotificationFake>>>,
@@ -30,6 +31,7 @@ impl Default for ChannelManager {
     fn default() -> Self {
         Self {
             default_channel: RwLock::new("mail".into()),
+            typed_fakes: Default::default(),
             fake: RwLock::default(),
             queue_guards: RwLock::default(),
             channels: RwLock::new(

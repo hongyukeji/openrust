@@ -2,7 +2,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, Next, Request, Response, StatusCode,
+        Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode,
         middleware::ProtectSensitiveData,
     },
     support::facades::Route,
@@ -15,7 +15,7 @@ impl Middleware for InspectEarly {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let expected = request.uri().path().starts_with("/reset/");

@@ -93,6 +93,7 @@ impl<T: Send + Sync + 'static> crate::contracts::events::Event for NamedEvent<T>
 /// The transaction scope for an event dispatch.
 #[derive(Default)]
 pub struct EventContext<'tx> {
+    pub(crate) held_listeners: Option<Vec<EventFuture<'static, crate::Result<()>>>>,
     transaction: Option<&'tx mut crate::database::Transaction>,
     socket: Option<String>,
     arguments: Option<EventArguments<'tx>>,

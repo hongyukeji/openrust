@@ -100,9 +100,14 @@ impl FilesystemAdapter {
     }
 
     fn check_mount(&self, path: &str) -> FilesystemResult<()> {
-        if self.nested_mounts.as_ref().is_some_and(|mounts| {
-            mounts.iter().any(|prefix| path.starts_with(prefix))
-        }) {
+        use crate::support::facades::Facade;
+        let Some(mounts) = &self.nested_mounts else { return Ok(()) };
+        let name = self.signed_route.as_deref()
+            .and_then(|route| route.strip_prefix("storage."))
+            .ok_or(FilesystemError::UnsupportedOperation)?;
+        if mounts.iter().any(|prefix| path.starts_with(prefix))
+            || !super::Storage::get_facade_root()?.owns_mount(name, self)
+        {
             return Err(FilesystemError::UnsupportedOperation);
         }
         Ok(())
@@ -305,13 +310,8 @@ impl FilesystemAdapter {
         } else {
             name.to_owned()
         };
-        let mut parameters = vec![RouteParameter::named(
-            "path",
-            path.replace('%', "%25")
-                .replace('?', "%3F")
-                .replace('#', "%23")
-                .replace('&', "%26"),
-        )];
+        // 命名路由负责路径转义。预编码会让签名指向包含转义序列的另一个文件。
+        let mut parameters = vec![RouteParameter::named("path", path)];
         self.check_mount(path)?;
         if self.nested_mounts.is_some() {
             parameters.push(RouteParameter::named("operation", if upload { "upload" } else { "download" }));
@@ -960,21 +960,14 @@ impl FilesystemAdapter {
         self.list(directory, true, true).await
     }
 
-    pub(crate) fn entries(
-        &self, path: &str, recursive: bool, directories: bool,
-    ) -> crate::stream::BoxStream<'_, FilesystemResult<String>> {
-        if let Driver::S3(disk) = &self.driver {
-            return disk.entries(path, recursive, directories);
+    pub(crate) fn entries<'a>(
+        &'a self, path: &'a str, recursive: bool, directories: bool,
+    ) -> crate::stream::BoxStream<'a, FilesystemResult<String>> {
+        match &self.driver {
+            Driver::S3(disk) => disk.entries(path, recursive, directories),
+            Driver::Local(disk) => disk.entries(path.to_owned(), recursive, directories),
+            Driver::Custom(disk) => disk.list_entries(path, recursive, directories),
         }
-        if let Driver::Local(disk) = &self.driver {
-            return disk.entries(path.to_owned(), recursive, directories);
-        }
-        let path = path.to_owned();
-        Box::pin(async_stream::try_stream! {
-            for entry in self.list(Some(&path), recursive, directories).await? {
-                yield entry;
-            }
-        })
     }
 
     async fn list(
@@ -1111,7 +1104,7 @@ fn normalize_upload_path(path: &str, allow_empty: bool) -> FilesystemResult<Stri
 }
 
 // 重复的中间分隔符按磁盘相对路径归一化；其余路径保护仍由统一校验执行。
-fn normalize_path(path: &str) -> FilesystemResult<std::borrow::Cow<'_, str>> {
+pub(super) fn normalize_path(path: &str) -> FilesystemResult<std::borrow::Cow<'_, str>> {
     let normalized = if path.contains("//") && !path.starts_with('/') && !path.ends_with('/') {
         std::borrow::Cow::Owned(
             path.split('/')

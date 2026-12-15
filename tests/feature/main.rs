@@ -327,7 +327,7 @@ fn artisan_lists_descriptions_and_filters_all_output_formats() {
 #[test]
 fn artisan_invalid_option_uses_the_console_error_status() {
     let output = artisan(&["list", "--unknown-option"]);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     assert!(
         String::from_utf8(output.stderr)

@@ -1,10 +1,16 @@
 //! Mail composition, mailer selection, and delivery.
 
 mod drivers;
+mod background;
+mod builder;
+pub mod resend;
+mod text;
 pub mod events;
 mod facade;
 mod inline_attachment;
 mod mail_fake;
+mod typed_fake;
+pub use typed_fake::{fake, TypedMailFake, SentEmail, QueuedEmail};
 mod mail_manager;
 mod mail_service_provider;
 mod mailable;
@@ -27,13 +33,57 @@ pub use mail_fake::{MailFake, RecordedMail};
 pub use mail_manager::MailManager;
 pub use mail_service_provider::MailServiceProvider;
 pub use mailable::Mailable;
-pub use mailables::Address;
+pub use openrust_routing_macros::Mailable;
+
+#[doc(hidden)]
+pub fn __view_field(value: &impl serde::Serialize) -> MailResult<crate::view::ViewValue> {
+    serde_json::to_value(value).map(Into::into).map_err(composition)
+}
+pub use mailables::{Address, Recipients};
 pub use mailer::Mailer;
 pub use markdown::Markdown;
-pub use message::{Message, SentMessage};
+pub use message::{DeliveredMessage, Email, SentMessage};
+pub use builder::{Body, Message};
+
+/// 传输专用的可序列化选项，名称在排队和投递之间保持稳定。
+pub trait TransportOption: serde::Serialize + serde::de::DeserializeOwned {
+    const NAME: &'static str;
+}
+pub use mailables::AttachmentSource as Attachment;
 pub use message_customization::{MessageCustomization, MessageDraft};
-pub use pending_mail::PendingMail;
+pub use pending_mail::{BoundPendingMail, PendingMail, PendingQueue, PendingSend};
 pub use send_queued_mailable::SendQueuedMailable;
+
+/// 在发送时解析当前应用的邮件器。
+pub fn to(recipients: impl Recipients) -> PendingMail {
+    PendingMail::deferred().to(recipients)
+}
+
+pub fn mailer(name: impl Into<String>) -> PendingMail {
+    PendingMail::deferred().mailer(name)
+}
+
+/// 在当前应用中同步预览邮件，不解析传输驱动，也不要求收件人。
+#[track_caller]
+pub fn render<M: Mailable>(mailable: M) -> crate::Result<Email> {
+    use crate::support::facades::Facade as _;
+    Mail::get_facade_root()?.render_email(&mailable)
+}
+
+#[track_caller]
+pub fn send<M: Mailable>(mailable: M) -> PendingSend<M> {
+    PendingMail::deferred().send(mailable)
+}
+
+#[track_caller]
+pub fn queue<M: Mailable>(mailable: M) -> PendingQueue<M> {
+    PendingMail::deferred().queue(mailable)
+}
+
+#[track_caller]
+pub fn send_background<M: Mailable + 'static>(mailable: M) -> crate::Result<()> {
+    PendingMail::deferred().send_background(mailable)
+}
 
 /// An asynchronous mail operation.
 pub type MailFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -90,7 +140,7 @@ impl Error for MailError {
     }
 }
 
-fn composition(source: impl Into<Box<dyn Error + Send + Sync>>) -> MailError {
+pub(crate) fn composition(source: impl Into<Box<dyn Error + Send + Sync>>) -> MailError {
     MailError::Composition {
         source: source.into(),
     }
@@ -102,7 +152,7 @@ fn transport(source: impl Into<Box<dyn Error + Send + Sync>>) -> MailError {
     }
 }
 
-pub(crate) use pending_mail::Recipients;
+pub(crate) use pending_mail::Recipients as DeliveryRecipients;
 pub(crate) use send_queued_mailable::PreparedMail;
 
 mod address_defaults;

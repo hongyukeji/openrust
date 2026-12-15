@@ -165,7 +165,7 @@ impl FailedJobProvider {
         let factory = owner.make::<Factory>()?;
         let response=factory.without_global_configuration(|http|http.pending_request()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(10))
             .with_headers(headers).throw().retry_delays((0..9).map(|n|Duration::from_millis(500u64<<n)).collect::<Vec<_>>())
-            .retry_when(|error|!matches!(error,Error::RequestFailed(response) if response.status().as_u16()==403)).get(url).await.map_err(crate::queue::backend)?;
+            .retry_when(|error|!matches!(error,Error::Status(response) if response.status().as_u16()==403)).get(url).await.map_err(crate::queue::backend)?;
         let bytes = response.body().map_err(crate::queue::backend)?;
         let encrypted = std::str::from_utf8(&bytes).map_err(crate::queue::backend)?;
         let decrypted = owner

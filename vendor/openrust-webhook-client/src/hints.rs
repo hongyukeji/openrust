@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 mod storage;
 mod worker;
 use storage::HintStore;
-pub(crate) use storage::prune_expired_hints;
+pub(crate) use storage::{expired_condition, prune_expired_hints, recover_expired_hints};
 
 /// 仅在接收端按协议确认签名字段完全缺失时产生。
 pub struct UnverifiedHint<'a> {
@@ -49,6 +49,12 @@ pub trait WebhookHintPolicy: Send + Sync {
     ) -> HttpFuture<'a, Result<Option<String>>>;
 }
 
+struct PendingHint {
+    id: String,
+    revision: String,
+    task_id: String,
+}
+
 /// 给查单任务使用的最小快照，由独立提示存储恢复。
 pub struct WebhookHint {
     id: String,
@@ -56,6 +62,7 @@ pub struct WebhookHint {
     profile: String,
     revision: String,
     task_id: String,
+    expires_at: i64,
 }
 
 impl WebhookHint {
@@ -74,12 +81,31 @@ impl WebhookHint {
     pub fn task_id(&self) -> &str {
         &self.task_id
     }
+
+    /// 由写库签发的截止时间（Unix 秒），到达此时间即失效。
+    pub fn expires_at(&self) -> i64 {
+        self.expires_at
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HintOutcome {
+    Completed,
+    Ignored,
 }
 
 pub trait ProcessWebhookHint: Send + Sync {
     /// Worker 查单前重新确认该范围和修订中的本地任务仍然有效。
     fn is_registered<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<bool>>;
     fn handle<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<()>>;
+
+    /// 登记检查与实际写入之间任务可能失效，允许以最终写入结果决定状态。
+    fn handle_registered<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<HintOutcome>> {
+        Box::pin(async move {
+            self.handle(hint).await?;
+            Ok(HintOutcome::Completed)
+        })
+    }
 }
 
 pub struct QueuedWebhookHint {
@@ -189,6 +215,7 @@ impl ReceivesUnverifiedHint for HintReceiver {
                 JobOptions {
                     max_tries: Some(1),
                     timeout: Some(Duration::from_secs(15)),
+                    fail_on_timeout: true,
                     ..Default::default()
                 },
             );
@@ -200,7 +227,7 @@ impl ReceivesUnverifiedHint for HintReceiver {
 }
 
 mod wire {
-    use super::WebhookHint;
+    use super::PendingHint;
 
     #[derive(serde::Serialize, serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -209,8 +236,8 @@ mod wire {
         pub revision: &'a str,
     }
 
-    impl<'a> From<&'a WebhookHint> for Receipt<'a> {
-        fn from(hint: &'a WebhookHint) -> Self {
+    impl<'a> From<&'a PendingHint> for Receipt<'a> {
+        fn from(hint: &'a PendingHint) -> Self {
             Self {
                 id: &hint.id,
                 revision: &hint.revision,

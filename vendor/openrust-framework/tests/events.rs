@@ -423,13 +423,13 @@ async fn verify(connection: Json) {
     );
 
     let result = db
-        .transaction(
+        .transaction_boxed(
             |transaction| {
                 Box::pin(async move {
                     transaction
                         .insert("insert into event_records (id) values (2)", &[])
                         .await?;
-                    transaction.after_commit(|| {
+                    transaction.after_commit_boxed(|| {
                         Box::pin(async { Err(DatabaseError::InvalidQuery("callback failure")) })
                     })?;
                     Ok(())

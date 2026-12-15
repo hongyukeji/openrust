@@ -95,6 +95,7 @@ pub struct LogManager {
 struct ChannelDirectory {
     generation: u64,
     entries: HashMap<String, Arc<Logger>>,
+    members: HashMap<String, Vec<String>>,
 }
 
 impl LogManager {
@@ -347,7 +348,23 @@ impl LogManager {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         channels.generation = channels.generation.wrapping_add(1);
-        let removed = channels.entries.remove(name.trim());
+        // 栈展开后持有旧处理器，必须按构建时的成员关系逐层失效。
+        let mut pending = vec![name.trim().to_owned()];
+        let mut removed = Vec::new();
+        while let Some(child) = pending.pop() {
+            if let Some(logger) = channels.entries.remove(&child) {
+                removed.push(logger);
+            }
+            channels.members.remove(&child);
+            channels.members.retain(|parent, members| {
+                if members.contains(&child) {
+                    pending.push(parent.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+        }
         drop(channels);
         self.tracing_revision.fetch_add(1, std::sync::atomic::Ordering::Release);
         drop(removed);
@@ -473,6 +490,7 @@ impl LogManager {
             diagnostics: &mut diagnostics,
             settings: &settings,
             ancestors: Vec::new(),
+            members: Vec::new(),
         });
         report(&settings.emergency, &diagnostics)?;
         result
@@ -652,6 +670,7 @@ struct Resolution<'a, 'settings> {
     diagnostics: &'a mut Vec<LogError>,
     settings: &'a Settings<'settings>,
     ancestors: Vec<String>,
+    members: Vec<String>,
 }
 
 impl Resolution<'_, '_> {
@@ -679,7 +698,9 @@ impl Resolution<'_, '_> {
             .get(name)
             .ok_or_else(|| LogError::UnknownChannel(name.to_owned()))?;
         self.ancestors.push(name.to_owned());
+        let parent_members = std::mem::take(&mut self.members);
         let built = self.build(name, config);
+        let members = std::mem::replace(&mut self.members, parent_members);
         self.ancestors.pop();
         let logger = built?;
         let mut channels = self
@@ -690,11 +711,14 @@ impl Resolution<'_, '_> {
         if channels.generation != self.generation {
             return Ok(logger);
         }
-        Ok(channels
-            .entries
-            .entry(name.to_owned())
-            .or_insert_with(|| logger.clone())
-            .clone())
+        if let Some(cached) = channels.entries.get(name) {
+            return Ok(cached.clone());
+        }
+        if !members.is_empty() {
+            channels.members.insert(name.to_owned(), members);
+        }
+        channels.entries.insert(name.to_owned(), logger.clone());
+        Ok(logger)
     }
 
     fn or_emergency(&mut self, logger: LogResult<Arc<Logger>>) -> Arc<Logger> {
@@ -1100,7 +1124,9 @@ impl Resolution<'_, '_> {
             let logger = match member {
                 StackChannel::Logger(logger) => logger,
                 StackChannel::Named(name) => {
-                    let channel = self.channel(name.trim());
+                    let name = name.trim();
+                    self.members.push(name.to_owned());
+                    let channel = self.channel(name);
                     if matches!(channel, Err(LogError::CyclicStack)) {
                         return Err(LogError::CyclicStack);
                     }

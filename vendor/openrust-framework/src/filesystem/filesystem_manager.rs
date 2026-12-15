@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Mutex, OnceLock, RwLock},
 };
 
 use serde::Deserialize;
@@ -13,7 +13,11 @@ use super::{
     LocalPermissions, S3DiskConfig, Visibility,
 };
 
-type ResolvedDisk = Arc<Mutex<Option<Arc<FilesystemAdapter>>>>;
+#[derive(Default)]
+struct ResolvedDisk {
+    initializing: Mutex<()>,
+    adapter: OnceLock<Arc<FilesystemAdapter>>,
+}
 
 #[derive(Default)]
 struct FakeRegistry {
@@ -29,7 +33,7 @@ type DriverFactory = dyn Fn(&FilesystemManager, &serde_json::Value) -> Filesyste
 pub struct FilesystemManager {
     config: Arc<dyn Repository>,
     base_path: PathBuf,
-    disks: Mutex<HashMap<String, ResolvedDisk>>,
+    disks: Mutex<HashMap<String, Arc<ResolvedDisk>>>,
     fakes: Mutex<FakeRegistry>,
     factories: RwLock<HashMap<String, Arc<DriverFactory>>>,
 }
@@ -56,6 +60,10 @@ impl FilesystemManager {
             fakes: Mutex::default(),
             factories: RwLock::default(),
         }
+    }
+
+    pub(crate) fn temporary_directory(&self) -> PathBuf {
+        self.base_path.join("target/tmp")
     }
 
     pub fn disk(&self, name: Option<&str>) -> FilesystemResult<Arc<FilesystemAdapter>> {
@@ -97,10 +105,13 @@ impl FilesystemManager {
                 (slot, Some(config))
             }
         };
-        let mut resolved = slot
+        if let Some(disk) = slot.adapter.get() {
+            return Ok(Arc::clone(disk));
+        }
+        let _initializing = slot.initializing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(disk) = resolved.as_ref() {
+        if let Some(disk) = slot.adapter.get() {
             return Ok(Arc::clone(disk));
         }
         let config = match config {
@@ -108,8 +119,7 @@ impl FilesystemManager {
             None => configured()?,
         };
         let disk = self.resolve(&config, name)?;
-        *resolved = Some(Arc::clone(&disk));
-        Ok(disk)
+        Ok(Arc::clone(slot.adapter.get_or_init(|| disk)))
     }
 
     /// 注册当前应用的驱动工厂；已解析的磁盘保持不变，重建前调用 forget_disk。
@@ -234,6 +244,18 @@ impl FilesystemManager {
         Ok(disk)
     }
 
+    pub(super) fn owns_mount(&self, name: &str, disk: &FilesystemAdapter) -> bool {
+        // 只核对现有实例，不能因外部管理器请求 URL 而解析当前应用的同名磁盘。
+        let registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(fake) = registry.disks.get(name) {
+            return std::ptr::eq(fake.as_ref(), disk);
+        }
+        drop(registry);
+        let disks = self.disks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(slot) = disks.get(name) else { return false };
+        slot.adapter.get().is_some_and(|registered| std::ptr::eq(registered.as_ref(), disk))
+    }
+
     pub(crate) fn resolve_fake(&self, name: &str) -> Option<Arc<FilesystemAdapter>> {
         let mut registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         registry.resolved = true;
@@ -250,7 +272,7 @@ impl FilesystemManager {
         let local = config.get("driver").and_then(serde_json::Value::as_str) == Some("local");
         let mount = config.get("mount").and_then(serde_json::Value::as_str).filter(|_| local);
         let public = config.get("public").and_then(serde_json::Value::as_bool) == Some(true);
-        let base = self.base_path.join("target/tmp");
+        let base = self.temporary_directory();
         std::fs::create_dir_all(&base)?;
         let directory = tempfile::Builder::new().prefix("storage-").tempdir_in(base)?;
         let visibility = if local {

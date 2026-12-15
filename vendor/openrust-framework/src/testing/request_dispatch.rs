@@ -12,11 +12,36 @@ use crate::{
 
 use super::{ResponseCaptureOptions, TestResponse};
 
+#[derive(Clone)]
+pub(super) struct Referer {
+    pub(super) page: HeaderValue,
+    pub(super) host: Option<String>,
+}
+
+impl Referer {
+    fn resolve(self, app_url: &str) -> HeaderValue {
+        let Ok(page) = self.page.to_str() else { return self.page };
+        if page.contains("://") {
+            return self.page;
+        }
+        let Ok(app) = url::Url::parse(app_url) else { return self.page };
+        if !matches!(app.scheme(), "http" | "https") {
+            return self.page;
+        }
+        let host = self.host.as_deref().unwrap_or(&app[url::Position::BeforeHost..url::Position::AfterPort]);
+        url::Url::parse(&format!("{}://{host}", app.scheme()))
+            .and_then(|root| root.join(page))
+            .ok()
+            .and_then(|url| HeaderValue::from_str(url.as_str()).ok())
+            .unwrap_or(self.page)
+    }
+}
+
 pub(super) struct DispatchOptions {
     pub(super) capture: ResponseCaptureOptions,
     pub(super) capture_body_failures: bool,
     pub(super) use_host_header: bool,
-    pub(super) referer: Option<HeaderValue>,
+    pub(super) referer: Option<Referer>,
     pub(super) clock: Option<Arc<TestClock>>,
 }
 
@@ -69,13 +94,9 @@ pub(super) async fn dispatch(
             .insert(header::HOST, HeaderValue::from_str(authority.as_str())?);
     }
     if let Some(referer) = options.referer {
-        let mut origin = ::url::Url::parse(&parts.uri.to_string())?;
-        origin.set_path("/");
-        origin.set_query(None);
-        let address = origin.join(referer.to_str()?)?;
-        parts
-            .headers
-            .insert(header::REFERER, HeaderValue::from_str(address.as_str())?);
+        let configured = app.config()?.get("app.url");
+        let base = configured.as_ref().and_then(serde_json::Value::as_str).unwrap_or("http://localhost");
+        parts.headers.insert(header::REFERER, referer.resolve(base));
     }
     let test_request_uri = options.use_host_header.then(|| parts.uri.clone());
     let referer = parts

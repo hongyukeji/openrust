@@ -39,6 +39,7 @@ pub(super) enum Message {
     Event(Delivery),
     Presence(PresenceDelivery),
     Metrics(MetricRequest),
+    Terminate { app_id: String, terminate_user: String },
 }
 
 #[derive(Deserialize)]
@@ -168,6 +169,14 @@ impl Subscriber {
 }
 
 impl Publisher {
+    pub(super) async fn terminate_user(&self, app_id: &str, user: &str) -> io::Result<()> {
+        let message = serde_json::json!({ "app_id": app_id, "terminate_user": user });
+        if self.publish_to(&self.channel, &message).await? == 0 {
+            return Err(redis_error());
+        }
+        Ok(())
+    }
+
     pub(super) async fn publish(&self, delivery: &Delivery) -> io::Result<()> {
         if self.publish_to(&self.channel, delivery).await? == 0 {
             return Err(redis_error());

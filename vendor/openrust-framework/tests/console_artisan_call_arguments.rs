@@ -16,7 +16,7 @@ fn commands() -> Result<(), ConsoleError> {
                 "id":input.option("id").unwrap_or_else(||json!([])),
                 "queue":input.option("queue"),
             });
-            input.io(output).line(&info.to_string())?;
+            input.io(output).line_with(&info.to_string(), None, None)?;
             Ok(0)
         },
     )?;

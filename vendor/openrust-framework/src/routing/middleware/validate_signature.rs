@@ -1,6 +1,6 @@
 use crate::{
     contracts::{http::Middleware, routing::UrlGenerator as _},
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
     routing::{SignatureMode, SignatureQueryFilter},
     support::facades::Url,
 };
@@ -53,7 +53,7 @@ impl Middleware for ValidateSignature {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let urls = Url::service()?;

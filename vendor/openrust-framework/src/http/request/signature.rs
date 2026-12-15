@@ -17,7 +17,7 @@ impl Request {
 
     #[doc(hidden)]
     pub fn validate_signature(&self, ignore: &[String]) -> Result<(), InvalidSignature> {
-        signed::validate(self, ignore)
+        signed::validate(self, ignore, &[])
     }
 
     /// 显式选择绝对或相对模式，返回应用验签错误。

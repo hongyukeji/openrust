@@ -4,7 +4,7 @@ use jiff::{Timestamp, ZonedArithmetic, tz::TimeZone};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
 };
 
 /// 限制处理器返回响应所需的时间。优先采用离路由最近的配置。
@@ -46,7 +46,7 @@ impl Middleware for Timeout {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await) })
     }

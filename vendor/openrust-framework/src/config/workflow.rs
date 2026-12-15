@@ -103,6 +103,7 @@ impl StoreConfig {
         CustomStore {
             driver: driver.into(),
             settings: None,
+            json: None,
         }
     }
 
@@ -119,12 +120,22 @@ impl StoreConfig {
 pub struct CustomStore {
     #[serde(rename = "driver_name")]
     pub driver: String,
-    pub settings: Option<Value>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none", serialize_with = "super::driver_settings::reject_runtime")]
+    pub settings: Option<super::DriverSettings>,
+    #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
+    pub(crate) json: Option<Value>,
 }
 
 impl CustomStore {
-    pub fn settings<T: Serialize>(mut self, settings: T) -> Result<Self, ConfigError> {
-        self.settings = Some(super::__serialize_section(
+    pub fn settings(mut self, settings: impl std::fmt::Debug + Send + Sync + 'static) -> Self {
+        self.settings = Some(super::DriverSettings::new(settings));
+        self.json = None;
+        self
+    }
+
+    pub fn json_settings(mut self, settings: impl Serialize) -> Result<Self, ConfigError> {
+        self.settings = None;
+        self.json = Some(super::__serialize_section(
             "workflow.stores.settings",
             settings,
         )?);

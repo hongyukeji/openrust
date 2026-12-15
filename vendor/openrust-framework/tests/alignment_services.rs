@@ -537,13 +537,82 @@ impl openrust::contracts::events::Listener for CountListener {
     }
 }
 
+#[test]
+fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
+    use openrust::redis::{RedisError, RedisManager, connections::Connection};
+
+    let config = openrust::config::Repository::new([("database".into(), json!({
+        "redis": {
+            "client": "audit",
+            "first": {"dependency": "second"},
+            "second": {"dependency": "first"},
+            "replaced": {"replace": true}
+        }
+    }))].into());
+    let manager = Arc::new(RedisManager::from_repository(Arc::new(config)));
+    let weak = Arc::downgrade(&manager);
+    manager.extend("audit", move |config, _| {
+        let manager = weak.upgrade().unwrap();
+        if let Some(name) = config["dependency"].as_str() {
+            manager.connection(name)?;
+        }
+        if config["replace"] == true {
+            manager.add_connection(
+                "replaced",
+                openrust::config::redis::ConnectionConfig::new("redis://localhost"),
+            );
+        }
+        Ok(Connection::new(
+            redis::Client::open("redis://localhost").unwrap(),
+            Default::default(),
+            if config["replace"] == true { "old:" } else { "new:" }.into(),
+        ))
+    });
+    assert!(matches!(manager.connection("first"), Err(RedisError::InvalidConfiguration)));
+    manager.add_connection(
+        "second",
+        openrust::config::redis::ConnectionConfig::new("redis://localhost"),
+    );
+    assert_eq!(manager.connection("first").unwrap().name(), "first");
+    let old = manager.raw_connection(Some("replaced")).unwrap();
+    let new = manager.raw_connection(Some("replaced")).unwrap();
+    assert_eq!(old.key("key"), "old:key");
+    assert_eq!(new.key("key"), "new:key");
+    assert!(Arc::ptr_eq(&new, &manager.raw_connection(Some("replaced")).unwrap()));
+}
+
+#[test]
+fn redis_typed_names_are_independent_of_repository_fields() {
+    use openrust::{
+        config::redis::{ConnectionConfig, Redis},
+        redis::{RedisError, RedisManager},
+    };
+
+    let mut settings = Redis::default();
+    settings.default = "options".into();
+    for name in ["options", "client", "clusters"] {
+        settings.add_connection(name, ConnectionConfig::new("redis://127.0.0.1:6379"));
+    }
+    assert!(settings.clone().into_value().is_err());
+    settings.add_connection("invalid", ConnectionConfig::new(""));
+    settings.add_connection("invalid-seeds", ConnectionConfig::cluster(["redis://localhost", " "]));
+    let manager = RedisManager::new(&settings);
+    for name in ["invalid", "invalid-seeds"] {
+        assert!(matches!(manager.connection(name), Err(RedisError::InvalidConfiguration)));
+    }
+    assert_eq!(manager.default_connection().unwrap().name(), "options");
+    for name in ["client", "clusters"] {
+        assert_eq!(manager.connection(name).unwrap().name(), name);
+    }
+}
+
 #[tokio::test]
 #[ignore = "需要本批隔离 Redis 8；显式运行，缺配置必须失败"]
 async fn redis_purge_rebuilds_named_connections_and_custom_connectors_keep_old_arcs_usable() {
     use openrust::redis::{RedisManager, connections::Connection};
     let url = std::env::var("ALIGNMENT_REDIS_URL").expect("缺 Redis 隔离连接");
     let config=Arc::new(openrust::config::Repository::new([("database".into(),json!({"redis":{"client":"audit","options":{"prefix":"alignment:"},"default":{"url":url},"second":{"url":url}}}))].into()));
-    let manager = RedisManager::new(config);
+    let manager = RedisManager::from_repository(config);
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     manager.extend("audit", move |config, prefix| {
@@ -567,28 +636,28 @@ async fn redis_purge_rebuilds_named_connections_and_custom_connectors_keep_old_a
         .unwrap();
     manager.set_event_dispatcher(events);
     manager.enable_events();
-    let old = manager.connection(None).unwrap();
+    let old = manager.raw_connection(None).unwrap();
     old.set("key", b"one").await.unwrap();
     assert_eq!(event_count.load(Ordering::SeqCst), 1);
-    assert!(Arc::ptr_eq(&old, &manager.connection(None).unwrap()));
+    assert!(Arc::ptr_eq(&old, &manager.raw_connection(None).unwrap()));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    manager.purge(None);
-    let new = manager.connection(None).unwrap();
+    manager.purge_raw(None);
+    let new = manager.raw_connection(None).unwrap();
     assert!(!Arc::ptr_eq(&old, &new));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(old.get("key").await.unwrap(), Some(b"one".to_vec()));
     new.set("key", b"two").await.unwrap();
     assert_eq!(old.get("key").await.unwrap(), Some(b"two".to_vec()));
-    let second = manager.connection(Some("second")).unwrap();
-    manager.purge(Some("second"));
+    let second = manager.raw_connection(Some("second")).unwrap();
+    manager.purge_raw(Some("second"));
     assert!(!Arc::ptr_eq(
         &second,
-        &manager.connection(Some("second")).unwrap()
+        &manager.raw_connection(Some("second")).unwrap()
     ));
-    assert!(manager.connection(Some("missing")).is_err());
+    assert!(manager.raw_connection(Some("missing")).is_err());
     let before = event_count.load(Ordering::SeqCst);
     manager
-        .connection(Some("second"))
+        .raw_connection(Some("second"))
         .unwrap()
         .get("key")
         .await
@@ -617,8 +686,8 @@ async fn redis_purge_rebuilds_named_connections_and_custom_connectors_keep_old_a
     manager.extend("audit", |_, _| {
         Err(openrust::redis::RedisError::InvalidConfiguration)
     });
-    manager.purge(None);
-    assert!(manager.connection(None).is_err());
+    manager.purge_raw(None);
+    assert!(manager.raw_connection(None).is_err());
 }
 
 #[tokio::test]

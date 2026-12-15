@@ -20,7 +20,13 @@ impl Redis {
         name: impl Into<String>,
         connection: crate::config::redis::ConnectionConfig,
     ) -> RedisResult<()> {
-        Self::get_facade_root()?.add_connection(name, connection)
+        let name = name.into();
+        if name.is_empty() || matches!(name.as_str(), "client" | "options" | "clusters") {
+            return Err(super::RedisError::InvalidConfiguration);
+        }
+        connection.definition().map_err(|_| super::RedisError::InvalidConfiguration)?;
+        Self::get_facade_root()?.add_connection(name, connection);
+        Ok(())
     }
 
     pub fn remove_connection(name: &str) -> RedisResult<()> {
@@ -33,7 +39,7 @@ impl Redis {
     }
 
     pub fn purge(name: Option<&str>) -> RedisResult<()> {
-        Self::get_facade_root()?.purge(name);
+        Self::get_facade_root()?.purge_raw(name);
         Ok(())
     }
 
@@ -46,7 +52,7 @@ impl Redis {
     }
 
     pub fn connection(name: Option<&str>) -> RedisResult<Arc<Connection>> {
-        Self::get_facade_root()?.connection(name)
+        Self::get_facade_root()?.raw_connection(name)
     }
 
     pub async fn command(method: &str, parameters: &[&[u8]]) -> RedisResult<Value> {

@@ -372,17 +372,18 @@ impl TestResponse {
     }
     #[track_caller]
     pub fn assert_download(&self, filename: &str) -> &Self {
-        let actual = self
-            .headers
-            .get("content-disposition")
+        let disposition = self.headers.get("content-disposition");
+        let actual = disposition
             .and_then(|value| std::str::from_utf8(value.as_bytes()).ok())
             .and_then(attachment_filename);
-        assert_eq!(
-            actual.as_deref(),
-            Some(filename),
-            "附件下载名称不匹配{}",
-            self.response_diagnostic()
-        );
+        if actual.as_deref() != Some(filename) {
+            let reason = match (disposition, actual) {
+                (None, _) => "缺少 Content-Disposition 响应头".to_owned(),
+                (Some(header), None) => format!("无法从 Content-Disposition 解析附件名：{header:?}"),
+                (_, Some(name)) => format!("实际附件名为 {name:?}"),
+            };
+            panic!("附件下载名称不匹配，预期 {filename:?}，{reason}{}", self.response_diagnostic());
+        }
         self
     }
 
@@ -1390,20 +1391,23 @@ fn attachment_filename(disposition: &str) -> Option<String> {
     }
 
     let mut fallback = None;
+    let mut extended = None;
     for (key, value) in parts.filter_map(|part| part.split_once('=')) {
         let key = key.trim();
         let value = value.trim();
-        if key.eq_ignore_ascii_case("filename*")
-            && let Some((encoding, text)) = value.split_once('\'')
-            && encoding.eq_ignore_ascii_case("utf-8")
-            && let Some((_, text)) = text.split_once('\'')
-            && let Ok(text) = percent_encoding::percent_decode_str(text).decode_utf8()
-        {
-            return Some(text.into_owned());
+        if key.eq_ignore_ascii_case("filename*") && extended.is_none() {
+            extended = Some(value);
         }
         if key.eq_ignore_ascii_case("filename") && fallback.is_none() {
             fallback = Some(value);
         }
+    }
+    if let Some((encoding, text)) = extended.and_then(|value| value.split_once('\''))
+        && encoding.eq_ignore_ascii_case("utf-8")
+        && let Some((_, text)) = text.split_once('\'')
+        && let Ok(text) = percent_encoding::percent_decode_str(text).decode_utf8()
+    {
+        return Some(text.into_owned());
     }
     let filename = fallback?;
     let Some(value) = filename.strip_prefix('"') else {

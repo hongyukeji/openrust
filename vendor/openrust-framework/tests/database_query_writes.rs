@@ -84,7 +84,7 @@ async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
         assert_eq!(table().count_column("*").await.unwrap(), 0);
         assert_eq!(
             table()
-                .insert_get_id(record([("label", "reset".into())]))
+                .insert_get_id_untyped(record([("label", "reset".into())]))
                 .await
                 .unwrap(),
             1.into()
@@ -480,7 +480,7 @@ async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
             .r#where("id", "=", 1)
             .select_raw("? as amount", vec![99.into()])
             .lock_for_update()
-            .max("aggregate_lock_rows.amount")
+            .max_untyped("aggregate_lock_rows.amount")
             .await
             .unwrap();
         assert_eq!(max, 10.into());
@@ -692,6 +692,32 @@ async fn native_query_locks_skip_and_revisit_rows() {
                 .unwrap(),
             1.into()
         );
+        let mut reader = db.begin_transaction().await.unwrap();
+        let skipped = reader
+            .table("lock_rows")
+            .skip_locked()
+            .order_by_column("id", "asc")
+            .value_untyped("id");
+        assert_eq!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), skipped)
+                .await
+                .unwrap()
+                .unwrap(),
+            2.into()
+        );
+        let conflict = reader
+            .table("lock_rows")
+            .shared_lock()
+            .no_wait()
+            .r#where("id", "=", 1)
+            .value_untyped("id");
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), conflict)
+                .await
+                .unwrap()
+                .is_err()
+        );
+        reader.roll_back(None).await.unwrap();
         let mut reader = db.begin_transaction().await.unwrap();
         let mut query = reader
             .table("lock_rows")
@@ -1316,7 +1342,7 @@ async fn sql_server_joined_and_bounded_writes() {
         joined()
             .select_raw("?", vec![99.into()])
             .limit(1)
-            .increment("p.score", 7, record([("p.group_id", 1.into())]))
+            .increment_with("p.score", 7, record([("p.group_id", 1.into())]))
             .await
             .unwrap(),
         2
@@ -1483,11 +1509,11 @@ async fn sql_server_truncate_and_json_write_boundary() {
         ])
     };
     assert_eq!(
-        db.table(events).insert_get_id(insert()).await.unwrap(),
+        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
         51.into()
     );
     assert_eq!(
-        db.table(events).insert_get_id(insert()).await.unwrap(),
+        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
         52.into()
     );
 
@@ -1542,7 +1568,7 @@ async fn sql_server_truncate_and_json_write_boundary() {
     transaction.roll_back(None).await.unwrap();
     assert_eq!(db.table(events).count_column("*").await.unwrap(), 2);
     assert_eq!(
-        db.table(events).insert_get_id(insert()).await.unwrap(),
+        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
         53.into()
     );
 
@@ -1562,7 +1588,7 @@ async fn sql_server_truncate_and_json_write_boundary() {
         71.into()
     );
     assert_eq!(
-        db.table(events).insert_get_id(insert()).await.unwrap(),
+        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
         51.into()
     );
     assert!(matches!(
@@ -1631,7 +1657,7 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
     assert_eq!(
         transaction
             .table(parents)
-            .insert_get_id(record([("label", "rolled back".into())]))
+            .insert_get_id_untyped(record([("label", "rolled back".into())]))
             .await
             .unwrap(),
         11.into(),
@@ -1641,7 +1667,7 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
     assert_eq!(db.table(children).count_column("*").await.unwrap(), 2);
     assert_eq!(
         db.table(parents)
-            .insert_get_id(record([("label", "next".into())]))
+            .insert_get_id_untyped(record([("label", "next".into())]))
             .await
             .unwrap(),
         13.into(),
@@ -1664,14 +1690,14 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
     );
     assert_eq!(
         db.table(parents)
-            .insert_get_id(record([("label", "restart".into())]))
+            .insert_get_id_untyped(record([("label", "restart".into())]))
             .await
             .unwrap(),
         11.into(),
     );
     assert_eq!(
         db.table(children)
-            .insert_get_id(record([("parent_id", 11.into())]))
+            .insert_get_id_untyped(record([("parent_id", 11.into())]))
             .await
             .unwrap(),
         101.into(),
@@ -1700,7 +1726,7 @@ async fn verify(db: Connection, mysql: bool) {
     let items = || db.table("q_items");
 
     let id = items()
-        .insert_get_id(record([
+        .insert_get_id_untyped(record([
             ("code", "a".into()),
             ("group_id", 1.into()),
             ("stock", 4.into()),
@@ -1763,7 +1789,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "a")
-            .increment("stock", 3, Record::new())
+            .increment("stock", 3)
             .await
             .unwrap(),
         1
@@ -1771,7 +1797,7 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(
         items()
             .r#where("code", "=", "a")
-            .decrement("stock", 1, Record::new())
+            .decrement("stock", 1)
             .await
             .unwrap(),
         1
@@ -1787,7 +1813,7 @@ async fn verify(db: Connection, mysql: bool) {
 
     assert!(
         items()
-            .update_or_insert(
+            .update_or_insert_untyped(
                 record([("code", "extra".into())]),
                 record([("stock", 1.into())])
             )
@@ -1976,7 +2002,7 @@ async fn verify(db: Connection, mysql: bool) {
         .select(["code"])
         .r#where("code", "=", "a");
     assert_eq!(
-        archive.insert_using(&["code"], &mut source).await.unwrap(),
+        archive.insert_using_mut(&["code"], &mut source).await.unwrap(),
         1
     );
     assert_eq!(
@@ -1990,7 +2016,7 @@ async fn verify(db: Connection, mysql: bool) {
     let mut tx = db.begin_transaction().await.unwrap();
     let inserted = tx
         .table("q_items")
-        .insert_get_id(record([("code", "tx".into()), ("group_id", 2.into())]))
+        .insert_get_id_untyped(record([("code", "tx".into()), ("group_id", 2.into())]))
         .await
         .unwrap();
     assert_ne!(inserted, 0.into());
@@ -2068,7 +2094,7 @@ async fn verify(db: Connection, mysql: bool) {
         tx.table("q_items").truncate().await.unwrap();
         assert_eq!(
             tx.table("q_items")
-                .insert_get_id(record([("code", "temp reset".into())]))
+                .insert_get_id_untyped(record([("code", "temp reset".into())]))
                 .await
                 .unwrap(),
             1.into()
@@ -2085,7 +2111,7 @@ async fn verify(db: Connection, mysql: bool) {
     items().truncate().await.unwrap();
     assert_eq!(
         items()
-            .insert_get_id(record([("code", "reset".into())]))
+            .insert_get_id_untyped(record([("code", "reset".into())]))
             .await
             .unwrap(),
         1.into()
@@ -2136,7 +2162,7 @@ async fn mysql_pessimistic_locks_block_a_competing_writer_until_commit() {
         let result = waiter
             .table("query_lock_probe")
             .r#where("id", "=", 1)
-            .increment("n", 1, Record::new())
+            .increment("n", 1)
             .await;
         let Err(DatabaseError::Driver { source, .. }) = result else {
             panic!("expected row lock failure");
@@ -2154,7 +2180,7 @@ async fn mysql_pessimistic_locks_block_a_competing_writer_until_commit() {
             waiter
                 .table("query_lock_probe")
                 .r#where("id", "=", 1)
-                .increment("n", 1, Record::new())
+                .increment("n", 1)
                 .await
                 .unwrap(),
             1
@@ -2709,7 +2735,7 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
     let mut tx = db.begin_transaction().await.unwrap();
     assert_eq!(
         tx.table("q_cross_catalog_archive")
-            .insert_using(&["name"], &mut source)
+            .insert_using_mut(&["name"], &mut source)
             .await
             .unwrap(),
         1

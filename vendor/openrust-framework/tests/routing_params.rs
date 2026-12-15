@@ -59,7 +59,7 @@ impl Middleware for BeforeRouting {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             assert!(request.current_route().is_none());
@@ -75,7 +75,7 @@ impl Middleware for InspectComment {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: openrust::http::Next<'a>,
+        next: openrust::http::BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let route: &CurrentRoute = request.current_route().expect("路由中间件可读取匹配结果");

@@ -5,7 +5,7 @@ use http::{HeaderValue, header};
 use super::{ByteStream, Disk, NotFound, default_disk, normalize};
 use crate::{
     Result,
-    http::{Body, HeaderMap, IntoResponse, Method, Response, StatusCode, filename_header},
+    http::{Body, HeaderMap, IntoResponse, Method, Response, StatusCode, content_disposition},
     stream::StreamExt,
 };
 
@@ -96,7 +96,7 @@ impl FileResponse {
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox; default-src 'none'"));
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
         let disposition = if self.attachment { "attachment" } else { "inline" };
-        headers.insert(header::CONTENT_DISPOSITION, filename_header(disposition, &self.name)?);
+        headers.insert(header::CONTENT_DISPOSITION, content_disposition(disposition, &self.name));
 
         let size = metadata.size;
         let mut status = StatusCode::OK;
@@ -144,7 +144,12 @@ pub(crate) fn single_range(value: &str, size: u64) -> Option<Option<Range<u64>>>
 fn slice(mut stream: ByteStream, mut remaining: u64) -> ByteStream {
     Box::pin(async_stream::try_stream! {
         while remaining > 0 {
-            let chunk = stream.next().await.ok_or_else(|| crate::fail("存储文件提前结束"))??;
+            let chunk = stream.next().await.ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "存储文件提前结束")
+            })??;
+            if chunk.is_empty() {
+                continue;
+            }
             let count = remaining.min(chunk.len() as u64);
             yield chunk.slice(..count as usize);
             remaining -= count;

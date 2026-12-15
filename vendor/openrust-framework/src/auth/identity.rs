@@ -15,6 +15,8 @@ pub enum AuthIdentifier {
     Integer(i64),
     UnsignedInteger(u64),
     String(String),
+    Array(Vec<serde_json::Value>),
+    Object(serde_json::Map<String, serde_json::Value>),
 }
 
 impl fmt::Display for AuthIdentifier {
@@ -23,6 +25,9 @@ impl fmt::Display for AuthIdentifier {
             Self::Integer(value) => value.fmt(formatter),
             Self::UnsignedInteger(value) => value.fmt(formatter),
             Self::String(value) => value.fmt(formatter),
+            Self::Array(_) | Self::Object(_) => formatter.write_str(
+                &serde_json::to_string(self).map_err(|_| fmt::Error)?,
+            ),
         }
     }
 }
@@ -51,6 +56,8 @@ impl From<AuthIdentifier> for Value {
             AuthIdentifier::Integer(value) => Self::Integer(value),
             AuthIdentifier::UnsignedInteger(value) => Self::Unsigned(value),
             AuthIdentifier::String(value) => Self::Text(value),
+            AuthIdentifier::Array(value) => Self::Json(serde_json::Value::Array(value)),
+            AuthIdentifier::Object(value) => Self::Json(serde_json::Value::Object(value)),
         }
     }
 }
@@ -63,6 +70,8 @@ impl TryFrom<&Value> for AuthIdentifier {
             Value::Integer(value) => Ok(Self::Integer(*value)),
             Value::Unsigned(value) => Ok(Self::UnsignedInteger(*value)),
             Value::Text(value) => Ok(Self::String(value.clone())),
+            Value::Json(serde_json::Value::Array(value)) => Ok(Self::Array(value.clone())),
+            Value::Json(serde_json::Value::Object(value)) => Ok(Self::Object(value.clone())),
             _ => Err(AuthError::InvalidIdentity),
         }
     }

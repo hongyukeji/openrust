@@ -11,6 +11,13 @@ use super::{
 };
 use crate::Result;
 use crate::workflow::{RunId, Status};
+
+fn lease_deadline(duration: Duration) -> Result<Instant> {
+    Instant::now()
+        .checked_add(duration)
+        .ok_or_else(|| crate::fail("工作流租期过长"))
+}
+
 /// 应用进程内的工作流存储，用于测试和本地运行。
 #[derive(Default)]
 pub struct MemoryStore {
@@ -124,6 +131,15 @@ impl Store for MemoryStore {
     }
 
     async fn claim(&self, id: RunId, lease: Duration) -> Result<Claim> {
+        Store::claim_for(self, id, lease, None).await
+    }
+
+    async fn claim_for(
+        &self,
+        id: RunId,
+        lease: Duration,
+        scheduled_for: Option<Timestamp>,
+    ) -> Result<Claim> {
         let mut state = self.state();
         let Some(kept) = state
             .runs
@@ -132,12 +148,15 @@ impl Store for MemoryStore {
         else {
             return Ok(Claim::Ended);
         };
+        if scheduled_for.is_some() && kept.run.wake_at != scheduled_for {
+            return Ok(Claim::Superseded);
+        }
         if kept.is_leased() {
             return Ok(Claim::Held);
         }
 
+        kept.leased_until = Some(lease_deadline(lease)?);
         kept.run.status = Status::Running;
-        kept.leased_until = Some(Instant::now() + lease);
         kept.next_lease += 1;
         let token = Lease::new(kept.next_lease.to_string());
         kept.lease = Some(token.clone());
@@ -168,6 +187,9 @@ impl Store for MemoryStore {
     }
 
     async fn wait(&self, id: RunId, lease: &Lease, token: &str, number: u32) -> Result<Waited> {
+        if number == 0 {
+            return Err(crate::fail("工作流恢复值从 1 开始编号"));
+        }
         let mut state = self.state();
         if state.holding(id, lease).is_none() {
             return Ok(Waited::Lost);
@@ -250,7 +272,7 @@ impl Store for MemoryStore {
         let Some(kept) = state.holding(id, lease) else {
             return Ok(false);
         };
-        kept.leased_until = Some(Instant::now() + duration);
+        kept.leased_until = Some(lease_deadline(duration)?);
 
         Ok(true)
     }

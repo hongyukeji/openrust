@@ -10,7 +10,7 @@ use openrust::{
     contracts::{cache::Repository as _, session::Session as _},
     http::{
         Request,
-        client::{Factory, PendingRequest},
+        client::{Factory, RequestBuilder},
     },
 };
 use serde::Deserialize;
@@ -74,7 +74,7 @@ impl<'a> Provider<'a> {
         self.max_age = Some(seconds);
         self
     }
-    fn pending(&self) -> PendingRequest {
+    fn pending(&self) -> RequestBuilder {
         self.http
             .pending_request()
             .accept_json()

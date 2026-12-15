@@ -4,7 +4,7 @@ use crate::{
         guard::{AuthenticateVia, RequestGuard},
     },
     contracts::{auth::Factory as _, http::Middleware},
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
 };
 
 /// Requires authentication through one of the selected guards.
@@ -38,7 +38,7 @@ impl Middleware for Authenticate {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if authenticate(request, &self.guards).await? {

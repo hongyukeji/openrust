@@ -1232,7 +1232,12 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         Err(DatabaseError::RecordNotFound)
     ));
     assert_eq!(q().count_column("*").await.unwrap(), 1);
-    assert_eq!(q().min("id").await.unwrap(), Value::from(1));
+    let scoped = q();
+    assert_eq!(scoped.min::<i64>("id").await.unwrap(), Some(1));
+    assert_eq!(scoped.max::<i64>("id").await.unwrap(), Some(1));
+    assert_eq!(scoped.sum::<i64>(query::col("id")).await.unwrap(), Some(1));
+    assert_eq!(scoped.avg("id").await.unwrap(), Some(1.0));
+    assert_eq!(scoped.min_untyped("id").await.unwrap(), Value::from(1));
     let unscoped = || q().without_global_scopes();
     assert_eq!(
         q().raw_value("id + ?", vec![9.into()]).await.unwrap(),
@@ -1286,7 +1291,11 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap(),
         3
     );
-    assert_eq!(unscoped().max("id").await.unwrap(), Value::from(4));
+    assert_eq!(unscoped().max_untyped("id").await.unwrap(), Value::from(4));
+    let distinct = unscoped().select(["tenant"]).distinct();
+    assert_eq!(distinct.count_rows().await.unwrap(), 4);
+    assert_eq!(distinct.sum::<i64>("id").await.unwrap(), Some(10));
+    assert_eq!(distinct.avg("id").await.unwrap(), Some(2.5));
     assert_eq!(
         unscoped()
             .distinct_columns(["tenant"])
@@ -1297,7 +1306,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     assert_eq!(
         unscoped().average("id").await.unwrap(),
-        unscoped().avg("id").await.unwrap()
+        unscoped().avg_untyped("id").await.unwrap()
     );
     assert_eq!(
         q().numeric_aggregate(
@@ -1310,7 +1319,8 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let mut empty = q();
     empty.r#where("id", "=", -1);
-    assert_eq!(empty.sum("id").await.unwrap(), Value::from(0));
+    assert_eq!(empty.sum::<i64>("id").await.unwrap(), None);
+    assert_eq!(empty.sum_untyped("id").await.unwrap(), Value::from(0));
     let tenants = q()
         .without_global_scopes()
         .select(["tenant"])
@@ -1843,6 +1853,27 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         db.statement(sql, &[]).await.unwrap();
     }
     let timed = || Timed::query_on(&db);
+    let batch = timed();
+    let row = query::Values::new()
+        .set("id", 4_i64)
+        .set("created_on", 40_i64)
+        .set("updated_on", "incoming");
+    batch.upsert_values(row.clone(), ["id"], ["updated_on"]).await.unwrap();
+    batch.upsert_values(
+        row.clone().set("created_on", 50_i64).set("updated_on", "copied"),
+        ["id"],
+        query::Values::new(),
+    ).await.unwrap();
+    assert_eq!(
+        db.scalar("select count(*) from parity_time_items where id = 4 and created_on = 40 and updated_on = 'copied'", &[]).await.unwrap(),
+        1.into()
+    );
+    batch.upsert_values(row, ["id"], query::Values::new().set("updated_on", "explicit")).await.unwrap();
+    assert_eq!(
+        db.scalar("select updated_on from parity_time_items where id = 4", &[]).await.unwrap(),
+        "explicit".into()
+    );
+    db.statement("delete from parity_time_items where id = 4", &[]).await.unwrap();
     assert_eq!(q().touch(&[]).await.unwrap(), None);
     let mut default_touch = timed();
     default_touch.where_key(1);

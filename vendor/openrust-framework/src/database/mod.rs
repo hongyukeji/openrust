@@ -25,6 +25,7 @@ mod connection;
 mod connection_interface;
 mod connection_pools;
 mod connection_resolver_interface;
+mod literal;
 pub mod connectors;
 pub(crate) mod console;
 mod database_manager;
@@ -60,7 +61,7 @@ pub(crate) use connection::{ConnectionScope, ReadRouting};
 pub(crate) use database_manager::ConnectionDefaults;
 #[doc(hidden)]
 pub use serde::{Serialize as __JsonSerialize, de::DeserializeOwned as __JsonDeserializeOwned};
-pub use transaction::Transaction;
+pub use transaction::{NestedTransaction, Transaction, begin, transaction, transaction_with_attempts};
 pub use transaction::TransactionalService;
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
 #[doc(hidden)]
@@ -80,6 +81,79 @@ fn truncate_time_fraction(nanoseconds: u32, precision: u8) -> u32 {
     nanoseconds - nanoseconds % unit
 }
 pub use connection::Connection;
+pub use literal::Literal;
+
+/// 连接实际使用的 SQL 方言。MariaDB 和 MySQL 共享驱动但支持的语句不同。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Driver {
+    Postgres,
+    MySql,
+    MariaDb,
+    Sqlite,
+    SqlServer,
+}
+
+impl Driver {
+    /// 数据库配置使用的驱动名称。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MariaDb => "mariadb",
+            Self::MySql => "mysql",
+            Self::Postgres => "pgsql",
+            Self::SqlServer => "sqlsrv",
+            Self::Sqlite => "sqlite",
+        }
+    }
+}
+
+impl std::fmt::Display for Driver {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Postgres => "PostgreSQL",
+            Self::MySql => "MySQL",
+            Self::MariaDb => "MariaDB",
+            Self::Sqlite => "SQLite",
+            Self::SqlServer => "SQL Server",
+        })
+    }
+}
+
+#[track_caller]
+pub fn manager() -> crate::container::Inject<DatabaseManager> {
+    use crate::contracts::container::Container as _;
+    crate::support::facades::current_container()
+        .expect("db::manager 需要活动的应用作用域")
+        .make::<DatabaseManager>()
+        .expect("数据库管理器未注册")
+        .into()
+}
+
+/// 仅为当前异步任务及继承其上下文的框架任务切换默认连接。
+pub async fn using_connection<F: Future>(name: impl Into<String>, future: F) -> F::Output {
+    manager().using_connection(name, future).await
+}
+
+/// 在当前应用的数据库管理器上监听成功的查询。
+pub fn listen(callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
+    manager().listen(callback);
+}
+
+pub fn default_connection() -> DatabaseResult<Connection> {
+    Db::default_connection()
+}
+
+pub fn connection(name: &str) -> DatabaseResult<Connection> {
+    Db::connection(Some(name))
+}
+
+pub async fn after_commit<F, Work>(callback: F) -> DatabaseResult<()>
+where
+    F: FnOnce() -> Work + Send + 'static,
+    Work: Future<Output = DatabaseResult<()>> + Send + 'static,
+{
+    Db::after_commit(callback).await
+}
+
 pub use connection_interface::ConnectionInterface;
 pub use connection_resolver_interface::ConnectionResolverInterface;
 pub use database_manager::DatabaseManager;
@@ -113,14 +187,18 @@ impl<T> DatabaseCursorExt<T> for DatabaseCursor<'_, T> {
 pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
 pub use crate::values;
-pub use facade::{Db, UnionQuery};
+pub use facade::{Db, DeferredUnionQuery, UnionQuery, table, union, union_all};
 pub use migrations::{Migrations, SchemaDumps, SchemaFile};
 pub use native::{NativeConnection, TypedConnection};
 pub use openrust_routing_macros::database_query as query;
 pub use openrust_routing_macros::database_raw as raw;
 pub use openrust_routing_macros::{FromRow, Json, schema, seeder};
 pub use query::Expression as Raw;
-pub use query::{Search, Values, Vector, excluded, search, vector};
+pub use query::{
+    Builder, Condition, Direction, Expr, InOrderOfColumn, IntoCondition, IntoExpr, IntoList, IntoSelections,
+    IntoRows, IntoUpdates, Order, Search, Source, Sql, Values, Vector, all, any, col, excluded, exists, expr,
+    random, search, sub, vector,
+};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx::AssertSqlSafe;
@@ -267,6 +345,7 @@ pub enum DatabaseError {
     SqlServer {
         operation: &'static str,
         source: tiberius::error::Error,
+        query: Option<Box<QueryError>>,
     },
     #[non_exhaustive]
     LocatedQuery {
@@ -282,7 +361,9 @@ pub struct QueryError {
     pub query: QueryInfo,
 }
 
-pub use events::QueryInfo;
+pub use events::{QueryInfo, TypedQueryBinding as Binding};
+
+impl std::error::Error for QueryError {}
 
 impl std::ops::Deref for QueryError {
     type Target = QueryInfo;
@@ -363,9 +444,19 @@ impl DatabaseError {
             Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
-            | Self::Sqlite { query, .. } => query.as_deref(),
+            | Self::Sqlite { query, .. }
+            | Self::SqlServer { query, .. } => query.as_deref(),
             Self::LocatedQuery { source, .. } => source.query_error(),
             _ => None,
+        }
+    }
+
+    // 普通 SQL 仅在驱动执行失败时添加诊断，保留其他错误的原始变体。
+    fn execution_error(self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
+        match self {
+            Self::Driver { .. } | Self::Postgres { .. } | Self::Mysql { .. }
+            | Self::Sqlite { .. } | Self::SqlServer { .. } => self.with_query(connection, sql, bindings),
+            _ => self,
         }
     }
 
@@ -378,6 +469,7 @@ impl DatabaseError {
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
             | Self::Sqlite { query, .. }
+            | Self::SqlServer { query, .. }
                 if query.is_none() =>
             {
                 *query = Some(Box::new(QueryError {

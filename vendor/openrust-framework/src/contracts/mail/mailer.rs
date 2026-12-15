@@ -1,4 +1,4 @@
-use crate::mail::{MailFuture, MailResult, SentMessage};
+use crate::mail::{MailFuture, MailResult, DeliveredMessage};
 
 use super::Mailable;
 
@@ -7,10 +7,10 @@ pub trait Mailer: Send + Sync {
     fn send<'a>(
         &'a self,
         mailable: &'a dyn Mailable,
-    ) -> MailFuture<'a, MailResult<Option<SentMessage>>>;
+    ) -> MailFuture<'a, MailResult<Option<DeliveredMessage>>>;
 
     fn send_now<'a>(
         &'a self,
         mailable: &'a dyn Mailable,
-    ) -> MailFuture<'a, MailResult<Option<SentMessage>>>;
+    ) -> MailFuture<'a, MailResult<Option<DeliveredMessage>>>;
 }

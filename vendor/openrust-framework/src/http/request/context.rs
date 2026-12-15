@@ -82,6 +82,7 @@ struct RouteValues {
 }
 
 pub(crate) struct Metadata {
+    auth_cache: Option<crate::auth::AuthCache>,
     page_form: Option<String>,
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
@@ -94,6 +95,7 @@ pub(crate) struct Metadata {
 impl Metadata {
     pub(crate) fn capture(request: &Request) -> Self {
         Self {
+            auth_cache: request.extensions().get::<crate::auth::AuthCache>().cloned(),
             page_form: request.cached_page_form().map(str::to_owned),
             uri: request.effective_uri().clone(),
             host: request.headers().get(http::header::HOST).cloned(),
@@ -106,6 +108,8 @@ impl Metadata {
 }
 
 struct RequestContext {
+    auth_cache: Option<crate::auth::AuthCache>,
+    auth_provider: OnceLock<Arc<dyn std::any::Any + Send + Sync>>,
     container: Arc<Container>,
     application: WeakContextSnapshot,
     metadata: Mutex<Metadata>,
@@ -201,6 +205,8 @@ pub(crate) async fn scope<F: Future>(
     CURRENT
         .scope(
             Some(Arc::new(RequestContext {
+                auth_cache: metadata.auth_cache.clone(),
+                auth_provider: OnceLock::new(),
                 container,
                 application: context_snapshot().downgrade(),
                 metadata: Mutex::new(metadata),
@@ -360,6 +366,11 @@ pub(crate) fn base_url() -> Option<String> {
         .or_else(|| ViewRenderSnapshot::current(|snapshot| snapshot.base_url.clone()))
 }
 
+pub(crate) fn owns_auth_cache(cache: &crate::auth::AuthCache) -> bool {
+    with_context(|context| context.auth_cache.as_ref().is_some_and(|active| active.same_request(cache)))
+        .unwrap_or(false)
+}
+
 fn with_metadata<T>(get: impl FnOnce(&Metadata) -> T) -> Option<T> {
     with_context(|context| get(&context.metadata.lock().expect("请求元数据锁已损坏")))
 }
@@ -490,6 +501,20 @@ pub(crate) fn set_session_cache(request: &Request, cache: Option<crate::session:
                 .expect("request session cache poisoned") = cache;
         }
     });
+}
+
+// 每个应用只允许声明一个类型化会话提供器。解析期间不持锁，竞争时复用先发布的实例。
+pub(crate) fn auth_provider<P: Send + Sync + 'static>(
+    container: &Container,
+    resolved: Option<Arc<P>>,
+) -> Option<Arc<P>> {
+    read_context(container, |context| {
+        let provider = match resolved {
+            Some(provider) => context.auth_provider.get_or_init(|| provider),
+            None => context.auth_provider.get()?,
+        };
+        provider.clone().downcast::<P>().ok()
+    })
 }
 
 pub(crate) fn session_cache(container: &Container) -> Option<crate::session::CacheAttributes> {

@@ -215,6 +215,14 @@ impl Responsable for Redirect {
         if !self.flash.is_empty() && !request.has_session() {
             let _ = Log::log(Level::Warning, "重定向闪存需要会话", &Default::default());
         } else {
+            // 先解析隐式表单名，正文读取失败时不能留下部分闪存数据。
+            let implicit_form = if self.flash.iter().any(|flash| {
+                matches!(flash, Flash::Errors(errors) if errors.explicit_form().is_none())
+            }) {
+                InvalidInput::request_form(request).await?
+            } else {
+                String::new()
+            };
             for flash in self.flash {
                 match flash {
                     Flash::Value(key, Ok(value)) => {
@@ -229,8 +237,8 @@ impl Responsable for Redirect {
                         );
                     }
                     Flash::Errors(errors) => {
-                        let form = errors.form_for_request(request).await;
-                        response = response.with_errors(request, &errors, &form)?;
+                        let form = errors.explicit_form().unwrap_or(&implicit_form);
+                        response = response.with_errors(request, &errors, form)?;
                     }
                 }
             }

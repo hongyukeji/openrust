@@ -40,7 +40,7 @@ impl UsageStore {
             record.insert("budget_hold".into(), json!(holds).to_string().into());
         }
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let budget = budget.clone();
                     let record = record.clone();
@@ -288,7 +288,7 @@ impl UsageStore {
     ) -> DatabaseResult<bool> {
         let id = id.to_owned();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let id = id.clone();
                     let scope = scope.clone();

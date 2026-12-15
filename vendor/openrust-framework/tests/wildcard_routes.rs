@@ -50,6 +50,9 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         StatusCode::SEE_OTHER,
     )?;
     router.redirect("/literal", "https://files.example.test/{{archive}}")?;
+    router.redirect("/local", "//files.example.test/a//b?source=old#top")?;
+    router.redirect("/local-optional/{page?}", "/{page?}//archive")?;
+    router.redirect("/absolute", "https://files.example.test//archive")?;
     router
         .domain("{account}.test")
         .prefix("/{edition}")
@@ -204,6 +207,10 @@ async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
             "https://files.example.test/a/b%20c.zip",
         ),
         ("/literal", 302, "https://files.example.test/{archive}"),
+        ("/local", 302, "/files.example.test/a//b?source=old#top"),
+        ("/local-optional", 302, "/archive"),
+        ("/local-optional/2", 302, "/2//archive"),
+        ("/absolute", 302, "https://files.example.test//archive"),
         ("/spring/issue/4", 302, "/example/spring/issue-4"),
     ] {
         let (headers, _) = send(address, request, status).await;

@@ -111,11 +111,11 @@ pub(super) async fn validate_declared(
 #[doc(hidden)]
 pub mod __private {
     pub use super::super::collection_members::{
-        CollectionDistinct, CollectionInput, typed_members,
+        CollectionDistinct, CollectionInput, MemberField, typed_members,
     };
     pub use super::super::data::{JsonProjectionPaths, ProjectedUploads};
     pub use super::super::database_request::route_filter_key;
-    pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
+    pub use super::super::decode_probe::{CheckField, CheckMap, DecodeField, InputProbe};
     pub use super::super::form_value::FormValue;
     pub use super::super::input_aliases::InputAliases;
     pub use super::super::input_shape::InputShape;

@@ -353,7 +353,7 @@ fn commands() -> Result<(), ConsoleError> {
                 let mut io = input.io(output);
                 let fail = io.option("fail").unwrap_or(Value::Bool(false));
                 let value = io.components().call("Core", vec![fail.into()]).await?;
-                io.line(&format!("CORE_VALUE:{value}"))?;
+                io.line_with(&format!("CORE_VALUE:{value}"), None, None)?;
                 Ok(0)
             })
         }),

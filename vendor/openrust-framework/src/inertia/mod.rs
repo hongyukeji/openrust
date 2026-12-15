@@ -9,6 +9,8 @@ mod session;
 pub use crate::http::Response as HttpResponse;
 pub use devtools::DevToolsRecorder;
 pub use live::{BroadcastName, on, on_channel};
+#[doc(hidden)]
+pub use live::LiveEvent;
 pub use request::Inertia;
 
 use std::{
@@ -31,7 +33,7 @@ pub use ::inertia::{
 
 use crate::{
     contracts::{http::Middleware as HttpMiddleware, session::Session as _},
-    http::{Body, Html, HttpError, HttpFuture, IntoResponse, Next, Request, Response, StatusCode},
+    http::{Body, Html, HttpError, HttpFuture, IntoResponse, BorrowedNext, Request, Response, StatusCode},
     support::facades::{App, Config as ConfigFacade, Facade as _, Vite},
     view::{View, view},
 };
@@ -98,7 +100,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let capture = request.extensions().get::<devtools::Capture>().cloned();
@@ -229,7 +231,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                                 }
                                 share_head(&inertia, failure_head_prop, true);
                             }
-                            Next::render_error(&mut request, error.into()).await.into()
+                            BorrowedNext::render_error(&mut request, error.into()).await.into()
                         },
                     ),
                 ));
@@ -293,7 +295,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             if let Some(flash) = flash.into_inner() {
                 response.extensions_mut().insert(flash);
             }
-            crate::http::middleware::tag_rendered(request.headers(), response.into()).await
+            crate::http::middleware::tag_rendered(response.into()).await
         })
     }
 }

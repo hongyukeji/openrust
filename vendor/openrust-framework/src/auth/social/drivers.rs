@@ -15,7 +15,7 @@ use crate::{
     contracts::{config::Repository, container::Container as _},
     http::{
         HttpFuture,
-        client::{Factory, PendingRequest},
+        client::{Factory, RequestBuilder},
     },
     support::ProviderResult,
 };
@@ -193,7 +193,7 @@ impl Tokens<'_> {
         })
     }
 
-    fn request(&self) -> PendingRequest {
+    fn request(&self) -> RequestBuilder {
         self.http
             .pending_request()
             .with_token(self.access_token())
@@ -290,7 +290,7 @@ impl Driver for GitHub {
 }
 
 async fn json<T: serde::de::DeserializeOwned>(
-    request: PendingRequest,
+    request: RequestBuilder,
     url: &str,
 ) -> Result<T, Error> {
     super::flow::endpoint(url)?;

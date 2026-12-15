@@ -114,6 +114,7 @@ enum Requested {
     Release(Duration),
     Delete,
     Fail(Error),
+    Settle(Error),
 }
 
 impl Attempt {
@@ -181,6 +182,12 @@ impl Attempt {
         self.effects().requested = Some(Requested::Fail(error.into()));
     }
 
+    /// 任务已自行记录失败，队列只结束本次执行，不重复处理失败。
+    #[doc(hidden)]
+    pub fn fail_settled(&self, error: Error) {
+        self.effects().requested = Some(Requested::Settle(error));
+    }
+
     /// 将单个或多个任务按顺序加入剩余链的前面。
     pub fn prepend_to_chain<Kind>(&self, jobs: impl IntoJobs<Kind>) {
         match jobs.into_jobs() {
@@ -236,10 +243,22 @@ pub(crate) fn register_typed_listener<J: Job>(manager: &QueueManager) -> QueueRe
 
 struct Handler<J>(PhantomData<fn() -> J>);
 
-fn execution(error: Error) -> QueueError {
+pub(super) fn execution(error: Error) -> QueueError {
     QueueError::Execution {
         source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
     }
+}
+
+pub(super) fn rate_limit(error: &QueueError) -> Option<crate::rate_limit::TooManyAttempts> {
+    let QueueError::Execution { source } = error else {
+        return None;
+    };
+    if let Some(limit) = source.downcast_ref::<crate::rate_limit::TooManyAttempts>() {
+        return Some(limit.clone());
+    }
+    Error::from_boxed_ref(source.as_ref())?
+        .downcast_ref::<crate::rate_limit::TooManyAttempts>()
+        .cloned()
 }
 
 pub(super) fn timeout_cause(after: Duration) -> QueueError {
@@ -262,14 +281,20 @@ pub(super) fn job_error(error: &QueueError) -> Error {
     error.clone().into()
 }
 
-async fn restore<J: Job>(payload: &Payload) -> QueueResult<J> {
-    J::__restore(payload.data().clone()).await.map_err(|error| {
-        if let Some(missing) = error.downcast_ref::<MissingModels>() {
-            QueueError::MissingModel(missing.model().to_owned())
-        } else {
-            execution(error)
+async fn restore<J: Job>(context: &mut JobContext<'_>, payload: &Payload) -> QueueResult<J> {
+    match J::__restore(payload.data().clone()).await {
+        Ok(job) => Ok(job),
+        Err(error) => {
+            if let Some(missing) = error.downcast_ref::<MissingModels>() {
+                return Err(QueueError::MissingModel(missing.model().to_owned()));
+            }
+            // 只对载荷格式错误停止重试，恢复模型时的临时查询错误仍可重试。
+            if error.downcast_ref::<super::queueable::Undecodable>().is_some() {
+                context.fail_without_retry();
+            }
+            Err(execution(error))
         }
-    })
+    }
 }
 
 impl<J: Job> JobHandler for Handler<J> {
@@ -283,7 +308,7 @@ impl<J: Job> JobHandler for Handler<J> {
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
-            let job = restore::<J>(payload).await?;
+            let job = restore::<J>(context, payload).await?;
             let attempt = Arc::new(Attempt::new::<J>(context, payload)?);
             let middleware = job.middleware();
             let active = Arc::clone(&attempt);
@@ -306,20 +331,27 @@ impl<J: Job> JobHandler for Handler<J> {
                 cancel_batch,
             } = std::mem::take(&mut *attempt.effects());
             context.cancel_batch = cancel_batch;
+            // 单次测试记录尝试提出的操作；Worker 只在成功或删除后提交这些操作。
+            if let Some(recorded) = &mut context.test_chain {
+                *recorded = chain.into_job_list();
+                context.batch_additions = batch_additions;
+            } else if result.is_ok() && matches!(requested, Some(Requested::Delete) | None) {
+                context.chain_edits = chain;
+                context.batch_additions = batch_additions;
+            }
             match (requested, result) {
                 (Some(Requested::Fail(error)), _) => {
                     context.fail_without_retry();
                     Err(execution(error))
                 }
                 (_, Err(error)) => Err(execution(error)),
+                (Some(Requested::Settle(error)), Ok(())) => Err(context.settled_error(error)),
                 (Some(Requested::Release(delay)), Ok(())) => {
                     context.release(delay);
                     Ok(())
                 }
                 (requested @ (Some(Requested::Delete) | None), Ok(())) => {
                     context.deleted = matches!(requested, Some(Requested::Delete));
-                    context.chain_edits = chain;
-                    context.batch_additions = batch_additions;
                     Ok(())
                 }
             }
@@ -333,7 +365,11 @@ impl<J: Job> JobHandler for Handler<J> {
         error: &'a QueueError,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
-            let job = restore::<J>(payload).await?;
+            let job = match restore::<J>(context, payload).await {
+                Ok(job) => job,
+                Err(_) if context.fail_without_retry_requested() => return Ok(()),
+                Err(error) => return Err(error),
+            };
             let attempt = Attempt::new::<J>(context, payload)?;
             job.failed(&failure_error(error, context.failure_timeout), &attempt)
                 .await

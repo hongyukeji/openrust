@@ -1708,6 +1708,9 @@ impl Grammar {
             Value::Integer(value) => Ok(value.to_string()),
             Value::Unsigned(value) => Ok(value.to_string()),
             Value::Real(value) if value.is_finite() => Ok(value.to_string()),
+            Value::Bytes(bytes) => {
+                crate::database::literal::render(self.grammar.driver(), bytes.as_slice().into())
+            }
             Value::Text(value) => self.string(value),
             Value::Json(value) if !self.mysql() || self.grammar.is_mariadb() => {
                 self.string(&value.to_string())

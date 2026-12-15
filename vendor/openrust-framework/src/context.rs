@@ -19,6 +19,10 @@ use crate::{
 pub struct Context(Arc<CapturedScope>);
 
 impl Context {
+    pub(crate) fn command_span(&self) -> tracing::Span {
+        self.0.command_span.clone()
+    }
+
     pub fn current() -> Option<Self> {
         CapturedScope::capture().map(|scope| Self(Arc::new(scope)))
     }

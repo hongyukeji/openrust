@@ -21,6 +21,12 @@ pub(super) enum SourceKind {
 #[derive(Clone)]
 pub struct Source(pub(super) SourceKind);
 
+impl crate::database::DeferredUnionQuery for Builder<'static> {
+    fn failed_union(error: DatabaseError) -> Self {
+        Self::on_default(Source(SourceKind::Failed(Arc::new(error))))
+    }
+}
+
 impl std::fmt::Debug for Source {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
@@ -107,6 +113,19 @@ impl<M: crate::database::eloquent::Model, Mode: 'static>
 }
 
 impl Subselect {
+    pub(super) fn prepared(&self, outer: &Connection) -> DatabaseResult<Builder<'static>> {
+        let mut query = match self {
+            Self::Query(query) => query.snapshot(),
+            Self::Failed(error) => return Err(DatabaseError::Subquery(error.clone())),
+        };
+        if matches!(&query.executor, Executor::Detached(_, true)) {
+            query.executor = Executor::Detached(QueryTarget::Connection(outer.clone()), false);
+        }
+        query.prepare_execution()?;
+        subquery_database(outer, query.executor.compiler()?)?;
+        Ok(query)
+    }
+
     pub(super) fn compile(&self, outer: &Connection) -> DatabaseResult<(String, Vec<Value>)> {
         let captured = match self {
             Self::Query(query) => query,
@@ -118,11 +137,7 @@ impl Subselect {
             let database = subquery_database(outer, inner)?;
             return captured.compile_with_database(None, database.as_deref());
         }
-        let mut query = captured.snapshot();
-        if matches!(&query.executor, Executor::Detached(_, true)) {
-            query.executor = Executor::Detached(QueryTarget::Connection(outer.clone()), false);
-        }
-        query.prepare_execution()?;
+        let query = self.prepared(outer)?;
         let database = subquery_database(outer, query.executor.compiler()?)?;
         query.compile_with_database(None, database.as_deref())
     }

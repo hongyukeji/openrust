@@ -619,9 +619,42 @@ impl<M: Searchable> SearchBuilder<M> {
         }
     }
 
-    async fn database_query(self) -> DatabaseResult<Builder<'static, M>> {
+    async fn ranked_models(
+        query: Builder<'static, M>,
+        keys: Vec<Value>,
+        offset: Option<u64>,
+        limit: u64,
+    ) -> DatabaseResult<Collection<M>> {
+        let start = offset
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(usize::MAX);
+        if start >= keys.len() || limit == 0 {
+            return Ok(M::new_collection(Vec::new()));
+        }
+        let keys = keys
+            .into_iter()
+            .skip(start)
+            .take(usize::try_from(limit).unwrap_or(usize::MAX))
+            .collect();
+        Self::load_keys(query, keys).await
+    }
+
+    async fn load_keys(
+        mut base: Builder<'static, M>,
+        keys: Vec<Value>,
+    ) -> DatabaseResult<Collection<M>> {
+        let column = base.qualify_column(M::__primary_key());
+        base.where_in(&column, keys.clone());
+        base.reorder()
+            .in_order_of(column.as_str(), keys)
+            .get_collection()
+            .await
+    }
+
+    // 混合排名已包含完整的主键序列；仅加载模型时才需要回表。
+    async fn database_ranking(self) -> DatabaseResult<(Builder<'static, M>, Option<Vec<Value>>)> {
         if self.mode == Mode::Text {
-            return Ok(self.ordered_query());
+            return Ok((self.ordered_query(), None));
         }
         if let Some(error) = self.database_error() {
             return Err(error.to_database_error());
@@ -667,7 +700,7 @@ impl<M: Searchable> SearchBuilder<M> {
             )?
             .order_by_column(&key, "desc");
         if self.mode == Mode::Semantic {
-            return Ok(meaning);
+            return Ok((meaning, None));
         }
 
         let text = declared
@@ -690,9 +723,7 @@ impl<M: Searchable> SearchBuilder<M> {
             text_weight,
             semantic_weight,
         )?;
-        let mut output = self.query.reorder();
-        output.where_in(&key, keys.clone());
-        Ok(output.in_order_of(&key, keys))
+        Ok((self.query, Some(keys)))
     }
 
     fn ordered_query(self) -> Builder<'static, M> {
@@ -776,7 +807,10 @@ impl<M: Searchable> SearchBuilder<M> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some(remote) = self.remote() else {
                 let limit = self.limit;
-                let query = self.database_query().await?;
+                let (query, ranking) = self.database_ranking().await?;
+                if let Some(keys) = ranking {
+                    return Self::ranked_models(query, keys, Some(0), limit.unwrap_or(u64::MAX)).await;
+                }
                 return match limit {
                     Some(limit) => query.limit(limit).get_collection().await,
                     None => query.get_collection().await,
@@ -826,7 +860,13 @@ impl<M: Searchable> SearchBuilder<M> {
                         .collect();
                 }
                 let limit = search.limit;
-                let query = search.database_query().await?;
+                let (query, ranking) = search.database_ranking().await?;
+                if let Some(mut keys) = ranking {
+                    if let Some(limit) = limit {
+                        keys.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+                    }
+                    return keys.into_iter().map(M::Key::decode_query_value).collect();
+                }
                 let query = match limit {
                     Some(limit) => query.limit(limit),
                     None => query,
@@ -870,9 +910,14 @@ impl<M: Searchable> SearchBuilder<M> {
                         .await
                         .map(Paginator::with_query_string);
                 }
+                let (query, ranking) = query.database_ranking().await?;
+                if let Some(keys) = ranking {
+                    let total = keys.len() as u64;
+                    let models = Self::ranked_models(query, keys, page.offset(), page.limit()).await?;
+                    return Ok(Paginator::from_model_query(models, total, page.number, page.size, links)
+                        .with_query_string());
+                }
                 query
-                    .database_query()
-                    .await?
                     .paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(Paginator::with_query_string)
@@ -887,7 +932,25 @@ impl<M: Searchable> SearchBuilder<M> {
     ) -> impl Future<Output = DatabaseResult<Paginator<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let Some(remote) = self.remote() else {
-                return self.database_query().await?.paginate_with(options).await;
+                let (query, ranking) = self.database_ranking().await?;
+                let Some(keys) = ranking else {
+                    return query.paginate_with(options).await;
+                };
+                let page = options.resolve_page();
+                let total = options.resolve_total()?.unwrap_or(keys.len() as u64);
+                let size = crate::pagination::page_size(
+                    options.resolve_per_page(total)?.or(Some(M::metadata().per_page)),
+                )?;
+                let offset = crate::pagination::page_offset(page, size)?;
+                let models = Self::ranked_models(
+                    query.select_page_columns(options.columns),
+                    keys,
+                    (total != 0).then_some(offset),
+                    size,
+                ).await?;
+                return Ok(Paginator::from_model_query(
+                    models, total, page, size, Links::current(options.page_name),
+                ));
             };
             let mut search = self;
             let page = options.resolve_page().to_string();
@@ -938,9 +1001,13 @@ impl<M: Searchable> SearchBuilder<M> {
                     )
                     .with_query_string());
                 }
+                let (query, ranking) = query.database_ranking().await?;
+                if let Some(keys) = ranking {
+                    let models = Self::ranked_models(query, keys, page.offset(), lookahead(page.size)).await?;
+                    return Ok(SimplePaginator::from_model_query(models, page.number, page.size, links)
+                        .with_query_string());
+                }
                 query
-                    .database_query()
-                    .await?
                     .simple_paginate_selected(page, links, |_, _| Ok(()))
                     .await
                     .map(SimplePaginator::with_query_string)

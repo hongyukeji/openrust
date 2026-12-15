@@ -1,16 +1,97 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use crate::database::{DatabaseError, DatabaseResult, Row, Transaction, Value};
+use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult, Row, Transaction, Value};
 
 use super::{Builder, Executor};
-use crate::database::query::{Record, UpdateValue, ValueOperand, Values, col, grammars::Grammar};
+use crate::database::query::{Record, UpdateAssignments, UpdateValue, ValueOperand, Values, col, grammars::Grammar};
 
 mod json;
 mod upsert;
 
 pub use upsert::{IntoUpdates, IntoUpsertRows, UpsertRows};
 
+/// 将单行或多行赋值转换为待插入的记录。
+pub trait IntoRows {
+    fn into_rows(self) -> Vec<Values>;
+}
+
+impl IntoRows for Values {
+    fn into_rows(self) -> Vec<Values> {
+        vec![self]
+    }
+}
+
+impl IntoRows for Vec<Values> {
+    fn into_rows(self) -> Vec<Values> {
+        self
+    }
+}
+
+impl<const N: usize> IntoRows for [Values; N] {
+    fn into_rows(self) -> Vec<Values> {
+        self.into()
+    }
+}
+
+#[doc(hidden)]
+pub trait InsertInput<'a> {
+    type Output;
+    fn batch(self) -> UpsertRows<'a>;
+    fn result(count: u64) -> Self::Output;
+}
+
+impl<'a, R: IntoRows> InsertInput<'a> for R {
+    type Output = u64;
+    fn batch(self) -> UpsertRows<'a> {
+        UpsertRows::Values(self.into_rows())
+    }
+    fn result(count: u64) -> u64 {
+        count
+    }
+}
+
+macro_rules! record_input {
+    ($rows:ty $(, $parameter:tt)*) => {
+        impl<'a, $($parameter)*> InsertInput<'a> for &'a $rows {
+            type Output = bool;
+            fn batch(self) -> UpsertRows<'a> {
+                UpsertRows::Records(self)
+            }
+            fn result(count: u64) -> bool {
+                count != 0
+            }
+        }
+    };
+}
+
+record_input!([Record]);
+record_input!(Vec<Record>);
+record_input!([Record; N], const, N, :, usize);
+
 impl Builder<'_> {
+    // 在调用时捕获查询和事务层级，延迟执行不能退回连接池。
+    #[track_caller]
+    fn write_snapshot<T: Send + 'static>(
+        &self,
+        operation: impl for<'a> FnOnce(Builder<'a>) -> DatabaseFuture<'a, DatabaseResult<T>>
+            + Send
+            + 'static,
+    ) -> DatabaseFuture<'static, DatabaseResult<T>> {
+        let snapshot = self.scalar_snapshot();
+        Box::pin(crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                let mut view;
+                let (mut query, transaction) = snapshot?;
+                if let Some((transaction, name)) = transaction {
+                    view = transaction;
+                    query.executor = Executor::Transaction(&mut view, name);
+                }
+                operation(query).await
+            },
+        ))
+    }
+
     /// 将指定插入列中的字节参数按数据库的文本列规则写入。
     #[doc(hidden)]
     pub fn with_binary_text_column(mut self, column: &str) -> Self {
@@ -19,15 +100,43 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn insert(mut self, rows: &[Record]) -> impl Future<Output = DatabaseResult<bool>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            if rows.is_empty() {
-                return Ok(true);
-            }
-            self.prepare_execution()?;
-            let (sql, bindings) = self.compile_insert(rows, false)?;
-            self.execute_insert(&sql, &bindings).await
-        })
+    pub fn insert<'a, R: InsertInput<'a>>(
+        &self,
+        rows: R,
+    ) -> impl Future<Output = DatabaseResult<R::Output>> + use<'a, R> {
+        let pending = self.insert_batch(rows.batch(), false);
+        async move { pending.await.map(R::result) }
+    }
+
+    #[track_caller]
+    fn insert_batch<'a>(
+        &self,
+        rows: UpsertRows<'a>,
+        ignore: bool,
+    ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
+        let snapshot = self.scalar_snapshot();
+        Box::pin(crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                match &rows {
+                    UpsertRows::Records([]) => return Ok(u64::from(!ignore)),
+                    UpsertRows::Values(values) if values.is_empty() => return Ok(0),
+                    _ => {}
+                }
+                let mut view;
+                let (mut query, transaction) = snapshot?;
+                if let Some((transaction, name)) = transaction {
+                    view = transaction;
+                    query.executor = Executor::Transaction(&mut view, name);
+                }
+                query.prepare_execution()?;
+                let (sql, bindings) = rows.compile_insert(&query, ignore)?;
+                if !ignore && matches!(rows, UpsertRows::Records(_)) {
+                    return query.execute_insert(&sql, &bindings).await.map(u64::from);
+                }
+                query.affect(&sql, &bindings).await
+            },
+        ))
     }
 
     pub(in crate::database) async fn insert_value_rows(
@@ -110,18 +219,11 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn insert_or_ignore(
-        mut self,
-        rows: &[Record],
-    ) -> impl Future<Output = DatabaseResult<u64>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            if rows.is_empty() {
-                return Ok(0);
-            }
-            self.prepare_execution()?;
-            let (sql, bindings) = self.compile_insert(rows, true)?;
-            self.affect(&sql, &bindings).await
-        })
+    pub fn insert_or_ignore<'a>(
+        &self,
+        rows: impl InsertInput<'a>,
+    ) -> DatabaseFuture<'a, DatabaseResult<u64>> {
+        self.insert_batch(rows.batch(), true)
     }
 
     pub async fn insert_or_ignore_returning(
@@ -191,7 +293,45 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn insert_get_id(self, values: Record) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn insert_get_id(
+        &self,
+        row: Values,
+        column: &str,
+    ) -> DatabaseFuture<'static, DatabaseResult<i64>> {
+        let column = column.to_owned();
+        self.write_snapshot(move |mut query| {
+            Box::pin(async move {
+                use crate::database::typed_query::{Source, TransactionHandle};
+                query.prepare_execution()?;
+                let (mut sql, bindings) = UpsertRows::Values(vec![row]).compile_insert(&query, false)?;
+                let grammar = query.grammar()?;
+                if grammar.is_sql_server() {
+                    sql.push_str("; select cast(scope_identity() as bigint)");
+                    return match query.execute_insert_id(&sql, &bindings).await? {
+                        Value::Integer(id) => Ok(id),
+                        _ => Err(DatabaseError::InvalidScalar),
+                    };
+                }
+                if !grammar.is_mysql() && !grammar.is_mariadb() {
+                    sql.push_str(" returning ");
+                    sql.push_str(&grammar.quote(&column)?);
+                }
+                let source = match query.executor {
+                    Executor::Connection(connection) => Source::Connection(connection),
+                    Executor::Transaction(tx, _) => Source::Transaction(TransactionHandle::Borrowed(tx)),
+                    _ => return Err(DatabaseError::InvalidQuery("插入查询需要可执行的连接")),
+                };
+                crate::database::Query::from_compiled_select(source, sql, bindings)
+                    .use_write_connection()
+                    .insert_returning_id()
+                    .await?
+                    .ok_or(DatabaseError::InvalidQuery("插入未返回主键"))
+            })
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_get_id_untyped(self, values: Record) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.insert_get_id_for(values, "id").await
         })
@@ -209,14 +349,7 @@ impl Builder<'_> {
         } else if grammar.is_sql_server() {
             sql.push_str("; select cast(scope_identity() as bigint)");
         }
-        let id = match &mut self.executor {
-            Executor::Connection(connection) => connection.insert_get_id(&sql, &bindings).await,
-            Executor::Transaction(transaction, _) => {
-                transaction.insert_get_id(&sql, &bindings).await
-            }
-            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
-            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
-        }?;
+        let id = self.execute_insert_id(&sql, &bindings).await?;
         Ok(match id {
             Value::Unsigned(id) if mysql => {
                 i64::try_from(id).map_or(Value::Unsigned(id), Value::Integer)
@@ -225,7 +358,63 @@ impl Builder<'_> {
         })
     }
 
-    pub async fn insert_using(
+    async fn execute_insert_id(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<Value> {
+        match &mut self.executor {
+            Executor::Connection(connection) => connection.insert_get_id(sql, bindings).await,
+            Executor::Transaction(transaction, _) => transaction.insert_get_id(sql, bindings).await,
+            Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
+            Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
+        }
+    }
+
+    /// 在目标连接上执行 INSERT ... SELECT，空列清单按表的列顺序插入。
+    #[track_caller]
+    pub fn insert_using(
+        &self,
+        columns: impl IntoIterator<Item = impl Into<super::Column>>,
+        source: impl super::IntoDerivedSource,
+    ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        let columns = columns.into_iter().map(Into::into).collect::<Vec<_>>();
+        let source = source.into_derived_source(String::new());
+        self.write_snapshot(move |mut query| {
+            Box::pin(async move {
+                query.prepare_execution()?;
+                let mut sql = query.insert_target(false)?;
+                if !columns.is_empty() {
+                    sql.push_str(" (");
+                    for (index, column) in columns.iter().enumerate() {
+                        let super::Column::Identifier(name) = column else {
+                            return Err(DatabaseError::InvalidQuery("insert_using 目标列必须是列名"));
+                        };
+                        if name.contains("->") || table_alias(name).is_some() {
+                            return Err(DatabaseError::InvalidQuery("insert_using 不接受 JSON 路径或别名"));
+                        }
+                        if index != 0 {
+                            sql.push_str(", ");
+                        }
+                        let name = name.rsplit('.').next().unwrap_or(name);
+                        if name == "*" {
+                            return Err(DatabaseError::InvalidQuery("insert_using 目标列不能是通配符"));
+                        }
+                        Grammar::validate_identifier(name)?;
+                        sql.push_str(&query.grammar()?.quote(name)?);
+                    }
+                    sql.push(')');
+                }
+                let select = match source.0 {
+                    super::SourceKind::Query(select, _) => select,
+                    super::SourceKind::Failed(error) => return Err(DatabaseError::Subquery(error)),
+                    _ => return Err(DatabaseError::InvalidQuery("insert_using 需要来源查询")),
+                };
+                let (statement, bindings) = select.compile(query.executor.compiler()?)?;
+                sql.push(' ');
+                sql.push_str(&statement);
+                query.affect(&sql, &bindings).await
+            })
+        })
+    }
+
+    pub async fn insert_using_mut(
         self,
         columns: &[&str],
         source: &mut Builder<'_>,
@@ -262,7 +451,31 @@ impl Builder<'_> {
         self.affect(&sql, &source.bindings).await
     }
 
-    pub async fn update_or_insert(
+    /// 从写库检查匹配行，再更新全部匹配行或插入合并后的值。原子写入请用 upsert。
+    #[track_caller]
+    pub fn update_or_insert(
+        &self,
+        mut attributes: Values,
+        values: Values,
+    ) -> DatabaseFuture<'static, DatabaseResult<()>> {
+        self.write_snapshot(move |mut query| {
+            Box::pin(async move {
+                for (name, operand) in attributes.assignments() {
+                    query = query.filter(col(name.as_str()).eq(operand.clone()));
+                }
+                query.use_write = true;
+                if !query.exists_query().await? {
+                    attributes.extend(values);
+                    query.insert(attributes).await?;
+                } else if !values.is_empty() {
+                    query.update_statement(values, Record::new(), "+", true).await?;
+                }
+                Ok(())
+            })
+        })
+    }
+
+    pub async fn update_or_insert_untyped(
         self,
         attributes: Record,
         values: Record,
@@ -278,6 +491,7 @@ impl Builder<'_> {
         for (column, value) in &attributes {
             self.predicates.compare(false, column, "=", value.clone());
         }
+        self.use_write = true;
         let exists = self.exists_query().await?;
         let values = values(exists);
         if !exists {
@@ -295,10 +509,16 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn update(self, values: Record) -> impl Future<Output = DatabaseResult<u64>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.update_statement(values.into(), Record::new(), "+", false)
-                .await
+    pub fn update(
+        &self,
+        values: impl Into<UpdateAssignments>,
+    ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        let (values, ordered) = match values.into() {
+            UpdateAssignments::Record(record) => (record.into(), false),
+            UpdateAssignments::Ordered(values) => (values, true),
+        };
+        self.write_snapshot(move |query| {
+            Box::pin(query.update_statement(values, Record::new(), "+", ordered))
         })
     }
 
@@ -427,6 +647,15 @@ impl Builder<'_> {
 
     #[track_caller]
     pub fn increment(
+        &self,
+        column: &str,
+        amount: impl crate::database::query::IntoExpr,
+    ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        self.update(Values::new().set(column, col(column) + amount))
+    }
+
+    #[track_caller]
+    pub fn increment_with(
         self,
         column: &str,
         amount: impl Into<Value>,
@@ -440,6 +669,15 @@ impl Builder<'_> {
 
     #[track_caller]
     pub fn decrement(
+        &self,
+        column: &str,
+        amount: impl crate::database::query::IntoExpr,
+    ) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        self.update(Values::new().set(column, col(column) - amount))
+    }
+
+    #[track_caller]
+    pub fn decrement_with(
         self,
         column: &str,
         amount: impl Into<Value>,
@@ -585,7 +823,12 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn delete(mut self) -> impl Future<Output = DatabaseResult<u64>> {
+    pub fn delete(&self) -> DatabaseFuture<'static, DatabaseResult<u64>> {
+        self.write_snapshot(|query| Box::pin(query.delete_rows()))
+    }
+
+    #[track_caller]
+    fn delete_rows(mut self) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.prepare_execution()?;
             self.validate_write_query()?;
@@ -611,7 +854,12 @@ impl Builder<'_> {
 
     /// 清空整张表。带筛选、联结、分组、排序或分页的查询返回错误。
     #[track_caller]
-    pub fn truncate(mut self) -> impl Future<Output = DatabaseResult<()>> {
+    pub fn truncate(&self) -> DatabaseFuture<'static, DatabaseResult<()>> {
+        self.write_snapshot(|query| Box::pin(query.truncate_table()))
+    }
+
+    #[track_caller]
+    fn truncate_table(mut self) -> impl Future<Output = DatabaseResult<()>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.prepare_execution()?;
             if !self.predicates.is_empty()
@@ -670,7 +918,7 @@ impl Builder<'_> {
             match &mut self.executor {
                 Executor::Connection(connection) => {
                     connection
-                        .transaction(
+                        .transaction_boxed(
                             |transaction| Box::pin(truncate_sqlite(transaction, query.clone())),
                             1,
                         )
@@ -842,6 +1090,17 @@ impl Builder<'_> {
         ))
     }
 
+    fn insert_table(&self) -> DatabaseResult<&str> {
+        let table = self.source.table_name()?;
+        match table_alias(table) {
+            Some(alias) => {
+                Grammar::validate_identifier(alias)?;
+                Ok(&table[..table.len() - alias.len() - 4])
+            }
+            None => Ok(table),
+        }
+    }
+
     fn insert_target(&self, ignore: bool) -> DatabaseResult<String> {
         let verb = if !ignore || self.grammar()?.is_postgres() {
             "insert into"
@@ -854,7 +1113,7 @@ impl Builder<'_> {
         };
         Ok(format!(
             "{verb} {}",
-            self.grammar()?.table(self.source.table_name()?)?
+            self.grammar()?.table(self.insert_table()?)?
         ))
     }
 

@@ -1,6 +1,9 @@
 //! Environment snapshot and application configuration repository.
 
-pub(crate) mod cache;
+pub mod broadcasting;
+pub mod cache;
+mod driver_settings;
+pub use driver_settings::DriverSettings;
 pub mod database;
 mod environment;
 mod environment_file;
@@ -11,6 +14,7 @@ pub mod queue;
 pub mod redis;
 mod key;
 pub mod logging;
+pub mod mail;
 #[cfg(feature = "opentelemetry")]
 pub mod opentelemetry;
 pub use logging::{InvalidLogLevel, LogLevel};
@@ -21,6 +25,7 @@ pub use key::ConfigKey;
 mod repository;
 mod section;
 pub mod search;
+pub mod slack;
 pub mod social;
 pub mod workflow;
 

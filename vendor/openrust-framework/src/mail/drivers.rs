@@ -1,21 +1,20 @@
 use std::{
     any::Any,
     collections::BTreeMap,
-    panic::AssertUnwindSafe,
     sync::{Arc, OnceLock, Weak},
 };
 
-use futures_util::FutureExt;
 use serde::de::DeserializeOwned;
-use tokio::sync::OnceCell;
+use crate::{config::mail::MailerConfig, container::DriverCell};
 
-use super::{MailFuture, MailManager, MailResult, Message, SentMessage, transport::Transport};
+use super::{MailFuture, MailManager, MailResult, Email, SentMessage, transport::Transport};
 use crate::{container::Container, contracts::container::Container as _};
 
 /// 单个邮件器的工厂参数。诊断信息只包含名称，不输出凭据。
 #[derive(Clone)]
 pub struct MailerDefinition {
     name: String,
+    config: MailerConfig,
     settings: Option<serde_json::Value>,
     decoded: Arc<OnceLock<Box<dyn Any + Send + Sync>>>,
 }
@@ -25,7 +24,19 @@ impl MailerDefinition {
         &self.name
     }
 
-    pub fn settings<T: DeserializeOwned + Send + Sync + 'static>(&self) -> crate::Result<&T> {
+    pub const fn config(&self) -> &MailerConfig {
+        &self.config
+    }
+
+    pub fn settings<T: 'static>(&self) -> crate::Result<&T> {
+        let settings = match &self.config {
+            MailerConfig::Custom(custom) => custom.settings.as_ref(),
+            _ => None,
+        };
+        crate::config::DriverSettings::downcast(settings, format_args!("邮件器 {}", self.name))
+    }
+
+    pub fn json_settings<T: DeserializeOwned + Send + Sync + 'static>(&self) -> crate::Result<&T> {
         let invalid = || crate::fail(format!(
             "邮件器 `{}` 缺少有效的 {} 配置", self.name, std::any::type_name::<T>()
         ));
@@ -45,11 +56,13 @@ impl std::fmt::Debug for MailerDefinition {
 }
 
 type Factory = Arc<dyn Fn(Arc<Container>, MailerDefinition)
-    -> MailFuture<'static, MailResult<Arc<dyn Transport>>> + Send + Sync>;
+    -> MailFuture<'static, crate::Result<Arc<dyn Transport>>> + Send + Sync>;
 
 #[derive(Default)]
 pub struct Drivers {
     factories: BTreeMap<String, Factory>,
+    config: Option<crate::config::mail::Mail>,
+    mailers: BTreeMap<String, MailerConfig>,
 }
 
 impl std::fmt::Debug for Drivers {
@@ -59,6 +72,16 @@ impl std::fmt::Debug for Drivers {
 }
 
 impl Drivers {
+    pub fn configure(&mut self, config: crate::config::mail::Mail) -> &mut Self {
+        self.config = Some(config);
+        self
+    }
+
+    pub fn add_mailer(&mut self, name: impl Into<String>, config: impl Into<MailerConfig>) -> &mut Self {
+        self.mailers.insert(name.into(), config.into());
+        self
+    }
+
     pub fn extend<T, F, Fut>(&mut self, name: &str, factory: F) -> &mut Self
     where
         T: Transport + 'static,
@@ -68,7 +91,7 @@ impl Drivers {
         self.factories.insert(name.to_ascii_lowercase(), Arc::new(move |app, definition| {
             let pending = factory(app, definition);
             Box::pin(async move {
-                let transport = pending.await.map_err(super::transport)?;
+                let transport = pending.await?;
                 Ok(Arc::new(transport) as Arc<dyn Transport>)
             })
         }));
@@ -77,18 +100,30 @@ impl Drivers {
 
     pub(crate) fn install(self, app: Arc<Container>) -> crate::support::ProviderResult {
         let manager = app.make::<MailManager>()?;
+        if let Some(mut config) = self.config {
+            config.mailers.extend(self.mailers);
+            manager.configure(config)?;
+        } else {
+            for (name, config) in self.mailers {
+                manager.define_mailer(name, config)?;
+            }
+        }
         for (driver, factory) in self.factories {
             let owner = Arc::downgrade(&app);
+            let registered = Arc::downgrade(&manager);
             manager.extend_named(driver, move |name, config| {
+                let typed = registered.upgrade().and_then(|manager| manager.definition(name))
+                    .unwrap_or_else(|| MailerConfig::from_value(config));
                 Ok(Arc::new(LazyTransport {
                     owner: owner.clone(),
                     factory: factory.clone(),
                     definition: MailerDefinition {
                         name: name.into(),
+                        config: typed,
                         settings: config.get("settings").cloned(),
                         decoded: Arc::default(),
                     },
-                    transport: OnceCell::new(),
+                    transport: DriverCell::default(),
                 }))
             });
         }
@@ -100,20 +135,21 @@ struct LazyTransport {
     owner: Weak<Container>,
     factory: Factory,
     definition: MailerDefinition,
-    transport: OnceCell<Arc<dyn Transport>>,
+    transport: DriverCell<Arc<dyn Transport>>,
 }
 
 impl Transport for LazyTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
-            let transport = self.transport.get_or_try_init(|| async {
-                let app = self.owner.upgrade().ok_or_else(|| super::transport("邮件应用已释放"))?;
-                let create = crate::support::facades::isolated_scope(app.clone(), async move {
-                    (self.factory)(app, self.definition.clone()).await
-                });
-                AssertUnwindSafe(create).catch_unwind().await
-                    .map_err(|_| super::transport("邮件传输工厂异常终止"))?
-            }).await?;
+            if let Some(transport) = self.transport.get() {
+                return transport.send(message).await;
+            }
+            let app = self.owner.upgrade().ok_or_else(|| super::transport("邮件应用已释放"))?;
+            let owner = app.clone();
+            let factory = self.factory.clone();
+            let definition = self.definition.clone();
+            let transport = self.transport.resolve(&app, || format!("邮件器 {}", self.definition.name()),
+                move || factory(owner, definition)).await.map_err(super::transport)?;
             transport.send(message).await
         })
     }

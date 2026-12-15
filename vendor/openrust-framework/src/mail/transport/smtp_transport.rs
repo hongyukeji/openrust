@@ -11,7 +11,7 @@ use lettre::{
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 
-use crate::mail::{MailFuture, MailResult, Message, SentMessage, transport};
+use crate::mail::{MailFuture, MailResult, Email, SentMessage, transport};
 
 use super::Transport;
 
@@ -108,10 +108,13 @@ impl SmtpTransport {
 }
 
 impl Transport for SmtpTransport {
-    fn send<'a>(&'a self, message: &'a Message) -> MailFuture<'a, MailResult<SentMessage>> {
+    fn send<'a>(&'a self, message: &'a Email) -> MailFuture<'a, MailResult<SentMessage>> {
         Box::pin(async move {
+            let prepared = message.materialize().await?;
+            let message = prepared.as_ref();
+            message.require_body()?;
             self.0
-                .send_raw(message.0.envelope(), &message.formatted())
+                .send_raw(message.mime()?.envelope(), &message.formatted())
                 .await
                 .map_err(|source| {
                     source.status().map_or_else(
@@ -119,9 +122,7 @@ impl Transport for SmtpTransport {
                         |status| transport(format!("SMTP server rejected the message ({status}).")),
                     )
                 })?;
-            Ok(SentMessage {
-                message: message.clone(),
-            })
+            Ok(SentMessage::default())
         })
     }
 }

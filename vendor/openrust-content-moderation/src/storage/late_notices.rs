@@ -47,7 +47,7 @@ impl ModerationStore {
         let (scope, receipt) = (self.scope_key.clone(), receipt.to_owned());
         let clock = database_clock_query(&self.connection);
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (scope, receipt, clock, review) = (
                         scope.clone(),
@@ -94,14 +94,26 @@ pub(super) async fn note_late(
         )
         .r#where("moderation_reviews.scope_key", "=", scope)
         .r#where("moderation_reviews.id", "=", review.id())
+        .where_exact_text("moderation_reviews.profile_revision", &review.stored_profile)
         .r#where("moderation_checks.id", "=", review.check_id())
-        .select(["state", "submission", "deadline_at"])
+        .select(["state", "submission", "deadline_at", "remote_task_id"])
         .lock_for_update()
         .first_row()
         .await?;
     let Some(row) = current else {
         return Ok(());
     };
+    // 迟到结果可能来自更早的查单或另一账号；只关联原任务和原配置。
+    if kind != LateVideoNoticeKind::Submission {
+        let crate::VideoSubmission::Submitted(task) = review.submission() else {
+            return Ok(());
+        };
+        if !matches!(row.get("submission"), Some(Value::Text(value)) if value == "Submitted")
+            || !matches!(row.get("remote_task_id"), Some(Value::Text(value)) if value == task.as_str())
+        {
+            return Ok(());
+        }
+    }
     let passed_deadline = integer(&row, "deadline_at").is_some_and(|deadline| deadline <= now);
     let state = match (row.get("state"), row.get("submission")) {
         (Some(Value::Text(state)), Some(Value::Text(submission)))

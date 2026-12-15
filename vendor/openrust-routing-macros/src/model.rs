@@ -943,6 +943,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         return Err(Error::new_spanned(&table, "模型表名必须是 SQL 标识符"));
     }
     let explicit_serialize = has_derive(&item.attrs, "Serialize");
+    let auth = has_derive(&item.attrs, "Authenticatable");
     let serde = explicit_serialize || has_derive(&item.attrs, "Deserialize");
     let auto_clone = (!has_derive(&item.attrs, "Clone")).then(|| quote!(#[derive(Clone)]));
     let mut hidden_names = HashSet::new();
@@ -969,6 +970,11 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
             if scalar.hidden && hidden_names.insert(scalar.column.value()) {
                 hidden.push(scalar.column.clone());
+            }
+            // model 已消费 column 标记，认证派生仍需区分表单字段和数据库列。
+            if auth && scalar.column.value() != scalar.field.unraw().to_string() {
+                let column = &scalar.column;
+                field.attrs.push(syn::parse_quote!(#[__auth_column(#column)]));
             }
             columns.push(scalar);
         }
@@ -1751,7 +1757,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
         impl ::openrust::url::RouteParam for #name {
             fn to_route_param(&self) -> ::std::string::String {
-                <&Self as ::openrust::url::RouteParam>::to_route_param(&self)
+                ::openrust::url::RouteParam::to_route_param(&::openrust::url::model(self))
             }
 
             fn as_url_value(&self) -> ::openrust::routing::UrlValue<'_> {

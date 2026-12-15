@@ -409,7 +409,7 @@ impl AuthManager {
             .unwrap_or_else(|| "web".into())
     }
 
-    pub(super) fn config(&self) -> &dyn Repository {
+    pub(crate) fn config(&self) -> &dyn Repository {
         self.config.as_ref()
     }
 
@@ -486,7 +486,7 @@ impl AuthManager {
             return Ok(None);
         }
         let configured = owner.make::<SessionConfigured>()?;
-        Ok((configured.test_user)(actors))
+        (configured.test_user)(actors)
     }
 
     pub(crate) async fn resolve_user(
@@ -568,6 +568,19 @@ impl AuthManager {
         &self,
         request: &mut Request,
     ) -> AuthResult<Option<crate::database::Value>> {
+        use crate::contracts::session::Session as _;
+
+        if self.container.upgrade().is_some_and(|container| {
+            container.bound::<super::configuration::SessionConfigured>()
+        }) && Self::selected_guard(request).is_none_or(|guard| guard == "web") {
+            // 归属索引跟随实际保存的身份，不使用请求守卫或 acting_as 的临时用户。
+            let id = request.session()?.get(super::USER_ID_KEY)
+                .filter(|id| !id.is_null())
+                .cloned()
+                .map(serde_json::from_value::<super::AuthIdentifier>)
+                .transpose()?;
+            return Ok(Some(id.map_or(crate::database::Value::Null, Into::into)));
+        }
         if Self::selected_guard(request).is_none()
             && self
                 .config
@@ -656,6 +669,18 @@ impl AuthManager {
             fingerprint_on_login,
             self.container.clone(),
         ))
+    }
+
+    pub(super) fn password_reset_provider(&self) -> AuthResult<Arc<dyn UserProvider>> {
+        let web = self
+            .config
+            .get("auth.guards.web")
+            .ok_or(AuthError::Configuration("auth.guards.web"))?;
+        if text(&web, "driver")? != "session" {
+            return Err(AuthError::Configuration("密码重置需要 web 会话守卫"));
+        }
+        // 重置链接必须验证当前邮箱，不能从滞后的读库获取用户。
+        self.user_provider(text(&web, "provider")?, true)
     }
 
     pub fn create_user_provider(&self, name: &str) -> AuthResult<Arc<dyn UserProvider>> {

@@ -12,6 +12,10 @@ pub(super) struct SessionLease {
 }
 
 impl SessionLease {
+    pub(super) fn is_lent(&self) -> bool {
+        self.receive_from.is_some()
+    }
+
     pub(super) fn as_ref(&self) -> Option<&Store> {
         self.store.as_ref()
     }

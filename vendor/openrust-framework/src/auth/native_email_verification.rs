@@ -7,7 +7,6 @@ use std::{
 use subtle::ConstantTimeEq as _;
 
 use crate::{
-    contracts::auth::Authenticatable as LegacyUser,
     http::HttpError,
     mail::{
         Address, Mail, MailError, MailResult, Mailable,
@@ -18,18 +17,24 @@ use crate::{
 
 use super::{
     __private::DerivedMustVerifyEmail,
-    AuthIdentifier, Authenticatable,
+    Authenticatable,
     guard::session_for,
-    notifications::{email_hash, route_id, verification_url},
+    notifications::{email_hash, verification_url},
 };
 
 const VERIFICATION_MINUTES: u64 = 60;
 const VERIFICATION_VIEW: &str = "auth::verify-email";
 
-pub(crate) const VIEWS: &[(&str, &str)] = &[(
-    "verify-email",
-    include_str!("resources/views/verify-email.blade.html"),
-)];
+pub(crate) const VIEWS: &[(&str, &str)] = &[
+    (
+        "verify-email",
+        include_str!("resources/views/verify-email.blade.html"),
+    ),
+    (
+        "reset-password",
+        include_str!("resources/views/reset-password.blade.html"),
+    ),
+];
 
 /// 需要验证邮箱的用户。使用派生将类型登记到认证管线。
 pub trait MustVerifyEmail: Authenticatable + DerivedMustVerifyEmail {
@@ -56,7 +61,7 @@ pub(super) fn verified(user: &dyn crate::contracts::auth::Authenticatable) -> bo
     if let Some(legacy) = user.as_email_verification() {
         return legacy.has_verified_email();
     }
-    let user = user as &dyn Any;
+    let user = user.wrapped_auth_user().unwrap_or(user);
     registration(user.type_id()).is_none_or(|entry| (entry.verified)(user))
 }
 
@@ -105,7 +110,7 @@ impl<U: MustVerifyEmail> std::fmt::Debug for EmailVerification<U> {
     }
 }
 
-impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
+impl<U: MustVerifyEmail> EmailVerification<U> {
     pub(crate) fn current() -> Result<Self, HttpError> {
         Ok(Self {
             request: RequestHandle::for_current_request()?,
@@ -134,9 +139,10 @@ impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
 
     /// 生成指向 verify_email 标记处理器、有效期为 60 分钟的绝对签名链接。
     pub fn url(&self, user: &U) -> Result<String, HttpError> {
+        let id = super::id_string(&user.auth_id())?;
         Ok(self.request.with(|_| {
             verification_url(
-                route_id(&user.get_auth_identifier()),
+                id,
                 user.email_for_verification(),
                 VERIFICATION_MINUTES,
                 true,
@@ -156,14 +162,14 @@ impl<U: MustVerifyEmail + LegacyUser> EmailVerification<U> {
 
 pub(super) fn matches_link(
     request: &crate::http::Request,
-    id: &AuthIdentifier,
+    id: &str,
     email: &str,
 ) -> bool {
     let matches = |name, expected: &str| {
         let actual = request.route(name).unwrap_or_default();
         bool::from(actual.as_bytes().ct_eq(expected.as_bytes()))
     };
-    matches("id", &route_id(id)) & matches("hash", &email_hash(email))
+    matches("id", id) & matches("hash", &email_hash(email))
 }
 
 /// 邮箱验证邮件，可使用独立的邮件投递接口发送。

@@ -49,7 +49,7 @@ impl DatabaseDriver {
         feature: &str,
         scope: &Scope,
         after_conflict: bool,
-    ) -> Result<Option<Value>> {
+    ) -> Result<Option<Row>> {
         let query = self
             .connection
             .table(&self.table)
@@ -64,7 +64,7 @@ impl DatabaseDriver {
         } else {
             query
         };
-        query.first_row().await?.map(|row| decode(&row)).transpose()
+        Ok(query.first_row().await?)
     }
     async fn insert_missing(&self, rows: &[Record]) -> Result<bool> {
         if rows.is_empty() {
@@ -81,25 +81,26 @@ impl DatabaseDriver {
             Err(source) => Err(source.into()),
         }
     }
-    async fn persist_resolution(
+    // 返回抢先写入的原始记录，由各入口按自己的值契约解码。
+    async fn insert_or_read_winner(
         &self,
         feature: &str,
         scope: &Scope,
-        value: Value,
-    ) -> Result<Value> {
+        value: &Value,
+    ) -> Result<Option<Row>> {
         let row = record(
             feature,
             scope,
-            &value,
+            value,
             self.use_morph_map.load(Ordering::Relaxed),
             &self.timezone,
         )?;
         for _ in 0..3 {
             if self.insert_missing(std::slice::from_ref(&row)).await? {
-                return Ok(value);
+                return Ok(None);
             }
             if let Some(winner) = self.retrieve(feature, scope, true).await? {
-                return Ok(winner);
+                return Ok(Some(winner));
             }
         }
         Err(Error::InvalidValue)
@@ -150,8 +151,8 @@ impl Driver for DatabaseDriver {
     }
     fn get<'a>(&'a self, feature: &'a str, scope: &'a Scope) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
-            if let Some(value) = self.retrieve(feature, scope, false).await? {
-                return Ok(value);
+            if let Some(row) = self.retrieve(feature, scope, false).await? {
+                return decode(&row);
             }
             let Some(resolver) = self.resolver(feature)? else {
                 crate::events::dispatch(
@@ -165,7 +166,10 @@ impl Driver for DatabaseDriver {
                 return Ok(Value::Bool(false));
             };
             let value = resolver(scope.clone()).await?;
-            self.persist_resolution(feature, scope, value).await
+            match self.insert_or_read_winner(feature, scope, &value).await? {
+                Some(row) => decode(&row),
+                None => Ok(value),
+            }
         })
     }
     fn typed_values<'a>(
@@ -219,13 +223,16 @@ impl Driver for DatabaseDriver {
     ) -> FeatureFuture<'a, Value> {
         Box::pin(async move {
             if !replace {
-                let winner = self
-                    .persist_resolution(feature, scope, value.clone())
-                    .await?;
-                if valid(&winner) {
+                let Some(row) = self.insert_or_read_winner(feature, scope, &value).await? else {
+                    return Ok(value);
+                };
+                if let Ok(winner) = decode(&row)
+                    && valid(&winner)
+                {
                     return Ok(winner);
                 }
             }
+            tracing::warn!(feature, "特性存储值无法解码，已重新解析");
             self.set(feature, scope, value.clone()).await?;
             Ok(value)
         })

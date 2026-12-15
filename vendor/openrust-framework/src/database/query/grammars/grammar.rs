@@ -9,7 +9,7 @@ use std::{fmt::Write as _, sync::Arc};
 
 use crate::database::{
     DatabaseError, DatabaseResult, Value,
-    query::{FullTextOptions, PostgresFullTextMode, QueryLock},
+    query::{FullTextOptions, LockWait, PostgresFullTextMode, QueryLock},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +47,17 @@ pub struct Grammar {
 }
 
 impl Grammar {
+    pub(in crate::database) fn driver(&self) -> crate::database::Driver {
+        use crate::database::Driver;
+        match self.dialect {
+            Dialect::MySql if self.mariadb => Driver::MariaDb,
+            Dialect::MySql => Driver::MySql,
+            Dialect::Postgres => Driver::Postgres,
+            Dialect::Sqlite => Driver::Sqlite,
+            Dialect::SqlServer => Driver::SqlServer,
+        }
+    }
+
     pub(in crate::database::query) fn random(&self, seed: Option<i64>) -> String {
         match self.dialect {
             Dialect::MySql => seed.map_or_else(|| "RAND()".into(), |seed| format!("RAND({seed})")),
@@ -128,7 +139,7 @@ impl Grammar {
     pub(in crate::database::query) fn table_hints(
         &self,
         hint: Option<(IndexHintKind, &str)>,
-        lock: Option<&QueryLock>,
+        lock: Option<&(QueryLock, LockWait)>,
         sql: &mut String,
     ) -> DatabaseResult<()> {
         if self.is_sql_server() {
@@ -645,16 +656,28 @@ impl Grammar {
         Ok(format!("{}.{column}", self.quote(qualifier)?))
     }
 
-    pub(in crate::database::query) fn compile_lock(&self, lock: &QueryLock, sql: &mut String) {
+    pub(in crate::database::query) fn compile_lock(
+        &self,
+        (lock, wait): &(QueryLock, LockWait),
+        sql: &mut String,
+    ) {
         let clause = match (self.dialect, lock) {
             (Dialect::MySql | Dialect::Postgres, QueryLock::Exclusive) => "for update",
             (Dialect::Postgres, QueryLock::Shared) => "for share",
+            (Dialect::MySql, QueryLock::Shared) if !self.is_mariadb() && *wait != LockWait::Block => {
+                "for share"
+            }
             (Dialect::MySql, QueryLock::Shared) => "lock in share mode",
             (Dialect::MySql | Dialect::Postgres, QueryLock::Raw(clause)) => clause,
             (Dialect::Sqlite | Dialect::SqlServer, _) => return,
         };
         sql.push(' ');
         sql.push_str(clause);
+        sql.push_str(match wait {
+            LockWait::Block => "",
+            LockWait::SkipLocked => " skip locked",
+            LockWait::NoWait => " nowait",
+        });
     }
 
     pub(crate) fn wrap_union(&self, sql: &str) -> String {
@@ -704,7 +727,7 @@ fn validate_index_name(name: &str) -> DatabaseResult<()> {
 
 fn compile_sql_server_hints(
     hint: Option<(IndexHintKind, &str)>,
-    lock: Option<&QueryLock>,
+    lock: Option<&(QueryLock, LockWait)>,
     sql: &mut String,
 ) -> DatabaseResult<()> {
     let force = match hint {
@@ -715,14 +738,18 @@ fn compile_sql_server_hints(
         _ => None,
     };
     let lock = match lock {
-        Some(QueryLock::Exclusive) => Some("rowlock, updlock, holdlock"),
-        Some(QueryLock::Shared) => Some("rowlock, holdlock"),
-        Some(QueryLock::Raw(clause)) if force.is_none() => {
+        Some((QueryLock::Exclusive, LockWait::SkipLocked)) => Some("rowlock, updlock, readpast"),
+        Some((QueryLock::Shared, LockWait::SkipLocked)) => Some("rowlock, repeatableread, readpast"),
+        Some((QueryLock::Exclusive, LockWait::NoWait)) => Some("rowlock, updlock, holdlock, nowait"),
+        Some((QueryLock::Shared, LockWait::NoWait)) => Some("rowlock, holdlock, nowait"),
+        Some((QueryLock::Exclusive, LockWait::Block)) => Some("rowlock, updlock, holdlock"),
+        Some((QueryLock::Shared, LockWait::Block)) => Some("rowlock, holdlock"),
+        Some((QueryLock::Raw(clause), _)) if force.is_none() => {
             sql.push(' ');
             sql.push_str(clause);
             return Ok(());
         }
-        Some(QueryLock::Raw(clause)) => Some(sql_server_hint_list(clause)?),
+        Some((QueryLock::Raw(clause), _)) => Some(sql_server_hint_list(clause)?),
         None => None,
     };
     if lock.is_none() && force.is_none() {

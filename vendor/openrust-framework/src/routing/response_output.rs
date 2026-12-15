@@ -10,7 +10,6 @@ use crate::{
     auth::{Authenticated, EmailVerification, MustVerifyEmail, guard::Auth},
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Inject},
-    contracts::auth::Authenticatable,
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{FromRequest, FromRequestParts, HttpError, HttpFuture, Request, Response},
@@ -169,14 +168,25 @@ impl<U: Clone + Send + Sync + 'static> RouteDependency for Authenticated<U> {
     }
 }
 
-impl<U: MustVerifyEmail + Authenticatable> RouteDependency for EmailVerification<U> {
+impl<U: crate::auth::Authenticatable> RouteDependency
+    for crate::auth::Passwords<U>
+{
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        request.with_container(Self::current()).await
+    }
+}
+
+impl<U: MustVerifyEmail> RouteDependency for EmailVerification<U> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
         request.with_container(async { Self::current() }).await
     }
 }
 
-impl<U: Authenticatable + Clone> RouteDependency for Auth<U> {
+impl<U: Clone + Send + Sync + 'static> RouteDependency for Auth<U> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        if request.extensions().get::<crate::auth::AuthCache>().is_some() {
+            return Self::of(request.parts()).await;
+        }
         request.with_container(async { Self::current() }).await
     }
 }

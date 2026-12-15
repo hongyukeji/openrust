@@ -16,6 +16,7 @@ async fn migrate(transaction: &mut Transaction) -> DatabaseResult<()> {
             table.string("revision", 128);
             table.string("task_id", 128);
             table.string("status", 16);
+            table.string("claim_key", 64).nullable();
             table.big_integer("expires_at");
         })
         .await

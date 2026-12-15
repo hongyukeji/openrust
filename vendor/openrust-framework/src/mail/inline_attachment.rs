@@ -19,7 +19,7 @@ static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("HTML mail attribute expression")
 });
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'@' | b'+')

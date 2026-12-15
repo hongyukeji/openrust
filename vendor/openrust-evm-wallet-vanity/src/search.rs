@@ -41,7 +41,11 @@ async fn interrupt() -> std::io::Result<()> {
             _ = ctrl_break.recv() => Ok(()),
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), feature = "framework"))]
+    {
+        openrust::console::ctrl_c().await
+    }
+    #[cfg(all(not(windows), not(feature = "framework")))]
     tokio::signal::ctrl_c().await
 }
 

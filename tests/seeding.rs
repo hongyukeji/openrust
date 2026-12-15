@@ -1074,7 +1074,7 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(other.day_of_week(Some(epoch)), "Wednesday");
             assert_eq!(
                 other
-                    .unique(false)
+                    .unique_with_reset(false)
                     .date_time_in_timezone(Some(epoch), Some(utc.clone()))?
                     .time_zone()
                     .clone(),
@@ -1129,11 +1129,11 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(faker.date(None, max)?, "1970-01-01");
             assert_eq!(faker.time(None, max)?, "00:00:00");
             assert_eq!(
-                faker.unique(false).iso8601(max)?,
+                faker.unique_with_reset(false).iso8601(max)?,
                 "1970-01-01T00:00:00+0000"
             );
-            assert!(faker.unique(false).iso8601(Some(epoch)).is_err());
-            faker.unique(true);
+            assert!(faker.unique_with_reset(false).iso8601(Some(epoch)).is_err());
+            faker.unique_with_reset(true);
             assert_eq!(faker.resolve_date_max(" -1.9 ")?.as_second(), -1);
             assert_eq!(faker.resolve_date_max("1e1")?.as_second(), 10);
             assert_eq!(
@@ -1157,9 +1157,9 @@ impl Seeder for PolymorphicFactories {
             assert!(faker.resolve_date_max(" ").is_err());
             assert_eq!(faker.resolve_date_max("\u{b}1e999\u{c}")?, epoch);
             assert_eq!(faker.resolve_date_max("-1e999")?, epoch);
-            assert_eq!(faker.unique(false).unix_time_expression("1e999")?, 0);
-            assert!(faker.unique(false).unix_time(Some(epoch)).is_err());
-            faker.unique(true);
+            assert_eq!(faker.unique_with_reset(false).unix_time_expression("1e999")?, 0);
+            assert!(faker.unique_with_reset(false).unix_time(Some(epoch)).is_err());
+            faker.unique_with_reset(true);
             assert!(faker.unix_time_expression("+1000000-01-01")? >= 0);
             assert!(faker.unix_time_expression("@-9223372036854775808")? <= 0);
             assert!(faker.unix_time_expression("9223372036854775808")? >= 0);
@@ -1175,8 +1175,8 @@ impl Seeder for PolymorphicFactories {
             assert!((0..=jiff::Timestamp::now().as_second()).contains(&faker.unix_time(None)));
             assert_eq!(faker.date_time(Some(epoch)), epoch);
             let mut china = [
-                faker.unique(false).timezone(Some("CN"))?,
-                faker.unique(false).timezone(Some("CN"))?,
+                faker.unique_with_reset(false).timezone(Some("CN"))?,
+                faker.unique_with_reset(false).timezone(Some("CN"))?,
             ];
             china.sort_unstable();
             assert_eq!(china, [Some("Asia/Shanghai"), Some("Asia/Urumqi")]);
@@ -1185,9 +1185,9 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(faker.timezone(Some("us")), None);
             assert!(faker.timezone(None).is_some());
             assert!(faker.timezone(Some("")).is_some());
-            assert_eq!(faker.unique(false).timezone(Some("ZZ"))?, None);
+            assert_eq!(faker.unique_with_reset(false).timezone(Some("ZZ"))?, None);
             assert!(matches!(
-                faker.unique(false).timezone(Some("CN")),
+                faker.unique_with_reset(false).timezone(Some("CN")),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
 
@@ -1203,7 +1203,7 @@ impl Seeder for PolymorphicFactories {
             assert_eq!(faker.month(Some(epoch)), "01");
             assert_eq!(faker.month_name(Some(epoch)), "一月");
             assert_eq!(faker.year(Some(epoch)), "1970");
-            let calendar_unique = faker.unique(false);
+            let calendar_unique = faker.unique_with_reset(false);
             assert_eq!(calendar_unique.date_time_ad(Some(first_ad))?, first_ad);
             assert_eq!(calendar_unique.am_pm(Some(epoch))?, "上午");
             assert_eq!(calendar_unique.day_of_month(Some(epoch))?, "01");
@@ -1232,7 +1232,7 @@ impl Seeder for PolymorphicFactories {
                 faker.date(Some("%"), Some(epoch)),
                 Err(DatabaseError::InvalidQuery("Faker 日期格式无效"))
             ));
-            let unique = faker.unique(false);
+            let unique = faker.unique_with_reset(false);
             assert_eq!(unique.unix_time(Some(epoch))?, 0);
             assert_eq!(unique.date_time(Some(epoch))?, epoch);
             assert_eq!(unique.date(None, Some(epoch))?, "1970-01-01");
@@ -1249,7 +1249,7 @@ impl Seeder for PolymorphicFactories {
                 assert!((start..=end).contains(&faker.date_time_between(start, end)?));
             }
             assert!(matches!(
-                faker.unique(false).date_time_between(end, start),
+                faker.unique_with_reset(false).date_time_between(end, start),
                 Err(DatabaseError::InvalidQuery(
                     "Faker start date exceeds end date"
                 ))
@@ -1304,10 +1304,10 @@ impl Seeder for PolymorphicFactories {
                     "Faker start date exceeds end date"
                 ))
             ));
-            assert_eq!(faker.unique(false).date_time_between(start, start)?, start);
+            assert_eq!(faker.unique_with_reset(false).date_time_between(start, start)?, start);
             assert!(matches!(
                 faker
-                    .unique(false)
+                    .unique_with_reset(false)
                     .date_time_between_expressions("@-1", "-1"),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
@@ -1323,17 +1323,17 @@ impl Seeder for PolymorphicFactories {
             );
             assert_eq!(
                 faker
-                    .unique(false)
+                    .unique_with_reset(false)
                     .date_time_in_interval_expressions(Some("@0"), Some("today"))?,
                 epoch
             );
             assert!(matches!(
                 faker
-                    .unique(false)
+                    .unique_with_reset(false)
                     .date_time_in_interval(Some(epoch), Some(jiff::SignedDuration::ZERO)),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
-            faker.unique(true);
+            faker.unique_with_reset(true);
             assert!(matches!(
                 faker.date_time_in_interval_expressions(Some("now"), Some("1 day UTC")),
                 Err(DatabaseError::InvalidQuery(
@@ -1395,20 +1395,20 @@ impl Seeder for PolymorphicFactories {
                 ));
             }
             assert_eq!(
-                faker.unique(false).number_between(i64::MIN, i64::MIN)?,
+                faker.unique_with_reset(false).number_between(i64::MIN, i64::MIN)?,
                 i64::MIN
             );
             assert_eq!(
-                faker.unique(false).number_between(i64::MAX, i64::MAX)?,
+                faker.unique_with_reset(false).number_between(i64::MAX, i64::MAX)?,
                 i64::MAX
             );
             assert!(matches!(
-                faker.unique(false).number_between(i64::MIN, i64::MIN),
+                faker.unique_with_reset(false).number_between(i64::MIN, i64::MIN),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
-            assert!(faker.unique(false).random_digit()? <= 9);
-            assert!((1..=9).contains(&faker.unique(false).random_digit_not_null()?));
-            assert_ne!(faker.unique(false).random_digit_not(4)?, 4);
+            assert!(faker.unique_with_reset(false).random_digit()? <= 9);
+            assert!((1..=9).contains(&faker.unique_with_reset(false).random_digit_not_null()?));
+            assert_ne!(faker.unique_with_reset(false).random_digit_not(4)?, 4);
             assert_eq!(faker.random_float(Some(2), 1.005, Some(1.005))?, 1.01);
             assert_eq!(faker.random_float(Some(2), -1.005, Some(-1.005))?, -1.01);
             assert_eq!(faker.random_float(Some(-1), -25.0, Some(-25.0))?, -30.0);
@@ -1422,12 +1422,12 @@ impl Seeder for PolymorphicFactories {
             assert!(faker.random_float(Some(2), f64::NAN, None).is_err());
             assert_eq!(
                 faker
-                    .unique(false)
+                    .unique_with_reset(false)
                     .random_float(Some(0), -0.0, Some(-0.0))?,
                 0.0
             );
             assert!(matches!(
-                faker.unique(false).random_float(Some(0), 0.0, Some(0.0)),
+                faker.unique_with_reset(false).random_float(Some(0), 0.0, Some(0.0)),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
             assert!((100_000_000..=999_999_999).contains(&faker.random_number(Some(9), true)?));
@@ -1444,23 +1444,23 @@ impl Seeder for PolymorphicFactories {
                     "Faker strict digit count is zero"
                 ))
             ));
-            assert_eq!(faker.unique(false).random_number(Some(0), false)?, 0);
+            assert_eq!(faker.unique_with_reset(false).random_number(Some(0), false)?, 0);
             assert!(matches!(
-                faker.unique(false).random_number(Some(0), false),
+                faker.unique_with_reset(false).random_number(Some(0), false),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
 
-            assert_eq!(faker.unique(false).sentence(0..1)?, ".");
+            assert_eq!(faker.unique_with_reset(false).sentence_in(0..1)?, ".");
             assert!(matches!(
-                faker.unique(false).sentence(0..1),
+                faker.unique_with_reset(false).sentence_in(0..1),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
-            assert_eq!(faker.unique(true).sentence(0..1)?, ".");
+            assert_eq!(faker.unique_with_reset(true).sentence_in(0..1)?, ".");
 
             let exhausted = Factory::<FactoryChild>::try_with_faker(|faker| {
                 Ok(Attributes::from([(
                     "generated_name".into(),
-                    faker.unique(false).sentence(0..1)?.into(),
+                    faker.unique_with_reset(false).sentence_in(0..1)?.into(),
                 )]))
             })
             .count(2);
@@ -1481,11 +1481,11 @@ impl Seeder for PolymorphicFactories {
             assert!(Arc::ptr_eq(&faker, &same_locale));
             assert!(!Arc::ptr_eq(&faker, &other));
             assert!(matches!(
-                same_locale.unique(false).sentence(0..1),
+                same_locale.unique_with_reset(false).sentence_in(0..1),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
-            assert_eq!(other.unique(true).sentence(0..1)?, ".");
-            faker.unique(true);
+            assert_eq!(other.unique_with_reset(true).sentence_in(0..1)?, ".");
+            faker.unique_with_reset(true);
             faker.set_default_timezone(None);
             let owners = || Factory::<FactoryOwner>::new(Attributes::new);
             let children = || Factory::<FactoryChild>::new(Attributes::new);
@@ -1539,7 +1539,7 @@ impl Seeder for PolymorphicFactories {
                         .clone(),
                     taipei
                 );
-                let name = faker.unique(false).first_name()?;
+                let name = faker.unique_with_reset(false).first_name()?;
                 assert!(
                     name.chars()
                         .any(|character| ('\u{4e00}'..='\u{9fff}').contains(&character))
@@ -1548,7 +1548,7 @@ impl Seeder for PolymorphicFactories {
                     ("generated_name".into(), name.into()),
                     (
                         "generated_score".into(),
-                        faker.unique(false).number_between(10, 11)?.into(),
+                        faker.unique_with_reset(false).number_between(10, 11)?.into(),
                     ),
                     (
                         "generated_at".into(),
@@ -2460,21 +2460,49 @@ fn faker_float_rounding_matches_upstream_decimal_boundaries() -> DatabaseResult<
 }
 
 #[test]
+fn faker_unique_words_replay_beyond_the_dictionary() -> DatabaseResult<()> {
+    let faker = openrust::database::eloquent::factories::Faker::new("en-US")?;
+    let mut unique: openrust::model::Unique<'_> = faker.unique();
+    assert_eq!(unique.number(7_u8..=7), 7);
+    assert!(faker.unique_with_reset(false).number(7_i64..=7).is_err());
+    assert_eq!(faker.unique_with_reset(true).number(7_i64..=7)?, 7);
+    assert_eq!(unique.alphanumeric(12).len(), 12);
+    assert_ne!(unique.word(), unique.word());
+    let draw = || {
+        faker.reseed(73_u64);
+        let unique = faker.unique_with_reset(true);
+        (0..1024).map(|_| unique.word()).collect::<DatabaseResult<Vec<_>>>()
+    };
+    let words = draw()?;
+    assert_eq!(words.iter().collect::<std::collections::HashSet<_>>().len(), 1024);
+    assert!(words.iter().any(|word| word.ends_with('2')));
+    assert_eq!(words, draw()?);
+    faker.reseed(73_u64);
+    assert!(faker.unique_with_retries(false, 1).word().is_err());
+    Ok(())
+}
+
+#[test]
 fn faker_lorem_preserves_counts_byte_limits_and_unique_history() -> DatabaseResult<()> {
     let faker = openrust::database::eloquent::factories::Faker::new("en-US")?;
-    assert!(faker.words(0).is_empty());
+    assert!(faker.word_list(0).is_empty());
+    assert_eq!(faker.words(4).split_whitespace().count(), 4);
+    assert_eq!(faker.slug().split('-').count(), 3);
+    assert!((4..=10).contains(&faker.sentence().split_whitespace().count()));
+    assert_eq!(faker.paragraphs(2).split("\n\n").count(), 2);
+    assert!(faker.paragraphs(0).is_empty());
     assert!(faker.sentence_with_word_count(0, true).is_empty());
-    assert!(faker.paragraph(0, true).is_empty());
-    assert_eq!(faker.words(4).len(), 4);
+    assert!(faker.paragraph_with_sentence_count(0, true).is_empty());
+    assert_eq!(faker.word_list(4).len(), 4);
     assert_eq!(faker.words_as_text(4).split_whitespace().count(), 4);
     let sentence = faker.sentence_with_word_count(4, false);
     assert_eq!(sentence.split_whitespace().count(), 4);
     assert!(sentence.starts_with(char::is_uppercase));
     assert!(sentence.ends_with('.'));
-    assert_eq!(faker.paragraph(4, false).matches('.').count(), 4);
+    assert_eq!(faker.paragraph_with_sentence_count(4, false).matches('.').count(), 4);
     assert_eq!(faker.sentences(4).len(), 4);
     assert_eq!(faker.sentences_as_text(4).matches('.').count(), 4);
-    assert_eq!(faker.paragraphs(4).len(), 4);
+    assert_eq!(faker.paragraph_list(4).len(), 4);
     assert_eq!(faker.paragraphs_as_text(4).split("\n\n").count(), 4);
     for _ in 0..16 {
         assert!(
@@ -2491,14 +2519,14 @@ fn faker_lorem_preserves_counts_byte_limits_and_unique_history() -> DatabaseResu
         }
     }
     assert!(faker.text(4).is_err());
-    let unique = faker.unique(false);
-    assert!(unique.words(0)?.is_empty());
-    assert!(unique.words(0).is_err());
+    let unique = faker.unique_with_reset(false);
+    assert!(unique.word_list(0)?.is_empty());
+    assert!(unique.word_list(0).is_err());
     assert!(unique.words_as_text(0)?.is_empty());
     assert!(unique.words_as_text(0).is_err());
-    assert!(unique.paragraphs(0)?.is_empty());
-    assert!(unique.paragraphs(0).is_err());
-    assert!(faker.unique(true).words(0)?.is_empty());
+    assert!(unique.paragraph_list(0)?.is_empty());
+    assert!(unique.paragraph_list(0).is_err());
+    assert!(faker.unique_with_reset(true).word_list(0)?.is_empty());
     let localized = openrust::database::eloquent::factories::Faker::new("zh-Hans")?;
     let text = localized.text(200)?;
     assert!(text.len() <= 200 && !text.is_ascii());
@@ -2543,11 +2571,11 @@ fn faker_placeholders_preserve_classes_literals_and_unique_history() -> Database
     assert_eq!(faker.asciify(None).len(), 4);
     assert_eq!(faker.bothify(Some("")), "");
 
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     assert_eq!(unique.bothify(Some("樣品"))?, "樣品");
     assert!(unique.bothify(Some("樣品")).is_err());
     assert_eq!(unique.numerify(Some("樣品"))?, "樣品");
-    assert_eq!(faker.unique(true).bothify(Some("樣品"))?, "樣品");
+    assert_eq!(faker.unique_with_reset(true).bothify(Some("樣品"))?, "樣品");
     Ok(())
 }
 
@@ -2586,6 +2614,9 @@ fn faker_sampling_and_shuffle_follow_collection_boundaries() -> DatabaseResult<(
         );
         assert!(!faker.boolean(Some(0)));
         assert!(faker.boolean(Some(100)));
+        assert!(!faker.boolean(0));
+        assert!(faker.boolean(100));
+        assert!(faker.boolean(u8::MAX));
     }
     let mut shuffled = faker.shuffle_array(&values);
     shuffled.sort_unstable();
@@ -2594,9 +2625,12 @@ fn faker_sampling_and_shuffle_follow_collection_boundaries() -> DatabaseResult<(
     shuffled.sort_unstable();
     assert_eq!(shuffled, ['a', '中', '中', '😊']);
     assert_eq!(faker.shuffle_string(""), "");
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     assert!(!unique.boolean(Some(0))?);
     assert!(unique.boolean(Some(0)).is_err());
+    assert!(unique.boolean(0).is_err());
+    assert!(unique.boolean(100)?);
+    assert!(unique.boolean(Some(100)).is_err());
     assert_eq!(unique.random_key(&values[..1])?, Some(0));
     assert!(unique.random_key(&values[..1]).is_err());
     assert_eq!(unique.random_element(&values[..1])?, Some(&4));
@@ -2619,7 +2653,7 @@ fn faker_miscellaneous_codes_and_emoji_preserve_the_configured_locale() -> Datab
     use openrust::database::eloquent::factories::Faker;
 
     let faker = Faker::new("zh-Hant-TW")?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     let mut language_codes = std::collections::HashSet::new();
     for _ in 0..184 {
         let language = unique.language_code()?;
@@ -2676,7 +2710,7 @@ fn faker_miscellaneous_codes_and_emoji_preserve_the_configured_locale() -> Datab
     assert_eq!(emoji.last(), Some(&"😷"));
     assert!(unique.emoji().is_err());
     assert_eq!(faker.locale(), "zh-Hant-TW");
-    assert!(faker.unique(true).emoji().is_ok());
+    assert!(faker.unique_with_reset(true).emoji().is_ok());
     Ok(())
 }
 
@@ -2703,11 +2737,11 @@ fn faker_digest_samples_are_lowercase_hex_and_support_unique() -> DatabaseResult
     }
 
     let faker = Faker::new("en-US")?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     check_samples(|| unique.md5(), 32)?;
     check_samples(|| unique.sha1(), 40)?;
     check_samples(|| unique.sha256(), 64)?;
-    assert_eq!(faker.unique(true).sha256()?.len(), 64);
+    assert_eq!(faker.unique_with_reset(true).sha256()?.len(), 64);
     Ok(())
 }
 
@@ -2717,7 +2751,7 @@ fn faker_network_addresses_follow_expected_formats_and_ranges() -> DatabaseResul
     use std::net::{Ipv4Addr, Ipv6Addr};
 
     let faker = Faker::new("en-US")?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     let mut addresses = std::collections::HashSet::new();
     for _ in 0..256 {
         let sample = unique.ipv4()?;
@@ -2752,7 +2786,7 @@ fn faker_network_addresses_follow_expected_formats_and_ranges() -> DatabaseResul
         }
         assert!(addresses.insert(sample));
     }
-    assert!(faker.unique(true).ipv4().is_ok());
+    assert!(faker.unique_with_reset(true).ipv4().is_ok());
     Ok(())
 }
 
@@ -2761,10 +2795,10 @@ fn faker_internet_formats_use_localized_suffixes_and_upstream_slug_counts() -> D
     use openrust::database::eloquent::factories::Faker;
 
     let faker = Faker::new("en-US")?;
-    assert!(faker.slug(Some(0), true).is_empty());
+    assert!(faker.slug_with_word_count(Some(0), true).is_empty());
     for _ in 0..64 {
-        assert_eq!(faker.slug(Some(3), false).split('-').count(), 3);
-        assert!((4..=9).contains(&faker.slug(None, true).split('-').count()));
+        assert_eq!(faker.slug_with_word_count(Some(3), false).split('-').count(), 3);
+        assert!((4..=9).contains(&faker.slug_with_word_count(None, true).split('-').count()));
         let domain = faker.domain_name()?;
         let (name, suffix) = domain.rsplit_once('.').unwrap();
         assert!(!name.is_empty());
@@ -2796,18 +2830,18 @@ fn faker_internet_formats_use_localized_suffixes_and_upstream_slug_counts() -> D
         ("fr-FR", &["com", "fr", "net", "org"][..]),
     ] {
         let faker = Faker::new(locale)?;
-        let unique = faker.unique(false);
+        let unique = faker.unique_with_reset(false);
         let mut suffixes = (0..expected.len())
             .map(|_| unique.tld())
             .collect::<DatabaseResult<Vec<_>>>()?;
         suffixes.sort_unstable();
         assert_eq!(suffixes, expected);
         assert!(unique.tld().is_err());
-        assert!(faker.unique(true).tld().is_ok());
+        assert!(faker.unique_with_reset(true).tld().is_ok());
     }
-    let unique = faker.unique(false);
-    assert_eq!(unique.slug(Some(0), false)?, "");
-    assert!(unique.slug(Some(0), true).is_err());
+    let unique = faker.unique_with_reset(false);
+    assert_eq!(unique.slug_with_word_count(Some(0), false)?, "");
+    assert!(unique.slug_with_word_count(Some(0), true).is_err());
     assert!(unique.domain_word().is_ok());
     assert!(unique.domain_name().is_ok());
     assert!(unique.url().is_ok());
@@ -2859,7 +2893,7 @@ fn faker_mail_and_password_follow_internet_formatter_contracts() -> DatabaseResu
     assert_eq!(faker.password(Some(8), Some(8))?.len(), 8);
     assert!(faker.password(Some(usize::MAX), Some(usize::MAX)).is_err());
 
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     let mut sampled = (0..free_domains.len())
         .map(|_| unique.free_email_domain())
         .collect::<DatabaseResult<Vec<_>>>()?;
@@ -2875,7 +2909,7 @@ fn faker_mail_and_password_follow_internet_formatter_contracts() -> DatabaseResu
     assert!(unique.user_name().is_ok());
     assert_eq!(unique.password(Some(0), Some(0))?, "");
     assert!(unique.password(Some(0), Some(0)).is_err());
-    assert!(faker.unique(true).password(Some(0), Some(0)).is_ok());
+    assert!(faker.unique_with_reset(true).password(Some(0), Some(0)).is_ok());
     Ok(())
 }
 
@@ -2919,7 +2953,7 @@ fn faker_phone_numbers_and_imei_follow_pinned_formats() -> DatabaseResult<()> {
         ("tr-TR", "+90", 13..=13),
     ] {
         let faker = Faker::new(locale)?;
-        let unique = faker.unique(false);
+        let unique = faker.unique_with_reset(false);
         let mut numbers = std::collections::HashSet::new();
         for _ in 0..128 {
             let number = unique.e164_phone_number()?;
@@ -2929,8 +2963,8 @@ fn faker_phone_numbers_and_imei_follow_pinned_formats() -> DatabaseResult<()> {
             assert!(numbers.insert(number));
         }
     }
-    assert!(tw.unique(false).phone_number().is_ok());
-    assert!(tw.unique(true).imei().is_ok());
+    assert!(tw.unique_with_reset(false).phone_number().is_ok());
+    assert!(tw.unique_with_reset(true).imei().is_ok());
     Ok(())
 }
 
@@ -2991,7 +3025,7 @@ fn faker_address_and_title_formats_follow_locale_contracts() -> DatabaseResult<(
         assert!(!us.street_suffix().is_empty());
         assert!(!us.state().is_empty());
     }
-    let unique = tw.unique(false);
+    let unique = tw.unique_with_reset(false);
     let mut titles = (0..3)
         .map(|_| unique.title_male())
         .collect::<DatabaseResult<Vec<_>>>()?;
@@ -3000,7 +3034,7 @@ fn faker_address_and_title_formats_follow_locale_contracts() -> DatabaseResult<(
     assert!(unique.title_male().is_err());
     assert!(unique.title(None).is_ok());
     assert!(unique.address().is_ok());
-    assert!(tw.unique(true).title_male().is_ok());
+    assert!(tw.unique_with_reset(true).title_male().is_ok());
     Ok(())
 }
 
@@ -3027,7 +3061,7 @@ fn faker_gendered_names_follow_catalogs_and_share_unique_history() -> DatabaseRe
     }
 
     let faker = Faker::new("zh-Hant-TW")?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     let names = (0..64)
         .map(|_| unique.first_name_with_gender(Some("female")))
         .collect::<DatabaseResult<std::collections::HashSet<_>>>()?;
@@ -3041,7 +3075,7 @@ fn faker_gendered_names_follow_catalogs_and_share_unique_history() -> DatabaseRe
     assert!(unique.first_name_female().is_ok());
     assert!(unique.name_with_gender(Some("male")).is_ok());
     assert!(unique.name().is_ok());
-    assert!(faker.unique(true).first_name_with_gender(None).is_ok());
+    assert!(faker.unique_with_reset(true).first_name_with_gender(None).is_ok());
     Ok(())
 }
 
@@ -3080,13 +3114,13 @@ fn faker_coordinates_preserve_bounds_precision_and_unique_history() -> DatabaseR
     );
     assert!(global.latitude(Some(f64::NAN), None).is_err());
     assert!(global.longitude(None, Some(f64::INFINITY)).is_err());
-    let unique = global.unique(false);
+    let unique = global.unique_with_reset(false);
     assert_eq!(unique.latitude(Some(-0.0), Some(-0.0))?, 0.0);
     assert!(unique.latitude(Some(0.0), Some(0.0)).is_err());
     assert_eq!(unique.longitude(Some(0.0), Some(0.0))?, 0.0);
     assert!(unique.local_coordinates().is_ok());
-    assert!(taiwan.unique(false).local_latitude().is_ok());
-    assert!(taiwan.unique(false).local_longitude().is_ok());
+    assert!(taiwan.unique_with_reset(false).local_latitude().is_ok());
+    assert!(taiwan.unique_with_reset(false).local_longitude().is_ok());
     Ok(())
 }
 
@@ -4648,7 +4682,7 @@ fn faker_barcodes_match_checksums_and_preserve_unique_history() -> DatabaseResul
             .sum();
         assert_eq!(sum % 11, 0);
     }
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     for samples in [
         (0..128)
             .map(|_| unique.ean8())
@@ -5265,7 +5299,7 @@ fn faker_bank_identifiers_follow_fixed_layouts_and_checksums() -> DatabaseResult
     assert!(faker.iban(Some("ZZ"), "", Some(31)).is_err());
     assert!(faker.iban(Some("GB"), &"A".repeat(31), None).is_err());
 
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let mut ibans = std::collections::HashSet::new();
     let mut bics = std::collections::HashSet::new();
     for _ in 0..128 {
@@ -5359,7 +5393,7 @@ fn faker_credit_cards_follow_provider_masks_and_expiration_contract() -> Databas
             .credit_card_expiration_date_string(true, Some("%"))
             .is_err()
     );
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let mut vendors = std::collections::HashSet::new();
     for _ in 0..6 {
         assert!(vendors.insert(unique.credit_card_type()?));
@@ -5461,7 +5495,7 @@ fn faker_regional_bank_accounts_and_routing_follow_provider_contract() -> Databa
     let usa = fake(Some("en-US"))?;
     let malaysia = fake(Some("ms-MY"))?;
     let nepal = fake(Some("ne-NP"))?;
-    let unique = usa.unique(true);
+    let unique = usa.unique_with_reset(true);
     let mut routes = std::collections::HashSet::new();
     for _ in 0..128 {
         let account = usa.bank_account_number("", None, None)?;
@@ -5503,7 +5537,7 @@ fn faker_regional_bank_accounts_and_routing_follow_provider_contract() -> Databa
         let account = fallback.bank_account_number("", None, None)?;
         assert!((5..=17).contains(&account.len()));
         assert!(account.bytes().all(|byte| byte.is_ascii_digit()));
-        let route = fallback.unique(true).bank_routing_number()?;
+        let route = fallback.unique_with_reset(true).bank_routing_number()?;
         let check = Faker::calculate_routing_number_checksum(&route)?;
         assert_eq!(route.len(), 9);
         assert_eq!(route.as_bytes()[8] - b'0', check);
@@ -5546,7 +5580,7 @@ fn faker_institutions_and_local_swift_follow_provider_contract() -> DatabaseResu
         ("zh-Hans", 19, "渤海银行"),
     ] {
         let faker = fake(Some(locale))?;
-        let unique = faker.unique(true);
+        let unique = faker.unique_with_reset(true);
         let names = (0..distinct)
             .map(|_| unique.bank())
             .collect::<DatabaseResult<std::collections::HashSet<_>>>()?;
@@ -5555,7 +5589,7 @@ fn faker_institutions_and_local_swift_follow_provider_contract() -> DatabaseResu
         assert!(unique.bank().is_err());
     }
     let malaysia = fake(Some("ms-MY"))?;
-    let unique = malaysia.unique(true);
+    let unique = malaysia.unique_with_reset(true);
     assert_eq!(unique.currency_symbol()?, "RM");
     assert!(unique.currency_symbol().is_err());
     assert!(!unique.insurance()?.is_empty());
@@ -5695,7 +5729,7 @@ fn faker_vat_samples_match_regional_provider_contracts() -> DatabaseResult<()> {
             (12 + 3 * (siren % 97)) % 97
         );
         assert_eq!(french.siren(true)?.split(' ').count(), 3);
-        verify_luhn(&italian.unique(false).vat_id()?[2..]);
+        verify_luhn(&italian.unique_with_reset(false).vat_id()?[2..]);
         let be = belgian.vat(Some(false))?;
         assert_eq!(
             be[10..].parse::<u32>().unwrap(),
@@ -5725,11 +5759,11 @@ fn faker_vat_samples_match_regional_provider_contracts() -> DatabaseResult<()> {
     assert!(Faker::calculate_modulus97("123456x", true).is_err());
     assert!(Faker::calculate_modulus97("123", true).is_err());
     assert!(
-        uk.unique(true)
+        uk.unique_with_reset(true)
             .vat_with_type(Some("branch"))?
             .starts_with("GB")
     );
-    assert!(fake(Some("nl-NL"))?.unique(true).btw()?.starts_with("NL"));
+    assert!(fake(Some("nl-NL"))?.unique_with_reset(true).btw()?.starts_with("NL"));
     let taiwanese = fake(Some("zh-Hant"))?.vat(None)?;
     assert_eq!(taiwanese.len(), 8);
     assert!(taiwanese.bytes().all(|digit| digit.is_ascii_digit()));
@@ -6211,7 +6245,7 @@ fn faker_seed_restarts_formats_without_touching_other_generators() -> DatabaseRe
                 faker.name(),
                 faker.address(),
                 faker.company(),
-                faker.sentence(5..6),
+                faker.sentence_in(5..6),
                 faker.phone_number(),
                 faker.safe_email(),
                 faker.regexify("([A-Z]{2}|[0-9]{3})")?,
@@ -6233,26 +6267,26 @@ fn faker_seed_restarts_formats_without_touching_other_generators() -> DatabaseRe
     ] {
         let left = Faker::new(locale)?;
         let right = Faker::new(locale)?;
-        left.seed(47);
-        right.seed(Some(47));
+        left.reseed(47);
+        right.reseed(Some(47));
         let first = sequence(&left)?;
         assert_eq!(sequence(&right)?, first, "{locale}");
         // Draws and reseeding on one handle leave the other handle's sequence intact.
         let next = sequence(&left)?;
-        left.seed(48);
+        left.reseed(48);
         assert_ne!(sequence(&left)?, first, "{locale}");
         assert_eq!(sequence(&right)?, next, "{locale}");
-        left.seed(47);
+        left.reseed(47);
         assert_eq!(sequence(&left)?, first, "{locale}");
-        left.seed(None);
+        left.reseed(None);
     }
 
     let faker = Faker::new("en-US")?;
-    faker.seed(5);
-    assert_eq!(faker.unique(false).number_between(1, 1)?, 1);
-    faker.seed(5);
-    assert!(faker.unique(false).number_between(1, 1).is_err());
-    assert_eq!(faker.unique(true).number_between(1, 1)?, 1);
+    faker.reseed(5);
+    assert_eq!(faker.unique_with_reset(false).number_between(1, 1)?, 1);
+    faker.reseed(5);
+    assert!(faker.unique_with_reset(false).number_between(1, 1).is_err());
+    assert_eq!(faker.unique_with_reset(true).number_between(1, 1)?, 1);
     Ok(())
 }
 
@@ -6260,8 +6294,8 @@ fn faker_seed_restarts_formats_without_touching_other_generators() -> DatabaseRe
 fn faker_providers_resolve_latest_case_insensitive_callbacks() -> DatabaseResult<()> {
     let faker = Faker::new("en-US")?;
     let independent = Faker::new("en-US")?;
-    faker.seed(42);
-    independent.seed(42);
+    faker.reseed(42);
+    independent.reseed(42);
     assert_eq!(faker.format("name", &[])?, Value::from(independent.name()));
 
     faker.add_provider(
@@ -6430,15 +6464,15 @@ fn faker_named_colors_keep_local_provider_and_core_catalogs_distinct() -> Databa
         ("colorName", Faker::color_name as fn(&Faker) -> &'static str),
         ("safeColorName", Faker::safe_color_name),
     ] {
-        chinese.seed(94);
+        chinese.reseed(94);
         let expected = typed(&chinese);
         assert!(!expected.is_ascii());
-        chinese.seed(94);
+        chinese.reseed(94);
         assert_eq!(chinese.format(method, &[])?, expected.into());
-        english.seed(94);
+        english.reseed(94);
         let default = typed(&english);
         assert!(default.is_ascii());
-        chinese.seed(94);
+        chinese.reseed(94);
         assert_eq!(core.format(method, &[])?, default.into());
     }
     for (method, typed) in [
@@ -6449,22 +6483,22 @@ fn faker_named_colors_keep_local_provider_and_core_catalogs_distinct() -> Databa
         ("rgbaCssColor", Faker::rgba_css_color),
         ("hslColor", Faker::hsl_color),
     ] {
-        chinese.seed(94);
+        chinese.reseed(94);
         let expected = typed(&chinese);
-        chinese.seed(94);
+        chinese.reseed(94);
         assert_eq!(chinese.format(method, &[])?, expected.clone().into());
-        chinese.seed(94);
+        chinese.reseed(94);
         assert_eq!(core.format(method, &[])?, expected.into());
     }
-    chinese.seed(94);
+    chinese.reseed(94);
     let rgb = Value::Json(json!(chinese.rgb_color_as_array()));
-    chinese.seed(94);
+    chinese.reseed(94);
     assert_eq!(chinese.format("rgbColorAsArray", &[])?, rgb);
-    chinese.seed(94);
+    chinese.reseed(94);
     let hsl = Value::Json(json!(chinese.hsl_color_as_array()));
-    chinese.seed(94);
+    chinese.reseed(94);
     assert_eq!(chinese.format("hslColorAsArray", &[])?, hsl);
-    chinese.seed(94);
+    chinese.reseed(94);
     assert_eq!(core.format("hslColorAsArray", &[])?, hsl);
 
     chinese.add_provider(FakerProvider::new().formatter("colorName", |_, _| Ok("override".into())));
@@ -6544,9 +6578,9 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
         ("currencyCode", Faker::currency_code),
         ("emoji", Faker::emoji),
     ] {
-        faker.seed(94);
+        faker.reseed(94);
         let expected = sample(&faker);
-        faker.seed(94);
+        faker.reseed(94);
         assert_eq!(faker.format(method, &[])?, expected.into());
     }
     assert_eq!(faker.locale(), "en-US");
@@ -6559,9 +6593,9 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
     assert_eq!(faker.format("toLower", &[])?, "".into());
     assert!(faker.format("toUpper", &[7_i64.into()]).is_err());
 
-    faker.seed(94);
+    faker.reseed(94);
     let expected = faker.biased_number_between(Some(-5), Some(5), None)?;
-    faker.seed(94);
+    faker.reseed(94);
     assert_eq!(
         faker.format(
             "biasedNumberBetween",
@@ -6570,7 +6604,7 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
         expected.into()
     );
     assert!(matches!(
-        faker.unique(false).format("biasedNumberBetween", &[])?,
+        faker.unique_with_reset(false).format("biasedNumberBetween", &[])?,
         Value::Integer(0..=100)
     ));
     assert!(
@@ -6592,13 +6626,13 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
 #[test]
 fn faker_named_company_and_person_reuse_regional_generators() -> DatabaseResult<()> {
     let malaysia = Faker::new("ms-MY")?;
-    malaysia.seed(94);
+    malaysia.reseed(94);
     let name = malaysia.first_name_male_chinese()?;
-    malaysia.seed(94);
+    malaysia.reseed(94);
     assert_eq!(malaysia.format("firstNameMaleChinese", &[])?, name.into());
-    malaysia.seed(94);
+    malaysia.reseed(94);
     let industry = malaysia.industry()?;
-    malaysia.seed(94);
+    malaysia.reseed(94);
     assert_eq!(malaysia.format("industry", &[])?, industry.into());
     assert!(matches!(malaysia.format("companyName", &[])?, Value::Text(name) if !name.is_empty()));
     assert!(
@@ -6610,9 +6644,9 @@ fn faker_named_company_and_person_reuse_regional_generators() -> DatabaseResult<
         matches!(mongolia.format("namePrefix", &[])?, Value::Text(value) if value.chars().count() == 1)
     );
     let france = Faker::new("fr-FR")?;
-    france.seed(94);
+    france.reseed(94);
     let slogan = france.catch_phrase()?;
-    france.seed(94);
+    france.reseed(94);
     assert_eq!(france.format("catchPhrase", &[])?, slogan.into());
     assert!(
         matches!(france.format("catchPhraseNoun", &[])?, Value::Text(noun) if !noun.is_empty())
@@ -6686,11 +6720,11 @@ fn faker_named_address_and_plate_components_follow_provider_contracts() -> Datab
     assert!("一二三四五六七八九".contains(&digit));
 
     let poland = Faker::new("pl-PL")?;
-    poland.seed(94);
+    poland.reseed(94);
     let default = poland.license_plate()?;
-    poland.seed(94);
+    poland.reseed(94);
     assert_eq!(poland.format("licensePlate", &[])?, default.clone().into());
-    poland.seed(94);
+    poland.reseed(94);
     assert_eq!(
         poland.format(
             "licensePlate",
@@ -6713,7 +6747,7 @@ fn faker_named_address_and_plate_components_follow_provider_contracts() -> Datab
     }
     let army = [true.into(), Value::Json(json!(["army"]))];
     assert!(
-        matches!(poland.unique(false).format("licensePlate", &army)?, Value::Text(plate) if plate.starts_with('U'))
+        matches!(poland.unique_with_reset(false).format("licensePlate", &army)?, Value::Text(plate) if plate.starts_with('U'))
     );
     assert!(poland.format("licensePlate", &[Value::Null]).is_err());
     assert!(
@@ -6738,14 +6772,14 @@ fn faker_named_address_and_plate_components_follow_provider_contracts() -> Datab
         ("specialPrefix", Faker::special_prefix),
         ("validAlphabet", Faker::valid_alphabet),
     ] {
-        malaysia.seed(94);
+        malaysia.reseed(94);
         let expected = generate(&malaysia)?;
-        malaysia.seed(94);
+        malaysia.reseed(94);
         assert_eq!(malaysia.format(name, &[])?, expected.into());
     }
-    malaysia.seed(94);
+    malaysia.reseed(94);
     let expected = malaysia.jpj_number_plate()?;
-    malaysia.seed(94);
+    malaysia.reseed(94);
     assert_eq!(malaysia.format("jpjNumberPlate", &[])?, expected.into());
     assert!(matches!(
         malaysia.format("numberSequence", &[])?,
@@ -6785,15 +6819,15 @@ fn faker_named_phone_formatters_preserve_regional_signatures() -> DatabaseResult
             Faker::voip_number_with_options,
         ),
     ] {
-        malaysia.seed(94);
+        malaysia.reseed(94);
         let expected = default(&malaysia)?;
-        malaysia.seed(94);
+        malaysia.reseed(94);
         assert_eq!(malaysia.format(name, &[])?, expected.into());
 
         for (prefix, formatted) in [(false, false), (false, true), (true, false), (true, true)] {
-            malaysia.seed(94);
+            malaysia.reseed(94);
             let expected = with_options(&malaysia, prefix, formatted)?;
-            malaysia.seed(94);
+            malaysia.reseed(94);
             assert_eq!(
                 malaysia.format(name, &[prefix.into(), formatted.into()])?,
                 expected.into()
@@ -6818,11 +6852,11 @@ fn faker_named_phone_formatters_preserve_regional_signatures() -> DatabaseResult
         ("landline", Faker::landline),
         ("phone", Faker::phone),
     ] {
-        brazil.seed(94);
+        brazil.reseed(94);
         let expected = generate(&brazil, Some(false))?;
         assert!(expected.bytes().all(|byte| byte.is_ascii_digit()));
         for argument in [false.into(), Value::Null] {
-            brazil.seed(94);
+            brazil.reseed(94);
             assert_eq!(brazil.format(name, &[argument])?, expected.clone().into());
         }
     }
@@ -6853,9 +6887,9 @@ fn faker_named_phone_formatters_preserve_regional_signatures() -> DatabaseResult
         ("en-US", "areaCode", Faker::area_code),
     ] {
         let faker = Faker::new(locale)?;
-        faker.seed(94);
+        faker.reseed(94);
         let expected = generate(&faker)?;
-        faker.seed(94);
+        faker.reseed(94);
         assert_eq!(faker.format(name, &[])?, expected.into());
     }
 
@@ -6864,7 +6898,7 @@ fn faker_named_phone_formatters_preserve_regional_signatures() -> DatabaseResult
     assert!(us.format("separator", &[]).is_err());
     let singapore = Faker::new("en-SG")?;
     assert!(singapore.format("mobileNumber", &[false.into()]).is_err());
-    singapore.seed(94);
+    singapore.reseed(94);
     for _ in 0..32 {
         let Value::Text(number) = singapore.format("voipNumber", &[])? else {
             panic!("expected a textual VoIP number");
@@ -6897,11 +6931,11 @@ fn faker_named_file_and_remaining_regional_arguments_preserve_contracts() -> Dat
         matches!(faker.format("file", &paths), Err(DatabaseError::FakerIo(error)) if error.kind() == std::io::ErrorKind::NotFound)
     );
     fs::write(source.join("binary.gz"), b"\0\xffpayload").unwrap();
-    faker.seed(94);
+    faker.reseed(94);
     let Value::Text(first) = faker.format("file", &paths)? else {
         panic!("expected a full path");
     };
-    faker.seed(94);
+    faker.reseed(94);
     let Value::Text(second) =
         faker.format("file", &[paths[0].clone(), paths[1].clone(), false.into()])?
     else {
@@ -7029,14 +7063,14 @@ async fn faker_named_identity_checks_and_image_parameters_are_typed() -> Databas
 #[test]
 fn faker_named_regional_address_person_and_payment_follow_the_locale() -> DatabaseResult<()> {
     let ru = Faker::new("ru-RU")?;
-    ru.seed(331);
+    ru.reseed(331);
     let surname = ru.last_name_with_gender(Some("female"));
-    ru.seed(331);
+    ru.reseed(331);
     assert_eq!(ru.format("lastName", &["female".into()])?, surname.into());
     let ja = Faker::new("ja-JP")?;
-    ja.seed(332);
+    ja.reseed(332);
     let prefecture = ja.prefecture()?;
-    ja.seed(332);
+    ja.reseed(332);
     assert_eq!(ja.format("prefecture", &[])?, prefecture.into());
     let my = Faker::new("ms-MY")?;
     assert!(matches!(
@@ -7099,9 +7133,9 @@ fn faker_named_regional_address_person_and_payment_follow_the_locale() -> Databa
 #[test]
 fn faker_named_text_and_internet_reuse_typed_generators() -> DatabaseResult<()> {
     let faker = Faker::new("en-US")?;
-    faker.seed(91);
+    faker.reseed(91);
     let expected = faker.sentence_with_word_count(2, false);
-    faker.seed(91);
+    faker.reseed(91);
     assert_eq!(
         faker.format("sentence", &[2.into(), false.into()])?,
         expected.into()
@@ -7154,7 +7188,7 @@ fn faker_named_text_and_internet_reuse_typed_generators() -> DatabaseResult<()> 
 #[test]
 fn faker_named_collection_formatters_keep_keys_types_and_bounds() -> DatabaseResult<()> {
     let faker = Faker::new("en-US")?;
-    faker.seed(123);
+    faker.reseed(123);
     assert!(matches!(
         faker.format("randomElement", &[])?,
         Value::Text(value) if matches!(value.as_str(), "a" | "b" | "c")
@@ -7347,9 +7381,9 @@ fn faker_datetime_version_and_file_extensions_use_seeded_and_real_outputs() -> D
     );
 
     let version = faker.ext(r"Faker\Extension\VersionExtension")?;
-    faker.seed(81);
+    faker.reseed(81);
     let expected = faker.semver(false, false)?;
-    faker.seed(81);
+    faker.reseed(81);
     assert_eq!(version.format("semver", &[])?, expected.into());
     let mut seen_prerelease = false;
     let mut seen_build = false;
@@ -7531,7 +7565,7 @@ fn faker_named_modifiers_keep_upstream_retry_and_history_rules() -> DatabaseResu
 
     faker.add_provider(FakerProvider::new().formatter("constant", |_, _| Ok(7.into())));
     assert!(unique.format("constant", &[]).is_err());
-    assert_eq!(faker.unique(true).format("constant", &[])?, 7.into());
+    assert_eq!(faker.unique_with_reset(true).format("constant", &[])?, 7.into());
     assert!(matches!(
         unique.format("unknown", &[]),
         Err(DatabaseError::UnknownFakerFormatter(name)) if name == "unknown"
@@ -7609,14 +7643,14 @@ impl Seeder for FakerApplicationScope {
             );
             assert_eq!(alias.format("registeredHere", &[])?, Value::from(21));
             assert!(fake(Some("en-US"))?.format("registeredHere", &[]).is_err());
-            default.seed(813);
-            independent.seed(813);
+            default.reseed(813);
+            independent.reseed(813);
             assert_eq!(default.address(), independent.address());
             assert_eq!(alias.phone_number(), independent.phone_number());
-            fake(Some("en-US"))?.seed(814);
+            fake(Some("en-US"))?.reseed(814);
             assert_eq!(default.company(), independent.company());
             let value = |generator: &openrust::database::eloquent::factories::Faker| {
-                generator.unique(false).number_between(760, 760)
+                generator.unique_with_reset(false).number_between(760, 760)
             };
             assert_eq!(value(&default)?, 760);
             assert!(value(&alias).is_err());
@@ -7702,8 +7736,8 @@ async fn artisan_faker_is_shared_by_application_and_locale_on_mysql() {
             assert_eq!(first.address(), control.address());
         }
         let control = Faker::new("zh-TW").unwrap();
-        current.seed(951);
-        control.seed(951);
+        current.reseed(951);
+        control.reseed(951);
         assert_eq!(current.address(), control.address());
         previous = Some((current, control));
         drop(config);
@@ -7732,7 +7766,8 @@ fn verify_faker_file(root: &std::path::Path) -> std::io::Result<()> {
     assert_eq!(id.len(), 36);
     assert_eq!(id.as_bytes()[14], b'3');
     assert!(matches!(id.as_bytes()[19], b'8' | b'9' | b'a' | b'b'));
-    assert_eq!(faker.uuid().get_version_num(), 3);
+    assert_eq!(faker.uuid3().get_version_num(), 3);
+    assert_eq!(faker.uuid().get_version_num(), 4);
     assert_eq!(fs::read(&copied)?, b"\x00\xffsample");
     let basename = faker.file(&source, &target, false)?;
     assert_eq!(basename.components().count(), 1);
@@ -7749,7 +7784,7 @@ fn verify_faker_file(root: &std::path::Path) -> std::io::Result<()> {
             .file(&source.join("sample.tar.gz"), &target, true)
             .is_err()
     );
-    let unique = faker.unique(true);
+    let unique = faker.unique_with_reset(true);
     let types = (0..461)
         .map(|_| unique.mime_type().unwrap())
         .collect::<std::collections::HashSet<_>>();
@@ -7772,14 +7807,14 @@ fn faker_date_formats_report_errors_through_public_consumers() -> DatabaseResult
     for format in ["%", "%J"] {
         assert!(faker.date(Some(format), Some(epoch)).is_err());
         assert!(faker.time(Some(format), Some(epoch)).is_err());
-        assert!(faker.unique(true).date(Some(format), Some(epoch)).is_err());
+        assert!(faker.unique_with_reset(true).date(Some(format), Some(epoch)).is_err());
         assert!(
             faker
                 .credit_card_expiration_date_string(true, Some(format))
                 .is_err()
         );
     }
-    assert_eq!(faker.unique(true).date(Some("%Y"), Some(epoch))?, "1970");
+    assert_eq!(faker.unique_with_reset(true).date(Some("%Y"), Some(epoch))?, "1970");
     assert!(
         jiff::civil::Date::strptime(
             "%Y-%m-%d",

@@ -25,6 +25,8 @@ struct Request {
     #[serde(default)]
     command: Option<String>,
     payload: Payload,
+    #[serde(default)]
+    job_id: Option<String>,
     connection: String,
     queue: String,
     attempts: u32,
@@ -37,8 +39,16 @@ struct Request {
 struct Response {
     error: Option<String>,
     missing_model: Option<String>,
+    #[serde(default)]
+    rate_limit: Option<(u32, Duration)>,
+    #[serde(default)]
+    debounced: bool,
     release_after: Option<Duration>,
+    #[serde(default)]
+    deleted: bool,
     fail_immediately: bool,
+    #[serde(default)]
+    settled_failure: bool,
     stop_retries: Option<bool>,
     chain_update: Option<ChainUpdate>,
     #[serde(default)]
@@ -63,6 +73,7 @@ pub(crate) async fn serve(
     let container = app.container_handle();
     let manager = container.make::<QueueManager>()?;
     let mut context = JobContext {
+        job_id: request.job_id,
         connection: request.connection,
         queue: request.queue,
         attempts: request.attempts,
@@ -90,19 +101,34 @@ pub(crate) async fn serve(
             },
         )
         .run(
-            manager.fire_isolated_job(&mut context, &request.payload),
-            |result| {
-                Outcome::Job(if result.is_ok() {
-                    JobOutcome::Processed
-                } else {
+            async {
+                if super::debounce::superseded(&request.payload).await {
+                    return (Err(super::QueueError::Debounced), JobOutcome::Debounced);
+                }
+                let result = manager.fire_isolated_job(&mut context, &request.payload).await;
+                let outcome = if request.payload.delete_when_missing_models
+                    && matches!(&result, Err(super::QueueError::MissingModel(_)))
+                {
+                    JobOutcome::MissingModels
+                } else if result.is_err() || context.fail_immediately {
                     JobOutcome::Failed
-                })
+                } else if context.release_after.is_some() {
+                    JobOutcome::Released
+                } else if context.deleted {
+                    JobOutcome::Deleted
+                } else {
+                    JobOutcome::Processed
+                };
+                (result, outcome)
             },
+            |(_, outcome)| Outcome::Job(*outcome),
         )
-        .await;
+        .await
+        .0;
         if let Err(error) = &result
             && !context.fail_immediately
-            && !matches!(error, super::QueueError::MissingModel(_))
+            && !context.settled_failure
+            && !matches!(error, super::QueueError::MissingModel(_) | super::QueueError::Debounced)
         {
             context.stop_retries = Some(
                 container
@@ -136,6 +162,12 @@ pub(crate) async fn serve(
     };
     let response = Response {
         missing_model,
+        rate_limit: result
+            .as_ref()
+            .err()
+            .and_then(super::typed_job::rate_limit)
+            .map(|limit| (limit.limit(), limit.retry_after().into())),
+        debounced: matches!(&result, Err(super::QueueError::Debounced)),
         error: result.err().map(|error| {
             let mut text = error.to_string();
             let mut source = error.source();
@@ -147,7 +179,9 @@ pub(crate) async fn serve(
             text
         }),
         release_after: context.release_after,
+        deleted: context.deleted,
         fail_immediately: context.fail_immediately,
+        settled_failure: context.settled_failure,
         stop_retries: context.stop_retries,
         chain_update: context.chain_update,
         batch_additions: context.batch_additions,
@@ -189,6 +223,7 @@ pub(super) async fn execute(
             _ => None,
         },
         payload: job.payload().clone(),
+        job_id: Some(job.get_job_id().to_owned()),
         connection: job.get_connection_name().into(),
         queue: job.get_queue().into(),
         attempts: job.attempts(),
@@ -250,11 +285,20 @@ pub(super) async fn execute(
         }
     }
     context.release_after = response.release_after;
+    context.deleted = response.deleted;
     context.fail_immediately = response.fail_immediately;
+    context.settled_failure = response.settled_failure;
     context.stop_retries = response.stop_retries;
     context.chain_update = response.chain_update;
     context.batch_additions = response.batch_additions;
     context.cancel_batch = response.cancel_batch;
+    if response.debounced {
+        return Ok(Some(Err(QueueError::Debounced)));
+    }
+    if let Some((limit, wait)) = response.rate_limit {
+        let error = crate::rate_limit::TooManyAttempts::from_queue_response(limit, wait);
+        return Ok(Some(Err(super::typed_job::execution(error.into()))));
+    }
     if let Some(table) = response.missing_model {
         return Ok(Some(Err(QueueError::MissingModel(table))));
     }

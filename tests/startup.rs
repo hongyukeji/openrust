@@ -239,7 +239,7 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
     use axum::handler::Handler as _;
     use openrust::{
         contracts::http::Middleware,
-        http::{HttpError, HttpFuture, Next},
+        http::{HttpError, HttpFuture, BorrowedNext},
         routing::MiddlewareEntry,
         support::facades::Route,
     };
@@ -251,7 +251,7 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
         fn handle<'a>(
             &'a self,
             request: &'a mut Request,
-            next: Next<'a>,
+            next: BorrowedNext<'a>,
         ) -> HttpFuture<'a, Result<Response, HttpError>> {
             Box::pin(async move {
                 Ok(next.run(request).await.header(

@@ -126,10 +126,19 @@ impl From<Duration> for Expiration {
     }
 }
 
+impl From<Expiration> for crate::time::Moment {
+    fn from(expiration: Expiration) -> Self {
+        match expiration {
+            Expiration::At(time) => time.into(),
+            Expiration::After(duration) => duration.into(),
+        }
+    }
+}
+
 /// 为处理器生成具有有效期的签名链接。
 pub fn temporary_signed_route<H, Arguments>(
     handler: H,
-    expiration: impl Into<Expiration>,
+    expiration: impl Into<crate::time::Moment>,
     parameters: impl RouteParams,
 ) -> UrlResult<String>
 where
@@ -141,17 +150,11 @@ where
 /// 为已识别的处理器类型生成具有有效期的签名链接。
 pub fn temporary_signed_route_to(
     handler: HandlerId,
-    expiration: impl Into<Expiration>,
+    expiration: impl Into<crate::time::Moment>,
     parameters: impl RouteParams,
 ) -> UrlResult<String> {
     let generator = Url::generator()?;
-    let expiration = match expiration.into() {
-        Expiration::At(time) => time,
-        Expiration::After(duration) => generator
-            .current_time()
-            .checked_add(duration)
-            .ok_or(UrlError::InvalidParameter)?,
-    };
+    let expiration = expiration.into().time();
     generator.signed_handler_route(handler, &parameters.into_params().0, Some(expiration))
 }
 
@@ -178,9 +181,6 @@ macro_rules! display_parameters {
         $(
             impl RouteParam for $kind {
                 fn to_route_param(&self) -> String { self.to_string() }
-            }
-            impl RouteParam for &$kind {
-                fn to_route_param(&self) -> String { (*self).to_string() }
             }
         )+
     };
@@ -223,9 +223,33 @@ impl<T: RouteParam> RouteParam for Option<T> {
     }
 }
 
-impl<M: UrlRoutable> RouteParam for &M {
+impl<T: RouteParam + ?Sized> RouteParam for &T {
     fn to_route_param(&self) -> String {
-        self.__route_parameter(None)
+        T::to_route_param(*self)
+    }
+
+    fn as_url_value(&self) -> UrlValue<'_> {
+        T::as_url_value(*self)
+    }
+
+    fn into_url_value<'a>(self) -> UrlValue<'a>
+    where
+        Self: 'a,
+    {
+        T::as_url_value(self)
+    }
+}
+
+/// 手写 UrlRoutable 的借用适配器，保留目标占位符指定的字段。
+pub fn model(value: &dyn UrlRoutable) -> impl RouteParam + '_ {
+    ModelParam(value)
+}
+
+struct ModelParam<'a>(&'a dyn UrlRoutable);
+
+impl RouteParam for ModelParam<'_> {
+    fn to_route_param(&self) -> String {
+        self.0.__route_parameter(None)
             .ok()
             .flatten()
             .and_then(|key| key.scalar().ok().flatten())
@@ -233,14 +257,14 @@ impl<M: UrlRoutable> RouteParam for &M {
     }
 
     fn as_url_value(&self) -> UrlValue<'_> {
-        UrlValue::Model(*self)
+        UrlValue::Model(self.0)
     }
 
     fn into_url_value<'a>(self) -> UrlValue<'a>
     where
         Self: 'a,
     {
-        UrlValue::Model(self)
+        UrlValue::Model(self.0)
     }
 }
 

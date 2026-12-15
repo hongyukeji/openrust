@@ -97,7 +97,7 @@ impl Input {
         if self.inherited(name) {
             match name {
                 "verbose" => {
-                    return Some(Value::Bool(self.raw_value(name)?.as_u64().unwrap_or(0) > 0));
+                    return Some(Value::Bool(self.verbosity_count > 0));
                 }
                 "env" => {
                     return Some(

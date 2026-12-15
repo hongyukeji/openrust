@@ -371,7 +371,7 @@ async fn convenience_helpers_resolve_application_defaults_and_named_column_style
             .unwrap();
         let mut output = Output::default();
         let mut io = input.io(&mut output);
-        io.table(["A", "B"], [["one", "two"]]).unwrap();
+        io.table_dynamic(["A", "B"], [["one", "two"]]).unwrap();
         let expected = cases()
             .into_iter()
             .find(|c| {

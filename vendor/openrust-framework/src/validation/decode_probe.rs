@@ -108,7 +108,7 @@ impl InputProbe {
             uploads: uploads.cloned().unwrap_or_default(),
             upload_target: T::accepts_upload,
             numbers: numbers.clone(),
-            lists: lists.clone(),
+            lists: lists.for_attempt(),
         }
     }
 
@@ -138,7 +138,7 @@ impl InputProbe {
         }
     }
 
-    fn collect_value<T: DeserializeOwned>(
+    pub(super) fn collect_value<T: DeserializeOwned>(
         &mut self,
         value: &Value,
         children: impl FnOnce(&Value, &mut Self),
@@ -301,7 +301,18 @@ impl InputProbe {
         } else if let Some(items) = value.as_object()
             && let Some(keys) = self.lists.keys(items)
         {
-            for key in keys.iter() {
+            // 稀疏表单列表的错误路径记录提交键，不是排序后的位置。
+            let start = if self.has_initial_failure {
+                self.failures[0]
+                    .path()
+                    .strip_prefix(self.prefix.as_slice())
+                    .and_then(|suffix| suffix.first())
+                    .and_then(|failed| keys.iter().position(|key| key == failed))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            for key in keys.iter().skip(start) {
                 if !self.available() {
                     break;
                 }
@@ -312,13 +323,38 @@ impl InputProbe {
     }
 
     pub fn map(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
+        self.typed_map::<String>(value, inspect);
+    }
+
+    pub(super) fn typed_map<K: super::nested_input::InputMapKey>(
+        &mut self,
+        value: &Value,
+        inspect: impl Fn(&Value, &mut Self),
+    ) {
         if let Some(items) = value.as_object() {
-            for (key, item) in items {
+            // 首次解码已读过前面的键值，不再消耗诊断次数。
+            let start = if self.has_initial_failure {
+                self.failures[0]
+                    .path()
+                    .strip_prefix(self.prefix.as_slice())
+                    .and_then(|suffix| suffix.first())
+                    .and_then(|failed| items.keys().position(|key| key == failed))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            for (key, item) in items.iter().skip(start) {
                 if !self.available() {
                     break;
                 }
                 self.remaining -= 1;
-                self.at_field(key, key, |probe| inspect(item, probe));
+                self.at_field(key, key, |probe| {
+                    if K::valid_key(key, probe.json) {
+                        inspect(item, probe);
+                    } else if probe.selects(None) {
+                        probe.push(DecodeFailure::invalid_key(&probe.prefix));
+                    }
+                });
             }
         }
     }
@@ -402,6 +438,38 @@ pub struct DecodeField<T>(PhantomData<fn() -> T>);
 
 impl<T> DecodeField<T> {
     pub const NEW: Self = Self(PhantomData);
+}
+
+pub trait CheckMap {
+    fn inspect_map(
+        &self,
+        value: &Value,
+        probe: &mut InputProbe,
+        inspect: impl Fn(&Value, &mut InputProbe),
+    );
+}
+
+impl<K: super::nested_input::InputMapKey> CheckMap for DecodeField<K> {
+    fn inspect_map(
+        &self,
+        value: &Value,
+        probe: &mut InputProbe,
+        inspect: impl Fn(&Value, &mut InputProbe),
+    ) {
+        probe.typed_map::<K>(value, inspect);
+    }
+}
+
+// 自定义键只由原始 Serde 解码器判定，不能用字符串解析规则推断。
+impl<K> CheckMap for &DecodeField<K> {
+    fn inspect_map(
+        &self,
+        value: &Value,
+        probe: &mut InputProbe,
+        inspect: impl Fn(&Value, &mut InputProbe),
+    ) {
+        probe.map(value, inspect);
+    }
 }
 
 pub trait CheckField {

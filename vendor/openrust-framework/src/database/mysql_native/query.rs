@@ -27,7 +27,7 @@ impl Lease {
         sql: &str,
         bindings: impl Iterator<Item = &'a Value>,
     ) -> DatabaseResult<Option<Row>> {
-        let arguments = parameters(bindings);
+        let arguments = parameters(bindings)?;
         let connection = self.start()?;
         let result = async {
             let mut rows = connection.exec_iter(sql, arguments).await?;
@@ -44,7 +44,7 @@ impl Lease {
         sql: &str,
         bindings: impl Iterator<Item = &'a Value>,
     ) -> DatabaseResult<StatementResult> {
-        let arguments = parameters(bindings);
+        let arguments = parameters(bindings)?;
         let connection = self.start()?;
         let result = async {
             let result = connection.exec_iter(sql, arguments).await?;
@@ -79,7 +79,7 @@ impl Lease {
         sql: &str,
         bindings: impl Iterator<Item = &'a Value>,
     ) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
-        let arguments = parameters(bindings);
+        let arguments = parameters(bindings)?;
         let connection = self.start()?;
         let result = async {
             let mut result = connection.exec_iter(sql, arguments).await?;
@@ -115,7 +115,7 @@ impl Lease {
         resumable: bool,
     ) -> BoxStream<'a, DatabaseResult<Row>> {
         Box::pin(async_stream::try_stream! {
-            let arguments = parameters(bindings);
+            let arguments = parameters(bindings)?;
             let (connection, dirty) = self.start_with_state()?;
             let result = {
                 match connection.exec_iter(sql, arguments).await {
@@ -142,9 +142,10 @@ impl Lease {
     }
 }
 
-fn parameters<'a>(bindings: impl Iterator<Item = &'a Value>) -> Params {
-    let values: Vec<_> = bindings
-        .map(|value| match value {
+fn parameters<'a>(bindings: impl Iterator<Item = &'a Value>) -> DatabaseResult<Params> {
+    let mut values = Vec::new();
+    for value in bindings {
+        values.push(match value {
             Value::Null => Parameter::NULL,
             Value::Bool(value) => Parameter::Int(i64::from(*value)),
             Value::Integer(value) => Parameter::Int(*value),
@@ -154,13 +155,14 @@ fn parameters<'a>(bindings: impl Iterator<Item = &'a Value>) -> Params {
             Value::Bytes(value) => Parameter::Bytes(value.clone()),
             Value::Json(value) => Parameter::Bytes(value.to_string().into_bytes()),
             Value::RawJson(value) => Parameter::Bytes(value.0.get().as_bytes().to_vec()),
-        })
-        .collect();
-    if values.is_empty() {
+            Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+        });
+    }
+    Ok(if values.is_empty() {
         Params::Empty
     } else {
         Params::Positional(values)
-    }
+    })
 }
 
 pub(in crate::database) fn cursor_kind(
@@ -235,16 +237,18 @@ fn decode_value(
             _ if charset == 63 && flags.contains(ColumnFlags::BINARY_FLAG) => Value::Bytes(bytes),
             _ => Value::Text(String::from_utf8(bytes).map_err(|_| invalid())?),
         },
+        // MySQL 二进制协议用零长度日期表示全零日期，沿用 SQLx 的空值语义。
+        Parameter::Date(0, 0, 0, 0, 0, 0, 0) => Value::Null,
         Parameter::Date(year, month, day, hour, minute, second, micros) => {
-            if kind == ColumnType::MYSQL_TYPE_DATE {
-                Value::Text(format!("{year:04}-{month:02}-{day:02}"))
+            let date = time::Date::from_calendar_date(
+                i32::from(year),
+                time::Month::try_from(month).map_err(|_| invalid())?,
+                day,
+            )
+            .map_err(|_| invalid())?;
+            if matches!(kind, ColumnType::MYSQL_TYPE_DATE | ColumnType::MYSQL_TYPE_NEWDATE) {
+                Value::Text(date.to_string())
             } else {
-                let date = time::Date::from_calendar_date(
-                    i32::from(year),
-                    time::Month::try_from(month).map_err(|_| invalid())?,
-                    day,
-                )
-                .map_err(|_| invalid())?;
                 let time = time::Time::from_hms_micro(hour, minute, second, micros)
                     .map_err(|_| invalid())?;
                 Value::Text(crate::database::value::timestamp_text(date.with_time(time)))
@@ -253,10 +257,14 @@ fn decode_value(
         Parameter::Time(negative, days, hours, minutes, seconds, micros) => {
             let sign = if negative { "-" } else { "" };
             let hours = u64::from(days) * 24 + u64::from(hours);
-            let mut text = format!("{sign}{hours:02}:{minutes:02}:{seconds:02}");
+            // TIME 也可以表示时长，不能按 24 小时取余。
+            let mut text = format!("{sign}{hours}:{minutes:02}:{seconds:02}");
             if micros != 0 {
                 use std::fmt::Write as _;
                 write!(text, ".{micros:06}").expect("写入字符串");
+                while text.ends_with('0') {
+                    text.pop();
+                }
             }
             Value::Text(text)
         }

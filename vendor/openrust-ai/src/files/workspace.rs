@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use openrust::http::{HttpFuture, Method, client::PendingRequest};
+use openrust::http::{HttpFuture, Method, client::RequestBuilder};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -26,7 +26,7 @@ pub(crate) struct WorkspaceFileProvider {
 }
 
 impl WorkspaceFileProvider {
-    fn request(&self) -> AiResult<PendingRequest> {
+    fn request(&self) -> AiResult<RequestBuilder> {
         let request = self.connection.request(None)?;
         Ok(match self.protocol {
             WorkspaceFileProtocol::Anthropic => request.with_header(

@@ -25,7 +25,7 @@ use openrust::{
     },
     events::Dispatcher,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Json, Method, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Json, Method, BorrowedNext, Request, Response, StatusCode},
     routing::{RouteGroup, RoutingError},
     sanctum::{
         AccessToken, DefaultPersonalAccessToken, HasApiTokens, PersonalAccessTokenModel, Sanctum,
@@ -209,7 +209,7 @@ impl Middleware for CustomCsrf {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if request.method() == Method::POST && !request.headers().contains_key("x-custom-csrf")

@@ -29,7 +29,7 @@ use crate::{
 use super::{
     TestResponse,
     request_cookies::RequestCookies,
-    request_dispatch::{DispatchOptions, dispatch},
+    request_dispatch::{DispatchOptions, Referer, dispatch},
 };
 
 /// 在应用内构造测试请求，不打开套接字。
@@ -87,7 +87,7 @@ pub struct TestRequest {
     headers: HeaderMap,
     body: Bytes,
     ip: IpAddr,
-    referer: Option<HeaderValue>,
+    referer: Option<Referer>,
     cookies: RequestCookies,
     session: Option<Map<String, Value>>,
     attachments: Vec<(String, Attachment)>,
@@ -178,7 +178,14 @@ impl TestRequest {
 
     #[track_caller]
     pub fn from(mut self, page: &str) -> Self {
-        self.referer = Some(HeaderValue::from_str(page).expect("无效的测试请求来源"));
+        // 应用可能尚未启动，但后续修改 Host 不能改变这里选定的来源。
+        let host = self.headers.get(header::HOST).map(|value| {
+            value.to_str().unwrap_or("localhost").to_owned()
+        }).or_else(|| self.uri.authority().map(ToString::to_string));
+        self.referer = Some(Referer {
+            page: HeaderValue::from_str(page).expect("无效的测试请求来源"),
+            host,
+        });
         self
     }
 

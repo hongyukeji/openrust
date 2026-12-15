@@ -457,7 +457,7 @@ pub(crate) async fn run(
         Some(database) => database.to_owned(),
         None => manager.get_default_connection()?,
     };
-    let connection = manager.connection(Some(&selected))?;
+    let connection = manager.connection(selected.as_str())?;
     output.info("Seeding database.");
     let (registry, name) = match seeder {
         SelectedSeeder::Compiled(entry) => {

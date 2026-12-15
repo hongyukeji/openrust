@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::config::{ConfigError, Environment, typed::invalid};
 
-#[derive(Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AwsCredentials {
     pub key: String,
     pub secret: String,
@@ -18,7 +18,8 @@ impl fmt::Debug for AwsCredentials {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
 pub struct SqsOverflow {
     pub store: Option<String>,
     pub always: bool,
@@ -56,7 +57,8 @@ fn flag(env: &Environment, name: &str) -> Result<bool, ConfigError> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SqsQueue {
     pub region: Option<String>,
     pub prefix: String,
@@ -159,12 +161,22 @@ impl SqsQueue {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudQueue {
     pub connection: SqsQueue,
-    #[serde(serialize_with = "serialize_agent")]
+    #[serde(default, serialize_with = "serialize_agent", deserialize_with = "deserialize_agent")]
     pub agent: Option<PathBuf>,
     pub events: String,
+}
+
+fn deserialize_agent<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<PathBuf>, D::Error> {
+    #[derive(Deserialize)]
+    struct Agent {
+        enabled: bool,
+        socket: Option<PathBuf>,
+    }
+    let agent = Agent::deserialize(input)?;
+    Ok(agent.socket.filter(|_| agent.enabled))
 }
 
 fn serialize_agent<S: Serializer>(agent: &Option<PathBuf>, serializer: S) -> Result<S::Ok, S::Error> {

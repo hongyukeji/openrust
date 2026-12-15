@@ -397,7 +397,7 @@ fn commands() -> Result<(), ConsoleError> {
                 let mut io = input.io(output);
                 let label = io.argument("label").unwrap();
                 let result = io.components().call("Badge", vec![label.into()]).await?;
-                io.line(&serde_json::to_string(&result).unwrap())?;
+                io.line_with(&serde_json::to_string(&result).unwrap(), None, None)?;
                 Ok(0)
             })
         }),

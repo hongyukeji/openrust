@@ -58,8 +58,9 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
         if let Some(error) = source.downcast_ref::<ClientError>() {
             match error {
                 ClientError::Timeout => return record(span, "timeout", "timeout"),
-                ClientError::InvalidJson(_) => return record(span, "decode", "HTTP response decode failed"),
-                ClientError::RequestFailed(response) => return http(span, response.status(), false),
+                ClientError::Decode(_) => return record(span, "decode", "HTTP response decode failed"),
+                ClientError::InvalidJson(_) => return record(span, "encode", "HTTP request encode failed"),
+                ClientError::Status(response) => return http(span, response.status(), false),
                 _ => {}
             }
         }
@@ -76,8 +77,7 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
         }
         redis |= source.is::<crate::redis::RedisError>();
         if let Some(error) = source.downcast_ref::<::redis::RedisError>() {
-            let code = error.code().filter(|code| !code.is_empty() && code.len() <= 32
-                && code.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')).unwrap_or("_OTHER");
+            let code = crate::redis::diagnostic_code(error.code().unwrap_or("_OTHER"));
             span.record("db.response.status_code", code);
             return record(span, code, format!("redis error {code}"));
         }

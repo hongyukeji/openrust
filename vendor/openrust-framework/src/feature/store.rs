@@ -165,6 +165,7 @@ impl<S: FeatureStore> __Store for RegisteredStore<S> {
                     }
                 }
             }
+            tracing::warn!(feature = name, "特性存储值无法解码，已重新解析");
             self.0.set(name, scope, &raw).await?;
             Ok(value)
         })

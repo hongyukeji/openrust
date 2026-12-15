@@ -12,7 +12,7 @@ use crate::{
     contracts::routing::{Handler, Registrar, UrlRoutable},
     contracts::{container::Container as _, events::Dispatcher as _},
     http::{
-        HttpError, HttpFuture, Method, Next, Request, Response, StatusCode,
+        HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode,
         middleware::{BodyLimits, MethodOverrideApplied, TimedOut, Timeout},
     },
 };
@@ -1183,7 +1183,7 @@ impl Router {
         if self.locale_middleware.is_empty() {
             return self.dispatch_unmatched(request, mismatch).await;
         }
-        Ok(Next::new(
+        Ok(BorrowedNext::new(
             &self.locale_middleware,
             &UnmatchedDispatcher(self, mismatch),
         )
@@ -1412,13 +1412,13 @@ impl Router {
             .or_else(|| request.extension::<Timeout>().copied())
             .unwrap_or(Timeout::DEFAULT);
         let dispatcher = RouteDispatcher(route.handler.as_ref(), timeout);
-        Ok(Next::new(middleware, &dispatcher).run(request).await)
+        Ok(BorrowedNext::new(middleware, &dispatcher).run(request).await)
     }
 
     async fn localize_response(&self, request: &mut Request, response: Response) -> Response {
         // Handler 通过共享引用调用，响应体则必须按所有权移交；这个容器只属于当前请求。
         let handler = StaticResponseDispatcher(std::sync::Mutex::new(Some(response)));
-        Next::new(&self.locale_middleware, &handler)
+        BorrowedNext::new(&self.locale_middleware, &handler)
             .run(request)
             .await
     }

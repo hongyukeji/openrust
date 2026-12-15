@@ -35,7 +35,7 @@ pub(super) async fn acquire(
         Some(store) => store,
         None => manager.get_default_driver().map_err(backend)?,
     };
-    let repository = manager.store(Some(&store)).map_err(backend)?;
+    let repository = manager.driver(Some(&store)).map_err(backend)?;
     // Frame the name so separators in job names or IDs cannot alias other jobs.
     let key = format!(
         "queue:unique-job:{}:{}:{}",
@@ -65,7 +65,7 @@ pub(super) async fn release(app: &Container, payload: &Payload) -> QueueResult<(
         return Ok(());
     };
     cache_manager(app)?
-        .store(Some(&lock.store))
+        .driver(Some(&lock.store))
         .map_err(backend)?
         .restore_lock(&lock.key, &lock.owner)
         .map_err(backend)?

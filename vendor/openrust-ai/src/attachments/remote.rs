@@ -4,7 +4,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use openrust::http::client::{Error, Factory, PendingRequest};
+use openrust::http::client::{Error, Factory, RequestBuilder};
 use url::{Host, Url};
 
 use crate::{AiError, AiResult};
@@ -41,7 +41,7 @@ pub(crate) async fn download(source: &str) -> AiResult<Bytes> {
     fetch(request, url.as_str()).await
 }
 
-async fn fetch(request: PendingRequest, url: &str) -> AiResult<Bytes> {
+async fn fetch(request: RequestBuilder, url: &str) -> AiResult<Bytes> {
     let response = request
         .without_redirecting()
         .max_response_bytes(super::MAX_ATTACHMENT_BYTES - 1)

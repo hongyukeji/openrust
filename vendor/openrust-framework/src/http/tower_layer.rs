@@ -13,7 +13,7 @@ use tower::{Service, ServiceExt};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::MiddlewareEntry,
 };
 
@@ -90,7 +90,7 @@ impl Middleware for RouteLayer {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let (sender, mut receiver) = mpsc::channel(1);
@@ -132,10 +132,10 @@ impl Middleware for RouteLayer {
     }
 }
 
-async fn run_downstream(next: &Next<'_>, request: &mut Request) -> TransportResponse {
+async fn run_downstream(next: &BorrowedNext<'_>, request: &mut Request) -> TransportResponse {
     let mut response = next.run_borrowed(request).await;
     if let Err(error) = response.resolve_pending_file(request.method(), request.headers()).await {
-        let mut rendered = Next::render_error(request, error).await;
+        let mut rendered = BorrowedNext::render_error(request, error).await;
         rendered.preserve_non_file_headers(&response);
         if let Err(error) = rendered.resolve_pending_file(request.method(), request.headers()).await {
             rendered = error.bare_response();

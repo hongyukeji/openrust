@@ -15,7 +15,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, Layer, MiddlewareGroup, Next, Request, Response, StatusCode,
+        Body, HttpError, HttpFuture, Layer, MiddlewareGroup, BorrowedNext, Request, Response, StatusCode,
         layer,
         middleware::{LimitBody, LimitUploads},
     },
@@ -434,7 +434,7 @@ impl Middleware for Stamp {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move { Ok(next.run(request).await.with_header(self.0, "seen")) })
     }
@@ -443,13 +443,12 @@ impl Middleware for Stamp {
 #[tokio::test]
 async fn middleware_configuration_replaces_and_removes_across_stacks() {
     use openrust::{
-        foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
         http::MiddlewareConfig,
+        http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
     };
 
     fn configure(config: &mut MiddlewareConfig) {
-        let mut trim = TrimStrings::default();
-        trim.except(["keep"]);
+        let trim = TrimStrings::except(["keep"]);
         config
             .append((Stamp("x-old-global"), layer(InspectLayer)))
             .web(|group| {
@@ -636,7 +635,7 @@ impl Middleware for BodyTrace {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let mut response = next.run(request).await;
@@ -712,7 +711,7 @@ impl Middleware for ReadInMiddleware {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             self.0.fetch_add(1, Ordering::Relaxed);

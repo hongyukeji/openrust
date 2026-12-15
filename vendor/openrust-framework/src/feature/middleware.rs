@@ -8,7 +8,7 @@ use crate::{
         auth::Authenticatable as RequestUser, container::Container as _, http::Middleware,
         routing::Handler,
     },
-    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
     routing::IntoRouteHandler,
     support::facades::{Config, current_container},
 };
@@ -53,7 +53,7 @@ impl<F: Feature<Scope: __RequestScope>> Middleware for RequireFeature<F> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let user = F::Scope::of(request).await?;
@@ -125,7 +125,7 @@ impl<U: Authenticatable + RequestUser> Middleware for ShareFeatures<U> {
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
-        next: Next<'a>,
+        next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let user = U::of(request).await?;

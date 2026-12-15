@@ -178,7 +178,7 @@ async fn typed_identity(Authenticated(user): Authenticated<Identity>) -> JsonRes
 
 async fn typed_guard_identity(auth: TypedAuth<Identity>) -> Result<JsonResponse<Json>, HttpError> {
     Ok(JsonResponse(json!({
-        "id": auth.id().await?,
+        "id": auth.identifier().await?,
         "active": auth.check().await?,
     })))
 }
@@ -202,7 +202,7 @@ async fn typed_guard_can(auth: TypedAuth<Identity>) -> Result<JsonResponse<Json>
     Ok(JsonResponse(json!({
         "private":auth.can(view_private, owner.as_str()).await?,
         "public":auth.can(view_public, ()).await?,
-        "password":auth.check_password(&openrust::hash::Password::from("fixture")).await?,
+        "password":auth.check_legacy_password(&openrust::hash::Password::from("fixture")).await?,
     })))
 }
 

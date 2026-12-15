@@ -418,7 +418,7 @@ impl UsageStore {
         settlement.upstream_endpoint = batch.endpoint.path().to_owned();
         settlement.input_only = batch.endpoint.is_embedding();
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |transaction| {
                     let batch = batch.clone();
                     let settlement = settlement.clone();

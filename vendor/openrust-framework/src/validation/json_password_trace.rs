@@ -20,6 +20,7 @@ pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
 pub(super) struct ListOrders {
     orders: Arc<Mutex<ListOrderCache>>,
     enum_hint: OnceLock<&'static str>,
+    failed_key: Arc<Mutex<Option<usize>>>,
 }
 
 type ListOrderCache = HashMap<Vec<String>, Option<Arc<[String]>>>;
@@ -30,7 +31,17 @@ impl ListOrders {
         Self {
             orders: self.orders.clone(),
             enum_hint: OnceLock::new(),
+            failed_key: Arc::default(),
         }
+    }
+
+    // 键解码失败时 Serde 只能提供父映射路径。保存游标，避免为每个成功键复制文本。
+    pub(super) fn failed_key(&self, remaining: usize) {
+        *self.failed_key.lock().expect("映射键位置未被破坏") = Some(remaining);
+    }
+
+    pub(super) fn take_failed_key(&self) -> Option<usize> {
+        self.failed_key.lock().expect("映射键位置未被破坏").take()
     }
 
     pub(super) fn failed_enum(&self, variants: &'static [&'static str]) {
@@ -495,7 +506,17 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Mapping<'_, A> {
         seed: S,
     ) -> Result<Option<S::Value>, A::Error> {
         self.current = self.entries.as_mut().and_then(Iterator::next);
-        self.trace.inner.next_key_seed(seed)
+        if let Some((key, _)) = self.current {
+            let result = self.trace
+                .inner
+                .next_key_seed(super::input_key::KeySeed::new(seed, key));
+            if result.is_err() && let Some(entries) = &self.entries {
+                self.trace.location.lists.failed_key(entries.len());
+            }
+            result
+        } else {
+            self.trace.inner.next_key_seed(seed)
+        }
     }
 
     fn next_value_seed<S: DeserializeSeed<'de>>(&mut self, inner: S) -> Result<S::Value, A::Error> {

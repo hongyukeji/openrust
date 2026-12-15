@@ -118,10 +118,6 @@ async fn send_mail(
 }
 
 pub(crate) fn route_id(id: &AuthIdentifier) -> String {
-    match id {
-        AuthIdentifier::Integer(id) => id.to_string(),
-        AuthIdentifier::UnsignedInteger(id) => id.to_string(),
-        AuthIdentifier::String(id) => id.clone(),
-    }
+    id.to_string()
 }
 pub(crate) use callbacks::MailCallbacks;

@@ -552,7 +552,6 @@ impl StreamableAgentResponse {
 pub(crate) fn is_event_stream(response: &openrust::http::client::Response) -> bool {
     response
         .header("content-type")
-        .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(';').next())
         .is_some_and(|value| value.trim().eq_ignore_ascii_case("text/event-stream"))
 }

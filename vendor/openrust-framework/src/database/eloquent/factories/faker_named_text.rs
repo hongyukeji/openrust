@@ -13,16 +13,16 @@ pub(super) fn formatter(name: &str) -> Option<Builtin> {
                 .map(Value::from)
         },
         "word" => |faker, _| Ok(faker.word().into()),
-        "words" => |faker, args| series(faker, args, " ", Faker::words),
+        "words" => |faker, args| series(faker, args, " ", Faker::word_list),
         "sentences" => |faker, args| series(faker, args, " ", Faker::sentences),
-        "paragraphs" => |faker, args| series(faker, args, "\n\n", Faker::paragraphs),
+        "paragraphs" => |faker, args| series(faker, args, "\n\n", Faker::paragraph_list),
         "sentence" => |faker, args| {
             let (count, variable) = length_and_variability(args, 6)?;
             Ok(faker.sentence_with_word_count(count, variable).into())
         },
         "paragraph" => |faker, args| {
             let (count, variable) = length_and_variability(args, 3)?;
-            Ok(faker.paragraph(count, variable).into())
+            Ok(faker.paragraph_with_sentence_count(count, variable).into())
         },
         "text" => |faker, args| {
             let [max] = arguments(args)?;
@@ -52,7 +52,7 @@ pub(super) fn formatter(name: &str) -> Option<Builtin> {
         },
         "slug" => |faker, args| {
             let (count, variable) = length_and_variability(args, 6)?;
-            Ok(faker.slug(Some(count), variable).into())
+            Ok(faker.slug_with_word_count(Some(count), variable).into())
         },
         "companyemail" => |faker, _| faker.company_email().map(Value::from),
         "safeemaildomain" => |faker, _| Ok(faker.safe_email_domain().into()),

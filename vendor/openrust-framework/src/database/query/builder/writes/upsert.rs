@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
-use super::{Builder, Record, ValueOperand, Values, value_parameters};
+use super::{Builder, IntoRows, Record, ValueOperand, Values, value_parameters};
 use crate::database::query::{Column, UpsertUpdate, excluded};
 
 const CONFLICT_COLUMNS: DatabaseError = DatabaseError::InvalidQuery("upsert conflict columns");
@@ -61,30 +61,24 @@ impl<'a, R: AsRef<[Record]> + ?Sized> IntoUpsertRows<'a, (), ()> for &'a R {
     }
 }
 
-macro_rules! upsert_value_rows {
-    ($rows:ty, $convert:expr $(, $parameters:tt)*) => {
-        impl<'a, K, U, $($parameters)*> IntoUpsertRows<'a, K, U> for $rows
-        where
-            K: IntoIterator<Item: Into<Column>>,
-            U: IntoUpdates,
-        {
-            type ConflictColumns = K;
-            type Updates = U;
+// 用单元素元组区分类型化行和旧 Record 切片的 () 标记。
+impl<'a, R, K, U> IntoUpsertRows<'a, (K,), U> for R
+where
+    R: IntoRows,
+    K: IntoIterator<Item: Into<Column>>,
+    U: IntoUpdates,
+{
+    type ConflictColumns = K;
+    type Updates = U;
 
-            fn into_upsert_rows(self) -> UpsertRows<'a> {
-                UpsertRows::Values(($convert)(self))
-            }
+    fn into_upsert_rows(self) -> UpsertRows<'a> {
+        UpsertRows::Values(self.into_rows())
+    }
 
-            fn into_upsert_updates(updates: Self::Updates) -> Option<Values> {
-                Some(updates.into_updates())
-            }
-        }
-    };
+    fn into_upsert_updates(updates: Self::Updates) -> Option<Values> {
+        Some(updates.into_updates())
+    }
 }
-
-upsert_value_rows!(Values, |row| vec![row]);
-upsert_value_rows!(Vec<Values>, std::convert::identity);
-upsert_value_rows!([Values; N], Vec::from, const, N, :, usize);
 
 impl UpsertRows<'_> {
     fn columns(&self) -> Option<Vec<&str>> {
@@ -96,19 +90,24 @@ impl UpsertRows<'_> {
         }
     }
 
-    fn compile_insert(&self, query: &Builder<'_>) -> DatabaseResult<(String, Vec<Value>)> {
+    pub(super) fn compile_insert(&self, query: &Builder<'_>, ignore: bool) -> DatabaseResult<(String, Vec<Value>)> {
         let rows = match self {
-            Self::Records(rows) => return query.compile_insert(rows, false),
+            Self::Records(rows) => return query.compile_insert(rows, ignore),
             Self::Values(rows) => rows,
         };
-        let target = query.insert_target(false)?;
+        let target = query.insert_target(ignore)?;
+        let suffix = if ignore && query.grammar()?.is_postgres() {
+            " on conflict do nothing"
+        } else {
+            ""
+        };
         let columns = query.write_columns(rows[0].columns())?;
         let (values, bindings) = query.compile_value_rows(rows)?;
         if !columns.is_empty() || query.grammar()?.is_mysql() {
-            return Ok((format!("{target} ({columns}) values {values}"), bindings));
+            return Ok((format!("{target} ({columns}) values {values}{suffix}"), bindings));
         }
         if rows.len() == 1 {
-            return Ok((format!("{target} default values"), bindings));
+            return Ok((format!("{target} default values{suffix}"), bindings));
         }
         Err(DatabaseError::InvalidQuery("批量插入至少需要一列"))
     }
@@ -125,20 +124,30 @@ impl Builder<'_> {
     /// 插入一行或多行。冲突时复制指定列，或计算 `Values` 中的赋值。
     #[track_caller]
     pub fn upsert<'a, R, K, U>(
-        self,
+        &self,
         rows: R,
         unique_by: R::ConflictColumns,
         updates: R::Updates,
-    ) -> impl Future<Output = DatabaseResult<u64>>
+    ) -> crate::database::DatabaseFuture<'a, DatabaseResult<u64>>
     where
         R: IntoUpsertRows<'a, K, U>,
     {
         let rows = rows.into_upsert_rows();
         let keys = unique_by.into_iter().map(Into::into).collect::<Vec<_>>();
         let updates = R::into_upsert_updates(updates);
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.run_upsert(rows, &keys, updates, false).await
-        })
+        let snapshot = self.scalar_snapshot();
+        Box::pin(crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                let mut view;
+                let (mut query, transaction) = snapshot?;
+                if let Some((transaction, name)) = transaction {
+                    view = transaction;
+                    query.executor = super::Executor::Transaction(&mut view, name);
+                }
+                query.run_upsert(rows, &keys, updates, false).await
+            },
+        ))
     }
 
     /// 在冲突时执行指定的赋值。
@@ -231,7 +240,19 @@ impl Builder<'_> {
             return self.affect(&sql, &bindings).await;
         }
 
-        let (mut sql, mut bindings) = rows.compile_insert(&self)?;
+        if let Some(alias) = super::table_alias(self.source.table_name()?) {
+            let table = super::table_reference(self.insert_table()?);
+            for (_, operand) in &mut updates.0 {
+                operand.map_identifiers(&|name| {
+                    if let Some((prefix, column)) = name.rsplit_once('.')
+                        && prefix == alias
+                    {
+                        *name = format!("{table}.{column}");
+                    }
+                });
+            }
+        }
+        let (mut sql, mut bindings) = rows.compile_insert(&self, false)?;
         if grammar.is_mysql() {
             if let Some(alias) = grammar.upsert_row_alias() {
                 write!(sql, " as {}", grammar.quote(alias)?).unwrap();
@@ -285,7 +306,7 @@ impl Builder<'_> {
             return Err(DatabaseError::InvalidQuery("insert row columns"));
         }
         let grammar = self.grammar()?;
-        let relation = self.source.table_name()?;
+        let relation = self.insert_table()?;
         let table = grammar.table(relation)?;
         let target = match rows {
             UpsertRows::Values(_) => {

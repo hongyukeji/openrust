@@ -1,6 +1,9 @@
 use std::{
     collections::BTreeMap,
-    sync::{Arc, atomic::{AtomicI64, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+    },
     time::Duration,
 };
 
@@ -15,7 +18,31 @@ use super::{
 /// Stores values and locks in named database tables.
 pub struct DatabaseStore(StoreCore);
 
-super::store::impl_store!(DatabaseStore);
+super::store::impl_store!(
+    DatabaseStore,
+    fn replace_pair<'a>(
+        &'a self,
+        entries: &'a [(String, Value); 2],
+        expected: [&'a Value; 2],
+        ttl: Option<std::num::NonZeroU64>,
+    ) -> super::CacheFuture<'a, CacheResult<Option<bool>>> {
+        Box::pin(async move {
+            let Engine::Database(db) = &self.0.data else {
+                return Ok(None);
+            };
+            let mut pair = Vec::with_capacity(2);
+            for ((key, value), old) in entries.iter().zip(expected) {
+                pair.push((
+                    key_digest(&self.0.key(key)),
+                    old.clone(),
+                    serde_json::to_string(value).map_err(backend)?,
+                ));
+            }
+            pair.sort_by(|a, b| a.0.cmp(&b.0));
+            db.replace_pair(pair, ttl).await.map(Some)
+        })
+    }
+);
 
 impl DatabaseStore {
     pub fn new(
@@ -45,6 +72,11 @@ impl DatabaseStore {
             table,
             column: "value",
         };
+        // 锁需立即对其他进程可见，不能随业务事务回滚。SQLite 只能有一个写者。
+        let lock_connection = match lock_connection.get_driver_name() {
+            "pgsql" | "mysql" | "mariadb" => lock_connection.outside_transaction(),
+            _ => lock_connection,
+        };
         let locks = DatabaseBackend {
             connection: lock_connection,
             table: lock_table,
@@ -56,7 +88,8 @@ impl DatabaseStore {
             prefix,
             true,
             separate_locks,
-        )).prune_every(Duration::from_secs(3600)))
+        ))
+        .prune_every(Duration::from_secs(3600)))
     }
 
     pub fn prune_every(mut self, interval: impl Into<crate::time::ExactDuration>) -> Self {
@@ -94,9 +127,15 @@ impl Pruner {
         if time < next || crate::support::facades::current_container().is_none() {
             return;
         }
-        let delay = i64::try_from(self.interval.as_millis()).unwrap_or(i64::MAX).max(1);
+        let delay = i64::try_from(self.interval.as_millis())
+            .unwrap_or(i64::MAX)
+            .max(1);
         let following = time.saturating_add(delay);
-        if self.next.compare_exchange(next, following, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        if self
+            .next
+            .compare_exchange(next, following, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+        {
             return;
         }
         let pruner = self.clone();
@@ -105,8 +144,12 @@ impl Pruner {
                 tracing::warn!(%error, table = %pruner.data.table, "数据库缓存自动清理失败");
             }
             Ok(())
-        }).is_err() {
-            let _ = self.next.compare_exchange(following, next, Ordering::Relaxed, Ordering::Relaxed);
+        })
+        .is_err()
+        {
+            let _ =
+                self.next
+                    .compare_exchange(following, next, Ordering::Relaxed, Ordering::Relaxed);
         }
     }
 
@@ -114,16 +157,19 @@ impl Pruner {
         // 所有共享表的进程共用一个租约，清理结束后让它自然到期。
         let key = format!("cache:prune:{}", self.data.table);
         let interval = self.interval;
-        let acquired = self.locks.change(&key, move |entry| {
-            if entry.is_some() {
-                return Ok((Change::Keep, false));
-            }
-            let record = Record {
-                value: Value::from(super::owner_token().as_str()),
-                expires: super::engine::expires(Some(interval))?,
-            };
-            Ok((Change::Write(record), true))
-        }).await?;
+        let acquired = self
+            .locks
+            .change(&key, move |entry| {
+                if entry.is_some() {
+                    return Ok((Change::Keep, false));
+                }
+                let record = Record {
+                    value: Value::from(super::owner_token().as_str()),
+                    expires: super::engine::expires(Some(interval))?,
+                };
+                Ok((Change::Write(record), true))
+            })
+            .await?;
         if acquired {
             let cutoff = now()?;
             self.data.prune(cutoff).await?;
@@ -140,6 +186,87 @@ pub(super) struct DatabaseBackend {
 }
 
 impl DatabaseBackend {
+    async fn replace_pair(
+        &self,
+        pair: Vec<(String, Value, String)>,
+        ttl: Option<std::num::NonZeroU64>,
+    ) -> CacheResult<bool> {
+        let pair = Arc::new(pair);
+        let table: Arc<str> = self.table.as_str().into();
+        let sqlite = self.connection.get_driver_name() == "sqlite";
+        self.connection
+            .transaction_boxed(
+                move |tx| {
+                    let table = table.clone();
+                    let pair = pair.clone();
+                    Box::pin(async move {
+                        // SQLite 不支持 FOR UPDATE；先进入写事务，避免从旧快照升级。
+                        if sqlite {
+                            let key = pair[0].0.as_str();
+                            tx.table(&table)
+                                .r#where("key", "=", key)
+                                .update(BTreeMap::from([("key".into(), key.into())]))
+                                .await?;
+                        }
+                        let mut earliest = FOREVER;
+                        for (key, expected, _) in pair.iter() {
+                            let Some(row) = tx
+                                .table(&table)
+                                .r#where("key", "=", key.as_str())
+                                .lock_for_update()
+                                .first_row()
+                                .await?
+                            else {
+                                return Ok(Ok(false));
+                            };
+                            let record = match decode(row, "value") {
+                                Ok(record) => record,
+                                Err(error) => return Ok(Err(error)),
+                            };
+                            if &record.value != expected {
+                                return Ok(Ok(false));
+                            }
+                            earliest = earliest.min(record.expires);
+                        }
+                        // 等待第二把锁期间第一行也可能过期。
+                        let time = match now() {
+                            Ok(time) => time,
+                            Err(error) => return Ok(Err(error)),
+                        };
+                        if earliest <= time {
+                            return Ok(Ok(false));
+                        }
+                        let expires = match ttl {
+                            Some(ms) => match i64::try_from(ms.get())
+                                .ok()
+                                .and_then(|ms| time.checked_add(ms))
+                            {
+                                Some(expiry) => Some(expiry),
+                                None => return Ok(Err(CacheError::InvalidValue)),
+                            },
+                            None => None,
+                        };
+                        for (key, _, encoded) in pair.iter() {
+                            let query = tx.table(&table).r#where("key", "=", key.as_str());
+                            if let Some(expires) = expires {
+                                query
+                                    .update(BTreeMap::from([
+                                        ("value".into(), encoded.as_str().into()),
+                                        ("expiration".into(), expires.into()),
+                                    ]))
+                                    .await?;
+                            } else {
+                                query.delete().await?;
+                            }
+                        }
+                        Ok(Ok(true))
+                    })
+                },
+                3,
+            )
+            .await?
+    }
+
     pub(super) async fn read(&self, key: &str) -> CacheResult<Option<Record>> {
         let key = key_digest(key);
         let row = self
@@ -175,7 +302,7 @@ impl DatabaseBackend {
         let column = self.column;
         let edit = Arc::new(edit);
         self.connection
-            .transaction(
+            .transaction_boxed(
                 move |tx| {
                     let (key, table, edit) =
                         (Arc::clone(&key), Arc::clone(&table), Arc::clone(&edit));
@@ -250,15 +377,19 @@ impl DatabaseBackend {
     pub(super) async fn prune(&self, cutoff: i64) -> CacheResult<()> {
         const BATCH: u64 = 1000;
         loop {
-            let expired = self.connection.table(&self.table)
-                .use_write_pdo()
-                .r#where("expiration", "<=", cutoff);
+            let expired = self.connection.table(&self.table).use_write_pdo().r#where(
+                "expiration",
+                "<=",
+                cutoff,
+            );
             let keys = expired.clone().limit(BATCH).pluck::<String>("key").await?;
             let count = keys.len();
             if count > 0 {
                 // 读取键后可能已发生续租，删除时再次检查过期条件。
-                expired.where_in("key", keys.into_iter().map(SqlValue::from).collect())
-                    .delete().await?;
+                expired
+                    .where_in("key", keys.into_iter().map(SqlValue::from).collect())
+                    .delete()
+                    .await?;
             }
             if count < BATCH as usize {
                 return Ok(());
