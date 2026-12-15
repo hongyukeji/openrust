@@ -60,6 +60,8 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 ## 类型化会话参数 {#typed-session-argument}
 
+认证扩展可导入 `openrust::session::SessionInternals`。`Session::of(&context)` 要求上下文属于当前请求且会话可借用。`destroy_other_sessions` 在会话保存成功后由支持该操作的存储执行清理。它不验证凭据，应用代码应使用认证守卫。
+
 进程内请求可将 `openrust::session::SessionSeed(values)` 插入请求扩展。`openrust::session::StartSession` 加载会话后取出这个 JSON 映射，写入的值与普通会话数据一样会持久化。不要用不可信的请求头或表单字段构造该映射。
 
 在启动会话的路由（如 `web` 组）中，把 `openrust::session::Session` 声明为处理器参数。处理器、克隆后的会话句柄和 `openrust::support::facades::Session` 门面访问同一份会话。缺少会话中间件时，请求在执行处理器前返回 500。静态调用从 `support::facades` 导入门面。

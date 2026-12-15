@@ -290,6 +290,10 @@ impl CapturedScope {
         Arc::new(self).bind_shared(future)
     }
 
+    pub(crate) fn is_current_request(&self) -> bool {
+        self.request.is_current_request()
+    }
+
     pub(crate) fn is_request(&self) -> bool {
         self.request.is_request()
     }

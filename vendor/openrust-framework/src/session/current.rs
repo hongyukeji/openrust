@@ -17,6 +17,46 @@ pub struct Session {
     request: Arc<RequestHandle>,
 }
 
+/// 供认证扩展在请求作用域内取得会话并安排保存后的清理。
+#[doc(hidden)]
+pub trait SessionInternals: Sized {
+    fn of(context: &crate::context::Context) -> Option<Self>;
+    fn destroy_other_sessions(&self, user_id: Value);
+}
+
+impl SessionInternals for Session {
+    fn of(context: &crate::context::Context) -> Option<Self> {
+        if !context.is_current_request() {
+            return None;
+        }
+        let request = RequestHandle::for_current_request().ok()?;
+        request.with(Request::has_session).ok()?.then_some(Self { request })
+    }
+
+    fn destroy_other_sessions(&self, user_id: Value) {
+        use crate::database::Value as Id;
+
+        let id = match &user_id {
+            Value::String(value) => Id::Text(value.clone()),
+            Value::Number(value) => value
+                .as_i64()
+                .map(Id::Integer)
+                .or_else(|| value.as_u64().map(Id::Unsigned))
+                .unwrap_or_else(|| Id::Json(user_id.clone())),
+            Value::Null => return,
+            value => Id::Json(value.clone()),
+        };
+        session_value(self.write(move |store| {
+            store.destroy_other_sessions_after_save(id, move |payload| {
+                serde_json::from_slice(payload).is_ok_and(|data| {
+                    super::get_attribute(&data, super::USER_ID_KEY) == Some(&user_id)
+                })
+            });
+            Ok(())
+        }))
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct MiddlewareSession(Arc<std::sync::OnceLock<Session>>);
 

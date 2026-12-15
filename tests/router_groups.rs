@@ -352,6 +352,61 @@ async fn flash_key_lists_are_validated_before_expiring_session_data() {
     }
 }
 
+struct ContextSession;
+
+impl Middleware for ContextSession {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            use openrust::context::Context;
+            use openrust::session::{Session, SessionInternals};
+
+            request
+                .with_container(async {
+                    let context = Context::current().unwrap();
+                    let session = Session::of(&context).unwrap();
+                    session.destroy_other_sessions(json!(17));
+                    session.put("retained", true);
+                    assert_eq!(Session::of(&context).unwrap().get::<bool>("retained"), Some(true));
+                })
+                .await;
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+#[tokio::test]
+async fn context_session_remains_writable_after_scheduling_cleanup() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env": "testing", "key": "a".repeat(32)}),
+                    ),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|router| {
+                router.middleware(Arc::new(ContextSession)).group(|router| {
+                    router.get("/context", || "ok")?;
+                    Ok(())
+                })
+            }))
+    })
+    .unwrap();
+    let request = axum::http::Request::get("/context")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.call(request).await.unwrap();
+    response.assert_ok().assert_session_has("retained", true);
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 

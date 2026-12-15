@@ -60,6 +60,8 @@ Use `put_many` to set multiple keys, including dotted paths. `replace` updates t
 
 ## Typed session argument {#typed-session-argument}
 
+Authentication extensions can import `openrust::session::SessionInternals`. `Session::of(&context)` requires a matching active request with a borrowable session. `destroy_other_sessions` schedules cleanup after a successful save on supported stores. It does not verify credentials; application code should use the authentication guard.
+
 For in-process requests, insert `openrust::session::SessionSeed(values)` into the request extensions. `openrust::session::StartSession` consumes this JSON map after loading the session. The values are saved like ordinary session data. Never populate the map from untrusted headers or form fields.
 
 Accept `openrust::session::Session` in a handler on a route that starts a session, such as the `web` group. The handler, its cloned session handles, and the `openrust::support::facades::Session` facade all access the same session. A route without session middleware returns 500 before invoking the handler. Import the facade from `support::facades` for static calls.

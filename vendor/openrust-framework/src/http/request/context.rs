@@ -269,6 +269,14 @@ pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
 pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>);
 
 impl StreamRequestScope {
+    pub(crate) fn is_current_request(&self) -> bool {
+        self.0.as_ref().is_some_and(|expected| {
+            CURRENT
+                .try_with(|active| active.as_ref().is_some_and(|ctx| Arc::ptr_eq(ctx, expected)))
+                .unwrap_or(false)
+        })
+    }
+
     pub(crate) fn is_request(&self) -> bool {
         self.0.is_some()
     }

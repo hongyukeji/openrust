@@ -31,6 +31,10 @@ impl Context {
         self.0.bind_shared(future)
     }
 
+    pub(crate) fn is_current_request(&self) -> bool {
+        self.0.is_current_request()
+    }
+
     #[must_use]
     pub fn is_request(&self) -> bool {
         self.0.is_request()

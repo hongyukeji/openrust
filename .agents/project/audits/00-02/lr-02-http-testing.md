@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：7837d40d8 session/mod.rs、auth/guard.rs 的 SessionInternals。新增 of 和 destroy_other_sessions，复用保存成功后的按用户清理；原 SessionGuard 保留更严格的指纹匹配。of 目前要求请求在当前作用域内可借用，与上游可独立持有的会话仍有差异。router_groups 新用例未运行。前批 497763b95 已推送 master。
+
 LR-02：对照 7837d40d8 session/mod.rs 的 flash_keys 与 save，旧、新键列表分别按完整字符串数组解码，异常列表不再部分生效。router_groups 新增两次 HTTP 请求和普通持久字段对照，待运行。前批 9b6461113 已推送 master。
 
 LR-02：7837d40d8 http/redirect.rs、http/flash.rs、session/middleware.rs 将闪存随响应交给 StartSession。公开 session::Flash，Redirect::with、with_input、with_errors 不再提前改会话；会话中间件内侧替换响应时需要显式保留扩展。保留 RedirectResponse::with(request, ...) 即时写入接口。前批 a6c3a6c92 已推送 master。
