@@ -474,13 +474,10 @@ pub(crate) fn get<'a>(attributes: &'a BTreeMap<String, Value>, key: &str) -> Opt
 }
 
 fn flash_keys(attributes: &BTreeMap<String, Value>, key: &str) -> Vec<String> {
+    // 键列表损坏时不能按残余字符串删除或续存其他会话字段。
     get(attributes, key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect()
+        .and_then(|keys| <Vec<String> as serde::Deserialize>::deserialize(keys).ok())
+        .unwrap_or_default()
 }
 
 fn child<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {

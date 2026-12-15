@@ -80,6 +80,8 @@ Use `openrust::session::csrf_token()?` to read the current token and `openrust::
 
 ## Flash Data
 
+Reserve `_flash` for the session store. If a stored list of flash keys contains a non-string value, the store ignores that entire list instead of expiring a subset of the keys.
+
 `Redirect::with`, `with_input` and `with_errors` attach data to the redirect. `StartSession` saves it when the response returns. Middleware inside `StartSession` that replaces the response must transfer the `openrust::session::Flash` extension to retain those values.
 
 `flash` makes a value available immediately and on the next request. Use `keep` for selected keys or `reflash` for all flash data to retain it for another request.

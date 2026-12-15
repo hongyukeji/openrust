@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 router_groups 的 flash_key_lists_are_validated_before_expiring_session_data，核对两轮保存与恢复。
+
 - [ ] LR-02：运行 router_groups 的 only_the_final_redirect_flashes_data，复验 Inertia、表单错误袋和跨请求过期。
 
 - [ ] LR-02：运行 router_groups 的 session_seed_is_read_only_from_request_extensions 及 TestRequest 会话回归。

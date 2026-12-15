@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：对照 7837d40d8 session/mod.rs 的 flash_keys 与 save，旧、新键列表分别按完整字符串数组解码，异常列表不再部分生效。router_groups 新增两次 HTTP 请求和普通持久字段对照，待运行。前批 9b6461113 已推送 master。
+
 LR-02：7837d40d8 http/redirect.rs、http/flash.rs、session/middleware.rs 将闪存随响应交给 StartSession。公开 session::Flash，Redirect::with、with_input、with_errors 不再提前改会话；会话中间件内侧替换响应时需要显式保留扩展。保留 RedirectResponse::with(request, ...) 即时写入接口。前批 a6c3a6c92 已推送 master。
 
 LR-02：对照 7837d40d8 session/mod.rs 和 session/middleware.rs，公开 session::StartSession 和 SessionSeed，原私有 TestSessionSeed 已替换。测试请求写入同一扩展，StartSession 在加载会话后取出并逐键写入。router_groups 请求头负例及扩展正例待运行。前批 3aa2b75c9 已推送 master。

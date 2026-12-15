@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：修正损坏闪存列表可能误删普通会话字段的问题，新增跨请求 Cookie 回归，尚未编译验收。
+
 LR-02：重定向闪存现由 StartSession 消费最终响应扩展，已补保留和替换响应两条路径，未编译验收。
 
 LR-02：StartSession 与 TestRequest 共用 session::SessionSeed；已增加请求扩展和普通请求头对照用例，待集中验收。

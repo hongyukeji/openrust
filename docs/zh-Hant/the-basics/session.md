@@ -80,6 +80,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 ## 快閃資料
 
+`_flash` 是工作階段儲存區的保留欄位。若某個快閃鍵清單含有非字串值，框架會忽略整份清單，避免誤刪其中部分鍵對應的資料。
+
 `Redirect::with`、`with_input` 和 `with_errors` 將資料附在重新導向回應上，由 `StartSession` 在回應傳回時儲存。位於 `StartSession` 內層的中介軟體若替換回應，需將 `openrust::session::Flash` 擴充移至新回應才能保留這些值。
 
 `flash` 寫入的值在目前請求和下一次請求可用。用 `keep` 延長指定欄位的可用時間，或用 `reflash` 將所有快閃資料保留到再下一次請求。

@@ -280,6 +280,78 @@ async fn only_the_final_redirect_flashes_data() {
     response.assert_ok().assert_content("replaced").assert_session_missing("status");
 }
 
+#[tokio::test]
+async fn flash_key_lists_are_validated_before_expiring_session_data() {
+    use openrust::session::SessionSeed;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env": "testing", "key": "a".repeat(32)}),
+                    ),
+                    (
+                        "session".into(),
+                        json!({"driver": "array", "cookie": "flash_test"}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|router| {
+                router.get("/flash", || "ok")?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    for (old, new, valid) in [
+        (json!(["expired"]), json!(["next"]), true),
+        (json!(["expired", false]), json!([null, "next"]), false),
+    ] {
+        let mut first = axum::http::Request::get("/flash")
+            .body(Body::empty())
+            .unwrap();
+        first.extensions_mut().insert(SessionSeed(
+            [
+                ("expired".into(), json!(1)),
+                ("next".into(), json!(2)),
+                ("persistent".into(), json!(3)),
+                ("_flash".into(), json!({"old": old, "new": new})),
+            ]
+            .into_iter()
+            .collect(),
+        ));
+        let response = app.call(first).await.unwrap();
+        response.assert_ok().assert_session_has("next", 2);
+        if valid {
+            response.assert_session_missing("expired");
+        } else {
+            response.assert_session_has("expired", 1);
+        }
+
+        let cookie = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|header| header.to_str().ok()?.split(';').next())
+            .find(|pair| pair.starts_with("flash_test="))
+            .unwrap();
+        let second = axum::http::Request::get("/flash")
+            .header("cookie", cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.call(second).await.unwrap();
+        response.assert_ok().assert_session_has("persistent", 3);
+        if valid {
+            response.assert_session_missing("next");
+        } else {
+            response.assert_session_has("expired", 1).assert_session_has("next", 2);
+        }
+    }
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 
