@@ -456,8 +456,9 @@ impl ServerState {
             return;
         };
         if let Some(recipient) = &delivery.recipient {
-            app.broker
-                .presence_subscribed(recipient, channel, &delivery.frame);
+            if let Some(join) = delivery.join.as_deref() {
+                app.broker.presence_subscribed(recipient, channel, join, &delivery.frame);
+            }
         } else {
             app.broker
                 .broadcast(channel, &delivery.frame, delivery.excluded.as_deref());
@@ -948,12 +949,12 @@ async fn subscribe(
             .and_then(|data| serde_json::from_str::<Member>(data).ok())
             .ok_or_else(|| error(4200, "Invalid presence member"))?;
         if let Some(publisher) = publisher {
-            let member = app
+            let join = app
                 .broker
-                .begin_presence(socket, channel, member)
+                .begin_presence(socket, channel, member.clone())
                 .map_err(|_| error(4200, "Invalid channel subscription"))?;
             if publisher
-                .join(&app.configuration.id, channel, socket, &member)
+                .join(&app.configuration.id, channel, socket, &member, &join)
                 .await
                 .is_err()
             {

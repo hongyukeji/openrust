@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-05：Redis Presence 订阅按请求标识确认，忽略迟到和重复确认，未编译验收。
+
 LR-05：Presence 重新订阅更新签名成员，本地和 Redis 同步处理身份切换，未编译验收。
 
 LR-05：Reverb 客户端消息保留 JSON 类型，REST 保留字符串，Redis 节点需同步升级。未编译验收。

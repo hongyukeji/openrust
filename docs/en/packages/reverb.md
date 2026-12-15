@@ -1,5 +1,7 @@
 # Reverb
 
+Redis presence subscriptions become active only after the first acknowledgment for the latest join request. Late or duplicate acknowledgments do not replay the membership snapshot.
+
 Resubscribing to a presence channel with a new valid signature replaces the connection's member data. Refreshing the same user does not announce another join.
 
 `Frame.data` is now a `serde_json::Value`. Client events deliver objects, arrays and null directly. For REST publications and protocol messages, use `as_str()` to read string data. Upgrade all Redis-connected Reverb nodes together.

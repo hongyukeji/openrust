@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：Presence 通过 Lua 回传当前订阅标识，只有匹配的首次确认能启用身份并发送快照。新增过期确认、成员权限和重复确认用例，未运行。前批 afabb6f52 已推送 master。
+
 LR-05：对照 7837d40d8 reverb/channel.rs 的 subscribe，重新提交有效签名替换旧成员；Redis 脚本在生成快照前移除已变更的旧身份。新增资料刷新与换人用例，未运行。前批 acff35385 已推送 master。
 
 LR-05：对照 7837d40d8 reverb/message.rs、app.rs 和 frame.rs，Frame.data 由 String 改为 serde_json::Value。REST 和协议事件仍传字符串，客户端事件直接传 JSON。迁移 channels 与 transport 消费者，Redis 节点须同步升级。未实测。前批 71918ed18 已推送 master。

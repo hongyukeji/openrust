@@ -1,5 +1,7 @@
 # Reverb
 
+Redis Presence 订阅仅在收到最新订阅请求的首次确认后生效。过期或重复确认不会重放成员快照。
+
 同一连接用新的有效签名重新订阅 Presence 频道时，会替换成员资料。刷新同一用户的资料不会重复通知加入。
 
 `Frame.data` 已改为 `serde_json::Value`。客户端事件直接传递对象、数组和 null。REST 发布及协议消息的字符串数据可用 `as_str()` 读取。共享 Redis 的 Reverb 节点须同步升级。

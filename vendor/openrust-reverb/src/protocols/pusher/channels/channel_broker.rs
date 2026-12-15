@@ -60,6 +60,7 @@ struct Subscription {
     member: Option<Member>,
     ready: bool,
     distributed: bool,
+    pending_join: Option<String>,
 }
 
 type Subscribers = HashMap<String, Subscription>;
@@ -194,6 +195,7 @@ impl ChannelBroker {
             member,
             ready: true,
             distributed: false,
+            pending_join: None,
         });
 
         let data = if presence {
@@ -264,7 +266,7 @@ impl ChannelBroker {
         socket: &str,
         channel: &str,
         member: Member,
-    ) -> Result<Member, SubscriptionError> {
+    ) -> Result<String, SubscriptionError> {
         if !valid_channel(channel) || !channel.starts_with("presence-") {
             return Err(SubscriptionError::InvalidChannel);
         }
@@ -275,33 +277,35 @@ impl ChannelBroker {
         if !state.connections.contains_key(socket) {
             return Err(SubscriptionError::UnknownSocket);
         }
+        let join = format!("{:032x}", fastrand::u128(..));
         let previous = state
             .channels
             .entry(channel.into())
             .or_default()
             .insert(socket.into(), Subscription {
-                member: Some(member.clone()),
+                member: Some(member),
                 ready: false,
                 distributed: true,
+                pending_join: Some(join.clone()),
             });
         if previous.is_some_and(|subscription| subscription.ready) {
             state.connections.get_mut(socket).expect("在线频道连接存在").active_channels -= 1;
         }
-        Ok(member)
+        Ok(join)
     }
 
-    pub(crate) fn presence_subscribed(&self, socket: &str, channel: &str, frame: &Frame) {
+    pub(crate) fn presence_subscribed(&self, socket: &str, channel: &str, join: &str, frame: &Frame) {
         let mut state = self.state.lock().unwrap();
         if let Some(subscription) = state
             .channels
             .get_mut(channel)
             .and_then(|sockets| sockets.get_mut(socket))
             && subscription.distributed
+            && subscription.pending_join.as_deref() == Some(join)
         {
-            if !subscription.ready {
-                subscription.ready = true;
-                state.connections.get_mut(socket).expect("在线频道连接存在").active_channels += 1;
-            }
+            subscription.pending_join = None;
+            subscription.ready = true;
+            state.connections.get_mut(socket).expect("在线频道连接存在").active_channels += 1;
             state.send(socket, frame);
             state.replay_cache(socket, channel);
         }
@@ -437,6 +441,31 @@ impl ChannelBroker {
     pub(crate) fn broadcast(&self, channel: &str, frame: &Frame, excluded: Option<&str>) {
         self.state.lock().unwrap().publish(channel, frame, excluded);
     }
+}
+
+#[test]
+fn only_latest_presence_join_can_acknowledge_once() {
+    let broker = ChannelBroker::default();
+    let (send, mut receive) = tokio::sync::mpsc::channel(4);
+    let socket = "1.1";
+    let channel = "presence-test";
+    assert!(broker.connect(socket.into(), send, tokio_util::sync::CancellationToken::new(), None));
+    let join = |user: &str| broker.begin_presence(socket, channel, Member {
+        user_id: user.into(),
+        user_info: json!({}),
+    }).unwrap();
+    let old = join("old");
+    let current = join("current");
+    let frame = Frame::on_channel("pusher_internal:subscription_succeeded", json!({}), channel);
+    let message = || broker.client_frame(socket, channel, "client-test", Value::Null, true);
+    broker.presence_subscribed(socket, channel, &old, &frame);
+    assert!(message().is_none());
+    assert!(receive.try_recv().is_err());
+    broker.presence_subscribed(socket, channel, &current, &frame);
+    assert_eq!(message().unwrap().user_id.as_deref(), Some("current"));
+    receive.try_recv().unwrap();
+    broker.presence_subscribed(socket, channel, &current, &frame);
+    assert!(receive.try_recv().is_err());
 }
 
 impl State {

@@ -4,9 +4,9 @@ local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local lease = tonumber(ARGV[7])
 
-local function send(event, data, recipient, excluded)
+local function send(event, data, recipient, excluded, join)
     redis.call('PUBLISH', topic, cjson.encode({
-        app_id = app, recipient = recipient, excluded = excluded,
+        app_id = app, recipient = recipient, excluded = excluded, join = join,
         frame = { event = 'pusher_internal:' .. event, data = data, channel = channel }
     }))
 end
@@ -85,7 +85,7 @@ if operation == 'join' or next(departed) then
             #ids, cjson.encode(ids), table.concat(hash, ','))
         -- Acknowledge via Pub/Sub so the snapshot and all subsequent updates
         -- travel in the same Redis order.
-        send('subscription_succeeded', snapshot, socket)
+        send('subscription_succeeded', snapshot, socket, nil, member[3])
         if joined then
             send('member_added', '{"user_id":' .. cjson.encode(user) .. ',"user_info":' .. info .. '}', nil, socket)
         end

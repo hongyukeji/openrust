@@ -44,6 +44,7 @@ pub(super) enum Message {
 
 #[derive(Deserialize)]
 pub(super) struct PresenceDelivery {
+    pub(super) join: Option<String>,
     pub(super) app_id: String,
     pub(super) frame: Frame,
     pub(super) recipient: Option<String>,
@@ -256,11 +257,12 @@ impl Publisher {
         channel: &str,
         socket: &str,
         member: &Member,
+        join: &str,
     ) -> io::Result<()> {
         if !self.subscribed.load(Ordering::Acquire) {
             return Err(redis_error());
         }
-        let member = serde_json::to_string(&(&member.user_id, member.user_info.to_string()))?;
+        let member = serde_json::to_string(&(&member.user_id, member.user_info.to_string(), join))?;
         self.presence(app, channel, "join", socket, &member, &[])
             .await?;
         Ok(())
