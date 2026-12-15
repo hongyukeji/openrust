@@ -12,12 +12,13 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use futures_util::{SinkExt as _, StreamExt as _, stream};
+use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _, stream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
     net::TcpListener,
-    sync::mpsc,
+    sync::{Semaphore, mpsc},
     time::{self, Instant},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -127,7 +128,81 @@ fn debug_log_skips_formatting_when_unavailable() {
     log.record(|| panic!("接收端已退出"));
 }
 
+struct Writers {
+    active: AtomicUsize,
+    threshold: usize,
+    turns: Semaphore,
+}
+
+impl Writers {
+    fn new() -> Self {
+        let cpus = std::thread::available_parallelism().map_or(4, usize::from);
+        Self {
+            active: AtomicUsize::new(0),
+            threshold: (cpus * 3 / 4).max(2),
+            turns: Semaphore::new((cpus / 2).max(2)),
+        }
+    }
+
+    async fn write(&self, batch: impl Future<Output = bool>) -> bool {
+        let crowded = self.active.fetch_add(1, Ordering::Relaxed) >= self.threshold;
+        // 等待许可期间取消连接也必须归还计数。
+        let active = ActiveWrite(&self.active);
+        let turn = if crowded {
+            self.turns.acquire().await.ok()
+        } else {
+            None
+        };
+        let mut write = std::pin::pin!(time::timeout(SEND_TIMEOUT, batch));
+        let ready = write.as_mut().now_or_never();
+        // 套接字暂时不可写时，让其他连接先发送，沿用同一个超时。
+        drop(turn);
+        drop(active);
+        match ready {
+            Some(result) => result.unwrap_or(false),
+            None => write.await.unwrap_or(false),
+        }
+    }
+}
+
+struct ActiveWrite<'a>(&'a AtomicUsize);
+
+impl Drop for ActiveWrite<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+#[tokio::test]
+async fn cancelled_writer_releases_active_count() {
+    let writers = Writers {
+        active: AtomicUsize::new(0),
+        threshold: 0,
+        turns: Semaphore::new(0),
+    };
+    {
+        let mut waiting = std::pin::pin!(writers.write(async { true }));
+        assert!(waiting.as_mut().now_or_never().is_none());
+        assert_eq!(writers.active.load(Ordering::Relaxed), 1);
+    }
+    assert_eq!(writers.active.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn slow_writer_yields_its_turn() {
+    let writers = Writers {
+        active: AtomicUsize::new(0),
+        threshold: 0,
+        turns: Semaphore::new(1),
+    };
+    let mut slow = std::pin::pin!(writers.write(std::future::pending()));
+    assert!(slow.as_mut().now_or_never().is_none());
+    assert_eq!(writers.write(async { true }).now_or_never(), Some(true));
+    assert_eq!(writers.active.load(Ordering::Relaxed), 0);
+}
+
 struct ServerState {
+    writers: Writers,
     debug: ActivityLog,
     prefix: String,
     ids: HashMap<String, Arc<App>>,
@@ -212,6 +287,7 @@ impl Server {
         }
         Ok(Self {
             state: Arc::new(ServerState {
+                writers: Writers::new(),
                 debug: ActivityLog::default(),
                 prefix: if prefix.is_empty() {
                     String::new()
@@ -550,7 +626,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                 }
                 outgoing = receive.recv() => {
                     let Some(outgoing) = outgoing else { break };
-                    if !send_batch(&mut websocket, outgoing, &mut receive, &state.debug, &socket).await {
+                    if !send_batch(&mut websocket, outgoing, &mut receive, state, &socket).await {
                         break;
                     }
                     continue;
@@ -600,14 +676,14 @@ async fn send_batch(
     websocket: &mut WebSocket,
     first: Frame,
     receive: &mut mpsc::Receiver<Frame>,
-    debug: &ActivityLog,
+    state: &ServerState,
     socket: &str,
 ) -> bool {
     // 仅合并当前已就绪的帧；整批共享写入超时，不等待凑满。
     let write = async {
         let queued = std::iter::from_fn(|| receive.try_recv().ok());
         for frame in std::iter::once(first).chain(queued).take(WRITE_BATCH) {
-            log_frame(debug, socket, &frame);
+            log_frame(&state.debug, socket, &frame);
             let Ok(text) = serde_json::to_string(&frame) else {
                 return false;
             };
@@ -617,7 +693,7 @@ async fn send_batch(
         }
         websocket.flush().await.is_ok()
     };
-    time::timeout(SEND_TIMEOUT, write).await.unwrap_or(false)
+    state.writers.write(write).await
 }
 
 async fn send_frame(websocket: &mut WebSocket, frame: Frame) -> bool {

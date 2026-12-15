@@ -1,5 +1,7 @@
 # Reverb
 
+When many connections write at once, the server schedules batches according to available CPU parallelism. A blocked socket releases its turn while it waits.
+
 Reverb writes up to 64 ready frames in order without waiting to fill a batch. Each batch has a 10-second write timeout.
 
 `reverb:start --debug` reports connections, subscriptions, unsubscriptions and message metadata. If the 1,024-entry diagnostic queue fills, new log entries are skipped without delaying delivery.
