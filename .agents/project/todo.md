@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：验证 presence_resubscription_replaces_the_signed_member、Redis 多节点身份切换及客户端事件 user_id。
+
 - [ ] LR-05：验证 Reverb transport、channels、缓存重放和 Redis 双节点转发中客户端 JSON 类型与 REST 字符串。
 
 - [ ] LR-05：运行 subscription_length_is_checked_before_authorization，验证超长拒绝后同连接仍可订阅。

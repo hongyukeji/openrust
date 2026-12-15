@@ -182,12 +182,15 @@ impl ChannelBroker {
         let subscribers = state.channels.entry(channel.into()).or_default();
         let joined = member
             .as_ref()
-            .filter(|member| {
-                !subscribers.contains_key(socket) && !has_member(subscribers, &member.user_id)
-            })
+            .filter(|new| !has_member(subscribers, &new.user_id))
             .cloned();
-        let new_subscription = !subscribers.contains_key(socket);
-        subscribers.entry(socket.into()).or_insert(Subscription {
+        let previous = subscribers.remove(socket);
+        let new_subscription = previous.is_none();
+        let departed = previous.and_then(|subscription| subscription.member).filter(|old| {
+            member.as_ref().is_none_or(|new| new.user_id != old.user_id)
+                && !has_member(subscribers, &old.user_id)
+        });
+        subscribers.insert(socket.into(), Subscription {
             member,
             ready: true,
             distributed: false,
@@ -210,6 +213,14 @@ impl ChannelBroker {
         }
         state.send(socket, &subscribed);
         state.replay_cache(socket, channel);
+        if let Some(member) = departed {
+            let removed = Frame::on_channel(
+                "pusher_internal:member_removed",
+                json!({"user_id": member.user_id}),
+                channel,
+            );
+            state.publish(channel, &removed, Some(socket));
+        }
         if let Some(member) = joined {
             let added = Frame::on_channel(
                 "pusher_internal:member_added",
@@ -264,20 +275,19 @@ impl ChannelBroker {
         if !state.connections.contains_key(socket) {
             return Err(SubscriptionError::UnknownSocket);
         }
-        let subscription = state
+        let previous = state
             .channels
             .entry(channel.into())
             .or_default()
-            .entry(socket.into())
-            .or_insert(Subscription {
-                member: Some(member),
+            .insert(socket.into(), Subscription {
+                member: Some(member.clone()),
                 ready: false,
                 distributed: true,
             });
-        Ok(subscription
-            .member
-            .clone()
-            .expect("distributed presence member"))
+        if previous.is_some_and(|subscription| subscription.ready) {
+            state.connections.get_mut(socket).expect("在线频道连接存在").active_channels -= 1;
+        }
+        Ok(member)
     }
 
     pub(crate) fn presence_subscribed(&self, socket: &str, channel: &str, frame: &Frame) {

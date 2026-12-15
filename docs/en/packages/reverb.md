@@ -1,5 +1,7 @@
 # Reverb
 
+Resubscribing to a presence channel with a new valid signature replaces the connection's member data. Refreshing the same user does not announce another join.
+
 `Frame.data` is now a `serde_json::Value`. Client events deliver objects, arrays and null directly. For REST publications and protocol messages, use `as_str()` to read string data. Upgrade all Redis-connected Reverb nodes together.
 
 WebSocket subscription channel names may contain up to 164 characters, including the prefix. Longer names receive `pusher:subscription_error` with type `InvalidChannelName` and status `4300` before authorization.

@@ -1,5 +1,7 @@
 # Reverb
 
+同一连接用新的有效签名重新订阅 Presence 频道时，会替换成员资料。刷新同一用户的资料不会重复通知加入。
+
 `Frame.data` 已改为 `serde_json::Value`。客户端事件直接传递对象、数组和 null。REST 发布及协议消息的字符串数据可用 `as_str()` 读取。共享 Redis 的 Reverb 节点须同步升级。
 
 WebSocket 订阅频道名含前缀最多 164 个字符。超长时，服务在鉴权前返回 `pusher:subscription_error`，类型为 `InvalidChannelName`，状态为 `4300`。

@@ -26,6 +26,11 @@ for _, connection in ipairs(redis.call('ZRANGEBYSCORE', leases, '-inf', now)) do
 end
 if operation == 'leave' then
     remove(socket, departed)
+elseif operation == 'join' then
+    local previous = redis.call('HGET', members, socket)
+    if previous and cjson.decode(previous)[1] ~= cjson.decode(ARGV[6])[1] then
+        remove(socket, departed)
+    end
 end
 
 local stale = {}
