@@ -1,6 +1,6 @@
 # 项目待办
 
-- [ ] LR-02：运行 handler_urls、routing_params 验证域名标签、混合大小写及字段投影隔离，补自定义域名约束与多标签边界。
+- [ ] LR-02：运行 handler_urls、routing_params 验证域名标签、混合大小写、字段投影隔离、非法模板及自定义正则跨标签 404。
 
 - [ ] LR-02：运行 routing_literal_patterns 覆盖非法段注册原子性，实测长字段的模型绑定与链接生成。
 

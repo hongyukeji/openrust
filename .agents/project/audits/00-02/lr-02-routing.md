@@ -1,5 +1,9 @@
 # LR-02 路由公开契约
 
+routing_params 新增非法域名注册原子性及 .+ 约束下 a.b.example.test 请求 /posts/13/comments 返回 404 的用例，待集中验收。
+
+域名模板迁移影响：按 7837d40d8 routing/domain.rs 的 parse 与 captures，空标签和部分标签参数不再注册；将 pre-{tenant} 改为 {tenant} 并传入完整标签。跨点号约束改用多个独立参数。routes 和 vendor 的静态 domain 调用未检出此类依赖。前批 f9412c986 已推送 master。
+
 对照 7837d40d8 routing/domain.rs 的 captures、host：域名捕获按 ASCII 小写交给消费者；依赖原大小写的租户查找应改用小写键。处理器域名参数走 to_route_param，显式空值为 InvalidParameter，缺失为 MissingParameter。handler_urls、routing_params 已改，未运行。前批注册校验 a52172eda 已推送 master。
 
 注册影响（7837d40d8 routing/pattern.rs 的 paths、field_problem）：以冒号或星号开头的段从静态路径改为 InvalidUri，参数迁移为 {id}、{*path}。未在应用 routes 找到依赖该字面形式的声明。绑定字段只需 ASCII 标识符，不受捕获组名长度与保留字限制。routing_literal_patterns 待运行。前批转义 f17819aca 已推送 master。

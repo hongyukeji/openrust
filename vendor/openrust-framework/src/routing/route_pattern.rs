@@ -164,13 +164,13 @@ impl RoutePattern {
         host: &str,
         constraints: &HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
-        if host.is_empty()
-            || host.contains("{{")
-            || host.contains("}}")
-            || host
-                .chars()
-                .any(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '{' | '}')))
-        {
+        if !host.split('.').all(|label| {
+            is_host_label(label)
+                || label
+                    .strip_prefix('{')
+                    .and_then(|name| name.strip_suffix('}'))
+                    .is_some_and(valid_name)
+        }) {
             return Err(RoutingError::InvalidUri {
                 uri: host.to_owned(),
             });

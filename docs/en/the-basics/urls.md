@@ -10,6 +10,8 @@ References and `Some(model)` preserve the field selected by a placeholder. For `
 
 For `{tenant}.example.test`, a request to `AcME.example.test` supplies `acme` as the tenant. Handler URLs use `to_route_param()` for domain values, not model field projection. Each label must contain one or more ASCII letters, digits, hyphens or underscores.
 
+Each domain parameter must fill one complete label. Use `{region}.{tenant}.example.test` for two labels. Even a `.+` constraint on `{tenant}` cannot match `a.b`.
+
 Double braces mark literal braces in route paths. For `/{{tag}}/item-{id}`, only `id` is a placeholder. Passing `id = 7` and `tag = "news"` generates `/%7Btag%7D/item-7?tag=news`.
 
 Handler links resolve domain parameters before path parameters. Missing required values and gaps in optional parameters stop generation before query values are converted.

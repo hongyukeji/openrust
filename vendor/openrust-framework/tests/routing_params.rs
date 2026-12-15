@@ -139,11 +139,25 @@ fn through_parts(request: &mut Request) -> HttpFuture<'_, Result<String, HttpErr
     })
 }
 
+#[test]
+fn domain_parameters_must_fill_a_nonempty_label() {
+    let mut router = Router::new();
+    for domain in ["pre-{site}.test", "{site}.example..test", "{a}{b}.test"] {
+        let result = router.domain(domain).group(|router| {
+            router.get("/invalid", || "invalid")?;
+            Ok(())
+        });
+        assert!(matches!(result, Err(RoutingError::InvalidUri { .. })));
+        assert!(router.get_routes().is_empty());
+    }
+}
+
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/archive/{year}/{month?}", archive)?;
     router.domain("{site}.example.test").group(|router| {
         router
             .get("/posts/{post}/comments/{comment?}", comment)?
+            .r#where("site", ".+")?
             .name("posts.comments")
             .middleware(Arc::new(InspectComment));
         router.get("/sites/{site}", repeated_name)?;
@@ -260,6 +274,7 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         ("localhost", "/named/18/2", 200, "18:Some(2)"),
         ("localhost", "/named/overflow", 404, ""),
         ("17.example.test", "/sites/21", 200, "17:21"),
+        ("a.b.example.test", "/posts/13/comments", 404, ""),
         ("17.example.test", "/sites/invalid", 404, ""),
         ("localhost", "/missing", 500, ""),
         ("localhost", "/parts/91", 200, "91"),
