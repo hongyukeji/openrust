@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：原生连接拒绝错误已脱离 SQLx 包装，IPv4 实测通过，Unix 套接字与 IPv6 待验。
+
 LR-03：Windows x64 PostgreSQL 双向 TLS 下的 [Artisan 快照恢复](audits/rel-v01-msrv.md)通过，最终交付制品待复跑。
 
 LR-03：PostgreSQL 原生 TLS 配置脱离 SQLx，[四种策略、拒绝明文后重连和双向认证已验](audits/rel-v01-msrv.md)。

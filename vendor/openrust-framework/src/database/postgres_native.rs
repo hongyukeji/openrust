@@ -22,7 +22,7 @@ use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
     connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime, PoolTime},
-    native::{RefusedEndpoint, host_port_endpoint},
+    native::host_port_endpoint,
     test_postgres::PostgresTestOwner,
     typed_query::template::DriverRow,
 };
@@ -61,11 +61,12 @@ impl ConnectOptions {
                     .to_string(),
                 _ => return error(operation, source),
             };
-            let source = io::Error::new(io::ErrorKind::ConnectionRefused, source);
-            return DatabaseError::driver(operation)(sqlx::Error::Io(io::Error::new(
-                io::ErrorKind::ConnectionRefused,
-                RefusedEndpoint { endpoint, source },
-            )));
+            return DatabaseError::ConnectionRefused {
+                operation,
+                endpoint,
+                source: Box::new(source),
+                query: None,
+            };
         }
         error(operation, source)
     }

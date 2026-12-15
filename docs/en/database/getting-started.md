@@ -89,7 +89,7 @@ Selects normally use the reader. Writes and transactions use the writer. The def
 For reads in later requests from the same session, append `openrust::http::middleware::PreventStaleDatabaseReads::default()` to the `web` group after `StartSession`. A write on the default connection directs reads to its writer for two seconds. Read-only requests do not extend the window. Use `PreventStaleDatabaseReads::new(std::time::Duration::from_secs(5))` for five seconds or `Duration::ZERO` to disable it.
 
 
-If an empty MySQL or SQLx PostgreSQL pool is still connecting after three seconds, the application checks the configured endpoint. A refused connection reports the host and port or socket path. A busy pool waits for a lease within `acquire_timeout`.
+When MySQL or PostgreSQL refuses a connection, match `error.original()` against `DatabaseError::ConnectionRefused { endpoint, .. }` to read the host and port or socket path. Native drivers report the refusal directly. An empty SQLx pool still connecting after three seconds probes the endpoint when the acquisition deadline permits. A busy pool waits for a lease within `acquire_timeout`.
 
 Match `error.original()` against `DatabaseError::Pool { reason, .. }` instead of inspecting SQLx errors. `PoolError::TimedOut` means the acquisition deadline elapsed; `PoolError::Closed` means the pool was closed.
 

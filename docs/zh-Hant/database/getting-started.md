@@ -89,7 +89,7 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 需要讓同一工作階段的後續請求讀到最近寫入的資料時，在 `web` 群組的 `StartSession` 後加入 `openrust::http::middleware::PreventStaleDatabaseReads::default()`。預設連線寫入後兩秒內，讀取使用寫入端。唯讀請求不會延長時間。用 `PreventStaleDatabaseReads::new(std::time::Duration::from_secs(5))` 改為五秒，傳入 `Duration::ZERO` 則關閉。
 
 
-MySQL 或 SQLx PostgreSQL 的空連線池建立連線超過三秒時，應用程式會檢查設定的端點。連線遭拒時，錯誤會回報主機和連接埠或套接字路徑。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
+MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `DatabaseError::ConnectionRefused { endpoint, .. }` 取得主機和連接埠或通訊端路徑。原生驅動程式直接回報拒絕結果。SQLx 空連線池建立連線超過三秒且取得時限允許時會檢查端點。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
 
 透過 `error.original()` 比對 `DatabaseError::Pool { reason, .. }`，無須檢查 SQLx 錯誤。`PoolError::TimedOut` 表示取得連線逾時，`PoolError::Closed` 表示連線池已關閉。
 

@@ -226,6 +226,12 @@ pub enum DatabaseError {
     UnsupportedOperation(&'static str),
     InvalidConfiguration(&'static str),
     TlsConfiguration(Box<dyn std::error::Error + Send + Sync>),
+    ConnectionRefused {
+        operation: &'static str,
+        endpoint: String,
+        source: Box<dyn std::error::Error + Send + Sync>,
+        query: Option<Box<QueryError>>,
+    },
     UnknownSeeder(String),
     CompiledSeederNotFound {
         requested: Option<String>,
@@ -469,6 +475,19 @@ impl DatabaseError {
                 query: None,
             },
             sqlx::Error::PoolTimedOut => Self::pool_timeout(operation),
+            sqlx::Error::Io(source)
+                if let Some(endpoint) = source
+                    .get_ref()
+                    .and_then(|source| source.downcast_ref::<native::RefusedEndpoint>())
+                    .map(|refused| refused.endpoint.clone()) =>
+            {
+                Self::ConnectionRefused {
+                    operation,
+                    endpoint,
+                    source: Box::new(source),
+                    query: None,
+                }
+            }
             source => Self::Driver {
                 operation,
                 source,
@@ -480,7 +499,8 @@ impl DatabaseError {
     /// 读取数据库操作附带的查询诊断。
     pub fn query_error(&self) -> Option<&QueryError> {
         match self {
-            Self::Pool { query, .. }
+            Self::ConnectionRefused { query, .. }
+            | Self::Pool { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -494,7 +514,8 @@ impl DatabaseError {
     // 普通 SQL 仅在驱动执行失败时添加诊断，保留其他错误的原始变体。
     fn execution_error(self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
         match self {
-            Self::Pool { .. }
+            Self::ConnectionRefused { .. }
+            | Self::Pool { .. }
             | Self::Driver { .. }
             | Self::Postgres { .. }
             | Self::Mysql { .. }
@@ -509,7 +530,8 @@ impl DatabaseError {
             return self;
         };
         match &mut self {
-            Self::Pool { query, .. }
+            Self::ConnectionRefused { query, .. }
+            | Self::Pool { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -719,20 +741,11 @@ impl DatabaseError {
             Self::Unavailable(_) => {
                 formatter.write_str("application database manager is unavailable")
             }
-            Self::Driver {
+            Self::ConnectionRefused {
                 operation,
-                source: sqlx::Error::Io(source),
+                endpoint,
                 ..
-            } if let Some(endpoint) = source
-                .get_ref()
-                .and_then(|source| source.downcast_ref::<native::RefusedEndpoint>()) =>
-            {
-                write!(
-                    formatter,
-                    "database {operation} refused at {}",
-                    endpoint.endpoint
-                )
-            }
+            } => write!(formatter, "database {operation} refused at {endpoint}"),
             Self::Pool { operation, .. }
             | Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
@@ -750,6 +763,7 @@ impl std::error::Error for DatabaseError {
         match self {
             Self::SchemaIo(source) => Some(source),
             Self::TlsConfiguration(source) => Some(source.as_ref()),
+            Self::ConnectionRefused { source, .. } => Some(source.as_ref()),
             Self::QueryDiagnosticIo(source) => Some(source),
             Self::QueryDate(source) => Some(source),
             Self::SearchEngine(source) => Some(source.cause()),

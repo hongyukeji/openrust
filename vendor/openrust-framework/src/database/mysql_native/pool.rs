@@ -134,10 +134,33 @@ impl Pool {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .pop();
                 let Some(mut idle) = idle else {
-                    let mut connection =
-                        connect(self.0.options.clone(), self.0.selected.get_ssl_mode())
-                            .await
-                            .map_err(error("connect"))?;
+                    let mut connection = connect(
+                        self.0.options.clone(),
+                        self.0.selected.get_ssl_mode(),
+                    )
+                    .await
+                    .map_err(|source| {
+                        if matches!(&source, mysql_async::Error::Io(mysql_async::IoError::Io(io))
+                                    if io.kind() == std::io::ErrorKind::ConnectionRefused)
+                        {
+                            let selected = &self.0.selected;
+                            let endpoint = match selected.get_socket() {
+                                Some(path) => path.display().to_string(),
+                                None => crate::database::native::host_port_endpoint(
+                                    selected.get_host(),
+                                    selected.get_port(),
+                                ),
+                            };
+                            DatabaseError::ConnectionRefused {
+                                operation: "connect",
+                                endpoint,
+                                source: Box::new(source),
+                                query: None,
+                            }
+                        } else {
+                            error("connect")(source)
+                        }
+                    })?;
                     if let Some(owner) = &owner {
                         owner.verify_native(&mut connection).await?;
                     }

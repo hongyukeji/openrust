@@ -79,7 +79,7 @@ fn manager(root: &Root, config: serde_json::Value) -> DatabaseManager {
 
 #[tokio::test]
 async fn refused_database_connections_report_the_endpoint_before_pool_timeout() {
-    use sqlx::{Error, MySql, Postgres};
+    use sqlx::{MySql, Postgres};
 
     // 已绑定而未开始监听，因此不会抢占其他服务的端口。
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
@@ -94,6 +94,8 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
                           "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
             "typed_pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
                       "acquire_timeout":12,"sslmode":"disable","native_driver":false,"password":"private-fixture"},
+                "native_mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
+                          "acquire_timeout":12,"password":"private-fixture"},
                 "mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
                           "acquire_timeout":12,"native_driver":false,"password":"private-fixture"}
             }
@@ -109,13 +111,16 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
             .typed::<Postgres>()
             .unwrap();
         let typed_mysql = mysql.typed::<MySql>().unwrap();
-        let (query, pg_lease, mysql_lease) = tokio::join!(
+        let native_mysql = manager.connection(Some("native_mysql")).unwrap();
+        let (query, mysql_query, pg_lease, mysql_lease) = tokio::join!(
             pg.select("select 1", &[]),
+            native_mysql.select("select 1", &[]),
             typed_pg.acquire(),
             typed_mysql.acquire(),
         );
         [
             query.unwrap_err(),
+            mysql_query.unwrap_err(),
             pg_lease.err().unwrap(),
             mysql_lease.err().unwrap(),
         ]
@@ -127,10 +132,12 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
         let message = error.to_string();
         assert!(message.contains(&endpoint.to_string()), "{message}");
         assert!(!message.contains("private-fixture"));
+        assert!(LostConnectionDetector.caused_by_lost_connection(&error));
+        assert!(std::error::Error::source(error.original()).is_some());
         assert!(matches!(
-            error,
-            DatabaseError::Driver { source: Error::Io(source), .. }
-                if source.kind() == std::io::ErrorKind::ConnectionRefused
+            error.original(),
+            DatabaseError::ConnectionRefused { endpoint: address, .. }
+                if address == &endpoint.to_string()
         ));
     }
 }

@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql refused_database_connections --locked --config profile.dev.debug=0` 通过（5.04s，target/tmp/rel-p0-refused-2.log）。绑定未监听的 IPv4 端口，原生 PostgreSQL、MySQL 查询与两个 SQLx 类型化连接均在 8 秒内返回端点、保留错误来源、识别断连且消息不含密码。三语内容及格式检查通过；未覆盖 Unix 套接字与 IPv6。
+
+LR-03 迁移影响（0032162e6）：原生 PostgreSQL、MySQL 和旧适配器带端点的拒绝连接错误改为 DatabaseError::ConnectionRefused；消费者从 error.original() 读取 endpoint，通过 Error::source 获取原始驱动错误。保留断连识别、查询位置及凭据保护。
+
 Windows x64，a71b62a1f 加本批脚本，Rust 1.99.0 --locked，临时 PostgreSQL 18、Windows 客户端 18.3。`python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin` 两轮通过（target/tmp/rel-p0-snapshot-{1,2}.log）。双向认证下执行 Artisan migrate:install、schema:dump、db:wipe、migrate；缺少客户端身份时导出返回 1、不留文件。SQL 恢复表结构与单条迁移记录，不恢复业务行；自定义归档恢复探针值 42。仅临时库，未验最终 Release 制品。
 
 Windows x64，14f86dbc7 加本批测试，`python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py` 通过（target/tmp/rel-p0-mtls-3.log）。Rust 1.99.0 --locked，临时 PostgreSQL 18 强制客户端证书。原生与 SQLx 连接的 verify-full、启动选项和 pg_stat_ssl 身份通过；无客户端身份、缺私钥、错误主机名均失败。原生 disable 返回 SQLSTATE 28000，allow 重试后 ssl=true、client_dn=/CN=typed-client。未覆盖 Artisan 快照恢复。
