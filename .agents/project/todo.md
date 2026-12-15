@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：编码与解码错误已拆出，继续迁移框架、Pulse 和 Telescope 的 Driver.source 消费者。
+
 LR-03：原生 Query 显式断连重试已验；真实主从切换和 MariaDB 快照冲突仍需独立验证。
 
 LR-03：as_server_error 已接入三库，仍需移除 Driver.source 的 SQLx 类型，补验 MySQL 缺库自动创建与断连恢复。

@@ -177,11 +177,7 @@ async fn exercise(
                         "INSERT INTO neutral_profiles (id, preferences) VALUES (2, {invalid})"
                     );
                     let error = write.insert().await.unwrap_err();
-                    let DatabaseError::Driver {
-                        source: sqlx::Error::Encode(source),
-                        ..
-                    } = error
-                    else {
+                    let DatabaseError::Encode { source, .. } = error else {
                         panic!("应报告绑定编码错误，实际为 {error:?}");
                     };
                     assert_eq!(source.to_string(), "JSON 探针拒绝序列化");

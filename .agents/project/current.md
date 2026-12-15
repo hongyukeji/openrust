@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：Encode、Decode 已由框架直接暴露，[三库和 HTTP、Artisan 回归](audits/rel-v01-msrv.md) 14 项通过。其余 Driver.source 仍是 SQLx，下一步迁移服务端错误匹配与 I/O。
+
 LR-03：已修复原生 Query 默认重放，事务重试及回滚回调改读统一诊断。[三库回归](audits/rel-v01-msrv.md)通过。后续继续移除 SQLx 专属错误匹配与公开类型。
 
 LR-03：迁移器缺库判断、约束分类已统一使用 ServerError，[最低版本回归](audits/rel-v01-msrv.md)通过；继续迁移事务和扩展中的驱动错误匹配。

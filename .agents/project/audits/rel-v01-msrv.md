@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0 --test database_neutral_json --test database_scalar_derives --test database_query_template --test database_typed_eager -- scalar_derives neutral_json typed_eager sqlite_template_uses_bound_values` 14 项通过（target/tmp/rel-p0-encode-8.log）。SQLite、MySQL 8.4 和 PostgreSQL 18 实测 JSON 编码失败无额外写入、枚举与列解码、模型预加载，含 HTTP 及 Artisan 子进程。拆分大型测试 Future，Artisan 通过 task::spawn 继承作用域并等待，默认栈通过。三语内容检查通过；PgBouncer 和独立 TLS 未覆盖。
+
+LR-03 迁移影响（056948819）：按 e67594d1 db/driver/error.rs 的 Encode 和解码错误分类拆出 DatabaseError::Encode、Decode。原 Driver.source 中 SQLx Encode/Decode 模式改匹配框架变体，保留操作、诊断及原始错误链，ColumnDecode 仍携带列名。
+
 Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_sql --test database_query_template --locked --config profile.dev.debug=0 -- postgres_read_only_writer real_mysql_transactions_retry mysql_read_write_routing_recovers mysql_retries_a_nested_deadlock transaction_retries_stop constraint_errors_are_distinct` 6 项通过（target/tmp/rel-p0-tx-3.log）。PostgreSQL 18 双驱动函数抛出 25006，序列验证默认一次、显式重试再执行两次、最终只写一行。SQLite 实锁验证保存点和提交后不重放；MySQL 8.4 验证嵌套死锁、锁超时及断连恢复。三语内容检查通过，未实测真实主从切换和 MariaDB。
 
 LR-03 行为影响（6fb2eb66b）：固定 e67594d1 db/query.rs 中 Query 初始 replay=false。原生 Query 转换时遗失此开关，PostgreSQL 序列实测默认执行两次（rel-p0-tx-2.log）。改为默认仅淘汰连接；可安全重复的查询显式 retry_on_lost_connection。保留普通 Connection 原有策略。

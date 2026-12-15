@@ -97,6 +97,8 @@ MySQL 或 PostgreSQL 拒绝连接时，通过 `error.original()` 匹配 `Databas
 
 引擎报错时 `error.as_server_error()` 返回 `Some(&ServerError)`，连接池超时则返回 `None`。`kind` 是统一的 `ErrorKind`，`code` 是 SQLSTATE 或 SQLite 扩展码，`mysql_errno` 是 MySQL 错误编号。PostgreSQL 还可能提供 `constraint` 和 `routine`。
 
+参数转换失败会返回 `DatabaseError::Encode`。`ColumnDecode` 标明出错的列，内部可能包含 `DatabaseError::Decode`。可沿错误链查看原始转换错误。
+
 用 `db::is_lost_connection(&error)` 判断应用错误是否来自断开或无法继续服务的连接。`Query` 默认不重放失败语句。仅在事务外且语句可安全重复执行时调用 `retry_on_lost_connection()`。
 
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出复用连接时执行探活。原生 PostgreSQL 检查空闲至少一分钟的连接，系统挂起时间也计入空闲时间。单次探活最多使用 `acquire_timeout` 内的五秒。探活失败时，连接池丢弃该连接，并在剩余时间内获取健康连接。

@@ -191,13 +191,7 @@ async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
         .scalar::<Json<Value>>()
         .await
         .unwrap_err();
-    assert!(matches!(
-        encode,
-        DatabaseError::Driver {
-            source: sqlx::Error::Encode(_),
-            ..
-        }
-    ));
+    assert!(matches!(encode, DatabaseError::Encode { .. }));
     let json = Json(invalid);
     assert_eq!(
         query!(connection, "SELECT {json}")
@@ -215,7 +209,7 @@ async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
     assert!(matches!(
         decode,
         DatabaseError::ColumnDecode { source, .. }
-            if matches!(*source, DatabaseError::Driver { source: sqlx::Error::Decode(_), .. })
+            if matches!(*source, DatabaseError::Decode { .. })
     ));
     query!(connection, "DROP TABLE neutral_scalar_bindings")
         .statement()
@@ -285,7 +279,7 @@ async fn postgres_native_enum_roundtrip(connection: &Connection) -> DatabaseResu
     assert!(matches!(
         unknown,
         DatabaseError::ColumnDecode { source, .. }
-            if matches!(*source, DatabaseError::Driver { source: sqlx::Error::Decode(_), .. })
+            if matches!(*source, DatabaseError::Decode { .. })
     ));
     let rejected = tx
         .statement(

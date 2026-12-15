@@ -97,6 +97,8 @@ MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `Databas
 
 引擎回報錯誤時 `error.as_server_error()` 傳回 `Some(&ServerError)`，連線池逾時則傳回 `None`。`kind` 是統一的 `ErrorKind`，`code` 是 SQLSTATE 或 SQLite 延伸碼，`mysql_errno` 是 MySQL 錯誤編號。PostgreSQL 還可能提供 `constraint` 和 `routine`。
 
+參數轉換失敗會傳回 `DatabaseError::Encode`。`ColumnDecode` 標明出錯的欄位，內部可能包含 `DatabaseError::Decode`。可沿錯誤鏈查看原始轉換錯誤。
+
 用 `db::is_lost_connection(&error)` 判斷應用程式錯誤是否來自中斷或無法繼續服務的連線。`Query` 預設不重送失敗陳述式。僅在交易外且陳述式可安全重複執行時呼叫 `retry_on_lost_connection()`。
 
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。

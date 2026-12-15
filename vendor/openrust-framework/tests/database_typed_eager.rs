@@ -2281,11 +2281,11 @@ mod static_model_reads {
 }
 
 async fn exercise_declared_models(connection: &Connection) -> DatabaseResult<()> {
-    static_model_reads::exercise().await?;
-    static_model_reads::compare_instances().await?;
-    static_model_reads::reload().await?;
-    static_model_reads::load_instances().await?;
-    static_model_reads::write_with_failed_reload().await?;
+    Box::pin(static_model_reads::exercise()).await?;
+    Box::pin(static_model_reads::compare_instances()).await?;
+    Box::pin(static_model_reads::reload()).await?;
+    Box::pin(static_model_reads::load_instances()).await?;
+    Box::pin(static_model_reads::write_with_failed_reload()).await?;
     Box::pin(replica_consumer::exercise(connection)).await?;
     Box::pin(delete_consumer::exercise(connection)).await?;
     Box::pin(create_hook_consumer::exercise(connection)).await?;
@@ -3559,6 +3559,18 @@ mod create_hook_consumer {
             })
             .await?;
 
+        Box::pin(exercise_creation_hooks(connection)).await?;
+        Box::pin(exercise_direct_factories(connection)).await?;
+        Box::pin(exercise_factory_insert(connection)).await?;
+        Box::pin(exercise_async_factory_callbacks(connection)).await?;
+        Box::pin(exercise_typed_factory(connection)).await?;
+        Box::pin(super::update_hook_consumer::exercise(connection)).await?;
+        schema.drop("hook_create_audit").await?;
+        schema.drop("hook_creates").await?;
+        Ok(())
+    }
+
+    async fn exercise_creation_hooks(connection: &Connection) -> DatabaseResult<()> {
         let owner = Owner::find_or_fail(2).await?;
         let input = Input {
             label: "展开输入".into(),
@@ -3680,13 +3692,6 @@ mod create_hook_consumer {
             "直接插入"
         );
 
-        exercise_direct_factories(connection).await?;
-        exercise_factory_insert(connection).await?;
-        exercise_async_factory_callbacks(connection).await?;
-        exercise_typed_factory(connection).await?;
-        Box::pin(super::update_hook_consumer::exercise(connection)).await?;
-        schema.drop("hook_create_audit").await?;
-        schema.drop("hook_creates").await?;
         Ok(())
     }
 }
@@ -4816,10 +4821,7 @@ async fn exercise_bound_enum_keys(
     members.attach(Active).await?;
     assert!(matches!(
         members.attach([PendingReview, Invalid]).await,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::Encode(_),
-            ..
-        })
+        Err(DatabaseError::Encode { .. })
     ));
     assert!(members.find(PendingReview).await?.is_none());
     let keys: &[SyncMemberCode] = &[Active, PendingReview];
@@ -5297,10 +5299,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     assert_eq!(selected.len(), 2);
     assert!(matches!(
         EnumSyncMember::query().find_or_fail(Invalid).await,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::Encode(_),
-            ..
-        })
+        Err(DatabaseError::Encode { .. })
     ));
     let mut member = EnumSyncMember::find_or_fail(Active).await?;
     assert_eq!(
@@ -5310,10 +5309,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     member.code = Invalid;
     assert!(matches!(
         member.refresh().await,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::Encode(_),
-            ..
-        })
+        Err(DatabaseError::Encode { .. })
     ));
     assert_eq!(member.code, Invalid);
     let fallback_calls = Arc::new(AtomicUsize::new(0));
@@ -5334,7 +5330,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     let query = || EnumSyncMember::query().filter(invalid_filter.clone());
     assert!(
         matches!(query().first().await, Err(DatabaseError::QueryBinding(source)) if matches!(
-            source.as_ref(), DatabaseError::Driver { source: sqlx::Error::Encode(_), .. }
+            source.as_ref(), DatabaseError::Encode { .. }
         ))
     );
     assert!(matches!(
@@ -5391,10 +5387,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     ));
     assert!(matches!(
         query().find_many([Active, Invalid]).await,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::Encode(_),
-            ..
-        })
+        Err(DatabaseError::Encode { .. })
     ));
 
     let first_key = &Active;
@@ -6213,7 +6206,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .expect("数据库中的未知多态别名必须导致解码错误");
     assert!(matches!(
         error,
-        DatabaseError::Driver { operation: "解码多态类型列", source, .. }
+        DatabaseError::Decode { operation: "解码多态类型列", source, .. }
             if source.to_string().contains("unlisted") && source.to_string().contains("clip")
     ));
 
@@ -8424,7 +8417,7 @@ async fn exercise_factory_join_has(
                 .is_none()
         );
     }
-    exercise_typed_factory_join_has(connection).await?;
+    Box::pin(exercise_typed_factory_join_has(connection)).await?;
     Ok(())
 }
 
@@ -10294,17 +10287,17 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
         2
     );
 
-    exercise_load_missing(connection).await?;
-    exercise_query_constraints(connection).await?;
-    exercise_existence_conditions(connection).await?;
-    exercise_morph_methods(connection).await?;
-    exercise_morph_eager(connection).await?;
-    exercise_relation_count(connection).await?;
-    exercise_aggregate_loads(connection).await?;
-    exercise_column_aggregate_loads(connection).await?;
+    Box::pin(exercise_load_missing(connection)).await?;
+    Box::pin(exercise_query_constraints(connection)).await?;
+    Box::pin(exercise_existence_conditions(connection)).await?;
+    Box::pin(exercise_morph_methods(connection)).await?;
+    Box::pin(exercise_morph_eager(connection)).await?;
+    Box::pin(exercise_relation_count(connection)).await?;
+    Box::pin(exercise_aggregate_loads(connection)).await?;
+    Box::pin(exercise_column_aggregate_loads(connection)).await?;
     Box::pin(exercise_declared_column_projections(connection)).await?;
-    exercise_join_rows(connection).await?;
-    exercise_declared_models(connection).await?;
+    Box::pin(exercise_join_rows(connection)).await?;
+    Box::pin(exercise_declared_models(connection)).await?;
     let mut cached = Author::query_on(connection)
         .with(Author::posts)
         .find_or_fail(2)
@@ -10351,7 +10344,7 @@ async fn run(config: Json) -> DatabaseResult<()> {
     DeclaredWrite::observe(&app, observer.clone())?;
     app.scope(async {
         let connection = Db::connection(None)?;
-        exercise(&connection).await?;
+        Box::pin(exercise(&connection)).await?;
         Box::pin(exercise_generated_writes(&connection, &observer)).await
     })
     .await
@@ -10513,10 +10506,10 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn with_declared_models() -> Result<ResponseJson<Json>, HttpError> {
-        static_model_reads::exercise().await?;
-        static_model_reads::compare_instances().await?;
-        static_model_reads::reload().await?;
-        static_model_reads::load_instances().await?;
+        Box::pin(static_model_reads::exercise()).await?;
+        Box::pin(static_model_reads::compare_instances()).await?;
+        Box::pin(static_model_reads::reload()).await?;
+        Box::pin(static_model_reads::load_instances()).await?;
         Ok(ResponseJson(json!(declared_authors().await?.to_array()?)))
     }
 
@@ -10552,6 +10545,12 @@ async fn sqlite_typed_eager_through_http() {
         Box::pin(exercise_typed_morph_columns(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_owner_creates(&Db::connection(None)?)).await?;
         Box::pin(exercise_nested_many_to_many_creates(&Db::connection(None)?)).await?;
+        Box::pin(write_linked_posts()).await?;
+        Box::pin(write_batch()).await?;
+        Box::pin(write_post()).await
+    }
+
+    async fn write_linked_posts() -> Result<(), HttpError> {
         let author = DeclaredAuthor::query().find_or_fail(1).await?;
         Box::pin(exercise_chained_children(&Db::connection(None)?, &author)).await?;
         let link = author
@@ -10580,6 +10579,10 @@ async fn sqlite_typed_eager_through_http() {
             .r#where("id", "=", created.id)
             .delete()
             .await?;
+        Ok(())
+    }
+
+    async fn write_batch() -> Result<(), HttpError> {
         let entries = create!([
             DeclaredWrite {
                 title: "HTTP 批量创建一",
@@ -10615,6 +10618,10 @@ async fn sqlite_typed_eager_through_http() {
             .first_or_fail()
             .await?;
         assert_eq!(imported.category, "HTTP 冲突更新");
+        Ok(())
+    }
+
+    async fn write_post() -> Result<ResponseJson<Json>, HttpError> {
         let request_entry = DeclaredWrite::first_or_create(
             DeclaredWrite::title.eq("HTTP 创查"),
             DeclaredWrite::create().category("HTTP 初始值"),
@@ -10700,6 +10707,7 @@ async fn sqlite_typed_eager_through_http() {
     app.scope(async {
         let connection = Db::connection(None).unwrap();
         seed(&connection).await.unwrap();
+
         seed_query_constraints(&connection).await.unwrap();
         write_schema(&connection).await.unwrap();
     })
@@ -10961,8 +10969,13 @@ impl Command for Probe {
             DeclaredWrite::observe(app, observer.clone())?;
             delete_consumer::observe(app)?;
             create_hook_consumer::observe(app)?;
-            exercise(&connection).await?;
-            Box::pin(exercise_generated_writes(&connection, &observer)).await?;
+            // 独立轮询整组模型操作，避免叠加 Artisan 调度器的栈帧。
+            openrust::task::spawn(async move {
+                Box::pin(exercise(&connection)).await?;
+                Box::pin(exercise_generated_writes(&connection, &observer)).await
+            })
+            .await
+            .unwrap()?;
             output.stdout.push_str("typed eager loading verified\n");
             Ok(0)
         })
@@ -10991,7 +11004,7 @@ async fn postgres_typed_eager_through_artisan() {
             .unwrap();
         app.boot().await.unwrap();
         assert_eq!(
-            app.handle_command(&["db:typed-eager".into()])
+            Box::pin(app.handle_command(&["db:typed-eager".into()]))
                 .await
                 .unwrap(),
             0

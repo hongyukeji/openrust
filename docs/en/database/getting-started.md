@@ -97,6 +97,8 @@ For SQLite, MySQL and PostgreSQL, use `db::is_unique_violation(&error)`, `db::is
 
 `error.as_server_error()` returns `Some(&ServerError)` for engine errors and `None` for pool timeouts. Inspect `kind` for the normalized `ErrorKind`, `code` for SQLSTATE or the SQLite extended code, and `mysql_errno` for the MySQL error number. PostgreSQL may also supply `constraint` and `routine`.
 
+`DatabaseError::Encode` reports a parameter conversion failure. A `ColumnDecode` error identifies the column and can wrap `DatabaseError::Decode`. Inspect the error chain for the original conversion error.
+
 `db::is_lost_connection(&error)` checks an application error for a failed or unusable connection. A `Query` does not replay a failed statement by default. Outside a transaction, call `retry_on_lost_connection()` only when the statement is safe to repeat.
 
 MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.

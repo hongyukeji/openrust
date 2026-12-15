@@ -342,6 +342,16 @@ pub enum DatabaseError {
         reason: PoolError,
         query: Option<Box<QueryError>>,
     },
+    Encode {
+        operation: &'static str,
+        source: Box<dyn std::error::Error + Send + Sync>,
+        query: Option<Box<QueryError>>,
+    },
+    Decode {
+        operation: &'static str,
+        source: Box<dyn std::error::Error + Send + Sync>,
+        query: Option<Box<QueryError>>,
+    },
     Driver {
         operation: &'static str,
         source: sqlx::Error,
@@ -527,6 +537,16 @@ impl DatabaseError {
                     query: None,
                 }
             }
+            sqlx::Error::Encode(source) => Self::Encode {
+                operation,
+                source,
+                query: None,
+            },
+            sqlx::Error::Decode(source) => Self::Decode {
+                operation,
+                source,
+                query: None,
+            },
             source => Self::Driver {
                 server: ServerError::from_driver(&source),
                 operation,
@@ -541,6 +561,8 @@ impl DatabaseError {
         match self {
             Self::ConnectionRefused { query, .. }
             | Self::Pool { query, .. }
+            | Self::Encode { query, .. }
+            | Self::Decode { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -556,6 +578,8 @@ impl DatabaseError {
         match self {
             Self::ConnectionRefused { .. }
             | Self::Pool { .. }
+            | Self::Encode { .. }
+            | Self::Decode { .. }
             | Self::Driver { .. }
             | Self::Postgres { .. }
             | Self::Mysql { .. }
@@ -572,6 +596,8 @@ impl DatabaseError {
         match &mut self {
             Self::ConnectionRefused { query, .. }
             | Self::Pool { query, .. }
+            | Self::Encode { query, .. }
+            | Self::Decode { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -784,6 +810,8 @@ impl DatabaseError {
                 ..
             } => write!(formatter, "database {operation} refused at {endpoint}"),
             Self::Pool { operation, .. }
+            | Self::Encode { operation, .. }
+            | Self::Decode { operation, .. }
             | Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
             | Self::Mysql { operation, .. }
@@ -813,6 +841,7 @@ impl std::error::Error for DatabaseError {
                 Some(source.as_ref())
             }
             Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
+            Self::Encode { source, .. } | Self::Decode { source, .. } => Some(source.as_ref()),
             Self::Driver { source, .. } => Some(source),
             Self::Postgres { source, .. } => Some(source),
             Self::Mysql { source, .. } => Some(source),

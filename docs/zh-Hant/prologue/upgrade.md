@@ -66,6 +66,8 @@ SQLite 預設使用 `rusqlite`。原生 SQLite 錯誤可透過 `DatabaseError::S
 
 `DatabaseError` 的 `Driver`、`Postgres`、`Mysql` 和 `Sqlite` 變體新增 `server` 欄位。模式比對請使用 `..`，透過 `error.as_server_error()` 讀取診斷，取代驅動程式型別向下轉換。
 
+請直接比對 `DatabaseError::Encode { .. }` 和 `DatabaseError::Decode { .. }`，不再從 `Driver.source` 拆解 SQLx 轉換錯誤。
+
 原生 `Query` 現在與其他驅動程式一樣，需要明確啟用斷線重試。請檢查依賴自動重送的呼叫。
 
 將 `Transaction::native` 和 `NativeConnection` 替換為 `Transaction::query`，託管陳述式參與查詢日誌和交易回滾。

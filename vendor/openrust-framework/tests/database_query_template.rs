@@ -1876,10 +1876,7 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
             database::query!("DELETE FROM template_records WHERE id IN ({...empty})")
                 .delete()
                 .await,
-            Err(DatabaseError::Driver {
-                source: sqlx::Error::Encode(_),
-                ..
-            })
+            Err(DatabaseError::Encode { .. })
         ));
         assert_eq!(
             database::query!("SELECT COUNT(*) FROM template_records")
