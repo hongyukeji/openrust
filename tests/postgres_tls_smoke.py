@@ -1,7 +1,9 @@
 """通过 build_guard.py 运行一次性 PostgreSQL 双向 TLS 验收。"""
+import argparse
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import tempfile
 import time
@@ -13,7 +15,7 @@ def docker(*args, data=None):
     ).stdout.decode().strip()
 
 
-def verify(stage, container, password):
+def verify(stage, container, password, client_bin):
     pgdata = docker("exec", container, "printenv", "PGDATA")
 
     def execute(*args, data=None):
@@ -51,17 +53,41 @@ def verify(stage, container, password):
             "-c", "ALTER SYSTEM SET ssl_ca_file = 'ca.crt'",
             "-c", "ALTER SYSTEM SET ssl = on", "-c", "SELECT pg_reload_conf()")
     port = docker("port", container, "5432/tcp").rsplit(":", 1)[1]
-    env = dict(os.environ, REQUIRE_POSTGRES_TYPED_OPTIONS="1",
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("TEST_POSTGRES_TYPED_", "REQUIRE_POSTGRES_TYPED_"))}
+    env.update(REQUIRE_POSTGRES_TYPED_OPTIONS="1",
                TEST_POSTGRES_TYPED_OPTIONS_URL=f"postgres://fixture:{password}@127.0.0.1:{port}/fixture",
                TEST_POSTGRES_TYPED_CA=str(stage / "ca.crt"),
                TEST_POSTGRES_TYPED_CERT=str(stage / "client.crt"),
                TEST_POSTGRES_TYPED_KEY=str(stage / "client.key"))
-    subprocess.run(["cargo", "+1.99.0", "test", "--locked", "--config", "profile.dev.debug=0",
-                    "-p", "openrust-framework", "--test", "database_sql",
-                    "postgres_typed_options_apply_tls_and_startup_settings"], check=True, env=env)
+    cargo = ["cargo", "+1.99.0", "test", "--locked", "--config", "profile.dev.debug=0",
+             "-p", "openrust-framework", "--test", "database_sql"]
+    subprocess.run([*cargo, "postgres_typed_options_apply_tls_and_startup_settings"], check=True, env=env)
+    if client_bin is None:
+        return
+
+    execute("psql", "-U", "fixture", "-v", "ON_ERROR_STOP=1", "-c",
+            "CREATE TABLE snapshot_archive_probe (id integer PRIMARY KEY); "
+            "INSERT INTO snapshot_archive_probe VALUES (42)")
+    archive = stage / "probe.dump"
+    with archive.open("wb") as output:
+        subprocess.run(["docker", "exec", container, "pg_dump", "-U", "fixture", "-Fc",
+                        "-t", "snapshot_archive_probe", "fixture"], stdout=output, check=True, timeout=60)
+    execute("psql", "-U", "fixture", "-v", "ON_ERROR_STOP=1", "-c", "DROP TABLE snapshot_archive_probe")
+    env.update(TEST_POSTGRES_TYPED_SNAPSHOT_ARCHIVE=str(archive), REQUIRE_POSTGRES_TYPED_SNAPSHOT="1",
+               PATH=str(client_bin.resolve(strict=True)) + os.pathsep + env["PATH"])
+    subprocess.run([*cargo, "postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls"],
+                   check=True, env=env)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--client-bin", type=Path, help="指定 PostgreSQL 客户端目录并验证 Artisan 快照恢复")
+    args = parser.parse_args()
+    if args.client_bin is not None:
+        args.client_bin = args.client_bin.resolve(strict=True)
+        for program in ("pg_dump", "psql", "pg_restore"):
+            if not shutil.which(program, path=str(args.client_bin)):
+                parser.error(f"指定的客户端目录缺少 {program}")
     root = Path(__file__).resolve().parents[1]
     tmp = root / "target/tmp"
     if not Path(os.environ["CARGO_TARGET_DIR"]).resolve().is_relative_to(tmp):
@@ -72,6 +98,6 @@ if __name__ == "__main__":
                            "-p", "127.0.0.1::5432", "-e", "POSTGRES_USER=fixture",
                            "-e", f"POSTGRES_PASSWORD={password}", "postgres:18")
         try:
-            verify(Path(stage), container, password)
+            verify(Path(stage), container, password, args.client_bin)
         finally:
             docker("stop", container)

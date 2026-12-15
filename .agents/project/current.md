@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：PostgreSQL 双向 TLS 下 Artisan 导出、清库、SQL 与自定义归档恢复已通过，[复跑命令](audits/rel-v01-msrv.md)。继续处理 SQLx 残留。
+
 LR-03：PostgreSQL 18 强制双向 TLS 和拒绝明文后重连已实测，[复跑入口](audits/rel-v01-msrv.md)。仍需收口 SQLx 及真实 Artisan 快照恢复。
 
 LR-03：PostgreSQL 原生 TLS 与 Schema 改用框架 SslMode，类型化 allow 不再变为 prefer；[实测四种策略](audits/rel-v01-msrv.md)。继续清理旧 SQLx 分支。

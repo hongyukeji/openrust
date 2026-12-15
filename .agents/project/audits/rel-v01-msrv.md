@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64，a71b62a1f 加本批脚本，Rust 1.99.0 --locked，临时 PostgreSQL 18、Windows 客户端 18.3。`python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin` 两轮通过（target/tmp/rel-p0-snapshot-{1,2}.log）。双向认证下执行 Artisan migrate:install、schema:dump、db:wipe、migrate；缺少客户端身份时导出返回 1、不留文件。SQL 恢复表结构与单条迁移记录，不恢复业务行；自定义归档恢复探针值 42。仅临时库，未验最终 Release 制品。
+
 Windows x64，14f86dbc7 加本批测试，`python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py` 通过（target/tmp/rel-p0-mtls-3.log）。Rust 1.99.0 --locked，临时 PostgreSQL 18 强制客户端证书。原生与 SQLx 连接的 verify-full、启动选项和 pg_stat_ssl 身份通过；无客户端身份、缺私钥、错误主机名均失败。原生 disable 返回 SQLSTATE 28000，allow 重试后 ssl=true、client_dn=/CN=typed-client。未覆盖 Artisan 快照恢复。
 
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql postgres_tls_modes --locked --config profile.dev.debug=0` 通过。首次验证缺失 CA、错误来源和路径保护，设置 TEST_POSTGRES_DUAL_TLS_URL 后再连接允许明文和 TLS 的临时 PostgreSQL 18，pg_stat_ssl 实测 allow/disable 为 false，prefer/require 为 true。日志 target/tmp/rel-p0-pg-mode-{1,2}.log。三语内容检查通过。未覆盖拒绝明文后的二次握手及双向认证。
