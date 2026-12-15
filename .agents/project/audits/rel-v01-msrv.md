@@ -1,5 +1,11 @@
 # REL-V01 最低工具链
 
+守卫 rel-p0-1990 冷启动 `cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework`，默认 feature，8 个 database_* 集成目标单线程定向 23/23 通过，日志 target/tmp/rel-p0-emulate-7f8-4.log。Docker PostgreSQL 18 与 PgBouncer 单后端事务池，要求真实连接。模型写入 2、标识符 2、查询绑定 6、模板及事务池 7、原生表达式 2、事务游标 1、时间边界 1、关联预加载 2，含 3 项 Artisan。rustfmt、node docs/tests/check_content.mjs、git diff --check 通过。仅 Windows x64 测试构建，非最终 Release。
+
+Windows x64，master 7f8ca4ee2 加本批差异，Cargo.lock SHA-256 4f56acffce04a323be915d25d39f5bb0c5cf69376c019191d86b4bc2ca72d827。PostgreSQL 对无效时间 25:00:00 返回 SQLSTATE 22008，改验真实错误和连接复用；SQLx 零缓存仍产生具名语句，池化端点拒绝 native_driver=false（含 direct 导致的自动池化）。前两次日志 target/tmp/rel-p0-emulate-7f8{,-2}.log。第三次触及 32 GB 停线，守卫停止构建并持锁清理，释放 24,819,990,528 字节，剩余 64,211,759,104 字节。
+
+LR-03 迁移影响（7f8ca4ee2）：按 e67594d1 docs/database.md，移除 PostgreSQL 客户端模拟预备语句。原 emulate_prepares=true 改为原生 statement_cache_capacity=0；false 删除即可。保留显式 SQLx 预备语句以待单独迁移。
+
 Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_query_template -- postgres_native_clients_share postgres_url_preparation_options postgres_native_caches_by_parameter_type postgres_template_numbering postgres_template_encodes_contextual`，TEST_TYPED_POSTGRES_URL、TEST_SINGLE_BACKEND_PGBOUNCER_URL 和两项 REQUIRE 开关。Docker PostgreSQL 18 + PgBouncer 1.25.2（transaction，default_pool_size=1，max_prepared_statements=0）5 项通过。显式与默认原生客户端交替绑定 4 轮，后端 PID 相同，具名语句数均为 0。另验直连显式容量、类型缓存淘汰、数组、事务及上下文参数。日志 target/tmp/rel-p0-bouncer-58744.log。
 
 LR-03 迁移影响（587444702）：固定 e67594d1 docs/database.md 的事务池无名语句建议。显式 native_driver=true 与缺省原生驱动统一，池化 PostgreSQL 未设置容量时使用 0；需要具名语句的应用须设置正数 statement_cache_capacity 并确认事务池支持。非池化和显式 SQLx 配置不变。

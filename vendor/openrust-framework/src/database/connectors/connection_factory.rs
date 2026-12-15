@@ -6,7 +6,6 @@ use std::{
 
 use serde_json::{Map, Value};
 use sqlx::{
-    ConnectOptions as _,
     mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode},
     postgres::{PgConnectOptions, PgPoolOptions},
 };
@@ -689,31 +688,27 @@ fn invalid(key: &'static str) -> DatabaseError {
 struct PostgresPreparation {
     cache_capacity: usize,
     native: bool,
-    emulate: bool,
 }
 
 impl PostgresPreparation {
     fn from_config(config: &Options) -> DatabaseResult<Self> {
         let pooled = config.boolean("pooled", false)?;
-        let explicit_driver = config
-            .0
-            .get("native_driver")
-            .is_some_and(|value| !value.is_null());
         let native = config.boolean("native_driver", true)?;
+        // SQLx 在缓存容量为零时仍可能使用具名语句，不能用于无名事务池。
+        if pooled && !native {
+            return Err(invalid("native_driver"));
+        }
         // 原生事务池默认使用无名语句，驱动选择不能隐式启用具名语句。
-        let default_capacity = if pooled && native { 0 } else { 100 };
+        let default_capacity = if pooled { 0 } else { 100 };
         let cache_capacity =
             usize::try_from(config.integer("statement_cache_capacity", default_capacity)?)
                 .map_err(|_| invalid("statement_cache_capacity"))?;
-        let emulate =
-            config.boolean("emulate_prepares", pooled && !native && cache_capacity != 0)?;
-        if explicit_driver && native && emulate {
+        if config.boolean("emulate_prepares", false)? {
             return Err(invalid("emulate_prepares"));
         }
         Ok(Self {
             cache_capacity,
-            native: native && !emulate,
-            emulate,
+            native,
         })
     }
 }
@@ -783,7 +778,7 @@ fn postgres(
     if let Some(owner) = owner {
         owner.attach(PostgresTestPool::Sqlx(pool.clone()));
     }
-    Ok((database, Pool::Postgres(pool, preparation.emulate)))
+    Ok((database, Pool::Postgres(pool)))
 }
 
 fn native_postgres_options(
@@ -879,14 +874,7 @@ fn postgres_connect_options(
     if let Some((cert, key)) = postgres_identity(config, root)? {
         options = options.ssl_client_cert(cert).ssl_client_key(key);
     }
-    if preparation.emulate {
-        // Framework query events retain the original statement and separate bindings.
-        options = options
-            .disable_statement_logging()
-            .statement_cache_capacity(0);
-    } else {
-        options = options.statement_cache_capacity(preparation.cache_capacity);
-    }
+    options = options.statement_cache_capacity(preparation.cache_capacity);
     Ok(options)
 }
 

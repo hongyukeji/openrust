@@ -1257,16 +1257,16 @@ async fn calendar_expressions_and_utc_clock_use_the_active_dialect() {
     app.boot().await.unwrap();
     assert!(std::panic::catch_unwind(|| col("starts_at").is_past()).is_err());
 
-    for emulate in if driver == "pgsql" {
-        &[false, true][..]
+    for capacity in if driver == "pgsql" {
+        &[100, 0][..]
     } else {
-        &[false][..]
+        &[100][..]
     } {
         let db = connection(match driver.as_str() {
             "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
             "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
             "pgsql" => {
-                json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap(),"emulate_prepares":emulate})
+                json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap(),"statement_cache_capacity":capacity})
             }
             _ => unreachable!(),
         });
@@ -4776,13 +4776,8 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
         assert!(std::env::var_os("REQUIRE_POSTGRES_JSON").is_none());
         return;
     };
-    for (emulate, storage) in [
-        (false, "jsonb"),
-        (false, "json"),
-        (true, "jsonb"),
-        (true, "json"),
-    ] {
-        let db = connection(json!({"url":url,"prefix":"app_","emulate_prepares":emulate}));
+    for (capacity, storage) in [(100, "jsonb"), (100, "json"), (0, "jsonb"), (0, "json")] {
+        let db = connection(json!({"url":url,"prefix":"app_","statement_cache_capacity":capacity}));
         db.statement(
             &format!("CREATE TABLE app_json_paths (id integer PRIMARY KEY, document {storage}, seen integer DEFAULT 0)"),
             &[],
@@ -4945,13 +4940,8 @@ async fn json_updates_run_on_postgres_in_both_prepare_modes() {
         assert!(std::env::var_os("REQUIRE_POSTGRES_JSON").is_none());
         return;
     };
-    for (emulate, storage) in [
-        (false, "jsonb"),
-        (false, "json"),
-        (true, "jsonb"),
-        (true, "json"),
-    ] {
-        let db = connection(json!({"url":url,"prefix":"app_","emulate_prepares":emulate}));
+    for (capacity, storage) in [(100, "jsonb"), (100, "json"), (0, "jsonb"), (0, "json")] {
+        let db = connection(json!({"url":url,"prefix":"app_","statement_cache_capacity":capacity}));
         db.statement(
             &format!("CREATE TABLE app_json_updates (id integer PRIMARY KEY, options {storage}, seen integer DEFAULT 0)"),
             &[],
@@ -5352,8 +5342,8 @@ async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes(
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url,"emulate_prepares":emulate}));
+    for capacity in [100, 0] {
+        let db = connection(json!({"url":url,"statement_cache_capacity":capacity}));
         db.statement(
             "create table postgres_integer_strings (small smallint, regular integer, big bigint)",
             &[],
@@ -5425,8 +5415,8 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url,"emulate_prepares":emulate}));
+    for capacity in [100, 0] {
+        let db = connection(json!({"url":url,"statement_cache_capacity":capacity}));
         db.statement(
             "create table postgres_json_bindings (id integer primary key, text_value text, varchar_value varchar(255), json_value json, jsonb_value jsonb)",
             &[],
@@ -5531,8 +5521,8 @@ async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url,"emulate_prepares":emulate}));
+    for capacity in [100, 0] {
+        let db = connection(json!({"url":url,"statement_cache_capacity":capacity}));
         let mut schema = db.get_schema_builder();
         schema
             .drop_if_exists("queue_timestamp_bindings")
@@ -5575,8 +5565,8 @@ async fn time_bindings_run_on_postgres_in_both_prepare_modes() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url,"native_driver":false,"emulate_prepares":emulate}));
+    for capacity in [100, 0] {
+        let db = connection(json!({"url":url,"statement_cache_capacity":capacity}));
         for (input, expected) in [
             ("00:00:00".into(), "00:00:00".into()),
             ("12:34:56.123456".into(), "12:34:56.123456".into()),
@@ -5589,7 +5579,7 @@ async fn time_bindings_run_on_postgres_in_both_prepare_modes() {
             assert_eq!(
                 rows[0].get("clock"),
                 Some(&expected),
-                "emulate_prepares={emulate}"
+                "statement_cache_capacity={capacity}"
             );
         }
 
@@ -5597,14 +5587,12 @@ async fn time_bindings_run_on_postgres_in_both_prepare_modes() {
             .select("select cast(? as time)", &["25:00:00".into()])
             .await
             .unwrap_err();
-        if emulate {
-            assert!(matches!(invalid, DatabaseError::Driver { .. }));
-        } else {
-            assert!(matches!(
-                invalid,
-                DatabaseError::InvalidQuery("PostgreSQL time parameter")
-            ));
-        }
+        assert_eq!(
+            invalid
+                .as_server_error()
+                .and_then(|error| error.code.as_deref()),
+            Some("22008")
+        );
         let rows = db.select("select 1 as healthy", &[]).await.unwrap();
         assert_eq!(rows[0].get("healthy"), Some(&1.into()));
     }

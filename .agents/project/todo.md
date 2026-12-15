@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 / LR-03：PostgreSQL 客户端模拟已删除，池化端点已验证原生参数绑定；继续清理非池化 SQLx 连接、事务及测试辅助接口，保留原生驱动行为回归。见 [实测](audits/rel-v01-msrv.md)。
+
 LR-03：原生事务池的显式驱动选择与默认值已统一；继续处理 PostgreSQL 模拟和显式 SQLx 池、MySQL 套接字及连接池迁移。
 
 P0 Worker：Windows x64 四后端进程恢复已验；保留 Unix 专属分支、多节点、最终平台 Release 复验，见 [最低工具链](audits/rel-v01-msrv.md)。

@@ -654,9 +654,12 @@ async fn postgres_raw_keeps_native_json_operators_between_bound_expressions() ->
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    for emulate in [false, true] {
-        let db =
-            manager(root.path(), json!({"url":url,"emulate_prepares":emulate})).connection(None)?;
+    for capacity in [100, 0] {
+        let db = manager(
+            root.path(),
+            json!({"url":url,"statement_cache_capacity":capacity}),
+        )
+        .connection(None)?;
         verify_query_builder(&db).await?;
         db.statement(
             "CREATE TABLE raw_json (id BIGINT, tags JSONB, score BIGINT)",
@@ -714,9 +717,12 @@ async fn postgres_compiled_select_keeps_inferred_parameter_types_and_native_oper
     };
     let root = tempfile::tempdir().unwrap();
     let owner = "fda7fa57-7c97-4675-816f-8e624888adec";
-    for emulate in [false, true] {
-        let db =
-            manager(root.path(), json!({"url":url,"emulate_prepares":emulate})).connection(None)?;
+    for capacity in [100, 0] {
+        let db = manager(
+            root.path(),
+            json!({"url":url,"statement_cache_capacity":capacity}),
+        )
+        .connection(None)?;
         db.unprepared(
             "create table raw_native_types (owner uuid, due_on date, score integer, tags jsonb)",
         )

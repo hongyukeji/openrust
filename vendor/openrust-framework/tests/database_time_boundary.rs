@@ -127,8 +127,8 @@ async fn postgres_native_time_keeps_text_microseconds_and_extended_years() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url, "emulate_prepares":emulate}));
+    for capacity in [100, 0] {
+        let db = connection(json!({"url":url, "statement_cache_capacity":capacity}));
         let table = format!("date_boundary_{}", fastrand::u64(..));
         db.statement(
             &format!("CREATE TABLE {table} (stamp timestamp(6), moment timestamptz(6), event_date date, local_time time(6))"),
@@ -165,7 +165,7 @@ async fn postgres_native_time_keeps_text_microseconds_and_extended_years() {
             assert_eq!(row.get("local_time"), Some(&Value::from("12:34:56.120")));
         }
         // Native binary decoding retains PostgreSQL dates beyond four-digit years.
-        if !emulate {
+        {
             let row = db
                 .select_one(
                     "SELECT TIMESTAMP '12000-01-02 03:04:05.123456' AS stamp, DATE '12000-01-02' AS event_date",
@@ -192,8 +192,10 @@ async fn mysql_native_time_keeps_datetime_and_time_precision() {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    for emulate in [false, true] {
-        let db = connection(json!({"url":url, "emulate_prepares":emulate, "timezone":"+00:00"}));
+    for capacity in [100, 0] {
+        let db = connection(
+            json!({"url":url, "statement_cache_capacity":capacity, "timezone":"+00:00"}),
+        );
         let durations = db
             .query("SELECT CAST('-25:01:02.120000' AS TIME(6)) AS negative_time, CAST('24:00:00' AS TIME) AS full_day, CAST('01:02:03.000010' AS TIME(6)) AS clock_time")
             .select_one()

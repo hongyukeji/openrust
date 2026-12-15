@@ -537,7 +537,6 @@ where
                 transaction.hold_cursor(lease);
             }
 
-            let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
             let resumable = transaction.is_some();
             let savepoint = physical.begin_postgres_test_statement().await.map_err(locate)?;
             let prepared = prepare_compiled_postgres::<DB>(
@@ -551,7 +550,7 @@ where
                     let mut observed = false;
                     let result = {
                         let (driver_connection, dirty) = lease.cursor_parts();
-                        let query = sqlx::query_with(execution_sql, arguments).persistent(persistent);
+                        let query = sqlx::query_with(execution_sql, arguments);
                         let mut rows = query.fetch(driver_connection);
                         loop {
                             let started = Instant::now();
@@ -708,7 +707,6 @@ where
                         .begin_postgres_test_statement()
                         .await
                         .map_err(locate)?;
-                    let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
                     let started = Instant::now();
                     let result = async {
                         let prepared = prepare_compiled_postgres::<DB>(
@@ -731,8 +729,7 @@ where
                                     connection.set_record_modification_state(true);
                                 }
                                 lease.start()?;
-                                let query = sqlx::query_with(execution_sql, query_arguments)
-                                    .persistent(persistent);
+                                let query = sqlx::query_with(execution_sql, query_arguments);
                                 let result = operation(&mut lease.connection, query).await;
                                 lease
                                     .finish(result)

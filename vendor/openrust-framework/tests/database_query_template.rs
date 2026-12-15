@@ -629,11 +629,11 @@ async fn decimal_template_preserves_scale_on_database_roundtrip() -> DatabaseRes
     let mut configs = vec![json!({"url":"sqlite::memory:"})];
     match std::env::var("TEST_TYPED_POSTGRES_URL") {
         Ok(url) => {
-            for (cache, emulate) in [(100, false), (100, true), (0, false)] {
+            for (cache, native) in [(100, true), (100, false), (0, true)] {
                 configs.push(json!({
                     "url":url,
                     "statement_cache_capacity":cache,
-                    "emulate_prepares":emulate
+                    "native_driver":native
                 }));
             }
         }
@@ -1038,13 +1038,10 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
             1,
             false,
         ),
-        ("pooled=true&native_driver=false", 0, true),
         ("native_driver=false", 1, true),
-        ("emulate_prepares=true", 0, true),
         ("emulate_prepares=false", 1, false),
         ("native_driver=true", 1, false),
         ("statement_cache_capacity=0", 0, false),
-        ("statement_cache_capacity=0&emulate_prepares=true", 0, true),
     ] {
         let db = connection(options)?;
         assert_eq!(!db.uses_native_driver(), sqlx, "{options}");
@@ -1063,7 +1060,11 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         assert_eq!(matching, cached, "{options}: {statements:?}");
     }
     assert!(matches!(
-        connection("native_driver=true&emulate_prepares=true"),
+        connection("pooled=true&native_driver=false"),
+        Err(DatabaseError::InvalidConfiguration("native_driver"))
+    ));
+    assert!(matches!(
+        connection("emulate_prepares=true"),
         Err(DatabaseError::InvalidConfiguration("emulate_prepares"))
     ));
     Ok(())
@@ -1076,17 +1077,17 @@ async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> Databas
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
-    for (cache, emulate) in [(100, false), (0, false), (0, true)] {
+    for cache in [100, 0] {
         let config = Repository::new(BTreeMap::from([(
             "database".into(),
             json!({"default":"main","connections":{"main":{
-                "url":url,"statement_cache_capacity":cache,"emulate_prepares":emulate,
+                "url":url,"statement_cache_capacity":cache,
                 "max_connections":1
             }}}),
         )]));
         let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
         exercise_contextual_strings(&db).await?;
-        if emulate {
+        if cache == 0 {
             assert_eq!(
                 db.query("SELECT host($1::text::inet)")
                     .bind("192.0.2.17/24")
@@ -1227,16 +1228,16 @@ async fn postgres_native_clients_share_one_transaction_pool_backend() -> Databas
 }
 
 #[tokio::test]
-async fn postgres_emulated_contextual_strings_through_pgbouncer() -> DatabaseResult<()> {
-    let Ok(url) = std::env::var("TEST_EMULATED_PGBOUNCER_URL") else {
-        assert!(std::env::var_os("REQUIRE_EMULATED_PGBOUNCER").is_none());
+async fn postgres_unnamed_contextual_strings_through_pgbouncer() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_SINGLE_BACKEND_PGBOUNCER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SINGLE_BACKEND_PGBOUNCER").is_none());
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
     let config = Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"main","connections":{"main":{
-            "url":url,"emulate_prepares":true,"max_connections":1
+            "url":url,"statement_cache_capacity":0,"max_connections":1
         }}}),
     )]));
     let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;

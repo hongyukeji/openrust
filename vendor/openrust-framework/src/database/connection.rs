@@ -64,7 +64,7 @@ pub(super) enum Pool {
     NativeSqlite(super::sqlite_native::Pool),
     Mysql(Arc<[MySqlPool]>),
     NativeMysql(Arc<[super::mysql_native::Pool]>),
-    Postgres(PgPool, bool),
+    Postgres(PgPool),
     NativePostgres(super::postgres_native::Pool),
     SqlServer(super::sql_server::Pool),
 }
@@ -153,7 +153,7 @@ pub(super) enum PhysicalConnection {
     NativeSqlite(Box<super::sqlite_native::Lease>),
     Mysql(Lease<MySql>),
     NativeMysql(Box<super::mysql_native::Lease>),
-    Postgres(Lease<Postgres>, bool),
+    Postgres(Lease<Postgres>),
     NativePostgres(Box<super::postgres_native::Lease>),
     SqlServer(Box<super::sql_server::Lease>),
 }
@@ -280,7 +280,7 @@ impl Pool {
     pub(super) fn drained(&self) -> bool {
         match self {
             Self::NativeSqlite(pool) => pool.drained(),
-            Self::Postgres(pool, _) => pool.size() == 0,
+            Self::Postgres(pool) => pool.size() == 0,
             Self::NativePostgres(pool) => pool.drained(),
             Self::SqlServer(pool) => pool.drained(),
             Self::Mysql(pools) => pools.iter().all(|pool| pool.size() == 0),
@@ -291,7 +291,7 @@ impl Pool {
     pub(super) async fn wait_closed(&self) {
         match self {
             Self::NativeSqlite(pool) => pool.close().await,
-            Self::Postgres(pool, _) => pool.close().await,
+            Self::Postgres(pool) => pool.close().await,
             Self::NativePostgres(pool) => pool.wait_closed().await,
             Self::SqlServer(pool) => pool.wait_closed().await,
             Self::Mysql(pools) => {
@@ -318,7 +318,7 @@ impl Pool {
         }
         match self {
             Self::NativeSqlite(pool) => pool.retire(),
-            Self::Postgres(pool, _) => retire(pool),
+            Self::Postgres(pool) => retire(pool),
             Self::NativePostgres(pool) => pool.retire(),
             Self::SqlServer(pool) => pool.retire(),
             Self::Mysql(pools) => pools.iter().for_each(retire),
@@ -331,10 +331,7 @@ impl Pool {
             Self::NativeSqlite(pool) => Ok(PhysicalConnection::NativeSqlite(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
-            Self::Postgres(pool, emulate) => Ok(PhysicalConnection::Postgres(
-                Lease::acquire(pool).await?,
-                *emulate,
-            )),
+            Self::Postgres(pool) => Ok(PhysicalConnection::Postgres(Lease::acquire(pool).await?)),
             Self::NativePostgres(pool) => Ok(PhysicalConnection::NativePostgres(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
@@ -686,19 +683,9 @@ macro_rules! query {
                     execute_query!(lease, $sql, $bindings, mysql, $method, $operation, true);
                 $map(result, $mysql_map)
             }
-            Self::Postgres(lease, emulate) => {
-                let result = if *emulate {
-                    let sql = prepared.emulate_postgres()?;
-                    lease.start()?;
-                    let result = sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                        .$method(&mut *lease.connection)
-                        .await;
-                    lease
-                        .finish(result)
-                        .map_err(DatabaseError::driver($operation))?
-                } else {
-                    execute_query!(lease, $sql, $bindings, postgres, $method, $operation, true)
-                };
+            Self::Postgres(lease) => {
+                let result =
+                    execute_query!(lease, $sql, $bindings, postgres, $method, $operation, true);
                 $map(result, $pg_map)
             }
             Self::NativePostgres(lease) => {
@@ -717,12 +704,8 @@ pub(super) struct StatementResult {
 async fn compile_postgres_positional(
     lease: &mut Lease<Postgres>,
     prepared: PreparedBindings<'_>,
-    emulate: bool,
     operation: &'static str,
 ) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
-    if emulate {
-        return Ok((prepared.emulate_postgres()?, Default::default()));
-    }
     let sql = prepared.sql.as_ref();
     let values = prepared.values();
     let statement = prepare_query!(lease, sql, values);
@@ -738,7 +721,7 @@ impl PhysicalConnection {
         if let Self::NativePostgres(lease) = self {
             return lease.clear_statements();
         }
-        let Self::Postgres(lease, _) = self else {
+        let Self::Postgres(lease) = self else {
             return Ok(());
         };
         lease.start()?;
@@ -784,7 +767,7 @@ impl PhysicalConnection {
             Self::NativeSqlite(lease) => Box::pin(lease.control(command)).await,
             Self::Mysql(lease) => lease.control(operation, command).await,
             Self::NativeMysql(lease) => Box::pin(lease.control(command)).await,
-            Self::Postgres(lease, _) => lease.control(operation, command).await,
+            Self::Postgres(lease) => lease.control(operation, command).await,
             Self::NativePostgres(lease) => Box::pin(lease.control(command)).await,
             Self::SqlServer(lease) => Box::pin(lease.control(command)).await,
         }
@@ -795,7 +778,7 @@ impl PhysicalConnection {
             Self::NativeSqlite(lease) => lease.retire = retire,
             Self::Mysql(lease) => lease.retire = retire,
             Self::NativeMysql(lease) => lease.retire = retire,
-            Self::Postgres(lease, _) => lease.retire = retire,
+            Self::Postgres(lease) => lease.retire = retire,
             Self::NativePostgres(lease) => lease.retire = retire,
             Self::SqlServer(lease) => lease.retire = retire,
         }
@@ -808,7 +791,7 @@ impl PhysicalConnection {
                 <MySql as Database>::TransactionManager::get_transaction_depth(&lease.connection)
                     > 0
             }
-            Self::Postgres(lease, _) => {
+            Self::Postgres(lease) => {
                 <Postgres as Database>::TransactionManager::get_transaction_depth(&lease.connection)
                     > 0
             }
@@ -823,7 +806,7 @@ impl PhysicalConnection {
             Self::NativeSqlite(lease) => lease.dirty,
             Self::Mysql(lease) => lease.dirty,
             Self::NativeMysql(lease) => lease.dirty,
-            Self::Postgres(lease, _) => lease.dirty,
+            Self::Postgres(lease) => lease.dirty,
             Self::NativePostgres(lease) => lease.dirty,
             Self::SqlServer(lease) => lease.dirty,
         }
@@ -846,40 +829,15 @@ impl PhysicalConnection {
                 true,
                 resumable
             )),
-            Self::Postgres(lease, false) => {
-                Either::Right(Either::Left(Either::Left(cursor_rows!(
-                    lease,
-                    sql,
-                    bindings,
-                    postgres,
-                    value::postgres,
-                    true,
-                    resumable
-                ))))
-            }
-            Self::Postgres(lease, true) => {
-                Either::Right(Either::Left(Either::Right(async_stream::try_stream! {
-                    let sql = prepared.emulate_postgres()?;
-                    lease.start()?;
-                    let result = {
-                        let mut rows = sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                            .fetch(&mut *lease.connection);
-                        loop {
-                            match rows.try_next().await {
-                                Ok(Some(row)) => {
-                                    if resumable {
-                                        lease.dirty = false;
-                                    }
-                                    yield value::postgres(row)?;
-                                }
-                                Ok(None) => break Ok(()),
-                                Err(error) => break Err(error),
-                            }
-                        }
-                    };
-                    lease.finish(result).map_err(DatabaseError::driver("cursor"))?;
-                })))
-            }
+            Self::Postgres(lease) => Either::Right(Either::Left(cursor_rows!(
+                lease,
+                sql,
+                bindings,
+                postgres,
+                value::postgres,
+                true,
+                resumable
+            ))),
             Self::NativePostgres(lease) => Either::Right(Either::Right(Either::Left(
                 lease.cursor(sql, bindings, prepared.native_types)
                     as super::DatabaseCursor<'_, Row>,
@@ -927,7 +885,7 @@ impl PhysicalConnection {
                 }
             }
         }
-        let Self::Postgres(lease, emulate) = self else {
+        let Self::Postgres(lease) = self else {
             return Ok(false);
         };
         let prepared = bindings.prepare_postgres(sql)?;
@@ -936,7 +894,7 @@ impl PhysicalConnection {
             .await?;
         let declaration = async {
             let (sql, arguments) =
-                compile_postgres_positional(lease, prepared, *emulate, "bind cursor").await?;
+                compile_postgres_positional(lease, prepared, "bind cursor").await?;
             declare_postgres_cursor(lease, name, &sql, arguments).await
         }
         .await;
@@ -949,14 +907,14 @@ impl PhysicalConnection {
         bindings: &[Value],
         use_prepared: bool,
     ) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
-        let Self::Postgres(lease, emulate) = self else {
+        let Self::Postgres(lease) = self else {
             return Err(DatabaseError::InvalidQuery("需要 PostgreSQL 查询连接"));
         };
         let prepared = Bindings::from(bindings).prepare_postgres(sql)?;
         if !use_prepared {
             return Ok((prepared.sql.into_owned(), Default::default()));
         }
-        compile_postgres_positional(lease, prepared, *emulate, "bind typed query").await
+        compile_postgres_positional(lease, prepared, "bind typed query").await
     }
 
     pub(super) async fn try_declare_native_postgres_cursor(
@@ -965,7 +923,7 @@ impl PhysicalConnection {
         sql: &str,
         arguments: sqlx::postgres::PgArguments,
     ) -> DatabaseResult<bool> {
-        let Self::Postgres(lease, _) = self else {
+        let Self::Postgres(lease) = self else {
             return Ok(false);
         };
         lease
@@ -979,7 +937,7 @@ impl PhysicalConnection {
         &mut self,
         sql: &str,
     ) -> DatabaseResult<Vec<sqlx::postgres::PgRow>> {
-        let Self::Postgres(lease, _) = self else {
+        let Self::Postgres(lease) = self else {
             return Err(DatabaseError::UnsupportedOperation("PostgreSQL 游标"));
         };
         lease.start()?;
@@ -1057,7 +1015,7 @@ impl PhysicalConnection {
             Self::NativePostgres(lease) => {
                 Box::pin(lease.column_names(sql, values, prepared.native_types)).await
             }
-            Self::Postgres(lease, _) => {
+            Self::Postgres(lease) => {
                 let statement = prepare_query!(lease, sql, values);
                 Ok(statement
                     .columns()
@@ -1220,7 +1178,7 @@ impl PhysicalConnection {
             Self::NativeSqlite(lease) => Box::pin(lease.raw(sql)).await,
             Self::Mysql(lease) => execute(lease, sql).await,
             Self::NativeMysql(lease) => Box::pin(lease.raw(sql)).await,
-            Self::Postgres(lease, _) => execute(lease, sql).await,
+            Self::Postgres(lease) => execute(lease, sql).await,
             Self::NativePostgres(lease) => Box::pin(lease.raw(sql)).await,
             Self::SqlServer(lease) => Box::pin(lease.raw(sql)).await,
         }

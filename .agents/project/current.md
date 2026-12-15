@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：已移除 PostgreSQL 模拟预备语句，池化连接要求原生驱动。Windows x64 Rust 1.99.0 实库回归 23 项通过，见 [最低工具链账本](audits/rel-v01-msrv.md)。继续迁移非池化 PostgreSQL、MySQL 的 SQLx 消费者。
+
 587444702 已推送。原生 PostgreSQL 事务池默认无名语句已在 PgBouncer 单后端实测，详见 [最低工具链](audits/rel-v01-msrv.md)。显式 SQLx 和模拟路径仍待迁移。
 
 8c1ab194a 已推送。Windows x64 Rust 1.99 的 SQLite、PostgreSQL、MySQL、Redis 四轮 Worker 在途任务关停与超时恢复通过，见 [实测](audits/rel-v01-msrv.md)。继续 SQLx 服务端池迁移及跨平台复验。

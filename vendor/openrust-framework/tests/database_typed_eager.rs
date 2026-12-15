@@ -10429,8 +10429,8 @@ async fn postgres_typed_eager() -> DatabaseResult<()> {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
-    for emulate in [false, true] {
-        run(json!({"url":url,"max_connections":2,"emulate_prepares":emulate})).await?;
+    for capacity in [100, 0] {
+        run(json!({"url":url,"max_connections":2,"statement_cache_capacity":capacity})).await?;
     }
     Ok(())
 }

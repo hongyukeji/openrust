@@ -244,7 +244,7 @@ Artisan 會將所選連線的 TLS 憑證傳給 PostgreSQL 用戶端。`schema:du
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
 
-`DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
+`DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。集區端點不接受 `native_driver=false`。設定正數 `statement_cache_capacity`，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 設定連線的時間精度 {#database-connection-time-precision}
 

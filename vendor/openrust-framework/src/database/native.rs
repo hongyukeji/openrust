@@ -103,7 +103,7 @@ impl PhysicalConnection {
     pub(super) fn sqlx_lease<DB: Database>(&mut self) -> Option<&mut Lease<DB>> {
         let lease: &mut dyn Any = match self {
             Self::Mysql(lease) => lease,
-            Self::Postgres(lease, _) => lease,
+            Self::Postgres(lease) => lease,
             Self::NativeSqlite(_)
             | Self::NativePostgres(_)
             | Self::NativeMysql(_)

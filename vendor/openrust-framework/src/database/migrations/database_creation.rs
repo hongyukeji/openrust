@@ -76,7 +76,7 @@ impl DatabaseCreation {
         if let Pool::NativePostgres(pool) = &generation.writer.last().pool {
             return pool.create_database(&sql).await;
         }
-        if let Pool::Postgres(pool, _) = &generation.writer.last().pool {
+        if let Pool::Postgres(pool) = &generation.writer.last().pool {
             let maintenance = generation
                 .writer
                 .last()

@@ -60,6 +60,8 @@ PostgreSQL now uses the native driver by default. Pooled connections use unnamed
 
 For pooled PostgreSQL connections, `native_driver=true` no longer enables named statements by itself. Set a positive `statement_cache_capacity` only if the pooler supports named statements.
 
+Remove `emulate_prepares` from PostgreSQL connection settings and URLs. The value `true` is rejected. Use the native driver with `statement_cache_capacity=0` for unnamed statements with bound parameters. With `pooled=true`, remove `native_driver=false` or the connection configuration will be rejected.
+
 SQLite uses `rusqlite` exclusively. Remove `DB_SQLITE_NATIVE_DRIVER` and the SQLite `native_driver` setting from connection options and URLs. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
 
 Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.

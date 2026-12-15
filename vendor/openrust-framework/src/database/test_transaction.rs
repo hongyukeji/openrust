@@ -406,9 +406,7 @@ impl QueryPhysical {
                     .any(|allowed| verb.eq_ignore_ascii_case(allowed));
             let postgres_alter_table = matches!(
                 physical.as_ref(),
-                Some(
-                    PhysicalConnection::Postgres(_, false) | PhysicalConnection::NativePostgres(_)
-                )
+                Some(PhysicalConnection::Postgres(_) | PhysicalConnection::NativePostgres(_))
             ) && verb.eq_ignore_ascii_case("ALTER")
                 && words
                     .next()

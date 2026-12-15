@@ -703,11 +703,11 @@ async fn postgres_transaction_cursor_batches_preserve_the_snapshot_and_savepoint
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
-    for emulate in [false, true] {
+    for capacity in [100, 0] {
         let config = Repository::new(BTreeMap::from([(
             "database".into(),
             json!({"default":"pg", "connections":{"pg":{
-                "driver":"pgsql", "url":url, "emulate_prepares":emulate
+                "driver":"pgsql", "url":url, "statement_cache_capacity":capacity
             }}}),
         )]));
         let connection = DatabaseManager::new(Arc::new(config), ".").connection(None)?;
