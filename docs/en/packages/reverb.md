@@ -1,5 +1,7 @@
 # Reverb
 
+Redis lease refreshes use the subscription ID. A delayed refresh result cannot disconnect a newer subscription on the same socket and channel.
+
 Redis presence subscriptions become active only after the first acknowledgment for the latest join request. Late or duplicate acknowledgments do not replay the membership snapshot.
 
 Resubscribing to a presence channel with a new valid signature replaces the connection's member data. Refreshing the same user does not announce another join.

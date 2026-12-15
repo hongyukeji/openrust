@@ -277,9 +277,10 @@ impl Publisher {
         &self,
         app: &str,
         channel: &str,
-        sockets: &[String],
+        sockets: &std::collections::HashMap<String, String>,
     ) -> io::Result<Vec<String>> {
-        self.presence(app, channel, "refresh", "", "", sockets)
+        let pairs: Vec<_> = sockets.iter().flat_map(|(socket, join)| [socket.as_str(), join.as_str()]).collect();
+        self.presence(app, channel, "refresh", "", "", &pairs)
             .await
     }
 
@@ -290,7 +291,7 @@ impl Publisher {
         operation: &str,
         socket: &str,
         member: &str,
-        sockets: &[String],
+        sockets: &[&str],
     ) -> io::Result<Vec<String>> {
         let scope = format!(
             "reverb:presence:{}:{}:{}:{app}:{channel}",

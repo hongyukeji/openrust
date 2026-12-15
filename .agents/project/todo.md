@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：验证 Redis 续租期间同连接重新订阅、旧结果晚到和当前租约过期断开。
+
 - [ ] LR-05：运行 only_latest_presence_join_can_acknowledge_once，验证 Redis 双节点重订阅乱序及重复确认。
 
 - [ ] LR-05：验证 presence_resubscription_replaces_the_signed_member、Redis 多节点身份切换及客户端事件 user_id。

@@ -421,9 +421,11 @@ impl ServerState {
                             let stale = publisher
                                 .refresh(id, &channel, &sockets)
                                 .await
-                                .unwrap_or(sockets);
+                                .unwrap_or_else(|_| sockets.keys().cloned().collect());
                             for socket in stale {
-                                app.broker.close_stale_presence(&channel, &socket);
+                                if let Some(join) = sockets.get(&socket) {
+                                    app.broker.close_stale_presence(&channel, &socket, join);
+                                }
                             }
                         }
                     })

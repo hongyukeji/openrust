@@ -35,9 +35,10 @@ end
 
 local stale = {}
 if operation == 'refresh' then
-    for index = 8, #ARGV do
+    for index = 8, #ARGV, 2 do
         local connection = ARGV[index]
-        if redis.call('HEXISTS', members, connection) == 1 then
+        local member = redis.call('HGET', members, connection)
+        if member and cjson.decode(member)[3] == ARGV[index + 1] then
             redis.call('ZADD', leases, 'XX', now + lease, connection)
         else
             table.insert(stale, connection)

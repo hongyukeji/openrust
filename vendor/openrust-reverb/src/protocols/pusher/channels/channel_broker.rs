@@ -60,7 +60,7 @@ struct Subscription {
     member: Option<Member>,
     ready: bool,
     distributed: bool,
-    pending_join: Option<String>,
+    join_id: Option<String>,
 }
 
 type Subscribers = HashMap<String, Subscription>;
@@ -195,7 +195,7 @@ impl ChannelBroker {
             member,
             ready: true,
             distributed: false,
-            pending_join: None,
+            join_id: None,
         });
 
         let data = if presence {
@@ -286,7 +286,7 @@ impl ChannelBroker {
                 member: Some(member),
                 ready: false,
                 distributed: true,
-                pending_join: Some(join.clone()),
+                join_id: Some(join.clone()),
             });
         if previous.is_some_and(|subscription| subscription.ready) {
             state.connections.get_mut(socket).expect("在线频道连接存在").active_channels -= 1;
@@ -301,9 +301,9 @@ impl ChannelBroker {
             .get_mut(channel)
             .and_then(|sockets| sockets.get_mut(socket))
             && subscription.distributed
-            && subscription.pending_join.as_deref() == Some(join)
+            && !subscription.ready
+            && subscription.join_id.as_deref() == Some(join)
         {
-            subscription.pending_join = None;
             subscription.ready = true;
             state.connections.get_mut(socket).expect("在线频道连接存在").active_channels += 1;
             state.send(socket, frame);
@@ -311,17 +311,19 @@ impl ChannelBroker {
         }
     }
 
-    pub(crate) fn presence_connections(&self) -> Vec<(String, Vec<String>)> {
+    pub(crate) fn presence_connections(&self) -> Vec<(String, HashMap<String, String>)> {
         self.state
             .lock()
             .unwrap()
             .channels
             .iter()
             .filter_map(|(channel, sockets)| {
-                let sockets: Vec<_> = sockets
+                let sockets: HashMap<_, _> = sockets
                     .iter()
                     .filter(|(_, subscription)| subscription.distributed && subscription.ready)
-                    .map(|(socket, _)| socket.clone())
+                    .filter_map(|(socket, subscription)| {
+                        Some((socket.clone(), subscription.join_id.clone()?))
+                    })
                     .collect();
                 (!sockets.is_empty()).then(|| (channel.clone(), sockets))
             })
@@ -354,13 +356,13 @@ impl ChannelBroker {
         }
     }
 
-    pub(crate) fn close_stale_presence(&self, channel: &str, socket: &str) {
+    pub(crate) fn close_stale_presence(&self, channel: &str, socket: &str, join: &str) {
         let state = self.state.lock().unwrap();
         if state
             .channels
             .get(channel)
             .and_then(|sockets| sockets.get(socket))
-            .is_some_and(|subscription| subscription.distributed && subscription.ready)
+            .is_some_and(|subscription| subscription.ready && subscription.join_id.as_deref() == Some(join))
             && let Some(connection) = state.connections.get(socket)
         {
             connection.disconnect.cancel();
@@ -449,7 +451,8 @@ fn only_latest_presence_join_can_acknowledge_once() {
     let (send, mut receive) = tokio::sync::mpsc::channel(4);
     let socket = "1.1";
     let channel = "presence-test";
-    assert!(broker.connect(socket.into(), send, tokio_util::sync::CancellationToken::new(), None));
+    let disconnected = tokio_util::sync::CancellationToken::new();
+    assert!(broker.connect(socket.into(), send, disconnected.clone(), None));
     let join = |user: &str| broker.begin_presence(socket, channel, Member {
         user_id: user.into(),
         user_info: json!({}),
@@ -466,6 +469,12 @@ fn only_latest_presence_join_can_acknowledge_once() {
     receive.try_recv().unwrap();
     broker.presence_subscribed(socket, channel, &current, &frame);
     assert!(receive.try_recv().is_err());
+    let leases = broker.presence_connections();
+    assert_eq!(leases[0].1.get(socket), Some(&current));
+    broker.close_stale_presence(channel, socket, &old);
+    assert!(!disconnected.is_cancelled());
+    broker.close_stale_presence(channel, socket, &current);
+    assert!(disconnected.is_cancelled());
 }
 
 impl State {
