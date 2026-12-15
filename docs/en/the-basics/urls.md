@@ -8,6 +8,8 @@ Handler URLs accept references to any `RouteParam`, including optional values an
 
 References and `Some(model)` preserve the field selected by a placeholder. For `{post:slug}`, the URL uses the slug rather than the primary key. `None` omits an optional parameter.
 
+Handler links, including signed links, resolve each `RouteParam` against the destination placeholder before encoding it. A field selection error stops URL generation. Extra named arguments use `to_route_param()` and keep their order in the query string.
+
 ## Named route URLs
 
 Use `Url::route` with a route name and ordered parameters. Pass `true` for an absolute URL or `false` for a path. A `RouteParameter` can be named or positional. Parameters left after substituting the route pattern become the query string.

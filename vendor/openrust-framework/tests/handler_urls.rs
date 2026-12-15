@@ -240,6 +240,22 @@ impl UrlRoutable for Article {
     }
 }
 
+struct Projection(bool);
+
+impl RouteParam for Projection {
+    fn to_route_param(&self) -> String {
+        "42".into()
+    }
+
+    fn __to_route_field(&self, field: Option<&str>) -> Result<String, String> {
+        match field {
+            Some("slug") if self.0 => Ok("resolved slug".into()),
+            None => Ok(self.to_route_param()),
+            _ => Err("字段不可用".into()),
+        }
+    }
+}
+
 struct Tab;
 impl RouteParam for Tab {
     fn to_route_param(&self) -> String {
@@ -320,6 +336,12 @@ async fn links() -> Result<Value, HttpError> {
     assert_eq!(wrapped.__to_route_field(None).unwrap(), "42");
     assert_eq!(None::<Tab>.__to_route_field(Some("slug")).unwrap(), "");
     let parameters = &[("post", url::model(&model))][..];
+    let projected = Projection(true);
+    assert!(matches!(
+        route!(article, Projection(false)),
+        Err(UrlError::ModelRouteField(_))
+    ));
+    assert!(url::signed_route(article, &projected)?.contains("/articles/resolved%20slug?"));
     Ok(json!({
         "plain": route!(archive)?,
         "directory": route!(files, "docs//user guide/")?,
@@ -328,6 +350,7 @@ async fn links() -> Result<Value, HttpError> {
         "optional": route!(archive, 2026, &None::<u8>)?,
         "domain": route!(report, tenant = "acme", id = 7, "utm-source" = &&Tab)?,
         "model": route!(article, parameters)?,
+        "projection": route!(article, post = Some(&projected), source = &projected)?,
         "query_pairs": url::route(secured, [
             ("id", Some("7")), ("tag", Some("a b+c")), ("tag", None),
         ])?,
@@ -516,6 +539,7 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
             "http://acme.example.test:8300/reports/7?utm-source=reports",
         ),
         ("model", "http://example.test:8300/articles/the%20article"),
+        ("projection", "http://example.test:8300/articles/resolved%20slug?source=42"),
         ("directory", "http://example.test:8300/files/docs//user%20guide/"),
         ("query_pairs", "http://example.test:8300/secure/7?tag=a+b%2Bc&tag="),
         ("legacy", "http://example.test:8300/archive/10"),

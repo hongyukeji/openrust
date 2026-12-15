@@ -8,7 +8,7 @@ pub use crate::routing::signed::InvalidSignature;
 
 use crate::{
     contracts::routing::UrlRoutable,
-    routing::{HandlerId, RouteHandler, RouteParameter, UrlError, UrlResult, UrlValue},
+    routing::{HandlerId, RouteHandler, UrlError, UrlResult, UrlValue},
     support::facades::Url,
 };
 
@@ -93,7 +93,8 @@ pub(crate) fn route_from(
     handler: HandlerId,
     parameters: impl RouteParams,
 ) -> UrlResult<String> {
-    urls.route_handler(handler, &parameters.into_params().0)
+    let parameters = urls.handler_parameters(handler, parameters.into_params())?;
+    urls.route_handler(handler, &parameters)
 }
 
 /// 生成绑定到绝对地址的签名路由链接。
@@ -101,11 +102,10 @@ pub fn signed_route<H, Arguments>(handler: H, parameters: impl RouteParams) -> U
 where
     H: RouteHandler<Arguments>,
 {
-    Url::generator()?.signed_handler_route(
-        HandlerId::of(handler),
-        &parameters.into_params().0,
-        None,
-    )
+    let generator = Url::generator()?;
+    let handler = HandlerId::of(handler);
+    let parameters = generator.handler_parameters(handler, parameters.into_params())?;
+    generator.signed_handler_route(handler, &parameters, None)
 }
 
 /// 签名链接到期时刻，或从应用时钟开始计算的有效时长。
@@ -155,7 +155,8 @@ pub fn temporary_signed_route_to(
 ) -> UrlResult<String> {
     let generator = Url::generator()?;
     let expiration = expiration.into().time();
-    generator.signed_handler_route(handler, &parameters.into_params().0, Some(expiration))
+    let parameters = generator.handler_parameters(handler, parameters.into_params())?;
+    generator.signed_handler_route(handler, &parameters, Some(expiration))
 }
 
 /// 可放入路由路径、域名或查询字符串的值。
@@ -287,8 +288,14 @@ impl RouteParam for ModelParam<'_> {
 }
 
 /// 构造路由 URL 时使用的具名参数与位置参数。
-#[derive(Debug, Default)]
-pub struct Params<'a>(pub(crate) Vec<RouteParameter<'a>>);
+#[derive(Default)]
+pub struct Params<'a>(pub(crate) Vec<__private::Param<'a>>);
+
+impl std::fmt::Debug for Params<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Params").field("len", &self.0.len()).finish()
+    }
+}
 
 /// 接受单个值、元组、具名参数列表或空元组。
 pub trait RouteParams {
@@ -318,7 +325,7 @@ impl<T: RouteParam> RouteParams for T {
     where
         Self: 'a,
     {
-        Params(vec![RouteParameter::positional(self.into_url_value())])
+        Params(vec![__private::positional(self)])
     }
 }
 
@@ -330,7 +337,7 @@ macro_rules! tuple_parameters {
                 Self: 'a,
             {
                 let ($($value,)+) = self;
-                Params(vec![$(RouteParameter::positional($value.into_url_value())),+])
+                Params(vec![$(__private::positional($value)),+])
             }
         }
     };
@@ -346,7 +353,7 @@ fn named_parameters<'a, K: AsRef<str>, V: RouteParam + 'a>(
     Params(
         values
             .into_iter()
-            .map(|(key, value)| RouteParameter::named(key.as_ref(), value.into_url_value()))
+            .map(|(key, value)| __private::named(key.as_ref(), value))
             .collect(),
     )
 }
@@ -376,7 +383,7 @@ impl<K: AsRef<str>, V: RouteParam> RouteParams for &[(K, V)] {
     {
         Params(
             self.iter()
-                .map(|(key, value)| RouteParameter::named(key.as_ref(), value.as_url_value()))
+                .map(|(key, value)| __private::named(key.as_ref(), value))
                 .collect(),
         )
     }
@@ -403,21 +410,25 @@ impl<K: AsRef<str>, V: RouteParam> RouteParams for &Vec<(K, V)> {
 #[doc(hidden)]
 pub mod __private {
     use super::{Params, RouteParam};
-    use crate::routing::RouteParameter;
+
+    pub struct Param<'a> {
+        pub(crate) name: Option<String>,
+        pub(crate) value: Box<dyn RouteParam + 'a>,
+    }
 
     pub fn name(identifier: &str) -> &str {
         identifier.strip_prefix("r#").unwrap_or(identifier)
     }
 
-    pub fn positional<'a, T: RouteParam + 'a>(value: T) -> RouteParameter<'a> {
-        RouteParameter::positional(value.into_url_value())
+    pub fn positional<'a, T: RouteParam + 'a>(value: T) -> Param<'a> {
+        Param { name: None, value: Box::new(value) }
     }
 
-    pub fn named<'a, T: RouteParam + 'a>(key: &str, value: T) -> RouteParameter<'a> {
-        RouteParameter::named(key, value.into_url_value())
+    pub fn named<'a, T: RouteParam + 'a>(key: &str, value: T) -> Param<'a> {
+        Param { name: Some(key.to_owned()), value: Box::new(value) }
     }
 
-    pub fn params(parameters: Vec<RouteParameter<'_>>) -> Params<'_> {
+    pub fn params(parameters: Vec<Param<'_>>) -> Params<'_> {
         Params(parameters)
     }
 }

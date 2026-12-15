@@ -344,16 +344,28 @@ impl UrlGenerator {
         &self.defaults
     }
 
+    fn handler_target(&self, handler: HandlerId) -> UrlResult<&RouteUrlGenerator> {
+        match self.routes.handlers.get(&handler) {
+            Some(HandlerDestination::Unique(route)) => Ok(route),
+            Some(HandlerDestination::Ambiguous) => Err(UrlError::AmbiguousHandler),
+            None => Err(UrlError::MissingHandler),
+        }
+    }
+
+    pub(crate) fn handler_parameters(
+        &self,
+        handler: HandlerId,
+        params: crate::url::Params<'_>,
+    ) -> UrlResult<Vec<RouteParameter<'static>>> {
+        self.handler_target(handler)?.resolve_params(params)
+    }
+
     pub(crate) fn route_handler(
         &self,
         handler: HandlerId,
         parameters: &[RouteParameter],
     ) -> UrlResult<String> {
-        let target = match self.routes.handlers.get(&handler) {
-            Some(HandlerDestination::Unique(route)) => route,
-            Some(HandlerDestination::Ambiguous) => return Err(UrlError::AmbiguousHandler),
-            None => return Err(UrlError::MissingHandler),
-        };
+        let target = self.handler_target(handler)?;
         target.to_handler(&self.root(None)?, parameters, self)
     }
 

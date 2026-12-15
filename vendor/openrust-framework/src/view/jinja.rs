@@ -11,7 +11,7 @@ use minijinja::{
 use crate::{
     contracts::routing::UrlRoutable,
     http::{HttpError, HttpFuture},
-    routing::{RouteParameter, UrlError, UrlResult, UrlValue},
+    routing::{UrlError, UrlResult, UrlValue},
     support::{
         Arr,
         facades::{App, Url, Vite},
@@ -457,11 +457,11 @@ fn route(name: &str, parameters: Rest<Value>, named: Kwargs) -> Result<String, E
         .collect::<Result<Vec<_>, Error>>()?;
     let parameters = positional
         .iter()
-        .map(|value| RouteParameter::positional(UrlValue::Model(value)))
+        .map(|value| crate::url::__private::positional(crate::url::model(value)))
         .chain(
             named
                 .iter()
-                .map(|(key, value)| RouteParameter::named(*key, UrlValue::Model(value))),
+                .map(|(key, value)| crate::url::__private::named(key, crate::url::model(value))),
         )
         .collect();
 

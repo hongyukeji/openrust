@@ -89,8 +89,8 @@ impl RouteTable {
         if routes.any(|other| other.uri != route.uri || other.domain != route.domain) {
             return Err(UrlError::AmbiguousHandler);
         }
-        RouteUrlGenerator::new(route.uri.clone(), route.domain.clone(), HashMap::new())
-            .destination(origin, params.0)
+        let target = RouteUrlGenerator::new(route.uri.clone(), route.domain.clone(), HashMap::new());
+        target.destination(origin, target.resolve_params(params)?)
     }
 
     pub(crate) fn for_handler(&self, id: HandlerId) -> impl Iterator<Item = &RouteInfo> {

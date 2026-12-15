@@ -105,6 +105,44 @@ impl RouteUrlGenerator {
         )
     }
 
+    pub(super) fn resolve_params(
+        &self,
+        params: crate::url::Params<'_>,
+    ) -> UrlResult<Vec<RouteParameter<'static>>> {
+        let mut remaining = params.0;
+        let mut values = Vec::with_capacity(remaining.len());
+        // 按占位符顺序取值，未消费的具名参数按原顺序进入查询字符串。
+        for pattern in self.domain.iter().chain(std::iter::once(&self.path)) {
+            for tail in pattern.split('{').skip(1) {
+                let (slot, _) = tail.split_once('}').ok_or(UrlError::InvalidParameter)?;
+                let slot = slot.trim_end_matches('?').trim_start_matches('*');
+                let (name, field) = slot
+                    .split_once(':')
+                    .map_or((slot, None), |(name, field)| (name, Some(field)));
+                let index = remaining
+                    .iter()
+                    .position(|p| p.name.as_deref() == Some(name))
+                    .or_else(|| remaining.iter().position(|p| p.name.is_none()));
+                if let Some(index) = index {
+                    let param = remaining.remove(index);
+                    let value = param
+                        .value
+                        .__to_route_field(field)
+                        .map_err(UrlError::ModelRouteField)?;
+                    values.push(match param.name {
+                        Some(name) => RouteParameter::named(name, value),
+                        None => RouteParameter::positional(value),
+                    });
+                }
+            }
+        }
+        for param in remaining {
+            let name = param.name.ok_or(UrlError::InvalidParameter)?;
+            values.push(RouteParameter::named(name, param.value.to_route_param()));
+        }
+        Ok(values)
+    }
+
     pub(super) fn to_handler(
         &self,
         root: &::url::Url,
