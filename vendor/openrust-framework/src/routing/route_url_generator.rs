@@ -112,9 +112,16 @@ impl RouteUrlGenerator {
         let mut remaining = params.0;
         let mut values = Vec::with_capacity(remaining.len());
         // 按占位符顺序取值，未消费的具名参数按原顺序进入查询字符串。
-        for pattern in self.domain.iter().chain(std::iter::once(&self.path)) {
+        for (host, pattern) in self
+            .domain
+            .iter()
+            .map(|domain| (true, domain))
+            .chain([(false, &self.path)])
+        {
+            let mut omitted = false;
             for tail in pattern.split('{').skip(1) {
                 let (slot, _) = tail.split_once('}').ok_or(UrlError::InvalidParameter)?;
+                let optional = slot.ends_with('?');
                 let slot = slot.trim_end_matches('?').trim_start_matches('*');
                 let (name, field) = slot
                     .split_once(':')
@@ -129,10 +136,22 @@ impl RouteUrlGenerator {
                         .value
                         .__to_route_field(field)
                         .map_err(UrlError::ModelRouteField)?;
+                    if value.is_empty() {
+                        if !optional {
+                            return Err(UrlError::MissingParameter);
+                        }
+                        omitted = true;
+                    } else if omitted || (host && !valid_label(&value, Parameters::Handler)) {
+                        return Err(UrlError::InvalidParameter);
+                    }
                     values.push(match param.name {
                         Some(name) => RouteParameter::named(name, value),
                         None => RouteParameter::positional(value),
                     });
+                } else if optional {
+                    omitted = true;
+                } else {
+                    return Err(UrlError::MissingParameter);
                 }
             }
         }
@@ -425,14 +444,7 @@ impl RouteUrlGenerator {
                 if skipped && mode == Parameters::Handler {
                     return Err(UrlError::InvalidParameter);
                 }
-                if host
-                    && (!value.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric()
-                            || byte == b'-'
-                            || (mode == Parameters::Handler && byte == b'_')
-                    }) || (mode == Parameters::NamedRoute
-                        && (value.starts_with('-') || value.ends_with('-'))))
-                {
+                if host && !valid_label(&value, mode) {
                     return Err(UrlError::InvalidParameter);
                 }
                 output.push_str(literal);
@@ -461,4 +473,10 @@ impl RouteUrlGenerator {
         output.push_str(pattern);
         Ok(output)
     }
+}
+
+fn valid_label(value: &str, mode: Parameters) -> bool {
+    value.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || byte == b'-' || (mode == Parameters::Handler && byte == b'_')
+    }) && (mode == Parameters::Handler || !(value.starts_with('-') || value.ends_with('-')))
 }

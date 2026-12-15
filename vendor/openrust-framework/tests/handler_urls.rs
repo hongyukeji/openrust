@@ -240,6 +240,14 @@ impl UrlRoutable for Article {
     }
 }
 
+struct UnexpectedConversion;
+
+impl RouteParam for UnexpectedConversion {
+    fn to_route_param(&self) -> String {
+        panic!("前面的占位符无效时不应继续转换参数")
+    }
+}
+
 struct Projection(bool);
 
 impl RouteParam for Projection {
@@ -337,6 +345,18 @@ async fn links() -> Result<Value, HttpError> {
     assert_eq!(None::<Tab>.__to_route_field(Some("slug")).unwrap(), "");
     let parameters = &[("post", url::model(&model))][..];
     let projected = Projection(true);
+    assert!(matches!(
+        route!(report, id = UnexpectedConversion),
+        Err(UrlError::MissingParameter)
+    ));
+    assert!(matches!(
+        url::signed_route(article, [("extra", UnexpectedConversion)]),
+        Err(UrlError::MissingParameter)
+    ));
+    assert!(matches!(
+        route!(archive, month = 10, extra = UnexpectedConversion),
+        Err(UrlError::InvalidParameter)
+    ));
     assert!(matches!(
         url::signed_route(article, [("post", Projection(false)), ("signature", Projection(true))]),
         Err(UrlError::ReservedSignatureParameter)
