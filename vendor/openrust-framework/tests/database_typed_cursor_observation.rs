@@ -20,7 +20,7 @@ use openrust::{
     foundation::Application,
 };
 use serde_json::{Value, json};
-use sqlx::{MySql, Postgres, Sqlite};
+use sqlx::{MySql, Sqlite};
 
 const QUERY: &str = "SELECT 1 UNION ALL SELECT 2";
 
@@ -824,23 +824,17 @@ async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction(
     url.query_pairs_mut().append_pair("native_driver", "false");
     let db = live_connection(root.path(), url.into())?;
     let mut tx = db.begin_transaction().await?;
-    tx.typed_query::<Postgres>(
-        "CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP",
-    )
-    .statement()
-    .await?;
+    tx.query("CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP")
+        .statement()
+        .await?;
     db.enable_query_log();
     let insert = "INSERT INTO typed_cursor_probe VALUES ($1), ($2) RETURNING id";
-    let mut rows = tx
-        .typed_query::<Postgres>(insert)
-        .bind(1_i64)
-        .bind(2_i64)
-        .cursor();
+    let mut rows = tx.query(insert).bind(1_i64).bind(2_i64).cursor();
     assert!(rows.try_next_with_source().await?.is_some());
     assert_eq!(db.get_query_log()[0].query, insert);
     drop(rows);
     assert_eq!(
-        tx.typed_query::<Postgres>("SELECT COUNT(*) FROM typed_cursor_probe")
+        tx.query("SELECT COUNT(*) FROM typed_cursor_probe")
             .scalar::<i64>()
             .await?,
         Some(2)

@@ -60,6 +60,8 @@ PostgreSQL 預設使用原生驅動程式。使用 `TypedConnection<Postgres>` �
 
 SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
+將 `transaction.typed_query::<DB>(sql)` 改為 `transaction.query(sql)`，透過框架 `QueryParameter` 繫結參數。PostgreSQL 整數範圍可用 `int4range($1, $2)` 和兩個 `i32` 參數建構。
+
 `TypedQuery::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。
 
 `TypedQuery::scalar::<T>()` 與 `Query::scalar` 統一使用 `QueryDecode`。自訂結果型別請實作 `QueryDecode`，無需實作 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 沒有結果列時回傳 `None`，欄位值為 SQL `NULL` 時回傳 `Some(None)`。多欄結果列會回傳 `DatabaseError::InvalidScalar`。

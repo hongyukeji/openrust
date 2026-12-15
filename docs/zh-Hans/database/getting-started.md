@@ -656,7 +656,7 @@ pub async fn load_model_note(
 
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
-通过 `TypedConnection::query` 绑定 SQLx 参数。 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。在显式事务中调用 `transaction.typed_query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
+通过 `TypedConnection::query` 绑定 SQLx 参数。 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。在显式事务中调用 `transaction.query(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
 
 `TypedQuery::scalar::<T>()` 与 `Query::scalar` 统一使用 `QueryDecode`。自定义结果类型请实现 `QueryDecode`，无需实现 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 没有结果行时返回 `None`，列值为 SQL `NULL` 时返回 `Some(None)`。多列结果行会返回 `DatabaseError::InvalidScalar`。
 
@@ -681,7 +681,7 @@ pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
 
 ### 原生 SQLx 访问 {#native-sqlx-access}
 
-在托管事务中，用 `transaction.typed_query::<DB>(sql)` 绑定 SQLx 原生参数。
+通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
 
 使用 `Db::default_connection()` 获取当前连接，或用 `Db::connection(Some(name))` 获取具名连接。直接使用 SQLx 的应用需要声明 SQLx 依赖并从该 crate 导入驱动类型，再对配置为 SQLx 的连接调用 `connection.typed::<DB>()`。MariaDB 使用 `MySql` 类型。
 

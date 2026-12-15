@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，先加 `--test database_typed_query --test database_typed_cursor_observation`（SQLite、MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL/REQUIRE_POSTGRES=1，16 通过、1 独立夹具忽略），再加 `--test database_sql postgres_transaction_cursor_runs_through_http_and_artisan`（TEST_POSTGRES_URL 指向同一临时实例，1 通过）。覆盖事务查询错误、提前释放游标、专用类型回读和 HTTP/Artisan，日志 target/tmp/rel-p0-tx-{1,2}.log。三语内容检查通过。
+
+LR-03 迁移影响（750e9712d）：按 e67594d1 crates/database/src/db/transaction.rs:188 删除 Transaction::typed_query::<DB>，改用 Transaction::query 与 QueryParameter。迁移 SQLite、PostgreSQL 事务、游标、HTTP 与 Artisan 调用，文本数组用 PgTextArray，特殊类型用显式 SQL 转换。上批合入远程 8149c1200 后触发守卫清理，重建复验 7 通过、1 独立夹具忽略（rel-p0-array-4.log），已推送。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`，REQUIRE_MYSQL、REQUIRE_POSTGRES 均为 1。初版与 JSON 列表绑定冲突，改为显式 PgTextArray 后 7 通过、1 独立追踪夹具忽略（target/tmp/rel-p0-array-2.log）。PostgreSQL 18 双驱动实测 read_tags、JSON 共存、事务 RETURNING、重叠查询、特殊字符、空数组及带类型 NULL；SQLite、MySQL 8.4 验证拒绝。三语内容检查通过。
 
 LR-03 迁移影响（4bd0fe1e0）：沿用 e67594d1 Query::bind 入口承接本仓 PostgreSQL text[] 参数；标签读取与事务写入不再要求 TypedConnection<Postgres>。非 PostgreSQL 连接拒绝该参数。

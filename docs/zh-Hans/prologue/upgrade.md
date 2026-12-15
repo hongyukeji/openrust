@@ -60,6 +60,8 @@ PostgreSQL 默认使用原生驱动。使用 `TypedConnection<Postgres>` 或直�
 
 SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 连接的代码应改用配置了 `native_driver=false` 的具名连接。原生 SQLite 错误可通过 `DatabaseError::Sqlite` 处理，常见约束错误可用与驱动无关的判断方法。 [SQLite 配置](../database/getting-started.md#configuration)
 
+将 `transaction.typed_query::<DB>(sql)` 改为 `transaction.query(sql)`，通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
+
 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。
 
 `TypedQuery::scalar::<T>()` 与 `Query::scalar` 统一使用 `QueryDecode`。自定义结果类型请实现 `QueryDecode`，无需实现 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 没有结果行时返回 `None`，列值为 SQL `NULL` 时返回 `Some(None)`。多列结果行会返回 `DatabaseError::InvalidScalar`。

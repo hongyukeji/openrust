@@ -60,6 +60,8 @@ PostgreSQL now uses the native driver by default. Move code using `TypedConnecti
 
 SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>` or raw SQLx leases to a named connection with `native_driver=false`. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
 
+Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
+
 `TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
 
 `TypedQuery::scalar::<T>()` now uses `QueryDecode`, just like `Query::scalar`. Implement `QueryDecode` for custom results instead of SQLx `Decode` and `Type`. For `scalar::<Option<T>>()`, no row yields `None`, while a SQL `NULL` yields `Some(None)`. A row with multiple columns returns `DatabaseError::InvalidScalar`.

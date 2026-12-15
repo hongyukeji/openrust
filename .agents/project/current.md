@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：事务已统一使用 Transaction::query，[三库、HTTP 与 Artisan 复验](audits/rel-v01-msrv.md)通过。连接侧 TypedConnection::query 及 SQLx 租约仍在。
+
 LR-03：[PgTextArray 三库验收](audits/rel-v01-msrv.md)通过，read_tags 示例已切到 Connection。后续继续迁移 SQLx 特殊参数及类型化连接。
 
 LR-03：TypedQuery 单行、多行、RETURNING、each、cursor 均使用框架 Row，scalar 已复用 QueryDecode，[三库及游标观测验收](audits/rel-v01-msrv.md)通过。下批继续处理 SQLx 参数绑定及类型化连接。

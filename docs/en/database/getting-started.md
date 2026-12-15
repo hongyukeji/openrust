@@ -656,7 +656,7 @@ The model keeps the connection that read it. Changing a field and calling `Model
 
 ### Typed SQL queries {#typed-sql-queries}
 
-Use `TypedConnection::query` to bind SQLx parameters. `TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`. On an explicit transaction, use `transaction.typed_query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
+Use `TypedConnection::query` to bind SQLx parameters. `TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`. On an explicit transaction, use `transaction.query(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
 
 `TypedQuery::scalar::<T>()` now uses `QueryDecode`, just like `Query::scalar`. Implement `QueryDecode` for custom results instead of SQLx `Decode` and `Type`. For `scalar::<Option<T>>()`, no row yields `None`, while a SQL `NULL` yields `Some(None)`. A row with multiple columns returns `DatabaseError::InvalidScalar`.
 
@@ -681,7 +681,7 @@ A typed cursor records its query on the first driver response, including an empt
 
 ### Native SQLx access {#native-sqlx-access}
 
-Call `transaction.typed_query::<DB>(sql)` to use native SQLx bindings within a managed transaction.
+Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 
 Get the current connection with `Db::default_connection()` or a named connection with `Db::connection(Some(name))`. If you use direct SQLx access, add SQLx to your application dependencies and import the driver type from that crate. Call `connection.typed::<DB>()` on a connection configured for SQLx. Use `MySql` for MariaDB.
 

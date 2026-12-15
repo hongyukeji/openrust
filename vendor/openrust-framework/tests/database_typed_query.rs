@@ -406,7 +406,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                         .await?;
                     assert_eq!(id, Some(41));
                     assert_eq!(
-                        tx.typed_query::<Sqlite>("SELECT name FROM typed_probe WHERE id = ?")
+                        tx.query("SELECT name FROM typed_probe WHERE id = ?")
                             .bind(41_i64)
                             .scalar::<String>()
                             .await?,
@@ -421,7 +421,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                     ));
                     drop(rows);
                     assert_eq!(db.query("SELECT 1").scalar::<i64>().await?, Some(1));
-                    tx.typed_query::<Sqlite>("SELECT missing_column FROM typed_probe")
+                    tx.query("SELECT missing_column FROM typed_probe")
                         .select()
                         .await?;
                     Ok(())
@@ -569,20 +569,20 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         Some(vec!["read".into(), "write".into()])
     );
     let mut tx = db.begin_transaction().await?;
-    tx.typed_query::<Postgres>("CREATE TEMP TABLE typed_probe (tags text[]) ON COMMIT DROP")
+    tx.query("CREATE TEMP TABLE typed_probe (tags text[]) ON COMMIT DROP")
         .statement()
         .await?;
     let tags = vec![String::from("one"), String::from("two")];
     let returned = tx
-        .typed_query::<Postgres>("INSERT INTO typed_probe VALUES ($1) RETURNING tags")
-        .bind(tags.as_slice())
+        .query("INSERT INTO typed_probe VALUES ($1) RETURNING tags")
+        .bind(PgTextArray(&tags))
         .insert_returning()
         .await?
         .expect("应返回新写入的数据");
     assert_eq!(returned.try_get::<Vec<String>>("tags")?, tags);
     assert_eq!(
-        tx.typed_query::<Postgres>("SELECT tags FROM typed_probe WHERE tags && $1")
-            .bind(vec!["two"])
+        tx.query("SELECT tags FROM typed_probe WHERE tags && $1")
+            .bind(PgTextArray(&["two"]))
             .scalar::<Vec<String>>()
             .await?,
         Some(tags.clone()),
@@ -668,16 +668,18 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
     let numbers = vec![Some(11), None, Some(23)];
     let mut transaction = db.begin_transaction().await?;
     transaction
-        .typed_query::<Postgres>("CREATE TEMP TABLE binding_probe (span interval, bounds int4range, numbers integer[]) ON COMMIT DROP")
+        .query("CREATE TEMP TABLE binding_probe (span interval, bounds int4range, numbers integer[]) ON COMMIT DROP")
         .statement()
         .await?;
+    let span = "2 months -3 days 123456 microseconds";
     let row = transaction
-        .typed_query::<Postgres>(
-            "INSERT INTO binding_probe VALUES ($1, $2, $3) RETURNING span = $1 AS same_span, bounds::text AS bounds, to_jsonb(numbers) AS numbers",
+        .query(
+            "INSERT INTO binding_probe VALUES ($1::text::interval, int4range($2, $3), ARRAY(SELECT jsonb_array_elements_text($4::jsonb)::int)) RETURNING span = $1::text::interval AS same_span, bounds::text AS bounds, to_jsonb(numbers) AS numbers",
         )
-        .bind(interval)
-        .bind(range)
-        .bind(numbers.as_slice())
+        .bind(span)
+        .bind(4_i32)
+        .bind(9_i32)
+        .bind(json!(numbers))
         .insert_returning()
         .await?
         .unwrap();
@@ -694,11 +696,11 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
         assert_eq!(raw, (interval, range, numbers.clone()));
     }
     let mut cursor = transaction
-        .typed_query::<Postgres>(
-            "SELECT bounds::text AS bounds FROM binding_probe WHERE span = $1 AND numbers = $2",
+        .query(
+            "SELECT bounds::text AS bounds FROM binding_probe WHERE span = $1::text::interval AND to_jsonb(numbers) = $2::jsonb",
         )
-        .bind(interval)
-        .bind(numbers.as_slice())
+        .bind(span)
+        .bind(json!(numbers))
         .cursor();
     let row = cursor.try_next().await?.unwrap();
     assert_eq!(row.try_get::<String>("bounds")?, "[4,9)");

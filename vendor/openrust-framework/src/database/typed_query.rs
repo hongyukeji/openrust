@@ -106,14 +106,6 @@ impl<DB: Database> TypedConnection<DB> {
     }
 }
 
-impl Transaction {
-    /// 在当前事务上构造使用指定驱动的原生参数查询。
-    #[track_caller]
-    pub fn typed_query<DB: Database>(&mut self, sql: impl SqlSafeStr) -> TypedQuery<'_, DB> {
-        TypedQuery::new(Source::Transaction(TransactionHandle::Borrowed(self)), sql)
-    }
-}
-
 impl<'a, DB: Database> TypedQuery<'a, DB> {
     #[track_caller]
     fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {

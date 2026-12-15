@@ -2638,8 +2638,8 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
         1
     );
     let matching = transaction
-        .typed_query::<Postgres>("SELECT tags FROM native_probe WHERE tags && $1")
-        .bind(vec!["http"])
+        .query("SELECT tags FROM native_probe WHERE tags && $1")
+        .bind(openrust::database::PgTextArray(&["http"]))
         .scalar::<Vec<String>>()
         .await?;
     assert_eq!(matching, Some(vec!["http".into(), "artisan".into()]));
