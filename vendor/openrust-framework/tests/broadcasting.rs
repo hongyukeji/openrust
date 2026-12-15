@@ -757,8 +757,8 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
             if id != 42 || identity.get_auth_identifier().to_string() != "42" || !proof.0 {
                 return Ok(false);
             }
-            session.put("authorized_channel", id)?;
-            Ok(session.get::<u64>("authorized_channel")? == Some(id))
+            session.try_put("authorized_channel", id)?;
+            Ok(session.try_get::<u64>("authorized_channel")? == Some(id))
         },
     );
     channels.private(
@@ -767,7 +767,7 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
          auth: openrust::auth::guard::Auth<Identity>,
          openrust::http::Json(body): openrust::http::Json<Value>| async move {
             Ok(auth.identifier().await?.is_some_and(|id| id.to_string() == "42")
-                && session.get::<u64>("authorized_channel")? == Some(42)
+                && session.try_get::<u64>("authorized_channel")? == Some(42)
                 && body["proof"] == "trusted")
         },
     );

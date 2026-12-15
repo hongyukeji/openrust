@@ -62,11 +62,11 @@ Accept `openrust::session::Session` in a handler on a route that starts a sessio
 use openrust::{http::HttpError, session::Session};
 
 pub async fn show(session: Session) -> Result<String, HttpError> {
-    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+    Ok(session.get::<String>("cart.item").unwrap_or_default())
 }
 ```
 
-Session operations return a `Result` because a handle can outlive its request or the store can fail. Await `regenerate` and `invalidate` because the driver removes the old session. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
+Typed session reads return values or `Option`; writes such as `put` and `flash` return `()`. On failure these methods log the error and return the default value. For authorization or explicit error handling use `try_get`, `try_put` and the other `try_*` methods. Await `regenerate` and `invalidate` because the driver removes the old session. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
 
 ## Flash Data
 

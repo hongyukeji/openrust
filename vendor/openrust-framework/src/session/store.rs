@@ -211,7 +211,9 @@ impl Store {
     pub fn now(&mut self, key: &str, value: Value) -> SessionResult<()> {
         self.put(key, value)?;
         let mut old = self.flash_keys("_flash.old");
-        old.push(key.to_owned());
+        if !old.iter().any(|existing| existing == key) {
+            old.push(key.to_owned());
+        }
         self.set_flash("_flash.old", old);
         Ok(())
     }

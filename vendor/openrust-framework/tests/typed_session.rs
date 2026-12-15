@@ -11,43 +11,43 @@ use openrust::{
 use serde_json::{Value, json};
 
 async fn start(session: Session) -> Result<Json<Value>, HttpError> {
-    session.put("cart", ["first", "second"])?;
-    session.put("cart.1", "updated")?;
-    session.put("cart.2", "appended")?;
-    session.forget("cart.1")?;
-    session.put("empty", Value::Null)?;
-    session.now("temporary", true)?;
-    session.flash("status", "saved")?;
+    session.put("cart", ["first", "second"]);
+    session.put("cart.1", "updated");
+    session.put("cart.2", "appended");
+    session.forget("cart.1");
+    session.put("empty", Value::Null);
+    session.now("temporary", true);
+    session.flash("status", "saved");
     SessionFacade::flash_input(json!({"profile":{"email":"reader@example.test"}}))?;
     assert_eq!(
-        session.old::<String>("profile.email")?.as_deref(),
+        session.old::<String>("profile.email").as_deref(),
         Some("reader@example.test")
     );
-    assert_eq!(session.pull::<bool>("cart.0")?, None);
+    assert_eq!(session.pull::<bool>("cart.0"), None);
     assert_eq!(
-        session.clone().get::<String>("cart.0")?.as_deref(),
+        session.clone().get::<String>("cart.0").as_deref(),
         Some("first")
     );
     assert_eq!(SessionFacade::get("cart.2")?, Some(json!("appended")));
-    assert!(session.exists("empty")?);
-    assert!(!session.has("empty")?);
-    assert!(session.all()?.contains_key("_token"));
+    assert!(session.exists("empty"));
+    assert!(!session.has("empty"));
+    assert!(session.all().contains_key("_token"));
     snapshot(session)
 }
 
 fn snapshot(session: Session) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({
-        "id": session.id()?,
-        "token": session.token()?,
-        "cart": session.get::<Value>("cart")?,
-        "status": session.get::<String>("status")?,
-        "temporary": session.has("temporary")?,
-        "previous_url": session.previous_url()?,
+        "id": session.id(),
+        "token": session.token(),
+        "cart": session.get::<Value>("cart"),
+        "status": session.get::<String>("status"),
+        "temporary": session.has("temporary"),
+        "previous_url": session.previous_url(),
     })))
 }
 
 async fn keep(session: Session) -> Result<Json<Value>, HttpError> {
-    session.keep(["status"])?;
+    session.keep(["status"]);
     snapshot(session)
 }
 
@@ -66,7 +66,7 @@ async fn invalidate(session: Session) -> Result<Json<Value>, HttpError> {
 }
 
 async fn flush(session: Session) -> Result<Json<Value>, HttpError> {
-    session.flush()?;
+    session.flush();
     snapshot(session)
 }
 

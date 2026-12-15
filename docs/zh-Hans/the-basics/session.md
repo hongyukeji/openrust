@@ -62,11 +62,11 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 use openrust::{http::HttpError, session::Session};
 
 pub async fn show(session: Session) -> Result<String, HttpError> {
-    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+    Ok(session.get::<String>("cart.item").unwrap_or_default())
 }
 ```
 
-会话操作返回 `Result`，用于报告请求结束后访问句柄或驱动存储失败。轮换时驱动需要删除旧会话，调用 `regenerate` 和 `invalidate` 时使用 `.await`。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
+类型化会话读取直接返回值或 `Option`，`put`、`flash` 等写入返回 `()`。失败时这些方法记录错误并返回默认值。授权判断或需要显式处理错误时请用 `try_get`、`try_put` 等 `try_*` 方法。轮换时驱动需要删除旧会话，调用 `regenerate` 和 `invalidate` 时使用 `.await`。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
 
 ## 闪存数据
 

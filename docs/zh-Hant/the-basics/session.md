@@ -62,11 +62,11 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 use openrust::{http::HttpError, session::Session};
 
 pub async fn show(session: Session) -> Result<String, HttpError> {
-    Ok(session.get::<String>("cart.item")?.unwrap_or_default())
+    Ok(session.get::<String>("cart.item").unwrap_or_default())
 }
 ```
 
-工作階段操作回傳 `Result`，用於回報請求結束後使用控制代碼或驅動程式儲存失敗。輪替時驅動程式需要刪除舊工作階段，呼叫 `regenerate` 和 `invalidate` 時使用 `.await`。對既有陣列的下一個索引寫入會附加項目，刪除某個索引時該位置保留 `null`。
+型別化工作階段讀取直接回傳值或 `Option`，`put`、`flash` 等寫入回傳 `()`。失敗時這些方法記錄錯誤並回傳預設值。授權判斷或需要明確處理錯誤時請使用 `try_get`、`try_put` 等 `try_*` 方法。輪替時驅動程式需要刪除舊工作階段，呼叫 `regenerate` 和 `invalidate` 時使用 `.await`。對既有陣列的下一個索引寫入會附加項目，刪除某個索引時該位置保留 `null`。
 
 ## 快閃資料
 

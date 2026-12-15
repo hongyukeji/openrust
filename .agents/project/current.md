@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：类型化 Session 常规读写直接返回，错误处理使用 try_*；广播授权消费者保留错误传播。未编译验收。
+
 LR-02：按值 #[middleware] 新增 Session 参数，转发时归还存储，响应后重新借出。尚未编译与实测。
 
 LR-02：按值中间件新增 RequestId、Inertia 和 Option<Inertia> 的 Axum 部件提取；Session 仍需处理独占请求借用与共享会话句柄。未编译验收。

@@ -95,76 +95,132 @@ impl Session {
             .with_mut(|request| Ok(write(request.session_mut()?)?))?
     }
 
-    pub fn id(&self) -> Result<String, HttpError> {
+    pub fn id(&self) -> String {
+        session_value(self.try_id())
+    }
+
+    pub fn try_id(&self) -> Result<String, HttpError> {
         self.read(|store| store.get_id().to_owned())
     }
 
-    pub fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
+    pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        session_value(self.try_get(key))
+    }
+
+    pub fn try_get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
         Ok(self
             .read(|store| store.get(key).cloned())?
             .and_then(|value| serde_json::from_value(value).ok()))
     }
 
-    pub fn old<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
+    pub fn old<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        session_value(self.try_old(key))
+    }
+
+    pub fn try_old<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
         Ok(self
             .read(|store| store.get_old_input(Some(key)).cloned())?
             .and_then(|value| serde_json::from_value(value).ok()))
     }
 
-    pub fn has(&self, key: &str) -> Result<bool, HttpError> {
+    pub fn has(&self, key: &str) -> bool {
+        session_value(self.try_has(key))
+    }
+
+    pub fn try_has(&self, key: &str) -> Result<bool, HttpError> {
         self.read(|store| store.has(key))
     }
 
-    pub fn exists(&self, key: &str) -> Result<bool, HttpError> {
+    pub fn exists(&self, key: &str) -> bool {
+        session_value(self.try_exists(key))
+    }
+
+    pub fn try_exists(&self, key: &str) -> Result<bool, HttpError> {
         self.read(|store| store.exists(key))
     }
 
-    pub fn put(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
+    pub fn put(&self, key: &str, value: impl Serialize) {
+        session_value(self.try_put(key, value))
+    }
+
+    pub fn try_put(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
         let value = serde_json::to_value(value).map_err(|_| SessionError::Encoding)?;
         self.write(|store| store.put(key, value))
     }
 
-    pub fn pull<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
-        let value = self.get(key)?;
+    pub fn pull<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        session_value(self.try_pull(key))
+    }
+
+    pub fn try_pull<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
+        let value = self.try_get(key)?;
         if value.is_some() {
-            self.forget(key)?;
+            self.try_forget(key)?;
         }
         Ok(value)
     }
 
-    pub fn forget(&self, key: &str) -> Result<(), HttpError> {
+    pub fn forget(&self, key: &str) {
+        session_value(self.try_forget(key))
+    }
+
+    pub fn try_forget(&self, key: &str) -> Result<(), HttpError> {
         self.write(|store| {
             store.forget(&[key]);
             Ok(())
         })
     }
 
-    pub fn flush(&self) -> Result<(), HttpError> {
+    pub fn flush(&self) {
+        session_value(self.try_flush())
+    }
+
+    pub fn try_flush(&self) -> Result<(), HttpError> {
         self.write(flush_preserving_token)
     }
 
-    pub fn all(&self) -> Result<Map<String, Value>, HttpError> {
+    pub fn all(&self) -> Map<String, Value> {
+        session_value(self.try_all())
+    }
+
+    pub fn try_all(&self) -> Result<Map<String, Value>, HttpError> {
         self.read(|store| store.all().clone().into_iter().collect())
     }
 
-    pub fn flash(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
+    pub fn flash(&self, key: &str, value: impl Serialize) {
+        session_value(self.try_flash(key, value))
+    }
+
+    pub fn try_flash(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
         let value = serde_json::to_value(value).map_err(|_| SessionError::Encoding)?;
         self.write(|store| store.flash(key, value))
     }
 
-    pub fn now(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
+    pub fn now(&self, key: &str, value: impl Serialize) {
+        session_value(self.try_now(key, value))
+    }
+
+    pub fn try_now(&self, key: &str, value: impl Serialize) -> Result<(), HttpError> {
         let value = serde_json::to_value(value).map_err(|_| SessionError::Encoding)?;
         self.write(|store| store.now(key, value))
     }
 
-    pub fn reflash(&self) -> Result<(), HttpError> {
+    pub fn reflash(&self) {
+        session_value(self.try_reflash())
+    }
+
+    pub fn try_reflash(&self) -> Result<(), HttpError> {
         self.write(|store| {
             store.reflash();
             Ok(())
         })
     }
 
-    pub fn keep(&self, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Result<(), HttpError> {
+    pub fn keep(&self, keys: impl IntoIterator<Item = impl AsRef<str>>) {
+        session_value(self.try_keep(keys))
+    }
+
+    pub fn try_keep(&self, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Result<(), HttpError> {
         let keys: Vec<_> = keys.into_iter().collect();
         let keys: Vec<_> = keys.iter().map(AsRef::as_ref).collect();
         self.write(|store| {
@@ -173,8 +229,12 @@ impl Session {
         })
     }
 
-    pub fn token(&self) -> Result<String, HttpError> {
-        Ok(self.get("_token")?.unwrap_or_default())
+    pub fn token(&self) -> String {
+        session_value(self.try_token())
+    }
+
+    pub fn try_token(&self) -> Result<String, HttpError> {
+        Ok(self.try_get("_token")?.unwrap_or_default())
     }
 
     pub fn regenerate_token(&self) -> Result<(), HttpError> {
@@ -201,9 +261,26 @@ impl Session {
             .await
     }
 
-    pub fn previous_url(&self) -> Result<Option<String>, HttpError> {
+    pub fn previous_url(&self) -> Option<String> {
+        session_value(self.try_previous_url())
+    }
+
+    pub fn try_previous_url(&self) -> Result<Option<String>, HttpError> {
         self.read(|store| store.previous_url().map(str::to_owned))
     }
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Session").finish_non_exhaustive()
+    }
+}
+
+fn session_value<T: Default>(result: Result<T, HttpError>) -> T {
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "会话操作失败");
+        T::default()
+    })
 }
 
 fn flush_preserving_token(store: &mut Store) -> SessionResult<()> {

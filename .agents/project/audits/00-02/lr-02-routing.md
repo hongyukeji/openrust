@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+迁移影响（7837d40d8 session/mod.rs）：类型化 Session 常规读写由 Result 改为直接值、Option 或 ()；显式错误处理改用 try_*，HTTP 与广播使用方同步迁移。底层 Store、静态门面不变。驱动异步再生成与失效仍独立核对。未验收。
+
 对照 7837d40d8 的 Session 部件提取，按值中间件通过请求扩展按需取得会话句柄，使用原 SessionLease 交接，未启动时拒绝提取。尚需 HTTP 验证转发前后写入、取消、嵌套、提前返回和无会话失败；未关闭。
 
 对照 7837d40d8 的 FromRequestParts 与 OptionalFromRequestParts 实现：RequestId 与框架抽取共用标头回退逻辑；Inertia 优先使用框架句柄，独立路由委托协议层。实际 HTTP 及 inertia 开关组合尚未验收，Session 按值提取未闭合。
