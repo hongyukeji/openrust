@@ -19,7 +19,7 @@ pub(in crate::database) struct Pool(Arc<PoolState>);
 
 struct PoolState {
     options: Opts,
-    selected: Arc<sqlx::mysql::MySqlConnectOptions>,
+    selected: Arc<super::Endpoint>,
     permits: Arc<Semaphore>,
     idle: Mutex<Vec<Idle>>,
     timeout: Duration,
@@ -48,7 +48,7 @@ impl Idle {
 impl Pool {
     pub(in crate::database) fn new(
         options: Opts,
-        selected: sqlx::mysql::MySqlConnectOptions,
+        selected: super::Endpoint,
         max_connections: u32,
         timeout: Duration,
         lifetime: PoolLifetime,
@@ -73,7 +73,7 @@ impl Pool {
         self
     }
 
-    pub(in crate::database) fn connect_options(&self) -> Arc<sqlx::mysql::MySqlConnectOptions> {
+    pub(in crate::database) fn connect_options(&self) -> Arc<super::Endpoint> {
         self.0.selected.clone()
     }
 
@@ -136,7 +136,7 @@ impl Pool {
                 let Some(mut idle) = idle else {
                     let mut connection = connect(
                         self.0.options.clone(),
-                        self.0.selected.get_ssl_mode(),
+                        self.0.selected.ssl_mode,
                     )
                     .await
                     .map_err(|source| {
@@ -144,11 +144,11 @@ impl Pool {
                                     if io.kind() == std::io::ErrorKind::ConnectionRefused)
                         {
                             let selected = &self.0.selected;
-                            let endpoint = match selected.get_socket() {
+                            let endpoint = match selected.socket.as_ref() {
                                 Some(path) => path.display().to_string(),
                                 None => crate::database::native::host_port_endpoint(
-                                    selected.get_host(),
-                                    selected.get_port(),
+                                    selected.host.as_str(),
+                                    selected.port,
                                 ),
                             };
                             DatabaseError::ConnectionRefused {

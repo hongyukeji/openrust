@@ -12,8 +12,7 @@ use std::{
 
 use mysql_async::prelude::Queryable as _;
 use sqlx::{
-    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool,
-    mysql::{MySqlConnectOptions, MySqlSslMode},
+    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
 };
 
 use receipt::{Receipt, valid_hex};
@@ -31,7 +30,7 @@ const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
 #[derive(Clone)]
 pub(crate) enum MySqlTestConnectOptions {
     Sqlx(Box<MySqlConnectOptions>),
-    Native(mysql_async::Opts, MySqlSslMode),
+    Native(mysql_async::Opts, crate::config::database::SslMode),
 }
 
 enum AdminSession {

@@ -122,7 +122,7 @@ impl PoolGroup {
         self.0.iter().map(|endpoint| &endpoint.pool)
     }
 
-    fn mysql_options(&self) -> Option<Vec<Arc<sqlx::mysql::MySqlConnectOptions>>> {
+    fn mysql_options(&self) -> Option<Vec<Arc<super::mysql_native::Endpoint>>> {
         let mut options = Vec::new();
         for pool in self.pools() {
             options.extend(pool.mysql_options()?);
@@ -159,13 +159,10 @@ impl PoolGeneration {
                 .into_iter()
                 .chain(reader)
                 .map(|options| {
-                    if let Some(path) = options.get_socket() {
+                    if let Some(path) = options.socket.as_ref() {
                         MysqlEndpoint::Socket(path.clone())
                     } else {
-                        MysqlEndpoint::Tcp(
-                            options.get_host().to_ascii_lowercase(),
-                            options.get_port(),
-                        )
+                        MysqlEndpoint::Tcp(options.host.as_str().to_ascii_lowercase(), options.port)
                     }
                 })
                 .collect(),
@@ -181,9 +178,18 @@ impl PoolGeneration {
 }
 
 impl Pool {
-    fn mysql_options(&self) -> Option<Vec<Arc<sqlx::mysql::MySqlConnectOptions>>> {
+    fn mysql_options(&self) -> Option<Vec<Arc<super::mysql_native::Endpoint>>> {
         match self {
-            Self::Mysql(pools) => Some(pools.iter().map(sqlx::Pool::connect_options).collect()),
+            Self::Mysql(pools) => Some(
+                pools
+                    .iter()
+                    .map(|pool| {
+                        Arc::new(super::mysql_native::Endpoint::from_sqlx(
+                            &pool.connect_options(),
+                        ))
+                    })
+                    .collect(),
+            ),
             Self::NativeMysql(pools) => Some(
                 pools
                     .iter()
@@ -330,8 +336,12 @@ impl ConnectionPools {
         let right = right_writer.first();
         Ok(left
             .as_ref()
-            .and_then(|options| options.get_database())
-            .zip(right.as_ref().and_then(|options| options.get_database()))
+            .and_then(|options| options.database.as_deref())
+            .zip(
+                right
+                    .as_ref()
+                    .and_then(|options| options.database.as_deref()),
+            )
             .map(|(left, right)| (left.to_owned(), right.to_owned())))
     }
 

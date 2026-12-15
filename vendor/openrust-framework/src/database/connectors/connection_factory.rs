@@ -1299,7 +1299,7 @@ fn mysql(
         for host in hosts {
             let selected = options.clone().host(host);
             let native = super::super::mysql_native::connect_options(&selected, &credentials)
-                .db_name(selected.get_database())
+                .db_name(selected.database.as_deref())
                 .stmt_cache_size(cache_capacity)
                 .client_found_rows(found_rows)
                 .setup(
@@ -1325,6 +1325,7 @@ fn mysql(
         }
         return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
     }
+    let options = mysql_sqlx_options(config, root, &options)?;
     let pools = hosts
         .into_iter()
         .map(|host| {
@@ -1389,7 +1390,10 @@ fn mysql_hosts(config: &Options) -> DatabaseResult<Vec<&str>> {
     })
 }
 
-fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlConnectOptions> {
+fn mysql_connect_options(
+    config: &Options,
+    root: &Path,
+) -> DatabaseResult<super::super::mysql_native::Endpoint> {
     let port = u16::try_from(config.integer("port", 3306)?)
         .ok()
         .filter(|port| *port > 0)
@@ -1409,43 +1413,55 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
             "verify_identity"
         },
     )?;
-    let ssl_mode = match ssl.to_ascii_lowercase().as_str() {
-        "disable" | "disabled" => MySqlSslMode::Disabled,
-        "prefer" | "preferred" => MySqlSslMode::Preferred,
-        "require" | "required" => MySqlSslMode::Required,
-        "verify-ca" | "verify_ca" => MySqlSslMode::VerifyCa,
-        "verify-full" | "verify_full" | "verify-identity" | "verify_identity" => {
-            MySqlSslMode::VerifyIdentity
-        }
-        _ => return Err(invalid("ssl_mode")),
-    };
+    let ssl_mode = ssl.parse().map_err(|_| invalid("ssl_mode"))?;
+    if ssl_mode == crate::config::database::SslMode::Allow {
+        return Err(invalid("ssl_mode"));
+    }
+    let socket = config.string("unix_socket", "")?;
+    Ok(super::super::mysql_native::Endpoint {
+        host: String::new(),
+        port,
+        username: config.string("username", "root")?.to_owned(),
+        database: (!database.is_empty()).then(|| database.to_owned()),
+        charset: charset.to_owned(),
+        collation: (!collation.is_empty()).then(|| collation.to_owned()),
+        socket: (!socket.is_empty()).then(|| root.join(socket)),
+        ssl_mode,
+    })
+}
+
+fn mysql_sqlx_options(
+    config: &Options,
+    root: &Path,
+    endpoint: &super::super::mysql_native::Endpoint,
+) -> DatabaseResult<MySqlConnectOptions> {
+    let ssl_mode = super::super::mysql_native::sqlx_ssl(endpoint.ssl_mode);
     let mut options = MySqlConnectOptions::new()
-        .port(port)
-        .username(config.string("username", "root")?)
+        .host(&endpoint.host)
+        .port(endpoint.port)
+        .username(&endpoint.username)
         .password(config.string("password", "")?)
-        .charset(charset)
+        .charset(&endpoint.charset)
         .found_rows(config.boolean("found_rows", false)?)
         .statement_cache_capacity(mysql_statement_cache_capacity(config, 100)?)
         .pipes_as_concat(false)
         .ssl_mode(ssl_mode);
-    if !database.is_empty() {
+    if let Some(database) = &endpoint.database {
         options = options.database(database);
     }
-    if !collation.is_empty() {
+    if let Some(collation) = &endpoint.collation {
         options = options.collation(collation);
     }
-    if let Some(ca) = ca {
+    if let Some(ca) = mysql_ssl_ca(config, root)? {
         options = options.ssl_ca(ca);
     }
     if let Some((cert, key)) = mysql_ssl_identity(config, root)? {
         options = options.ssl_client_cert(cert).ssl_client_key(key);
     }
-    let socket = config.string("unix_socket", "")?;
-    if !socket.is_empty() {
-        options = options.socket(root.join(socket));
+    if let Some(socket) = &endpoint.socket {
+        options = options.socket(socket);
     }
     if matches!(ssl_mode, MySqlSslMode::VerifyCa) {
-        // SQLx 的 CA 校验读取进程级提供方。
         crate::tls::install_crypto_provider();
     }
     Ok(options)
@@ -1502,7 +1518,7 @@ pub(crate) fn test_database_configuration(
     }
     let host = mysql_hosts(&config)?[0];
     let options = mysql_connect_options(&config, root)?.host(host);
-    if options.get_database().is_none() {
+    if options.database.is_none() {
         return Err(invalid("database"));
     }
     let options = mysql_test_options(&config, root, options)?;
@@ -1534,24 +1550,26 @@ pub(in crate::database) fn mysql_test_url_options(
 fn mysql_test_options(
     config: &Options,
     root: &Path,
-    options: MySqlConnectOptions,
+    options: super::super::mysql_native::Endpoint,
 ) -> DatabaseResult<MySqlTestConnectOptions> {
     if config.boolean("native_driver", true)?
         && super::super::mysql_native::supports_native(&options)
     {
         let credentials = mysql_credentials(config, root)?;
         let mysql = super::super::mysql_native::connect_options(&options, &credentials)
-            .db_name(options.get_database())
+            .db_name(options.database.as_deref())
             .stmt_cache_size(mysql_statement_cache_capacity(
                 config,
                 mysql_async::DEFAULT_STMT_CACHE_SIZE as u64,
             )?);
         Ok(MySqlTestConnectOptions::Native(
             mysql.into(),
-            options.get_ssl_mode(),
+            options.ssl_mode,
         ))
     } else {
-        Ok(MySqlTestConnectOptions::Sqlx(Box::new(options)))
+        Ok(MySqlTestConnectOptions::Sqlx(Box::new(mysql_sqlx_options(
+            config, root, &options,
+        )?)))
     }
 }
 

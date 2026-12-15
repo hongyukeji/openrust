@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
+use crate::{config::database::SslMode, database::mysql_native::Endpoint};
 use tokio::process::Command;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, connection::Pool};
@@ -46,7 +46,7 @@ pub(in crate::database) struct SchemaCredentials {
 
 /// The selected MySQL or MariaDB write endpoint for the native schema tools.
 pub(super) struct SchemaState<'a> {
-    options: Arc<MySqlConnectOptions>,
+    options: Arc<Endpoint>,
     credentials: &'a SchemaCredentials,
     mariadb: bool,
 }
@@ -193,7 +193,7 @@ impl<'a> SchemaState<'a> {
         for pool in others {
             if pool.acquire().await.is_ok() {
                 return Ok(Self {
-                    options: pool.connect_options(),
+                    options: Arc::new(Endpoint::from_sqlx(&pool.connect_options())),
                     credentials,
                     mariadb,
                 });
@@ -203,7 +203,7 @@ impl<'a> SchemaState<'a> {
             .await
             .map_err(DatabaseError::driver("connect"))?;
         Ok(Self {
-            options: last.connect_options(),
+            options: Arc::new(Endpoint::from_sqlx(&last.connect_options())),
             credentials,
             mariadb,
         })
@@ -211,7 +211,8 @@ impl<'a> SchemaState<'a> {
 
     fn database(&self) -> DatabaseResult<&str> {
         self.options
-            .get_database()
+            .database
+            .as_deref()
             .ok_or(DatabaseError::InvalidSchema("snapshot database"))
     }
 
@@ -221,33 +222,33 @@ impl<'a> SchemaState<'a> {
         if !self.mariadb {
             command.arg("--no-login-paths");
         }
-        if let Some(socket) = self.options.get_socket() {
+        if let Some(socket) = self.options.socket.as_ref() {
             command.args(["--protocol=SOCKET", "--socket"]).arg(socket);
         } else {
             command.args([
                 "--protocol=TCP",
                 "--host",
-                self.options.get_host(),
+                self.options.host.as_str(),
                 "--port",
-                &self.options.get_port().to_string(),
+                &self.options.port.to_string(),
             ]);
         }
-        let ssl = self.options.get_ssl_mode();
+        let ssl = self.options.ssl_mode;
         if self.mariadb {
             // Without explicit verification, the native client can fall back to plaintext.
             command.args(["--ssl", "--ssl-verify-server-cert"]);
         } else {
             let mode = match ssl {
-                MySqlSslMode::Disabled => "DISABLED",
-                MySqlSslMode::Preferred => "PREFERRED",
-                MySqlSslMode::Required => "REQUIRED",
-                MySqlSslMode::VerifyCa => "VERIFY_CA",
-                MySqlSslMode::VerifyIdentity => "VERIFY_IDENTITY",
+                SslMode::Disable => "DISABLED",
+                SslMode::Allow | SslMode::Prefer => "PREFERRED",
+                SslMode::Require => "REQUIRED",
+                SslMode::VerifyCa => "VERIFY_CA",
+                SslMode::VerifyFull => "VERIFY_IDENTITY",
             };
             command.args(["--ssl-mode", mode]);
         }
         command
-            .args(["--user", self.options.get_username()])
+            .args(["--user", self.options.username.as_str()])
             .env("MYSQL_PWD", &self.credentials.password)
             .kill_on_drop(true);
         if let Some(ca) = &self.credentials.ssl_ca {
@@ -267,9 +268,9 @@ impl<'a> SchemaState<'a> {
         if !self.mariadb {
             return Ok(());
         }
-        match self.options.get_ssl_mode() {
-            MySqlSslMode::Required => {}
-            MySqlSslMode::VerifyIdentity if self.credentials.ssl_ca.is_some() => {}
+        match self.options.ssl_mode {
+            SslMode::Require => {}
+            SslMode::VerifyFull if self.credentials.ssl_ca.is_some() => {}
             _ => {
                 return Err(DatabaseError::UnsupportedSchema(
                     "MariaDB schema snapshots require TLS mode required or verify_identity with a CA",

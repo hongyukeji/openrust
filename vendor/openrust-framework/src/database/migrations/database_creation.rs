@@ -161,7 +161,9 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
         Pool::Mysql(pools) => {
             let pool = pools.last().expect("configured MySQL write pools");
             (
-                pool.connect_options(),
+                std::sync::Arc::new(crate::database::mysql_native::Endpoint::from_sqlx(
+                    &pool.connect_options(),
+                )),
                 pool.options().get_acquire_timeout(),
                 false,
             )

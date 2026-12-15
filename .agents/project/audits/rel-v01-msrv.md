@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0，database_sql 过滤 mysql_socket_driver、native_mysql_queries、mysql_typed_tls_preference、refused_database_connections，database_testing 过滤 managed_mysql_test_schemas，5 项通过。临时 Docker MySQL 8.4、MariaDB 11.8.10 禁用 TLS，验证原生事务、混合读写、明文回退与拒绝连接、测试库隔离和 Artisan 迁移（target/tmp/rel-p0-mysql-endpoint-{1,2}.log）。未验 MySQL Schema 客户端导出、Unix 套接字。
+
+LR-03（2311edc61）：MySQL 原生连接、测试建库和迁移使用不含凭据的内部端点参数；Schema 与跨库比较使用同一端点，旧 SQLx 在适配分支转换。不改变公开配置或默认值。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql refused_database_connections --locked --config profile.dev.debug=0` 通过（5.04s，target/tmp/rel-p0-refused-2.log）。绑定未监听的 IPv4 端口，原生 PostgreSQL、MySQL 查询与两个 SQLx 类型化连接均在 8 秒内返回端点、保留错误来源、识别断连且消息不含密码。三语内容及格式检查通过；未覆盖 Unix 套接字与 IPv6。
 
 LR-03 迁移影响（0032162e6）：原生 PostgreSQL、MySQL 和旧适配器带端点的拒绝连接错误改为 DatabaseError::ConnectionRefused；消费者从 error.original() 读取 endpoint，通过 Error::source 获取原始驱动错误。保留断连识别、查询位置及凭据保护。
