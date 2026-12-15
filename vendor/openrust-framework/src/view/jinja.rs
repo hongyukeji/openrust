@@ -336,10 +336,7 @@ fn helpers(environment: &mut Environment<'static>, format: Format) {
     });
     environment.add_function("csrf_field", |state: &State<'_, '_>| {
         needed_session(state, "csrf_field", |session| {
-            let mut markup = String::from("<input type=\"hidden\" name=\"_token\" value=\"");
-            crate::support::escape_html(&mut markup, session.token().unwrap_or_default());
-            markup.push_str("\">");
-            safe(markup)
+            safe(crate::session::token_field(session.token().unwrap_or_default()).into_string())
         })
     });
     environment.add_function("error", field_error);

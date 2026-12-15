@@ -114,7 +114,7 @@ struct RequestContext {
     application: WeakContextSnapshot,
     metadata: Mutex<Metadata>,
     identity: OnceLock<Arc<()>>,
-    session_cache: Mutex<Option<crate::session::CacheAttributes>>,
+    session_state: Mutex<Option<crate::session::SessionState>>,
     route: Mutex<RouteValues>,
     page_head: OnceLock<Mutex<crate::head::RequestHead>>,
 }
@@ -211,7 +211,7 @@ pub(crate) async fn scope<F: Future>(
                 application: context_snapshot().downgrade(),
                 metadata: Mutex::new(metadata),
                 identity: OnceLock::new(),
-                session_cache: Mutex::default(),
+                session_state: Mutex::default(),
                 route: Mutex::default(),
                 page_head: OnceLock::new(),
             })),
@@ -427,12 +427,12 @@ pub(crate) fn refresh_metadata(request: &Request) {
             values,
         );
         *context
-            .session_cache
+            .session_state
             .lock()
             .expect("request session cache poisoned") = request
             .session()
             .ok()
-            .map(|session| session.cache_attributes().clone());
+            .map(|session| session.request_state());
         (previous, route)
     });
     drop(retired);
@@ -484,7 +484,7 @@ pub(crate) fn attribute(container: &Container, name: &str) -> Option<ParameterVa
     })
 }
 
-pub(crate) fn set_session_cache(request: &Request, cache: Option<crate::session::CacheAttributes>) {
+pub(crate) fn set_session_state(request: &Request, state: Option<crate::session::SessionState>) {
     with_context(|context| {
         if Arc::ptr_eq(
             &context
@@ -496,9 +496,9 @@ pub(crate) fn set_session_cache(request: &Request, cache: Option<crate::session:
             &request.attributes().0,
         ) {
             *context
-                .session_cache
+                .session_state
                 .lock()
-                .expect("request session cache poisoned") = cache;
+                .expect("请求会话状态锁已损坏") = state;
         }
     });
 }
@@ -517,14 +517,23 @@ pub(crate) fn auth_provider<P: Send + Sync + 'static>(
     })
 }
 
-pub(crate) fn session_cache(container: &Container) -> Option<crate::session::CacheAttributes> {
+fn session_state(container: &Container) -> Option<crate::session::SessionState> {
     read_context(container, |context| {
         context
-            .session_cache
+            .session_state
             .lock()
-            .expect("request session cache poisoned")
+            .expect("请求会话状态锁已损坏")
             .clone()
     })
+}
+
+pub(crate) fn session_cache(container: &Container) -> Option<crate::session::CacheAttributes> {
+    Some(session_state(container)?.cache)
+}
+
+pub(crate) fn csrf_token(container: &Container) -> Option<String> {
+    let state = session_state(container)?;
+    Some(state.token.lock().expect("会话令牌锁已损坏").clone())
 }
 
 pub(crate) fn route_parameter(container: &Container, name: &str) -> Option<ParameterValue> {

@@ -62,6 +62,12 @@ async fn rotate(session: Session) -> Result<Json<Value>, HttpError> {
     session.regenerate()?;
     assert_ne!(session.id(), intermediate);
     assert_ne!(session.token(), token);
+    let current = openrust::session::csrf_token()?;
+    assert_eq!(current, session.token());
+    assert_eq!(
+        openrust::session::csrf_field()?.as_str(),
+        format!(r#"<input type="hidden" name="_token" value="{current}" autocomplete="off">"#)
+    );
     snapshot(session)
 }
 

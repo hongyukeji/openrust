@@ -39,6 +39,25 @@ pub use null_session_handler::NullSessionHandler;
 pub use session_manager::SessionManager;
 pub use session_service_provider::SessionServiceProvider;
 pub use store::Store;
+pub(crate) use store::SessionState;
+
+/// 当前请求的 CSRF 令牌，未启动会话时返回错误。
+pub fn csrf_token() -> crate::Result<String> {
+    let owner = crate::support::facades::current_container().ok_or(SessionError::Configuration)?;
+    crate::http::request_context::csrf_token(&owner).ok_or_else(|| SessionError::Configuration.into())
+}
+
+/// 生成可以直接放入表单的隐藏字段。
+pub fn csrf_field() -> crate::Result<crate::http::Html> {
+    Ok(token_field(&csrf_token()?))
+}
+
+pub(crate) fn token_field(token: &str) -> crate::http::Html {
+    let mut html = String::from(r#"<input type="hidden" name="_token" value=""#);
+    crate::support::escape_html(&mut html, token);
+    html.push_str(r#"" autocomplete="off">"#);
+    crate::http::Html::raw(html)
+}
 pub(crate) use store::random_alphanumeric;
 pub(crate) use store::{
     CacheAttributes, PASSWORD_CONFIRMED_AT, confirmation_seconds, get as get_attribute,

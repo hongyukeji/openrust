@@ -11,6 +11,12 @@ use super::{SessionError, SessionFuture, SessionResult, Value, Write};
 
 type Attributes = BTreeMap<String, Value>;
 pub(crate) type CacheAttributes = Arc<Mutex<Attributes>>;
+
+#[derive(Clone)]
+pub(crate) struct SessionState {
+    pub(crate) cache: CacheAttributes,
+    pub(crate) token: Arc<Mutex<String>>,
+}
 type SessionMatcher = Box<dyn Fn(&[u8]) -> bool + Send + Sync>;
 
 struct StaleSessions {
@@ -46,6 +52,7 @@ pub struct Store {
     handler: Box<dyn SessionHandler>,
     attributes: Attributes,
     cache: CacheAttributes,
+    token: Arc<Mutex<String>>,
     started: bool,
     write_mode: Write,
     replaced_id: Option<String>,
@@ -60,6 +67,7 @@ impl Store {
             handler,
             attributes: Attributes::new(),
             cache: Arc::default(),
+            token: Arc::default(),
             started: false,
             write_mode: Write::New,
             replaced_id: None,
@@ -82,8 +90,15 @@ impl Store {
         crate::cache::Cache::store(Some("session"))
     }
 
-    pub(crate) fn cache_attributes(&self) -> &CacheAttributes {
-        &self.cache
+    pub(crate) fn request_state(&self) -> SessionState {
+        SessionState {
+            cache: self.cache.clone(),
+            token: self.token.clone(),
+        }
+    }
+
+    fn sync_token(&self) {
+        *self.token.lock().expect("会话令牌锁已损坏") = self.token().unwrap_or_default().to_owned();
     }
 
     pub(crate) fn destroy_other_sessions_after_save(
@@ -158,6 +173,7 @@ impl Store {
         if self.token().is_none() {
             self.regenerate_token()?;
         }
+        self.sync_token();
         self.started = true;
         Ok(())
     }
@@ -244,6 +260,7 @@ impl Store {
     /// 与保存操作使用同一老化规则，可显式推进闪存生命周期。
     pub fn age_flash_data(&mut self) {
         age_attributes(&mut self.attributes);
+        self.sync_token();
     }
 
     fn flash_keys(&self, key: &str) -> Vec<String> {
@@ -336,6 +353,7 @@ impl Session for Store {
             }
             attributes.remove(CACHE_PAYLOAD_KEY);
             self.attributes = attributes;
+            self.sync_token();
             self.started = false;
             Ok(())
         })
@@ -356,11 +374,18 @@ impl Session for Store {
     }
 
     fn pull(&mut self, key: &str) -> Option<Value> {
-        remove(&mut self.attributes, key)
+        let value = remove(&mut self.attributes, key);
+        if key == "_token" {
+            self.sync_token();
+        }
+        value
     }
 
     fn put(&mut self, key: &str, value: Value) -> SessionResult<()> {
         insert(&mut self.attributes, key, value);
+        if key == "_token" || key.starts_with("_token.") {
+            self.sync_token();
+        }
         Ok(())
     }
 
@@ -372,6 +397,7 @@ impl Session for Store {
 
     fn flush(&mut self) {
         self.attributes.clear();
+        self.sync_token();
         self.cache.lock().expect("session cache poisoned").clear();
     }
 

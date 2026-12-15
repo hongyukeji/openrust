@@ -512,7 +512,7 @@ impl Request {
     }
 
     pub(crate) fn attach_session(&mut self, session: crate::session::Store) {
-        context::set_session_cache(self, Some(session.cache_attributes().clone()));
+        context::set_session_state(self, Some(session.request_state()));
         self.session.set(session);
     }
 
@@ -531,18 +531,13 @@ impl Request {
 
     pub(crate) fn restore_handler_session(&mut self) -> Result<(), crate::session::SessionError> {
         if self.session.reclaim()? {
-            context::set_session_cache(
-                self,
-                self.session
-                    .as_ref()
-                    .map(|store| store.cache_attributes().clone()),
-            );
+            context::set_session_state(self, self.session.as_ref().map(|store| store.request_state()));
         }
         Ok(())
     }
 
     pub(crate) fn take_session(&mut self) -> Option<crate::session::Store> {
-        context::set_session_cache(self, None);
+        context::set_session_state(self, None);
         self.session.reclaim().ok()?;
         self.session.take()
     }

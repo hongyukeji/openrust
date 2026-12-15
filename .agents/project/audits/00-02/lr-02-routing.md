@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 session/mod.rs 增加公开 csrf_token/ csrf_field，复用请求上下文隔离当前会话，统一两个模板引擎的隐藏字段。typed_session 已增加连续轮换断言，未运行。
+
 类型化 Session 轮换迁移：按 7837d40d8 session/mod.rs 和 session/middleware.rs 将 regenerate、invalidate 改为同步 Result，调用者移除 .await。原 ID 延迟到保存前删除，连续轮换保留第一个 ID。Store 原异步入口仍兼容。尚待 HTTP 与驱动失败验收。
 
 迁移影响（7837d40d8 session/mod.rs）：类型化 Session 常规读写由 Result 改为直接值、Option 或 ()；显式错误处理改用 try_*，HTTP 与广播使用方同步迁移。底层 Store、静态门面不变。驱动异步再生成与失效仍独立核对。未验收。

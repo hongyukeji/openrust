@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：新增 session::csrf_token 和 csrf_field，请求上下文同步会话令牌，Blade 和 MiniJinja 复用字段生成逻辑。尚未编译验收。
+
 LR-02：类型化 Session 同步轮换 ID 和令牌，保存时异步删除原 ID。底层异步 Store 入口不变。未实测。
 
 LR-02：类型化 Session 常规读写直接返回，错误处理使用 try_*；广播授权消费者保留错误传播。未编译验收。

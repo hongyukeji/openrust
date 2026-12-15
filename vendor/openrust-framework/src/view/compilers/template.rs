@@ -2059,7 +2059,7 @@ fn render_form_nodes(
                 let token = context.request.csrf_token().ok_or_else(|| {
                     render_error("The Blade CSRF field requires an active session.")
                 })?;
-                hidden_field(output, "_token", &token);
+                output.push_str(crate::session::token_field(&token).as_str());
             }
             Node::Method(expression) => {
                 hidden_field(
