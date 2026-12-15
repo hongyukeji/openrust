@@ -292,7 +292,6 @@ impl Lock {
             ))
         }))
     }
-
 }
 
 impl LockContract for Lock {

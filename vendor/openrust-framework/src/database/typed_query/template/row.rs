@@ -483,7 +483,9 @@ mod sqlite_temporal;
 
 impl QueryDecode for jiff::civil::Date {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
-        String::decode_query_value(value)?.parse().map_err(|_| invalid::<Self>())
+        String::decode_query_value(value)?
+            .parse()
+            .map_err(|_| invalid::<Self>())
     }
 
     fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
@@ -493,7 +495,9 @@ impl QueryDecode for jiff::civil::Date {
 
 impl QueryDecode for jiff::civil::DateTime {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
-        String::decode_query_value(value)?.parse().map_err(|_| invalid::<Self>())
+        String::decode_query_value(value)?
+            .parse()
+            .map_err(|_| invalid::<Self>())
     }
 
     fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {

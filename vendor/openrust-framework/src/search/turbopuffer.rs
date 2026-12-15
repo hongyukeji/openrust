@@ -10,8 +10,7 @@ use crate::{
 };
 
 use super::{
-    Document, Engine, Field, Filter, Hits, Index, Kind, Operator, Ranking,
-    Search,
+    Document, Engine, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search,
     engine::{EngineParameters, http_found, http_success, weighted_text_fields},
     semantic::{EMBEDDING_COLUMN, document_text},
 };

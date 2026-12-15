@@ -24,7 +24,9 @@ impl Redis {
         if name.is_empty() || matches!(name.as_str(), "client" | "options" | "clusters") {
             return Err(super::RedisError::InvalidConfiguration);
         }
-        connection.definition().map_err(|_| super::RedisError::InvalidConfiguration)?;
+        connection
+            .definition()
+            .map_err(|_| super::RedisError::InvalidConfiguration)?;
         Self::get_facade_root()?.add_connection(name, connection);
         Ok(())
     }

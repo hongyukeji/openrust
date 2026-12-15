@@ -17,14 +17,27 @@ pub(super) fn exporter(
     use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
     use opentelemetry_sdk::{Resource, resource::TelemetryResourceDetector, trace::Sampler};
 
-    let Some(endpoint) = settings.endpoint else { return Ok(None) };
-    let name = settings.service_name.or_else(|| {
-        settings.resource_attributes.get("service.name").filter(|s| !s.is_empty()).cloned()
-    }).unwrap_or(app_name);
+    let Some(endpoint) = settings.endpoint else {
+        return Ok(None);
+    };
+    let name = settings
+        .service_name
+        .or_else(|| {
+            settings
+                .resource_attributes
+                .get("service.name")
+                .filter(|s| !s.is_empty())
+                .cloned()
+        })
+        .unwrap_or(app_name);
     let resource = Resource::builder_empty()
         .with_detector(Box::new(TelemetryResourceDetector))
-        .with_attributes(settings.resource_attributes.into_iter()
-            .map(|(key, value)| opentelemetry::KeyValue::new(key, value)))
+        .with_attributes(
+            settings
+                .resource_attributes
+                .into_iter()
+                .map(|(key, value)| opentelemetry::KeyValue::new(key, value)),
+        )
         .with_service_name(name)
         .build();
     let sampler = match settings.sampler {
@@ -33,22 +46,29 @@ pub(super) fn exporter(
         Policy::TraceIdRatio(ratio) => Sampler::TraceIdRatioBased(ratio),
         Policy::ParentBasedAlwaysOn => Sampler::ParentBased(Box::new(Sampler::AlwaysOn)),
         Policy::ParentBasedAlwaysOff => Sampler::ParentBased(Box::new(Sampler::AlwaysOff)),
-        Policy::ParentBasedTraceIdRatio(ratio) => Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(ratio))),
+        Policy::ParentBasedTraceIdRatio(ratio) => {
+            Sampler::ParentBased(Box::new(Sampler::TraceIdRatioBased(ratio)))
+        }
     };
     // SDK 会再次解码请求头；保留环境配置中已经解码的百分号。
-    let headers = settings.headers.into_iter()
-        .map(|(key, value)| (key, value.replace('%', "%25"))).collect();
+    let headers = settings
+        .headers
+        .into_iter()
+        .map(|(key, value)| (key, value.replace('%', "%25")))
+        .collect();
     let exporter = opentelemetry_otlp::SpanExporter::builder()
         .with_http()
         .with_endpoint(endpoint)
         .with_headers(headers)
         .build()
         .map_err(|_| super::LoggingError::OpenTelemetry)?;
-    Ok(Some(SdkTracerProvider::builder()
-        .with_resource(resource)
-        .with_sampler(sampler)
-        .with_batch_exporter(exporter)
-        .build()))
+    Ok(Some(
+        SdkTracerProvider::builder()
+            .with_resource(resource)
+            .with_sampler(sampler)
+            .with_batch_exporter(exporter)
+            .build(),
+    ))
 }
 
 pub(super) fn layer(
@@ -56,9 +76,13 @@ pub(super) fn layer(
     level: &LogLevel,
 ) -> Box<dyn Layer<Registry> + Send + Sync> {
     let spans = filter_fn(|meta| meta.is_span() && *meta.level() <= tracing::Level::DEBUG);
-    let events = level.filter().and(filter_fn(|meta| meta.is_event() && application_event(meta)));
+    let events = level
+        .filter()
+        .and(filter_fn(|meta| meta.is_event() && application_event(meta)));
     let external = filter_fn(|meta| !meta.target().starts_with("opentelemetry"));
-    let framework = level.filter().and(filter_fn(|meta| meta.is_event() && framework_event(meta)));
+    let framework = level
+        .filter()
+        .and(filter_fn(|meta| meta.is_event() && framework_event(meta)));
     let parents = filter_fn(|meta| meta.is_span() && *meta.level() <= tracing::Level::DEBUG);
     tracing_opentelemetry::layer()
         .with_tracer(provider.tracer(env!("CARGO_PKG_NAME")))
@@ -77,32 +101,49 @@ fn application_event(meta: &tracing::Metadata<'_>) -> bool {
     }
     !meta.file().is_some_and(|file| {
         let file = file.replace('\\', "/");
-        file.contains("/registry/src/") || file.contains("/git/checkouts/")
+        file.contains("/registry/src/")
+            || file.contains("/git/checkouts/")
             || file.starts_with("/rustc/")
     })
 }
 
 fn framework_event(meta: &tracing::Metadata<'_>) -> bool {
     meta.target() == env!("CARGO_CRATE_NAME")
-        || meta.target().starts_with(concat!(env!("CARGO_CRATE_NAME"), "::"))
-        || meta.file().is_some_and(|path| path.replace('\\', "/").contains("vendor/openrust-framework/"))
+        || meta
+            .target()
+            .starts_with(concat!(env!("CARGO_CRATE_NAME"), "::"))
+        || meta.file().is_some_and(|path| {
+            path.replace('\\', "/")
+                .contains("vendor/openrust-framework/")
+        })
 }
 
 struct FrameworkEvents;
 
 impl Layer<Registry> for FrameworkEvents {
-    fn on_event(&self, event: &tracing::Event<'_>, ctx: tracing_subscriber::layer::Context<'_, Registry>) {
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        ctx: tracing_subscriber::layer::Context<'_, Registry>,
+    ) {
         use opentelemetry::trace::TraceContextExt;
         let meta = event.metadata();
-        if meta.fields().iter().any(|field| matches!(
-            field.name(), "to" | "from" | "cc" | "bcc" | "subject" | "html" | "text"
-        )) {
+        if meta.fields().iter().any(|field| {
+            matches!(
+                field.name(),
+                "to" | "from" | "cc" | "bcc" | "subject" | "html" | "text"
+            )
+        }) {
             return;
         }
-        let Some(span) = ctx.event_span(event) else { return };
+        let Some(span) = ctx.event_span(event) else {
+            return;
+        };
         let Some(context) = tracing::dispatcher::get_default(|dispatch| {
             tracing_opentelemetry::get_otel_context(&span.id(), dispatch)
-        }) else { return };
+        }) else {
+            return;
+        };
         let mut fields = EventFields(vec![
             opentelemetry::KeyValue::new("level", meta.level().as_str()),
             opentelemetry::KeyValue::new("target", meta.target()),
@@ -117,14 +158,43 @@ struct EventFields(Vec<opentelemetry::KeyValue>);
 impl EventFields {
     fn push(&mut self, field: &tracing::field::Field, value: impl Into<opentelemetry::Value>) {
         // 错误、SQL 和插值消息可能包含业务数据，不能直接导出。
-        if matches!(field.name(),
-            "action" | "asset" | "attachments" | "attempt" | "batch" | "callback" |
-            "channel" | "channels" | "dialect" | "duration_ms" | "event" | "exit_code" |
-            "id" | "job" | "key" | "location" | "mailable" | "mailer" | "method" |
-            "path" | "program" | "queue" | "reason" | "route" | "sender" | "socket" |
-            "socket_id" | "spans" | "stack" | "status" | "step" | "store"
+        if matches!(
+            field.name(),
+            "action"
+                | "asset"
+                | "attachments"
+                | "attempt"
+                | "batch"
+                | "callback"
+                | "channel"
+                | "channels"
+                | "dialect"
+                | "duration_ms"
+                | "event"
+                | "exit_code"
+                | "id"
+                | "job"
+                | "key"
+                | "location"
+                | "mailable"
+                | "mailer"
+                | "method"
+                | "path"
+                | "program"
+                | "queue"
+                | "reason"
+                | "route"
+                | "sender"
+                | "socket"
+                | "socket_id"
+                | "spans"
+                | "stack"
+                | "status"
+                | "step"
+                | "store"
         ) {
-            self.0.push(opentelemetry::KeyValue::new(field.name(), value));
+            self.0
+                .push(opentelemetry::KeyValue::new(field.name(), value));
         }
     }
 }

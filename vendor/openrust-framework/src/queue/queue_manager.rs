@@ -52,7 +52,9 @@ pub struct QueueSizes {
 
 impl QueueSizes {
     pub const fn total(&self) -> u64 {
-        self.pending.saturating_add(self.delayed).saturating_add(self.reserved)
+        self.pending
+            .saturating_add(self.delayed)
+            .saturating_add(self.reserved)
     }
 }
 
@@ -77,8 +79,14 @@ pub struct QueueManager {
     failed_flush_prohibited: AtomicBool,
 }
 
-type Connector = dyn Fn(&Container, &str, &Value, Option<crate::config::queue::ConnectionConfig>)
-    -> QueueResult<Arc<dyn Contract>> + Send + Sync;
+type Connector = dyn Fn(
+        &Container,
+        &str,
+        &Value,
+        Option<crate::config::queue::ConnectionConfig>,
+    ) -> QueueResult<Arc<dyn Contract>>
+    + Send
+    + Sync;
 type RedisPayloadMetadata = fn(&Payload) -> QueueResult<Value>;
 
 struct ConfiguredQueue {
@@ -409,25 +417,44 @@ impl QueueManager {
     pub(super) fn messaging_system(&self, connection: &str) -> Option<String> {
         let connections = self.config.get("queue.connections")?;
         let driver = connections.get(connection)?.get("driver")?.as_str()?;
-        Some(match driver {
-            "sqs" => "aws_sqs",
-            other => other,
-        }.to_owned())
+        Some(
+            match driver {
+                "sqs" => "aws_sqs",
+                other => other,
+            }
+            .to_owned(),
+        )
     }
 
     pub(crate) fn validate_drivers(&self) -> Result<(), String> {
         let Some(connections) = self.config.get("queue.connections") else {
             return Ok(());
         };
-        let entries = connections.as_object().ok_or("queue.connections 必须是连接配置映射")?;
-        let connectors = self.connectors.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entries = connections
+            .as_object()
+            .ok_or("queue.connections 必须是连接配置映射")?;
+        let connectors = self
+            .connectors
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (name, config) in entries {
-            let driver = config.get("driver").and_then(Value::as_str)
+            let driver = config
+                .get("driver")
+                .and_then(Value::as_str)
                 .filter(|driver| !driver.is_empty())
                 .ok_or_else(|| format!("队列连接 `{name}` 未指定驱动"))?;
-            if !matches!(driver, "sync" | "null" | "background" | "deferred" | "database"
-                | "redis" | "sqs" | "beanstalkd" | "failover")
-                && !connectors.contains_key(&driver.to_ascii_lowercase())
+            if !matches!(
+                driver,
+                "sync"
+                    | "null"
+                    | "background"
+                    | "deferred"
+                    | "database"
+                    | "redis"
+                    | "sqs"
+                    | "beanstalkd"
+                    | "failover"
+            ) && !connectors.contains_key(&driver.to_ascii_lowercase())
             {
                 return Err(format!("队列连接 `{name}` 使用了未注册的驱动 `{driver}`"));
             }
@@ -436,7 +463,8 @@ impl QueueManager {
     }
 
     pub fn connection_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.config
+        let mut names: Vec<String> = self
+            .config
             .get("queue.connections")
             .and_then(|value| value.as_object().map(|map| map.keys().cloned().collect()))
             .unwrap_or_default();
@@ -452,10 +480,13 @@ impl QueueManager {
         else {
             return Ok(None);
         };
-        let oldest_pending = metrics.oldest_pending.map(|seconds| {
-            let seconds = i64::try_from(seconds).map_err(|_| QueueError::InvalidPayload)?;
-            crate::time::Timestamp::from_second(seconds).map_err(|_| QueueError::InvalidPayload)
-        }).transpose()?;
+        let oldest_pending = metrics
+            .oldest_pending
+            .map(|seconds| {
+                let seconds = i64::try_from(seconds).map_err(|_| QueueError::InvalidPayload)?;
+                crate::time::Timestamp::from_second(seconds).map_err(|_| QueueError::InvalidPayload)
+            })
+            .transpose()?;
         Ok(Some(QueueSizes {
             pending,
             delayed,
@@ -473,11 +504,17 @@ impl QueueManager {
             }
         }
         let raw = config.into_value().map_err(backend)?;
-        let definitions = original.into_iter().map(|(name, connection)| {
-            let snapshot = raw["connections"][&name].clone();
-            (name, (snapshot, connection))
-        }).collect();
-        let mut registered = self.definitions.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let definitions = original
+            .into_iter()
+            .map(|(name, connection)| {
+                let snapshot = raw["connections"][&name].clone();
+                (name, (snapshot, connection))
+            })
+            .collect();
+        let mut registered = self
+            .definitions
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.resolving.load(Ordering::Acquire) {
             return Err(QueueError::InvalidConfiguration);
         }
@@ -496,7 +533,10 @@ impl QueueManager {
         + Sync
         + 'static,
     ) {
-        self.register_connector(driver.into(), Arc::new(move |app, name, raw, _| connector(app, name, raw)));
+        self.register_connector(
+            driver.into(),
+            Arc::new(move |app, name, raw, _| connector(app, name, raw)),
+        );
     }
 
     fn register_connector(&self, driver: String, connector: Arc<Connector>) {
@@ -517,9 +557,15 @@ impl QueueManager {
         + Sync
         + 'static,
     ) {
-        self.register_connector(driver.into(), Arc::new(move |app, name, raw, registered| {
-            connector(app, super::ConnectionDefinition::new(name, raw, registered)?)
-        }));
+        self.register_connector(
+            driver.into(),
+            Arc::new(move |app, name, raw, registered| {
+                connector(
+                    app,
+                    super::ConnectionDefinition::new(name, raw, registered)?,
+                )
+            }),
+        );
     }
 
     pub(crate) fn default_is_synchronous(&self) -> QueueResult<bool> {
@@ -744,10 +790,7 @@ impl QueueManager {
         ))
     }
 
-    pub(super) async fn send_bulk(
-        &self,
-        jobs: Vec<(String, String, Payload)>,
-    ) -> QueueResult<()> {
+    pub(super) async fn send_bulk(&self, jobs: Vec<(String, String, Payload)>) -> QueueResult<()> {
         let mut jobs = jobs.into_iter().peekable();
         while let Some((connection, queue, job)) = jobs.next() {
             let configured = self.resolve(Some(&connection))?;
@@ -762,19 +805,26 @@ impl QueueManager {
             while let Some(payload) = current {
                 let single = configured.synchronous
                     || payload.debounce_id.is_some()
-                    || self.registry.handler(payload.name())
-                        .and_then(|handler| handler.unique_job(&payload)).is_some();
+                    || self
+                        .registry
+                        .handler(payload.name())
+                        .and_then(|handler| handler.unique_job(&payload))
+                        .is_some();
                 if single {
-                    self.flush_bulk(&configured, &queue, &options, &mut group).await?;
+                    self.flush_bulk(&configured, &queue, &options, &mut group)
+                        .await?;
                     super::debounce::dispatch(payload, options.clone()).await?;
                 } else if !self.record_fake(&payload, &options)? {
                     group.push(payload);
                 }
-                current = jobs.next_if(|(name, destination, _)| {
-                    Some(name) == options.connection.as_ref() && destination == &queue
-                }).map(|(_, _, job)| job);
+                current = jobs
+                    .next_if(|(name, destination, _)| {
+                        Some(name) == options.connection.as_ref() && destination == &queue
+                    })
+                    .map(|(_, _, job)| job);
             }
-            self.flush_bulk(&configured, &queue, &options, &mut group).await?;
+            self.flush_bulk(&configured, &queue, &options, &mut group)
+                .await?;
         }
         Ok(())
     }
@@ -790,15 +840,25 @@ impl QueueManager {
             return Ok(());
         }
         use crate::foundation::observability::{self, Operation, Outcome};
-        let owner = self.owner.upgrade().ok_or(QueueError::InvalidConfiguration)?;
+        let owner = self
+            .owner
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?;
         for job in group.iter_mut() {
             if configured.capture_context_on_dispatch {
                 self.capture_context(job)?;
             }
-            observability::begin(&owner, Operation::JobCreate {
-                destination: queue,
-                trace: &mut job.trace_context,
-            }).run(std::future::ready(()), |()| Outcome::JobDispatch { failed: false }).await;
+            observability::begin(
+                &owner,
+                Operation::JobCreate {
+                    destination: queue,
+                    trace: &mut job.trace_context,
+                },
+            )
+            .run(std::future::ready(()), |()| Outcome::JobDispatch {
+                failed: false,
+            })
+            .await;
             *job = job.for_dispatch().into_owned();
             emit_queueing(&owner, configured.queue.as_ref(), job, options).await?;
         }
@@ -1128,7 +1188,8 @@ impl QueueManager {
         cause: &QueueError,
         names: &[super::ChainCatchEntry],
     ) {
-        self.run_chain_callbacks_with_timeout(job, cause, names, None).await;
+        self.run_chain_callbacks_with_timeout(job, cause, names, None)
+            .await;
     }
 
     pub(super) async fn run_chain_callbacks_with_timeout(
@@ -1648,13 +1709,19 @@ impl QueueManager {
         cause: Option<&QueueError>,
     ) -> QueueResult<()> {
         if let Some(parent) = &continuation.parent {
-            let stored_error = continuation.failure_timeout
+            let stored_error = continuation
+                .failure_timeout
                 .map(super::typed_job::timeout_cause)
-                .or_else(|| continuation.failure.as_ref().map(|message| QueueError::Execution {
-                    source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(
-                        crate::fail(message.clone()),
-                    )),
-                }));
+                .or_else(|| {
+                    continuation
+                        .failure
+                        .as_ref()
+                        .map(|message| QueueError::Execution {
+                            source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(
+                                crate::fail(message.clone()),
+                            )),
+                        })
+                });
             if let Some(owner) = self.owner.upgrade() {
                 let result = Box::pin(super::worker::record_nested_batch(
                     &owner,
@@ -1714,7 +1781,10 @@ impl QueueManager {
     fn resolve(&self, name: Option<&str>) -> QueueResult<Arc<ConfiguredQueue>> {
         if !self.resolving.load(Ordering::Acquire) {
             // 首次解析与注册互斥，工厂执行期间不持有配置锁。
-            let _registered = self.definitions.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let _registered = self
+                .definitions
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.resolving.store(true, Ordering::Release);
         }
         let default;
@@ -1772,7 +1842,10 @@ impl QueueManager {
                 .owner
                 .upgrade()
                 .ok_or(QueueError::InvalidConfiguration)?;
-            let registered = self.definitions.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+            let registered = self
+                .definitions
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .get(name)
                 .filter(|(snapshot, _)| snapshot == &raw)
                 .map(|(_, connection)| connection.clone());
@@ -1954,7 +2027,9 @@ impl QueueManager {
                         block_for: match &settings.block_for {
                             None => 0,
                             Some(BlockFor::Seconds(seconds)) => *seconds,
-                            Some(BlockFor::Exact(_)) => return Err(QueueError::InvalidConfiguration),
+                            Some(BlockFor::Exact(_)) => {
+                                return Err(QueueError::InvalidConfiguration);
+                            }
                         },
                         registry,
                     }),
@@ -1975,7 +2050,9 @@ impl QueueManager {
                     queue,
                     retry_after,
                     block_for: settings.block_for.as_ref().map(|wait| match wait {
-                        BlockFor::Seconds(seconds) => std::time::Duration::from_secs(u64::from(*seconds)),
+                        BlockFor::Seconds(seconds) => {
+                            std::time::Duration::from_secs(u64::from(*seconds))
+                        }
                         BlockFor::Exact(duration) => *duration,
                     }),
                     connection,

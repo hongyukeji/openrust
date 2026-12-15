@@ -1,6 +1,6 @@
 use crate::{
     contracts::{http::Middleware, session::Session},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     view::ViewValue,
 };
 

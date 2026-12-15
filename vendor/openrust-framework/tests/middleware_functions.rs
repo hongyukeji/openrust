@@ -6,7 +6,7 @@ use openrust::{
     container::Inject,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{configuration::Routing, http::Kernel},
-    http::{HttpError, BorrowedNext, Request, Response, StatusCode, abort, middleware},
+    http::{BorrowedNext, HttpError, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router},
     testing::TestApp,
 };
@@ -15,7 +15,11 @@ use openrust::{
 struct Visits(Mutex<Vec<String>>);
 
 #[middleware]
-async fn record_visits(visits: Inject<Visits>, request: &mut Request, next: BorrowedNext<'_>) -> Response {
+async fn record_visits(
+    visits: Inject<Visits>,
+    request: &mut Request,
+    next: BorrowedNext<'_>,
+) -> Response {
     (*visits)
         .0
         .lock()

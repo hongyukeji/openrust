@@ -8,9 +8,7 @@ use crate::{
     Result,
     contracts::routing::UrlGenerator as _,
     http::{FromRequest, HttpError, Method, Request, StatusCode},
-    routing::{
-        HandlerId, RouteHandler, Router, RoutingError, UrlError, UrlGenerator, UrlResult,
-    },
+    routing::{HandlerId, RouteHandler, Router, RoutingError, UrlError, UrlGenerator, UrlResult},
     support::facades::Url,
     time::Moment,
 };
@@ -93,8 +91,7 @@ impl ResumeUrl {
             query.append_pair(VALUE, value);
         }
         target.push_str(&query.finish());
-        self.generator
-            .signed_absolute_url(target, self.expiration)
+        self.generator.signed_absolute_url(target, self.expiration)
     }
 }
 

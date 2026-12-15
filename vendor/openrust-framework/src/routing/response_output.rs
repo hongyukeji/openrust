@@ -168,9 +168,7 @@ impl<U: Clone + Send + Sync + 'static> RouteDependency for Authenticated<U> {
     }
 }
 
-impl<U: crate::auth::Authenticatable> RouteDependency
-    for crate::auth::Passwords<U>
-{
+impl<U: crate::auth::Authenticatable> RouteDependency for crate::auth::Passwords<U> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
         request.with_container(Self::current()).await
     }
@@ -184,7 +182,11 @@ impl<U: MustVerifyEmail> RouteDependency for EmailVerification<U> {
 
 impl<U: Clone + Send + Sync + 'static> RouteDependency for Auth<U> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
-        if request.extensions().get::<crate::auth::AuthCache>().is_some() {
+        if request
+            .extensions()
+            .get::<crate::auth::AuthCache>()
+            .is_some()
+        {
             return Self::of(request.parts()).await;
         }
         request.with_container(async { Self::current() }).await

@@ -177,9 +177,11 @@ impl TestRequest {
     #[track_caller]
     pub fn from(mut self, page: &str) -> Self {
         // 应用可能尚未启动，但后续修改 Host 不能改变这里选定的来源。
-        let host = self.headers.get(header::HOST).map(|value| {
-            value.to_str().unwrap_or("localhost").to_owned()
-        }).or_else(|| self.uri.authority().map(ToString::to_string));
+        let host = self
+            .headers
+            .get(header::HOST)
+            .map(|value| value.to_str().unwrap_or("localhost").to_owned())
+            .or_else(|| self.uri.authority().map(ToString::to_string));
         self.referer = Some(Referer {
             page: HeaderValue::from_str(page).expect("无效的测试请求来源"),
             host,

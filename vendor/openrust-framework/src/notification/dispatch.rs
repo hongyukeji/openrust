@@ -1,9 +1,15 @@
 // 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
-use std::{any::{TypeId, type_name}, fmt, future::IntoFuture, marker::PhantomData, panic::Location};
-use futures_util::future::BoxFuture;
-use crate::{Result, time::Moment};
-use super::{Channel, ToChannel, Receives, __Deliver};
+use super::{__Deliver, Channel, Receives, ToChannel};
 use super::{Mail, ReceivesMail, ReceivesSms, Sms, ToMail, ToSms};
+use crate::{Result, time::Moment};
+use futures_util::future::BoxFuture;
+use std::{
+    any::{TypeId, type_name},
+    fmt,
+    future::IntoFuture,
+    marker::PhantomData,
+    panic::Location,
+};
 
 pub trait Notifiables<'a, N> {
     fn into_notifiables(self) -> Vec<&'a N>;
@@ -153,8 +159,8 @@ impl<'a, N: Sync, T: Notification<N>> IntoFuture for PendingSend<'a, N, T> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-
-            deliver(self.notification, &self.notifiables, None).await
+            deliver(self.notification, &self.notifiables, None)
+                .await
                 .map_err(|error| error.at(self.caller))
         })
     }
@@ -202,8 +208,8 @@ impl<'a, N: Sync, T: Notification<N>> IntoFuture for PendingQueue<'a, N, T> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-
-            deliver(self.notification, &self.notifiables, Some(self.placement)).await
+            deliver(self.notification, &self.notifiables, Some(self.placement))
+                .await
                 .map_err(|error| error.at(self.caller))
         })
     }
@@ -220,7 +226,9 @@ impl<N, T> fmt::Debug for PendingQueue<'_, N, T> {
 }
 
 async fn deliver<N: Sync, T: Notification<N>>(
-    notification: T, recipients: &[&N], placement: Option<Placement>,
+    notification: T,
+    recipients: &[&N],
+    placement: Option<Placement>,
 ) -> Result<()> {
     // 全部消息通过校验后才允许第一条投递。
     use crate::{notifications::NotificationFacade, support::facades::Facade};
@@ -250,7 +258,8 @@ async fn deliver<N: Sync, T: Notification<N>>(
             return crate::queue::after_commit(move || async move {
                 fake.record(notification, records);
                 Ok(())
-            }).await;
+            })
+            .await;
         }
         fake.record(notification, records);
         return Ok(());
@@ -281,30 +290,40 @@ impl Placement {
         }
         Ok(())
     }
-
 }
 
 mod sealed {
-    use super::{Messages, Route};
     use super::super::fake::ChannelMessage;
-    use std::sync::Arc;
+    use super::{__Deliver, BoxFuture, Placement, Receives, Result, Selected, ToChannel};
     use super::{Mail, ReceivesMail, ReceivesSms, Sms, ToMail, ToSms};
-    use super::{BoxFuture, Placement, Receives, Result, Selected, ToChannel, __Deliver};
+    use super::{Messages, Route};
+    use std::sync::Arc;
 
-    pub(super) type Prepared = Box<dyn FnOnce(Option<Placement>) -> BoxFuture<'static, Result<()>> + Send>;
+    pub(super) type Prepared =
+        Box<dyn FnOnce(Option<Placement>) -> BoxFuture<'static, Result<()>> + Send>;
     pub(super) type Prepare<T, N> = fn(&T, &N, Option<&mut Messages>) -> Result<Option<Prepared>>;
 
     pub trait Channel<T, N>: 'static {
         const NAME: &'static str;
         fn route(recipient: &N) -> Route;
-        fn prepare(notification: &T, recipient: &N, record: Option<&mut Messages>) -> Result<Option<Prepared>>;
+        fn prepare(
+            notification: &T,
+            recipient: &N,
+            record: Option<&mut Messages>,
+        ) -> Result<Option<Prepared>>;
     }
 
     impl<T: ToMail<N>, N: ReceivesMail> Channel<T, N> for Mail {
         const NAME: &'static str = "mail";
-        fn route(recipient: &N) -> Route { Route::Mail(recipient.mail_address()) }
+        fn route(recipient: &N) -> Route {
+            Route::Mail(recipient.mail_address())
+        }
 
-        fn prepare(notification: &T, recipient: &N, record: Option<&mut Messages>) -> Result<Option<Prepared>> {
+        fn prepare(
+            notification: &T,
+            recipient: &N,
+            record: Option<&mut Messages>,
+        ) -> Result<Option<Prepared>> {
             use crate::mail::{DeliveryRecipients, Mailable, PreparedMail};
             let Some(address) = recipient.mail_address() else {
                 return Ok(None);
@@ -312,31 +331,44 @@ mod sealed {
             let mailable = notification.mail(recipient)?;
             let mailer = crate::mail::Mail::mailer(mailable.mailer())?;
             let subject = std::any::type_name::<T>();
-            let message = PreparedMail::prepare(
-                &mailer, &mailable, DeliveryRecipients::to(vec![address]),
-            )?.with_kind(subject);
+            let message =
+                PreparedMail::prepare(&mailer, &mailable, DeliveryRecipients::to(vec![address]))?
+                    .with_kind(subject);
             if let Some(record) = record {
                 record.mailer = Some(mailer.name.clone());
-                record.mail = Some((crate::mail::Email::render(message.draft)?, Arc::new(mailable)));
+                record.mail = Some((
+                    crate::mail::Email::render(message.draft)?,
+                    Arc::new(mailable),
+                ));
                 return Ok(None);
             }
-            Ok(Some(Box::new(move |placement| Box::pin(async move {
-                let Some(placement) = placement else {
-                    if let Some(message) = message.send_to_fake(&mailer, mailable)? {
-                        message.send(false).await?;
-                    }
-                    return Ok(());
-                };
-                message.queue_after_commit(mailer, subject, placement.into_options(), mailable).await
-            }))))
+            Ok(Some(Box::new(move |placement| {
+                Box::pin(async move {
+                    let Some(placement) = placement else {
+                        if let Some(message) = message.send_to_fake(&mailer, mailable)? {
+                            message.send(false).await?;
+                        }
+                        return Ok(());
+                    };
+                    message
+                        .queue_after_commit(mailer, subject, placement.into_options(), mailable)
+                        .await
+                })
+            })))
         }
     }
 
     impl<T: ToSms<N>, N: ReceivesSms> Channel<T, N> for Sms {
         const NAME: &'static str = "sms";
-        fn route(recipient: &N) -> Route { Route::Sms(recipient.sms_number()) }
+        fn route(recipient: &N) -> Route {
+            Route::Sms(recipient.sms_number())
+        }
 
-        fn prepare(notification: &T, recipient: &N, record: Option<&mut Messages>) -> Result<Option<Prepared>> {
+        fn prepare(
+            notification: &T,
+            recipient: &N,
+            record: Option<&mut Messages>,
+        ) -> Result<Option<Prepared>> {
             let Some(number) = recipient.sms_number() else {
                 return Ok(None);
             };
@@ -345,48 +377,67 @@ mod sealed {
                 record.sms = Some(message.message);
                 return Ok(None);
             }
-            Ok(Some(Box::new(move |placement| Box::pin(async move {
-                match placement {
-                    Some(placement) => message.queue(placement.into_options(), Some(std::any::type_name::<T>())).await,
-                    None => message.send().await.map(drop),
-                }
-            }))))
+            Ok(Some(Box::new(move |placement| {
+                Box::pin(async move {
+                    match placement {
+                        Some(placement) => {
+                            message
+                                .queue(placement.into_options(), Some(std::any::type_name::<T>()))
+                                .await
+                        }
+                        None => message.send().await.map(drop),
+                    }
+                })
+            })))
         }
     }
 
     impl<C: super::Channel, T: ToChannel<C, N>, N: Receives<C>> Channel<T, N> for C {
         const NAME: &'static str = C::NAME;
         fn route(recipient: &N) -> Route {
-            Route::Channel(C::NAME, serde_json::to_value(<N as Receives<C>>::route(recipient)).unwrap_or_default())
+            Route::Channel(
+                C::NAME,
+                serde_json::to_value(<N as Receives<C>>::route(recipient)).unwrap_or_default(),
+            )
         }
 
-        fn prepare(notification: &T, recipient: &N, record: Option<&mut Messages>) -> Result<Option<Prepared>> {
+        fn prepare(
+            notification: &T,
+            recipient: &N,
+            record: Option<&mut Messages>,
+        ) -> Result<Option<Prepared>> {
             let Some(route) = <N as Receives<C>>::route(recipient) else {
                 return Ok(None);
             };
             let message = <T as ToChannel<C, N>>::message(notification, recipient)?.into();
             C::check(&message)?;
             if let Some(record) = record {
-                record.channels.push(ChannelMessage { channel: C::NAME, message: Arc::new(message) });
+                record.channels.push(ChannelMessage {
+                    channel: C::NAME,
+                    message: Arc::new(message),
+                });
                 return Ok(None);
             }
-            Ok(Some(Box::new(move |placement| Box::pin(async move {
-                let Some(placement) = placement else {
-                    return C::send(route, message).await;
-                };
-                let job = __Deliver::<C>::new(route, message)?;
-                let mut pending = crate::queue::dispatch(job).display_name(std::any::type_name::<T>());
-                if let Some(connection) = placement.connection {
-                    pending = pending.on_connection(connection);
-                }
-                if let Some(queue) = placement.queue {
-                    pending = pending.on_queue(queue);
-                }
-                if let Some(delay) = placement.delay {
-                    pending = pending.delay(delay);
-                }
-                pending.await.map(drop)
-            }))))
+            Ok(Some(Box::new(move |placement| {
+                Box::pin(async move {
+                    let Some(placement) = placement else {
+                        return C::send(route, message).await;
+                    };
+                    let job = __Deliver::<C>::new(route, message)?;
+                    let mut pending =
+                        crate::queue::dispatch(job).display_name(std::any::type_name::<T>());
+                    if let Some(connection) = placement.connection {
+                        pending = pending.on_connection(connection);
+                    }
+                    if let Some(queue) = placement.queue {
+                        pending = pending.on_queue(queue);
+                    }
+                    if let Some(delay) = placement.delay {
+                        pending = pending.delay(delay);
+                    }
+                    pending.await.map(drop)
+                })
+            })))
         }
     }
 
@@ -413,7 +464,10 @@ mod sealed {
         }
     }
 
-    impl<C: super::Channel, T, N> Channels<T, N> for C where Self: super::Delivers<T,N> {
+    impl<C: super::Channel, T, N> Channels<T, N> for C
+    where
+        Self: super::Delivers<T, N>,
+    {
         fn add_all(selected: &mut Selected<T, N>) {
             selected.push::<Self>();
         }

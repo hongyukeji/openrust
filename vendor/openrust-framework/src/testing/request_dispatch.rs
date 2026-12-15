@@ -20,15 +20,22 @@ pub(super) struct Referer {
 
 impl Referer {
     fn resolve(self, app_url: &str) -> HeaderValue {
-        let Ok(page) = self.page.to_str() else { return self.page };
+        let Ok(page) = self.page.to_str() else {
+            return self.page;
+        };
         if page.contains("://") {
             return self.page;
         }
-        let Ok(app) = url::Url::parse(app_url) else { return self.page };
+        let Ok(app) = url::Url::parse(app_url) else {
+            return self.page;
+        };
         if !matches!(app.scheme(), "http" | "https") {
             return self.page;
         }
-        let host = self.host.as_deref().unwrap_or(&app[url::Position::BeforeHost..url::Position::AfterPort]);
+        let host = self
+            .host
+            .as_deref()
+            .unwrap_or(&app[url::Position::BeforeHost..url::Position::AfterPort]);
         url::Url::parse(&format!("{}://{host}", app.scheme()))
             .and_then(|root| root.join(page))
             .ok()
@@ -95,7 +102,10 @@ pub(super) async fn dispatch(
     }
     if let Some(referer) = options.referer {
         let configured = app.config()?.get("app.url");
-        let base = configured.as_ref().and_then(serde_json::Value::as_str).unwrap_or("http://localhost");
+        let base = configured
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("http://localhost");
         parts.headers.insert(header::REFERER, referer.resolve(base));
     }
     let test_request_uri = options.use_host_header.then(|| parts.uri.clone());

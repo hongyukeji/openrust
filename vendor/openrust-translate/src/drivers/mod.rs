@@ -179,7 +179,9 @@ impl Endpoint {
 fn transport_error(error: HttpError) -> TranslationError {
     match error {
         HttpError::Timeout => TranslationError::Timeout,
-        HttpError::BodyTooLarge | HttpError::InvalidJson(_) | HttpError::Decode(_) => TranslationError::InvalidResponse,
+        HttpError::BodyTooLarge | HttpError::InvalidJson(_) | HttpError::Decode(_) => {
+            TranslationError::InvalidResponse
+        }
         _ => TranslationError::Transport,
     }
 }

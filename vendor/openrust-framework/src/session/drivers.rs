@@ -40,7 +40,11 @@ impl Identity {
 
 /// 应用共享的会话后端。已有会话应按 ID 条件更新，避免恢复并发注销的记录。
 pub trait SessionStore: Send + Sync + 'static {
-    fn read(&self, id: &str, lifetime: Duration) -> impl Future<Output = crate::Result<Option<String>>> + Send;
+    fn read(
+        &self,
+        id: &str,
+        lifetime: Duration,
+    ) -> impl Future<Output = crate::Result<Option<String>>> + Send;
 
     fn write(
         &self,
@@ -53,11 +57,18 @@ pub trait SessionStore: Send + Sync + 'static {
 
     fn destroy(&self, id: &str) -> impl Future<Output = crate::Result<()>> + Send;
 
-    fn destroy_others(&self, _user_id: &Value, _except: &str) -> impl Future<Output = crate::Result<()>> + Send {
+    fn destroy_others(
+        &self,
+        _user_id: &Value,
+        _except: &str,
+    ) -> impl Future<Output = crate::Result<()>> + Send {
         async { Ok(()) }
     }
 
-    fn collect_garbage(&self, _lifetime: Duration) -> impl Future<Output = crate::Result<()>> + Send {
+    fn collect_garbage(
+        &self,
+        _lifetime: Duration,
+    ) -> impl Future<Output = crate::Result<()>> + Send {
         async { Ok(()) }
     }
 }
@@ -67,8 +78,17 @@ impl<S: SessionStore> SessionStore for Arc<S> {
         self.as_ref().read(id, lifetime).await
     }
 
-    async fn write(&self, id: &str, payload: String, lifetime: Duration, identity: &Identity, write: Write) -> crate::Result<()> {
-        self.as_ref().write(id, payload, lifetime, identity, write).await
+    async fn write(
+        &self,
+        id: &str,
+        payload: String,
+        lifetime: Duration,
+        identity: &Identity,
+        write: Write,
+    ) -> crate::Result<()> {
+        self.as_ref()
+            .write(id, payload, lifetime, identity, write)
+            .await
     }
 
     async fn destroy(&self, id: &str) -> crate::Result<()> {
@@ -93,7 +113,9 @@ pub struct Drivers {
 
 impl std::fmt::Debug for Drivers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Drivers").field("drivers", &self.factories.keys()).finish()
+        f.debug_struct("Drivers")
+            .field("drivers", &self.factories.keys())
+            .finish()
     }
 }
 
@@ -105,27 +127,36 @@ impl Drivers {
         Fut: Future<Output = crate::Result<S>> + Send + 'static,
     {
         let driver = name.to_ascii_lowercase();
-        self.factories.insert(driver.clone(), Box::new(move |manager, owner| {
-            let shared = Arc::new(Backend {
-                owner,
-                factory: Box::new(move |app| Box::pin(factory(app))),
-                store: OnceCell::new(),
-            });
-            manager.register_factory(driver, move |_, request, user, lifetime| {
-                let identity = Identity {
-                    ip_address: Some(request.ip()),
-                    user_agent: request.headers().get(::http::header::USER_AGENT)
-                        .map(|value| String::from_utf8_lossy(value.as_bytes()).chars().take(500).collect()),
-                    user_id: None,
-                };
-                Ok(Box::new(Handler {
-                    shared: shared.clone(),
-                    lifetime,
-                    identity,
-                    user: user.get_or_insert_with(Default::default).clone(),
-                }))
-            })
-        }));
+        self.factories.insert(
+            driver.clone(),
+            Box::new(move |manager, owner| {
+                let shared = Arc::new(Backend {
+                    owner,
+                    factory: Box::new(move |app| Box::pin(factory(app))),
+                    store: OnceCell::new(),
+                });
+                manager.register_factory(driver, move |_, request, user, lifetime| {
+                    let identity = Identity {
+                        ip_address: Some(request.ip()),
+                        user_agent: request.headers().get(::http::header::USER_AGENT).map(
+                            |value| {
+                                String::from_utf8_lossy(value.as_bytes())
+                                    .chars()
+                                    .take(500)
+                                    .collect()
+                            },
+                        ),
+                        user_id: None,
+                    };
+                    Ok(Box::new(Handler {
+                        shared: shared.clone(),
+                        lifetime,
+                        identity,
+                        user: user.get_or_insert_with(Default::default).clone(),
+                    }))
+                })
+            }),
+        );
         self
     }
 
@@ -146,15 +177,19 @@ struct Backend<S> {
 
 impl<S: SessionStore> Backend<S> {
     async fn resolve(&self) -> SessionResult<&S> {
-        self.store.get_or_try_init(|| async {
-            let app = self.owner.upgrade().ok_or(SessionError::Configuration)?;
-            let create = crate::support::facades::isolated_scope(app.clone(), async move {
-                (self.factory)(app).await
-            });
-            AssertUnwindSafe(create).catch_unwind().await
-                .map_err(|_| SessionError::Storage)?
-                .map_err(|_| SessionError::Storage)
-        }).await
+        self.store
+            .get_or_try_init(|| async {
+                let app = self.owner.upgrade().ok_or(SessionError::Configuration)?;
+                let create = crate::support::facades::isolated_scope(app.clone(), async move {
+                    (self.factory)(app).await
+                });
+                AssertUnwindSafe(create)
+                    .catch_unwind()
+                    .await
+                    .map_err(|_| SessionError::Storage)?
+                    .map_err(|_| SessionError::Storage)
+            })
+            .await
     }
 }
 
@@ -178,30 +213,56 @@ pub(super) fn json_id(id: &UserId) -> SessionResult<Value> {
 impl<S: SessionStore> SessionHandler for Handler<S> {
     fn read<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<Option<Vec<u8>>>> {
         Box::pin(async move {
-            self.shared.resolve().await?.read(id, self.lifetime).await
+            self.shared
+                .resolve()
+                .await?
+                .read(id, self.lifetime)
+                .await
                 .map(|payload| payload.map(String::into_bytes))
                 .map_err(|_| SessionError::Storage)
         })
     }
 
-    fn write<'a>(&'a mut self, id: &'a str, payload: &'a [u8]) -> SessionFuture<'a, SessionResult<()>> {
+    fn write<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+    ) -> SessionFuture<'a, SessionResult<()>> {
         self.write_with_mode(id, payload, Write::New)
     }
 
-    fn write_with_mode<'a>(&'a mut self, id: &'a str, payload: &'a [u8], mode: Write) -> SessionFuture<'a, SessionResult<()>> {
+    fn write_with_mode<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+        mode: Write,
+    ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            let payload = String::from_utf8(payload.to_vec()).map_err(|_| SessionError::InvalidValue)?;
-            self.identity.user_id = self.user.get()
+            let payload =
+                String::from_utf8(payload.to_vec()).map_err(|_| SessionError::InvalidValue)?;
+            self.identity.user_id = self
+                .user
+                .get()
                 .filter(|id| !matches!(id, UserId::Null))
-                .map(json_id).transpose()?;
-            self.shared.resolve().await?.write(id, payload, self.lifetime, &self.identity, mode)
-                .await.map_err(|_| SessionError::Storage)
+                .map(json_id)
+                .transpose()?;
+            self.shared
+                .resolve()
+                .await?
+                .write(id, payload, self.lifetime, &self.identity, mode)
+                .await
+                .map_err(|_| SessionError::Storage)
         })
     }
 
     fn destroy<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            self.shared.resolve().await?.destroy(id).await.map_err(|_| SessionError::Storage)
+            self.shared
+                .resolve()
+                .await?
+                .destroy(id)
+                .await
+                .map_err(|_| SessionError::Storage)
         })
     }
 
@@ -212,14 +273,23 @@ impl<S: SessionStore> SessionHandler for Handler<S> {
         _matches: &'a (dyn Fn(&[u8]) -> bool + Send + Sync),
     ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            self.shared.resolve().await?.destroy_others(&json_id(user_id)?, except)
-                .await.map_err(|_| SessionError::Storage)
+            self.shared
+                .resolve()
+                .await?
+                .destroy_others(&json_id(user_id)?, except)
+                .await
+                .map_err(|_| SessionError::Storage)
         })
     }
 
     fn gc(&mut self, lifetime: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         Box::pin(async move {
-            self.shared.resolve().await?.collect_garbage(lifetime).await.map_err(|_| SessionError::Storage)?;
+            self.shared
+                .resolve()
+                .await?
+                .collect_garbage(lifetime)
+                .await
+                .map_err(|_| SessionError::Storage)?;
             Ok(None)
         })
     }

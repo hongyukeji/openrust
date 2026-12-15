@@ -924,7 +924,10 @@ impl Event {
     }
 
     pub fn environments(&mut self, names: impl IntoIterator<Item = impl AsRef<str>>) -> &mut Self {
-        self.environments = names.into_iter().map(|name| name.as_ref().to_owned()).collect();
+        self.environments = names
+            .into_iter()
+            .map(|name| name.as_ref().to_owned())
+            .collect();
         self
     }
 

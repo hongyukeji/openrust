@@ -106,9 +106,13 @@ pub(crate) async fn serve(
                 if super::debounce::superseded(&request.payload).await {
                     return (Err(super::QueueError::Debounced), JobOutcome::Debounced);
                 }
-                let result = manager.fire_isolated_job(&mut context, &request.payload).await;
+                let result = manager
+                    .fire_isolated_job(&mut context, &request.payload)
+                    .await;
                 let outcome = if request.payload.delete_when_missing_models
-                    && result.as_ref().is_err_and(super::QueueError::is_missing_model)
+                    && result
+                        .as_ref()
+                        .is_err_and(super::QueueError::is_missing_model)
                 {
                     JobOutcome::MissingModels
                 } else if result.is_err() || context.fail_immediately {

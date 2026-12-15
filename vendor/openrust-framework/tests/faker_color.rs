@@ -82,7 +82,10 @@ fn faker_color_names_follow_locale_fallbacks_and_unique_history() {
             .collect();
         assert!(names.contains(safe), "{locale}");
         assert!(unique.safe_color_name().is_err(), "{locale}");
-        assert!(faker.unique_with_reset(true).safe_color_name().is_ok(), "{locale}");
+        assert!(
+            faker.unique_with_reset(true).safe_color_name().is_ok(),
+            "{locale}"
+        );
 
         let unique = faker.unique_with_reset(true);
         let mut found = false;

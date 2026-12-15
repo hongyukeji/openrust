@@ -10,10 +10,7 @@ pub use throttles_exceptions::{
     ExceptionThrottleLimiter, ThrottlesExceptions, ThrottlesExceptionsWithRedis,
 };
 
-use std::{
-    sync::Arc,
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use crate::{cache::Cache, contracts::queue::JobHandler};
 

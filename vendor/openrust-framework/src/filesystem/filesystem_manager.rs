@@ -108,7 +108,8 @@ impl FilesystemManager {
         if let Some(disk) = slot.adapter.get() {
             return Ok(Arc::clone(disk));
         }
-        let _initializing = slot.initializing
+        let _initializing = slot
+            .initializing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(disk) = slot.adapter.get() {
@@ -182,7 +183,12 @@ impl FilesystemManager {
                         .map_err(|_| FilesystemError::InvalidConfiguration)?,
                     permissions,
                     match mount {
-                        Some(prefix) if config.get("public").and_then(serde_json::Value::as_bool) == Some(true) => Some(prefix.to_owned()),
+                        Some(prefix)
+                            if config.get("public").and_then(serde_json::Value::as_bool)
+                                == Some(true) =>
+                        {
+                            Some(prefix.to_owned())
+                        }
                         Some(_) => None,
                         None => url,
                     },
@@ -191,14 +197,21 @@ impl FilesystemManager {
             Some("managed_cloud") => {
                 let settings: S3DiskConfig = serde_json::from_value(config.clone())
                     .map_err(|_| FilesystemError::InvalidConfiguration)?;
-                if settings.endpoint.is_none() || settings.key.is_none() || settings.secret.is_none() {
+                if settings.endpoint.is_none()
+                    || settings.key.is_none()
+                    || settings.secret.is_none()
+                {
                     return Err(FilesystemError::InvalidConfiguration);
                 }
                 if let Some(base) = &url {
-                    let parsed = url::Url::parse(base).map_err(|_| FilesystemError::InvalidConfiguration)?;
-                    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none()
-                        || !parsed.username().is_empty() || parsed.password().is_some()
-                        || parsed.query().is_some() || parsed.fragment().is_some()
+                    let parsed =
+                        url::Url::parse(base).map_err(|_| FilesystemError::InvalidConfiguration)?;
+                    if !matches!(parsed.scheme(), "http" | "https")
+                        || parsed.host_str().is_none()
+                        || !parsed.username().is_empty()
+                        || parsed.password().is_some()
+                        || parsed.query().is_some()
+                        || parsed.fragment().is_some()
                     {
                         return Err(FilesystemError::InvalidConfiguration);
                     }
@@ -218,13 +231,19 @@ impl FilesystemManager {
         };
         let disk = if let Some(prefix) = mount {
             let mut disk = disk;
-            let all = self.config.get("filesystems.disks").ok_or(FilesystemError::InvalidConfiguration)?;
-            let disks = all.as_object().ok_or(FilesystemError::InvalidConfiguration)?;
+            let all = self
+                .config
+                .get("filesystems.disks")
+                .ok_or(FilesystemError::InvalidConfiguration)?;
+            let disks = all
+                .as_object()
+                .ok_or(FilesystemError::InvalidConfiguration)?;
             if disks.get(name) != Some(config) {
                 return Err(FilesystemError::UnsupportedOperation);
             }
             let parent = format!("{prefix}/");
-            let nested = disks.values()
+            let nested = disks
+                .values()
                 .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
                 .map(|suffix| format!("{suffix}/"))
                 .collect();
@@ -246,43 +265,73 @@ impl FilesystemManager {
 
     pub(super) fn owns_mount(&self, name: &str, disk: &FilesystemAdapter) -> bool {
         // 只核对现有实例，不能因外部管理器请求 URL 而解析当前应用的同名磁盘。
-        let registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let registry = self
+            .fakes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(fake) = registry.disks.get(name) {
             return std::ptr::eq(fake.as_ref(), disk);
         }
         drop(registry);
-        let disks = self.disks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(slot) = disks.get(name) else { return false };
-        slot.adapter.get().is_some_and(|registered| std::ptr::eq(registered.as_ref(), disk))
+        let disks = self
+            .disks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(slot) = disks.get(name) else {
+            return false;
+        };
+        slot.adapter
+            .get()
+            .is_some_and(|registered| std::ptr::eq(registered.as_ref(), disk))
     }
 
     pub(crate) fn resolve_fake(&self, name: &str) -> Option<Arc<FilesystemAdapter>> {
-        let mut registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut registry = self
+            .fakes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         registry.resolved = true;
         registry.disks.get(name).cloned()
     }
 
     pub(crate) fn fake(&self, name: &str) -> FilesystemResult<Arc<FilesystemAdapter>> {
-        let all = self.config.get("filesystems.disks").ok_or(FilesystemError::InvalidConfiguration)?;
-        let config = all.get(name).ok_or_else(|| FilesystemError::UnknownDisk { name: name.into() })?;
-        let mut registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let all = self
+            .config
+            .get("filesystems.disks")
+            .ok_or(FilesystemError::InvalidConfiguration)?;
+        let config = all
+            .get(name)
+            .ok_or_else(|| FilesystemError::UnknownDisk { name: name.into() })?;
+        let mut registry = self
+            .fakes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if registry.resolved {
             return Err(FilesystemError::UnsupportedOperation);
         }
         let local = config.get("driver").and_then(serde_json::Value::as_str) == Some("local");
-        let mount = config.get("mount").and_then(serde_json::Value::as_str).filter(|_| local);
+        let mount = config
+            .get("mount")
+            .and_then(serde_json::Value::as_str)
+            .filter(|_| local);
         let public = config.get("public").and_then(serde_json::Value::as_bool) == Some(true);
         let base = self.temporary_directory();
         std::fs::create_dir_all(&base)?;
-        let directory = tempfile::Builder::new().prefix("storage-").tempdir_in(base)?;
+        let directory = tempfile::Builder::new()
+            .prefix("storage-")
+            .tempdir_in(base)?;
         let visibility = if local {
             serde_json::from_value::<LocalDiskConfig>(config.clone())
-                .map_err(|_| FilesystemError::InvalidConfiguration)?.visibility
+                .map_err(|_| FilesystemError::InvalidConfiguration)?
+                .visibility
         } else {
             Visibility::default()
         };
         let mut adapter = LocalFilesystemAdapter::new(
-            directory.path().to_owned(), visibility, visibility, LocalPermissions::default(),
+            directory.path().to_owned(),
+            visibility,
+            visibility,
+            LocalPermissions::default(),
         );
         adapter.temporary = Some(Arc::new(directory));
         let url = match mount {
@@ -292,9 +341,13 @@ impl FilesystemManager {
         let mut disk = FilesystemAdapter::local(adapter, true, false, url);
         if let Some(prefix) = mount {
             let parent = format!("{prefix}/");
-            let nested = all.as_object().ok_or(FilesystemError::InvalidConfiguration)?.values()
+            let nested = all
+                .as_object()
+                .ok_or(FilesystemError::InvalidConfiguration)?
+                .values()
                 .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
-                .map(|suffix| format!("{suffix}/")).collect();
+                .map(|suffix| format!("{suffix}/"))
+                .collect();
             disk.mount_as(name, nested);
         }
         let disk = Arc::new(disk);
@@ -303,7 +356,8 @@ impl FilesystemManager {
     }
 
     pub(crate) fn read_through_config(
-        &self, name: &str,
+        &self,
+        name: &str,
     ) -> FilesystemResult<Option<crate::config::filesystems::ReadThroughDisk>> {
         let disks = self.config.get("filesystems.disks");
         let Some(config) = disks.as_ref().and_then(|disks| disks.get(name)) else {
@@ -312,7 +366,8 @@ impl FilesystemManager {
         if config.get("driver").and_then(serde_json::Value::as_str) != Some("read_through") {
             return Ok(None);
         }
-        serde_json::from_value(config.clone()).map(Some)
+        serde_json::from_value(config.clone())
+            .map(Some)
             .map_err(|_| FilesystemError::InvalidConfiguration)
     }
 

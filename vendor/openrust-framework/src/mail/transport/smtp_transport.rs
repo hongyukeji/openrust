@@ -11,7 +11,7 @@ use lettre::{
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 
-use crate::mail::{MailFuture, MailResult, Email, SentMessage, transport};
+use crate::mail::{Email, MailFuture, MailResult, SentMessage, transport};
 
 use super::Transport;
 

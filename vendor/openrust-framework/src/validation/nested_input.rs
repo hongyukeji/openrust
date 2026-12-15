@@ -286,7 +286,9 @@ impl<T: NestedInput> NestedInput for Vec<T> {
     fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
         let keys = paths.sequence_keys(self.len());
         for (index, value) in self.iter().enumerate() {
-            let key = keys.as_ref().map_or_else(|| index.to_string(), |keys| keys[index].clone());
+            let key = keys
+                .as_ref()
+                .map_or_else(|| index.to_string(), |keys| keys[index].clone());
             paths.under(&key, |paths| value.collect_json_fields(paths));
         }
     }
@@ -382,11 +384,30 @@ macro_rules! input_map_keys {
 macro_rules! integer_inputs {
     ($apply:ident) => {
         $apply!(
-            i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize,
-            std::num::NonZeroI8, std::num::NonZeroI16, std::num::NonZeroI32,
-            std::num::NonZeroI64, std::num::NonZeroI128, std::num::NonZeroIsize,
-            std::num::NonZeroU8, std::num::NonZeroU16, std::num::NonZeroU32,
-            std::num::NonZeroU64, std::num::NonZeroU128, std::num::NonZeroUsize
+            i8,
+            i16,
+            i32,
+            i64,
+            i128,
+            isize,
+            u8,
+            u16,
+            u32,
+            u64,
+            u128,
+            usize,
+            std::num::NonZeroI8,
+            std::num::NonZeroI16,
+            std::num::NonZeroI32,
+            std::num::NonZeroI64,
+            std::num::NonZeroI128,
+            std::num::NonZeroIsize,
+            std::num::NonZeroU8,
+            std::num::NonZeroU16,
+            std::num::NonZeroU32,
+            std::num::NonZeroU64,
+            std::num::NonZeroU128,
+            std::num::NonZeroUsize
         );
     };
 }

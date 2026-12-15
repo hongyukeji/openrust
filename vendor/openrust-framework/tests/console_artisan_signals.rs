@@ -224,9 +224,20 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 #[test]
 fn artisan_distinguishes_a_closed_reader_from_command_failures() {
     use std::{io::Write, process::Stdio};
-    for (mode, status) in [("direct", 141), ("buffer", 141), ("failure", 1), ("child", 1), ("explicit", 0)] {
+    for (mode, status) in [
+        ("direct", 141),
+        ("buffer", 141),
+        ("failure", 1),
+        ("child", 1),
+        ("explicit", 0),
+    ] {
         let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--ignored", "--exact", "isolated_pipe_driver", "--nocapture"])
+            .args([
+                "--ignored",
+                "--exact",
+                "isolated_pipe_driver",
+                "--nocapture",
+            ])
             .env("PIPE_MODE", mode)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -238,7 +249,10 @@ fn artisan_distinguishes_a_closed_reader_from_command_failures() {
         let mut line = String::new();
         while !line.contains("pipe-ready") {
             line.clear();
-            assert_ne!(std::io::BufRead::read_line(&mut stdout, &mut line).unwrap(), 0);
+            assert_ne!(
+                std::io::BufRead::read_line(&mut stdout, &mut line).unwrap(),
+                0
+            );
         }
         drop(stdout);
         child.stdin.take().unwrap().write_all(b"x").unwrap();

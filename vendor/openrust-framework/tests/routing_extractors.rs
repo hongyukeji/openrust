@@ -8,7 +8,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, FromRequest, FromRequestParts, HttpError, HttpFuture, Json, BorrowedNext, Request,
+        Body, BorrowedNext, FromRequest, FromRequestParts, HttpError, HttpFuture, Json, Request,
         RequestParts, Response, StatusCode,
     },
     routing::{Params, Router, RoutingError, debug_handler},

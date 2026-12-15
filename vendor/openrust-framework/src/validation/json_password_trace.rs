@@ -507,10 +507,13 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Mapping<'_, A> {
     ) -> Result<Option<S::Value>, A::Error> {
         self.current = self.entries.as_mut().and_then(Iterator::next);
         if let Some((key, _)) = self.current {
-            let result = self.trace
+            let result = self
+                .trace
                 .inner
                 .next_key_seed(super::input_key::KeySeed::new(seed, key));
-            if result.is_err() && let Some(entries) = &self.entries {
+            if result.is_err()
+                && let Some(entries) = &self.entries
+            {
                 self.trace.location.lists.failed_key(entries.len());
             }
             result

@@ -1,6 +1,8 @@
 use openrust::{
     cache::Ttl,
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{console::Isolatable, container::Container as _, foundation::Application as _},
     foundation::{
         Application,

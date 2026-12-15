@@ -4,7 +4,10 @@ use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Arg, ArgAction, Command as Syntax, value_parser};
 use openrust::{
-    console::{AsOutput, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, AsOutput, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Output,
+    },
     contracts::foundation::Application as _,
     foundation::Application,
     http::HttpFuture,

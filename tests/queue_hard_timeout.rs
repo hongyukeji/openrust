@@ -16,8 +16,8 @@ mod acceptance {
     use openrust::contracts::http::Kernel as _;
     use openrust::{
         console::{
-            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-            Output,
+            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+            ConsoleFuture, Input, Output,
         },
         contracts::events::{Event as EventPayload, Listener},
         contracts::{container::Container as _, foundation::Application as _, queue::JobHandler},

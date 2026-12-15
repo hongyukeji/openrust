@@ -146,9 +146,11 @@ impl DatabaseStore {
             )
             .where_nested(|query| lease_available(query, now));
         if let Some(deadline) = scheduled_for {
-            candidate = candidate
-                .r#where("wake_at", "=", date(deadline))
-                .r#where("wake_nanos", "=", subsecond(deadline));
+            candidate = candidate.r#where("wake_at", "=", date(deadline)).r#where(
+                "wake_nanos",
+                "=",
+                subsecond(deadline),
+            );
         }
         let changed = candidate
             .update(Record::from([
@@ -269,7 +271,10 @@ impl DatabaseStore {
             ),
             ("error".into(), entry.error.map_or(Value::Null, Value::from)),
             ("wake_at".into(), entry.wake_at.map_or(Value::Null, date)),
-            ("wake_nanos".into(), entry.wake_at.map_or(0, subsecond).into()),
+            (
+                "wake_nanos".into(),
+                entry.wake_at.map_or(0, subsecond).into(),
+            ),
             (
                 "finished_at".into(),
                 entry.finished_at.map_or(Value::Null, date),
@@ -761,9 +766,11 @@ impl DatabaseStore {
                     .where_nested(|due| {
                         due.r#where("wake_at", "<", date(now))
                             .or_where_nested(|same_second| {
-                                same_second
-                                    .r#where("wake_at", "=", date(now))
-                                    .r#where("wake_nanos", "<=", subsecond(now))
+                                same_second.r#where("wake_at", "=", date(now)).r#where(
+                                    "wake_nanos",
+                                    "<=",
+                                    subsecond(now),
+                                )
                             })
                     })
             })
@@ -951,9 +958,11 @@ fn lease_available(query: Conditions, now: Timestamp) -> Conditions {
         .where_null("leased_until")
         .or_where("leased_until", "<", date(now))
         .or_where_nested(|same_second| {
-            same_second
-                .r#where("leased_until", "=", date(now))
-                .r#where("lease_nanos", "<=", subsecond(now))
+            same_second.r#where("leased_until", "=", date(now)).r#where(
+                "lease_nanos",
+                "<=",
+                subsecond(now),
+            )
         })
 }
 
@@ -970,7 +979,9 @@ fn wake_time(row: &Row) -> Result<Option<Timestamp>> {
     if !(0..1_000_000_000).contains(&nanos) {
         return Err(fail("工作流唤醒时间的纳秒部分无效"));
     }
-    Ok(Some(seconds.checked_add(Duration::from_nanos(nanos as u64))?))
+    Ok(Some(
+        seconds.checked_add(Duration::from_nanos(nanos as u64))?,
+    ))
 }
 
 fn date(value: Timestamp) -> Value {

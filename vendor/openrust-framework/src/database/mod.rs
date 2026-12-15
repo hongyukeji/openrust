@@ -25,7 +25,6 @@ mod connection;
 mod connection_interface;
 mod connection_pools;
 mod connection_resolver_interface;
-mod literal;
 pub mod connectors;
 pub(crate) mod console;
 mod database_manager;
@@ -34,6 +33,7 @@ mod database_transactions_manager;
 pub mod eloquent;
 pub mod events;
 mod facade;
+mod literal;
 mod migration_service_provider;
 pub mod migrations;
 pub use openrust_routing_macros::migrations;
@@ -41,6 +41,7 @@ mod native;
 mod postgres_native;
 mod sqlite_native;
 pub(crate) use postgres_native::ConnectOptions as NativePostgresConnectOptions;
+pub(crate) mod commit_scope;
 pub mod query;
 mod query_log;
 pub mod schema;
@@ -52,7 +53,6 @@ pub(crate) mod test_owners;
 pub(crate) mod test_postgres;
 pub(crate) mod test_query_counts;
 pub(crate) mod test_transaction;
-pub(crate) mod commit_scope;
 mod transaction;
 mod typed_query;
 mod value;
@@ -61,8 +61,10 @@ pub(crate) use connection::{ConnectionScope, ReadRouting};
 pub(crate) use database_manager::ConnectionDefaults;
 #[doc(hidden)]
 pub use serde::{Serialize as __JsonSerialize, de::DeserializeOwned as __JsonDeserializeOwned};
-pub use transaction::{NestedTransaction, Transaction, begin, transaction, transaction_with_attempts};
 pub use transaction::TransactionalService;
+pub use transaction::{
+    NestedTransaction, Transaction, begin, transaction, transaction_with_attempts,
+};
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
 #[doc(hidden)]
 pub use typed_query::template::{__decode_enum, __query_enum, __query_json};
@@ -195,9 +197,9 @@ pub use openrust_routing_macros::database_raw as raw;
 pub use openrust_routing_macros::{FromRow, Json, schema, seeder};
 pub use query::Expression as Raw;
 pub use query::{
-    Builder, Condition, Direction, Expr, InOrderOfColumn, IntoCondition, IntoExpr, IntoList, IntoSelections,
-    IntoRows, IntoUpdates, Order, Search, Source, Sql, Values, Vector, all, any, col, excluded, exists, expr,
-    random, search, sub, vector,
+    Builder, Condition, Direction, Expr, InOrderOfColumn, IntoCondition, IntoExpr, IntoList,
+    IntoRows, IntoSelections, IntoUpdates, Order, Search, Source, Sql, Values, Vector, all, any,
+    col, excluded, exists, expr, random, search, sub, vector,
 };
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
@@ -454,8 +456,11 @@ impl DatabaseError {
     // 普通 SQL 仅在驱动执行失败时添加诊断，保留其他错误的原始变体。
     fn execution_error(self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
         match self {
-            Self::Driver { .. } | Self::Postgres { .. } | Self::Mysql { .. }
-            | Self::Sqlite { .. } | Self::SqlServer { .. } => self.with_query(connection, sql, bindings),
+            Self::Driver { .. }
+            | Self::Postgres { .. }
+            | Self::Mysql { .. }
+            | Self::Sqlite { .. }
+            | Self::SqlServer { .. } => self.with_query(connection, sql, bindings),
             _ => self,
         }
     }

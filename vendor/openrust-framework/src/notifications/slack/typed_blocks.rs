@@ -91,7 +91,10 @@ impl Section {
     }
 
     #[must_use]
-    pub fn fields<L: IntoMarkdown, V: IntoMarkdown>(self, fields: impl IntoIterator<Item = (L, V)>) -> Self {
+    pub fn fields<L: IntoMarkdown, V: IntoMarkdown>(
+        self,
+        fields: impl IntoIterator<Item = (L, V)>,
+    ) -> Self {
         fields
             .into_iter()
             .fold(self, |section, (label, value)| section.field(label, value))
@@ -109,7 +112,10 @@ impl Section {
             section.insert("text".into(), text.to_json());
         }
         if !self.fields.is_empty() {
-            section.insert("fields".into(), self.fields.iter().map(Text::to_json).collect());
+            section.insert(
+                "fields".into(),
+                self.fields.iter().map(Text::to_json).collect(),
+            );
         }
         if let Some(accessory) = &self.accessory {
             section.insert("accessory".into(), accessory.to_json());
@@ -434,7 +440,9 @@ impl<A: Action> Select<A> {
 
     #[must_use]
     pub fn option(mut self, label: impl Into<String>, action: A) -> Self {
-        self.choices.options.push((label.into(), Encoded::new(action)));
+        self.choices
+            .options
+            .push((label.into(), Encoded::new(action)));
         self
     }
 }
@@ -456,7 +464,9 @@ impl<A: Action> Overflow<A> {
 
     #[must_use]
     pub fn option(mut self, label: impl Into<String>, action: A) -> Self {
-        self.choices.options.push((label.into(), Encoded::new(action)));
+        self.choices
+            .options
+            .push((label.into(), Encoded::new(action)));
         self
     }
 }
@@ -484,7 +494,11 @@ impl Choices {
     }
 
     fn action_id(&self, kind: &str) -> String {
-        let values: Vec<&str> = self.options.iter().map(|(_, action)| action.json()).collect();
+        let values: Vec<&str> = self
+            .options
+            .iter()
+            .map(|(_, action)| action.json())
+            .collect();
         Encoded::id(self.name, kind, &values.join("\n"))
     }
 

@@ -87,7 +87,10 @@ async fn download_constructors_deliver_bytes_headers_and_a_single_stream_error()
         .assert_ok()
         .assert_streamed()
         .assert_download("numbers.bin")
-        .assert_header("content-disposition", r#"attachment; filename="numbers.bin""#)
+        .assert_header(
+            "content-disposition",
+            r#"attachment; filename="numbers.bin""#,
+        )
         .assert_header("content-type", "text/csv")
         .assert_content("onetwo");
 

@@ -3,7 +3,8 @@ use std::{io::ErrorKind, path::PathBuf};
 use openrust::{
     config::{Environment, EnvironmentDocument, EnvironmentFile, EnvironmentFileError},
     console::{
-        ChoiceQuestion, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+        ArtisanCommand as Command, ChoiceQuestion, CommandDefinition, ConsoleError, ConsoleFuture,
+        Input, Output,
     },
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
@@ -262,7 +263,8 @@ async fn choose(
     }
     io.ask(message("input_model", "输入模型 ID"))
         .validate(|value| {
-            (!value.trim().is_empty()).then_some(())
+            (!value.trim().is_empty())
+                .then_some(())
                 .ok_or_else(|| message("model_required", "请提供模型 ID"))
         })
         .await

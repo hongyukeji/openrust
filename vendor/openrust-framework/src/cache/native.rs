@@ -33,10 +33,14 @@ pub(super) fn decode<T: DeserializeOwned>(key: &str, value: Value) -> Result<T> 
     match value {
         Value::Json(value) => serde_json::from_value(value),
         Value::Bytes(bytes) => serde_json::from_slice(&bytes),
-    }.map_err(|_| CacheError::InvalidType {
-        key: key.into(),
-        expected: std::any::type_name::<T>(),
-    }.into())
+    }
+    .map_err(|_| {
+        CacheError::InvalidType {
+            key: key.into(),
+            expected: std::any::type_name::<T>(),
+        }
+        .into()
+    })
 }
 
 pub(super) fn millis(ttl: crate::time::ExactDuration) -> Result<Option<std::num::NonZeroU64>> {
@@ -73,14 +77,25 @@ impl TypedRepository {
     }
 
     fn scoped_view(&self) -> Result<Arc<Repository>> {
-        if let Some(owner) = self.owner.upgrade().filter(|owner| owner.has_active_scope()) {
-            return Ok(CacheManager::memo_repository(self.source.clone(), Some(owner))?);
+        if let Some(owner) = self
+            .owner
+            .upgrade()
+            .filter(|owner| owner.has_active_scope())
+        {
+            return Ok(CacheManager::memo_repository(
+                self.source.clone(),
+                Some(owner),
+            )?);
         }
         Ok(self.source.clone())
     }
 
     pub async fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
-        self.read_view()?.get(key).await?.map(|value| decode(key, value)).transpose()
+        self.read_view()?
+            .get(key)
+            .await?
+            .map(|value| decode(key, value))
+            .transpose()
     }
 
     pub async fn has(&self, key: &str) -> Result<bool> {
@@ -91,9 +106,16 @@ impl TypedRepository {
         &self,
         keys: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> Result<Vec<Option<T>>> {
-        let keys: Vec<_> = keys.into_iter().map(|key| key.as_ref().to_owned()).collect();
+        let keys: Vec<_> = keys
+            .into_iter()
+            .map(|key| key.as_ref().to_owned())
+            .collect();
         let names: Vec<_> = keys.iter().map(String::as_str).collect();
-        self.read_view()?.many(&names).await?.into_iter().zip(names)
+        self.read_view()?
+            .many(&names)
+            .await?
+            .into_iter()
+            .zip(names)
             .map(|(value, key)| value.map(|value| decode(key, value)).transpose())
             .collect()
     }
@@ -104,13 +126,20 @@ impl TypedRepository {
         Ok(value)
     }
 
-    pub async fn put(&self, key: &str, value: impl Serialize, ttl: impl Into<crate::time::ExactDuration>) -> Result<()> {
+    pub async fn put(
+        &self,
+        key: &str,
+        value: impl Serialize,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> Result<()> {
         let Some(ttl) = millis(ttl.into())? else {
             self.forget(key).await?;
             return Ok(());
         };
         let value = Value::Json(serde_json::to_value(value)?);
-        self.write_view()?.write_millis(key, &value, ttl, false).await?;
+        self.write_view()?
+            .write_millis(key, &value, ttl, false)
+            .await?;
         Ok(())
     }
 
@@ -119,9 +148,15 @@ impl TypedRepository {
         values: impl IntoIterator<Item = (K, V)>,
         ttl: impl Into<crate::time::ExactDuration>,
     ) -> Result<()> {
-        let values = values.into_iter().map(|(key, value)| {
-            Ok((key.as_ref().to_owned(), Value::Json(serde_json::to_value(value)?)))
-        }).collect::<Result<Vec<_>>>()?;
+        let values = values
+            .into_iter()
+            .map(|(key, value)| {
+                Ok((
+                    key.as_ref().to_owned(),
+                    Value::Json(serde_json::to_value(value)?),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let view = self.write_view()?;
         match millis(ttl.into())? {
             Some(ms) => view.put_many_millis(&values, ms).await?,
@@ -130,27 +165,51 @@ impl TypedRepository {
         Ok(())
     }
 
-    pub async fn add(&self, key: &str, value: impl Serialize, ttl: impl Into<crate::time::ExactDuration>) -> Result<bool> {
+    pub async fn add(
+        &self,
+        key: &str,
+        value: impl Serialize,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> Result<bool> {
         let Some(ttl) = millis(ttl.into())? else {
             return Ok(false);
         };
         let value = Value::Json(serde_json::to_value(value)?);
-        Ok(self.write_view()?.write_millis(key, &value, ttl, true).await?)
+        Ok(self
+            .write_view()?
+            .write_millis(key, &value, ttl, true)
+            .await?)
     }
 
-    pub async fn touch(&self, key: &str, ttl: impl Into<crate::time::ExactDuration>) -> Result<bool> {
+    pub async fn touch(
+        &self,
+        key: &str,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> Result<bool> {
         let Some(ttl) = millis(ttl.into())? else {
             return self.forget(key).await;
         };
         let view = self.write_view()?;
         let backend = view.get_store();
-        Ok(view.trace_store("cache.put", backend.touch_millis(key, ttl)).await?)
+        Ok(view
+            .trace_store("cache.put", backend.touch_millis(key, ttl))
+            .await?)
     }
 
-    async fn adjust(&self, key: &str, by: i64, create_ms: Option<std::num::NonZeroU64>) -> Result<Option<i64>> {
+    async fn adjust(
+        &self,
+        key: &str,
+        by: i64,
+        create_ms: Option<std::num::NonZeroU64>,
+    ) -> Result<Option<i64>> {
         let view = self.write_view()?;
         let backend = view.get_store();
-        Ok(view.trace_store("cache.increment", backend.adjust_counter(key, by, create_ms)).await?)
+        Ok(view
+            .trace_store(
+                "cache.increment",
+                backend.adjust_counter(key, by, create_ms),
+            )
+            .await?)
     }
 
     pub async fn increment(&self, key: &str, by: i64) -> Result<Option<i64>> {
@@ -158,11 +217,20 @@ impl TypedRepository {
     }
 
     pub async fn decrement(&self, key: &str, by: i64) -> Result<Option<i64>> {
-        self.increment(key, by.checked_neg().ok_or(CacheError::InvalidValue)?).await
+        self.increment(key, by.checked_neg().ok_or(CacheError::InvalidValue)?)
+            .await
     }
 
-    pub async fn increment_or_add(&self, key: &str, by: i64, ttl: impl Into<crate::time::ExactDuration>) -> Result<i64> {
-        Ok(self.adjust(key, by, millis(ttl.into())?).await?.unwrap_or(by))
+    pub async fn increment_or_add(
+        &self,
+        key: &str,
+        by: i64,
+        ttl: impl Into<crate::time::ExactDuration>,
+    ) -> Result<i64> {
+        Ok(self
+            .adjust(key, by, millis(ttl.into())?)
+            .await?
+            .unwrap_or(by))
     }
 
     pub async fn forget(&self, key: &str) -> Result<bool> {
@@ -178,7 +246,12 @@ impl TypedRepository {
         Ok(())
     }
 
-    pub async fn remember<T, F, Fut>(&self, key: &str, ttl: impl Into<crate::time::ExactDuration>, callback: F) -> Result<T>
+    pub async fn remember<T, F, Fut>(
+        &self,
+        key: &str,
+        ttl: impl Into<crate::time::ExactDuration>,
+        callback: F,
+    ) -> Result<T>
     where
         T: Serialize + DeserializeOwned,
         F: FnOnce() -> Fut,
@@ -213,7 +286,11 @@ pub async fn pull<T: DeserializeOwned>(key: &str) -> Result<Option<T>> {
     default_store()?.pull(key).await
 }
 
-pub async fn put(key: &str, value: impl Serialize, ttl: impl Into<crate::time::ExactDuration>) -> Result<()> {
+pub async fn put(
+    key: &str,
+    value: impl Serialize,
+    ttl: impl Into<crate::time::ExactDuration>,
+) -> Result<()> {
     default_store()?.put(key, value, ttl).await
 }
 
@@ -224,7 +301,11 @@ pub async fn put_many<K: AsRef<str>, V: Serialize>(
     default_store()?.put_many(values, ttl).await
 }
 
-pub async fn add(key: &str, value: impl Serialize, ttl: impl Into<crate::time::ExactDuration>) -> Result<bool> {
+pub async fn add(
+    key: &str,
+    value: impl Serialize,
+    ttl: impl Into<crate::time::ExactDuration>,
+) -> Result<bool> {
     default_store()?.add(key, value, ttl).await
 }
 
@@ -240,7 +321,11 @@ pub async fn decrement(key: &str, by: i64) -> Result<Option<i64>> {
     default_store()?.decrement(key, by).await
 }
 
-pub async fn increment_or_add(key: &str, by: i64, ttl: impl Into<crate::time::ExactDuration>) -> Result<i64> {
+pub async fn increment_or_add(
+    key: &str,
+    by: i64,
+    ttl: impl Into<crate::time::ExactDuration>,
+) -> Result<i64> {
     default_store()?.increment_or_add(key, by, ttl).await
 }
 
@@ -266,7 +351,11 @@ where
     default_store()?.flexible(key, fresh, stale, callback).await
 }
 
-pub async fn remember<T, F, Fut>(key: &str, ttl: impl Into<crate::time::ExactDuration>, callback: F) -> Result<T>
+pub async fn remember<T, F, Fut>(
+    key: &str,
+    ttl: impl Into<crate::time::ExactDuration>,
+    callback: F,
+) -> Result<T>
 where
     T: Serialize + DeserializeOwned,
     F: FnOnce() -> Fut,

@@ -1,7 +1,9 @@
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::contracts::foundation::Application as _;
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{
         cache::{LockProvider as _, Repository as _},
         events::Dispatcher as _,

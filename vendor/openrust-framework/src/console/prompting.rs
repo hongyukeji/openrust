@@ -1,6 +1,8 @@
 use std::{ffi::OsString, sync::Arc};
 
-use super::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output};
+use super::{
+    ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+};
 use crate::{
     contracts::console::{Isolatable, PromptsForMissingInput},
     foundation::Application,

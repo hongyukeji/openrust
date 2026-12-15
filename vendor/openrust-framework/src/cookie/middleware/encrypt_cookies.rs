@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::{
     contracts::{container::Container as _, encryption::Encrypter, http::Middleware},
     cookie::{CookieEncryption, CookieError, CookieValuePrefix},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// Decrypts request cookies and encrypts response cookies for the application.
@@ -182,7 +182,10 @@ impl EncryptCookies {
                 wire.len()
             ));
             if Config::get("app.debug")?.and_then(|value| value.as_bool()) == Some(true)
-                || Config::get("app.env")?.as_ref().and_then(|value| value.as_str()) == Some("testing")
+                || Config::get("app.env")?
+                    .as_ref()
+                    .and_then(|value| value.as_str())
+                    == Some("testing")
             {
                 return Err(error.into());
             }

@@ -196,7 +196,8 @@ impl PendingBatch {
                 .dispatch_typed_batch(id, spec)
                 .await?;
             Ok(())
-        }).await?;
+        })
+        .await?;
         Ok(id)
     }
 }

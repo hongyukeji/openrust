@@ -1,7 +1,9 @@
 use std::ffi::OsString;
 
 use crate::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     foundation::{Application, BootstrapError},
 };
 

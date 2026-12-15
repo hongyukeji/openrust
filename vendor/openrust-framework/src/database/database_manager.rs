@@ -214,7 +214,8 @@ impl DatabaseManager {
     /// 当前作用域的默认连接名。需要处理配置错误时使用 get_default_connection。
     #[track_caller]
     pub fn default_connection_name(&self) -> String {
-        self.get_default_connection().expect("数据库默认连接名称配置无效")
+        self.get_default_connection()
+            .expect("数据库默认连接名称配置无效")
     }
 
     pub fn get_default_connection(&self) -> DatabaseResult<String> {
@@ -282,9 +283,14 @@ impl DatabaseManager {
     }
 
     /// 读取独立配置副本，不创建连接池。
-    pub fn configuration(&self, name: &str) -> DatabaseResult<crate::config::database::ConnectionConfig> {
+    pub fn configuration(
+        &self,
+        name: &str,
+    ) -> DatabaseResult<crate::config::database::ConnectionConfig> {
         if let Some(entry) = self.connections().overrides.get(name) {
-            return entry.as_deref().cloned()
+            return entry
+                .as_deref()
+                .cloned()
                 .ok_or_else(|| DatabaseError::UnknownConnection(name.into()));
         }
         let source = match self.config.get("database.connections") {
@@ -312,7 +318,11 @@ impl DatabaseManager {
         self.replace_connection(name.to_owned(), None);
     }
 
-    fn replace_connection(&self, name: String, options: Option<Arc<crate::config::database::ConnectionConfig>>) {
+    fn replace_connection(
+        &self,
+        name: String,
+        options: Option<Arc<crate::config::database::ConnectionConfig>>,
+    ) {
         let mut registry = self.connections();
         let retired = ["", "::read", "::write", "::direct"].map(|role| {
             let key = format!("{name}{role}");
@@ -358,11 +368,19 @@ impl DatabaseManager {
     fn configure_connection(&self, mut connection: Connection) -> DatabaseResult<Connection> {
         connection.pools.manage(&self.lifecycle)?;
         connection.model_container.clone_from(&self.container);
-        connection.test_query_counts.clone_from(&self.test_query_counts);
+        connection
+            .test_query_counts
+            .clone_from(&self.test_query_counts);
         connection.schema_defaults.clone_from(&self.schema_defaults);
-        connection.manager_before_executing.clone_from(&self.before_executing);
-        connection.manager_query_listeners.clone_from(&self.query_listeners);
-        connection.manager_before_transaction.clone_from(&self.before_transaction);
+        connection
+            .manager_before_executing
+            .clone_from(&self.before_executing);
+        connection
+            .manager_query_listeners
+            .clone_from(&self.query_listeners);
+        connection
+            .manager_before_transaction
+            .clone_from(&self.before_transaction);
         connection.model_timezone = match self.config.get("app.timezone") {
             None => jiff::tz::TimeZone::UTC,
             Some(Value::String(zone)) => crate::support::Date::timezone(&zone)
@@ -581,7 +599,11 @@ impl DatabaseManager {
                     Some(Some(options)) => Some(options.clone()),
                     None => None,
                 };
-                (registry.revision, self.test_slot_selected.load(Ordering::Relaxed), options)
+                (
+                    registry.revision,
+                    self.test_slot_selected.load(Ordering::Relaxed),
+                    options,
+                )
             };
             let built = self.build_named(name, base, role, options);
             let mut registry = self.connections();
@@ -591,11 +613,21 @@ impl DatabaseManager {
                 continue;
             }
             let mut connection = built?;
-            connection.transaction_identity = registry.identities.entry(name.to_owned())
-                .or_default().clone();
-            connection.routing = registry.routing.entry(name.to_owned())
-                .or_insert_with(|| connection.routing.clone()).clone();
-            return Ok(registry.cached.entry(name.to_owned()).or_insert(connection).clone());
+            connection.transaction_identity = registry
+                .identities
+                .entry(name.to_owned())
+                .or_default()
+                .clone();
+            connection.routing = registry
+                .routing
+                .entry(name.to_owned())
+                .or_insert_with(|| connection.routing.clone())
+                .clone();
+            return Ok(registry
+                .cached
+                .entry(name.to_owned())
+                .or_insert(connection)
+                .clone());
         }
     }
 
@@ -632,8 +664,9 @@ impl DatabaseManager {
                 options.clone(),
                 move || {
                     if let Some(options) = &options {
-                        return Value::try_from(options.as_ref().clone())
-                            .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"));
+                        return Value::try_from(options.as_ref().clone()).map_err(|_| {
+                            DatabaseError::InvalidConfiguration("database.connections")
+                        });
                     }
                     match config.get("database.connections") {
                         Some(Value::Object(connections)) => connections.get(&base_name).cloned(),

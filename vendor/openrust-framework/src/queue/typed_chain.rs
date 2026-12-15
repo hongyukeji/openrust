@@ -159,7 +159,8 @@ impl PendingChain {
                     .execute_chained_batch(&head, &connection, &queue)
                     .await?;
                 Ok(())
-            }).await?;
+            })
+            .await?;
             return Ok(ChainDispatched::Batch(id));
         }
         typed_job::dispatch_payload(head, options, false)

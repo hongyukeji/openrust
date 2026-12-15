@@ -1,5 +1,7 @@
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::debug::{Exception, ExceptionOwnershipError, SharedException},
     foundation::{Application, configuration::Routing},
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},

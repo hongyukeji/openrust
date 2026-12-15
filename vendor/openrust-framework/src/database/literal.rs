@@ -83,11 +83,15 @@ pub(super) fn render(driver: Driver, value: Literal<'_>) -> DatabaseResult<Strin
         Literal::Float(value) => value.to_string(),
         Literal::Text(text) => {
             if text.contains('\0') {
-                return Err(DatabaseError::InvalidQuery("文本含有 NUL，请使用二进制参数"));
+                return Err(DatabaseError::InvalidQuery(
+                    "文本含有 NUL，请使用二进制参数",
+                ));
             }
             match driver {
                 Driver::MySql | Driver::MariaDb => format!("_utf8mb4 X'{}'", hex(text.as_bytes())),
-                Driver::Postgres => format!("E'{}'", text.replace('\\', "\\\\").replace('\'', "''")),
+                Driver::Postgres => {
+                    format!("E'{}'", text.replace('\\', "\\\\").replace('\'', "''"))
+                }
                 Driver::Sqlite => format!("'{}'", text.replace('\'', "''")),
                 Driver::SqlServer => format!("N'{}'", text.replace('\'', "''")),
             }

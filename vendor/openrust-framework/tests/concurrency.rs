@@ -387,8 +387,8 @@ async fn defer_runs_after_the_actual_http_response_and_respects_failure() {
 async fn artisan_calls_run_defers_after_the_command_and_gate_them_on_exit_status() {
     use openrust::{
         console::{
-            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-            Output,
+            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+            ConsoleFuture, Input, Output,
         },
         contracts::console::Kernel as _,
         foundation::console::Kernel,

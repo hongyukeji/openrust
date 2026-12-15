@@ -269,7 +269,10 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
 fn binding_fields_are_identifiers_not_capture_names() {
     let mut router = Router::new();
     router
-        .get("/posts/{post:external_public_record_identifier_v2}", || "ok")
+        .get(
+            "/posts/{post:external_public_record_identifier_v2}",
+            || "ok",
+        )
         .unwrap();
     router.get("/pages/{page:_fragment}", || "ok").unwrap();
     router.get("/time-12:30/{id}", || "ok").unwrap();

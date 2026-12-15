@@ -177,7 +177,9 @@ async fn remove_review(
         .where_exact_text("review_id", review.id())
         .r#where("submission", "=", review.submission().as_str());
     let check = match review.submission() {
-        crate::VideoSubmission::Submitted(task) => check.where_exact_text("remote_task_id", task.as_str()),
+        crate::VideoSubmission::Submitted(task) => {
+            check.where_exact_text("remote_task_id", task.as_str())
+        }
         _ => check.where_null("remote_task_id"),
     };
     let removed = check.delete().await?;

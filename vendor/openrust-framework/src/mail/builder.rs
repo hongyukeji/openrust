@@ -15,7 +15,9 @@ enum BodyKind {
 }
 
 impl From<crate::view::View> for Body {
-    fn from(value: crate::view::View) -> Self { Self(BodyKind::View(Box::new(value))) }
+    fn from(value: crate::view::View) -> Self {
+        Self(BodyKind::View(Box::new(value)))
+    }
 }
 
 impl Body {
@@ -24,7 +26,9 @@ impl Body {
             BodyKind::Literal(text) => Ok(text.clone()),
             BodyKind::View(view) => view.render_for_mail(format).map_err(super::composition),
             BodyKind::Generated(view) => {
-                let html = view.render_for_mail(crate::view::Format::TextVersion).map_err(super::composition)?;
+                let html = view
+                    .render_for_mail(crate::view::Format::TextVersion)
+                    .map_err(super::composition)?;
                 Ok(super::text::from_html(&html))
             }
         }
@@ -32,19 +36,27 @@ impl Body {
 }
 
 impl From<String> for Body {
-    fn from(value: String) -> Self { Self(BodyKind::Literal(value)) }
+    fn from(value: String) -> Self {
+        Self(BodyKind::Literal(value))
+    }
 }
 
 impl From<&str> for Body {
-    fn from(value: &str) -> Self { value.to_owned().into() }
+    fn from(value: &str) -> Self {
+        value.to_owned().into()
+    }
 }
 
 impl From<&String> for Body {
-    fn from(value: &String) -> Self { value.clone().into() }
+    fn from(value: &String) -> Self {
+        value.clone().into()
+    }
 }
 
 impl From<crate::http::Html> for Body {
-    fn from(value: crate::http::Html) -> Self { value.into_string().into() }
+    fn from(value: crate::http::Html) -> Self {
+        value.into_string().into()
+    }
 }
 
 impl std::fmt::Debug for Body {
@@ -84,7 +96,9 @@ impl Message {
         })
     }
 
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub(super) fn append_attachments(self, draft: &mut super::MessageDraft) {
         draft.attachments.extend(self.files);
@@ -153,9 +167,13 @@ impl Message {
     pub fn with<T: super::TransportOption>(mut self, option: T) -> Self {
         match serde_json::to_value(option) {
             Ok(value) => {
-                self.envelope.transport_options.insert(T::NAME.into(), value);
+                self.envelope
+                    .transport_options
+                    .insert(T::NAME.into(), value);
             }
-            Err(error) => self.option_error = Some(format!("邮件传输选项 {} 序列化失败：{error}", T::NAME)),
+            Err(error) => {
+                self.option_error = Some(format!("邮件传输选项 {} 序列化失败：{error}", T::NAME))
+            }
         }
         self
     }
@@ -171,7 +189,9 @@ impl Message {
 }
 
 impl Mailable for Message {
-    fn build(&self) -> crate::Result<Self> { Ok(self.clone()) }
+    fn build(&self) -> crate::Result<Self> {
+        Ok(self.clone())
+    }
 
     fn envelope(&self) -> MailResult<Envelope> {
         if let Some(error) = &self.option_error {
@@ -194,12 +214,18 @@ impl Mailable for Message {
         }
         Ok(content)
     }
-    fn headers(&self) -> MailResult<Headers> { Ok(self.headers.clone()) }
-    fn attachments(&self) -> MailResult<Vec<super::mailables::Attachment>> { Ok(self.files.clone()) }
+    fn headers(&self) -> MailResult<Headers> {
+        Ok(self.headers.clone())
+    }
+    fn attachments(&self) -> MailResult<Vec<super::mailables::Attachment>> {
+        Ok(self.files.clone())
+    }
     fn inline_attachments(&self) -> MailResult<Vec<super::mailables::InlineAttachment>> {
         Ok(self.inline.clone())
     }
-    fn attachment_sources(&self) -> MailResult<Vec<Attachment>> { Ok(self.attachments.clone()) }
+    fn attachment_sources(&self) -> MailResult<Vec<Attachment>> {
+        Ok(self.attachments.clone())
+    }
 }
 
 impl crate::http::IntoResponse for Message {

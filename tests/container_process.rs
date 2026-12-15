@@ -2,7 +2,8 @@
 use openrust::{
     class_projection,
     console::{
-        ArtisanCommand as FrameworkCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+        ArtisanCommand as FrameworkCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Output,
     },
     container::{
         AttributeParameter, AttributeValue, Bind, BindWhen, Callback, ClassAttribute,

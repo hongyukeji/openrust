@@ -379,10 +379,15 @@ impl TestResponse {
         if actual.as_deref() != Some(filename) {
             let reason = match (disposition, actual) {
                 (None, _) => "缺少 Content-Disposition 响应头".to_owned(),
-                (Some(header), None) => format!("无法从 Content-Disposition 解析附件名：{header:?}"),
+                (Some(header), None) => {
+                    format!("无法从 Content-Disposition 解析附件名：{header:?}")
+                }
                 (_, Some(name)) => format!("实际附件名为 {name:?}"),
             };
-            panic!("附件下载名称不匹配，预期 {filename:?}，{reason}{}", self.response_diagnostic());
+            panic!(
+                "附件下载名称不匹配，预期 {filename:?}，{reason}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }

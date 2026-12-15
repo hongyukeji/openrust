@@ -13,20 +13,20 @@ mod set_cache_headers;
 mod set_locale;
 mod spoof_methods;
 pub(crate) use set_locale::PrivateLocaleResponse;
-mod timeout;
 mod throttle;
+mod timeout;
 pub use throttle::Throttle;
 mod validate_path_encoding;
 mod validate_post_size;
 mod validate_signature;
 
+pub use super::proxy::InvalidProxy;
+pub use super::trusted_hosts::TrustHosts;
 pub(crate) use body_limits::BodyLimits;
 pub use body_limits::{LimitBody, LimitUploads};
 pub use handle_cors::HandleCors;
-pub use super::trusted_hosts::TrustHosts;
-pub use super::proxy::InvalidProxy;
-pub use security_headers::SecurityHeaders;
 pub(crate) use handle_cors::SkipCallback as CorsSkipCallback;
+pub use security_headers::SecurityHeaders;
 pub(super) use set_cache_headers::set_public_cache_control;
 #[cfg(feature = "inertia")]
 pub(crate) use set_cache_headers::tag_rendered;

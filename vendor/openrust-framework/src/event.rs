@@ -212,7 +212,8 @@ where
     Args: 'static,
 {
     fn wrap_payload(
-        &self, event: &Arc<dyn crate::contracts::events::Event>,
+        &self,
+        event: &Arc<dyn crate::contracts::events::Event>,
     ) -> Option<Arc<dyn crate::contracts::events::Event>> {
         wrap_payload::<E>(event)
     }
@@ -244,17 +245,19 @@ async fn invoke_listener<E: Send + Sync + 'static>(
     call: impl Future<Output = Result<()>> + Send + 'static,
 ) -> crate::events::EventResult<()> {
     if at_dispatch || runs_at_dispatch::<E>() {
-        call.await.map_err(|error| crate::events::EventError::Listener {
-            source: Box::from(error),
-        })
+        call.await
+            .map_err(|error| crate::events::EventError::Listener {
+                source: Box::from(error),
+            })
     } else if let Some(held) = &mut context.held_listeners {
         held.push(Box::pin(call));
         Ok(())
     } else if let Some(transaction) = context.active_transaction() {
         crate::events::defer(transaction, async move {
-            call.await.map_err(|error| crate::events::EventError::Listener {
-                source: Box::from(error),
-            })
+            call.await
+                .map_err(|error| crate::events::EventError::Listener {
+                    source: Box::from(error),
+                })
         })
     } else {
         after_commit(call).await
@@ -321,7 +324,9 @@ impl<T: Send + Sync + 'static> crate::contracts::events::Event for Event<T> {
 }
 
 #[track_caller]
-pub fn dispatch<T: Send + Sync + 'static>(event: T) -> impl Future<Output = Result<()>> + Send + 'static {
+pub fn dispatch<T: Send + Sync + 'static>(
+    event: T,
+) -> impl Future<Output = Result<()>> + Send + 'static {
     let caller = std::panic::Location::caller();
     async move {
         assert!(
@@ -389,7 +394,8 @@ async fn deliver<T: Send + Sync + 'static>(
                     listener.await?;
                 }
                 Ok(())
-            })).await?;
+            }))
+            .await?;
         }
         return Ok(());
     }
@@ -566,7 +572,8 @@ struct QueuedRegistration<L>(PhantomData<fn() -> L>);
 
 impl<L: QueuedListener> crate::contracts::events::Listener for QueuedRegistration<L> {
     fn wrap_payload(
-        &self, event: &Arc<dyn crate::contracts::events::Event>,
+        &self,
+        event: &Arc<dyn crate::contracts::events::Event>,
     ) -> Option<Arc<dyn crate::contracts::events::Event>> {
         wrap_payload::<L::Event>(event)
     }
@@ -628,7 +635,8 @@ impl crate::events::Dispatcher {
             return after_commit(async move {
                 recording.record(event);
                 Ok(())
-            }).await;
+            })
+            .await;
         }
         self.dispatch(event, context).await.map(drop)
     }

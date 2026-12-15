@@ -71,7 +71,10 @@ pub(crate) fn expand(mut implementation: ItemImpl) -> syn::Result<TokenStream> {
 
     let ty = implementation.self_ty.to_token_stream();
     let (impl_generics, _, where_clause) = implementation.generics.split_for_impl();
-    let (impl_generics, where_clause) = (impl_generics.to_token_stream(), where_clause.to_token_stream());
+    let (impl_generics, where_clause) = (
+        impl_generics.to_token_stream(),
+        where_clause.to_token_stream(),
+    );
     let listed: Vec<TokenStream> = messages
         .iter()
         .map(|(message, _)| match message {
@@ -137,7 +140,10 @@ fn take_via(method: &mut ImplItemFn) -> syn::Result<Option<TokenStream>> {
         match (attribute.parse_args::<syn::Path>(), &channel) {
             (Ok(path), None) => channel = Some(path.to_token_stream()),
             (Ok(_), Some(_)) => {
-                error = Some(syn::Error::new_spanned(attribute, "每个方法只能指定一个通知渠道"));
+                error = Some(syn::Error::new_spanned(
+                    attribute,
+                    "每个方法只能指定一个通知渠道",
+                ));
             }
             (Err(_), _) => {
                 error = Some(syn::Error::new_spanned(
@@ -156,7 +162,8 @@ fn wrap_in_result(method: &mut ImplItemFn) {
     let ReturnType::Type(_, ty) = &method.sig.output else {
         return;
     };
-    if matches!(&**ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Result")) {
+    if matches!(&**ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Result"))
+    {
         return;
     }
     let ty = ty.to_token_stream();

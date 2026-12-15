@@ -1,20 +1,27 @@
 // 基于固定 Laravel Rust v0.1.3 的 HTTP 模拟器，许可证见 LICENSE-UPSTREAM.md。
-use std::collections::VecDeque;
-use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use super::{Error, Request, Response};
+use crate::{
+    http::IntoStatusCode,
+    support::{Str, facades::Facade},
+};
 use axum::body::Bytes;
 use http::header::{self, HeaderName, HeaderValue};
 use http::{HeaderMap, StatusCode};
 use serde::Serialize;
-use super::{Error, Request, Response};
-use crate::{http::IntoStatusCode, support::{Str, facades::Facade}};
+use std::collections::VecDeque;
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Default)]
 pub struct Fakes(Mutex<Vec<Arc<Recording>>>);
 
 impl Fakes {
     pub(super) fn active(&self) -> Option<Arc<Recording>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).last().cloned()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last()
+            .cloned()
     }
 }
 
@@ -22,13 +29,24 @@ impl Fakes {
 pub fn fake() -> HttpFake {
     let factory = super::Http::get_facade_root().expect("HTTP 模拟器需要应用上下文");
     let recording = Arc::new(Recording::default());
-    factory.fakes.0.lock().unwrap_or_else(PoisonError::into_inner).push(recording.clone());
-    HttpFake { recording, stack: factory.fakes.clone() }
+    factory
+        .fakes
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(recording.clone());
+    HttpFake {
+        recording,
+        stack: factory.fakes.clone(),
+    }
 }
 
 impl Drop for HttpFake {
     fn drop(&mut self) {
-        self.stack.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.stack
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .retain(|item| !Arc::ptr_eq(item, &self.recording));
     }
 }
@@ -52,7 +70,6 @@ pub struct HttpFake {
 }
 
 impl HttpFake {
-
     pub fn with(self, pattern: &str, fake: impl Into<FakeHandler>) -> Self {
         let handler = (pattern.to_owned(), fake.into());
         self.recording.lock().handlers.push(handler);
@@ -64,7 +81,10 @@ impl HttpFake {
         self
     }
 
-    pub fn allow_stray_requests<S: Into<String>>(self, patterns: impl IntoIterator<Item = S>) -> Self {
+    pub fn allow_stray_requests<S: Into<String>>(
+        self,
+        patterns: impl IntoIterator<Item = S>,
+    ) -> Self {
         let patterns: Vec<String> = patterns.into_iter().map(Into::into).collect();
         self.recording.lock().allowed.extend(patterns);
         self
@@ -150,13 +170,18 @@ fn describe(requests: &[Request]) -> String {
 
     requests
         .iter()
-        .map(|request| format!("{} {}", request.method(), request.url.origin().ascii_serialization()))
+        .map(|request| {
+            format!(
+                "{} {}",
+                request.method(),
+                request.url.origin().ascii_serialization()
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
 
 #[derive(Debug, Clone)]
-
 #[must_use]
 pub struct FakeResponse {
     status: StatusCode,
@@ -165,7 +190,6 @@ pub struct FakeResponse {
 }
 
 impl FakeResponse {
-
     #[track_caller]
     pub fn status(mut self, status: impl IntoStatusCode) -> Self {
         self.status = status.into_status_code();
@@ -211,7 +235,6 @@ impl Default for FakeResponse {
 }
 
 #[derive(Debug, Clone, Default)]
-
 #[must_use]
 pub struct Sequence {
     responses: VecDeque<FakeHandler>,
@@ -219,7 +242,6 @@ pub struct Sequence {
 }
 
 impl Sequence {
-
     pub fn push(mut self, response: impl Into<FakeHandler>) -> Self {
         self.responses.push_back(response.into());
         self
@@ -245,7 +267,6 @@ enum Kind {
 }
 
 impl FakeHandler {
-
     fn respond(self, request: &Request) -> Result<Response, Error> {
         match self.0 {
             Kind::Response(response) => Ok(response.into_response(request)),
@@ -285,7 +306,10 @@ impl From<Sequence> for FakeHandler {
 fn next(sequence: &Mutex<Sequence>) -> Option<FakeHandler> {
     let mut sequence = sequence.lock().unwrap_or_else(PoisonError::into_inner);
 
-    sequence.responses.pop_front().or_else(|| sequence.when_empty.clone())
+    sequence
+        .responses
+        .pop_front()
+        .or_else(|| sequence.when_empty.clone())
 }
 
 impl From<u16> for FakeHandler {
@@ -325,7 +349,9 @@ where
     R: Into<FakeHandler>,
 {
     fn from(respond: F) -> Self {
-        Self(Kind::Callback(Arc::new(move |request| respond(request).into())))
+        Self(Kind::Callback(Arc::new(move |request| {
+            respond(request).into()
+        })))
     }
 }
 
@@ -361,7 +387,10 @@ impl Recording {
                 .iter()
                 .find(|(pattern, _)| matches(pattern, request.url()))
                 .map(|(_, handler)| handler.clone());
-            let allowed = state.allowed.iter().any(|pattern| matches(pattern, request.url()));
+            let allowed = state
+                .allowed
+                .iter()
+                .any(|pattern| matches(pattern, request.url()));
 
             (handler, allowed, state.prevent_stray_requests)
         };
@@ -386,5 +415,8 @@ impl Recording {
 fn matches(pattern: &str, url: &str) -> bool {
     let pattern = format!("*{}", pattern.trim_start_matches('*'));
 
-    Str::is(&[&pattern], url, false) || url.strip_suffix('/').is_some_and(|url| Str::is(&[&pattern], url, false))
+    Str::is(&[&pattern], url, false)
+        || url
+            .strip_suffix('/')
+            .is_some_and(|url| Str::is(&[&pattern], url, false))
 }

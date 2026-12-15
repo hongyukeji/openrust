@@ -1,7 +1,7 @@
 use crate::{
     container::ParameterValue,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, RequestAttributes, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, RequestAttributes, Response},
 };
 
 const KEY: &str = "openrust.http.sensitive_data";

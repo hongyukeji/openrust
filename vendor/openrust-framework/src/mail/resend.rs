@@ -10,7 +10,10 @@ pub struct Template {
 
 impl Template {
     pub fn new(id: impl Into<String>) -> Self {
-        Self { id: id.into(), variables: Map::new() }
+        Self {
+            id: id.into(),
+            variables: Map::new(),
+        }
     }
 
     #[must_use]

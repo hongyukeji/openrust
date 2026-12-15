@@ -14,8 +14,8 @@ use tokio::{
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{

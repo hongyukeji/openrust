@@ -85,20 +85,29 @@ impl Attachment {
         self
     }
 
-    pub(super) async fn snapshot(&self, name: String, base: &Path) -> Result<super::SentFile, Error> {
+    pub(super) async fn snapshot(
+        &self,
+        name: String,
+        base: &Path,
+    ) -> Result<super::SentFile, Error> {
         let contents = match &self.source {
             Source::Data(bytes) => bytes.clone(),
             Source::Path(path) => {
                 let path = base.join(path);
                 check_file(&path).await?;
-                tokio::fs::read(path).await.map_err(Error::Attachment)?.into()
+                tokio::fs::read(path)
+                    .await
+                    .map_err(Error::Attachment)?
+                    .into()
             }
         };
         Ok(super::SentFile {
             name,
             file_name: self.file_name.clone(),
             content_type: self.mime.clone().unwrap_or_else(|| {
-                mime_guess::from_path(&self.file_name).first_or_octet_stream().to_string()
+                mime_guess::from_path(&self.file_name)
+                    .first_or_octet_stream()
+                    .to_string()
             }),
             contents,
         })
@@ -109,7 +118,9 @@ impl Attachment {
             return Err(Error::InvalidRequest);
         }
         let mime = self.mime.unwrap_or_else(|| {
-            mime_guess::from_path(&self.file_name).first_or_octet_stream().to_string()
+            mime_guess::from_path(&self.file_name)
+                .first_or_octet_stream()
+                .to_string()
         });
         let (body, length) = match self.source {
             Source::Data(bytes) => {
@@ -162,7 +173,11 @@ impl Attachment {
 }
 
 async fn check_file(path: &Path) -> Result<(), Error> {
-    if !tokio::fs::metadata(path).await.map_err(Error::Attachment)?.is_file() {
+    if !tokio::fs::metadata(path)
+        .await
+        .map_err(Error::Attachment)?
+        .is_file()
+    {
         return Err(Error::Attachment(io::Error::new(
             io::ErrorKind::InvalidInput,
             "HTTP 附件必须是常规文件",
@@ -173,7 +188,9 @@ async fn check_file(path: &Path) -> Result<(), Error> {
 
 pub(super) async fn file_body(path: &Path) -> Result<(reqwest::Body, u64), Error> {
     check_file(path).await?;
-    let file = tokio::fs::File::open(path).await.map_err(Error::Attachment)?;
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(Error::Attachment)?;
     let length = file.metadata().await.map_err(Error::Attachment)?.len();
     Ok((reqwest::Body::from_seekable_file(file, length), length))
 }

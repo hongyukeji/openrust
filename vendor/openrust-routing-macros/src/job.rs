@@ -72,7 +72,10 @@ pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
 
 pub(super) fn slack_action(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
     let Options { name, setters, .. } = options(args)?;
-    if item.trait_.is_some() || !item.generics.params.is_empty() || item.generics.where_clause.is_some() {
+    if item.trait_.is_some()
+        || !item.generics.params.is_empty()
+        || item.generics.where_clause.is_some()
+    {
         return Err(Error::new_spanned(&item, "Slack 动作需要无泛型的固有 impl"));
     }
     let ty = &item.self_ty;
@@ -264,7 +267,10 @@ fn resolve_arguments<'a>(
                 .last()
                 .map(|segment| segment.ident.to_string())
                 .unwrap_or_default();
-            if (slack && name == "Interaction") || (!slack && name == "Attempt") || (failed && name == "Error") {
+            if (slack && name == "Interaction")
+                || (!slack && name == "Attempt")
+                || (failed && name == "Error")
+            {
                 if !provided.insert(name.clone()) {
                     return Err(Error::new_spanned(ty, format!("只能接收一个 &{name}")));
                 }
@@ -286,8 +292,11 @@ fn resolve_arguments<'a>(
         } else {
             return Err(Error::new_spanned(
                 ty,
-                if slack { "Slack 动作参数须为 Inject<T>、Section<T> 或 &Interaction" }
-                else { "队列任务方法参数须为 Inject<T>、Section<T>、&Attempt 或失败方法的 &Error" },
+                if slack {
+                    "Slack 动作参数须为 Inject<T>、Section<T> 或 &Interaction"
+                } else {
+                    "队列任务方法参数须为 Inject<T>、Section<T>、&Attempt 或失败方法的 &Error"
+                },
             ));
         }
     }

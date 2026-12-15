@@ -38,7 +38,10 @@ pub fn response(path: &str) -> Result<FileResponse> {
 
 impl Disk {
     pub fn download(&self, path: &str) -> Result<FileResponse> {
-        Ok(FileResponse { attachment: true, ..self.response(path)? })
+        Ok(FileResponse {
+            attachment: true,
+            ..self.response(path)?
+        })
     }
 
     pub fn response(&self, path: &str) -> Result<FileResponse> {
@@ -74,7 +77,11 @@ impl FileResponse {
 
     pub(crate) async fn serve(self, method: &Method, request: &HeaderMap) -> Result<Response> {
         let missing = |error: crate::Error| {
-            if error.is::<NotFound>() { crate::abort(404) } else { error }
+            if error.is::<NotFound>() {
+                crate::abort(404)
+            } else {
+                error
+            }
         };
         let range = if method == Method::GET && !request.contains_key(header::IF_RANGE) {
             request.get(header::RANGE).and_then(|v| v.to_str().ok())
@@ -84,38 +91,66 @@ impl FileResponse {
         let (metadata, stream) = if method == Method::HEAD {
             (self.disk.metadata(&self.path).await.map_err(missing)?, None)
         } else {
-            let file = self.disk.read_range(&self.path, range).await.map_err(missing)?;
+            let file = self
+                .disk
+                .read_range(&self.path, range)
+                .await
+                .map_err(missing)?;
             (file.metadata, Some(file.stream))
         };
         let mut headers = HeaderMap::new();
         let mime = self.content_type.or(metadata.content_type);
-        headers.insert(header::CONTENT_TYPE, HeaderValue::try_from(
-            mime.as_deref().unwrap_or("application/octet-stream")
-        )?);
-        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox; default-src 'none'"));
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::try_from(mime.as_deref().unwrap_or("application/octet-stream"))?,
+        );
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'"),
+        );
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-        let disposition = if self.attachment { "attachment" } else { "inline" };
-        headers.insert(header::CONTENT_DISPOSITION, content_disposition(disposition, &self.name));
+        let disposition = if self.attachment {
+            "attachment"
+        } else {
+            "inline"
+        };
+        headers.insert(
+            header::CONTENT_DISPOSITION,
+            content_disposition(disposition, &self.name),
+        );
 
         let size = metadata.size;
         let mut status = StatusCode::OK;
         let mut selected = 0..size;
         if let Some(range) = range.and_then(|value| single_range(value, size)) {
             let Some(range) = range else {
-                headers.insert(header::CONTENT_RANGE, HeaderValue::try_from(format!("bytes */{size}"))?);
+                headers.insert(
+                    header::CONTENT_RANGE,
+                    HeaderValue::try_from(format!("bytes */{size}"))?,
+                );
                 return Ok(Response::empty(StatusCode::RANGE_NOT_SATISFIABLE).with_headers(headers));
             };
             status = StatusCode::PARTIAL_CONTENT;
-            headers.insert(header::CONTENT_RANGE, HeaderValue::try_from(
-                format!("bytes {}-{}/{size}", range.start, range.end - 1)
-            )?);
+            headers.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::try_from(format!("bytes {}-{}/{size}", range.start, range.end - 1))?,
+            );
             selected = range;
         }
-        headers.insert(header::CONTENT_LENGTH, (selected.end - selected.start).into());
+        headers.insert(
+            header::CONTENT_LENGTH,
+            (selected.end - selected.start).into(),
+        );
         let response = match stream {
             None => Response::empty(status),
-            Some(stream) => Response::new((status, Body::from_stream(slice(stream, selected.end - selected.start)))),
+            Some(stream) => Response::new((
+                status,
+                Body::from_stream(slice(stream, selected.end - selected.start)),
+            )),
         };
         Ok(response.with_headers(headers))
     }
@@ -134,7 +169,9 @@ pub(crate) fn single_range(value: &str, size: u64) -> Option<Option<Range<u64>>>
             return (length > 0).then_some(size - length..size);
         }
         let start = start.parse::<u64>().ok()?;
-        let end = if end.is_empty() { size } else {
+        let end = if end.is_empty() {
+            size
+        } else {
             end.parse::<u64>().ok()?.saturating_add(1).min(size)
         };
         (start < end).then_some(start..end)

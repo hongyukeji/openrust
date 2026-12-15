@@ -162,7 +162,9 @@ impl Cluster {
                 }
             }
             let ask = error.kind() == ErrorKind::Server(ServerErrorKind::Ask);
-            result = self.query_redirect(command, host, port, ask, response_timeout).await;
+            result = self
+                .query_redirect(command, host, port, ask, response_timeout)
+                .await;
         }
         result
     }

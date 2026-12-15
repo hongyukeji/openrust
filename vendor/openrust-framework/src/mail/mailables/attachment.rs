@@ -17,14 +17,23 @@ use crate::mail::message::AttachmentSlot;
 const LIMIT: usize = 25 * 1024 * 1024;
 
 fn too_large() -> crate::mail::MailError {
-    composition(crate::queue::delivery::Refused("邮件附件总大小不能超过 25 MiB".into()))
+    composition(crate::queue::delivery::Refused(
+        "邮件附件总大小不能超过 25 MiB".into(),
+    ))
 }
 
 impl MessageDraft {
     pub(in crate::mail) fn remaining_bytes(&self) -> MailResult<usize> {
         let mut ids = std::collections::HashSet::new();
-        for id in self.inline_attachments.iter().map(|part| part.content_id.as_str())
-            .chain(self.attachment_sources.iter().filter_map(AttachmentSource::content_id))
+        for id in self
+            .inline_attachments
+            .iter()
+            .map(|part| part.content_id.as_str())
+            .chain(
+                self.attachment_sources
+                    .iter()
+                    .filter_map(AttachmentSource::content_id),
+            )
         {
             if !crate::mail::inline_attachment::valid_id(id) || !ids.insert(id) {
                 return Err(composition("邮件内嵌附件的内容 ID 无效或重复"));
@@ -33,18 +42,33 @@ impl MessageDraft {
         for source in &self.attachment_sources {
             source.validate_url()?;
         }
-        self.attachments.iter()
-            .chain(self.inline_attachments.iter().map(|inline| &inline.attachment))
+        self.attachments
+            .iter()
+            .chain(
+                self.inline_attachments
+                    .iter()
+                    .map(|inline| &inline.attachment),
+            )
             .map(|attachment| attachment.bytes.len())
-            .chain(self.attachment_sources.iter().filter_map(|source| match &source.source {
-                Source::Data(bytes) => Some(bytes.len()),
-                _ => None,
-            }))
-            .try_fold(LIMIT, |left, size| left.checked_sub(size).ok_or_else(too_large))
+            .chain(
+                self.attachment_sources
+                    .iter()
+                    .filter_map(|source| match &source.source {
+                        Source::Data(bytes) => Some(bytes.len()),
+                        _ => None,
+                    }),
+            )
+            .try_fold(LIMIT, |left, size| {
+                left.checked_sub(size).ok_or_else(too_large)
+            })
     }
 
-    pub(in crate::mail) async fn resolve_sources(&mut self, download_urls: bool) -> MailResult<Vec<AttachmentSlot>> {
-        let mut order: Vec<_> = (0..self.attachments.len()).map(AttachmentSlot::File)
+    pub(in crate::mail) async fn resolve_sources(
+        &mut self,
+        download_urls: bool,
+    ) -> MailResult<Vec<AttachmentSlot>> {
+        let mut order: Vec<_> = (0..self.attachments.len())
+            .map(AttachmentSlot::File)
             .chain((0..self.inline_attachments.len()).map(AttachmentSlot::Inline))
             .collect();
         // 已在内存中的附件先扣减，外部来源按剩余额度读取。
@@ -60,11 +84,14 @@ impl MessageDraft {
             let prepaid = matches!(&source.source, Source::Data(_));
             let attachment = Box::pin(source.resolve(if prepaid { LIMIT } else { left })).await?;
             if !prepaid {
-                left = left.checked_sub(attachment.bytes.len()).ok_or_else(too_large)?;
+                left = left
+                    .checked_sub(attachment.bytes.len())
+                    .ok_or_else(too_large)?;
             }
             if let Some(cid) = cid.filter(|_| self.html.is_some()) {
                 order.push(AttachmentSlot::Inline(self.inline_attachments.len()));
-                self.inline_attachments.push(super::InlineAttachment::new(cid, attachment));
+                self.inline_attachments
+                    .push(super::InlineAttachment::new(cid, attachment));
             } else {
                 order.push(AttachmentSlot::File(self.attachments.len()));
                 self.attachments.push(attachment);
@@ -114,8 +141,14 @@ impl Attachment {
 
     pub fn from_bytes(contents: impl Into<bytes::Bytes>, name: impl Into<String>) -> Self {
         let name = name.into();
-        let mime = mime_guess::from_path(&name).first_or_octet_stream().to_string();
-        Self { name, mime, bytes: contents.into().to_vec() }
+        let mime = mime_guess::from_path(&name)
+            .first_or_octet_stream()
+            .to_string();
+        Self {
+            name,
+            mime,
+            bytes: contents.into().to_vec(),
+        }
     }
 
     pub fn content_type(mut self, mime: impl Into<String>) -> Self {
@@ -123,9 +156,13 @@ impl Attachment {
         self
     }
 
-    pub fn file_name(&self) -> &str { &self.name }
+    pub fn file_name(&self) -> &str {
+        &self.name
+    }
 
-    pub fn mime_type(&self) -> &str { &self.mime }
+    pub fn mime_type(&self) -> &str {
+        &self.mime
+    }
 
     pub fn from_path(path: impl Into<PathBuf>) -> AttachmentSource {
         AttachmentSource {
@@ -193,7 +230,9 @@ impl AttachmentSource {
 
     pub fn from_bytes(contents: impl Into<bytes::Bytes>, name: impl Into<String>) -> Self {
         let name = name.into();
-        let mime = mime_guess::from_path(&name).first_or_octet_stream().to_string();
+        let mime = mime_guess::from_path(&name)
+            .first_or_octet_stream()
+            .to_string();
         Attachment::from_data(contents.into().to_vec(), name).with_mime(mime)
     }
 
@@ -210,7 +249,12 @@ impl AttachmentSource {
     }
 
     pub fn from_url(url: impl Into<String>) -> Self {
-        Self { source: Source::Url(url.into()), name: None, mime: None, content_id: None }
+        Self {
+            source: Source::Url(url.into()),
+            name: None,
+            mime: None,
+            content_id: None,
+        }
     }
 
     pub async fn from_upload(file: &UploadedFile) -> crate::Result<Self> {
@@ -222,7 +266,9 @@ impl AttachmentSource {
         self
     }
 
-    pub fn content_id(&self) -> Option<&str> { self.content_id.as_deref() }
+    pub fn content_id(&self) -> Option<&str> {
+        self.content_id.as_deref()
+    }
 
     pub(in crate::mail) fn validate_url(&self) -> MailResult<()> {
         if let Some(url) = self.url() {
@@ -236,9 +282,13 @@ impl AttachmentSource {
         Ok(())
     }
 
-    pub fn name(self, name: impl Into<String>) -> Self { self.r#as(name) }
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.r#as(name)
+    }
 
-    pub fn content_type(self, mime: impl Into<String>) -> Self { self.with_mime(mime) }
+    pub fn content_type(self, mime: impl Into<String>) -> Self {
+        self.with_mime(mime)
+    }
 
     pub fn url(&self) -> Option<&str> {
         match &self.source {
@@ -254,14 +304,21 @@ impl AttachmentSource {
         match &self.source {
             Source::Path(path) => path.file_name().and_then(|name| name.to_str()),
             Source::Disk { path, .. } => path.rsplit('/').next(),
-            Source::Url(url) => url.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()),
+            Source::Url(url) => url
+                .split(['?', '#'])
+                .next()
+                .and_then(|path| path.rsplit('/').next()),
             Source::Data(_) => None,
-        }.filter(|name| !name.is_empty()).unwrap_or("attachment")
+        }
+        .filter(|name| !name.is_empty())
+        .unwrap_or("attachment")
     }
 
     pub fn mime_type(&self) -> &str {
         self.mime.as_deref().unwrap_or_else(|| {
-            mime_guess::from_path(self.file_name()).first_raw().unwrap_or("application/octet-stream")
+            mime_guess::from_path(self.file_name())
+                .first_raw()
+                .unwrap_or("application/octet-stream")
         })
     }
 
@@ -330,7 +387,10 @@ impl AttachmentSource {
                     ))
                 })?;
                 let mut bytes = Vec::new();
-                file.take(limit as u64 + 1).read_to_end(&mut bytes).await.map_err(composition)?;
+                file.take(limit as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .await
+                    .map_err(composition)?;
                 (Some(path), bytes, None)
             }
             Source::Disk { disk, path } => {
@@ -345,20 +405,28 @@ impl AttachmentSource {
                         ))
                     })?;
                 let mut bytes = Vec::new();
-                reader.take(limit as u64 + 1).read_to_end(&mut bytes).await.map_err(composition)?;
+                reader
+                    .take(limit as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .await
+                    .map_err(composition)?;
                 (Some(PathBuf::from(path)), bytes, content_type)
             }
             Source::Data(bytes) => (None, bytes, None),
             Source::Url(url) => {
                 let url = parse_url(&url)?;
-                let response = Http::pending_request().map_err(composition)?
+                let response = Http::pending_request()
+                    .map_err(composition)?
                     .without_redirecting()
                     .max_response_bytes(limit.max(1))
-                    .get(url.as_str()).await.map_err(composition)?;
+                    .get(url.as_str())
+                    .await
+                    .map_err(composition)?;
                 if !response.successful() {
                     let status = response.status().as_u16();
                     return Err(composition(crate::queue::delivery::http_error(
-                        status, format!("Mail attachment URL returned HTTP {status}."),
+                        status,
+                        format!("Mail attachment URL returned HTTP {status}."),
                     )));
                 }
                 let filename = url
@@ -368,9 +436,7 @@ impl AttachmentSource {
                     .map(|part| {
                         PathBuf::from(percent_decode_str(part).decode_utf8_lossy().into_owned())
                     });
-                let content_type = response
-                    .header("content-type")
-                    .map(str::to_owned);
+                let content_type = response.header("content-type").map(str::to_owned);
                 (
                     filename,
                     response.body().map_err(composition)?.to_vec(),
@@ -411,9 +477,7 @@ impl AttachmentSource {
 fn parse_url(value: &str) -> MailResult<Url> {
     let invalid_url = || composition("邮件附件必须使用不含凭据的 HTTPS 地址");
     let (scheme, authority) = value.split_once("://").ok_or_else(invalid_url)?;
-    if !scheme.eq_ignore_ascii_case("https")
-        || authority.starts_with(['/', '\\'])
-    {
+    if !scheme.eq_ignore_ascii_case("https") || authority.starts_with(['/', '\\']) {
         return Err(invalid_url());
     }
     Url::parse(value)

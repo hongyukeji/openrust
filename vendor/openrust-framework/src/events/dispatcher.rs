@@ -571,7 +571,11 @@ impl Dispatcher {
         connection: Option<String>,
         queue: Option<String>,
     ) -> crate::queue::DispatchOptions {
-        let setting = |key: &str| config.get(key).and_then(|value| value.as_str().map(str::to_owned));
+        let setting = |key: &str| {
+            config
+                .get(key)
+                .and_then(|value| value.as_str().map(str::to_owned))
+        };
         crate::queue::DispatchOptions {
             connection: connection.or_else(|| setting("broadcasting.queue_connection")),
             queue: queue.or_else(|| setting("broadcasting.queue")),

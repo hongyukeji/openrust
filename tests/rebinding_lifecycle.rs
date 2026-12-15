@@ -1,6 +1,8 @@
 use openrust::{
     config::{ConfigError, Environment, Repository, Value},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     container::ServiceKey,
     contracts::{
         config::Repository as RepositoryContract, console::Kernel as _, container::Container as _,

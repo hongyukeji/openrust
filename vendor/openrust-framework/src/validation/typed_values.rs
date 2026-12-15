@@ -31,9 +31,10 @@ impl Choices {
     pub(super) fn passes(&self, value: &Value) -> bool {
         let found = match &self.comparison {
             ChoiceComparison::Exact => self.values.contains(value),
-            ChoiceComparison::Parsed(matches) => {
-                self.values.iter().any(|candidate| matches(value, candidate))
-            }
+            ChoiceComparison::Parsed(matches) => self
+                .values
+                .iter()
+                .any(|candidate| matches(value, candidate)),
             ChoiceComparison::Decimal(candidates) => {
                 numeric_rule::number(value).is_some_and(|actual| candidates.contains(&actual))
             }

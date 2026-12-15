@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    Batch, Error, Factory, RequestBuilder, Pool, RecordedRequest, Response, ResponseSequence,
+    Batch, Error, Factory, Pool, RecordedRequest, RequestBuilder, Response, ResponseSequence,
     Result,
 };
 
@@ -47,7 +47,10 @@ impl Http {
     }
 
     pub fn global_middleware(
-        middleware: impl for<'a> Fn(super::TransportRequest, super::Next<'a>) -> HttpFuture<'a, Result<Response>>
+        middleware: impl for<'a> Fn(
+            super::TransportRequest,
+            super::Next<'a>,
+        ) -> HttpFuture<'a, Result<Response>>
         + Send
         + Sync
         + 'static,
@@ -156,7 +159,9 @@ impl Http {
         Ok(Self::pending_request()?.timeout(duration))
     }
 
-    pub fn total_timeout(duration: impl Into<crate::time::ExactDuration>) -> Result<RequestBuilder> {
+    pub fn total_timeout(
+        duration: impl Into<crate::time::ExactDuration>,
+    ) -> Result<RequestBuilder> {
         Ok(Self::pending_request()?.total_timeout(duration))
     }
 
@@ -278,7 +283,8 @@ impl ServiceProvider for HttpClientServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             if !app.container().bound::<super::Client>() {
-                app.container().singleton::<super::Client, _>(|_| Ok(Arc::new(super::Client::new())))?;
+                app.container()
+                    .singleton::<super::Client, _>(|_| Ok(Arc::new(super::Client::new())))?;
             }
             app.container().singleton::<Factory, _>(|container| {
                 let factory =

@@ -286,7 +286,8 @@ impl Request {
             return Ok(values);
         }
         let first_read = self.query_cache.get().is_none();
-        let result = self.query_cache
+        let result = self
+            .query_cache
             .get_or_init(|| {
                 let mut parsed = query::parse_with_limit(
                     self.effective_uri().query().unwrap_or_default(),
@@ -531,7 +532,10 @@ impl Request {
 
     pub(crate) fn restore_handler_session(&mut self) -> Result<(), crate::session::SessionError> {
         if self.session.reclaim()? {
-            context::set_session_state(self, self.session.as_ref().map(|store| store.request_state()));
+            context::set_session_state(
+                self,
+                self.session.as_ref().map(|store| store.request_state()),
+            );
         }
         Ok(())
     }

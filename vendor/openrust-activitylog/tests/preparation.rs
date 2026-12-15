@@ -1,5 +1,7 @@
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::http::Kernel as _,
     database::{Connection, DatabaseError, DatabaseManager},
     foundation::{Application, configuration::Routing},

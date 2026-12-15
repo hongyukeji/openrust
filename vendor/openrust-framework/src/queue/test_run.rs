@@ -5,8 +5,8 @@ use std::{future::IntoFuture, time::Duration};
 use futures_util::future::BoxFuture;
 
 use super::{
-    BatchId, Callback, Catch, EncodedCallback, Finally, Job, JobContext, JobList,
-    JobTypes, Point, QueueFacade, Then, typed_job,
+    BatchId, Callback, Catch, EncodedCallback, Finally, Job, JobContext, JobList, JobTypes, Point,
+    QueueFacade, Then, typed_job,
 };
 use crate::{Application, Error, Result, bus::BatchJob};
 
@@ -80,7 +80,11 @@ impl<J: Job> TestJob<J> {
             let manager = QueueFacade::manager().expect("测试应用队列不可用");
             // 单次执行只需要调度元数据，不解析实际投递驱动。
             let connection = manager.default_connection();
-            let queue = payload.options().queue.clone().unwrap_or_else(|| "default".into());
+            let queue = payload
+                .options()
+                .queue
+                .clone()
+                .unwrap_or_else(|| "default".into());
             let mut context = JobContext {
                 connection,
                 queue,
@@ -96,7 +100,9 @@ impl<J: Job> TestJob<J> {
             result.cancelled = context.cancel_batch;
             result.outcome = match execution {
                 Err(error) => Outcome::Failed(error.into_error()),
-                Ok(Err(error)) if payload.delete_when_missing_models && error.is_missing_model() => {
+                Ok(Err(error))
+                    if payload.delete_when_missing_models && error.is_missing_model() =>
+                {
                     Outcome::Deleted
                 }
                 Ok(Err(error)) => Outcome::Failed(typed_job::job_error(&error)),

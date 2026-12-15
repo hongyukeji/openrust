@@ -23,7 +23,8 @@ impl ProgressConsole for CommandIo<'_> {
     }
 
     fn write_status(&mut self, message: &str) -> io::Result<()> {
-        self.get_output().diagnostic(message, OutputVerbosity::Normal);
+        self.get_output()
+            .diagnostic(message, OutputVerbosity::Normal);
         self.ensure_written()
     }
 }
@@ -121,7 +122,11 @@ impl CommandIo<'_> {
 }
 
 impl<'a> Progress<'a> {
-    fn new(console: &'a mut dyn ProgressConsole, length: Option<u64>, message: String) -> io::Result<Self> {
+    fn new(
+        console: &'a mut dyn ProgressConsole,
+        length: Option<u64>,
+        message: String,
+    ) -> io::Result<Self> {
         let display = if console.animates_progress() {
             let display = length.map_or_else(cliclack::spinner, cliclack::progress_bar);
             display.start(&message);
@@ -317,7 +322,10 @@ impl<'a> ProgressGroup<'a> {
         self.record(end);
 
         if let Some(display) = &self.display {
-            let outcome = *self.outcome.get_mut().unwrap_or_else(PoisonError::into_inner);
+            let outcome = *self
+                .outcome
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner);
             let marker = match outcome {
                 End::Success => {
                     display.stop();
@@ -332,7 +340,8 @@ impl<'a> ProgressGroup<'a> {
                     "■"
                 }
             };
-            console::Term::stderr().write_line(&format!("{marker} {message}"))
+            console::Term::stderr()
+                .write_line(&format!("{marker} {message}"))
                 .map_err(super::OutputClosed::mark)
         } else {
             self.write(message)

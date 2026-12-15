@@ -202,7 +202,10 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
 
         let manager = app.app().make::<RedisManager>().await.unwrap();
         assert_eq!(
-            manager.raw_connection(Some(transport)).unwrap().is_cluster(),
+            manager
+                .raw_connection(Some(transport))
+                .unwrap()
+                .is_cluster(),
             transport == "cluster"
         );
         let redis = if metadata == "standalone" {

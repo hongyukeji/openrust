@@ -25,7 +25,7 @@ use openrust::{
     },
     events::Dispatcher,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Json, Method, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Json, Method, Request, Response, StatusCode},
     routing::{RouteGroup, RoutingError},
     sanctum::{
         AccessToken, DefaultPersonalAccessToken, HasApiTokens, PersonalAccessTokenModel, Sanctum,

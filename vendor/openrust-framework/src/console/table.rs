@@ -568,10 +568,12 @@ impl super::CommandIo<'_> {
         use std::io::IsTerminal;
 
         let mut table = comfy_table::Table::new();
-        table.load_preset(UTF8_FULL_CONDENSED)
+        table
+            .load_preset(UTF8_FULL_CONDENSED)
             .set_header(headers.map(|cell| cell.as_ref().to_owned()));
         if self.get_output().streams_to_terminal() && std::io::stdout().is_terminal() {
-            table.set_content_arrangement(ContentArrangement::Dynamic)
+            table
+                .set_content_arrangement(ContentArrangement::Dynamic)
                 .set_width(::console::Term::stdout().size().1);
         }
         for row in rows {

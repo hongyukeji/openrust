@@ -24,8 +24,8 @@ pub(crate) use chain_edit::ChainUpdate;
 mod database_queue;
 mod debounce;
 pub mod delivery;
-pub use delivery::Placement;
 pub(crate) use debounce::retention as debounce_retention;
+pub use delivery::Placement;
 pub mod events;
 mod facade;
 pub mod failed;
@@ -38,27 +38,27 @@ mod typed_callback;
 pub use typed_batch::{
     BatchId, IntoBatchJob, IntoBatchJobs, PendingBatch, batch, cancel_batch, find_batch,
 };
-mod typed_bulk;
 mod connection_definition;
 mod drivers;
-pub use drivers::Drivers;
+mod typed_bulk;
 pub use connection_definition::ConnectionDefinition;
+pub use drivers::Drivers;
 mod typed_chain;
 mod validation;
-#[doc(hidden)]
-pub use validation::{duplicate_names, validate};
 pub use crate::bus::Batch;
 pub use openrust_routing_macros::queue_callback as callback;
 pub(crate) use typed_callback::ChainCatchEntry;
 #[doc(hidden)]
 pub use typed_callback::{__CallbackRegistration, EncodedCallback, Point};
 pub use typed_callback::{Callback, Catch, ChainCatch, Finally, Then};
+#[doc(hidden)]
+pub use validation::{duplicate_names, validate};
 mod fake;
 pub(crate) mod test_run;
 mod typed_job;
 pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
-pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 pub use typed_bulk::{PendingBulk, bulk};
+pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 pub use typed_job::{after_commit, dispatch_borrowed};
 pub(crate) use typed_job::{execution as execution_error, register_typed_listener};
 mod typed_middleware;
@@ -185,8 +185,14 @@ impl QueueError {
 impl std::fmt::Display for QueueError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidDriverSettings { connection, expected } => {
-                write!(f, "队列连接 `{connection}` 缺少设置或设置类型不符，预期 `{expected}`")
+            Self::InvalidDriverSettings {
+                connection,
+                expected,
+            } => {
+                write!(
+                    f,
+                    "队列连接 `{connection}` 缺少设置或设置类型不符，预期 `{expected}`"
+                )
             }
             Self::UnknownConnection { name } => {
                 write!(f, "queue connection {name:?} is not configured")
@@ -738,7 +744,9 @@ impl Payload {
                 // 时钟回拨时，等待时间先抵消与派发时刻的差值。
                 match now.duration_since(start) {
                     Ok(elapsed) => elapsed.saturating_add(delay) >= window,
-                    Err(ahead) => delay.checked_sub(ahead.duration()).is_some_and(|d| d >= window),
+                    Err(ahead) => delay
+                        .checked_sub(ahead.duration())
+                        .is_some_and(|d| d >= window),
                 }
             })
         })
@@ -759,7 +767,8 @@ impl Payload {
 #[test]
 fn retry_deadline_includes_delay_and_clock_rollback() {
     let start = std::time::UNIX_EPOCH + Duration::from_secs(100);
-    let mut payload = Payload::new("retry.clock", serde_json::json!({})).unwrap()
+    let mut payload = Payload::new("retry.clock", serde_json::json!({}))
+        .unwrap()
         .with_options(JobOptions::default().retry_for(Duration::from_secs(1)));
     payload.dispatched_at = Some(start);
     assert!(!payload.retry_window_expires_within(start, Duration::from_millis(999)));

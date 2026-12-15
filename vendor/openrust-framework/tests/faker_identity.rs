@@ -38,7 +38,10 @@ fn regional_identity_samples_match_the_fakerphp_rules() {
             (Some("female"), b'2'),
             (Some("other"), b'2'),
         ] {
-            let sample = tw.unique_with_reset(false).personal_identity_number(gender).unwrap();
+            let sample = tw
+                .unique_with_reset(false)
+                .personal_identity_number(gender)
+                .unwrap();
             let bytes = sample.as_bytes();
             assert_eq!(bytes.len(), 10);
             assert_eq!(bytes[1], code);
@@ -227,7 +230,10 @@ fn european_identity_numbers_keep_dates_and_regional_checksums() {
     let pl = fake(Some("pl-PL")).unwrap();
     let format = Regex::new(r"^A[ABCDEFGHIJKLMNPRSTUVWXYZ]{2}[0-9]{6}$").unwrap();
     for _ in 0..64 {
-        let sample = pl.unique_with_reset(false).personal_identity_number(None).unwrap();
+        let sample = pl
+            .unique_with_reset(false)
+            .personal_identity_number(None)
+            .unwrap();
         assert!(format.is_match(&sample));
         let bytes = sample.as_bytes();
         let values = bytes[..3]
@@ -529,7 +535,10 @@ fn turkish_identity_and_baltic_passports_follow_pinned_formats() {
         if suffix.len() == 2 {
             assert!(Faker::tc_no_is_valid(&turkish).unwrap());
         }
-        let lt = lithuania.unique_with_reset(false).passport_number().unwrap();
+        let lt = lithuania
+            .unique_with_reset(false)
+            .passport_number()
+            .unwrap();
         assert_eq!(lt.len(), 8);
         assert!(lt.bytes().all(|byte| byte.is_ascii_digit()));
         assert!(format.is_match(&latvia.unique_with_reset(false).passport_number().unwrap()));
@@ -1587,7 +1596,15 @@ fn job_titles_use_the_company_provider_and_share_unique_history() {
     assert!(catalog.contains("Webbutvecklare"));
     assert!(catalog.contains(swedish.job_title().as_str()));
     assert!(swedish.unique_with_retries(false, 1).job_title().is_err());
-    assert!(catalog.contains(swedish.unique_with_reset(true).job_title().unwrap().as_str()));
+    assert!(
+        catalog.contains(
+            swedish
+                .unique_with_reset(true)
+                .job_title()
+                .unwrap()
+                .as_str()
+        )
+    );
 
     let german = fake(Some("de-DE")).unwrap();
     let german_titles = german.unique_with_reset(true);
@@ -2415,7 +2432,10 @@ fn south_and_southeast_asian_and_korean_person_names_follow_local_templates() {
         assert_eq!(bengali.title_male(), "মি.");
         assert!((2..=3).contains(&bengali.name().split_whitespace().count()));
 
-        let surname = indonesian.unique_with_reset(false).last_name_female().unwrap();
+        let surname = indonesian
+            .unique_with_reset(false)
+            .last_name_female()
+            .unwrap();
         assert!(unique_surnames.insert(surname));
         assert_ne!(indonesian.last_name_with_gender(Some("male")), "Doe");
         assert!(["dr.", "drg.", "Dr.", "Hj."].contains(&indonesian.title_female()));

@@ -1,11 +1,24 @@
-use std::{io, net::SocketAddr, path::{Path, PathBuf}, sync::Arc, time::Duration};
+use std::{
+    io,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::serve::Listener;
 use serde::Deserialize;
-use tokio::{net::{TcpListener, TcpStream}, task::JoinSet};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    task::JoinSet,
+};
 use tokio_rustls::{
     TlsAcceptor,
-    rustls::{ServerConfig, crypto::aws_lc_rs, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject}},
+    rustls::{
+        ServerConfig,
+        crypto::aws_lc_rs,
+        pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    },
     server::TlsStream,
 };
 
@@ -23,19 +36,28 @@ struct Tls {
 
 impl Options {
     pub(super) fn acceptor(&self, base: &Path) -> io::Result<Option<TlsAcceptor>> {
-        let Some(certificate) = &self.tls.certificate else { return Ok(None) };
+        let Some(certificate) = &self.tls.certificate else {
+            return Ok(None);
+        };
         let certificate = base.join(certificate);
-        let key = self.tls.key.as_ref().map(|path| base.join(path)).unwrap_or_else(|| certificate.clone());
+        let key = self
+            .tls
+            .key
+            .as_ref()
+            .map(|path| base.join(path))
+            .unwrap_or_else(|| certificate.clone());
         let chain = CertificateDer::pem_file_iter(&certificate)
             .and_then(Iterator::collect::<Result<Vec<_>, _>>)
             .map_err(|error| io::Error::other(format!("读取 Reverb TLS 证书失败：{error}")))?;
         let key = PrivateKeyDer::from_pem_file(key)
             .map_err(|error| io::Error::other(format!("读取 Reverb TLS 私钥失败：{error}")))?;
-        let mut config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-            .with_safe_default_protocol_versions().map_err(io::Error::other)?
-            .with_no_client_auth()
-            .with_single_cert(chain, key)
-            .map_err(|error| io::Error::other(format!("Reverb TLS 证书或私钥无效：{error}")))?;
+        let mut config =
+            ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(io::Error::other)?
+                .with_no_client_auth()
+                .with_single_cert(chain, key)
+                .map_err(|error| io::Error::other(format!("Reverb TLS 证书或私钥无效：{error}")))?;
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(Some(TlsAcceptor::from(Arc::new(config))))
     }
@@ -51,7 +73,11 @@ pub(super) struct TlsListener {
 
 impl TlsListener {
     pub(super) fn new(listener: TcpListener, acceptor: TlsAcceptor) -> Self {
-        Self { listener, acceptor, pending: JoinSet::new() }
+        Self {
+            listener,
+            acceptor,
+            pending: JoinSet::new(),
+        }
     }
 }
 

@@ -70,14 +70,17 @@ impl Subscription {
             pattern,
         };
         let messages = listener.connect().await?;
-        let stream = stream::unfold((listener, messages), |(listener, mut messages)| async move {
-            loop {
-                if let Some(message) = messages.next().await {
-                    return Some((message, (listener, messages)));
+        let stream = stream::unfold(
+            (listener, messages),
+            |(listener, mut messages)| async move {
+                loop {
+                    if let Some(message) = messages.next().await {
+                        return Some((message, (listener, messages)));
+                    }
+                    messages = listener.reconnect().await?;
                 }
-                messages = listener.reconnect().await?;
-            }
-        });
+            },
+        );
         Ok(Self(Box::pin(stream.fuse())))
     }
 

@@ -94,11 +94,23 @@ impl SessionFingerprint {
         self.sign_with(self.encrypter.get_key(), user, guard)
     }
 
-    pub(crate) fn signatures(&self, user: &dyn Authenticatable, guard: &str) -> AuthResult<Vec<Vec<u8>>> {
-        self.encrypter.keys().map(|key| self.sign_with(key, user, guard)).collect()
+    pub(crate) fn signatures(
+        &self,
+        user: &dyn Authenticatable,
+        guard: &str,
+    ) -> AuthResult<Vec<Vec<u8>>> {
+        self.encrypter
+            .keys()
+            .map(|key| self.sign_with(key, user, guard))
+            .collect()
     }
 
-    pub(crate) fn matches(&self, user: &dyn Authenticatable, guard: &str, stored: &[u8]) -> AuthResult<bool> {
+    pub(crate) fn matches(
+        &self,
+        user: &dyn Authenticatable,
+        guard: &str,
+        stored: &[u8],
+    ) -> AuthResult<bool> {
         for key in self.encrypter.keys() {
             if bool::from(stored.ct_eq(&self.sign_with(key, user, guard)?)) {
                 return Ok(true);
@@ -107,7 +119,12 @@ impl SessionFingerprint {
         Ok(false)
     }
 
-    pub(crate) fn matches_session(&self, user: &dyn Authenticatable, guard: &str, stored: &serde_json::Value) -> AuthResult<bool> {
+    pub(crate) fn matches_session(
+        &self,
+        user: &dyn Authenticatable,
+        guard: &str,
+        stored: &serde_json::Value,
+    ) -> AuthResult<bool> {
         let Ok(tag) = serde_json::from_value::<[u8; 32]>(stored.clone()) else {
             return Ok(false);
         };

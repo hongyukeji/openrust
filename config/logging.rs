@@ -13,10 +13,12 @@ pub(super) fn load(
     let log_path = env.storage_path(base_path, "logs/app.log");
     let path = path(&log_path)?;
     let level = env.get_utf8("LOG_LEVEL")?.unwrap_or("debug");
-    level.parse::<openrust::config::LogLevel>().map_err(|_| ConfigError::InvalidType {
-        key: "LOG_LEVEL".into(),
-        expected: "有效的日志级别或目标过滤指令，例如 info,app=debug",
-    })?;
+    level
+        .parse::<openrust::config::LogLevel>()
+        .map_err(|_| ConfigError::InvalidType {
+            key: "LOG_LEVEL".into(),
+            expected: "有效的日志级别或目标过滤指令，例如 info,app=debug",
+        })?;
     let stack = env.get_utf8("LOG_STACK")?.unwrap_or("single");
 
     Ok(json!({

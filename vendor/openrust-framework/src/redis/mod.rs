@@ -13,13 +13,15 @@ mod typed;
 use std::{error::Error, future::Future, pin::Pin};
 
 pub use ::redis::Value;
-pub use commands::*;
 pub use ::redis::{self as client, AsyncTypedCommands as Commands};
-pub use typed::{Connection, PendingCommand, PendingScript, connection, default_connection, manager};
-pub use typed::{Message, Subscription};
+pub use commands::*;
 pub use facade::Redis;
 pub use redis_manager::RedisManager;
 pub use redis_service_provider::RedisServiceProvider;
+pub use typed::{
+    Connection, PendingCommand, PendingScript, connection, default_connection, manager,
+};
+pub use typed::{Message, Subscription};
 
 /// An asynchronous Redis operation.
 pub type RedisFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -28,8 +30,11 @@ pub type RedisFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type RedisResult<T> = Result<T, RedisError>;
 
 pub(crate) fn diagnostic_code(code: &str) -> &str {
-    if !code.is_empty() && code.len() <= 32
-        && code.bytes().all(|byte| byte.is_ascii_uppercase() || byte == b'_')
+    if !code.is_empty()
+        && code.len() <= 32
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
     {
         code
     } else {

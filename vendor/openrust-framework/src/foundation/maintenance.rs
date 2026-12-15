@@ -101,7 +101,9 @@ impl MaintenanceMode for Backend {
                     .map_err(MaintenanceError::Io)
                 }
                 Self::Cache(manager, name) => {
-                    let cache = manager.driver(Some(name)).map_err(MaintenanceError::Cache)?;
+                    let cache = manager
+                        .driver(Some(name))
+                        .map_err(MaintenanceError::Cache)?;
                     if cache
                         .put_with_default(
                             CACHE_KEY,

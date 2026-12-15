@@ -8,14 +8,18 @@ use jiff::{
 use super::Value;
 
 pub(super) fn date(value: Value) -> Option<Date> {
-    let Value::Text(text) = value else { return None };
+    let Value::Text(text) = value else {
+        return None;
+    };
     let mut parser = Parser(text.as_bytes());
     let result = parser.date()?;
     parser.0.is_empty().then_some(result)
 }
 
 pub(super) fn time(value: Value) -> Option<Time> {
-    let Value::Text(text) = value else { return None };
+    let Value::Text(text) = value else {
+        return None;
+    };
     let mut parser = Parser(text.as_bytes());
     let result = parser.time()?;
     let _ = parser.offset()?;
@@ -35,8 +39,14 @@ pub(super) fn datetime(value: Value) -> Option<DateTime> {
         (seconds / 60 % 60) as i8,
         (seconds % 60) as i8,
         nanos,
-    ).ok()?;
-    Some(Date::constant(1970, 1, 1).checked_add(days).ok()?.to_datetime(time))
+    )
+    .ok()?;
+    Some(
+        Date::constant(1970, 1, 1)
+            .checked_add(days)
+            .ok()?
+            .to_datetime(time),
+    )
 }
 
 pub(super) fn timestamp(value: Value) -> Option<Timestamp> {
@@ -94,7 +104,11 @@ impl Parser<'_> {
         if self.byte(b":").is_some() {
             second = self.number(1, 2)? as i8;
             if self.byte(b".").is_some() {
-                let fraction = self.0.iter().take_while(|byte| byte.is_ascii_digit()).count();
+                let fraction = self
+                    .0
+                    .iter()
+                    .take_while(|byte| byte.is_ascii_digit())
+                    .count();
                 if fraction == 0 {
                     return None;
                 }
@@ -132,7 +146,12 @@ impl Parser<'_> {
     }
 
     fn number(&mut self, min: usize, max: usize) -> Option<u32> {
-        let count = self.0.iter().take(max).take_while(|byte| byte.is_ascii_digit()).count();
+        let count = self
+            .0
+            .iter()
+            .take(max)
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
         if count < min {
             return None;
         }

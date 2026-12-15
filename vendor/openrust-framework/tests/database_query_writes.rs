@@ -1509,11 +1509,17 @@ async fn sql_server_truncate_and_json_write_boundary() {
         ])
     };
     assert_eq!(
-        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
+        db.table(events)
+            .insert_get_id_untyped(insert())
+            .await
+            .unwrap(),
         51.into()
     );
     assert_eq!(
-        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
+        db.table(events)
+            .insert_get_id_untyped(insert())
+            .await
+            .unwrap(),
         52.into()
     );
 
@@ -1568,7 +1574,10 @@ async fn sql_server_truncate_and_json_write_boundary() {
     transaction.roll_back(None).await.unwrap();
     assert_eq!(db.table(events).count_column("*").await.unwrap(), 2);
     assert_eq!(
-        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
+        db.table(events)
+            .insert_get_id_untyped(insert())
+            .await
+            .unwrap(),
         53.into()
     );
 
@@ -1588,7 +1597,10 @@ async fn sql_server_truncate_and_json_write_boundary() {
         71.into()
     );
     assert_eq!(
-        db.table(events).insert_get_id_untyped(insert()).await.unwrap(),
+        db.table(events)
+            .insert_get_id_untyped(insert())
+            .await
+            .unwrap(),
         51.into()
     );
     assert!(matches!(
@@ -2002,7 +2014,10 @@ async fn verify(db: Connection, mysql: bool) {
         .select(["code"])
         .r#where("code", "=", "a");
     assert_eq!(
-        archive.insert_using_mut(&["code"], &mut source).await.unwrap(),
+        archive
+            .insert_using_mut(&["code"], &mut source)
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(

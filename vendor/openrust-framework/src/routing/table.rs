@@ -89,7 +89,8 @@ impl RouteTable {
         if routes.any(|other| other.uri != route.uri || other.domain != route.domain) {
             return Err(UrlError::AmbiguousHandler);
         }
-        let target = RouteUrlGenerator::new(route.uri.clone(), route.domain.clone(), HashMap::new());
+        let target =
+            RouteUrlGenerator::new(route.uri.clone(), route.domain.clone(), HashMap::new());
         target.destination(origin, target.resolve_params(params)?)
     }
 

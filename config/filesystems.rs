@@ -25,7 +25,10 @@ pub(super) fn load(
     let default_url = format!("{}/storage", app.url.trim_end_matches('/'));
     // 自定义公开地址继续由原静态盘或 CDN 提供，避免额外暴露默认路径。
     let public_mount = if env.get_utf8("FILESYSTEM_PUBLIC_URL")?.is_none() {
-        default_url.parse::<openrust::http::Uri>().ok().map(|uri| uri.path().to_owned())
+        default_url
+            .parse::<openrust::http::Uri>()
+            .ok()
+            .map(|uri| uri.path().to_owned())
     } else {
         None
     };

@@ -147,7 +147,9 @@ impl SignatureValidator for AliyunSignature {
         };
         if types.next().is_some()
             || !content_type.split(';').next().is_some_and(|media| {
-                media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded")
+                media
+                    .trim()
+                    .eq_ignore_ascii_case("application/x-www-form-urlencoded")
             })
         {
             return Ok(false);

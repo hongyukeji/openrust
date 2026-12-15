@@ -1,6 +1,8 @@
 use crate::{
-    broadcast::{Broadcast, Channel}, broadcasting::BroadcastChannel,
-    contracts::broadcasting::ShouldBroadcast, http::HttpError,
+    broadcast::{Broadcast, Channel},
+    broadcasting::BroadcastChannel,
+    contracts::broadcasting::ShouldBroadcast,
+    http::HttpError,
 };
 
 use super::{LiveChannel, LiveListener};

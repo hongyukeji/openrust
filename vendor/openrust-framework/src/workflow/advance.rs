@@ -23,9 +23,7 @@ use super::{
     run::Ending,
     store::{Claim, Lease, Outcome, RunRecord},
 };
-use crate::{
-    Error, Result, errors::panic, fail, support::facades::Event,
-};
+use crate::{Error, Result, errors::panic, fail, support::facades::Event};
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]

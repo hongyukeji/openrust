@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    Mail, MailError, MailResult, Mailable, Mailer, DeliveredMessage, MessageDraft, Email,
+    DeliveredMessage, Email, Mail, MailError, MailResult, Mailable, Mailer, MessageDraft,
     pending_mail::Recipients,
 };
 use crate::support::facades::Crypt;
@@ -32,7 +32,9 @@ impl PreparedMail {
         mailable: &dyn Mailable,
         recipients: Recipients,
     ) -> MailResult<Self> {
-        let locale = recipients.locale.as_deref()
+        let locale = recipients
+            .locale
+            .as_deref()
             .or_else(|| mailable.locale())
             .map(crate::localization::canonical_locale)
             .transpose()
@@ -52,15 +54,19 @@ impl PreparedMail {
         match locale.as_deref() {
             Some(locale) => {
                 use crate::support::facades::Facade as _;
-                Lang::get_facade_root().map_err(super::composition)?
-                    .with_locale_sync(locale, prepare).map_err(super::composition)?
+                Lang::get_facade_root()
+                    .map_err(super::composition)?
+                    .with_locale_sync(locale, prepare)
+                    .map_err(super::composition)?
             }
             None => prepare(),
         }
     }
 
     pub(crate) fn send_to_fake<M: Mailable + 'static>(
-        self, mailer: &Mailer, mailable: M,
+        self,
+        mailer: &Mailer,
+        mailable: M,
     ) -> crate::Result<Option<Self>> {
         if let Some(fake) = mailer.typed_fakes.active() {
             fake.sent(mailable, mailer.name.clone(), self.draft)?;
@@ -84,10 +90,23 @@ impl PreparedMail {
             use super::typed_fake::{Built, Delivery};
             let email = Email::render(message.draft)?;
             return crate::queue::after_commit(move || async move {
-                let delay = options.delay.map(crate::queue::Delay::remaining).unwrap_or_default();
-                fake.record(Built::new(mailable), message.mailer, email, Delivery::Queued { connection, queue, delay });
+                let delay = options
+                    .delay
+                    .map(crate::queue::Delay::remaining)
+                    .unwrap_or_default();
+                fake.record(
+                    Built::new(mailable),
+                    message.mailer,
+                    email,
+                    Delivery::Queued {
+                        connection,
+                        queue,
+                        delay,
+                    },
+                );
                 Ok(())
-            }).await;
+            })
+            .await;
         }
         drop(mailable);
         options.connection = Some(connection);
@@ -104,13 +123,15 @@ impl PreparedMail {
                     queue: Some(options),
                 });
                 Ok(())
-            }).await;
+            })
+            .await;
         }
         let encrypted = message.encrypt()?;
         crate::queue::after_commit(move || async move {
             SendQueuedMailable::dispatch_encrypted(encrypted, subject, options, None).await?;
             Ok(())
-        }).await
+        })
+        .await
     }
 
     pub(crate) fn with_kind(mut self, kind: &str) -> Self {
@@ -131,7 +152,9 @@ impl PreparedMail {
     pub(crate) async fn send(self, queued: bool) -> MailResult<Option<DeliveredMessage>> {
         let mailer = Mail::mailer(Some(&self.mailer))?;
         let message = Email::prepare(self.draft).await?;
-        mailer.deliver_composed(message, &self.kind, queued, self.locale).await
+        mailer
+            .deliver_composed(message, &self.kind, queued, self.locale)
+            .await
     }
 }
 
@@ -153,7 +176,13 @@ impl SendQueuedMailable {
         transaction: Option<&mut Transaction>,
     ) -> MailResult<Option<String>> {
         let message = PreparedMail::prepare(mailer, mailable, recipients)?;
-        Self::dispatch_encrypted(message.encrypt()?, mailable.queue_subject_type(), options, transaction).await
+        Self::dispatch_encrypted(
+            message.encrypt()?,
+            mailable.queue_subject_type(),
+            options,
+            transaction,
+        )
+        .await
     }
 
     async fn dispatch_encrypted(
@@ -186,10 +215,13 @@ impl JobHandler for SendQueuedMailable {
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
-            let ciphertext = payload.data().get("email").and_then(serde_json::Value::as_str)
+            let ciphertext = payload
+                .data()
+                .get("email")
+                .and_then(serde_json::Value::as_str)
                 .ok_or(QueueError::InvalidPayload)?;
-            let message = PreparedMail::decrypt(ciphertext)
-                .map_err(|_| QueueError::InvalidPayload)?;
+            let message =
+                PreparedMail::decrypt(ciphertext).map_err(|_| QueueError::InvalidPayload)?;
             message
                 .send(true)
                 .await

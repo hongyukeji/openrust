@@ -163,36 +163,36 @@ async fn minijinja_caches_templates_per_application_and_keeps_request_data_scope
     let engine = Arc::new(MiniJinja::new());
     for (debug, label) in [(false, "first"), (false, "second"), (true, "debug")] {
         let configured = Arc::new(AtomicUsize::new(0));
-        let mut app = openrust::testing::TestApp::create(|builder| {
-            let configured = Arc::clone(&configured);
-            let engine = Arc::clone(&engine);
-            builder
-                .registered(move |app| {
-                    let config = app.config()?;
-                    config.set("app.debug", debug.into())?;
-                    config.set("app.key", "c".repeat(32).into())?;
-                    config.set("session.driver", "array".into())?;
-                    Ok(())
-                })
-                .with_views(move |views, _| {
-                    views.engine("page", engine).minijinja(move |environment| {
-                        configured.fetch_add(1, Ordering::SeqCst);
-                        environment.add_global("application_label", label);
-                    });
-                })
-                .with_routing(Routing::default().web(|| {
-                    Route::get("/cached/{value}", |mut request: Request| async move {
-                        let value = request.route("value").unwrap().to_owned();
-                        request.session_mut()?.put("value", json!(value))?;
-                        Ok::<_, HttpError>(
-                            view("cache", ())
-                                .with_input_map([("value".into(), json!(value))].into_iter().collect()),
-                        )
-                    })?;
-                    Ok(())
-                }))
-        })
-        .unwrap();
+        let mut app =
+            openrust::testing::TestApp::create(|builder| {
+                let configured = Arc::clone(&configured);
+                let engine = Arc::clone(&engine);
+                builder
+                    .registered(move |app| {
+                        let config = app.config()?;
+                        config.set("app.debug", debug.into())?;
+                        config.set("app.key", "c".repeat(32).into())?;
+                        config.set("session.driver", "array".into())?;
+                        Ok(())
+                    })
+                    .with_views(move |views, _| {
+                        views.engine("page", engine).minijinja(move |environment| {
+                            configured.fetch_add(1, Ordering::SeqCst);
+                            environment.add_global("application_label", label);
+                        });
+                    })
+                    .with_routing(Routing::default().web(|| {
+                        Route::get("/cached/{value}", |mut request: Request| async move {
+                            let value = request.route("value").unwrap().to_owned();
+                            request.session_mut()?.put("value", json!(value))?;
+                            Ok::<_, HttpError>(view("cache", ()).with_input_map(
+                                [("value".into(), json!(value))].into_iter().collect(),
+                            ))
+                        })?;
+                        Ok(())
+                    }))
+            })
+            .unwrap();
         let directory = app.app().base_path().join("resources/views");
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("cache.page"), r#"{{ application_label }}|{% include "partial" %}|{{ session("value") }}|{{ old("value") }}"#).unwrap();
@@ -322,13 +322,11 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                         Route::get("/jinja-form", |mut request: Request| async move {
                             let session = request.session_mut()?;
                             session.put("notice", json!("<session>"))?;
-                            session.flash_input(
-                                json!({
-                                    "profile": {"town": "flash"},
-                                    "profile.town": "flat",
-                                    "name": "flash name"
-                                }),
-                            )?;
+                            session.flash_input(json!({
+                                "profile": {"town": "flash"},
+                                "profile.town": "flat",
+                                "name": "flash name"
+                            }))?;
                             Ok::<_, HttpError>(
                                 view("form", ())
                                     .with_html("banner", Html::raw("<b>trusted</b>"))
@@ -338,8 +336,8 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                                             ("profile.town".into(), json!("flat override")),
                                             ("items".into(), json!([{"code": "nested"}])),
                                         ]
-                                            .into_iter()
-                                            .collect(),
+                                        .into_iter()
+                                        .collect(),
                                     ),
                             )
                         })?;
@@ -479,7 +477,10 @@ impl Engine for ContextEngine {
         if let Some(session) = template.session() {
             assert_eq!(session.get("status"), Some(&json!("Saved")));
             assert_eq!(layers.request["errors"]["email"], json!(["Invalid"]));
-            assert_eq!(layers.request["form_errors"]["login"]["name"], json!(["Required"]));
+            assert_eq!(
+                layers.request["form_errors"]["login"]["name"],
+                json!(["Required"])
+            );
             assert_eq!(layers.request["label"], "request");
             assert_eq!(layers.view["label"], "view");
             assert_eq!(data["label"], "view");

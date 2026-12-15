@@ -10,16 +10,16 @@ pub(crate) use command_events::CommandExecution;
 pub(crate) mod command_arguments;
 mod command_input;
 mod command_io;
-mod menu;
 mod markup;
+mod menu;
 pub use markup::escape_markup;
 mod output_closed;
 pub use output_closed::OutputClosed;
 mod progress;
 pub use progress::{Progress, ProgressGroup, ProgressUpdate};
 mod prompt;
-pub use prompt::{PasswordPrompt, Prompt, PromptError, Suggest};
 pub use menu::{Choice, ChoicePrompt, MultiselectPrompt};
+pub use prompt::{PasswordPrompt, Prompt, PromptError, Suggest};
 #[cfg(unix)]
 #[doc(hidden)]
 pub mod unix;
@@ -78,9 +78,9 @@ pub use inventory as __inventory;
 pub use openrust_routing_macros::command;
 
 mod discovery;
-pub use discovery::{Command, CommandResult, Commands};
 #[doc(hidden)]
 pub use discovery::{__CommandRegistration, __CommandResult};
+pub use discovery::{Command, CommandResult, Commands};
 use regex::Regex;
 
 pub use ansi_color_mode::AnsiColorMode;
@@ -105,15 +105,14 @@ pub fn commands() -> clap::Command {
 }
 pub use color::Color;
 pub use command::{
-    AsyncCommandCallback, ClosureCommand, Command as ArtisanCommand, CommandCallback, CommandDefinition,
-    IntoCommandCallback,
+    AsyncCommandCallback, ClosureCommand, Command as ArtisanCommand, CommandCallback,
+    CommandDefinition, IntoCommandCallback,
 };
 pub use command_input::CommandInput;
 pub use command_io::CommandIo;
 pub use command_io::CommandIo as Console;
-pub use output_style::OutputVerbosity as Verbosity;
-pub use command_signals::{CommandSignal, Shutdown, Signals, shutdown_signal, trap_stop};
 pub use command_signals::CommandSignal as Signal;
+pub use command_signals::{CommandSignal, Shutdown, Signals, shutdown_signal, trap_stop};
 pub use formatter::{
     FormatterHandle, OutputFormatter, OutputFormatterInterface, WrappableOutputFormatterInterface,
 };
@@ -125,6 +124,7 @@ pub use formatting::{ConsoleFormatError, ConsoleTemplateError};
 pub use generator_command::GeneratorCommand;
 pub(crate) use isolation::IsolatedCommand;
 pub(crate) use localization::text as localized_text;
+pub use output_style::OutputVerbosity as Verbosity;
 pub use output_style::{
     BlockOptions, ConsoleStyle, DefinitionListItem, OutputFormat, OutputMessages, OutputOptions,
     OutputStyle, OutputVerbosity,
@@ -361,7 +361,8 @@ impl Output {
                 }
                 self.accepted_ranges.clear();
             }
-            self.write_terminal(message).map_err(ConsoleError::from_source)
+            self.write_terminal(message)
+                .map_err(ConsoleError::from_source)
         } else {
             let start = self.stdout.len();
             // 调用方可以清空捕获缓冲，旧的可见区间不能再次命中新内容。
@@ -389,13 +390,17 @@ impl Output {
             Ok(())
         } else {
             let mut stream = io::stdout().lock();
-            stream.write_all(self.stdout.as_bytes()).and_then(|()| stream.flush())
+            stream
+                .write_all(self.stdout.as_bytes())
+                .and_then(|()| stream.flush())
         };
         let stderr = if self.stderr_closed || self.stderr.is_empty() {
             Ok(())
         } else {
             let mut stream = io::stderr().lock();
-            stream.write_all(self.stderr.as_bytes()).and_then(|()| stream.flush())
+            stream
+                .write_all(self.stderr.as_bytes())
+                .and_then(|()| stream.flush())
         };
         for error in [stdout, stderr].into_iter().filter_map(Result::err) {
             if error.kind() != io::ErrorKind::BrokenPipe {
@@ -549,15 +554,22 @@ impl ConsoleError {
     pub(crate) fn command_exit_code(&self) -> i32 {
         let mut error: Option<&(dyn std::error::Error + 'static)> = Some(self);
         while let Some(source) = error {
-            if source.downcast_ref::<io::Error>().is_some_and(OutputClosed::marked) {
+            if source
+                .downcast_ref::<io::Error>()
+                .is_some_and(OutputClosed::marked)
+            {
                 return 141;
             }
-            if let Some(ConsoleError(ConsoleFailure::Arguments(_))) = source.downcast_ref::<Self>() {
+            if let Some(ConsoleError(ConsoleFailure::Arguments(_))) = source.downcast_ref::<Self>()
+            {
                 return 2;
             }
             if source.downcast_ref::<ConsoleQuestionError>()
                 == Some(&ConsoleQuestionError::Interrupted)
-                || matches!(source.downcast_ref::<PromptError>(), Some(PromptError::Cancelled))
+                || matches!(
+                    source.downcast_ref::<PromptError>(),
+                    Some(PromptError::Cancelled)
+                )
             {
                 return 130;
             }
@@ -603,9 +615,9 @@ impl From<crate::database::DatabaseError> for ConsoleError {
 impl fmt::Display for ConsoleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
-            ConsoleFailure::Message(message) | ConsoleFailure::Arguments(message) | ConsoleFailure::Manual(message) => {
-                f.write_str(message)
-            }
+            ConsoleFailure::Message(message)
+            | ConsoleFailure::Arguments(message)
+            | ConsoleFailure::Manual(message) => f.write_str(message),
             ConsoleFailure::Source(error) | ConsoleFailure::Runtime(error) => error.fmt(f),
             ConsoleFailure::Dump(_) => f.write_str("collection debugging stopped execution"),
         }

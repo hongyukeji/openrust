@@ -13,12 +13,7 @@ pub(crate) enum ProviderTask {
 }
 
 impl ModerationStore {
-    fn provider_tasks(
-        &self,
-        driver: &str,
-        account: &str,
-        task: &TaskId,
-    ) -> Builder<'_> {
+    fn provider_tasks(&self, driver: &str, account: &str, task: &TaskId) -> Builder<'_> {
         let matching_id = self
             .review_rows()
             .r#where("moderation_checks.remote_task_id", "=", task.as_str())
@@ -53,7 +48,8 @@ impl ModerationStore {
         if self.has_video_tombstone(driver, account, task).await? {
             return Ok(ProviderTask::Retired);
         }
-        let mut rows = self.provider_tasks(driver, account, task)
+        let mut rows = self
+            .provider_tasks(driver, account, task)
             .limit(2)
             .get_rows()
             .await
@@ -137,11 +133,14 @@ impl ModerationStore {
         let account = review.profile().account();
         let mut tombstone = self.active_video_tombstone(driver, account, task);
         // 派生表限制为一行，避免 MySQL 合并子查询后直接读取更新目标表。
-        let mut conflicts = self.provider_tasks(driver, account, task)
+        let mut conflicts = self
+            .provider_tasks(driver, account, task)
             .select(["moderation_checks.id"])
             .r#where("moderation_checks.id", "!=", review.check_id())
             .limit(1);
-        let mut duplicate = self.connection.table(CHECKS)
+        let mut duplicate = self
+            .connection
+            .table(CHECKS)
             .from_sub(&mut conflicts, "conflicting_task")
             .map_err(|_| ModerationError::ReviewStorage)?;
         let changed = self

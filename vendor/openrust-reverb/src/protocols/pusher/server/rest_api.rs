@@ -29,7 +29,10 @@ pub(super) fn routes(prefix: &str) -> Router<Arc<ServerState>> {
         .route(&format!("{app}/events"), post(event))
         .route(&format!("{app}/batch_events"), post(batch))
         .route(&format!("{app}/connections"), get(connections))
-        .route(&format!("{app}/users/{{user}}/terminate_connections"), post(terminate_user))
+        .route(
+            &format!("{app}/users/{{user}}/terminate_connections"),
+            post(terminate_user),
+        )
         .route(&format!("{app}/channels"), get(channels))
         .route(&format!("{app}/channels/{{channel}}"), get(channel))
         .route(&format!("{app}/channels/{{channel}}/users"), get(users))
@@ -75,10 +78,12 @@ impl FromRequest<Arc<ServerState>> for SignedRequest {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?
             .as_secs();
-        let recent = query.get("auth_timestamp")
+        let recent = query
+            .get("auth_timestamp")
             .and_then(|value| value.parse::<u64>().ok())
             .is_some_and(|timestamp| now.abs_diff(timestamp) <= 600);
-        if !recent || query.get("auth_key") != Some(&app.configuration.key)
+        if !recent
+            || query.get("auth_key") != Some(&app.configuration.key)
             || !signatures::verify_request(
                 app.configuration.secret.as_bytes(),
                 method.as_str(),
@@ -161,8 +166,14 @@ impl From<StatusCode> for Refusal {
 impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
         match self {
-            Self::NotAnObject => (StatusCode::BAD_REQUEST, "The request body must be a JSON object.").into_response(),
-            Self::Invalid(errors) => (StatusCode::UNPROCESSABLE_ENTITY, Json(errors)).into_response(),
+            Self::NotAnObject => (
+                StatusCode::BAD_REQUEST,
+                "The request body must be a JSON object.",
+            )
+                .into_response(),
+            Self::Invalid(errors) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(errors)).into_response()
+            }
             Self::Transport(status) => status.into_response(),
         }
     }
@@ -174,11 +185,18 @@ struct Errors(BTreeMap<String, Vec<String>>);
 impl Errors {
     fn add(&mut self, field: &str, reason: &str) {
         let label = field.replace('_', " ");
-        self.0.entry(field.into()).or_default().push(format!("The {label} field {reason}."));
+        self.0
+            .entry(field.into())
+            .or_default()
+            .push(format!("The {label} field {reason}."));
     }
 
     fn check(self) -> Result<(), Refusal> {
-        if self.0.is_empty() { Ok(()) } else { Err(Refusal::Invalid(self.0)) }
+        if self.0.is_empty() {
+            Ok(())
+        } else {
+            Err(Refusal::Invalid(self.0))
+        }
     }
 
     fn channel(&mut self, field: &str, value: &Value) -> Option<String> {
@@ -192,7 +210,9 @@ impl Errors {
 
     fn channels(&mut self, body: &Value) -> Vec<String> {
         match body.get("channels") {
-            Some(Value::Array(names)) => names.iter().enumerate()
+            Some(Value::Array(names)) => names
+                .iter()
+                .enumerate()
                 .filter_map(|(index, name)| self.channel(&format!("channels.{index}"), name))
                 .collect(),
             Some(_) => {
@@ -210,14 +230,22 @@ impl Errors {
         }
     }
 
-    fn delivery(&mut self, app: &App, body: &Value, index: Option<usize>) -> (Delivery, Option<String>) {
+    fn delivery(
+        &mut self,
+        app: &App,
+        body: &Value,
+        index: Option<usize>,
+    ) -> (Delivery, Option<String>) {
         let prefix = index.map_or_else(String::new, |i| format!("batch.{i}."));
         let mut field = |key: &str, required: bool| {
             match body.get(key) {
                 None if !required => return None,
-                Some(Value::String(text)) if !required || !text.is_empty() => return Some(text.clone()),
-                None | Some(Value::Null | Value::String(_)) if required =>
-                    self.add(&format!("{prefix}{key}"), "is required"),
+                Some(Value::String(text)) if !required || !text.is_empty() => {
+                    return Some(text.clone());
+                }
+                None | Some(Value::Null | Value::String(_)) if required => {
+                    self.add(&format!("{prefix}{key}"), "is required")
+                }
                 _ => self.add(&format!("{prefix}{key}"), "must be a string"),
             }
             None
@@ -240,7 +268,17 @@ impl Errors {
         };
         channels.sort_unstable();
         channels.dedup();
-        (Delivery { app_id: app.configuration.id.clone(), channels, event, data: Value::String(data), excluded, user_id: None }, info)
+        (
+            Delivery {
+                app_id: app.configuration.id.clone(),
+                channels,
+                event,
+                data: Value::String(data),
+                excluded,
+                user_id: None,
+            },
+            info,
+        )
     }
 }
 
@@ -257,7 +295,11 @@ async fn event(request: SignedRequest) -> Result<Json<Value>, Refusal> {
     let (delivery, info) = errors.delivery(&request.app, &body, None);
     errors.check()?;
     if delivery.channels.is_empty() {
-        return Ok(Json(if info.is_some() { json!({"channels": {}}) } else { json!({}) }));
+        return Ok(Json(if info.is_some() {
+            json!({"channels": {}})
+        } else {
+            json!({})
+        }));
     }
     let channels = delivery.channels.clone();
     request.dispatch(vec![delivery]).await?;
@@ -281,7 +323,14 @@ async fn batch(request: SignedRequest) -> Result<Json<Value>, Refusal> {
     let items = match body.get("batch") {
         Some(Value::Array(items)) => items.as_slice(),
         other => {
-            errors.add("batch", if other.is_none() { "is required" } else { "must be an array" });
+            errors.add(
+                "batch",
+                if other.is_none() {
+                    "is required"
+                } else {
+                    "must be an array"
+                },
+            );
             &[]
         }
     };
@@ -320,8 +369,10 @@ async fn batch(request: SignedRequest) -> Result<Json<Value>, Refusal> {
 async fn terminate_user(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
     let user = request.user.ok_or(StatusCode::BAD_REQUEST)?;
     if let Some(publisher) = &request.state.publisher {
-        publisher.terminate_user(&request.app.configuration.id, &user)
-            .await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        publisher
+            .terminate_user(&request.app.configuration.id, &user)
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     } else {
         request.app.broker.terminate_user(&user);
     }

@@ -1,4 +1,4 @@
-use crate::mail::{MailFuture, MailResult, DeliveredMessage};
+use crate::mail::{DeliveredMessage, MailFuture, MailResult};
 
 use super::Mailable;
 

@@ -63,7 +63,8 @@ impl DatabaseWebhookStore {
             return Ok(None);
         }
         let expired = crate::hints::expired_condition(self.clock());
-        let Some(row) = self.connection
+        let Some(row) = self
+            .connection
             .table("webhook_hints")
             .use_write_pdo()
             .r#where("scope_key", "=", scope_key(&self.scope))
@@ -71,7 +72,10 @@ impl DatabaseWebhookStore {
             .r#where("id", "=", id)
             .where_exact_text("id", id)
             .select(["profile", "revision", "status", "expires_at"])
-            .select_raw(&format!("case when {expired} then 1 else 0 end as due"), vec![])
+            .select_raw(
+                &format!("case when {expired} then 1 else 0 end as due"),
+                vec![],
+            )
             .first_row()
             .await?
         else {
@@ -92,7 +96,8 @@ impl DatabaseWebhookStore {
             revision: text(&row, "revision")?.to_owned(),
             status,
             expires_at: required_number(&row, "expires_at")?,
-            recoverable: matches!(status, "pending" | "running") && required_number(&row, "due")? == 1,
+            recoverable: matches!(status, "pending" | "running")
+                && required_number(&row, "due")? == 1,
         }))
     }
 

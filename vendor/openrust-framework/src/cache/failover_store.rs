@@ -44,7 +44,10 @@ struct Member {
 impl Member {
     fn skip(&self) -> bool {
         let now = super::engine::system_now();
-        let mut retry = self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut retry = self
+            .retry_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         match *retry {
             None => false,
             Some(at) if now < at => true,
@@ -58,12 +61,18 @@ impl Member {
 
     fn failed(&self) -> bool {
         let now = super::engine::system_now();
-        self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-            .replace(now.checked_add(COOLDOWN).unwrap_or(now)).is_none()
+        self.retry_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .replace(now.checked_add(COOLDOWN).unwrap_or(now))
+            .is_none()
     }
 
     fn recovered(&self) {
-        *self.retry_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *self
+            .retry_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 }
 
@@ -71,9 +80,14 @@ fn value_error(error: &CacheError) -> bool {
     // 字符串驱动和扩展可以通过框架错误包装计数器错误。
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(error) = cause {
-        if matches!(error.downcast_ref::<CacheError>(), Some(
-            CacheError::MissingCounter | CacheError::InvalidType { .. } | CacheError::InvalidValue
-        )) {
+        if matches!(
+            error.downcast_ref::<CacheError>(),
+            Some(
+                CacheError::MissingCounter
+                    | CacheError::InvalidType { .. }
+                    | CacheError::InvalidValue
+            )
+        ) {
             return true;
         }
         cause = error.source();
@@ -95,12 +109,15 @@ impl FailoverStore {
         Ok(Self {
             manager,
             owner,
-            stores: stores.into_iter().map(|name| Member {
-                // 和直接取得的仓储一样，已解析成员不跟随同名存储的运行期替换。
-                repository: resolver.driver(Some(&name)).ok(),
-                name,
-                retry_at: Mutex::default(),
-            }).collect(),
+            stores: stores
+                .into_iter()
+                .map(|name| Member {
+                    // 和直接取得的仓储一样，已解析成员不跟随同名存储的运行期替换。
+                    repository: resolver.driver(Some(&name)).ok(),
+                    name,
+                    retry_at: Mutex::default(),
+                })
+                .collect(),
             prefix,
         })
     }
@@ -110,7 +127,10 @@ impl FailoverStore {
             return Ok(repository.clone());
         }
         // 独立管理器允许部分成员暂时无法解析。重试不缓存强引用，避免循环配置互相持有。
-        let state = self.manager.upgrade().ok_or(CacheError::InvalidConfiguration)?;
+        let state = self
+            .manager
+            .upgrade()
+            .ok_or(CacheError::InvalidConfiguration)?;
         CacheManager::from_state(state).driver(Some(&member.name))
     }
 
@@ -150,7 +170,9 @@ impl FailoverStore {
                             member.recovered();
                             break;
                         }
-                        if let Err(error) = &outcome && member.failed() {
+                        if let Err(error) = &outcome
+                            && member.failed()
+                        {
                             tracing::warn!(failed_store = %member.name, %error, "缓存存储发生故障");
                             failed.push(CacheFailedOver {
                                 store_name: member.name.clone(),
@@ -190,7 +212,11 @@ impl FailoverStore {
             // 锁不能切换后端，否则主存储恢复时可能同时出现两个持有者。
             let store = self.repository(&self.stores[0])?;
             let backend = store.get_store();
-            operation(backend.lock_provider().ok_or(CacheError::LocksUnsupported)?)
+            operation(
+                backend
+                    .lock_provider()
+                    .ok_or(CacheError::LocksUnsupported)?,
+            )
         })
     }
 }
@@ -261,7 +287,9 @@ impl CanFlushLocks for FailoverStore {
                 .scope(self.enter()?, async {
                     let store = self.repository(&self.stores[0])?;
                     let backend = store.get_store();
-                    let flusher = backend.lock_flusher().ok_or(CacheError::LockFlushUnsupported)?;
+                    let flusher = backend
+                        .lock_flusher()
+                        .ok_or(CacheError::LockFlushUnsupported)?;
                     flusher.flush_locks().await
                 })
                 .await

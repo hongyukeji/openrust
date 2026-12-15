@@ -1,7 +1,9 @@
 // 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
 use super::Message;
-use super::typed_blocks::{Block, Button, Choices, Confirm, Context, Control, Image, Kind, Picker, Section, Target};
 use super::interaction::Encoded;
+use super::typed_blocks::{
+    Block, Button, Choices, Confirm, Context, Control, Image, Kind, Picker, Section, Target,
+};
 use crate::Result;
 
 impl Message {
@@ -81,7 +83,10 @@ impl Check {
             self.length("text", text.as_str(), 3000);
         }
         if section.fields.len() > 10 {
-            self.fail(format!("has {} fields; Slack allows 10", section.fields.len()));
+            self.fail(format!(
+                "has {} fields; Slack allows 10",
+                section.fields.len()
+            ));
         }
         for field in &section.fields {
             self.length("a field", field.as_str(), 2000);
@@ -177,7 +182,9 @@ impl Check {
 
     fn count(&mut self, what: &str, count: usize, least: usize, most: usize) {
         if !(least..=most).contains(&count) {
-            self.fail(format!("has {count} {what}; Slack allows {least} to {most}"));
+            self.fail(format!(
+                "has {count} {what}; Slack allows {least} to {most}"
+            ));
         }
     }
 

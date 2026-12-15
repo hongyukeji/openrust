@@ -3,8 +3,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use super::typed_blocks::{Block, ContextElement, Element, Elements, Image, Kind, Section};
 use super::text::IntoMarkdown;
+use super::typed_blocks::{Block, ContextElement, Element, Elements, Image, Kind, Section};
 
 #[derive(Debug, Clone, Default)]
 pub struct Message {
@@ -101,7 +101,8 @@ impl Message {
     pub fn builder_url(&self) -> String {
         let blocks: Vec<Value> = self.blocks.iter().map(Block::to_json).collect();
         let preview = serde_json::json!({ "blocks": blocks }).to_string();
-        let encoded = percent_encoding::utf8_percent_encode(&preview, percent_encoding::NON_ALPHANUMERIC);
+        let encoded =
+            percent_encoding::utf8_percent_encode(&preview, percent_encoding::NON_ALPHANUMERIC);
 
         format!("https://app.slack.com/block-kit-builder#{encoded}")
     }
@@ -109,7 +110,10 @@ impl Message {
     pub(crate) fn to_json(&self) -> Map<String, Value> {
         let mut message = Map::from_iter([("text".into(), self.text.as_str().into())]);
         if !self.blocks.is_empty() {
-            message.insert("blocks".into(), self.blocks.iter().map(Block::to_json).collect());
+            message.insert(
+                "blocks".into(),
+                self.blocks.iter().map(Block::to_json).collect(),
+            );
         }
         message.extend(self.options.clone());
 

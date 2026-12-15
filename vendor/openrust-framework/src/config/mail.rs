@@ -4,8 +4,8 @@ use std::{fmt, time::Duration};
 use serde_json::{Value, json};
 
 use super::{DriverSettings, Environment, queue::AwsCredentials};
-use crate::time::ExactDuration;
 use crate::mail::Address;
+use crate::time::ExactDuration;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
@@ -41,7 +41,11 @@ impl Mail {
         let mut mail = Self {
             default: env.get("MAIL_MAILER").unwrap_or("log").into(),
             from: Address::new(env.get("MAIL_FROM_ADDRESS").unwrap_or("hello@example.com"))
-                .with_name(env.get("MAIL_FROM_NAME").or_else(|| env.get("APP_NAME")).unwrap_or("OpenRust")),
+                .with_name(
+                    env.get("MAIL_FROM_NAME")
+                        .or_else(|| env.get("APP_NAME"))
+                        .unwrap_or("OpenRust"),
+                ),
             queue_connection: env.get("MAIL_QUEUE_CONNECTION").map(str::to_owned),
             queue: env.get("MAIL_QUEUE").map(str::to_owned),
             logo: env.get("MAIL_LOGO_URL").map(str::to_owned),
@@ -52,7 +56,11 @@ impl Mail {
         mail
     }
 
-    pub fn add_mailer(&mut self, name: impl Into<String>, config: impl Into<MailerConfig>) -> &mut Self {
+    pub fn add_mailer(
+        &mut self,
+        name: impl Into<String>,
+        config: impl Into<MailerConfig>,
+    ) -> &mut Self {
         self.mailers.insert(name.into(), config.into());
         self
     }
@@ -70,11 +78,16 @@ pub enum MailerConfig {
 
 impl MailerConfig {
     pub fn custom(driver: impl Into<String>) -> CustomMailer {
-        CustomMailer { driver: driver.into(), settings: None }
+        CustomMailer {
+            driver: driver.into(),
+            settings: None,
+        }
     }
 
     pub fn failover(mailers: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        Self::Failover(FailoverMailer { mailers: mailers.into_iter().map(Into::into).collect() })
+        Self::Failover(FailoverMailer {
+            mailers: mailers.into_iter().map(Into::into).collect(),
+        })
     }
 
     pub fn driver(&self) -> &str {
@@ -91,11 +104,20 @@ impl MailerConfig {
         let driver = raw["transport"].as_str().unwrap_or_default();
         match driver {
             "log" => Self::Log,
-            "failover" => Self::failover(raw["mailers"].as_array().into_iter().flatten().filter_map(Value::as_str)),
+            "failover" => Self::failover(
+                raw["mailers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str),
+            ),
             "resend" => {
                 let mut config = Resend::new(raw["key"].as_str().unwrap_or_default());
                 if let Some(endpoint) = raw["endpoint"].as_str() {
-                    config.endpoint = endpoint.strip_suffix("/emails").unwrap_or(endpoint).to_owned();
+                    config.endpoint = endpoint
+                        .strip_suffix("/emails")
+                        .unwrap_or(endpoint)
+                        .to_owned();
                 }
                 if let Ok(timeout) = serde_json::from_value(raw["timeout"].clone()) {
                     config.timeout = timeout;
@@ -105,10 +127,16 @@ impl MailerConfig {
             "ses" | "ses-v2" => Self::Ses(Ses {
                 region: raw["region"].as_str().map(str::to_owned),
                 endpoint: raw["endpoint"].as_str().map(str::to_owned),
-                configuration_set: raw["options"]["ConfigurationSetName"].as_str().map(str::to_owned),
-                credentials: raw["key"].as_str().zip(raw["secret"].as_str()).map(|(key, secret)| AwsCredentials {
-                    key: key.into(), secret: secret.into(), token: raw["token"].as_str().map(str::to_owned),
-                }),
+                configuration_set: raw["options"]["ConfigurationSetName"]
+                    .as_str()
+                    .map(str::to_owned),
+                credentials: raw["key"].as_str().zip(raw["secret"].as_str()).map(
+                    |(key, secret)| AwsCredentials {
+                        key: key.into(),
+                        secret: secret.into(),
+                        token: raw["token"].as_str().map(str::to_owned),
+                    },
+                ),
             }),
             _ => Self::custom(driver).into(),
         }
@@ -164,7 +192,11 @@ pub struct Resend {
 
 impl Resend {
     pub fn new(key: impl Into<String>) -> Self {
-        Self { key: key.into(), endpoint: "https://api.resend.com".into(), timeout: Duration::from_secs(10).into() }
+        Self {
+            key: key.into(),
+            endpoint: "https://api.resend.com".into(),
+            timeout: Duration::from_secs(10).into(),
+        }
     }
 
     pub fn from_env(env: &Environment) -> Self {
@@ -179,7 +211,9 @@ impl Resend {
 
 impl fmt::Debug for Resend {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Resend").field("timeout", &self.timeout).finish_non_exhaustive()
+        f.debug_struct("Resend")
+            .field("timeout", &self.timeout)
+            .finish_non_exhaustive()
     }
 }
 
@@ -193,20 +227,28 @@ pub struct Ses {
 
 impl fmt::Debug for Ses {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Ses").field("region", &self.region).finish_non_exhaustive()
+        f.debug_struct("Ses")
+            .field("region", &self.region)
+            .finish_non_exhaustive()
     }
 }
 
 impl Ses {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn from_env(env: &Environment) -> Self {
         Self {
             region: env.get("AWS_DEFAULT_REGION").map(str::to_owned),
             endpoint: env.get("AWS_ENDPOINT_URL_SESV2").map(str::to_owned),
-            credentials: env.get("AWS_ACCESS_KEY_ID").zip(env.get("AWS_SECRET_ACCESS_KEY"))
+            credentials: env
+                .get("AWS_ACCESS_KEY_ID")
+                .zip(env.get("AWS_SECRET_ACCESS_KEY"))
                 .map(|(key, secret)| AwsCredentials {
-                    key: key.into(), secret: secret.into(), token: env.get("AWS_SESSION_TOKEN").map(str::to_owned),
+                    key: key.into(),
+                    secret: secret.into(),
+                    token: env.get("AWS_SESSION_TOKEN").map(str::to_owned),
                 }),
             configuration_set: env.get("SES_CONFIGURATION_SET").map(str::to_owned),
         }
@@ -223,7 +265,11 @@ impl Ses {
     }
 
     pub fn credentials(mut self, key: impl Into<String>, secret: impl Into<String>) -> Self {
-        self.credentials = Some(AwsCredentials { key: key.into(), secret: secret.into(), token: None });
+        self.credentials = Some(AwsCredentials {
+            key: key.into(),
+            secret: secret.into(),
+            token: None,
+        });
         self
     }
 
@@ -234,13 +280,19 @@ impl Ses {
 }
 
 impl From<Resend> for MailerConfig {
-    fn from(value: Resend) -> Self { Self::Resend(value) }
+    fn from(value: Resend) -> Self {
+        Self::Resend(value)
+    }
 }
 
 impl From<Ses> for MailerConfig {
-    fn from(value: Ses) -> Self { Self::Ses(value) }
+    fn from(value: Ses) -> Self {
+        Self::Ses(value)
+    }
 }
 
 impl From<CustomMailer> for MailerConfig {
-    fn from(value: CustomMailer) -> Self { Self::Custom(value) }
+    fn from(value: CustomMailer) -> Self {
+        Self::Custom(value)
+    }
 }

@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use crate::{
     contracts::{container::Container as _, http::Middleware, session::Session},
     cookie::CookieValuePrefix,
-    http::{BodyTimeout, HttpError, HttpFuture, Method, BorrowedNext, Request, Response},
+    http::{BodyTimeout, BorrowedNext, HttpError, HttpFuture, Method, Request, Response},
     session::{SessionError, SessionManager},
     support::facades::current_container,
 };

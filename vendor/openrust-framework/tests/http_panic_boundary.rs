@@ -6,7 +6,7 @@ use std::sync::{
 use openrust::{
     errors::Panic,
     foundation::configuration::{ReportDecision, Routing},
-    http::{HttpError, BorrowedNext, Request, Response, middleware},
+    http::{BorrowedNext, HttpError, Request, Response, middleware},
     routing::{MiddlewareEntry, RouteGroup},
     support::facades::Route,
     testing::{MakesHttpRequests, TestApp},

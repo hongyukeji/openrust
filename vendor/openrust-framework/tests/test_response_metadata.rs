@@ -977,7 +977,9 @@ fn download_response(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         }
         let header = match mode {
             "quoted" => "attachment; filename = 'report.csv' ; size=6",
-            "repeated" => "attachment; filename*=UTF-8''%FF; filename=report.csv; filename*=UTF-8''other.csv",
+            "repeated" => {
+                "attachment; filename*=UTF-8''%FF; filename=report.csv; filename*=UTF-8''other.csv"
+            }
             "later" => "attachment; size=6; filename=report.csv",
             "encoded" => "attachment; filename*=UTF-8''report.csv",
             "quoted-pair" => "Attachment; filename=\"report; \\\"quoted\\\".csv\"",
@@ -1042,7 +1044,8 @@ async fn download_assertions_require_the_fixed_first_filename_parameter() {
         let response = app.get(&format!("/api/download/{mode}")).await.unwrap();
         let failure = catch_unwind(AssertUnwindSafe(|| {
             response.assert_download("wrong.csv");
-        })).unwrap_err();
+        }))
+        .unwrap_err();
         let diagnostic = failure.downcast_ref::<String>().unwrap();
         assert!(diagnostic.contains(expected) && diagnostic.contains("wrong.csv"));
     }
@@ -1406,7 +1409,12 @@ async fn redirect_assertions_accept_registered_handlers_and_verify_signed_target
         duplicate.assert_redirect_to_signed_route(handler_target, "a b");
     }))
     .unwrap_err();
-    assert!(invalid.downcast_ref::<String>().unwrap().contains("重定向签名无效"));
+    assert!(
+        invalid
+            .downcast_ref::<String>()
+            .unwrap()
+            .contains("重定向签名无效")
+    );
     let relative = app
         .get("/api/redirect/handler-signed-relative")
         .await
@@ -1431,5 +1439,10 @@ async fn redirect_assertions_accept_registered_handlers_and_verify_signed_target
         temporary.assert_redirect_to_signed_route(handler_target, "a b");
     }))
     .unwrap_err();
-    assert!(expired.downcast_ref::<String>().unwrap().contains("签名链接已过期"));
+    assert!(
+        expired
+            .downcast_ref::<String>()
+            .unwrap()
+            .contains("签名链接已过期")
+    );
 }

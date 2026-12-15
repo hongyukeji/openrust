@@ -67,7 +67,12 @@ impl HiveLookupHint {
 
     async fn resolve_task(&self, task: &TaskId) -> Result<Option<VideoReview>> {
         let account = self.profile.account();
-        match self.store.find_provider_task("hive", account, task).await.map_err(storage_error)? {
+        match self
+            .store
+            .find_provider_task("hive", account, task)
+            .await
+            .map_err(storage_error)?
+        {
             ProviderTask::Found(review) if self.eligible(&review) => Ok(Some(*review)),
             _ => Ok(None),
         }
@@ -80,7 +85,12 @@ impl HiveLookupHint {
         {
             return Ok(None);
         }
-        let Some(review) = self.store.find(hint.task_id()).await.map_err(storage_error)? else {
+        let Some(review) = self
+            .store
+            .find(hint.task_id())
+            .await
+            .map_err(storage_error)?
+        else {
             return Ok(None);
         };
         if !self.eligible(&review) {
@@ -120,7 +130,10 @@ impl WebhookHintPolicy for HiveLookupHint {
                 return Ok(None);
             }
             let task = TaskId::new(notification.id).map_err(storage_error)?;
-            Ok(self.resolve_task(&task).await?.map(|review| review.id().to_owned()))
+            Ok(self
+                .resolve_task(&task)
+                .await?
+                .map(|review| review.id().to_owned()))
         })
     }
 }
@@ -134,12 +147,16 @@ impl ProcessWebhookHint for HiveLookupHint {
         Box::pin(async move { self.handle_registered(hint).await.map(|_| ()) })
     }
 
-    fn handle_registered<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<HintOutcome>> {
+    fn handle_registered<'a>(
+        &'a self,
+        hint: &'a WebhookHint,
+    ) -> HttpFuture<'a, Result<HintOutcome>> {
         Box::pin(async move {
             let Some(review) = self.registered(hint).await? else {
                 return Ok(HintOutcome::Ignored);
             };
-            if self.store
+            if self
+                .store
                 .request_lookup_hint(&review, hint.id(), hint.expires_at())
                 .await
                 .map_err(storage_error)?
@@ -159,7 +176,8 @@ impl ProcessWebhookHint for HiveLookupHint {
             {
                 return Ok(HintOutcome::Ignored);
             }
-            let applied = self.store
+            let applied = self
+                .store
                 .request_lookup_hint(&current, hint.id(), hint.expires_at())
                 .await
                 .map_err(storage_error)?;

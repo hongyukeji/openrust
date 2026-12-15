@@ -1,8 +1,8 @@
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::hash::PasswordHash;
-use crate::contracts::auth::Authenticatable as LegacyUser;
 use super::{AuthIdentifier, AuthResult};
+use crate::contracts::auth::Authenticatable as LegacyUser;
+use crate::hash::PasswordHash;
 
 /// 将用户标识转为链接或缓存键中的文本，字符串不附加 JSON 引号。
 pub fn id_string<Id: Serialize>(id: &Id) -> crate::Result<String> {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{Body, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{MiddlewareEntry, RouteGroup, RoutingError},
     support::facades::Route,
 };

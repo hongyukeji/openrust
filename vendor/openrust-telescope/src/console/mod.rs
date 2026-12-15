@@ -8,7 +8,9 @@ use crate::{
 };
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     foundation::Application,
     support::{Date, DateTimezone, facades::Artisan, php_float_string},
 };

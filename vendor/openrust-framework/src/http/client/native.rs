@@ -1,10 +1,10 @@
 // 原生请求构造及参数转换基于 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。
-use std::{future::IntoFuture, sync::Arc, time::Duration};
 use axum::body::Bytes;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, header};
 use serde::Serialize;
 use serde_json::Value;
+use std::{future::IntoFuture, sync::Arc, time::Duration};
 
 use super::{Backoff, Error, Http, InvalidRequest, Response, Result};
 use crate::time::ExactDuration;
@@ -42,7 +42,8 @@ pub fn base_url(url: impl Into<String>) -> PendingRequest {
 }
 
 type RetryWhen = Arc<dyn Fn(&Error, u32) -> bool + Send + Sync>;
-pub(super) type Configure = Arc<dyn Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder + Send + Sync>;
+pub(super) type Configure =
+    Arc<dyn Fn(reqwest::ClientBuilder) -> reqwest::ClientBuilder + Send + Sync>;
 
 #[derive(Clone, Default)]
 #[must_use = "等待请求后才会发送"]
@@ -85,16 +86,25 @@ impl PendingRequest {
         self
     }
 
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-    pub fn method(&self) -> &Method { &self.method }
+    pub fn method(&self) -> &Method {
+        &self.method
+    }
 
     pub fn url(&self) -> Result<url::Url> {
-        let target = self.url.as_deref().ok_or_else(|| Error::Invalid(InvalidRequest::new("缺少 HTTP 请求地址")))?;
+        let target = self
+            .url
+            .as_deref()
+            .ok_or_else(|| Error::Invalid(InvalidRequest::new("缺少 HTTP 请求地址")))?;
         let expanded = super::uri_template::expand(self.base.as_deref(), target, &self.parameters)
             .map_err(Error::native)?;
         let mut url = super::pending_request::parse_url(self.base.as_deref(), &expanded, false)
-            .map_err(|source| Error::Invalid(InvalidRequest::new("HTTP 请求地址无效").with_source(source)))?;
+            .map_err(|source| {
+                Error::Invalid(InvalidRequest::new("HTTP 请求地址无效").with_source(source))
+            })?;
         if !self.query.is_empty() {
             url.query_pairs_mut().extend_pairs(&self.query);
         }
@@ -105,7 +115,9 @@ impl PendingRequest {
         self.headers.get(name)?.to_str().ok()
     }
 
-    pub fn header_map(&self) -> &HeaderMap { &self.headers }
+    pub fn header_map(&self) -> &HeaderMap {
+        &self.headers
+    }
 
     pub fn body_bytes(&self) -> Option<Bytes> {
         (self.file.is_none() && self.attachments.is_empty())
@@ -144,31 +156,51 @@ impl PendingRequest {
         }
     }
 
-
     pub fn base_url(mut self, url: impl Into<String>) -> Self {
         self.base = Some(url.into());
         self
     }
 
     pub fn header(mut self, name: &str, value: impl AsRef<str>) -> Self {
-        match (HeaderName::try_from(name), HeaderValue::try_from(value.as_ref())) {
+        match (
+            HeaderName::try_from(name),
+            HeaderValue::try_from(value.as_ref()),
+        ) {
             (Ok(name), Ok(mut value)) => {
-                value.set_sensitive(matches!(name, header::AUTHORIZATION | header::PROXY_AUTHORIZATION | header::COOKIE));
+                value.set_sensitive(matches!(
+                    name,
+                    header::AUTHORIZATION | header::PROXY_AUTHORIZATION | header::COOKIE
+                ));
                 self.headers.insert(name, value);
             }
-            (Err(error), _) => self.invalidate(InvalidRequest::new("HTTP 请求头名称无效").with_source(error)),
-            (_, Err(error)) => self.invalidate(InvalidRequest::new("HTTP 请求头值无效").with_source(error)),
+            (Err(error), _) => {
+                self.invalidate(InvalidRequest::new("HTTP 请求头名称无效").with_source(error))
+            }
+            (_, Err(error)) => {
+                self.invalidate(InvalidRequest::new("HTTP 请求头值无效").with_source(error))
+            }
         }
         self
     }
 
-    pub fn headers<K: AsRef<str>, V: AsRef<str>>(self, items: impl IntoIterator<Item = (K, V)>) -> Self {
-        items.into_iter().fold(self, |req, (name, value)| req.header(name.as_ref(), value))
+    pub fn headers<K: AsRef<str>, V: AsRef<str>>(
+        self,
+        items: impl IntoIterator<Item = (K, V)>,
+    ) -> Self {
+        items
+            .into_iter()
+            .fold(self, |req, (name, value)| req.header(name.as_ref(), value))
     }
 
-    pub fn accept(self, value: impl AsRef<str>) -> Self { self.header("accept", value) }
-    pub fn accept_json(self) -> Self { self.accept("application/json") }
-    pub fn user_agent(self, value: impl AsRef<str>) -> Self { self.header("user-agent", value) }
+    pub fn accept(self, value: impl AsRef<str>) -> Self {
+        self.header("accept", value)
+    }
+    pub fn accept_json(self) -> Self {
+        self.accept("application/json")
+    }
+    pub fn user_agent(self, value: impl AsRef<str>) -> Self {
+        self.header("user-agent", value)
+    }
     pub fn token(self, token: impl AsRef<str>) -> Self {
         self.header("authorization", format!("Bearer {}", token.as_ref()))
     }
@@ -187,7 +219,9 @@ impl PendingRequest {
 
     pub fn url_parameters(mut self, fields: impl Serialize) -> Self {
         match text_pairs(fields) {
-            Ok(pairs) => self.parameters.extend(pairs.into_iter().map(|(k,v)| (k, Value::String(v)))),
+            Ok(pairs) => self
+                .parameters
+                .extend(pairs.into_iter().map(|(k, v)| (k, Value::String(v)))),
             Err(_) => self.invalidate(InvalidRequest::new("无法编码 HTTP 地址参数")),
         }
         self
@@ -227,7 +261,11 @@ impl PendingRequest {
         self.header("content-type", content_type)
     }
 
-    pub fn body_file(mut self, path: impl AsRef<std::path::Path>, content_type: impl AsRef<str>) -> Self {
+    pub fn body_file(
+        mut self,
+        path: impl AsRef<std::path::Path>,
+        content_type: impl AsRef<str>,
+    ) -> Self {
         self.file = Some(path.as_ref().to_owned());
         self.fields = None;
         self.body = None;
@@ -263,7 +301,10 @@ impl PendingRequest {
         self
     }
 
-    pub fn retry_when(mut self, when: impl Fn(&Error, u32) -> bool + Send + Sync + 'static) -> Self {
+    pub fn retry_when(
+        mut self,
+        when: impl Fn(&Error, u32) -> bool + Send + Sync + 'static,
+    ) -> Self {
         self.when = Some(Arc::new(when));
         self
     }
@@ -300,7 +341,9 @@ impl PendingRequest {
     async fn execute(mut self, stream: bool) -> Result<Response> {
         let client = match self.client.take() {
             Some(client) => client,
-            None => crate::support::facades::App::make::<super::Client>().await.map_err(Error::Unavailable)?,
+            None => crate::support::facades::App::make::<super::Client>()
+                .await
+                .map_err(Error::Unavailable)?,
         };
         for hook in &client.before {
             self = hook(self);
@@ -317,18 +360,27 @@ impl PendingRequest {
         if self.redact_payload {
             builder = builder.redact_payload();
         }
-        let user_agent = client.user_agent.clone().ok_or_else(|| {
-            Error::Invalid(InvalidRequest::new("HTTP 客户端的 User-Agent 无效"))
-        })?;
+        let user_agent = client
+            .user_agent
+            .clone()
+            .ok_or_else(|| Error::Invalid(InvalidRequest::new("HTTP 客户端的 User-Agent 无效")))?;
         self.headers.entry(header::USER_AGENT).or_insert(user_agent);
         let timeout = self.timeout.unwrap_or(client.timeout);
-        builder = builder.timeout(if timeout.is_zero() { Duration::MAX } else { timeout });
+        builder = builder.timeout(if timeout.is_zero() {
+            Duration::MAX
+        } else {
+            timeout
+        });
         if self.configure.is_empty() {
             builder.shared_transport = Some(client.transport.clone());
         }
         let connect = client.connect_timeout;
         builder.configure.push(Arc::new(move |builder| {
-            if connect.is_zero() { builder } else { builder.connect_timeout(connect) }
+            if connect.is_zero() {
+                builder
+            } else {
+                builder.connect_timeout(connect)
+            }
         }));
         builder.configure.extend(client.configure.iter().cloned());
         builder.configure.extend(self.configure);
@@ -360,7 +412,9 @@ impl PendingRequest {
         let recording = builder.has_fake();
         if !self.attachments.is_empty() {
             if self.file.is_some() || (self.body.is_some() && self.fields.is_none()) {
-                return Err(Error::Invalid(InvalidRequest::new("HTTP 附件只能与表单字段一起发送")));
+                return Err(Error::Invalid(InvalidRequest::new(
+                    "HTTP 附件只能与表单字段一起发送",
+                )));
             }
             headers.remove(header::CONTENT_TYPE);
             builder = builder.with_headers(headers);
@@ -383,19 +437,25 @@ impl PendingRequest {
             }
         } else {
             let content_type = if self.fields.is_some() {
-                Some(HeaderValue::from_static("application/x-www-form-urlencoded"))
+                Some(HeaderValue::from_static(
+                    "application/x-www-form-urlencoded",
+                ))
             } else {
                 headers.get(header::CONTENT_TYPE).cloned()
             };
             builder = builder.with_headers(headers);
             if let Some(content_type) = content_type {
                 if let Some(file) = self.file {
-                    let base = crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
+                    let base =
+                        crate::support::facades::App::base_path("").map_err(Error::Unavailable)?;
                     let path = base.join(file);
                     let (body, _) = super::attachment::file_body(&path).await?;
                     if recording {
                         builder.sent_body = Some(super::request::SentBody::Bytes(
-                            tokio::fs::read(path).await.map_err(Error::Attachment)?.into()
+                            tokio::fs::read(path)
+                                .await
+                                .map_err(Error::Attachment)?
+                                .into(),
                         ));
                     }
                     builder = builder.with_body(body, content_type);
@@ -418,14 +478,18 @@ impl IntoFuture for PendingRequest {
 }
 
 fn text_pairs(value: impl Serialize) -> std::result::Result<Vec<(String, String)>, String> {
-    let pairs: Vec<(Value, Value)> = match serde_json::to_value(value).map_err(|error| error.to_string())? {
-        Value::Object(fields) => fields
-            .into_iter()
-            .map(|(key, value)| (Value::String(key), value))
-            .collect(),
-        Value::Array(items) => items.into_iter().map(pair).collect::<std::result::Result<_, _>>()?,
-        _ => return Err("expected pairs, a struct or a map".to_owned()),
-    };
+    let pairs: Vec<(Value, Value)> =
+        match serde_json::to_value(value).map_err(|error| error.to_string())? {
+            Value::Object(fields) => fields
+                .into_iter()
+                .map(|(key, value)| (Value::String(key), value))
+                .collect(),
+            Value::Array(items) => items
+                .into_iter()
+                .map(pair)
+                .collect::<std::result::Result<_, _>>()?,
+            _ => return Err("expected pairs, a struct or a map".to_owned()),
+        };
 
     let mut texts = Vec::with_capacity(pairs.len());
     for (key, value) in pairs {
@@ -434,7 +498,9 @@ fn text_pairs(value: impl Serialize) -> std::result::Result<Vec<(String, String)
             continue;
         }
         let Some(value) = scalar(&value) else {
-            return Err(format!("`{key}` holds a list or an object, which can't be encoded"));
+            return Err(format!(
+                "`{key}` holds a list or an object, which can't be encoded"
+            ));
         };
         texts.push((key, value));
     }

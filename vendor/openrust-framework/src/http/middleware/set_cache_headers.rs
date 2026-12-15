@@ -9,7 +9,7 @@ use http_body::Body as _;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     support::{calendar, facades::Config},
     time::{ExactDuration, ZonedDateTimeArithmetic},
 };

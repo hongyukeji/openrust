@@ -94,7 +94,10 @@ pub(super) async fn note_late(
         )
         .r#where("moderation_reviews.scope_key", "=", scope)
         .r#where("moderation_reviews.id", "=", review.id())
-        .where_exact_text("moderation_reviews.profile_revision", &review.stored_profile)
+        .where_exact_text(
+            "moderation_reviews.profile_revision",
+            &review.stored_profile,
+        )
         .r#where("moderation_checks.id", "=", review.check_id())
         .select(["state", "submission", "deadline_at", "remote_task_id"])
         .lock_for_update()

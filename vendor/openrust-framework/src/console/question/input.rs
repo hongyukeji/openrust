@@ -71,8 +71,12 @@ impl ConsoleInputStream {
 }
 impl Input {
     pub(crate) fn no_interaction(&self) -> bool {
-        self.matches().try_get_one::<bool>("no-interaction")
-            .ok().flatten().copied().unwrap_or(false)
+        self.matches()
+            .try_get_one::<bool>("no-interaction")
+            .ok()
+            .flatten()
+            .copied()
+            .unwrap_or(false)
     }
 
     pub fn is_interactive(&self) -> bool {

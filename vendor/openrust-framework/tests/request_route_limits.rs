@@ -15,8 +15,8 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, Layer, MiddlewareGroup, BorrowedNext, Request, Response, StatusCode,
-        layer,
+        Body, BorrowedNext, HttpError, HttpFuture, Layer, MiddlewareGroup, Request, Response,
+        StatusCode, layer,
         middleware::{LimitBody, LimitUploads},
     },
     routing::{Action, Resource, Router, RoutingError},

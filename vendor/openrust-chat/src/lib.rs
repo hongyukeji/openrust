@@ -1,7 +1,9 @@
 use openrust::{
     auth::Auth,
     broadcasting::PrivateChannel,
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     database::{Row, Value, Values},
     foundation::Application,
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode, abort},

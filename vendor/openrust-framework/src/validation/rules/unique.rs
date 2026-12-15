@@ -158,7 +158,11 @@ impl Unique {
                     let id = match id {
                         serde_json::Value::String(id) => id,
                         serde_json::Value::Number(id) => id.to_string(),
-                        _ => return Err(request_error(crate::auth::AuthError::InvalidIdentity.into())),
+                        _ => {
+                            return Err(request_error(
+                                crate::auth::AuthError::InvalidIdentity.into(),
+                            ));
+                        }
                     };
                     return Ok(Some(RequestExclusion::User(column, id)));
                 }

@@ -62,8 +62,16 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Key<D> {
     type Error = D::Error;
 
     integers!(
-        deserialize_i8, deserialize_i16, deserialize_i32, deserialize_i64, deserialize_i128,
-        deserialize_u8, deserialize_u16, deserialize_u32, deserialize_u64, deserialize_u128,
+        deserialize_i8,
+        deserialize_i16,
+        deserialize_i32,
+        deserialize_i64,
+        deserialize_i128,
+        deserialize_u8,
+        deserialize_u16,
+        deserialize_u32,
+        deserialize_u64,
+        deserialize_u128,
     );
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(
@@ -75,13 +83,25 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Key<D> {
     }
 
     delegate!(
-        deserialize_any, deserialize_bool, deserialize_f32, deserialize_f64, deserialize_char,
-        deserialize_str, deserialize_string, deserialize_bytes, deserialize_byte_buf,
-        deserialize_option, deserialize_unit, deserialize_unit_struct(name: &'static str),
-        deserialize_seq, deserialize_tuple(len: usize),
+        deserialize_any,
+        deserialize_bool,
+        deserialize_f32,
+        deserialize_f64,
+        deserialize_char,
+        deserialize_str,
+        deserialize_string,
+        deserialize_bytes,
+        deserialize_byte_buf,
+        deserialize_option,
+        deserialize_unit,
+        deserialize_unit_struct(name: &'static str),
+        deserialize_seq,
+        deserialize_tuple(len: usize),
         deserialize_tuple_struct(name: &'static str, len: usize),
-        deserialize_map, deserialize_struct(name: &'static str, fields: &'static [&'static str]),
+        deserialize_map,
+        deserialize_struct(name: &'static str, fields: &'static [&'static str]),
         deserialize_enum(name: &'static str, variants: &'static [&'static str]),
-        deserialize_identifier, deserialize_ignored_any,
+        deserialize_identifier,
+        deserialize_ignored_any,
     );
 }

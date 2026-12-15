@@ -26,7 +26,11 @@ pub trait Store: Send + Sync {
     fn get<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>>;
     fn many<'a>(&'a self, keys: &'a [&'a str]) -> CacheFuture<'a, CacheResult<Vec<Option<Value>>>>;
     fn write_millis<'a>(
-        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        millis: NonZeroU64,
+        add: bool,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         let seconds = NonZeroU64::new(millis.get().div_ceil(1000)).unwrap();
         if add {
@@ -37,7 +41,9 @@ pub trait Store: Send + Sync {
     }
 
     fn put_many_millis<'a>(
-        &'a self, values: &'a [(String, Value)], millis: NonZeroU64,
+        &'a self,
+        values: &'a [(String, Value)],
+        millis: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let mut result = true;
@@ -108,7 +114,11 @@ pub trait Store: Send + Sync {
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>>;
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>>;
     /// 仅支持整秒的扩展驱动向上取整。
-    fn touch_millis<'a>(&'a self, key: &'a str, millis: NonZeroU64) -> CacheFuture<'a, CacheResult<bool>> {
+    fn touch_millis<'a>(
+        &'a self,
+        key: &'a str,
+        millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
         self.touch(key, NonZeroU64::new(millis.get().div_ceil(1000)).unwrap())
     }
 

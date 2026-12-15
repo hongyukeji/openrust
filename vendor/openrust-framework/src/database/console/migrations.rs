@@ -10,8 +10,8 @@ use clap::{Arg, ArgAction, Command as Syntax};
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{container::Container as _, foundation::Application as _},
     database::{

@@ -2,7 +2,7 @@ use std::any::Any;
 
 use crate::{
     foundation::{Application, BootstrapError},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, RequestParts, Response, ResponseParts},
 };
 
 /// Bootstraps HTTP services, dispatches requests, and terminates the lifecycle.

@@ -137,7 +137,10 @@ impl<S: Send + Sync, T: DeserializeOwned + ValidatesRequest + Send> axum::extrac
 
     async fn from_request(request: ::http::Request<Body>, _: &S) -> Result<Self, Self::Rejection> {
         let mut request = Request::from(request);
-        let input = request.validate_input::<T>().await.map_err(native_rejection)?;
+        let input = request
+            .validate_input::<T>()
+            .await
+            .map_err(native_rejection)?;
         Ok(Self { input, request })
     }
 }
@@ -230,7 +233,8 @@ impl Request {
             data.normalize_aliases::<T>();
             let errors = decode_errors(self, data, rules, &form, failures).await?;
             if !errors.is_empty() {
-                let error = ValidationException::new(errors).with_input_form(Some(form.into_owned()));
+                let error =
+                    ValidationException::new(errors).with_input_form(Some(form.into_owned()));
                 return Err(HttpError::Validation(Box::new(error)));
             }
             return Err(Precognition::success().throw_response());
@@ -300,7 +304,8 @@ impl Request {
                     partial.overlay_projection(&mut data, &failures);
                 }
                 let errors = decode_errors(self, data, declared, &form, failures).await?;
-                let error = ValidationException::new(errors).with_input_form(Some(form.into_owned()));
+                let error =
+                    ValidationException::new(errors).with_input_form(Some(form.into_owned()));
                 Err(HttpError::Validation(Box::new(error)))
             }
         }

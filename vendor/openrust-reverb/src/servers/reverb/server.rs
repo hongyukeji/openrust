@@ -223,7 +223,11 @@ impl ReverbRuntime {
                             }
                         },
                     };
-                    Ok((application, app.max_channels_per_connection.unwrap_or(1000), app.rate_limit))
+                    Ok((
+                        application,
+                        app.max_channels_per_connection.unwrap_or(1000),
+                        app.rate_limit,
+                    ))
                 })
                 .collect::<Result<Vec<_>, io::Error>>()?;
             let mut server = Server::with_limits(

@@ -328,17 +328,24 @@ impl Store for MemoizedStore {
     }
 
     fn write_millis<'a>(
-        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        millis: NonZeroU64,
+        add: bool,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, self.repository.write_millis(key, value, millis, add)))
     }
 
     fn put_many_millis<'a>(
-        &'a self, values: &'a [(String, Value)], millis: NonZeroU64,
+        &'a self,
+        values: &'a [(String, Value)],
+        millis: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let namespace = self.memo_namespace().await?;
-            let _writes: Vec<_> = values.iter()
+            let _writes: Vec<_> = values
+                .iter()
                 .map(|(key, _)| self.begin_write(memo_key(namespace.as_deref(), key)))
                 .collect();
             self.repository.put_many_millis(values, millis).await
@@ -413,8 +420,12 @@ impl Store for MemoizedStore {
             let backend = self.backend();
             self.write(
                 key,
-                self.repository.trace_store("cache.put", backend.compare_and_swap(key, expected, value, ttl)),
-            ).await
+                self.repository.trace_store(
+                    "cache.put",
+                    backend.compare_and_swap(key, expected, value, ttl),
+                ),
+            )
+            .await
         })
     }
 
@@ -470,9 +481,14 @@ impl Store for MemoizedStore {
     ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
         Box::pin(async move {
             let backend = self.backend();
-            self.write(key, self.repository.trace_store(
-                "cache.increment", backend.adjust_counter(key, amount, create_ms),
-            )).await
+            self.write(
+                key,
+                self.repository.trace_store(
+                    "cache.increment",
+                    backend.adjust_counter(key, amount, create_ms),
+                ),
+            )
+            .await
         })
     }
 

@@ -3,6 +3,7 @@
 use std::{future::Future, pin::Pin};
 
 mod api_result;
+mod around;
 mod binary_file_response;
 mod body;
 pub mod client;
@@ -18,7 +19,6 @@ mod json;
 mod json_formatter;
 mod jsonp_response;
 mod method_override;
-mod around;
 pub(crate) use around::apply_group;
 pub use around::{Around, AroundLayer, AroundService, call_next};
 pub mod middleware;
@@ -76,8 +76,8 @@ pub(crate) use json::native_rejection;
 pub(crate) use json::parse_json_value;
 pub use next::BorrowedNext;
 mod owned_middleware;
-pub use owned_middleware::{Middleware, Next};
 pub use openrust_routing_macros::middleware;
+pub use owned_middleware::{Middleware, Next};
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};
 pub use proxy::{RequestSecurity, TrustedProxyHeaders};
 pub use redirect::Redirect;
@@ -89,11 +89,11 @@ pub use request::{
 };
 pub(crate) use request::{parse_query, parse_uri_query};
 pub use response::Response;
+pub use response::ResponseFlash;
 pub use response::ResponseHeaders;
+pub(crate) use response::ResponseKind;
 pub(crate) use response::ResponseOutput;
 pub(crate) use response::{InvalidResponseHeader, parse_response_header, pending_header};
-pub use response::ResponseFlash;
-pub(crate) use response::ResponseKind;
 pub(crate) use response_factory::ResponseServiceProvider;
 pub use response_factory::{ResponseFactory, ResponseMacro};
 pub use status::IntoStatusCode;
@@ -131,7 +131,11 @@ where
     Box::pin(async move {
         let value = T::from_request_parts(request.parts_mut(), &())
             .await
-            .map_err(|error| Box::new(Response::from_http(axum::response::IntoResponse::into_response(error))))?;
+            .map_err(|error| {
+                Box::new(Response::from_http(
+                    axum::response::IntoResponse::into_response(error),
+                ))
+            })?;
         crate::session::MiddlewareSession::capture(request)
             .map_err(|error| Box::new(error.bare_response()))?;
         Ok(value)

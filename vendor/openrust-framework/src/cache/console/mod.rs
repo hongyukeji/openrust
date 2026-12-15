@@ -11,8 +11,8 @@ use crate::{
         events::{CacheCleared, CacheClearing},
     },
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{
         cache::Repository as _,
@@ -38,7 +38,10 @@ impl Command for PruneCommand {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let name = input.matches().get_one::<String>("store").map(String::as_str);
+            let name = input
+                .matches()
+                .get_one::<String>("store")
+                .map(String::as_str);
             let store = Cache::store(name).map_err(console_error)?;
             let name = store.get_name().or(name).unwrap_or("default");
             if store.prune().await.map_err(console_error)? {
@@ -109,7 +112,12 @@ impl Command for CacheCommand {
             } else if tags.is_empty() {
                 store.flush().await
             } else {
-                store.tags_async(&tags).await.map_err(console_error)?.flush().await
+                store
+                    .tags_async(&tags)
+                    .await
+                    .map_err(console_error)?
+                    .flush()
+                    .await
             }
             .map_err(console_error)?;
             if cleared {

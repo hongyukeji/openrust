@@ -267,11 +267,17 @@ pub(crate) struct DriverCell<T, E = crate::Error> {
 
 impl<T, E> Default for DriverCell<T, E> {
     fn default() -> Self {
-        Self { owner: AsyncOwner::default(), value: Arc::default(), building: Mutex::default() }
+        Self {
+            owner: AsyncOwner::default(),
+            value: Arc::default(),
+            building: Mutex::default(),
+        }
     }
 }
 
-impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionError> + 'static> DriverCell<T, E> {
+impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionError> + 'static>
+    DriverCell<T, E>
+{
     pub(crate) fn get(&self) -> Option<&T> {
         self.value.get()
     }
@@ -294,12 +300,19 @@ impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionEr
             let owner = Owner::Async(parent);
             let target = Owner::Async(self.owner.clone());
             container.wait_for(owner.clone(), target.clone(), ServiceKey::named(name()), 0)?;
-            Some(WaitEdge { container, owner, target })
+            Some(WaitEdge {
+                container,
+                owner,
+                target,
+            })
         } else {
             None
         };
         let mut result = {
-            let mut building = self.building.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut building = self
+                .building
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(value) = self.get() {
                 return Ok(value);
             }
@@ -311,7 +324,10 @@ impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionEr
                     return Ok(value);
                 }
                 let runtime = tokio::runtime::Handle::try_current().map_err(|error| {
-                    BindingResolutionError::FactoryFailed { service: "driver", source: Box::new(error) }
+                    BindingResolutionError::FactoryFailed {
+                        service: "driver",
+                        source: Box::new(error),
+                    }
                 })?;
                 let (publish, result) = tokio::sync::watch::channel(None);
                 // 仅工厂持有本轮入口。完成或任务被取消时自动释放，容器不保留失败对象。
@@ -321,7 +337,9 @@ impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionEr
                 let owner = self.owner.clone();
                 let app = container.clone();
                 let create = async move {
-                    let work = crate::support::facades::isolated_scope(app.clone(), async move { factory().await });
+                    let work = crate::support::facades::isolated_scope(app.clone(), async move {
+                        factory().await
+                    });
                     let outcome = app.with_owner(owner, work).await.map(|driver| {
                         let _ = value.set(driver);
                     });
@@ -332,10 +350,13 @@ impl<T: Send + Sync + 'static, E: Clone + Send + Sync + From<BindingResolutionEr
                 result
             }
         };
-        result.changed().await.map_err(|_| BindingResolutionError::FactoryFailed {
-            service: "driver",
-            source: std::io::Error::other("驱动初始化任务异常终止").into(),
-        })?;
+        result
+            .changed()
+            .await
+            .map_err(|_| BindingResolutionError::FactoryFailed {
+                service: "driver",
+                source: std::io::Error::other("驱动初始化任务异常终止").into(),
+            })?;
         result.borrow().clone().expect("驱动工厂已发布结果")?;
         Ok(self.get().expect("驱动初始化成功后已保存实例"))
     }

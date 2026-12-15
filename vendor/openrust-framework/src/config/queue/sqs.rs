@@ -14,7 +14,9 @@ pub struct AwsCredentials {
 
 impl fmt::Debug for AwsCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AwsCredentials").field("key", &self.key).finish_non_exhaustive()
+        f.debug_struct("AwsCredentials")
+            .field("key", &self.key)
+            .finish_non_exhaustive()
     }
 }
 
@@ -95,8 +97,10 @@ impl SqsQueue {
             prefix: env.get_utf8("SQS_PREFIX")?.unwrap_or_default().into(),
             suffix: env.get_utf8("SQS_SUFFIX")?.unwrap_or_default().into(),
             queue: env.get_utf8("SQS_QUEUE")?.unwrap_or("default").into(),
-            endpoint: env.get_utf8("AWS_ENDPOINT_URL_SQS")?
-                .or(env.get_utf8("SQS_ENDPOINT")?).map(str::to_owned),
+            endpoint: env
+                .get_utf8("AWS_ENDPOINT_URL_SQS")?
+                .or(env.get_utf8("SQS_ENDPOINT")?)
+                .map(str::to_owned),
             ..Self::new()
         };
         if let (Some(key), Some(secret)) = (
@@ -150,7 +154,11 @@ impl SqsQueue {
 
     #[must_use]
     pub fn credentials(mut self, key: impl Into<String>, secret: impl Into<String>) -> Self {
-        self.credentials = Some(AwsCredentials { key: key.into(), secret: secret.into(), token: None });
+        self.credentials = Some(AwsCredentials {
+            key: key.into(),
+            secret: secret.into(),
+            token: None,
+        });
         self
     }
 
@@ -164,12 +172,18 @@ impl SqsQueue {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudQueue {
     pub connection: SqsQueue,
-    #[serde(default, serialize_with = "serialize_agent", deserialize_with = "deserialize_agent")]
+    #[serde(
+        default,
+        serialize_with = "serialize_agent",
+        deserialize_with = "deserialize_agent"
+    )]
     pub agent: Option<PathBuf>,
     pub events: String,
 }
 
-fn deserialize_agent<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<PathBuf>, D::Error> {
+fn deserialize_agent<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<PathBuf>, D::Error> {
     #[derive(Deserialize)]
     struct Agent {
         enabled: bool,
@@ -179,7 +193,10 @@ fn deserialize_agent<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Optio
     Ok(agent.socket.filter(|_| agent.enabled))
 }
 
-fn serialize_agent<S: Serializer>(agent: &Option<PathBuf>, serializer: S) -> Result<S::Ok, S::Error> {
+fn serialize_agent<S: Serializer>(
+    agent: &Option<PathBuf>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     json!({"enabled": agent.is_some(), "socket": agent}).serialize(serializer)
 }
 
@@ -188,14 +205,17 @@ impl CloudQueue {
         let Some(raw) = env.get_utf8("MANAGED_CLOUD_QUEUES_CONFIG")? else {
             return Ok(None);
         };
-        let mut cloud: Self = raw.parse()
+        let mut cloud: Self = raw
+            .parse()
             .map_err(|_| invalid("MANAGED_CLOUD_QUEUES_CONFIG", "托管队列 JSON 配置"))?;
         if let Some(address) = env.get_utf8("MANAGED_CLOUD_LOG_SOCKET")? {
             cloud.events = address.into();
         }
         if cloud.connection.overflow.is_none() && flag(env, "CLOUD_QUEUE_OVERFLOW_ENABLED")? {
             cloud.connection.overflow = Some(SqsOverflow {
-                store: env.get_utf8("CLOUD_QUEUE_OVERFLOW_STORE")?.map(str::to_owned),
+                store: env
+                    .get_utf8("CLOUD_QUEUE_OVERFLOW_STORE")?
+                    .map(str::to_owned),
                 always: flag(env, "CLOUD_QUEUE_OVERFLOW_ALWAYS")?,
             });
         }
@@ -239,10 +259,14 @@ impl FromStr for CloudQueue {
         }
         let config: Config = serde_json::from_str(raw)?;
         let source = config.connection;
-        let credentials = source.key.filter(|s| !s.is_empty())
+        let credentials = source
+            .key
+            .filter(|s| !s.is_empty())
             .zip(source.secret.filter(|s| !s.is_empty()))
             .map(|(key, secret)| AwsCredentials {
-                key, secret, token: source.token.filter(|s| !s.is_empty()),
+                key,
+                secret,
+                token: source.token.filter(|s| !s.is_empty()),
             });
         Ok(Self {
             connection: SqsQueue {
@@ -257,8 +281,11 @@ impl FromStr for CloudQueue {
                     always: o.always,
                 }),
             },
-            agent: config.agent.filter(|agent| agent.enabled)
-                .map(|agent| agent.socket.unwrap_or_else(|| "/tmp/cloud-agent.sock".into())),
+            agent: config.agent.filter(|agent| agent.enabled).map(|agent| {
+                agent
+                    .socket
+                    .unwrap_or_else(|| "/tmp/cloud-agent.sock".into())
+            }),
             events: "unix:///tmp/cloud-init.sock".into(),
         })
     }

@@ -1,16 +1,12 @@
-use std::{
-    collections::BTreeMap,
-    io,
-    sync::Arc,
-};
+use std::{collections::BTreeMap, io, sync::Arc};
 
 use openrust::{
     auth::AuthIdentifier,
-    config::broadcasting::Reverb,
     broadcasting::{
         BroadcastChannel, BroadcastException, BroadcastFuture, BroadcastManager, BroadcastPayload,
         BroadcastResult, ChannelAuthorization,
     },
+    config::broadcasting::Reverb,
     contracts::{
         broadcasting::Broadcaster, container::Container as _, foundation::Application as _,
     },
@@ -120,9 +116,12 @@ impl ReverbBroadcaster {
                 String::new()
             }
             (None, Some(options)) if matches!(options.scheme.as_str(), "http" | "https") => {
-                let mut url = Url::parse(&format!("{}://localhost", options.scheme)).map_err(backend)?;
-                url.set_host(Some(&options.host)).map_err(|_| configuration_error())?;
-                url.set_port(Some(options.port)).map_err(|_| configuration_error())?;
+                let mut url =
+                    Url::parse(&format!("{}://localhost", options.scheme)).map_err(backend)?;
+                url.set_host(Some(&options.host))
+                    .map_err(|_| configuration_error())?;
+                url.set_port(Some(options.port))
+                    .map_err(|_| configuration_error())?;
                 connection.endpoint = url.to_string();
                 options.path
             }
@@ -242,8 +241,10 @@ impl Broadcaster for ReverbBroadcaster {
                 return Ok(None);
             };
             let user_data = serde_json::to_string(&user).map_err(backend)?;
-            let signature = signatures::sign_user(self.settings.secret.as_bytes(), &socket, &user_data);
-            let body = json!({"auth":format!("{}:{signature}",self.settings.key),"user_data":user_data});
+            let signature =
+                signatures::sign_user(self.settings.secret.as_bytes(), &socket, &user_data);
+            let body =
+                json!({"auth":format!("{}:{signature}",self.settings.key),"user_data":user_data});
             Ok(Some(Response::json(StatusCode::OK, body).map_err(backend)?))
         })
     }
@@ -282,17 +283,21 @@ impl Broadcaster for ReverbBroadcaster {
         socket: Option<&'a str>,
     ) -> BroadcastFuture<'a, BroadcastResult<()>> {
         Box::pin(async move {
-            let channels = channels.iter().map(|channel| channel.wire_name().into_owned()).collect();
+            let channels = channels
+                .iter()
+                .map(|channel| channel.wire_name().into_owned())
+                .collect();
             let message = openrust::broadcast::Message::new(event.to_owned(), channels, payload)
                 .and_then(|message| message.except_socket(socket))
                 .map_err(|error| BroadcastException::Backend(error.into()))?;
             for batch in message.batches() {
                 let body = serde_json::to_vec(&batch).map_err(backend)?;
-                let timestamp = openrust::support::Date::now(Some(openrust::support::DateTimezone::UTC))
-                    .map_err(backend)?
-                    .as_date_time()
-                    .timestamp()
-                    .as_second();
+                let timestamp =
+                    openrust::support::Date::now(Some(openrust::support::DateTimezone::UTC))
+                        .map_err(backend)?
+                        .as_date_time()
+                        .timestamp()
+                        .as_second();
                 let mut query = BTreeMap::from([
                     ("auth_key".into(), self.settings.key.clone()),
                     ("auth_timestamp".into(), timestamp.to_string()),
@@ -307,7 +312,8 @@ impl Broadcaster for ReverbBroadcaster {
                     &body,
                 );
                 query.insert("auth_signature".into(), signature);
-                let response = self.client
+                let response = self
+                    .client
                     .post(self.url.clone())
                     .query(&query)
                     .header("content-type", "application/json")
@@ -331,7 +337,8 @@ impl Broadcaster for ReverbBroadcaster {
 
 async fn socket_id(request: &mut Request) -> BroadcastResult<String> {
     let socket = input(request, "socket_id").await?;
-    openrust::broadcast::validate_socket(&socket).map_err(|_| BroadcastException::InvalidChannel)?;
+    openrust::broadcast::validate_socket(&socket)
+        .map_err(|_| BroadcastException::InvalidChannel)?;
     Ok(socket)
 }
 

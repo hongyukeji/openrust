@@ -25,7 +25,11 @@ struct Presentation {
 }
 
 impl ProgressUpdate {
-    pub(super) fn new(display: Option<cliclack::ProgressBar>, length: Option<u64>, message: String) -> Self {
+    pub(super) fn new(
+        display: Option<cliclack::ProgressBar>,
+        length: Option<u64>,
+        message: String,
+    ) -> Self {
         Self {
             state: Arc::new(State {
                 display,
@@ -112,7 +116,10 @@ impl ProgressUpdate {
     }
 
     fn presentation(&self) -> MutexGuard<'_, Presentation> {
-        self.state.presentation.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state
+            .presentation
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn advance(&self, amount: u64) {

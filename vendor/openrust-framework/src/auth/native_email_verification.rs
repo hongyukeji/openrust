@@ -160,11 +160,7 @@ impl<U: MustVerifyEmail> EmailVerification<U> {
     }
 }
 
-pub(super) fn matches_link(
-    request: &crate::http::Request,
-    id: &str,
-    email: &str,
-) -> bool {
+pub(super) fn matches_link(request: &crate::http::Request, id: &str, email: &str) -> bool {
     let matches = |name, expected: &str| {
         let actual = request.route(name).unwrap_or_default();
         bool::from(actual.as_bytes().ct_eq(expected.as_bytes()))

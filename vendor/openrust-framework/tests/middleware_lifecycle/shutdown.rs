@@ -8,7 +8,7 @@ use tokio::{
 };
 
 use super::{
-    Application, HttpError, HttpFuture, Middleware, BorrowedNext, Request, RequestParts, Response,
+    Application, BorrowedNext, HttpError, HttpFuture, Middleware, Request, RequestParts, Response,
     ResponseParts, Routing, StatusCode, TIMEOUT, TerminableMiddleware, routes, send,
 };
 use openrust::{

@@ -444,9 +444,9 @@ impl Row {
         match &self.0 {
             RowStorage::Driver(row) => row.driver.is_decimal(index),
             RowStorage::Materialized(_, kinds) => kinds.as_ref().is_some_and(|kinds| {
-                kinds.iter().any(|(i, kind)| {
-                    *i == index && matches!(kind, CursorValueKind::Decimal)
-                })
+                kinds
+                    .iter()
+                    .any(|(i, kind)| *i == index && matches!(kind, CursorValueKind::Decimal))
             }),
         }
     }
@@ -637,7 +637,9 @@ pub(super) fn postgres_temporal(
     let invalid = "PostgreSQL 时间值超出支持的有限范围";
     if kind == "DATE" {
         let days = i32::from_be_bytes(raw.try_into()?);
-        let date = epoch.checked_add(time::Duration::days(i64::from(days))).ok_or(invalid)?;
+        let date = epoch
+            .checked_add(time::Duration::days(i64::from(days)))
+            .ok_or(invalid)?;
         return Ok(date.to_string());
     }
     let micros = i64::from_be_bytes(raw.try_into()?);
@@ -645,7 +647,9 @@ pub(super) fn postgres_temporal(
         if !(0..86_400_000_000).contains(&micros) {
             return Err(invalid.into());
         }
-        return Ok(time_text(time::Time::MIDNIGHT + time::Duration::microseconds(micros)));
+        return Ok(time_text(
+            time::Time::MIDNIGHT + time::Duration::microseconds(micros),
+        ));
     }
     let stamp = epoch
         .midnight()
@@ -653,16 +657,23 @@ pub(super) fn postgres_temporal(
         .ok_or(invalid)?;
     match kind {
         "TIMESTAMP" => Ok(timestamp_text(stamp)),
-        "TIMESTAMPTZ" => Ok(format!("{}T{}+00:00", stamp.date(), time_text(stamp.time()))),
+        "TIMESTAMPTZ" => Ok(format!(
+            "{}T{}+00:00",
+            stamp.date(),
+            time_text(stamp.time())
+        )),
         _ => Err("无法识别 PostgreSQL 时间类型".into()),
     }
 }
 
 pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     if matches!(kind, "DATE" | "TIME" | "TIMESTAMP" | "TIMESTAMPTZ") {
-        let raw = row.try_get_raw(index).map_err(DatabaseError::driver("decode"))?;
+        let raw = row
+            .try_get_raw(index)
+            .map_err(DatabaseError::driver("decode"))?;
         if raw.format() == PgValueFormat::Binary {
-            return raw.as_bytes()
+            return raw
+                .as_bytes()
                 .and_then(|bytes| postgres_temporal(kind, bytes))
                 .map(Value::Text)
                 .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)));

@@ -148,7 +148,9 @@ impl<'connection> Builder<'connection> {
         &self,
         per_page: u64,
     ) -> Paginate<SimplePaginator<T>> {
-        let snapshot = self.typed_snapshot().map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
+        let snapshot = self
+            .typed_snapshot()
+            .map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
         let caller = std::panic::Location::caller();
         Paginate::new("page", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
@@ -223,7 +225,9 @@ impl<'connection> Builder<'connection> {
         &self,
         per_page: u64,
     ) -> Paginate<CursorPaginator<T>> {
-        let snapshot = self.typed_snapshot().map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
+        let snapshot = self
+            .typed_snapshot()
+            .map(|(query, tx)| (query, tx.map(super::Transaction::query_view)));
         let caller = std::panic::Location::caller();
         Paginate::new("cursor", move |links, requested| {
             Box::pin(with_query_caller(caller, async move {
@@ -235,7 +239,9 @@ impl<'connection> Builder<'connection> {
                     mut keys,
                     ..
                 } = query.cursor_window(size, &["*"], CursorSelection::Text(requested), false)?;
-                query.resolve_cursor_positions(&mut keys, tx.as_ref()).await?;
+                query
+                    .resolve_cursor_positions(&mut keys, tx.as_ref())
+                    .await?;
                 let query = query.into_read_query(tx.as_ref());
                 let decode = query.row_mapper::<T>();
                 let rows = query.select().await?;
@@ -660,7 +666,11 @@ impl<'connection> Builder<'connection> {
             .collect()
     }
 
-    async fn resolve_cursor_positions(&self, keys: &mut [CursorKey], tx: Option<&super::Transaction>) -> DatabaseResult<()> {
+    async fn resolve_cursor_positions(
+        &self,
+        keys: &mut [CursorKey],
+        tx: Option<&super::Transaction>,
+    ) -> DatabaseResult<()> {
         if self.joins.is_empty() || !keys.iter().any(|key| key.token.contains('.')) {
             return Ok(());
         }

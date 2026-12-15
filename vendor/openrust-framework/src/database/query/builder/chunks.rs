@@ -139,7 +139,11 @@ impl<'connection> Builder<'connection> {
         flatten_batches(self.chunk_by_id(size, key), |rows| rows)
     }
 
-    async fn native_page_key(&self, key: &str, tx: Option<&super::Transaction>) -> DatabaseResult<NativePageKey> {
+    async fn native_page_key(
+        &self,
+        key: &str,
+        tx: Option<&super::Transaction>,
+    ) -> DatabaseResult<NativePageKey> {
         let name = key.rsplit('.').next().unwrap_or(key);
         let explicit_alias = self.columns.iter().find_map(|column| {
             let (source, output) = named_projection(column)?;

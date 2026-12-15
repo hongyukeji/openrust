@@ -1,5 +1,7 @@
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     foundation::{
         Application,
         console::source_edit::{UserModelSource, insert_before, read, replace},

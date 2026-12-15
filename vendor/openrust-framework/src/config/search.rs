@@ -4,7 +4,7 @@ use std::{fmt, time::Duration};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{ConfigError, Environment, __read_section_env, __serialize_section, typed::invalid};
+use super::{__read_section_env, __serialize_section, ConfigError, Environment, typed::invalid};
 use crate::time::ExactDuration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,7 +38,11 @@ fn duration_value(duration: ExactDuration) -> Value {
 
 impl Search {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
-        let queue = match env.get_utf8("SEARCH_QUEUE")?.map(str::to_ascii_lowercase).as_deref() {
+        let queue = match env
+            .get_utf8("SEARCH_QUEUE")?
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
             None | Some("0" | "false" | "(false)") => false,
             Some("1" | "true" | "(true)") => true,
             _ => return Err(invalid("SEARCH_QUEUE", "布尔值")),
@@ -70,7 +74,10 @@ impl Search {
             EngineConfig::Database | EngineConfig::Discard => None,
             EngineConfig::Custom(engine) => {
                 if engine.settings.is_some() {
-                    return Err(invalid("search.engines", "可缓存的 JSON 参数，请通过 json_settings 设置"));
+                    return Err(invalid(
+                        "search.engines",
+                        "可缓存的 JSON 参数，请通过 json_settings 设置",
+                    ));
                 }
                 engine.json
             }
@@ -122,7 +129,11 @@ impl EngineConfig {
     }
 
     pub fn custom(driver: impl Into<String>) -> CustomEngine {
-        CustomEngine { driver: driver.into(), settings: None, json: None }
+        CustomEngine {
+            driver: driver.into(),
+            settings: None,
+            json: None,
+        }
     }
 }
 
@@ -148,13 +159,20 @@ impl CustomEngine {
 }
 
 impl From<CustomEngine> for EngineConfig {
-    fn from(value: CustomEngine) -> Self { Self::Custom(value) }
+    fn from(value: CustomEngine) -> Self {
+        Self::Custom(value)
+    }
 }
 
 fn optional(env: &Environment, key: &str) -> Result<Option<String>, ConfigError> {
-    Ok(env.get_utf8(key)?.filter(|value| {
-        !value.is_empty() && !value.eq_ignore_ascii_case("null") && !value.eq_ignore_ascii_case("(null)")
-    }).map(str::to_owned))
+    Ok(env
+        .get_utf8(key)?
+        .filter(|value| {
+            !value.is_empty()
+                && !value.eq_ignore_ascii_case("null")
+                && !value.eq_ignore_ascii_case("(null)")
+        })
+        .map(str::to_owned))
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -188,10 +206,18 @@ impl MeilisearchEngine {
                     MeilisearchEmbedder::HuggingFace { model }
                 })
             }
-            _ => return Err(invalid("MEILISEARCH_EMBEDDING_SOURCE", "仅支持 huggingFace 或 openAi，且不能同时指定 MEILISEARCH_EMBEDDER")),
+            _ => {
+                return Err(invalid(
+                    "MEILISEARCH_EMBEDDING_SOURCE",
+                    "仅支持 huggingFace 或 openAi，且不能同时指定 MEILISEARCH_EMBEDDER",
+                ));
+            }
         };
         Ok(Self {
-            host: env.get_utf8("MEILISEARCH_HOST")?.unwrap_or("http://localhost:7700").into(),
+            host: env
+                .get_utf8("MEILISEARCH_HOST")?
+                .unwrap_or("http://localhost:7700")
+                .into(),
             key: optional(env, "MEILISEARCH_KEY")?,
             embedder,
         })
@@ -236,7 +262,10 @@ impl TypesenseEngine {
 
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         Ok(Self {
-            host: env.get_utf8("TYPESENSE_HOST")?.unwrap_or("localhost").into(),
+            host: env
+                .get_utf8("TYPESENSE_HOST")?
+                .unwrap_or("localhost")
+                .into(),
             port: __read_section_env(env, &["TYPESENSE_PORT"])?.unwrap_or(8108),
             protocol: env.get_utf8("TYPESENSE_PROTOCOL")?.unwrap_or("http").into(),
             api_key: optional(env, "TYPESENSE_API_KEY")?,
@@ -256,7 +285,10 @@ pub struct TurbopufferEngine {
 impl TurbopufferEngine {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         Ok(Self {
-            region: env.get_utf8("TURBOPUFFER_REGION")?.unwrap_or("gcp-us-central1").into(),
+            region: env
+                .get_utf8("TURBOPUFFER_REGION")?
+                .unwrap_or("gcp-us-central1")
+                .into(),
             api_key: optional(env, "TURBOPUFFER_API_KEY")?,
             base_url: optional(env, "TURBOPUFFER_BASE_URL")?,
             embedding_model: optional(env, "TURBOPUFFER_EMBEDDING_MODEL")?,
@@ -264,7 +296,9 @@ impl TurbopufferEngine {
     }
 
     pub fn url(&self) -> String {
-        self.base_url.clone().unwrap_or_else(|| format!("https://{}.turbopuffer.com", self.region))
+        self.base_url
+            .clone()
+            .unwrap_or_else(|| format!("https://{}.turbopuffer.com", self.region))
     }
 }
 
@@ -279,4 +313,10 @@ macro_rules! private_debug {
     )+};
 }
 
-private_debug!(MeilisearchEngine, MeilisearchEmbedder, TypesenseEngine, TurbopufferEngine, CustomEngine);
+private_debug!(
+    MeilisearchEngine,
+    MeilisearchEmbedder,
+    TypesenseEngine,
+    TurbopufferEngine,
+    CustomEngine
+);

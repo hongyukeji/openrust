@@ -1,6 +1,6 @@
 use crate::{
     log::{LogContext, Logger},
-    mail::{MailFuture, MailResult, Email, SentMessage, transport},
+    mail::{Email, MailFuture, MailResult, SentMessage, transport},
 };
 use std::sync::Arc;
 

@@ -86,7 +86,9 @@ impl Request {
     pub fn data(&self) -> Value {
         let fields: Vec<(String, String)> = match &self.body {
             SentBody::Multipart { fields, .. } => fields.clone(),
-            SentBody::Bytes(body) if self.is_form() => serde_urlencoded::from_bytes(body).unwrap_or_default(),
+            SentBody::Bytes(body) if self.is_form() => {
+                serde_urlencoded::from_bytes(body).unwrap_or_default()
+            }
             SentBody::Bytes(body) => return serde_json::from_slice(body).unwrap_or(Value::Null),
         };
         let fields: Map<String, Value> = fields
@@ -114,7 +116,9 @@ impl Request {
 
     fn is_form(&self) -> bool {
         self.header(header::CONTENT_TYPE.as_str())
-            .is_some_and(|content_type| content_type.starts_with("application/x-www-form-urlencoded"))
+            .is_some_and(|content_type| {
+                content_type.starts_with("application/x-www-form-urlencoded")
+            })
     }
 }
 

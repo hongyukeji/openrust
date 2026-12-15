@@ -36,9 +36,14 @@ impl<M: Model + Clone> super::queueable::Queueable for Created<M> {
     }
 }
 
-fn created<M: Model + Clone>(mut stored: Json, rows: &mut ModelRows) -> Result<Pending<Created<M>>> {
+fn created<M: Model + Clone>(
+    mut stored: Json,
+    rows: &mut ModelRows,
+) -> Result<Pending<Created<M>>> {
     let key = stored.get_mut("model").map(Json::take);
-    Ok(Field::<M>::new().collect(key, "model", rows)?.map(|model| Created { model }))
+    Ok(Field::<M>::new()
+        .collect(key, "model", rows)?
+        .map(|model| Created { model }))
 }
 
 impl<M: Model + Clone> super::queueable::Queueable for Updated<M> {
@@ -57,18 +62,33 @@ impl<M: Model + Clone> super::queueable::Queueable for Updated<M> {
     }
 }
 
-fn updated<M: Model + Clone>(mut stored: Json, rows: &mut ModelRows) -> Result<Pending<Updated<M>>> {
-    let names = stored.get("changes").and_then(Json::as_array)
+fn updated<M: Model + Clone>(
+    mut stored: Json,
+    rows: &mut ModelRows,
+) -> Result<Pending<Updated<M>>> {
+    let names = stored
+        .get("changes")
+        .and_then(Json::as_array)
         .ok_or_else(|| __undecodable("更新事件缺少变更列名数组"))?;
     let declared = M::__declared_columns();
-    let columns = names.iter().map(|name| {
-        let name = name.as_str().ok_or_else(|| __undecodable("变更列名必须为字符串"))?;
-        declared.iter().copied().find(|column| *column == name)
-            .ok_or_else(|| __undecodable(format!("更新事件包含未声明的列：{name}")))
-    }).collect::<Result<Vec<_>>>()?;
+    let columns = names
+        .iter()
+        .map(|name| {
+            let name = name
+                .as_str()
+                .ok_or_else(|| __undecodable("变更列名必须为字符串"))?;
+            declared
+                .iter()
+                .copied()
+                .find(|column| *column == name)
+                .ok_or_else(|| __undecodable(format!("更新事件包含未声明的列：{name}")))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let changes = Changes::columns_only(columns);
     let key = stored.get_mut("model").map(Json::take);
-    Ok(Field::<M>::new().collect(key, "model", rows)?.map(move |model| Updated { model, changes }))
+    Ok(Field::<M>::new()
+        .collect(key, "model", rows)?
+        .map(move |model| Updated { model, changes }))
 }
 
 // 此模块不公开，应用无法为模型实现该约束。仅用于给出针对删除事件的诊断。

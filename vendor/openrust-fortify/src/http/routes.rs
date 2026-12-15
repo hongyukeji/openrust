@@ -10,7 +10,7 @@ use crate::{
 };
 use openrust::{
     contracts::http::Middleware,
-    http::{ApiResultErrors, HttpError, HttpFuture, Method, BorrowedNext, Request, Response},
+    http::{ApiResultErrors, BorrowedNext, HttpError, HttpFuture, Method, Request, Response},
     routing::{ControllerDispatcher, RouteGroup, RoutingError},
     support::facades::{Facade as _, Route},
 };

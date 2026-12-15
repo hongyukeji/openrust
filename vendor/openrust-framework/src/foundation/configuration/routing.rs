@@ -86,19 +86,31 @@ impl PackageRouting {
         group: Option<Group>,
         register: impl FnOnce(&mut Router) -> R + Send + 'static,
     ) -> &mut Self {
-        self.0.files.push((group, Box::new(move |router, _| register(router).into_route_result())));
+        self.0.files.push((
+            group,
+            Box::new(move |router, _| register(router).into_route_result()),
+        ));
         self
     }
 
-    pub fn web<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+    pub fn web<R: RouteFileResult>(
+        &mut self,
+        register: impl FnOnce(&mut Router) -> R + Send + 'static,
+    ) -> &mut Self {
         self.push(Some(Group::Web), register)
     }
 
-    pub fn api<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+    pub fn api<R: RouteFileResult>(
+        &mut self,
+        register: impl FnOnce(&mut Router) -> R + Send + 'static,
+    ) -> &mut Self {
         self.push(Some(Group::Api), register)
     }
 
-    pub fn routes<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+    pub fn routes<R: RouteFileResult>(
+        &mut self,
+        register: impl FnOnce(&mut Router) -> R + Send + 'static,
+    ) -> &mut Self {
         self.push(None, register)
     }
 

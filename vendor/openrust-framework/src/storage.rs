@@ -1,15 +1,15 @@
 mod response;
 mod testing;
-pub use testing::{FakeDisk, fake};
 pub(crate) use response::single_range;
 pub use response::{FileResponse, download, response};
+pub use testing::{FakeDisk, fake};
 
 use std::{fmt, sync::Arc, time::SystemTime};
 
+use crate::stream::{BoxStream, Stream, StreamExt};
 pub use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use crate::stream::{BoxStream, Stream, StreamExt};
 use tokio_util::io::{ReaderStream, StreamReader};
 
 pub type EntryStream = BoxStream<'static, Result<String>>;
@@ -51,7 +51,9 @@ pub struct ReadFile {
 
 impl fmt::Debug for ReadFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ReadFile").field("metadata", &self.metadata).finish_non_exhaustive()
+        f.debug_struct("ReadFile")
+            .field("metadata", &self.metadata)
+            .finish_non_exhaustive()
     }
 }
 
@@ -107,9 +109,19 @@ impl fmt::Display for InvalidPath {
 impl std::error::Error for InvalidPath {}
 
 fn normalize(path: &str, allow_root: bool) -> Result<String> {
-    let invalid = |reason| Error::new(500, InvalidPath { path: path.into(), reason });
+    let invalid = |reason| {
+        Error::new(
+            500,
+            InvalidPath {
+                path: path.into(),
+                reason,
+            },
+        )
+    };
     if path.starts_with('/') || path.contains(['\\', ':']) || path.chars().any(char::is_control) {
-        return Err(invalid("存储路径必须为相对路径，且不能包含反斜杠、冒号或控制字符"));
+        return Err(invalid(
+            "存储路径必须为相对路径，且不能包含反斜杠、冒号或控制字符",
+        ));
     }
     let mut parts = Vec::new();
     for part in path.split('/') {
@@ -134,12 +146,17 @@ impl StorageManager {
     /// 从配置快照创建独立管理器；本地盘的相对根目录以 base_path 为准。
     pub fn new(config: &Filesystems, base_path: &std::path::Path) -> Self {
         // 逐盘转换，让无法编码的路径仅在解析对应磁盘时报告配置错误。
-        let disks: serde_json::Map<String, serde_json::Value> = config.disks.iter()
+        let disks: serde_json::Map<String, serde_json::Value> = config
+            .disks
+            .iter()
             .map(|(name, disk)| (name.clone(), serde_json::to_value(disk).unwrap_or_default()))
             .collect();
         let section = serde_json::json!({ "default": config.default, "disks": disks });
         let repository = crate::config::Repository::new([("filesystems".into(), section)].into());
-        Self(Arc::new(FilesystemManager::new(Arc::new(repository), base_path.to_owned())))
+        Self(Arc::new(FilesystemManager::new(
+            Arc::new(repository),
+            base_path.to_owned(),
+        )))
     }
 
     pub(crate) fn from_manager(manager: Arc<FilesystemManager>) -> Self {
@@ -172,10 +189,15 @@ impl StorageManager {
     fn read_through(&self, config: &ReadThroughDisk, stack: &mut Vec<String>) -> Result<Disk> {
         let primary = self.resolve(&config.primary, stack)?;
         let fallback = self.resolve(&config.fallback, stack)?;
-        Ok(Disk(primary.0.clone(), Some(Arc::new(ReadThrough {
-            temporary_directory: self.0.temporary_directory(),
-            primary, fallback, promotion: config.promotion,
-        }))))
+        Ok(Disk(
+            primary.0.clone(),
+            Some(Arc::new(ReadThrough {
+                temporary_directory: self.0.temporary_directory(),
+                primary,
+                fallback,
+                promotion: config.promotion,
+            })),
+        ))
     }
 
     pub fn default_disk(&self) -> Result<Disk> {
@@ -195,10 +217,14 @@ impl StorageManager {
             }
             DiskConfig::S3(s3) => {
                 if let Some(base) = &s3.public_url {
-                    let url = url::Url::parse(base).map_err(|_| FilesystemError::InvalidConfiguration)?;
-                    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none()
-                        || !url.username().is_empty() || url.password().is_some()
-                        || url.query().is_some() || url.fragment().is_some()
+                    let url =
+                        url::Url::parse(base).map_err(|_| FilesystemError::InvalidConfiguration)?;
+                    if !matches!(url.scheme(), "http" | "https")
+                        || url.host_str().is_none()
+                        || !url.username().is_empty()
+                        || url.password().is_some()
+                        || url.query().is_some()
+                        || url.fragment().is_some()
                     {
                         return Err(FilesystemError::InvalidConfiguration.into());
                     }
@@ -299,7 +325,10 @@ impl Disk {
     }
 
     pub async fn put_file_as(
-        &self, directory: &str, file: &UploadedFile, name: &str,
+        &self,
+        directory: &str,
+        file: &UploadedFile,
+        name: &str,
     ) -> Result<String> {
         let directory = normalize(directory, true)?;
         let name = normalize(name, false)?;
@@ -311,18 +340,30 @@ impl Disk {
         Ok(self.read_store(&path).await?.public_url(&path)?)
     }
 
-    pub fn temporary_url(&self, path: &str, expiration: impl Into<Moment>) -> impl Future<Output = Result<String>> + Send {
+    pub fn temporary_url(
+        &self,
+        path: &str,
+        expiration: impl Into<Moment>,
+    ) -> impl Future<Output = Result<String>> + Send {
         let expiration = expiration.into().time();
         async move {
             let path = normalize(path, false)?;
-            Ok(self.read_store(&path).await?.temporary_url(&path, expiration).await?)
+            Ok(self
+                .read_store(&path)
+                .await?
+                .temporary_url(&path, expiration)
+                .await?)
         }
     }
 
     async fn read_store(&self, path: &str) -> Result<&FilesystemAdapter> {
         let mut disk = self;
         while let Some(pair) = &disk.1 {
-            disk = if pair.primary.exists(path).await? { &pair.primary } else { &pair.fallback };
+            disk = if pair.primary.exists(path).await? {
+                &pair.primary
+            } else {
+                &pair.fallback
+            };
         }
         Ok(&disk.0)
     }
@@ -344,12 +385,21 @@ impl Disk {
     }
 
     pub fn temporary_upload_url(
-        &self, path: &str, expiration: impl Into<Moment>,
+        &self,
+        path: &str,
+        expiration: impl Into<Moment>,
     ) -> impl Future<Output = Result<SignedRequest>> + Send {
         let expiration = expiration.into().time();
         async move {
-            let request = self.0.temporary_upload_url(&normalize(path, false)?, expiration).await?;
-            Ok(SignedRequest { url: request.url, method: Method::PUT, headers: request.headers })
+            let request = self
+                .0
+                .temporary_upload_url(&normalize(path, false)?, expiration)
+                .await?;
+            Ok(SignedRequest {
+                url: request.url,
+                method: Method::PUT,
+                headers: request.headers,
+            })
         }
     }
 
@@ -359,7 +409,10 @@ impl Disk {
                 return Box::pin(pair.primary.copy(path, destination)).await;
             }
             // 从备用盘直接复制至目标，避免按读取策略回填原路径。
-            return pair.fallback.copy_to_disk_as(&pair.primary, path, destination).await;
+            return pair
+                .fallback
+                .copy_to_disk_as(&pair.primary, path, destination)
+                .await;
         }
         self.copy_to_disk_as(self, path, destination).await
     }
@@ -369,15 +422,20 @@ impl Disk {
             let path = normalize(path, false)?;
             let target = normalize(destination, false)?;
             if self.deletes_target(&path, &pair.primary, &target).await? {
-                return Err(Error::new(500, InvalidPath {
-                    path: target,
-                    reason: "源文件和目标文件不能是同一对象",
-                }));
+                return Err(Error::new(
+                    500,
+                    InvalidPath {
+                        path: target,
+                        reason: "源文件和目标文件不能是同一对象",
+                    },
+                ));
             }
             if pair.primary.exists(&path).await? {
                 Box::pin(pair.primary.move_to(&path, &target)).await?;
             } else {
-                pair.fallback.copy_to_disk_as(&pair.primary, &path, &target).await?;
+                pair.fallback
+                    .copy_to_disk_as(&pair.primary, &path, &target)
+                    .await?;
             }
             if pair.fallback.exists(&path).await? {
                 pair.fallback.delete(&path).await?;
@@ -396,19 +454,31 @@ impl Disk {
     }
 
     pub async fn copy_to_disk_as(
-        &self, destination: &Disk, path: &str, destination_path: &str,
+        &self,
+        destination: &Disk,
+        path: &str,
+        destination_path: &str,
     ) -> Result<()> {
-        self.transfer(destination, path, destination_path, false).await
+        self.transfer(destination, path, destination_path, false)
+            .await
     }
 
     pub async fn move_to_disk_as(
-        &self, destination: &Disk, path: &str, destination_path: &str,
+        &self,
+        destination: &Disk,
+        path: &str,
+        destination_path: &str,
     ) -> Result<()> {
-        self.transfer(destination, path, destination_path, true).await
+        self.transfer(destination, path, destination_path, true)
+            .await
     }
 
     async fn transfer(
-        &self, destination: &Disk, path: &str, destination_path: &str, remove: bool,
+        &self,
+        destination: &Disk,
+        path: &str,
+        destination_path: &str,
+        remove: bool,
     ) -> Result<()> {
         let path = normalize(path, false)?;
         let target = normalize(destination_path, false)?;
@@ -416,18 +486,41 @@ impl Disk {
             FilesystemError::NotFound => Error::new(500, NotFound { path: path.clone() }),
             other => Error::from(other),
         };
-        if self.read_store(&path).await?.same_object(&path, &destination.0, &target).await.map_err(source_error)?
-            || (remove && self.1.is_some() && self.deletes_target(&path, destination, &target).await?)
+        if self
+            .read_store(&path)
+            .await?
+            .same_object(&path, &destination.0, &target)
+            .await
+            .map_err(source_error)?
+            || (remove
+                && self.1.is_some()
+                && self.deletes_target(&path, destination, &target).await?)
         {
-            return Err(Error::new(500, InvalidPath {
-                path: target,
-                reason: "源文件和目标文件不能是同一对象",
-            }));
+            return Err(Error::new(
+                500,
+                InvalidPath {
+                    path: target,
+                    reason: "源文件和目标文件不能是同一对象",
+                },
+            ));
         }
-        if remove && self.1.is_none() && self.0.rename_local(&path, &destination.0, &target).await.map_err(source_error)? {
+        if remove
+            && self.1.is_none()
+            && self
+                .0
+                .rename_local(&path, &destination.0, &target)
+                .await
+                .map_err(source_error)?
+        {
             return Ok(());
         }
-        if self.1.is_some() || !destination.0.copy_from_disk(&self.0, &path, &target).await.map_err(source_error)? {
+        if self.1.is_some()
+            || !destination
+                .0
+                .copy_from_disk(&self.0, &path, &target)
+                .await
+                .map_err(source_error)?
+        {
             let file = self.read_stream(&path).await?;
             destination.write_stream(&target, file.stream).await?;
         }
@@ -457,7 +550,8 @@ impl Disk {
             let temp = tokio::task::spawn_blocking(move || {
                 std::fs::create_dir_all(&directory)?;
                 tempfile::tempfile_in(directory)
-            }).await??;
+            })
+            .await??;
             let mut spool = tokio::fs::File::from_std(temp);
             while let Some(chunk) = file.stream.next().await {
                 spool.write_all(&chunk?).await?;
@@ -475,10 +569,14 @@ impl Disk {
                 }
                 crate::report(error);
             }
-            let start = range.and_then(|value| single_range(value, file.metadata.size))
-                .flatten().map_or(0, |range| range.start);
+            let start = range
+                .and_then(|value| single_range(value, file.metadata.size))
+                .flatten()
+                .map_or(0, |range| range.start);
             spool.seek(std::io::SeekFrom::Start(start)).await?;
-            file.stream = ReaderStream::new(spool).map(|chunk| chunk.map_err(Error::from)).boxed();
+            file.stream = ReaderStream::new(spool)
+                .map(|chunk| chunk.map_err(Error::from))
+                .boxed();
             return Ok(file);
         }
         let file = match self.0.open_with_metadata(&path, range).await {
@@ -491,7 +589,9 @@ impl Disk {
             content_type: file.content_type,
             last_modified: file.last_modified,
         };
-        let stream = ReaderStream::new(file.reader).map(|chunk| chunk.map_err(Error::from)).boxed();
+        let stream = ReaderStream::new(file.reader)
+            .map(|chunk| chunk.map_err(Error::from))
+            .boxed();
         let stream = if range.is_none() {
             checked_stream(stream, size)
         } else {
@@ -504,7 +604,9 @@ impl Disk {
         let path = normalize(path, false)?;
         if let Some(pair) = &self.1 {
             return match Box::pin(pair.primary.metadata(&path)).await {
-                Err(error) if error.is::<NotFound>() => Box::pin(pair.fallback.metadata(&path)).await,
+                Err(error) if error.is::<NotFound>() => {
+                    Box::pin(pair.fallback.metadata(&path)).await
+                }
                 result => result,
             };
         }
@@ -539,7 +641,10 @@ impl Disk {
                 std::io::Error::other("存储输入流读取失败")
             })
         })));
-        let result = self.0.write_stream_to_disk(&path, &mut reader, Default::default()).await;
+        let result = self
+            .0
+            .write_stream_to_disk(&path, &mut reader, Default::default())
+            .await;
         drop(reader);
         if let Some(error) = source_error {
             return Err(error);
@@ -550,7 +655,11 @@ impl Disk {
         Ok(())
     }
 
-    pub fn put(&self, path: &str, contents: impl Contents) -> impl Future<Output = Result<()>> + Send {
+    pub fn put(
+        &self,
+        path: &str,
+        contents: impl Contents,
+    ) -> impl Future<Output = Result<()>> + Send {
         let bytes = contents.into_bytes();
         async move {
             if !self.0.put(&normalize(path, false)?, bytes).await? {
@@ -590,7 +699,10 @@ impl Disk {
         };
         // 多读一个字节以区分恰好达到上限和实际超限，不依赖预先查询的大小。
         let mut bytes = Vec::new();
-        reader.take(limit.saturating_add(1)).read_to_end(&mut bytes).await?;
+        reader
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .await?;
         if bytes.len() as u64 > limit {
             return Err(Error::new(500, TooLarge { limit }));
         }
@@ -677,7 +789,12 @@ macro_rules! listing {
     )*};
 }
 
-listing!(files(false, false), all_files(true, false), directories(false, true), all_directories(true, true));
+listing!(
+    files(false, false),
+    all_files(true, false),
+    directories(false, true),
+    all_directories(true, true)
+);
 
 pub async fn directory_exists(path: &str) -> Result<bool> {
     default_disk()?.directory_exists(path).await
@@ -707,7 +824,10 @@ pub async fn temporary_url(path: &str, expiration: impl Into<Moment>) -> Result<
     default_disk()?.temporary_url(path, expiration).await
 }
 
-pub async fn temporary_upload_url(path: &str, expiration: impl Into<Moment>) -> Result<SignedRequest> {
+pub async fn temporary_upload_url(
+    path: &str,
+    expiration: impl Into<Moment>,
+) -> Result<SignedRequest> {
     default_disk()?.temporary_upload_url(path, expiration).await
 }
 

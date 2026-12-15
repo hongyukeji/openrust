@@ -282,9 +282,14 @@ impl LogManager {
 
     /// 刷新已打开的输出；不在持有通道缓存锁时执行 I/O。
     pub fn flush(&self) -> LogResult<()> {
-        let loggers: Vec<_> = self.channels.lock()
+        let loggers: Vec<_> = self
+            .channels
+            .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entries.values().cloned().collect();
+            .entries
+            .values()
+            .cloned()
+            .collect();
         let mut result = Ok(());
         for logger in loggers {
             if let Some(handlers) = &logger.native.handlers {
@@ -303,7 +308,8 @@ impl LogManager {
         context: &LogContext,
         filters: Vec<Arc<crate::config::LogLevel>>,
     ) -> LogResult<()> {
-        self.channel(None)?.log_tracing(level, message, context, filters)
+        self.channel(None)?
+            .log_tracing(level, message, context, filters)
     }
 
     pub fn get_default_driver(&self) -> Option<String> {
@@ -317,12 +323,14 @@ impl LogManager {
     pub fn set_default_driver(&self, name: &str) -> Result<(), crate::config::ConfigError> {
         self.config
             .set("logging.default", Value::String(name.to_owned()))?;
-        self.tracing_revision.fetch_add(1, std::sync::atomic::Ordering::Release);
+        self.tracing_revision
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
         Ok(())
     }
 
     pub(crate) fn tracing_revision(&self) -> u64 {
-        self.tracing_revision.load(std::sync::atomic::Ordering::Acquire)
+        self.tracing_revision
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// 解析默认通道并返回其实际原生日志器句柄。
@@ -366,7 +374,8 @@ impl LogManager {
             });
         }
         drop(channels);
-        self.tracing_revision.fetch_add(1, std::sync::atomic::Ordering::Release);
+        self.tracing_revision
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
         drop(removed);
     }
 
@@ -384,9 +393,15 @@ impl LogManager {
     }
 
     // 订阅器安装早于 Provider 启动，不能在这里提前构造自定义日志器。
-    pub(crate) fn tracing_levels(&self, fallback: crate::config::LogLevel) -> Vec<crate::config::LogLevel> {
-        let fallback = self.config.get("logging.level")
-            .and_then(|value| value.as_str()?.parse().ok()).unwrap_or(fallback);
+    pub(crate) fn tracing_levels(
+        &self,
+        fallback: crate::config::LogLevel,
+    ) -> Vec<crate::config::LogLevel> {
+        let fallback = self
+            .config
+            .get("logging.level")
+            .and_then(|value| value.as_str()?.parse().ok())
+            .unwrap_or(fallback);
         let settings = self.settings();
         let mut pending = Vec::from_iter(self.channel_name(None));
         let mut visited = std::collections::HashSet::new();
@@ -403,7 +418,9 @@ impl LogManager {
                 }
                 continue;
             }
-            let level = channel["level"].as_str().and_then(|s| s.parse().ok())
+            let level = channel["level"]
+                .as_str()
+                .and_then(|s| s.parse().ok())
                 .unwrap_or_else(|| fallback.clone());
             if !levels.contains(&level) {
                 levels.push(level);
@@ -795,16 +812,20 @@ impl Resolution<'_, '_> {
         config: &Value,
     ) -> LogResult<ChannelParts> {
         let default_level = self.manager.config.get("logging.level");
-        let raw = options.level.as_deref()
+        let raw = options
+            .level
+            .as_deref()
             .or_else(|| default_level.as_ref().and_then(Value::as_str))
             .unwrap_or("debug");
-        let directive = raw.parse::<crate::config::LogLevel>()
+        let directive = raw
+            .parse::<crate::config::LogLevel>()
             .map_err(|_| LogError::InvalidConfiguration)?;
         let threshold = options.level.as_deref().and_then(|s| Level::parse(s).ok());
         let level = threshold.unwrap_or(Level::Debug);
         let filtered = |handler| Handler::Filtered {
             writer: super::writer::Writer::default(),
-            targets: (threshold.is_none() && options.level.is_some()).then(|| directive.static_targets()),
+            targets: (threshold.is_none() && options.level.is_some())
+                .then(|| directive.static_targets()),
             directive,
             handler: Arc::new(handler),
         };

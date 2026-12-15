@@ -2482,9 +2482,7 @@ pub(crate) fn transport_error(error: client::Error) -> AiError {
     match error {
         client::Error::ConnectionNotEstablished => AiError::ProviderConnectionFailed,
         client::Error::Timeout => AiError::Timeout,
-        client::Error::Status(response) => {
-            AiError::ProviderStatus(response.status().as_u16())
-        }
+        client::Error::Status(response) => AiError::ProviderStatus(response.status().as_u16()),
         _ => AiError::Transport,
     }
 }

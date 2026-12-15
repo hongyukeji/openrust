@@ -809,7 +809,8 @@ impl<M: Searchable> SearchBuilder<M> {
                 let limit = self.limit;
                 let (query, ranking) = self.database_ranking().await?;
                 if let Some(keys) = ranking {
-                    return Self::ranked_models(query, keys, Some(0), limit.unwrap_or(u64::MAX)).await;
+                    return Self::ranked_models(query, keys, Some(0), limit.unwrap_or(u64::MAX))
+                        .await;
                 }
                 return match limit {
                     Some(limit) => query.limit(limit).get_collection().await,
@@ -913,9 +914,16 @@ impl<M: Searchable> SearchBuilder<M> {
                 let (query, ranking) = query.database_ranking().await?;
                 if let Some(keys) = ranking {
                     let total = keys.len() as u64;
-                    let models = Self::ranked_models(query, keys, page.offset(), page.limit()).await?;
-                    return Ok(Paginator::from_model_query(models, total, page.number, page.size, links)
-                        .with_query_string());
+                    let models =
+                        Self::ranked_models(query, keys, page.offset(), page.limit()).await?;
+                    return Ok(Paginator::from_model_query(
+                        models,
+                        total,
+                        page.number,
+                        page.size,
+                        links,
+                    )
+                    .with_query_string());
                 }
                 query
                     .paginate_selected(page, links, |_, _| Ok(()))
@@ -939,7 +947,9 @@ impl<M: Searchable> SearchBuilder<M> {
                 let page = options.resolve_page();
                 let total = options.resolve_total()?.unwrap_or(keys.len() as u64);
                 let size = crate::pagination::page_size(
-                    options.resolve_per_page(total)?.or(Some(M::metadata().per_page)),
+                    options
+                        .resolve_per_page(total)?
+                        .or(Some(M::metadata().per_page)),
                 )?;
                 let offset = crate::pagination::page_offset(page, size)?;
                 let models = Self::ranked_models(
@@ -947,9 +957,14 @@ impl<M: Searchable> SearchBuilder<M> {
                     keys,
                     (total != 0).then_some(offset),
                     size,
-                ).await?;
+                )
+                .await?;
                 return Ok(Paginator::from_model_query(
-                    models, total, page, size, Links::current(options.page_name),
+                    models,
+                    total,
+                    page,
+                    size,
+                    Links::current(options.page_name),
                 ));
             };
             let mut search = self;
@@ -1003,9 +1018,16 @@ impl<M: Searchable> SearchBuilder<M> {
                 }
                 let (query, ranking) = query.database_ranking().await?;
                 if let Some(keys) = ranking {
-                    let models = Self::ranked_models(query, keys, page.offset(), lookahead(page.size)).await?;
-                    return Ok(SimplePaginator::from_model_query(models, page.number, page.size, links)
-                        .with_query_string());
+                    let models =
+                        Self::ranked_models(query, keys, page.offset(), lookahead(page.size))
+                            .await?;
+                    return Ok(SimplePaginator::from_model_query(
+                        models,
+                        page.number,
+                        page.size,
+                        links,
+                    )
+                    .with_query_string());
                 }
                 query
                     .simple_paginate_selected(page, links, |_, _| Ok(()))

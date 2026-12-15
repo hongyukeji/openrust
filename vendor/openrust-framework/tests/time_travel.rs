@@ -3,8 +3,8 @@ use std::{error::Error, time::Duration};
 use jiff::Timestamp;
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     database::{
         Value,

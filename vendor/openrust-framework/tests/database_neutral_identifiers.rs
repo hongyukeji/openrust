@@ -8,7 +8,9 @@ use std::{
 use futures_util::TryStreamExt as _;
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     database::{Connection, DatabaseManager, DatabaseResult, FromRow, query, raw},
     foundation::Application,
     support::facades::Db,

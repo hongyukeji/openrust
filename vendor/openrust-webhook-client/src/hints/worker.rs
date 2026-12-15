@@ -27,7 +27,8 @@ impl HintJob {
     }
 
     fn receipt(payload: &Payload) -> QueueResult<Receipt<'_>> {
-        let receipt = Receipt::deserialize(payload.data()).map_err(|_| QueueError::InvalidPayload)?;
+        let receipt =
+            Receipt::deserialize(payload.data()).map_err(|_| QueueError::InvalidPayload)?;
         if receipt.id.len() != 36 || !valid_identifier(receipt.revision) {
             return Err(QueueError::InvalidPayload);
         }
@@ -57,7 +58,12 @@ impl JobHandler for HintJob {
                 return Ok(());
             };
             let registration = self.handler.is_registered(&hint).await;
-            if !self.store.can_process(&hint, &claim).await.map_err(queue_error)? {
+            if !self
+                .store
+                .can_process(&hint, &claim)
+                .await
+                .map_err(queue_error)?
+            {
                 return Ok(());
             }
             let result = match registration {
@@ -70,7 +76,8 @@ impl JobHandler for HintJob {
                 Ok(HintOutcome::Ignored) => "ignored",
                 Err(_) => "failed",
             };
-            let settled = self.store
+            let settled = self
+                .store
                 .finish(&hint, &claim, status)
                 .await
                 .map_err(queue_error)?;

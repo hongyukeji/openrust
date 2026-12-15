@@ -33,9 +33,9 @@ impl Deref for FakeDisk {
 
 impl FakeDisk {
     async fn check_exists(&self, path: &str) -> bool {
-        self.exists(path).await.unwrap_or_else(|error| {
-            panic!("检查存储文件 `{path}` 是否存在时失败：{error}")
-        })
+        self.exists(path)
+            .await
+            .unwrap_or_else(|error| panic!("检查存储文件 `{path}` 是否存在时失败：{error}"))
     }
 
     pub async fn assert_exists(&self, path: &str) {
@@ -47,9 +47,14 @@ impl FakeDisk {
     }
 
     pub async fn assert_contents(&self, path: &str, expected: impl AsRef<[u8]>) {
-        let contents = self.get(path).await.unwrap_or_else(|error| {
-            panic!("读取存储文件 `{path}` 失败：{error}")
-        });
-        assert_eq!(contents.as_ref(), expected.as_ref(), "存储文件 `{path}` 内容不符");
+        let contents = self
+            .get(path)
+            .await
+            .unwrap_or_else(|error| panic!("读取存储文件 `{path}` 失败：{error}"));
+        assert_eq!(
+            contents.as_ref(),
+            expected.as_ref(),
+            "存储文件 `{path}` 内容不符"
+        );
     }
 }

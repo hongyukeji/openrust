@@ -87,7 +87,10 @@ impl Transaction {
     /// 在当前事务上构造由运行时驱动执行的 SQL 查询。
     #[track_caller]
     pub fn query(&mut self, sql: impl SqlSafeStr) -> Query<'_> {
-        Query::new(Source::Transaction(super::TransactionHandle::Borrowed(self)), sql)
+        Query::new(
+            Source::Transaction(super::TransactionHandle::Borrowed(self)),
+            sql,
+        )
     }
 
     #[doc(hidden)]
@@ -276,11 +279,10 @@ impl<'a> Query<'a> {
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
-                QueryValue::Vector(value) => parameter::encode_mariadb_vector(
-                    query.source.connection().is_mariadb(),
-                    value,
-                )
-                .map(|bytes| bytes.map_or(Value::Null, Value::Bytes)),
+                QueryValue::Vector(value) => {
+                    parameter::encode_mariadb_vector(query.source.connection().is_mariadb(), value)
+                        .map(|bytes| bytes.map_or(Value::Null, Value::Bytes))
+                }
                 QueryValue::Timestamp(value) if matches!(driver, "mysql" | "mariadb") => {
                     QueryValue::DateTime(parameter::mysql_timestamp(value))
                         .into_positional()
@@ -710,7 +712,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
                     .select_one_with_role(sql.as_str(), values, !force_writer)
                     .await
             }
-            Source::Transaction(mut transaction) => transaction.select_one(sql.as_str(), values).await,
+            Source::Transaction(mut transaction) => {
+                transaction.select_one(sql.as_str(), values).await
+            }
         }
         .map_err(|error| error.with_query(&connection, sql.as_str(), values))
     }

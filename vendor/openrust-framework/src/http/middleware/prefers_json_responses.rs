@@ -1,6 +1,6 @@
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// 仅在 Accept 缺失、空白或全部为通配类型时优先 JSON。

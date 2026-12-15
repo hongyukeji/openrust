@@ -2,8 +2,8 @@ use std::{fs, io, path::Path};
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     container::ServiceKey,
     contracts::{container::Container as _, foundation::Application as _},

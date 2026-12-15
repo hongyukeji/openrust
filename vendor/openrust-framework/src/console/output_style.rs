@@ -291,7 +291,9 @@ impl<'a> OutputStyle<'a> {
         if output.streams_to_terminal() {
             if let Err(error) = writeln!(std::io::stderr().lock(), "{message}") {
                 output.stderr_closed = true;
-                output.write_failure.get_or_insert(super::OutputClosed::mark(error));
+                output
+                    .write_failure
+                    .get_or_insert(super::OutputClosed::mark(error));
             }
         } else {
             output.stderr.push_str(message);

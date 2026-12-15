@@ -53,7 +53,9 @@ impl SessionHandler for CookieSessionHandler {
             self.incoming
                 .as_ref()
                 .filter(|payload| payload.id == id && payload.expires > unix_seconds())
-                .map(|payload| serde_json::to_vec(&payload.data).map_err(|_| SessionError::Encoding))
+                .map(|payload| {
+                    serde_json::to_vec(&payload.data).map_err(|_| SessionError::Encoding)
+                })
                 .transpose()
         })
     }
@@ -70,7 +72,9 @@ impl SessionHandler for CookieSessionHandler {
             let payload = Payload {
                 id: id.to_owned(),
                 data: serde_json::from_slice(bytes).map_err(|_| SessionError::Encoding)?,
-                expires: unix_seconds().checked_add(self.seconds).ok_or(SessionError::Clock)?,
+                expires: unix_seconds()
+                    .checked_add(self.seconds)
+                    .ok_or(SessionError::Clock)?,
             };
             let value = serde_json::to_string(&payload).map_err(|_| SessionError::Encoding)?;
             *self.output.lock().map_err(|_| SessionError::Storage)? = value;
@@ -87,7 +91,6 @@ impl SessionHandler for CookieSessionHandler {
             Ok(())
         })
     }
-
 
     fn gc(&mut self, _: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         Box::pin(async { Ok(Some(0)) })

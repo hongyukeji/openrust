@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::{
     contracts::{http::Middleware, session::Session as _},
     database::Db,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     time::{Timestamp, ZonedDateTimeArithmetic},
 };
 

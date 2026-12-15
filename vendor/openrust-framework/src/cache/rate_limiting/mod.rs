@@ -1,7 +1,7 @@
 //! Named limiter results and request limit policies.
 
-pub(crate) mod counters;
 pub mod continuous;
+pub(crate) mod counters;
 mod limit;
 mod unlimited;
 

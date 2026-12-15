@@ -12,7 +12,7 @@ use crate::{
     contracts::routing::{Handler, Registrar, UrlRoutable},
     contracts::{container::Container as _, events::Dispatcher as _},
     http::{
-        HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode,
+        BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode,
         middleware::{BodyLimits, MethodOverrideApplied, TimedOut, Timeout},
     },
 };
@@ -362,7 +362,8 @@ impl Router {
                     if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
                         continue;
                     }
-                    if let Some(first) = registered.insert((route.storage_mount, domain, uri, method), route.definition)
+                    if let Some(first) = registered
+                        .insert((route.storage_mount, domain, uri, method), route.definition)
                     {
                         return Err(RoutingError::DuplicateRoute {
                             method: method.into(),
@@ -1412,7 +1413,9 @@ impl Router {
             .or_else(|| request.extension::<Timeout>().copied())
             .unwrap_or(Timeout::DEFAULT);
         let dispatcher = RouteDispatcher(route.handler.as_ref(), timeout);
-        Ok(BorrowedNext::new(middleware, &dispatcher).run(request).await)
+        Ok(BorrowedNext::new(middleware, &dispatcher)
+            .run(request)
+            .await)
     }
 
     async fn localize_response(&self, request: &mut Request, response: Response) -> Response {

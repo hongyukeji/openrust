@@ -8,7 +8,9 @@ use std::{
 
 use openrust::{
     broadcasting::{BroadcastChannel, PrivateChannel},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     container::Callback,
     contracts::{
         config::Repository,

@@ -493,7 +493,10 @@ impl InvokedProcess {
         let mut output = self.read_output();
         // 原生句柄只能消费一次，工厂句柄则允许再次读取已完成的输出。
         let (stdout, stderr) = if self.output.native_api {
-            (std::mem::take(&mut output.stdout), std::mem::take(&mut output.stderr))
+            (
+                std::mem::take(&mut output.stdout),
+                std::mem::take(&mut output.stderr),
+            )
         } else {
             (output.stdout.clone(), output.stderr.clone())
         };

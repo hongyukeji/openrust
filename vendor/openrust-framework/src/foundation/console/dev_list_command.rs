@@ -8,8 +8,8 @@ use console::{Term, measure_text_width, truncate_str};
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     foundation::{Application, DevCommand, DevCommands, DevProcess},
 };

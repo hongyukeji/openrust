@@ -11,7 +11,10 @@ mod handler {
 #[tokio::test]
 async fn test_commands_script_prompts_and_signals_through_artisan() {
     #[derive(Clone, Debug, Eq, PartialEq)]
-    enum Role { Reader, Editor }
+    enum Role {
+        Reader,
+        Editor,
+    }
     use openrust::console::{
         AsyncCommandCallback, ChoiceQuestion, ConsoleError, ConsoleStyle, Question,
         QuestionCallback, Signal,
@@ -62,8 +65,12 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                             })
                             .await
                             .map_err(|error| ConsoleError::new(error.to_string()))?;
-                        let group = io.progress_group("Index").map_err(ConsoleError::from_source)?;
-                        let mut bar = group.progress(2, "Rows").map_err(ConsoleError::from_source)?;
+                        let group = io
+                            .progress_group("Index")
+                            .map_err(ConsoleError::from_source)?;
+                        let mut bar = group
+                            .progress(2, "Rows")
+                            .map_err(ConsoleError::from_source)?;
                         let task = group.spinner("Cache").map_err(ConsoleError::from_source)?;
                         bar.advance(5);
                         assert_eq!(bar.position(), 2);
@@ -79,7 +86,9 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                 "prelude:table",
                 AsyncCommandCallback::new(|_, input, output| {
                     Box::pin(async move {
-                        input.io(output).table(["Name", "Status"], [["中文", "Ready\nNext"]]);
+                        input
+                            .io(output)
+                            .table(["Name", "Status"], [["中文", "Ready\nNext"]]);
                         Ok(0)
                     })
                 }),
@@ -93,7 +102,9 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                         io.new_line();
                         io.markup("<fg=sky-400>A <bg=#abc;options=bold>B</> C</>");
                         io.markup("<fg=unknown>literal</>");
-                        let text = openrust::console::escape_markup("user\\</><fg=red>literal</>\x1b[2J\x07");
+                        let text = openrust::console::escape_markup(
+                            "user\\</><fg=red>literal</>\x1b[2J\x07",
+                        );
                         io.markup(format!("<fg=green>{text}</>"));
                         io.ensure_written().map_err(ConsoleError::from_source)?;
                         Ok(0)
@@ -121,11 +132,17 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                     Box::pin(async move {
                         use openrust::console::Verbosity;
                         let mut io = input.io(output);
-                        assert_eq!(input.option("verbose"), Some(serde_json::Value::Bool(io.is_verbose())));
+                        assert_eq!(
+                            input.option("verbose"),
+                            Some(serde_json::Value::Bool(io.is_verbose()))
+                        );
                         assert!(!io.is_interactive());
                         assert_eq!(io.is_quiet(), io.verbosity() == Verbosity::Quiet);
                         assert_eq!(io.is_verbose(), io.verbosity() >= Verbosity::Verbose);
-                        assert_eq!(io.is_very_verbose(), io.verbosity() >= Verbosity::VeryVerbose);
+                        assert_eq!(
+                            io.is_very_verbose(),
+                            io.verbosity() >= Verbosity::VeryVerbose
+                        );
                         assert_eq!(io.is_debug(), io.verbosity() == Verbosity::Debug);
                         io.verbose("first");
                         io.very_verbose("second");
@@ -152,8 +169,12 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                             io.choice("Role?", ["reader", "reader"]).await,
                             Err(PromptError::InvalidChoice { .. })
                         ));
-                        let secret = io.password("Secret?").default("hidden-value")
-                            .validate(|value| Err(format!("rejected {value}"))).await.unwrap_err();
+                        let secret = io
+                            .password("Secret?")
+                            .default("hidden-value")
+                            .validate(|value| Err(format!("rejected {value}")))
+                            .await
+                            .unwrap_err();
                         assert!(matches!(&secret, PromptError::InvalidAnswer { .. }));
                         assert!(!secret.to_string().contains("hidden-value"));
                         Err(ConsoleError::from(PromptError::Cancelled))
@@ -165,13 +186,20 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                 AsyncCommandCallback::new(|_, input, output| {
                     Box::pin(async move {
                         let mut io = input.io(output);
-                        let name = io.ask("Name?").default("Ada").required(true)
-                            .autocomplete(["Ada", "Grace"]).await?;
-                        let password = io.password("Secret?").default("fixture-secret").required(true);
+                        let name = io
+                            .ask("Name?")
+                            .default("Ada")
+                            .required(true)
+                            .autocomplete(["Ada", "Grace"])
+                            .await?;
+                        let password = io
+                            .password("Secret?")
+                            .default("fixture-secret")
+                            .required(true);
                         assert!(!format!("{password:?}").contains("fixture-secret"));
-                        password.validate(|value| {
-                            (value.len() >= 4).then_some(()).ok_or("too short")
-                        }).await?;
+                        password
+                            .validate(|value| (value.len() >= 4).then_some(()).ok_or("too short"))
+                            .await?;
                         let accepted = io.confirm("Accept?").default(false).await?;
                         io.line(format!("{name}/{accepted}"));
                         Ok(0)
@@ -183,14 +211,19 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                 AsyncCommandCallback::new(|_, input, output| {
                     Box::pin(async move {
                         use openrust::console::Choice;
-                        let roles = || [
-                            Choice::new(Role::Reader, "Read"),
-                            Choice::new(Role::Editor, "Edit").hint("Write access"),
-                        ];
+                        let roles = || {
+                            [
+                                Choice::new(Role::Reader, "Read"),
+                                Choice::new(Role::Editor, "Edit").hint("Write access"),
+                            ]
+                        };
                         let mut io = input.io(output);
                         let role = io.choice("Role?", roles()).default(Role::Reader).await?;
-                        let scopes = io.multiselect("Scopes?", roles())
-                            .default([Role::Reader]).required(true).await?;
+                        let scopes = io
+                            .multiselect("Scopes?", roles())
+                            .default([Role::Reader])
+                            .required(true)
+                            .await?;
                         io.line(format!("{role:?}/{scopes:?}"));
                         Ok(0)
                     })
@@ -201,7 +234,10 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                 AsyncCommandCallback::new(|_, input, output| {
                     Box::pin(async move {
                         let io = input.io(output);
-                        assert_eq!(io.trap([], |_| {}).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
+                        assert_eq!(
+                            io.trap([], |_| {}).unwrap_err().kind(),
+                            std::io::ErrorKind::InvalidInput
+                        );
                         #[cfg(unix)]
                         assert_eq!(
                             io.trap(Signal::Unix(9), |_| {}).unwrap_err().kind(),
@@ -241,20 +277,30 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
     quiet.assert_successful().assert_no_output();
     assert!(quiet.error_output().is_empty());
     let table = app.command("prelude:table").await;
-    table.assert_successful()
+    table
+        .assert_successful()
         .assert_output_contains("│ 中文 │ Ready")
         .assert_output_contains("│      │ Next");
     assert!(table.error_output().is_empty());
-    app.command("prelude:table -q").await.assert_successful().assert_no_output();
+    app.command("prelude:table -q")
+        .await
+        .assert_successful()
+        .assert_no_output();
     let markup = app.command("prelude:markup").await;
     assert_eq!(
         markup.assert_successful().output(),
         "<fg=red>raw</>\n\nA B C\n<fg=unknown>literal</>\nuser\\</><fg=red>literal</>\n"
     );
     assert!(markup.error_output().is_empty());
-    app.command("prelude:markup -q").await.assert_successful().assert_no_output();
+    app.command("prelude:markup -q")
+        .await
+        .assert_successful()
+        .assert_no_output();
     for (command, expected) in [
-        ("prelude:status", "info\nstep\nsuccess\nwarning\ntitle\nfirst\n\nthird\nerror\n"),
+        (
+            "prelude:status",
+            "info\nstep\nsuccess\nwarning\ntitle\nfirst\n\nthird\nerror\n",
+        ),
         ("prelude:status -q", "error\n"),
         ("prelude:status --silent", ""),
     ] {
@@ -271,15 +317,28 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
         ("prelude:verbosity -vv", "first\nsecond\n"),
         ("prelude:verbosity -vvv", "first\nsecond\n<debug>\n"),
         ("-v prelude:verbosity -v", "first\nsecond\n"),
-        ("--verbose prelude:verbosity -vv", "first\nsecond\n<debug>\n"),
-        ("-vv prelude:verbosity --verbose", "first\nsecond\n<debug>\n"),
+        (
+            "--verbose prelude:verbosity -vv",
+            "first\nsecond\n<debug>\n",
+        ),
+        (
+            "-vv prelude:verbosity --verbose",
+            "first\nsecond\n<debug>\n",
+        ),
     ] {
         let result = app.command(command).await;
         assert_eq!(result.assert_successful().output(), "");
         assert_eq!(result.error_output(), expected);
     }
-    for command in ["--quiet --help", "--help -qn", "prelude:verbosity -q --help"] {
-        app.command(command).await.assert_successful().assert_no_output();
+    for command in [
+        "--quiet --help",
+        "--help -qn",
+        "prelude:verbosity -q --help",
+    ] {
+        app.command(command)
+            .await
+            .assert_successful()
+            .assert_no_output();
     }
     for command in [
         "prelude:verbosity -q --unknown",
@@ -291,19 +350,27 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
         assert_eq!(result.assert_exit_code(2).output(), "");
         assert!(!result.error_output().is_empty());
     }
-    app.command("prelude:prompt-errors -n").await
+    app.command("prelude:prompt-errors -n")
+        .await
         .assert_exit_code(130)
         .assert_output_missing("hidden-value")
         .assert_error_output_missing("hidden-value");
-    app.command("prelude:typed-prompts").await.assert_successful()
-        .assert_output_contains("Ada/false").assert_output_missing("fixture-secret");
-    let typed = app.command("prelude:typed-prompts")
+    app.command("prelude:typed-prompts")
+        .await
+        .assert_successful()
+        .assert_output_contains("Ada/false")
+        .assert_output_missing("fixture-secret");
+    let typed = app
+        .command("prelude:typed-prompts")
         .expects_question("Name?", "Grace")
         .expects_password("Secret?", "script-secret")
         .expects_confirmation("Accept?", true)
         .await;
-    typed.assert_successful().assert_output_contains("Grace/true")
-        .assert_output_missing("script-secret").assert_error_output_missing("script-secret");
+    typed
+        .assert_successful()
+        .assert_output_contains("Grace/true")
+        .assert_output_missing("script-secret")
+        .assert_error_output_missing("script-secret");
     assert_eq!(typed.questions(), ["Name?", "Secret?", "Accept?"]);
     app.command("prelude:typed-prompts -q")
         .expects_question("Name?", "Grace")
@@ -328,12 +395,15 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
     assert!(diagnostic.contains("命令未询问预期问题"));
     assert!(diagnostic.contains("Ada/false"));
     assert!(!diagnostic.contains("unused-answer"));
-    app.command("prelude:menu").await.assert_successful()
+    app.command("prelude:menu")
+        .await
+        .assert_successful()
         .assert_output_contains("Reader/[Reader]");
     app.command("prelude:menu")
         .expects_choice("Role?", Role::Editor)
         .expects_multiselect("Scopes?", [Role::Editor, Role::Reader])
-        .await.assert_successful()
+        .await
+        .assert_successful()
         .assert_output_contains("Editor/[Reader, Editor]");
     let scripted = app
         .command("prelude:prompts")

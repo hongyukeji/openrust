@@ -2,7 +2,7 @@ use ::http::{HeaderValue, header};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// 为响应补充默认安全头，保留应用显式指定的值。

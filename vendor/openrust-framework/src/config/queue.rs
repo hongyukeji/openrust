@@ -1,9 +1,9 @@
 //! 可写入配置缓存的队列连接与持久化设置。
-use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
-use super::{ConfigError, Environment, __serialize_section};
+use super::{__serialize_section, ConfigError, Environment};
 use crate::time::ExactDuration;
 
 mod sqs;
@@ -26,7 +26,8 @@ impl Default for Queue {
             failed: FailedJobs::default(),
             batches: DatabaseBatches::default(),
         };
-        config.add_connection("database", DatabaseQueue::new())
+        config
+            .add_connection("database", DatabaseQueue::new())
             .add_connection("redis", RedisQueue::new())
             .add_connection("sqs", SqsQueue::new())
             .add_connection("sync", ConnectionConfig::Sync)
@@ -38,11 +39,15 @@ impl Default for Queue {
 impl Queue {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         let mut config = Self {
-            default: env.get_utf8("QUEUE_CONNECTION")?.unwrap_or("database").into(),
+            default: env
+                .get_utf8("QUEUE_CONNECTION")?
+                .unwrap_or("database")
+                .into(),
             failed: DatabaseFailedJobs::from_env(env)?.into(),
             ..Self::default()
         };
-        config.add_connection("database", DatabaseQueue::from_env(env)?)
+        config
+            .add_connection("database", DatabaseQueue::from_env(env)?)
             .add_connection("redis", RedisQueue::from_env(env)?)
             .add_connection("sqs", SqsQueue::from_env(env)?);
         if let Some(cloud) = CloudQueue::from_env(env)? {
@@ -202,7 +207,11 @@ pub struct DatabaseBatches {
     pub jobs_table: String,
 }
 
-database_options!(DatabaseBatches, "job_batches", jobs_table = "job_batch_jobs");
+database_options!(
+    DatabaseBatches,
+    "job_batches",
+    jobs_table = "job_batch_jobs"
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DatabaseFailedJobs {
@@ -216,8 +225,13 @@ database_options!(DatabaseFailedJobs, "failed_jobs",);
 impl DatabaseFailedJobs {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         Ok(Self {
-            connection: env.get_utf8("DB_QUEUE_FAILED_CONNECTION")?.map(str::to_owned),
-            table: env.get_utf8("DB_QUEUE_FAILED_TABLE")?.unwrap_or("failed_jobs").into(),
+            connection: env
+                .get_utf8("DB_QUEUE_FAILED_CONNECTION")?
+                .map(str::to_owned),
+            table: env
+                .get_utf8("DB_QUEUE_FAILED_TABLE")?
+                .unwrap_or("failed_jobs")
+                .into(),
         })
     }
 }
@@ -259,12 +273,19 @@ impl Default for RedisQueue {
 
 impl RedisQueue {
     pub fn new() -> Self {
-        Self { connection: "default".into(), queue: "default".into(), block_for: None }
+        Self {
+            connection: "default".into(),
+            queue: "default".into(),
+            block_for: None,
+        }
     }
 
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         Ok(Self {
-            connection: env.get_utf8("REDIS_QUEUE_CONNECTION")?.unwrap_or("default").into(),
+            connection: env
+                .get_utf8("REDIS_QUEUE_CONNECTION")?
+                .unwrap_or("default")
+                .into(),
             queue: env.get_utf8("REDIS_QUEUE")?.unwrap_or("default").into(),
             block_for: None,
         })
@@ -299,7 +320,10 @@ impl From<CustomConnection> for ConnectionConfig {
 pub struct CustomConnection {
     pub driver: String,
     pub queue: String,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "super::driver_settings::reject_runtime")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "super::driver_settings::reject_runtime"
+    )]
     pub settings: Option<super::DriverSettings>,
     #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
     pub(crate) json: Option<Value>,

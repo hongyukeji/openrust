@@ -209,7 +209,8 @@ pub trait Mailable: Send + Sync {
     {
         let message = self.build().expect("无法构建邮件");
         assert!(
-            message.attachment_sources()
+            message
+                .attachment_sources()
                 .expect("could not inspect mailable attachment sources")
                 .is_empty()
                 && message

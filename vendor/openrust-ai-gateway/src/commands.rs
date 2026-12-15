@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use openrust::{
     console::{
-        AsOutput, AsyncCommandCallback, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture,
-        Input, Output, OutputOptions,
+        ArtisanCommand as Command, AsOutput, AsyncCommandCallback, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output, OutputOptions,
     },
     foundation::Application,
     support::{

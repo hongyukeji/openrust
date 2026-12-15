@@ -68,7 +68,10 @@ impl RotatingFile {
     }
 
     pub fn flush(&self) -> io::Result<()> {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(file) = state.file.as_mut() {
             io::Write::flush(file)?;
         }

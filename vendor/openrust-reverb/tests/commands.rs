@@ -3,10 +3,9 @@ use openrust_reverb::ReverbServiceProvider;
 
 #[tokio::test]
 async fn captured_start_refuses_to_launch_a_server() {
-    let mut app = TestApp::create(|builder| {
-        builder.with_providers(vec![Box::new(ReverbServiceProvider)])
-    })
-    .unwrap();
+    let mut app =
+        TestApp::create(|builder| builder.with_providers(vec![Box::new(ReverbServiceProvider)]))
+            .unwrap();
     app.artisan(["reverb:start", "--port=0"])
         .await
         .assert_exit_code(1)

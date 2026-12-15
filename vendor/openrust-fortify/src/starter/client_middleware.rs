@@ -1,7 +1,7 @@
 //! 客户端认证路径保持不可缓存，敏感凭据只接受请求正文或正式认证标头。
 use openrust::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 pub(super) struct NoStore;

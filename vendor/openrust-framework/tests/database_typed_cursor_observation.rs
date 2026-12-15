@@ -524,7 +524,13 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                 assert_eq!(details.sql, missing);
                 assert_eq!(details.driver, connection.driver());
                 assert!(details.read && !details.joined_transaction);
-                assert!(!notifications.lock().unwrap().iter().any(|sql| sql == missing));
+                assert!(
+                    !notifications
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .any(|sql| sql == missing)
+                );
                 let entries = connection.get_query_log();
                 assert_eq!(
                     entries.iter().filter(|entry| entry.query == QUERY).count(),
@@ -550,7 +556,15 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                     let details = failure.query_error().unwrap();
                     assert_eq!(details.sql, sql);
                     assert_eq!(details.location.line(), line);
-                    assert_eq!(notifications.lock().unwrap().iter().filter(|item| *item == sql).count(), 1);
+                    assert_eq!(
+                        notifications
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .filter(|item| *item == sql)
+                            .count(),
+                        1
+                    );
                     tx.roll_back(None).await?;
                 }
 
@@ -561,7 +575,15 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                     let failure = cursor.try_next_with_source().await.unwrap_err();
                     drop(cursor);
                     assert_eq!(failure.query_error().unwrap().sql, overflow);
-                    assert_eq!(notifications.lock().unwrap().iter().filter(|sql| *sql == overflow).count(), 1);
+                    assert_eq!(
+                        notifications
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .filter(|sql| *sql == overflow)
+                            .count(),
+                        1
+                    );
                     assert_eq!(
                         connection
                             .get_query_log()
@@ -580,7 +602,15 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                     assert_eq!(details.sql, overflow);
                     assert_eq!(details.location.line(), line);
                     assert!(details.read && !details.joined_transaction);
-                    assert_eq!(notifications.lock().unwrap().iter().filter(|sql| *sql == overflow).count(), 2);
+                    assert_eq!(
+                        notifications
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .filter(|sql| *sql == overflow)
+                            .count(),
+                        2
+                    );
                     tx.roll_back(None).await?;
                 }
             }

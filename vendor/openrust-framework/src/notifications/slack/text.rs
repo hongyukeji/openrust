@@ -105,7 +105,10 @@ pub fn date(timestamp: impl Into<Timestamp>) -> Markdown {
 }
 
 fn link_part(value: &str) -> String {
-    value.replace('|', "%7C").replace('<', "%3C").replace('>', "%3E")
+    value
+        .replace('|', "%7C")
+        .replace('<', "%3C")
+        .replace('>', "%3E")
 }
 
 #[derive(Debug, Clone)]

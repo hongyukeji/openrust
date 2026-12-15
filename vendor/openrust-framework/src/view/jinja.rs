@@ -186,7 +186,9 @@ fn render(template: &Template<'_>, environment: &Environment<'static>) -> crate:
         );
     }
     for (key, forms) in [("errors", false), ("form_errors", true)] {
-        let value = data.entry(key).or_insert_with(|| Value::from_serialize(serde_json::json!({})));
+        let value = data
+            .entry(key)
+            .or_insert_with(|| Value::from_serialize(serde_json::json!({})));
         *value = ValidationMap::wrap(value.clone(), forms);
     }
     data.extend(

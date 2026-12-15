@@ -1,6 +1,6 @@
 use crate::{
     contracts::{http::Middleware, routing::UrlGenerator as _},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     routing::{SignatureMode, SignatureQueryFilter},
     support::facades::Url,
 };

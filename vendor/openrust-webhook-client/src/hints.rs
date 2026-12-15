@@ -100,7 +100,10 @@ pub trait ProcessWebhookHint: Send + Sync {
     fn handle<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<()>>;
 
     /// 登记检查与实际写入之间任务可能失效，允许以最终写入结果决定状态。
-    fn handle_registered<'a>(&'a self, hint: &'a WebhookHint) -> HttpFuture<'a, Result<HintOutcome>> {
+    fn handle_registered<'a>(
+        &'a self,
+        hint: &'a WebhookHint,
+    ) -> HttpFuture<'a, Result<HintOutcome>> {
         Box::pin(async move {
             self.handle(hint).await?;
             Ok(HintOutcome::Completed)

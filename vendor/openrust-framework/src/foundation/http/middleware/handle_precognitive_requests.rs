@@ -1,7 +1,7 @@
 use crate::{
     container::ParameterValue,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 use ::http::HeaderValue;
 

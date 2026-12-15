@@ -1,7 +1,9 @@
 use openrust::{
     auth::{AuthFuture, AuthIdentifier, AuthManager},
     config::{ConfigError, Environment, Value},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{
         auth::Authenticatable, container::Container as _, foundation::Application as _,
         queue::JobHandler,

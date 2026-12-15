@@ -62,8 +62,7 @@ impl TestResponse {
             .session_login_key
             .as_deref()
             .unwrap_or(crate::auth::USER_ID_KEY);
-        self.session(key)
-            .filter(|id| !id.is_null())
+        self.session(key).filter(|id| !id.is_null())
     }
 }
 

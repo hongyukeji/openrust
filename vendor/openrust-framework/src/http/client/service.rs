@@ -1,4 +1,7 @@
-use std::{sync::{Arc, OnceLock}, time::Duration};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use http::{HeaderValue, Method};
 
@@ -26,7 +29,10 @@ impl Default for Client {
         Self {
             timeout: Duration::from_secs(30),
             connect_timeout: Duration::from_secs(10),
-            user_agent: Some(HeaderValue::from_static(concat!("HTTP-Client/", env!("CARGO_PKG_VERSION")))),
+            user_agent: Some(HeaderValue::from_static(concat!(
+                "HTTP-Client/",
+                env!("CARGO_PKG_VERSION")
+            ))),
             before: Vec::new(),
             after: Vec::new(),
             configure: Vec::new(),
@@ -36,12 +42,16 @@ impl Default for Client {
 }
 
 impl Client {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     #[doc(hidden)]
     pub fn for_provider() -> Self {
         Self::new().configure_transport(|builder| {
-            builder.redirect(reqwest::redirect::Policy::none()).retry(reqwest::retry::never())
+            builder
+                .redirect(reqwest::redirect::Policy::none())
+                .retry(reqwest::retry::never())
         })
     }
 
@@ -107,7 +117,10 @@ impl Client {
     }
 
     #[must_use]
-    pub fn before_sending(mut self, hook: impl Fn(PendingRequest) -> PendingRequest + Send + Sync + 'static) -> Self {
+    pub fn before_sending(
+        mut self,
+        hook: impl Fn(PendingRequest) -> PendingRequest + Send + Sync + 'static,
+    ) -> Self {
         self.before.push(Arc::new(hook));
         self
     }

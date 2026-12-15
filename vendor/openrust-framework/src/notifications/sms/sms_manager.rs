@@ -46,7 +46,8 @@ impl SmsManager {
     }
 
     pub(crate) fn validate(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
-        self.select_profile(None).map_err(|error| error.to_string())?;
+        self.select_profile(None)
+            .map_err(|error| error.to_string())?;
         if let Some(connection) = self.queue_setting("sms.queue_connection")?
             && connection != "sync"
             && !queues.connection_names().contains(&connection)

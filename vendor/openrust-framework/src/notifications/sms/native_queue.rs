@@ -38,7 +38,9 @@ impl NativeSmsDelivery {
 impl super::SmsManager {
     pub(crate) fn apply_queue_defaults(&self, options: &mut DispatchOptions) -> Result<()> {
         if options.connection.is_none() {
-            options.connection = self.queue_setting("sms.queue_connection").map_err(crate::fail)?;
+            options.connection = self
+                .queue_setting("sms.queue_connection")
+                .map_err(crate::fail)?;
         }
         if options.queue.is_none() {
             options.queue = self.queue_setting("sms.queue").map_err(crate::fail)?;
@@ -60,7 +62,10 @@ pub(crate) async fn queue_native(
     let (connection, queue_name) = queue.route_chain_step(&options)?;
     if let Some(recording) = manager.native_fakes.active() {
         Db::after_commit(move || async move {
-            let delay = options.delay.map(crate::queue::Delay::remaining).unwrap_or_default();
+            let delay = options
+                .delay
+                .map(crate::queue::Delay::remaining)
+                .unwrap_or_default();
             recording.queued(message, connection, queue_name, delay);
             Ok(())
         })
@@ -72,7 +77,8 @@ pub(crate) async fn queue_native(
     let message = message.transport()?;
     let encrypted_message =
         Crypt::encrypt_string(serde_json::to_vec(&Message { sender, message })?)?;
-    let dispatch = move || async move { dispatch_native(encrypted_message, options, display_name).await };
+    let dispatch =
+        move || async move { dispatch_native(encrypted_message, options, display_name).await };
     if Db::has_active_transaction()? {
         Db::after_commit(move || async move {
             dispatch()
@@ -100,7 +106,8 @@ async fn dispatch_native(
             ticket,
             encrypted_message,
         })?,
-    )?.with_options(crate::queue::delivery::options());
+    )?
+    .with_options(crate::queue::delivery::options());
     if let Some(name) = display_name {
         payload = payload.with_display_name(name.into());
     }

@@ -39,15 +39,31 @@ impl ErasedStore for LazyStore {
         Box::pin(async move { self.get().await?.claim_for(id, lease, scheduled_for).await })
     }
 
-    fn record<'a>(&'a self, id: RunId, lease: &'a Lease, entry: Entry) -> BoxFuture<'a, Result<bool>> {
+    fn record<'a>(
+        &'a self,
+        id: RunId,
+        lease: &'a Lease,
+        entry: Entry,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move { self.get().await?.record(id, lease, entry).await })
     }
 
-    fn wait<'a>(&'a self, id: RunId, lease: &'a Lease, token: &'a str, number: u32) -> BoxFuture<'a, Result<Waited>> {
+    fn wait<'a>(
+        &'a self,
+        id: RunId,
+        lease: &'a Lease,
+        token: &'a str,
+        number: u32,
+    ) -> BoxFuture<'a, Result<Waited>> {
         Box::pin(async move { self.get().await?.wait(id, lease, token, number).await })
     }
 
-    fn stop_waiting<'a>(&'a self, id: RunId, lease: &'a Lease, token: &'a str) -> BoxFuture<'a, Result<bool>> {
+    fn stop_waiting<'a>(
+        &'a self,
+        id: RunId,
+        lease: &'a Lease,
+        token: &'a str,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move { self.get().await?.stop_waiting(id, lease, token).await })
     }
 
@@ -65,10 +81,20 @@ impl ErasedStore for LazyStore {
         lease: &'a Lease,
         attributes: BTreeMap<String, String>,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async move { self.get().await?.set_attributes(id, lease, attributes).await })
+        Box::pin(async move {
+            self.get()
+                .await?
+                .set_attributes(id, lease, attributes)
+                .await
+        })
     }
 
-    fn renew<'a>(&'a self, id: RunId, lease: &'a Lease, duration: Duration) -> BoxFuture<'a, Result<bool>> {
+    fn renew<'a>(
+        &'a self,
+        id: RunId,
+        lease: &'a Lease,
+        duration: Duration,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move { self.get().await?.renew(id, lease, duration).await })
     }
 
@@ -94,7 +120,12 @@ impl ErasedStore for LazyStore {
         Box::pin(async move { self.get().await?.list(filter).await })
     }
 
-    fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> BoxFuture<'_, Result<bool>> {
+    fn cancel(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+    ) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { self.get().await?.cancel(id, reason, now).await })
     }
 

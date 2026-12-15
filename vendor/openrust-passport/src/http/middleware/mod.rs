@@ -4,7 +4,7 @@ use crate::{AccessToken, ResourceServer, guards::TokenGuard};
 pub use create_fresh_api_token::CreateFreshApiToken;
 use openrust::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     support::facades::{Auth, Facade},
 };
 use std::sync::Arc;

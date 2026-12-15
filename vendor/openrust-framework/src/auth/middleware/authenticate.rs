@@ -4,7 +4,7 @@ use crate::{
         guard::{AuthenticateVia, RequestGuard},
     },
     contracts::{auth::Factory as _, http::Middleware},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
 };
 
 /// Requires authentication through one of the selected guards.

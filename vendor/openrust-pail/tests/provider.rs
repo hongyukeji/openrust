@@ -10,7 +10,9 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment, Value},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     container::ServiceKey,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{Application, configuration::Routing, http::Kernel, run_application},

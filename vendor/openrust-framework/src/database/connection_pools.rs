@@ -1,7 +1,10 @@
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -140,7 +143,9 @@ enum MysqlEndpoint {
 
 impl PoolGeneration {
     fn pools(&self) -> impl Iterator<Item = &Pool> {
-        self.writer.pools().chain(self.reader.iter().flat_map(PoolGroup::pools))
+        self.writer
+            .pools()
+            .chain(self.reader.iter().flat_map(PoolGroup::pools))
     }
 
     fn mysql_endpoints(&self) -> Option<BTreeSet<MysqlEndpoint>> {
@@ -198,7 +203,10 @@ pub(super) struct Lifecycle {
 
 impl Lifecycle {
     fn register(&self, generation: &Arc<PoolGeneration>) {
-        let mut generations = self.generations.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut generations = self
+            .generations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.closed.load(Ordering::Acquire) {
             drop(generations);
             generation.retire();
@@ -211,7 +219,10 @@ impl Lifecycle {
 
     pub(super) fn shutdown(&self) -> impl Future<Output = ()> + Send + use<> {
         let generations = {
-            let generations = self.generations.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let generations = self
+                .generations
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.closed.store(true, Ordering::Release);
             generations.clone()
         };
@@ -246,9 +257,9 @@ impl ConnectionPools {
     pub(super) fn manage(&self, lifecycle: &Arc<Lifecycle>) -> DatabaseResult<()> {
         let generation = self.generation()?;
         lifecycle.register(&generation);
-        self.lifecycle.set(lifecycle.clone()).map_err(|_| {
-            DatabaseError::InvalidConfiguration("重复注册数据库连接池")
-        })
+        self.lifecycle
+            .set(lifecycle.clone())
+            .map_err(|_| DatabaseError::InvalidConfiguration("重复注册数据库连接池"))
     }
 
     pub(super) fn new(
@@ -283,7 +294,11 @@ impl ConnectionPools {
         if let Some(generation) = current.generation.as_ref() {
             return Ok(generation.clone());
         }
-        if self.lifecycle.get().is_some_and(|lifecycle| lifecycle.closed.load(Ordering::Acquire)) {
+        if self
+            .lifecycle
+            .get()
+            .is_some_and(|lifecycle| lifecycle.closed.load(Ordering::Acquire))
+        {
             return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
         }
         let generation = Arc::new((self.resolve)()?);
@@ -346,9 +361,14 @@ impl ConnectionPools {
 
     pub(super) async fn close(&self) {
         let generation = {
-            let mut current = self.current.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut current = self
+                .current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             current.closed = true;
-            let Some(generation) = current.generation.as_ref() else { return };
+            let Some(generation) = current.generation.as_ref() else {
+                return;
+            };
             generation.clone()
         };
         generation.retire();
@@ -362,9 +382,11 @@ impl ConnectionPools {
             .current
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !current.closed && current.generation
-            .as_ref()
-            .is_some_and(|generation| Arc::ptr_eq(generation, failed))
+        if !current.closed
+            && current
+                .generation
+                .as_ref()
+                .is_some_and(|generation| Arc::ptr_eq(generation, failed))
         {
             failed.retire();
             current.generation.take();

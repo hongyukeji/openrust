@@ -654,10 +654,7 @@ impl NativeWatcher {
                     }
                     _ if event.response.redirect() => format!(
                         "Redirected to {}",
-                        event
-                            .response
-                            .header("location")
-                            .unwrap_or("")
+                        event.response.header("location").unwrap_or("")
                     )
                     .into(),
                     _ if bytes.is_empty() || bytes == b"0" => "Empty Response".into(),

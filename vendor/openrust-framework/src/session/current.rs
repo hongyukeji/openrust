@@ -37,7 +37,9 @@ impl SessionInternals for Session {
         }
         let window = SessionWindow::current()?;
         window.with(|_| ())?;
-        Some(Self { source: SessionSource::Context(window) })
+        Some(Self {
+            source: SessionSource::Context(window),
+        })
     }
 
     fn destroy_other_sessions(&self, user_id: Value) {
@@ -112,11 +114,15 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Session {
                     )))
                 })
                 .clone();
-            return Ok(Self { source: SessionSource::Request(holder) });
+            return Ok(Self {
+                source: SessionSource::Request(holder),
+            });
         }
-        parts.extensions.get::<Self>().cloned().ok_or_else(|| {
-            crate::http::native_rejection(SessionError::Configuration.into())
-        })
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or_else(|| crate::http::native_rejection(SessionError::Configuration.into()))
     }
 }
 
@@ -134,7 +140,9 @@ impl Session {
 
     fn read<T>(&self, read: impl FnOnce(&Store) -> T) -> Result<T, HttpError> {
         match &self.source {
-            SessionSource::Request(handle) => handle.with(|request| Ok(read(request.session()?)))?,
+            SessionSource::Request(handle) => {
+                handle.with(|request| Ok(read(request.session()?)))?
+            }
             SessionSource::Context(window) => window
                 .with(|store| read(store))
                 .ok_or_else(|| SessionError::Configuration.into()),
@@ -277,7 +285,10 @@ impl Session {
         session_value(self.try_keep(keys))
     }
 
-    pub fn try_keep(&self, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Result<(), HttpError> {
+    pub fn try_keep(
+        &self,
+        keys: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<(), HttpError> {
         let keys: Vec<_> = keys.into_iter().collect();
         let keys: Vec<_> = keys.iter().map(AsRef::as_ref).collect();
         self.write(|store| {

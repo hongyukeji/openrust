@@ -194,7 +194,10 @@ impl Lease {
         self.finish("execute", result)
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
+    pub(super) async fn control(
+        &mut self,
+        command: TransactionCommand,
+    ) -> DatabaseResult<Option<String>> {
         let sql = match command {
             TransactionCommand::Begin if self.depth > 0 => {
                 format!("save transaction transaction_savepoint_{}", self.depth + 1)
@@ -325,7 +328,9 @@ fn query<'a>(sql: &'a str, bindings: impl Iterator<Item = &'a Value>) -> Databas
             Value::Bytes(value) => ColumnData::Binary(Some(Cow::Borrowed(value))),
             Value::Json(value) => ColumnData::String(Some(Cow::Owned(value.to_string()))),
             Value::RawJson(value) => ColumnData::String(Some(Cow::Borrowed(value.0.get()))),
-            Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+            Value::InvalidJson(_) => {
+                return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
+            }
         };
         query.bind(data);
     }
@@ -426,5 +431,9 @@ fn error(operation: &'static str, source: Error) -> DatabaseError {
             kind, message,
         )));
     }
-    DatabaseError::SqlServer { operation, source, query: None }
+    DatabaseError::SqlServer {
+        operation,
+        source,
+        query: None,
+    }
 }

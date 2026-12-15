@@ -22,7 +22,7 @@ use openrust::{
         http::{Kernel as _, Middleware},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{ApiResult, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{ApiResult, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{ControllerDispatcher, Router, RoutingError, middleware::SubstituteBindings},
 };
 use serde_json::{Value, json};

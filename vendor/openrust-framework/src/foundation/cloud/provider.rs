@@ -42,7 +42,8 @@ impl ServiceProvider for CloudServiceProvider {
 
             if let Some(config) = env.get("MANAGED_CLOUD_QUEUES_CONFIG") {
                 let mut value: serde_json::Value = serde_json::from_str(config)?;
-                let fields = value.as_object_mut()
+                let fields = value
+                    .as_object_mut()
                     .ok_or(crate::queue::QueueError::InvalidConfiguration)?;
                 fields.entry("driver").or_insert_with(|| "cloud".into());
                 if let Some(settings) = &configured {
@@ -57,11 +58,14 @@ impl ServiceProvider for CloudServiceProvider {
                     .and_then(serde_json::Value::as_object_mut)
                     .ok_or(crate::queue::QueueError::InvalidConfiguration)?;
                 // 保留平台的队列清单和轮换凭据，不用缓存中的旧密钥覆盖运行时凭据。
-                if let Some(overflow) = configured.as_ref()
+                if let Some(overflow) = configured
+                    .as_ref()
                     .and_then(|queue| queue.pointer("/connection/overflow"))
                     .filter(|value| !value.is_null())
                 {
-                    connection.entry("overflow").or_insert_with(|| overflow.clone());
+                    connection
+                        .entry("overflow")
+                        .or_insert_with(|| overflow.clone());
                 }
                 if connection
                     .get("after_commit")

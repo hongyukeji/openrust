@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     config::ConfigError,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     localization::{TranslationResult, canonical_locale},
     support::facades::{App, Config, Cookie},
 };

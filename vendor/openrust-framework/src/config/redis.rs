@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fmt, time::Duration};
 
 use serde_json::{Value, json};
 
-use super::{ConfigError, Environment, __read_section_env, typed::invalid};
+use super::{__read_section_env, ConfigError, Environment, typed::invalid};
 use crate::time::ExactDuration;
 
 const LOCAL: &str = "redis://127.0.0.1:6379";
@@ -45,10 +45,13 @@ impl Redis {
             connections: BTreeMap::new(),
         };
         for (name, database) in [("default", database), ("cache", cache)] {
-            redis.add_connection(name, ConnectionConfig {
-                database,
-                ..ConnectionConfig::new(url)
-            });
+            redis.add_connection(
+                name,
+                ConnectionConfig {
+                    database,
+                    ..ConnectionConfig::new(url)
+                },
+            );
         }
         redis
     }
@@ -110,7 +113,11 @@ impl ConnectionConfig {
                 if nodes.is_empty() || self.database.unwrap_or(0) != 0 {
                     return Err(invalid("redis.clusters", "非空节点列表和数据库 0"));
                 }
-                nodes.iter().map(node).collect::<Result<Vec<_>, _>>().map(Value::Array)
+                nodes
+                    .iter()
+                    .map(node)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(Value::Array)
             }
         }
     }

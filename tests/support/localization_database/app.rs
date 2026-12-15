@@ -13,8 +13,8 @@ mod language_lines {
 
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{
         container::{BindingResolutionError, Container as _},

@@ -91,7 +91,10 @@ impl Faker {
             Bound::Excluded(&n) if n.is_finite() => n.next_down(),
             _ => panic!("浮点数需要有限的上界"),
         };
-        assert!(low.is_finite() && high.is_finite() && low <= high, "浮点数范围无效");
+        assert!(
+            low.is_finite() && high.is_finite() && low <= high,
+            "浮点数范围无效"
+        );
         let fraction = self.random.f64();
         // 端点异号时直接相减可能溢出。
         let value = if low < 0.0 && high > 0.0 {
@@ -109,7 +112,9 @@ impl Faker {
 
     pub fn alphanumeric(&self, length: usize) -> String {
         const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        (0..length).map(|_| char::from(self.random.sample(CHARS))).collect()
+        (0..length)
+            .map(|_| char::from(self.random.sample(CHARS)))
+            .collect()
     }
 
     pub fn postal_code(&self) -> String {

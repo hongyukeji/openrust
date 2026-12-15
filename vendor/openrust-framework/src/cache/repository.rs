@@ -380,18 +380,28 @@ impl Repository {
     }
 
     pub(super) async fn write_millis(
-        &self, key: &str, value: &Value, millis: NonZeroU64, add: bool,
+        &self,
+        key: &str,
+        value: &Value,
+        millis: NonZeroU64,
+        add: bool,
     ) -> CacheResult<bool> {
         if add {
             let store = self.get_store();
-            return self.trace_store("cache.put", store.write_millis(key, value, millis, true)).await;
+            return self
+                .trace_store("cache.put", store.write_millis(key, value, millis, true))
+                .await;
         }
         let seconds = NonZeroU64::new(millis.get().div_ceil(1000));
         self.write_entry(key, value, seconds, Some(millis)).await
     }
 
     async fn write_entry(
-        &self, key: &str, value: &Value, seconds: Option<NonZeroU64>, millis: Option<NonZeroU64>,
+        &self,
+        key: &str,
+        value: &Value,
+        seconds: Option<NonZeroU64>,
+        millis: Option<NonZeroU64>,
     ) -> CacheResult<bool> {
         self.emit(|store_name, tags| WritingKey {
             store_name,
@@ -422,14 +432,19 @@ impl Repository {
     }
 
     pub(super) async fn put_many_millis(
-        &self, entries: &[(String, Value)], millis: NonZeroU64,
+        &self,
+        entries: &[(String, Value)],
+        millis: NonZeroU64,
     ) -> CacheResult<bool> {
         let seconds = NonZeroU64::new(millis.get().div_ceil(1000)).unwrap();
         self.write_batch(entries, seconds, Some(millis)).await
     }
 
     async fn write_batch(
-        &self, entries: &[(String, Value)], seconds: NonZeroU64, millis: Option<NonZeroU64>,
+        &self,
+        entries: &[(String, Value)],
+        seconds: NonZeroU64,
+        millis: Option<NonZeroU64>,
     ) -> CacheResult<bool> {
         self.emit(|store_name, tags| WritingManyKeys {
             store_name,
@@ -761,7 +776,8 @@ async fn trace_result<T>(
         #[cfg(feature = "opentelemetry")]
         if let Err(error) = &result {
             use crate::foundation::observability::failure;
-            if _operation == "cache.get" && matches!(error, super::CacheError::Backend { source }
+            if _operation == "cache.get"
+                && matches!(error, super::CacheError::Backend { source }
                 if source.is::<serde_json::Error>())
             {
                 failure::record(span, "decode", "cache decode failed");

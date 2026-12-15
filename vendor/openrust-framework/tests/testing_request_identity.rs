@@ -108,7 +108,10 @@ fn web_user(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             .user(None)
             .await?
             .ok_or(HttpError::Unauthenticated)?;
-        assert_eq!(identity, Some((json!(user.get_auth_identifier()), "member_key".to_owned())));
+        assert_eq!(
+            identity,
+            Some((json!(user.get_auth_identifier()), "member_key".to_owned()))
+        );
         Response::json(
             StatusCode::OK,
             json!({

@@ -73,7 +73,8 @@ impl ServiceProvider for PennantServiceProvider {
                 && config
                     .get("pennant.stores.database.connection")
                     .is_none_or(|value| value.is_null());
-            let typed_migration = boot_typed_store(app, config.as_ref()).await
+            let typed_migration = boot_typed_store(app, config.as_ref())
+                .await
                 .map_err(|error| openrust::foundation::StartupError::Features(error.to_string()))?;
             let migrator = app.make::<Migrator>().await?;
             let mut feature_tables = migrator.application_entries().filter(|entry| {

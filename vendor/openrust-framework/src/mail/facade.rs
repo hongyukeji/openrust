@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{container::ServiceKey, support::facades::Facade};
 
 use super::{
-    BoundPendingMail, MailFake, MailManager, MailResult, Mailable, Mailer, DeliveredMessage,
+    BoundPendingMail, DeliveredMessage, MailFake, MailManager, MailResult, Mailable, Mailer,
     mailables::Address, message::Preview,
 };
 

@@ -548,7 +548,10 @@ impl TestResponse {
         let failed = if fields.is_empty() {
             errors.keys().next().copied()
         } else {
-            fields.iter().copied().find(|field| errors.contains_key(*field))
+            fields
+                .iter()
+                .copied()
+                .find(|field| errors.contains_key(*field))
         };
         if let Some(field) = failed {
             panic!("字段 {field} 有验证错误{}", self.response_diagnostic());
@@ -561,12 +564,14 @@ impl TestResponse {
     pub fn assert_invalid(&self, fields: &[&str]) -> &Self {
         let errors = self.validation_errors();
         if errors.is_empty() {
-            let hint = self.session("errors")
+            let hint = self
+                .session("errors")
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
                 .find(|(form, bag)| {
-                    form.as_str() != "default" && bag.as_object().is_some_and(|fields| !fields.is_empty())
+                    form.as_str() != "default"
+                        && bag.as_object().is_some_and(|fields| !fields.is_empty())
                 })
                 .map(|(form, _)| format!("。检查具名表单 {form} 时使用 assert_invalid_in"))
                 .unwrap_or_default();

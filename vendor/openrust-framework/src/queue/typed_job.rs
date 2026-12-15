@@ -257,7 +257,10 @@ fn replaced_error_is_dropped_after_unlocking_attempt() {
     attempt.fail(Probe(Arc::downgrade(&attempt), unlocked.clone()));
     attempt.delete();
     assert!(unlocked.load(Ordering::SeqCst));
-    assert!(matches!(attempt.effects().requested, Some(Requested::Delete)));
+    assert!(matches!(
+        attempt.effects().requested,
+        Some(Requested::Delete)
+    ));
 }
 
 #[doc(hidden)]
@@ -341,7 +344,10 @@ async fn restore<J: Job>(context: &mut JobContext<'_>, payload: &Payload) -> Que
                 return Err(QueueError::MissingModels(missing.clone()));
             }
             // 只对载荷格式错误停止重试，恢复模型时的临时查询错误仍可重试。
-            if error.downcast_ref::<super::queueable::Undecodable>().is_some() {
+            if error
+                .downcast_ref::<super::queueable::Undecodable>()
+                .is_some()
+            {
                 context.fail_without_retry();
             }
             Err(execution(error))
@@ -475,10 +481,13 @@ where
         return work().await;
     }
     crate::database::Db::after_commit(move || async move {
-        work().await.map_err(|error| crate::database::DatabaseError::AfterCommit {
-            source: error.into(),
-        })
-    }).await?;
+        work()
+            .await
+            .map_err(|error| crate::database::DatabaseError::AfterCommit {
+                source: error.into(),
+            })
+    })
+    .await?;
     Ok(())
 }
 
@@ -497,7 +506,8 @@ pub(super) async fn dispatch_payload(
         after_commit(move || async move {
             super::debounce::dispatch(payload, options).await?;
             Ok(())
-        }).await?;
+        })
+        .await?;
     }
     Ok(id)
 }
@@ -518,7 +528,9 @@ pub fn dispatch_borrowed<J: Job>(
     Box::pin(async move {
         let payload = payload.map_err(|error| error.at(caller))?;
         use_default_queue(&mut options, &payload);
-        dispatch_payload(payload, options, false).await.map_err(|error| error.at(caller))
+        dispatch_payload(payload, options, false)
+            .await
+            .map_err(|error| error.at(caller))
     })
 }
 

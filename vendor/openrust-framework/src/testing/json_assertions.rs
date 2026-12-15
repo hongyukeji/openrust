@@ -34,7 +34,10 @@ impl TestResponse {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
         if let Some(reason) = json_difference(actual, &expected, false) {
-            panic!("响应 JSON 缺少预期子集：{reason}{}", self.response_diagnostic());
+            panic!(
+                "响应 JSON 缺少预期子集：{reason}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -50,7 +53,10 @@ impl TestResponse {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
         if let Some(reason) = json_difference(actual, &expected, true) {
-            panic!("响应 JSON 不完全相同：{reason}{}", self.response_diagnostic());
+            panic!(
+                "响应 JSON 不完全相同：{reason}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -66,7 +72,10 @@ impl TestResponse {
         let actual = sort_json(self.assertion_json_document());
         let expected = sort_json(&self.serialize_expectation(expected));
         if let Some(reason) = json_difference(&actual, &expected, true) {
-            panic!("响应 JSON 不相似（排序后）：{reason}{}", self.response_diagnostic());
+            panic!(
+                "响应 JSON 不相似（排序后）：{reason}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -512,9 +521,14 @@ fn compare_json(
         }
         let reason = match found {
             Some(found) => compare_json(found, value, exact, path.as_deref_mut()),
-            None => Some(path.as_ref().map_or_else(String::new, |_| "缺少字段或数组项".into())),
+            None => Some(
+                path.as_ref()
+                    .map_or_else(String::new, |_| "缺少字段或数组项".into()),
+            ),
         };
-        if reason.is_none() && let Some(path) = path {
+        if reason.is_none()
+            && let Some(path) = path
+        {
             path.truncate(length);
         }
         reason
@@ -537,9 +551,8 @@ fn compare_json(
                     return Some(reason);
                 }
             }
-            (exact && actual.len() > expected.len()).then(|| {
-                format!("预期 {} 项，实际 {} 项", expected.len(), actual.len())
-            })
+            (exact && actual.len() > expected.len())
+                .then(|| format!("预期 {} 项，实际 {} 项", expected.len(), actual.len()))
         }
         _ if actual == expected => None,
         _ => Some(path.map_or_else(String::new, |_| format!("预期 {expected}，实际 {actual}"))),

@@ -14,7 +14,10 @@ pub struct Address {
 
 impl Address {
     pub fn new(email: impl Into<String>) -> Self {
-        Self { address: email.into(), name: None }
+        Self {
+            address: email.into(),
+            name: None,
+        }
     }
 
     #[must_use]
@@ -23,9 +26,13 @@ impl Address {
         self
     }
 
-    pub fn email(&self) -> &str { &self.address }
+    pub fn email(&self) -> &str {
+        &self.address
+    }
 
-    pub fn name(&self) -> Option<&str> { self.name.as_deref() }
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
 
     pub(crate) fn normalize_domain(&mut self) {
         if let Some((local, domain)) = self.address.rsplit_once('@')
@@ -48,7 +55,10 @@ impl std::fmt::Display for Address {
         let Some(name) = self.name().filter(|name| !name.is_empty()) else {
             return f.write_str(self.email());
         };
-        if name.chars().all(|c| c.is_alphanumeric() || " !#$%&'*+-/=?^_`{|}~".contains(c)) {
+        if name
+            .chars()
+            .all(|c| c.is_alphanumeric() || " !#$%&'*+-/=?^_`{|}~".contains(c))
+        {
             write!(f, "{name} <{}>", self.address)
         } else {
             let quoted = name.replace('\\', "\\\\").replace('"', "\\\"");
@@ -58,23 +68,33 @@ impl std::fmt::Display for Address {
 }
 
 impl From<&str> for Address {
-    fn from(address: &str) -> Self { Self::new(address) }
+    fn from(address: &str) -> Self {
+        Self::new(address)
+    }
 }
 
 impl From<String> for Address {
-    fn from(address: String) -> Self { Self::new(address) }
+    fn from(address: String) -> Self {
+        Self::new(address)
+    }
 }
 
 impl From<&String> for Address {
-    fn from(address: &String) -> Self { Self::new(address) }
+    fn from(address: &String) -> Self {
+        Self::new(address)
+    }
 }
 
 impl From<&Address> for Address {
-    fn from(address: &Address) -> Self { address.clone() }
+    fn from(address: &Address) -> Self {
+        address.clone()
+    }
 }
 
 impl<E: Into<String>, N: Into<String>> From<(E, N)> for Address {
-    fn from((email, name): (E, N)) -> Self { Self::new(email).with_name(name) }
+    fn from((email, name): (E, N)) -> Self {
+        Self::new(email).with_name(name)
+    }
 }
 
 /// 将单个收件人或有序集合转换为投递地址。

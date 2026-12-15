@@ -29,10 +29,11 @@ fn table(key: &str, value: Option<&Value>) -> Result<(), String> {
         return Ok(());
     };
     let valid = value.as_str().is_some_and(|name| {
-        name.split('.').count() <= 2 && name.split('.').all(|part| {
-            part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        })
+        name.split('.').count() <= 2
+            && name.split('.').all(|part| {
+                part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            })
     });
     if !valid {
         return Err(format!("配置 `{key}` 必须是有效的表名或 schema.table"));
@@ -45,26 +46,44 @@ pub fn validate(config: &dyn Repository) -> Result<(), String> {
     let default = config.get("queue.default");
     let name = match &default {
         None => "sync",
-        Some(value) => value.as_str().filter(|name| !name.is_empty())
+        Some(value) => value
+            .as_str()
+            .filter(|name| !name.is_empty())
             .ok_or_else(|| "queue.default 必须是非空连接名".to_owned())?,
     };
     let connections = config.get("queue.connections");
-    let connections = connections.as_ref().map(|value| {
-        value.as_object().ok_or_else(|| "queue.connections 必须是连接配置映射".to_owned())
-    }).transpose()?;
+    let connections = connections
+        .as_ref()
+        .map(|value| {
+            value
+                .as_object()
+                .ok_or_else(|| "queue.connections 必须是连接配置映射".to_owned())
+        })
+        .transpose()?;
     if name != "sync" && !connections.is_some_and(|entries| entries.contains_key(name)) {
         return Err(format!("未定义默认队列连接 `{name}`"));
     }
     for (name, settings) in connections.into_iter().flatten() {
         if settings.get("driver").and_then(Value::as_str) == Some("database") {
-            table(&format!("queue.connections.{name}.table"), settings.get("table"))?;
+            table(
+                &format!("queue.connections.{name}.table"),
+                settings.get("table"),
+            )?;
         }
     }
     for key in ["queue.batching.table", "queue.batching.jobs_table"] {
         table(key, config.get(key).as_ref())?;
     }
-    if config.get("queue.failed.driver").as_ref().and_then(Value::as_str) == Some("database-uuids") {
-        table("queue.failed.table", config.get("queue.failed.table").as_ref())?;
+    if config
+        .get("queue.failed.driver")
+        .as_ref()
+        .and_then(Value::as_str)
+        == Some("database-uuids")
+    {
+        table(
+            "queue.failed.table",
+            config.get("queue.failed.table").as_ref(),
+        )?;
     }
     duplicate_names(
         "队列任务",

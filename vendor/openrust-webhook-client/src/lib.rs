@@ -70,9 +70,9 @@ impl Migration for CreateWebhookCallsTable {
 
 pub use processor::{VerifiedWebhook, WebhookJobDispatcher, WebhookProcessor, WebhookRuntime};
 pub use storage::{
-    AttachmentCleanupReport, DatabaseWebhookStore, DispatchBacklog, ProcessingAttempt,
-    HintDiagnostics, ProcessingAttemptsPage, ReceiptDiagnostics, ReceiptDispatchMode, ReceiptPersistence,
-    ReceiptState, WebhookStore,
+    AttachmentCleanupReport, DatabaseWebhookStore, DispatchBacklog, HintDiagnostics,
+    ProcessingAttempt, ProcessingAttemptsPage, ReceiptDiagnostics, ReceiptDispatchMode,
+    ReceiptPersistence, ReceiptState, WebhookStore,
 };
 
 pub use contracts::{

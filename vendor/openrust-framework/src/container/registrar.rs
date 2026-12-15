@@ -260,7 +260,8 @@ impl<'a> Registrar<'a> {
             register(app).await?;
         }
         if !self.migrations.0.is_empty() {
-            container.make::<crate::database::migrations::Migrator>()?
+            container
+                .make::<crate::database::migrations::Migrator>()?
                 .register_migrations(self.migrations)
                 .map_err(crate::foundation::StartupError::Migrations)?;
         }

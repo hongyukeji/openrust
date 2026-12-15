@@ -949,13 +949,15 @@ async fn trace_cluster_redirects(nodes: &str) {
     let mut first = clients[0].get_multiplexed_async_connection().await.unwrap();
     let mut source = clients[1].get_multiplexed_async_connection().await.unwrap();
     let mut target = clients[2].get_multiplexed_async_connection().await.unwrap();
-    let manager = openrust::redis::RedisManager::from_repository(Arc::new(openrust::config::Repository::new(
-        [(
-            "database".into(),
-            json!({"redis":{"clusters":{"spans":[{"url":nodes.split(',').next().unwrap()}]}}}),
-        )]
-        .into(),
-    )));
+    let manager = openrust::redis::RedisManager::from_repository(Arc::new(
+        openrust::config::Repository::new(
+            [(
+                "database".into(),
+                json!({"redis":{"clusters":{"spans":[{"url":nodes.split(',').next().unwrap()}]}}}),
+            )]
+            .into(),
+        ),
+    ));
     let cluster = manager.raw_connection(Some("spans")).unwrap();
     let key = "private-cluster:{one}";
     assert_eq!(cluster.get(key).await.unwrap(), None);

@@ -310,15 +310,15 @@ impl Contract for DatabaseQueue {
         })
     }
 
-    fn bulk<'a>(
-        &'a self,
-        queue: &'a str,
-        jobs: &'a [Payload],
-    ) -> QueueFuture<'a, QueueResult<()>> {
+    fn bulk<'a>(&'a self, queue: &'a str, jobs: &'a [Payload]) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             let queue = queue_name(Some(queue), &self.queue)?;
             // 监听器需要每行生成的实际主键。
-            if self.registry.manager()?.observes_worker_event(JobQueued::NAME)? {
+            if self
+                .registry
+                .manager()?
+                .observes_worker_event(JobQueued::NAME)?
+            {
                 for job in jobs {
                     self.push(job, Some(queue)).await?;
                 }
@@ -337,7 +337,10 @@ impl Contract for DatabaseQueue {
                     bindings.push(queue.into());
                     bindings.push(payload.for_dispatch().encode()?.into());
                 }
-                self.connection.statement(&sql, &bindings).await.map_err(backend)?;
+                self.connection
+                    .statement(&sql, &bindings)
+                    .await
+                    .map_err(backend)?;
             }
             Ok(())
         })

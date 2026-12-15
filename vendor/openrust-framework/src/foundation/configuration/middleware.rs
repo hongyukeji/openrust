@@ -178,7 +178,9 @@ impl MiddlewareGroup {
         mut members: Vec<MiddlewareMember>,
     ) {
         members.extend(defaults.iter().filter_map(|entry| {
-            registry.entry_middleware(entry).map(MiddlewareMember::Instance)
+            registry
+                .entry_middleware(entry)
+                .map(MiddlewareMember::Instance)
         }));
         self.defaults = defaults;
         for edit in &self.edits {
@@ -455,7 +457,10 @@ impl Middleware {
     }
 
     /// 使用字面主机名和通配子域替换全局主机校验规则。
-    pub fn trust_only_hosts(&mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
+    pub fn trust_only_hosts(
+        &mut self,
+        hosts: impl IntoIterator<Item = impl Into<String>>,
+    ) -> &mut Self {
         self.replace(crate::http::middleware::TrustHosts::only(hosts))
     }
 

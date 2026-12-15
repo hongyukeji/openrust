@@ -14,7 +14,9 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     cache::rate_limiting::Limit,
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{debug::SharedException, http::Kernel as _},
     foundation::{
         Application,

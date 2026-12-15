@@ -2,7 +2,7 @@ use std::num::NonZeroUsize;
 
 use indexmap::IndexMap;
 
-use super::{Error, Factory, RequestBuilder, Pool, Response, Result};
+use super::{Error, Factory, Pool, RequestBuilder, Response, Result};
 
 pub type BatchResults = IndexMap<String, Result<Response>>;
 

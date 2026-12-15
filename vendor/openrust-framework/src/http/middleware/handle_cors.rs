@@ -7,7 +7,9 @@ use serde::Deserialize;
 use crate::{
     config::{ConfigError, Value},
     contracts::http::Middleware,
-    http::{HeaderMap, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode, Uri},
+    http::{
+        BorrowedNext, HeaderMap, HttpError, HttpFuture, Method, Request, Response, StatusCode, Uri,
+    },
 };
 
 /// Answers CORS preflights and adds policy headers to matching HTTP responses.

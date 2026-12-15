@@ -58,8 +58,16 @@ struct Building<'a> {
 
 impl Drop for Building<'_> {
     fn drop(&mut self) {
-        let mut registry = self.manager.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if registry.building.get(&self.key).is_some_and(|owner| Arc::ptr_eq(owner, &self.owner)) {
+        let mut registry = self
+            .manager
+            .registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if registry
+            .building
+            .get(&self.key)
+            .is_some_and(|owner| Arc::ptr_eq(owner, &self.owner))
+        {
             registry.building.remove(&self.key);
             registry.waiting.retain(|_, key| *key != self.key);
             if let Some(connection) = self.result.take() {
@@ -153,7 +161,9 @@ impl RedisManager {
         let mut manager = Self::from_repository(Arc::new(repository));
         let registry = manager.registry.get_mut().unwrap();
         for (name, connection) in &config.connections {
-            registry.overrides.insert(name.clone(), Some(connection.clone()));
+            registry
+                .overrides
+                .insert(name.clone(), Some(connection.clone()));
         }
         manager
     }
@@ -266,13 +276,20 @@ impl RedisManager {
                 if next == caller {
                     return Err(RedisError::InvalidConfiguration);
                 }
-                let Some(parent) = registry.waiting.get(&next).and_then(|key| registry.building.get(key)) else {
+                let Some(parent) = registry
+                    .waiting
+                    .get(&next)
+                    .and_then(|key| registry.building.get(key))
+                else {
                     break;
                 };
                 next = **parent;
             }
             registry.waiting.insert(caller, cache_key.clone());
-            registry = self.ready.wait(registry).unwrap_or_else(std::sync::PoisonError::into_inner);
+            registry = self
+                .ready
+                .wait(registry)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             registry.waiting.remove(&caller);
         }
         if let Some(connection) = registry.connections.get(&cache_key) {
@@ -281,14 +298,21 @@ impl RedisManager {
         let definition = match registry.overrides.get(name) {
             Some(None) => return Err(RedisError::UnknownConnection { name: name.into() }),
             Some(Some(connection)) => Some(
-                connection.definition().map_err(|_| RedisError::InvalidConfiguration)?,
+                connection
+                    .definition()
+                    .map_err(|_| RedisError::InvalidConfiguration)?,
             ),
             None => None,
         };
         let owner = Arc::new(caller);
         registry.building.insert(cache_key.clone(), owner.clone());
         drop(registry);
-        let mut building = Building { manager: self, key: cache_key, owner, result: None };
+        let mut building = Building {
+            manager: self,
+            key: cache_key,
+            owner,
+            result: None,
+        };
         let config = self.config.get("database.redis").unwrap_or_default();
         let prefix = match config.pointer("/options/prefix") {
             None | Some(serde_json::Value::Null) => String::new(),
@@ -303,7 +327,9 @@ impl RedisManager {
                 config.get(name).filter(|value| {
                     !value.is_null() && !matches!(name, "options" | "clusters" | "client")
                 }),
-                config.get("clusters").and_then(|clusters| clusters.get(name))
+                config
+                    .get("clusters")
+                    .and_then(|clusters| clusters.get(name))
                     .filter(|_| name != "options"),
             ),
         };
@@ -490,7 +516,9 @@ fn cluster_connection(
         if let Some(certs) = &certs {
             builder = builder.certs(certs.clone());
         }
-        builder.build().map_err(|_| RedisError::InvalidConfiguration)
+        builder
+            .build()
+            .map_err(|_| RedisError::InvalidConfiguration)
     };
     Ok(Connection::cluster(
         build(response_timeout)?,

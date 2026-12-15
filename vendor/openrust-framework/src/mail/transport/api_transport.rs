@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
 
 use crate::mail::{
-    MailFuture, MailResult, Email, SentMessage,
+    Email, MailFuture, MailResult, SentMessage,
     mailables::{Address, Attachment},
     message::{ApiMessage, mailbox},
     transport,
@@ -164,7 +164,9 @@ impl ApiTransport {
                     if let Some(path) = source.url() {
                         part["path"] = json!(path);
                     } else {
-                        let bytes = source.held_bytes().ok_or_else(|| transport("Resend 附件尚未读取"))?;
+                        let bytes = source
+                            .held_bytes()
+                            .ok_or_else(|| transport("Resend 附件尚未读取"))?;
                         part["content"] = json!(STANDARD.encode(bytes));
                     }
                     if let Some(id) = source.content_id() {
@@ -175,13 +177,19 @@ impl ApiTransport {
                 if !attachments.is_empty() {
                     fields.insert("attachments".into(), Value::Array(attachments));
                 }
-                if let Some(template) = message.option::<crate::mail::resend::Template>().map_err(transport)? {
+                if let Some(template) = message
+                    .option::<crate::mail::resend::Template>()
+                    .map_err(transport)?
+                {
                     if data.text.is_some() || data.html.is_some() {
                         return Err(transport("Resend 托管模板不能与 HTML 或纯文本正文同时使用"));
                     }
                     fields.insert("template".into(), json!(template));
                 }
-                if let Some(topic) = message.option::<crate::mail::resend::Topic>().map_err(transport)? {
+                if let Some(topic) = message
+                    .option::<crate::mail::resend::Topic>()
+                    .map_err(transport)?
+                {
                     fields.insert("topic_id".into(), topic.id.into());
                 }
                 if envelope.subject.is_empty() {
@@ -194,7 +202,8 @@ impl ApiTransport {
                 insert_text(fields, "html", data.html.as_deref());
                 (
                     payload,
-                    request.header(reqwest::header::AUTHORIZATION, self.key.clone())
+                    request
+                        .header(reqwest::header::AUTHORIZATION, self.key.clone())
                         .header("Idempotency-Key", message.id()),
                 )
             }
@@ -349,7 +358,10 @@ impl Transport for ApiTransport {
             if !accepted {
                 #[cfg(feature = "opentelemetry")]
                 if matches!(&self.provider, Provider::Resend) {
-                    crate::foundation::observability::notification_rejected("Resend", status.as_u16());
+                    crate::foundation::observability::notification_rejected(
+                        "Resend",
+                        status.as_u16(),
+                    );
                 }
                 return Err(transport(crate::queue::delivery::http_error(
                     status.as_u16(),

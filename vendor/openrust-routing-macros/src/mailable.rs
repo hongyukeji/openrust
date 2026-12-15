@@ -9,7 +9,9 @@ pub(crate) fn expand(mailable: DeriveInput) -> syn::Result<TokenStream> {
     let options = Options::parse(&mailable)?;
     let name = &mailable.ident;
     let fields = match &mailable.data {
-        Data::Struct(data) if matches!(data.fields, Fields::Named(_) | Fields::Unit) => &data.fields,
+        Data::Struct(data) if matches!(data.fields, Fields::Named(_) | Fields::Unit) => {
+            &data.fields
+        }
         _ => {
             return Err(syn::Error::new_spanned(
                 name,
@@ -26,7 +28,8 @@ pub(crate) fn expand(mailable: DeriveInput) -> syn::Result<TokenStream> {
         let span = field.ty.span();
         let role = Role::parse(field)?;
         if let Role::Attach = role {
-            attachments.push(quote_spanned!(span=> .attach(::std::clone::Clone::clone(&self.#ident))));
+            attachments
+                .push(quote_spanned!(span=> .attach(::std::clone::Clone::clone(&self.#ident))));
             continue;
         }
 
@@ -66,8 +69,12 @@ pub(crate) fn expand(mailable: DeriveInput) -> syn::Result<TokenStream> {
     };
     let body = match (options.view, options.text) {
         (view, None) => {
-            let view =
-                view.unwrap_or_else(|| LitStr::new(&format!("mail.{}", words.join("-").to_lowercase()), name.span()));
+            let view = view.unwrap_or_else(|| {
+                LitStr::new(
+                    &format!("mail.{}", words.join("-").to_lowercase()),
+                    name.span(),
+                )
+            });
             quote!(let __mail_message = __mail_message.view(::openrust::view::view(#view, #data));)
         }
         (None, Some(text)) => {
@@ -166,13 +173,21 @@ enum Role {
 impl Role {
     fn parse(field: &syn::Field) -> syn::Result<Self> {
         let mut role = Self::Data;
-        for attribute in field.attrs.iter().filter(|attribute| attribute.path().is_ident("mail")) {
+        for attribute in field
+            .attrs
+            .iter()
+            .filter(|attribute| attribute.path().is_ident("mail"))
+        {
             attribute.parse_nested_meta(|meta| {
                 if !matches!(role, Self::Data) {
                     return Err(meta.error("每个字段只能有一个邮件选项"));
                 }
                 role = match meta.path.get_ident() {
-                    Some(ident) if ["to", "cc", "bcc", "reply_to"].iter().any(|name| ident == name) => {
+                    Some(ident)
+                        if ["to", "cc", "bcc", "reply_to"]
+                            .iter()
+                            .any(|name| ident == name) =>
+                    {
                         Self::Recipient(ident.clone())
                     }
                     Some(ident) if ident == "attach" => Self::Attach,

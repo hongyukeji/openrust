@@ -5,7 +5,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, BorrowedNext, Request, ResolvedRoute, Response, RouteResolver,
+        Body, BorrowedNext, HttpError, HttpFuture, Request, ResolvedRoute, Response, RouteResolver,
         StatusCode,
     },
     routing::{RouteMetadata, Router, RoutingError, events::RouteMatched},

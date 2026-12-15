@@ -6,8 +6,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output, confirm_production,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output, confirm_production,
     },
     contracts::{container::Container as _, foundation::Application as _},
     encryption::{Crypt, Encrypter, configured_cipher},

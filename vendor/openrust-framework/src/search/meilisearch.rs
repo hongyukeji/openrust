@@ -12,7 +12,9 @@ use crate::{
 use super::semantic::EMBEDDING_COLUMN;
 use super::{
     Document, Engine, Filter, Hits, Index, Operator, Ranking, Search,
-    engine::{EngineParameters, http_found as found, http_success as success, weighted_text_fields},
+    engine::{
+        EngineParameters, http_found as found, http_success as success, weighted_text_fields,
+    },
 };
 
 const HOST: &str = "http://localhost:7700";

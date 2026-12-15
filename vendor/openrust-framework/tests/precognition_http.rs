@@ -14,7 +14,7 @@ use openrust::{
         configuration::Routing,
         http::{FormRequest, Kernel, ValidatedFormRequest},
     },
-    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode},
+    http::{Body, BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode},
     routing::{ControllerDispatcher, RouteGroup, RoutingError},
     support::{ProviderResult, ServiceProvider, facades::Route},
     validation::{Data, Factory, RuleSet, ValidatedInput, ValidationFuture, ValidationResult},

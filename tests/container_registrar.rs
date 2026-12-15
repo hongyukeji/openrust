@@ -153,7 +153,9 @@ async fn registrar_discovers_crate_consumers_once_per_application() {
     command.assert_exit_code(23).expects_output("event-count=1");
     let code: u8 = command.exit_code();
     assert_eq!(code, 23);
-    app.artisan(["discovery:probe", "255"]).await.assert_exit_code(u8::MAX);
+    app.artisan(["discovery:probe", "255"])
+        .await
+        .assert_exit_code(u8::MAX);
     let command = app
         .artisan(["discovery:probe", "0", "--quiet-output"])
         .await;

@@ -105,12 +105,11 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
     let password = fields.require("password")?;
     let token = fields.require("remember_token")?;
     let email = fields.find("email");
-    let username = fields
-        .marked
-        .get("username")
-        .copied()
-        .or(email);
-    let username_column = username.map(column_name).transpose()?.unwrap_or_else(|| "email".into());
+    let username = fields.marked.get("username").copied().or(email);
+    let username_column = username
+        .map(column_name)
+        .transpose()?
+        .unwrap_or_else(|| "email".into());
     let username = username.map(|field| field_name(field).unraw().to_string());
     let (login_field, username) = match username {
         Some(name) => (
@@ -233,7 +232,11 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
 }
 
 fn column_name(field: &Field) -> syn::Result<String> {
-    match field.attrs.iter().find(|attr| attr.path().is_ident("__auth_column")) {
+    match field
+        .attrs
+        .iter()
+        .find(|attr| attr.path().is_ident("__auth_column"))
+    {
         Some(attr) => Ok(attr.parse_args::<syn::LitStr>()?.value()),
         None => Ok(field_name(field).unraw().to_string()),
     }

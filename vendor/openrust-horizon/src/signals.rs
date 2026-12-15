@@ -23,8 +23,9 @@ impl ControlSignals {
     pub(crate) fn new() -> Result<Self> {
         Ok(Self {
             #[cfg(unix)]
-            pause: openrust::console::unix::signal(tokio::signal::unix::SignalKind::user_defined2())
-                .map_err(|_| Error::Process)?,
+            pause:
+                openrust::console::unix::signal(tokio::signal::unix::SignalKind::user_defined2())
+                    .map_err(|_| Error::Process)?,
             #[cfg(unix)]
             resume: openrust::console::unix::signal(tokio::signal::unix::SignalKind::from_raw(
                 rustix::process::Signal::CONT.as_raw(),

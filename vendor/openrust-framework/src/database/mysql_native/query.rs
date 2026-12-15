@@ -155,7 +155,9 @@ fn parameters<'a>(bindings: impl Iterator<Item = &'a Value>) -> DatabaseResult<P
             Value::Bytes(value) => Parameter::Bytes(value.clone()),
             Value::Json(value) => Parameter::Bytes(value.to_string().into_bytes()),
             Value::RawJson(value) => Parameter::Bytes(value.0.get().as_bytes().to_vec()),
-            Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+            Value::InvalidJson(_) => {
+                return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
+            }
         });
     }
     Ok(if values.is_empty() {
@@ -246,7 +248,10 @@ fn decode_value(
                 day,
             )
             .map_err(|_| invalid())?;
-            if matches!(kind, ColumnType::MYSQL_TYPE_DATE | ColumnType::MYSQL_TYPE_NEWDATE) {
+            if matches!(
+                kind,
+                ColumnType::MYSQL_TYPE_DATE | ColumnType::MYSQL_TYPE_NEWDATE
+            ) {
                 Value::Text(date.to_string())
             } else {
                 let time = time::Time::from_hms_micro(hour, minute, second, micros)

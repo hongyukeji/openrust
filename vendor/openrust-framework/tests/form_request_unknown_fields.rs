@@ -10,7 +10,7 @@ use openrust::{
         configuration::Routing,
         http::{FormRequest, FormRequestDefaults, Kernel, ValidatedFormRequest},
     },
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
     validation::{RuleSet, ValidationResult},
 };

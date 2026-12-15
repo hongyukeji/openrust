@@ -31,11 +31,11 @@ pub(crate) mod json;
 pub mod processors;
 mod rotating;
 mod sink;
-mod writer;
 mod slack;
 mod syslog;
 mod syslog_udp;
 mod webhook;
+mod writer;
 pub use facade::Log;
 pub use sink::{FormattableHandler, RecordHandler};
 

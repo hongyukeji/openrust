@@ -400,7 +400,9 @@ impl<'de> MapAccess<'de> for Mapping<'_> {
             let result = super::input_key::KeySeed::new(seed, &key)
                 .deserialize(FormValue::new(Value::String(key)))
                 .map(Some);
-            if result.is_err() && let Some(lists) = self.lists {
+            if result.is_err()
+                && let Some(lists) = self.lists
+            {
                 lists.failed_key(self.entries.len());
             }
             result

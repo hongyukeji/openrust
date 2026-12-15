@@ -120,7 +120,11 @@ impl StoreConfig {
 pub struct CustomStore {
     #[serde(rename = "driver_name")]
     pub driver: String,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none", serialize_with = "super::driver_settings::reject_runtime")]
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "super::driver_settings::reject_runtime"
+    )]
     pub settings: Option<super::DriverSettings>,
     #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
     pub(crate) json: Option<Value>,

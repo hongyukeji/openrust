@@ -750,8 +750,7 @@ impl Worker {
                             | WorkResult::Debounced
                             | WorkResult::MissingModels
                             | WorkResult::Released)
-                    )
-                        && attempt.cause.is_none(),
+                    ) && attempt.cause.is_none(),
                     |error| async move {
                         if let Ok(handler) = self.app.make::<dyn ExceptionHandler>() {
                             let shared = crate::contracts::debug::SharedException::from_arc(
@@ -833,7 +832,8 @@ impl Worker {
             })
             .await;
         let tries = job.options().max_tries.unwrap_or(options.tries);
-        let already_exhausted = preflight.is_ok() && exceeds_attempts(job, tries, false, self.retry_now());
+        let already_exhausted =
+            preflight.is_ok() && exceeds_attempts(job, tries, false, self.retry_now());
         let crash_exhausted = if preflight.is_ok()
             && !already_exhausted
             && job.options().count_crashes_as_exceptions
@@ -956,10 +956,10 @@ impl Worker {
         };
 
         let result = if result.is_ok()
-            && context
-                .release_after
-                .is_some_and(|delay| job.payload().retry_window_expires_within(self.retry_now(), delay))
-        {
+            && context.release_after.is_some_and(|delay| {
+                job.payload()
+                    .retry_window_expires_within(self.retry_now(), delay)
+            }) {
             context.fail_immediately = true;
             Err(QueueError::MaxAttempts)
         } else {
@@ -1120,7 +1120,9 @@ impl Worker {
                 || crash_exhausted
                 || exceeded_exceptions
                 || policy_stops_retries
-                || job.payload().retry_window_expires_within(retry_now, release_delay)
+                || job
+                    .payload()
+                    .retry_window_expires_within(retry_now, release_delay)
                 || (stop_for_timeout || context.release_after.is_none())
                     && (already_exhausted
                         || exceeds_attempts(job, tries, true, retry_now)
@@ -1129,7 +1131,9 @@ impl Worker {
             let error = status.cause.insert(error);
             let failure = if terminal {
                 // Keep terminal failure settlement out of the attempt future's stack frame.
-                let result = Box::pin(self.fail(manager, job, error, batch, timed_out.then_some(timeout))).await;
+                let result =
+                    Box::pin(self.fail(manager, job, error, batch, timed_out.then_some(timeout)))
+                        .await;
                 if matches!(result, Ok(WorkResult::Failed)) && job.has_failed() {
                     let exception = attempt_exception_message(error);
                     self.observe_job_event(
@@ -1406,9 +1410,13 @@ impl Worker {
             isolated_scope(
                 self.app.clone(),
                 manager.run_chain_callbacks_with_timeout(
-                    payload, error, payload.chain_catches(), failure_timeout,
+                    payload,
+                    error,
+                    payload.chain_catches(),
+                    failure_timeout,
                 ),
-            ).await;
+            )
+            .await;
         }
         if error.is_missing_model() {
             return Ok(WorkResult::Failed);
@@ -1606,10 +1614,12 @@ impl BatchCompletion {
                     added: edit.map_or(0, |edit| edit.added),
                     rest,
                     joined,
-                    failure_timeout: typed_failure.as_ref()
+                    failure_timeout: typed_failure
+                        .as_ref()
                         .and_then(|error| error.downcast_ref::<super::JobTimedOut>())
                         .map(|timeout| timeout.after().into()),
-                    failure: typed_failure.as_ref()
+                    failure: typed_failure
+                        .as_ref()
                         .map(ToString::to_string)
                         .or_else(|| failure.map(str::to_owned)),
                     next,
@@ -1687,7 +1697,9 @@ impl BatchCompletion {
         mut callbacks: PendingBatchCallbacks,
         cause: Option<&QueueError>,
     ) -> QueueResult<()> {
-        let timeout = callbacks.failure_timeout.map(super::typed_job::timeout_cause);
+        let timeout = callbacks
+            .failure_timeout
+            .map(super::typed_job::timeout_cause);
         let cause = timeout.as_ref().or(cause);
         isolated_scope(app.clone(), async {
             while let Some(action) = callbacks.actions.pop_front() {
@@ -1795,7 +1807,9 @@ fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool, now: Sys
         return true;
     }
     if job.options().retry_for.is_some() {
-        return job.payload().retry_window_expires_within(now, Duration::ZERO);
+        return job
+            .payload()
+            .retry_window_expires_within(now, Duration::ZERO);
     }
     if job.options().retry_until.is_some() {
         return false;

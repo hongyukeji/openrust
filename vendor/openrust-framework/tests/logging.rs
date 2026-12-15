@@ -1321,13 +1321,18 @@ fn forgetting_a_leaf_rebuilds_only_dependent_stacks() {
     );
     let other = logs.channel(Some("other")).unwrap();
     let retained = logs.channel(None).unwrap();
-    config.set("logging.channels.file.path", json!("after.log")).unwrap();
+    config
+        .set("logging.channels.file.path", json!("after.log"))
+        .unwrap();
     logs.forget_channel(Some("file"));
     let cached = logs.get_channels();
     assert_eq!(cached.len(), 1);
     assert!(Arc::ptr_eq(&cached["other"], &other));
-    logs.log(Level::Info, "new destination", &LogContext::new()).unwrap();
-    retained.log(Level::Info, "old destination", &LogContext::new()).unwrap();
+    logs.log(Level::Info, "new destination", &LogContext::new())
+        .unwrap();
+    retained
+        .log(Level::Info, "old destination", &LogContext::new())
+        .unwrap();
     logs.flush().unwrap();
     let before = root.read("before.log");
     let after = root.read("after.log");

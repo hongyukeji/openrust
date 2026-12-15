@@ -8,8 +8,8 @@ use clap::{Arg, ArgAction};
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
         generator_command::{Stub, snake_case, source_name_parts, write_generated},
     },
     contracts::foundation::Application as _,

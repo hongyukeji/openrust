@@ -10,17 +10,17 @@ pub mod events;
 mod facade;
 mod factory;
 mod fake;
-mod request;
 mod middleware;
 mod multipart_input;
 mod native;
 mod pending_request;
 mod pool;
+mod request;
 mod response;
-mod service;
-mod stream;
 mod retry_after;
+mod service;
 mod sink;
+mod stream;
 pub mod tencent_rpc;
 mod transport;
 mod uri_template;
@@ -34,18 +34,22 @@ pub use facade::{Http, HttpClientServiceProvider};
 pub use factory::{
     Factory, RecordedMultipartField, RecordedRequest, RecordedRequestDataSource, ResponseSequence,
 };
+pub use fake::{
+    FakeHandler, FakeResponse, HttpFake, Sequence, failed_connection, fake, response, sequence,
+};
 pub use middleware::{Middleware, Next};
 pub use native::{PendingRequest, base_url, delete, get, head, patch, post, put, request};
 pub use pending_request::{Backoff, RequestBuilder};
 pub use pool::Pool;
+pub use request::{Request, SentFile};
 pub use reqwest;
 pub use reqwest::multipart::{Form, Part};
-pub use reqwest::{Certificate as TlsCertificate, Identity as TlsIdentity, Request as TransportRequest};
-pub use request::{Request, SentFile};
-pub use fake::{FakeHandler, FakeResponse, HttpFake, Sequence, failed_connection, fake, response, sequence};
+pub use reqwest::{
+    Certificate as TlsCertificate, Identity as TlsIdentity, Request as TransportRequest,
+};
 pub use response::{DecodeError, Response, ResponseStream, TransferStats};
-pub use stream::ServerSentEvent;
 pub use service::Client;
+pub use stream::ServerSentEvent;
 pub type StreamedResponse = Response;
 pub use retry_after::RetryAfter;
 pub use sink::Sink;
@@ -61,13 +65,21 @@ pub struct ConnectionError {
 }
 
 impl ConnectionError {
-    pub fn url(&self) -> &str { &self.url }
-    pub fn is_timeout(&self) -> bool { self.timeout }
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+    pub fn is_timeout(&self) -> bool {
+        self.timeout
+    }
 }
 
 impl fmt::Display for ConnectionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(if self.timeout { "HTTP 连接超时" } else { "HTTP 连接失败" })?;
+        f.write_str(if self.timeout {
+            "HTTP 连接超时"
+        } else {
+            "HTTP 连接失败"
+        })?;
         if !self.url.is_empty() {
             write!(f, "：{}", self.url)?;
         }
@@ -91,7 +103,11 @@ pub struct InvalidRequest {
 
 impl InvalidRequest {
     fn new(message: &'static str) -> Self {
-        Self { message, stray: false, source: None }
+        Self {
+            message,
+            stray: false,
+            source: None,
+        }
     }
 
     fn with_source(mut self, error: impl std::error::Error + Send + Sync + 'static) -> Self {
@@ -146,12 +162,20 @@ pub enum Error {
 
 impl Error {
     pub fn connection_failed() -> Self {
-        Self::Connection(ConnectionError { url: String::new(), timeout: false, source: None })
+        Self::Connection(ConnectionError {
+            url: String::new(),
+            timeout: false,
+            source: None,
+        })
     }
 
     fn at_url(self, url: &url::Url, redact: bool, native: bool) -> Self {
         let mut error = match self {
-            Self::Timeout if native => ConnectionError { url: String::new(), timeout: true, source: None },
+            Self::Timeout if native => ConnectionError {
+                url: String::new(),
+                timeout: true,
+                source: None,
+            },
             Self::Connection(error) => error,
             other => return other,
         };
@@ -160,7 +184,8 @@ impl Error {
     }
 
     pub fn is_stray(&self) -> bool {
-        matches!(self, Self::StrayRequest) || matches!(self, Self::Invalid(error) if error.is_stray())
+        matches!(self, Self::StrayRequest)
+            || matches!(self, Self::Invalid(error) if error.is_stray())
     }
 
     fn native(self) -> Self {
@@ -187,11 +212,13 @@ impl Error {
     }
 
     pub fn is_timeout(&self) -> bool {
-        matches!(self, Self::Timeout) || matches!(self, Self::Connection(error) if error.is_timeout())
+        matches!(self, Self::Timeout)
+            || matches!(self, Self::Connection(error) if error.is_timeout())
     }
 
     pub fn is_permanent(&self) -> bool {
-        self.response().is_some_and(|response| is_permanent_status(response.status().as_u16()))
+        self.response()
+            .is_some_and(|response| is_permanent_status(response.status().as_u16()))
     }
 }
 
@@ -219,9 +246,7 @@ impl fmt::Display for Error {
             Self::BodyTooLarge => {
                 formatter.write_str("outgoing HTTP response exceeded its body limit")
             }
-            Self::InvalidJson(_) => {
-                formatter.write_str("HTTP 客户端无法编码 JSON")
-            }
+            Self::InvalidJson(_) => formatter.write_str("HTTP 客户端无法编码 JSON"),
             Self::Decode(error) => error.fmt(formatter),
             Self::Invalid(error) => error.fmt(formatter),
             Self::UnreplayableRequest => {

@@ -1,7 +1,7 @@
 use crate::{
     auth::{Auth, AuthManager, session_fingerprint::SessionFingerprint},
     contracts::{http::Middleware, session::Session as _},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// Rejects sessions issued before the account password hash changed.
@@ -39,8 +39,7 @@ impl Middleware for AuthenticateSession {
             let key = SessionFingerprint::session_key(&guard);
             let session = request.session_mut()?;
             match session.get(&key) {
-                Some(stored) if !signer.matches_session(user.as_ref(), &guard, stored)? =>
-                {
+                Some(stored) if !signer.matches_session(user.as_ref(), &guard, stored)? => {
                     let result = manager
                         .session_guard(request, Some(&guard))?
                         .logout_current_device()

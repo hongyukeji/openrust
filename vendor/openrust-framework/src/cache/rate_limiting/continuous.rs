@@ -24,10 +24,18 @@ impl Limit {
         Self { max, millis }
     }
 
-    pub const fn per_second(max: u32) -> Self { Self::new(max, 1_000) }
-    pub const fn per_minute(max: u32) -> Self { Self::new(max, 60_000) }
-    pub const fn per_hour(max: u32) -> Self { Self::new(max, 3_600_000) }
-    pub const fn per_day(max: u32) -> Self { Self::new(max, 86_400_000) }
+    pub const fn per_second(max: u32) -> Self {
+        Self::new(max, 1_000)
+    }
+    pub const fn per_minute(max: u32) -> Self {
+        Self::new(max, 60_000)
+    }
+    pub const fn per_hour(max: u32) -> Self {
+        Self::new(max, 3_600_000)
+    }
+    pub const fn per_day(max: u32) -> Self {
+        Self::new(max, 86_400_000)
+    }
 
     #[track_caller]
     pub fn per(max: u32, span: impl Into<ZonedDateTimeArithmetic>) -> Self {
@@ -36,8 +44,12 @@ impl Limit {
         Self::new(max, u64::try_from(millis).unwrap_or(u64::MAX))
     }
 
-    pub const fn max(self) -> u32 { self.max }
-    pub const fn millis(self) -> u64 { self.millis }
+    pub const fn max(self) -> u32 {
+        self.max
+    }
+    pub const fn millis(self) -> u64 {
+        self.millis
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +59,12 @@ pub struct Quota {
 }
 
 impl Quota {
-    pub const fn limit(&self) -> u32 { self.limit }
-    pub const fn remaining(&self) -> u32 { self.remaining }
+    pub const fn limit(&self) -> u32 {
+        self.limit
+    }
+    pub const fn remaining(&self) -> u32 {
+        self.remaining
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,8 +86,12 @@ impl TooManyAttempts {
         Self { limit, wait }
     }
 
-    pub const fn limit(&self) -> u32 { self.limit }
-    pub fn retry_after(&self) -> ExactDuration { self.wait.into() }
+    pub const fn limit(&self) -> u32 {
+        self.limit
+    }
+    pub fn retry_after(&self) -> ExactDuration {
+        self.wait.into()
+    }
 
     pub fn headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -82,14 +102,19 @@ impl TooManyAttempts {
         headers.insert("retry-after", seconds.into());
         headers.insert("x-ratelimit-limit", self.limit.into());
         headers.insert("x-ratelimit-remaining", 0u32.into());
-        headers.insert("x-ratelimit-reset", now.as_secs().saturating_add(seconds).into());
+        headers.insert(
+            "x-ratelimit-reset",
+            now.as_secs().saturating_add(seconds).into(),
+        );
         headers
     }
 }
 
 impl From<TooManyAttempts> for HttpError {
     fn from(error: TooManyAttempts) -> Self {
-        Self::Throttled { headers: error.headers() }
+        Self::Throttled {
+            headers: error.headers(),
+        }
     }
 }
 
@@ -128,7 +153,10 @@ pub(crate) async fn admit(limits: &[(&str, Limit)]) -> CacheResult<Result<Quota,
     apply(limits, Action::Attempt).await
 }
 
-async fn apply(limits: &[(&str, Limit)], action: Action) -> CacheResult<Result<Quota, TooManyAttempts>> {
+async fn apply(
+    limits: &[(&str, Limit)],
+    action: Action,
+) -> CacheResult<Result<Quota, TooManyAttempts>> {
     let store = Cache::store(None)?;
     let mut charged = Vec::new();
     let mut fewest: Option<Quota> = None;
@@ -147,7 +175,9 @@ async fn apply(limits: &[(&str, Limit)], action: Action) -> CacheResult<Result<Q
                 // 后续周期拒绝或写入失败时，逐个归还本次已占用的额度。
                 let mut error = None;
                 for (previous, limit) in charged {
-                    if let Err(cause) = update(store.as_ref(), &previous, limit, Action::Refund).await {
+                    if let Err(cause) =
+                        update(store.as_ref(), &previous, limit, Action::Refund).await
+                    {
                         error.get_or_insert(cause);
                     }
                 }

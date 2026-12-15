@@ -25,8 +25,14 @@ pub(crate) fn transport(span: &Span, error: &reqwest::Error) {
             }
             if let Some(io) = cause.downcast_ref::<std::io::Error>() {
                 match io.kind() {
-                    std::io::ErrorKind::ConnectionRefused => { kind = "connection_refused"; break; }
-                    std::io::ErrorKind::TimedOut => { kind = "timeout"; break; }
+                    std::io::ErrorKind::ConnectionRefused => {
+                        kind = "connection_refused";
+                        break;
+                    }
+                    std::io::ErrorKind::TimedOut => {
+                        kind = "timeout";
+                        break;
+                    }
                     _ => {}
                 }
             }
@@ -43,7 +49,10 @@ pub(crate) fn transport(span: &Span, error: &reqwest::Error) {
 
 pub(crate) fn http(span: &Span, status: http::StatusCode, server: bool) {
     let description = if server {
-        status.canonical_reason().unwrap_or("Server Error").to_owned()
+        status
+            .canonical_reason()
+            .unwrap_or("Server Error")
+            .to_owned()
     } else {
         format!("HTTP {}", status.as_u16())
     };
@@ -58,8 +67,12 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
         if let Some(error) = source.downcast_ref::<ClientError>() {
             match error {
                 ClientError::Timeout => return record(span, "timeout", "timeout"),
-                ClientError::Decode(_) => return record(span, "decode", "HTTP response decode failed"),
-                ClientError::InvalidJson(_) => return record(span, "encode", "HTTP request encode failed"),
+                ClientError::Decode(_) => {
+                    return record(span, "decode", "HTTP response decode failed");
+                }
+                ClientError::InvalidJson(_) => {
+                    return record(span, "encode", "HTTP request encode failed");
+                }
                 ClientError::Status(response) => return http(span, response.status(), false),
                 _ => {}
             }
@@ -67,7 +80,9 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
         if let Some(error) = source.downcast_ref::<std::io::Error>() {
             match error.kind() {
                 std::io::ErrorKind::TimedOut => return record(span, "timeout", "timeout"),
-                std::io::ErrorKind::ConnectionRefused => return record(span, "connection_refused", "connection_refused"),
+                std::io::ErrorKind::ConnectionRefused => {
+                    return record(span, "connection_refused", "connection_refused");
+                }
                 _ => {}
             }
         }

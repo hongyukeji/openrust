@@ -417,7 +417,9 @@ impl ScalarRule {
                     _ => None,
                 };
                 entries.is_some_and(|entries| match *name {
-                    "allowed_keys" | "array_keys" => entries.iter().all(|(key, _)| parameters.contains(key)),
+                    "allowed_keys" | "array_keys" => {
+                        entries.iter().all(|(key, _)| parameters.contains(key))
+                    }
                     "required_keys" | "required_array_keys" => parameters
                         .iter()
                         .all(|key| entries.iter().any(|(candidate, _)| candidate == key)),

@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, matches_pattern},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, matches_pattern},
 };
 
 type SkipCallback = Arc<dyn Fn(&Request) -> bool + Send + Sync>;

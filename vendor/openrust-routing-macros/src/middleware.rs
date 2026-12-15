@@ -100,11 +100,14 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
         )
     };
     let (definition, destructure) = if owned && fields.is_empty() {
-        (quote! {
-            #[allow(non_camel_case_types)]
-            #[derive(Debug, Clone, Copy, Default)]
-            #visibility struct #type_name;
-        }, quote!())
+        (
+            quote! {
+                #[allow(non_camel_case_types)]
+                #[derive(Debug, Clone, Copy, Default)]
+                #visibility struct #type_name;
+            },
+            quote!(),
+        )
     } else {
         let definition = if owned {
             quote! {
@@ -124,7 +127,10 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
                 }
             }
         };
-        (definition, quote!(let Self(#(#field_values),*) = ::std::clone::Clone::clone(self);))
+        (
+            definition,
+            quote!(let Self(#(#field_values),*) = ::std::clone::Clone::clone(self);),
+        )
     };
     let implementation = if owned {
         quote! {

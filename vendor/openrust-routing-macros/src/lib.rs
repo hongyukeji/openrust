@@ -91,10 +91,10 @@ pub fn derive_event(input: TokenStream) -> TokenStream {
         .into()
 }
 
-mod slack_markdown;
-mod notification_channel;
-mod notification;
 mod mailable;
+mod notification;
+mod notification_channel;
+mod slack_markdown;
 
 #[proc_macro_derive(Mailable, attributes(mail))]
 pub fn derive_mailable(input: TokenStream) -> TokenStream {
@@ -108,7 +108,8 @@ pub fn derive_mailable(input: TokenStream) -> TokenStream {
 pub fn notification(args: TokenStream, input: TokenStream) -> TokenStream {
     if !args.is_empty() {
         return Error::new(proc_macro2::Span::call_site(), "通知属性不接受参数")
-            .into_compile_error().into();
+            .into_compile_error()
+            .into();
     }
     notification::expand(parse_macro_input!(input as ItemImpl))
         .unwrap_or_else(Error::into_compile_error)

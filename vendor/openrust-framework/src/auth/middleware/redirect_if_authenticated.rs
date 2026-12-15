@@ -2,7 +2,7 @@ use crate::{
     auth::AuthResult,
     contracts::container::Container as _,
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     support::facades::current_container,
 };
 

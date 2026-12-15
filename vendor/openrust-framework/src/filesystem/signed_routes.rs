@@ -40,8 +40,12 @@ pub(crate) fn register(router: &mut Router, config: &dyn Repository) -> Result<(
             continue;
         }
         if let Some(path) = mount
-            && (!path.starts_with('/') || path.contains(['?', '#', '%', '{', '}', '\\'])
-                || path.split('/').skip(1).any(|part| matches!(part, "" | "." | "..")))
+            && (!path.starts_with('/')
+                || path.contains(['?', '#', '%', '{', '}', '\\'])
+                || path
+                    .split('/')
+                    .skip(1)
+                    .any(|part| matches!(part, "" | "." | "..")))
         {
             return Err(RoutingError::InvalidUri { uri: path.into() });
         }
@@ -134,7 +138,8 @@ impl SignedFile {
                 return Ok(false);
             }
             // 通用签名允许空值或 0 表示永久有效，存储链接必须有明确的到期秒数。
-            let now = Url::service()?.current_time()
+            let now = Url::service()?
+                .current_time()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |duration| duration.as_secs());
             if expires.is_none_or(|deadline| deadline < now) {
@@ -162,11 +167,7 @@ impl SignedFile {
     }
 
     fn valid_signature(request: &Request, mode: SignatureMode) -> Result<bool, HttpError> {
-        match Url::service()?.has_valid_signature(
-            request,
-            mode,
-            SignatureQueryFilter::Keys(&[]),
-        ) {
+        match Url::service()?.has_valid_signature(request, mode, SignatureQueryFilter::Keys(&[])) {
             Err(UrlError::MissingSigningKey) => Ok(false),
             valid => Ok(valid?),
         }
@@ -220,9 +221,10 @@ impl Handler for SignedFile {
                     .serve(request.method(), request.headers())
                     .await?;
                 if !self.public {
-                    response.parts_mut().headers.insert(
-                        CACHE_CONTROL, HeaderValue::from_static("private, no-store"),
-                    );
+                    response
+                        .parts_mut()
+                        .headers
+                        .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
                 }
                 Ok(response)
             } else {

@@ -22,8 +22,9 @@ pub(in crate::database) use builder::pagination::{
     CursorPage, CursorSelection, make_cursor, validate_cursor_keys,
 };
 pub use builder::{
-    BindingValues, Builder, Column, ComputedColumn, InsertInput, IntoDerivedSource, IntoRows, IntoUpdates, IntoUpsertRows,
-    MappedQuery, Order, QueryProperty, Source, col, excluded, random, sub, vector,
+    BindingValues, Builder, Column, ComputedColumn, InsertInput, IntoDerivedSource, IntoRows,
+    IntoUpdates, IntoUpsertRows, MappedQuery, Order, QueryProperty, Source, col, excluded, random,
+    sub, vector,
 };
 pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
@@ -37,8 +38,8 @@ pub use join_clause::JoinClause;
 pub use ordering::{Direction, InOrderOfColumn};
 pub use search::{Search, search};
 pub use selections::IntoSelections;
-pub use values::{UpdateAssignments, Values};
 pub(in crate::database) use values::{ArithmeticOperator, ColumnArithmetic};
+pub use values::{UpdateAssignments, Values};
 pub use vector::Vector;
 
 /// 一次编译生成的 SQL 和按占位符顺序排列的绑定值。

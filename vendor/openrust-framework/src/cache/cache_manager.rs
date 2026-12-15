@@ -30,7 +30,8 @@ use super::{
 
 use crate::config::cache::StoreConfig;
 
-type DriverFactory = dyn Fn(&CacheManager, &Value, Option<&StoreConfig>) -> CacheResult<Repository> + Send + Sync;
+type DriverFactory =
+    dyn Fn(&CacheManager, &Value, Option<&StoreConfig>) -> CacheResult<Repository> + Send + Sync;
 
 fn has_runtime_settings(definition: Option<&StoreConfig>) -> bool {
     matches!(definition, Some(StoreConfig::Custom(custom)) if custom.settings.is_some())
@@ -333,16 +334,26 @@ impl CacheManager {
 
     pub(crate) fn validate_drivers(&self) -> Result<(), String> {
         let config = self.config().map_err(|error| error.to_string())?;
-        let mut stores = config.get("cache.stores").unwrap_or_else(|| serde_json::json!({}));
-        let stores = stores.as_object_mut().ok_or("cache.stores 必须为存储配置映射")?;
-        let registered = self.inner.registered.read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let mut stores = config
+            .get("cache.stores")
+            .unwrap_or_else(|| serde_json::json!({}));
+        let stores = stores
+            .as_object_mut()
+            .ok_or("cache.stores 必须为存储配置映射")?;
+        let registered = self
+            .inner
+            .registered
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         for (name, store) in registered {
             // 已创建的实例是叶节点；验证定义时只投影依赖关系，不序列化进程内参数。
             let definition = match store {
                 Registered::Instance(_) => serde_json::json!({"driver": "memory"}),
                 Registered::Definition(store) => match store.as_ref() {
-                    StoreConfig::Failover(chain) => serde_json::json!({"driver": "failover", "stores": chain.stores}),
+                    StoreConfig::Failover(chain) => {
+                        serde_json::json!({"driver": "failover", "stores": chain.stores})
+                    }
                     _ => serde_json::json!({"driver": store.driver()}),
                 },
             };
@@ -350,7 +361,9 @@ impl CacheManager {
         }
         let mut failovers = HashMap::new();
         for (name, settings) in stores.iter() {
-            let driver = settings.get("driver").and_then(Value::as_str)
+            let driver = settings
+                .get("driver")
+                .and_then(Value::as_str)
                 .ok_or_else(|| format!("缓存存储 `{name}` 缺少驱动名称"))?;
             if self.factory(driver).is_some() {
                 continue;
@@ -359,15 +372,23 @@ impl CacheManager {
                 return Err(format!("缓存存储 `{name}` 使用了未注册的驱动 `{driver}`"));
             }
             if driver == "failover" {
-                let targets = settings.get("stores").and_then(Value::as_array)
+                let targets = settings
+                    .get("stores")
+                    .and_then(Value::as_array)
                     .filter(|targets| !targets.is_empty())
                     .ok_or_else(|| format!("故障转移缓存 `{name}` 需要非空存储列表"))?;
                 let mut edges = Vec::new();
                 for target in targets {
-                    let target = target.as_str().filter(|name| !name.is_empty())
+                    let target = target
+                        .as_str()
+                        .filter(|name| !name.is_empty())
                         .ok_or_else(|| format!("故障转移缓存 `{name}` 包含无效存储名称"))?;
-                    if !matches!(target, "null" | "discard" | "memory") && !stores.contains_key(target) {
-                        return Err(format!("故障转移缓存 `{name}` 引用了未定义的存储 `{target}`"));
+                    if !matches!(target, "null" | "discard" | "memory")
+                        && !stores.contains_key(target)
+                    {
+                        return Err(format!(
+                            "故障转移缓存 `{name}` 引用了未定义的存储 `{target}`"
+                        ));
                     }
                     edges.push(target);
                 }
@@ -381,13 +402,30 @@ impl CacheManager {
     }
 
     fn factory(&self, driver: &str) -> Option<Arc<DriverFactory>> {
-        self.inner.factories.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&driver.to_ascii_lowercase()).cloned()
+        self.inner
+            .factories
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&driver.to_ascii_lowercase())
+            .cloned()
     }
 
     fn builtin(driver: &str) -> bool {
-        matches!(driver, "array" | "memory" | "file" | "database" | "redis" | "failover" | "null" | "discard"
-            | "storage" | "session" | "memcached" | "dynamodb")
+        matches!(
+            driver,
+            "array"
+                | "memory"
+                | "file"
+                | "database"
+                | "redis"
+                | "failover"
+                | "null"
+                | "discard"
+                | "storage"
+                | "session"
+                | "memcached"
+                | "dynamodb"
+        )
     }
 
     /// Registers or replaces a driver creator for future store resolutions.
@@ -407,7 +445,10 @@ impl CacheManager {
     pub(super) fn extend_configured(
         &self,
         driver: impl Into<String>,
-        factory: impl Fn(&CacheManager, &Value, Option<&StoreConfig>) -> CacheResult<Repository> + Send + Sync + 'static,
+        factory: impl Fn(&CacheManager, &Value, Option<&StoreConfig>) -> CacheResult<Repository>
+        + Send
+        + Sync
+        + 'static,
     ) -> CacheResult<&Self> {
         let driver = driver.into();
         if driver.is_empty() {
@@ -447,7 +488,10 @@ impl CacheManager {
     }
 
     fn register(&self, name: String, store: Registered) {
-        let previous = self.inner.registered.write()
+        let previous = self
+            .inner
+            .registered
+            .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(name.clone(), store);
         self.inner.stores.forget(&name);
@@ -461,8 +505,14 @@ impl CacheManager {
         {
             names.extend(stores.into_iter().map(|(name, _)| name));
         }
-        names.extend(self.inner.registered.read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner).keys().cloned());
+        names.extend(
+            self.inner
+                .registered
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .keys()
+                .cloned(),
+        );
         names.into_iter().collect()
     }
 
@@ -480,7 +530,11 @@ impl CacheManager {
         Ok(super::TypedRepository {
             memoized: false,
             source,
-            owner: manager.get_container().as_ref().map(Arc::downgrade).unwrap_or_default(),
+            owner: manager
+                .get_container()
+                .as_ref()
+                .map(Arc::downgrade)
+                .unwrap_or_default(),
         })
     }
 
@@ -517,8 +571,13 @@ impl CacheManager {
     /// Creates a fresh repository from a named store's configuration.
     pub fn resolve(&self, name: &str) -> CacheResult<Repository> {
         let manager = self.snapshot();
-        let registered = self.inner.registered.read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner).get(name).cloned();
+        let registered = self
+            .inner
+            .registered
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned();
         if let Some(Registered::Definition(store)) = &registered {
             let mut definition = store.as_ref().clone();
             // 只从序列化副本移除内存参数，工厂仍能读取原始类型及其配置。
@@ -530,13 +589,16 @@ impl CacheManager {
             return manager.build_selected(config, Some(store.as_ref()));
         }
         if let Some(Registered::Instance(store)) = registered {
-            let mut config = manager.config()?.get("cache.stores")
+            let mut config = manager
+                .config()?
+                .get("cache.stores")
                 .and_then(|stores| stores.get(name).filter(|v| v.is_object()).cloned())
                 .unwrap_or_else(|| serde_json::json!({}));
             config["store"] = name.into();
             let prefix = manager.prefix(&config)?.into();
             return manager.repository_selected(
-                Arc::new(super::string_adapter::Adapter { store, prefix }), &config,
+                Arc::new(super::string_adapter::Adapter { store, prefix }),
+                &config,
             );
         }
         manager.build(manager.store_config(name)?)
@@ -550,7 +612,9 @@ impl CacheManager {
             .config()?
             .get("cache.stores")
             .and_then(|stores| stores.get(name).cloned())
-            .or_else(|| matches!(name, "discard" | "memory").then(|| serde_json::json!({"driver": name})))
+            .or_else(|| {
+                matches!(name, "discard" | "memory").then(|| serde_json::json!({"driver": name}))
+            })
             .ok_or_else(|| CacheError::UnknownStore {
                 name: name.to_owned(),
             })?;
@@ -584,7 +648,11 @@ impl CacheManager {
         self.snapshot().build_selected(config, None)
     }
 
-    fn build_selected(&self, mut config: Value, definition: Option<&StoreConfig>) -> CacheResult<Repository> {
+    fn build_selected(
+        &self,
+        mut config: Value,
+        definition: Option<&StoreConfig>,
+    ) -> CacheResult<Repository> {
         let params = config
             .as_object_mut()
             .ok_or(CacheError::InvalidConfiguration)?;
@@ -694,13 +762,16 @@ impl CacheManager {
                     .database()?
                     .connection(connection.as_deref())
                     .map_err(backend)?;
-                Arc::new(DatabaseStore::new(
-                    connection,
-                    table,
-                    locks,
-                    lock_table,
-                    self.prefix(&config)?,
-                )?.prune_every(prune_every.unwrap_or_default()))
+                Arc::new(
+                    DatabaseStore::new(
+                        connection,
+                        table,
+                        locks,
+                        lock_table,
+                        self.prefix(&config)?,
+                    )?
+                    .prune_every(prune_every.unwrap_or_default()),
+                )
             }
         };
         self.repository(store, &config)

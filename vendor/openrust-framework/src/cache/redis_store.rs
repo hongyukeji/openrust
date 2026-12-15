@@ -66,7 +66,10 @@ impl RedisStore {
             }
             if self.data.is_cluster() {
                 for (key, value) in values {
-                    if !self.write_unit(key, value, Some(amount), None, unit).await? {
+                    if !self
+                        .write_unit(key, value, Some(amount), None, unit)
+                        .await?
+                    {
                         return Ok(false);
                     }
                 }
@@ -89,8 +92,12 @@ impl RedisStore {
     }
 
     async fn write_unit(
-        &self, key: &str, value: &Value, ttl: Option<NonZeroU64>,
-        condition: Option<&str>, unit: &str,
+        &self,
+        key: &str,
+        value: &Value,
+        ttl: Option<NonZeroU64>,
+        condition: Option<&str>,
+        unit: &str,
     ) -> CacheResult<bool> {
         let mut command = ::redis::cmd("SET");
         command
@@ -202,19 +209,27 @@ impl Store for RedisStore {
     }
 
     fn put_many<'a>(
-        &'a self, values: &'a [(String, Value)], seconds: NonZeroU64,
+        &'a self,
+        values: &'a [(String, Value)],
+        seconds: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         self.batch(values, seconds, "EX")
     }
 
     fn put_many_millis<'a>(
-        &'a self, values: &'a [(String, Value)], millis: NonZeroU64,
+        &'a self,
+        values: &'a [(String, Value)],
+        millis: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         self.batch(values, millis, "PX")
     }
 
     fn write_millis<'a>(
-        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        millis: NonZeroU64,
+        add: bool,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write_unit(key, value, Some(millis), add.then_some("NX"), "PX"))
     }
@@ -278,18 +293,22 @@ impl Store for RedisStore {
                 return 1";
             let millis = i64::try_from(ttl.map_or(0, NonZeroU64::get))
                 .map_err(|_| CacheError::InvalidValue)?;
-            let replaced: bool = self.data.query(
-                ::redis::cmd("EVAL")
-                    .arg(SCRIPT)
-                    .arg(2)
-                    .arg(self.data.key(&self.key(&entries[0].0)))
-                    .arg(self.data.key(&self.key(&entries[1].0)))
-                    .arg(encode(expected[0])?)
-                    .arg(encode(expected[1])?)
-                    .arg(encode(&entries[0].1)?)
-                    .arg(encode(&entries[1].1)?)
-                    .arg(millis),
-            ).await.map_err(backend)?;
+            let replaced: bool = self
+                .data
+                .query(
+                    ::redis::cmd("EVAL")
+                        .arg(SCRIPT)
+                        .arg(2)
+                        .arg(self.data.key(&self.key(&entries[0].0)))
+                        .arg(self.data.key(&self.key(&entries[1].0)))
+                        .arg(encode(expected[0])?)
+                        .arg(encode(expected[1])?)
+                        .arg(encode(&entries[0].1)?)
+                        .arg(encode(&entries[1].1)?)
+                        .arg(millis),
+                )
+                .await
+                .map_err(backend)?;
             Ok(Some(replaced))
         })
     }
@@ -315,16 +334,19 @@ impl Store for RedisStore {
                 return 1";
             let millis = i64::try_from(ttl.as_nanos().div_ceil(1_000_000))
                 .map_err(|_| CacheError::InvalidValue)?;
-            self.data.query(
-                ::redis::cmd("EVAL")
-                    .arg(SCRIPT)
-                    .arg(1)
-                    .arg(self.data.key(&self.key(key)))
-                    .arg(u8::from(expected.is_some()))
-                    .arg(expected.map(encode).transpose()?.unwrap_or_default())
-                    .arg(encode(value)?)
-                    .arg(millis),
-            ).await.map_err(backend)
+            self.data
+                .query(
+                    ::redis::cmd("EVAL")
+                        .arg(SCRIPT)
+                        .arg(1)
+                        .arg(self.data.key(&self.key(key)))
+                        .arg(u8::from(expected.is_some()))
+                        .arg(expected.map(encode).transpose()?.unwrap_or_default())
+                        .arg(encode(value)?)
+                        .arg(millis),
+                )
+                .await
+                .map_err(backend)
         })
     }
 
@@ -387,21 +409,29 @@ impl Store for RedisStore {
     ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
         Box::pin(async move {
             // 使用字符串返回结果，避免 Lua 数值丢失 64 位整数精度。
-            let value: Option<String> = self.data.query(
-                ::redis::cmd("EVAL")
-                    .arg("if redis.call('EXISTS',KEYS[1]) == 0 then
+            let value: Option<String> = self
+                .data
+                .query(
+                    ::redis::cmd("EVAL")
+                        .arg(
+                            "if redis.call('EXISTS',KEYS[1]) == 0 then
                             if ARGV[2] == '0' then return false end
                             redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
                           else
                             redis.call('INCRBY',KEYS[1],ARGV[1])
                           end
-                          return redis.call('GET',KEYS[1])")
-                    .arg(1)
-                    .arg(self.data.key(&self.key(key)))
-                    .arg(amount)
-                    .arg(create_ms.map_or(0, std::num::NonZeroU64::get)),
-            ).await.map_err(backend)?;
-            value.map(|n| n.parse().map_err(|_| CacheError::InvalidValue)).transpose()
+                          return redis.call('GET',KEYS[1])",
+                        )
+                        .arg(1)
+                        .arg(self.data.key(&self.key(key)))
+                        .arg(amount)
+                        .arg(create_ms.map_or(0, std::num::NonZeroU64::get)),
+                )
+                .await
+                .map_err(backend)?;
+            value
+                .map(|n| n.parse().map_err(|_| CacheError::InvalidValue))
+                .transpose()
         })
     }
 

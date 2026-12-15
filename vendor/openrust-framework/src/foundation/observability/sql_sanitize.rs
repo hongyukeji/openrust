@@ -88,7 +88,6 @@ pub(super) fn sanitize(sql: &str, driver: &str) -> Option<String> {
     Some(out)
 }
 
-
 fn string_end(bytes: &[u8], start: usize, quote: u8, backslashes: bool) -> Option<usize> {
     let mut i = start + 1;
     while i < bytes.len() {
@@ -103,14 +102,22 @@ fn string_end(bytes: &[u8], start: usize, quote: u8, backslashes: bool) -> Optio
     None
 }
 
-
 fn number_length(bytes: &[u8]) -> usize {
     if bytes.len() > 2 && bytes[0] == b'0' && matches!(bytes[1], b'x' | b'X' | b'b' | b'B') {
-        return 2 + bytes[2..].iter().take_while(|byte| byte.is_ascii_hexdigit()).count();
+        return 2 + bytes[2..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_hexdigit())
+            .count();
     }
-    let mut i = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let mut i = bytes
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
     if bytes.get(i) == Some(&b'.') {
-        i += 1 + bytes[i + 1..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+        i += 1 + bytes[i + 1..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
     }
     if matches!(bytes.get(i), Some(b'e' | b'E')) {
         let sign = usize::from(matches!(bytes.get(i + 1), Some(b'+' | b'-')));
@@ -134,9 +141,13 @@ pub(super) fn error_code(mut source: &(dyn std::error::Error + 'static)) -> Opti
     for _ in 0..32 {
         let code = if let Some(error) = source.downcast_ref::<tokio_postgres::Error>() {
             error.code().map(|state| state.code().to_owned())
-        } else if let Some(mysql_async::Error::Server(error)) = source.downcast_ref::<mysql_async::Error>() {
+        } else if let Some(mysql_async::Error::Server(error)) =
+            source.downcast_ref::<mysql_async::Error>()
+        {
             Some(error.code.to_string())
-        } else if let Some(rusqlite::Error::SqliteFailure(error, _)) = source.downcast_ref::<rusqlite::Error>() {
+        } else if let Some(rusqlite::Error::SqliteFailure(error, _)) =
+            source.downcast_ref::<rusqlite::Error>()
+        {
             Some(error.extended_code.to_string())
         } else if let Some(sqlx::Error::Database(error)) = source.downcast_ref::<sqlx::Error>() {
             error.code().map(|code| code.into_owned())
@@ -144,9 +155,12 @@ pub(super) fn error_code(mut source: &(dyn std::error::Error + 'static)) -> Opti
             None
         };
         if let Some(code) = code {
-            return (!code.is_empty() && code.len() <= 10
-                && code.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()))
-                .then_some(code);
+            return (!code.is_empty()
+                && code.len() <= 10
+                && code
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()))
+            .then_some(code);
         }
         source = source.source()?;
     }

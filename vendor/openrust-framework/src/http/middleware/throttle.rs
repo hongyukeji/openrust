@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     rate_limit::{self, Limit},
     time::ZonedDateTimeArithmetic,
 };
@@ -24,13 +24,25 @@ enum Scope {
 
 impl Throttle {
     pub fn new(limit: Limit) -> Self {
-        Self { limits: vec![limit], bucket: None, scope: Scope::Client }
+        Self {
+            limits: vec![limit],
+            bucket: None,
+            scope: Scope::Client,
+        }
     }
 
-    pub fn per_second(max: u32) -> Self { Self::new(Limit::per_second(max)) }
-    pub fn per_minute(max: u32) -> Self { Self::new(Limit::per_minute(max)) }
-    pub fn per_hour(max: u32) -> Self { Self::new(Limit::per_hour(max)) }
-    pub fn per_day(max: u32) -> Self { Self::new(Limit::per_day(max)) }
+    pub fn per_second(max: u32) -> Self {
+        Self::new(Limit::per_second(max))
+    }
+    pub fn per_minute(max: u32) -> Self {
+        Self::new(Limit::per_minute(max))
+    }
+    pub fn per_hour(max: u32) -> Self {
+        Self::new(Limit::per_hour(max))
+    }
+    pub fn per_day(max: u32) -> Self {
+        Self::new(Limit::per_day(max))
+    }
     pub fn per(max: u32, span: impl Into<ZonedDateTimeArithmetic>) -> Self {
         Self::new(Limit::per(max, span))
     }
@@ -71,7 +83,9 @@ impl Throttle {
         }
         match &self.scope {
             Scope::Global => key.push_str("|global"),
-            Scope::Custom(value) => { let _ = write!(key, "|by:{value:?}"); }
+            Scope::Custom(value) => {
+                let _ = write!(key, "|by:{value:?}");
+            }
             Scope::Client => {
                 if let Some(identity) = request.resolve_identity().await? {
                     let _ = write!(key, "|user:{}", identity.key);
@@ -85,15 +99,28 @@ impl Throttle {
 }
 
 impl Middleware for Throttle {
-    fn handle<'a>(&'a self, request: &'a mut Request, next: BorrowedNext<'a>) -> HttpFuture<'a, Result<Response, HttpError>> {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let key = self.key(request).await?;
-            let keys: Vec<_> = self.limits.iter().map(|limit| format!("{key}|per:{}", limit.millis())).collect();
-            let limits: Vec<_> = keys.iter().zip(&self.limits).map(|(key, limit)| (key.as_str(), *limit)).collect();
+            let keys: Vec<_> = self
+                .limits
+                .iter()
+                .map(|limit| format!("{key}|per:{}", limit.millis()))
+                .collect();
+            let limits: Vec<_> = keys
+                .iter()
+                .zip(&self.limits)
+                .map(|(key, limit)| (key.as_str(), *limit))
+                .collect();
             let quota = rate_limit::admit(&limits).await??;
             let mut response = next.run(request).await;
             let headers = &mut response.parts_mut().headers;
-            let remaining = headers.get("x-ratelimit-remaining")
+            let remaining = headers
+                .get("x-ratelimit-remaining")
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse::<u32>().ok());
             if remaining.is_none_or(|value| value > quota.remaining()) {

@@ -22,7 +22,12 @@ impl<'a> CallbackForm<'a> {
     pub(crate) fn parse(body: &'a [u8]) -> Option<Self> {
         // 表单解析器会替换无效 UTF-8；验签前先拒绝损坏的转义和字节序列。
         for (offset, byte) in body.iter().enumerate() {
-            if *byte == b'%' && !body.get(offset + 1..offset + 3)?.iter().all(u8::is_ascii_hexdigit) {
+            if *byte == b'%'
+                && !body
+                    .get(offset + 1..offset + 3)?
+                    .iter()
+                    .all(u8::is_ascii_hexdigit)
+            {
                 return None;
             }
         }

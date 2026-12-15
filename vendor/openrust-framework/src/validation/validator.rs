@@ -1900,7 +1900,9 @@ impl Validator {
                     candidate.as_ref().is_some_and(|candidate| match matcher {
                         Some(compare) => super::collection_members::members(value)
                             .is_some_and(|mut items| items.any(|item| compare(item, candidate))),
-                        None => submitted.as_ref().is_some_and(|set| set.contains(candidate)),
+                        None => submitted
+                            .as_ref()
+                            .is_some_and(|set| set.contains(candidate)),
                     })
                 };
                 let failed = if *contains {
@@ -2771,8 +2773,12 @@ pub(super) fn fallback(rule: &str) -> &str {
             "The :attribute field must only contain letters, numbers, dashes, and underscores."
         }
         "alpha_num" => "The :attribute field must only contain letters and numbers.",
-        "allowed_keys" | "array_keys" => "The :attribute field must only contain the following keys: :values.",
-        "required_keys" | "required_array_keys" => "The :attribute field must contain entries for: :values.",
+        "allowed_keys" | "array_keys" => {
+            "The :attribute field must only contain the following keys: :values."
+        }
+        "required_keys" | "required_array_keys" => {
+            "The :attribute field must contain entries for: :values."
+        }
         "in_array_keys" => {
             "The :attribute field must contain at least one of the following keys: :values."
         }
@@ -2936,7 +2942,9 @@ fn relation_equal(
                 .zip(super::numeric_rule::number(right))
                 .is_some_and(|(a, b)| a == b);
     }
-    if let (Some(Comparison::Normalize(a)), Some(Comparison::Normalize(b))) = (left_kind, right_kind) {
+    if let (Some(Comparison::Normalize(a)), Some(Comparison::Normalize(b))) =
+        (left_kind, right_kind)
+    {
         let mut left = left.clone();
         let mut right = right.clone();
         a(&mut left);

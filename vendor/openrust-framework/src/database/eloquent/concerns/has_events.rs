@@ -216,11 +216,21 @@ async fn fire_snapshot<M: Model>(
     let mut context = transaction.map_or_else(EventContext::new, EventContext::in_transaction);
     application_scope(container, async move {
         match event {
-            ModelEvent::Created => dispatcher.dispatch_model(Created { model }, &mut context).await,
-            ModelEvent::Deleted => dispatcher.dispatch_model(Deleted { model }, &mut context).await,
+            ModelEvent::Created => {
+                dispatcher
+                    .dispatch_model(Created { model }, &mut context)
+                    .await
+            }
+            ModelEvent::Deleted => {
+                dispatcher
+                    .dispatch_model(Deleted { model }, &mut context)
+                    .await
+            }
             _ => unreachable!(),
         }
-    }).await.map_err(|error| DatabaseError::ModelEvent(Box::new(error)))
+    })
+    .await
+    .map_err(|error| DatabaseError::ModelEvent(Box::new(error)))
 }
 
 pub(in crate::database::eloquent) async fn fire_with_transaction<M: Model>(

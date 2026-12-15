@@ -38,7 +38,11 @@ impl Code {
             Self::Rgb([red, green, blue]) => format!("\x1b[{layer};2;{red};{green};{blue}m"),
             Self::Indexed(index) => format!("\x1b[{layer};5;{index}m"),
             Self::Ansi(index) => {
-                let code = if index < 8 { 30 + index } else { 90 + index - 8 } + if background { 10 } else { 0 };
+                let code = if index < 8 {
+                    30 + index
+                } else {
+                    90 + index - 8
+                } + if background { 10 } else { 0 };
                 format!("\x1b[{code}m")
             }
         }

@@ -95,7 +95,10 @@ pub(crate) struct Metadata {
 impl Metadata {
     pub(crate) fn capture(request: &Request) -> Self {
         Self {
-            auth_cache: request.extensions().get::<crate::auth::AuthCache>().cloned(),
+            auth_cache: request
+                .extensions()
+                .get::<crate::auth::AuthCache>()
+                .cloned(),
             page_form: request.cached_page_form().map(str::to_owned),
             uri: request.effective_uri().clone(),
             host: request.headers().get(http::header::HOST).cloned(),
@@ -136,15 +139,20 @@ pub(crate) struct SessionWindow {
 impl SessionWindow {
     pub(crate) fn current() -> Option<Self> {
         let window = SESSION_WINDOW.try_with(Clone::clone).ok()??;
-        with_context(|context| std::ptr::eq(window.owner.as_ptr(), context))?
-            .then_some(window)
+        with_context(|context| std::ptr::eq(window.owner.as_ptr(), context))?.then_some(window)
     }
 
-    pub(crate) fn with<T>(&self, operation: impl FnOnce(&mut crate::session::Store) -> T) -> Option<T> {
+    pub(crate) fn with<T>(
+        &self,
+        operation: impl FnOnce(&mut crate::session::Store) -> T,
+    ) -> Option<T> {
         if !Arc::ptr_eq(&Self::current()?.source, &self.source) {
             return None;
         }
-        let window = self.source.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let window = self
+            .source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let source = window.upgrade()?;
         let mut request = source.try_lock().ok()?;
         Some(operation(request.session_mut().ok()?))
@@ -163,7 +171,10 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
     impl Drop for Restore<'_> {
         fn drop(&mut self) {
             if let Some(window) = self.window.take() {
-                *window.source.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Weak::new();
+                *window
+                    .source
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Weak::new();
             }
             let mut request = self
                 .source
@@ -182,12 +193,16 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
             crate::http::Body::empty(),
         ),
     );
-    let owner = CURRENT.try_with(|current| {
-        let active = current.as_ref()?;
-        let metadata = active.metadata.lock().expect("请求元数据锁已损坏");
-        (original.has_session() && Arc::ptr_eq(&metadata.attributes.0, &original.attributes().0))
+    let owner = CURRENT
+        .try_with(|current| {
+            let active = current.as_ref()?;
+            let metadata = active.metadata.lock().expect("请求元数据锁已损坏");
+            (original.has_session()
+                && Arc::ptr_eq(&metadata.attributes.0, &original.attributes().0))
             .then(|| Arc::downgrade(active))
-    }).ok().flatten();
+        })
+        .ok()
+        .flatten();
     let slot = Arc::new(tokio::sync::Mutex::new(original));
     let window = owner.map(|owner| SessionWindow {
         owner,
@@ -198,7 +213,9 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
         destination: request,
         source: slot.clone(),
     };
-    let value = SESSION_WINDOW.scope(window, RESOLVING_REQUEST.scope(Some(slot), future)).await;
+    let value = SESSION_WINDOW
+        .scope(window, RESOLVING_REQUEST.scope(Some(slot), future))
+        .await;
     drop(restore);
     value
 }
@@ -312,7 +329,8 @@ pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>, Option<Session
 impl StreamRequestScope {
     pub(crate) fn is_current_request(&self) -> bool {
         self.1.as_ref().is_some_and(|expected| {
-            SessionWindow::current().is_some_and(|active| Arc::ptr_eq(&active.source, &expected.source))
+            SessionWindow::current()
+                .is_some_and(|active| Arc::ptr_eq(&active.source, &expected.source))
         })
     }
 
@@ -417,8 +435,13 @@ pub(crate) fn base_url() -> Option<String> {
 }
 
 pub(crate) fn owns_auth_cache(cache: &crate::auth::AuthCache) -> bool {
-    with_context(|context| context.auth_cache.as_ref().is_some_and(|active| active.same_request(cache)))
-        .unwrap_or(false)
+    with_context(|context| {
+        context
+            .auth_cache
+            .as_ref()
+            .is_some_and(|active| active.same_request(cache))
+    })
+    .unwrap_or(false)
 }
 
 fn with_metadata<T>(get: impl FnOnce(&Metadata) -> T) -> Option<T> {
@@ -545,10 +568,7 @@ pub(crate) fn set_session_state(request: &Request, state: Option<crate::session:
                 .0,
             &request.attributes().0,
         ) {
-            *context
-                .session_state
-                .lock()
-                .expect("请求会话状态锁已损坏") = state;
+            *context.session_state.lock().expect("请求会话状态锁已损坏") = state;
         }
     });
 }

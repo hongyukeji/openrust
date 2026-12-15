@@ -1,12 +1,12 @@
 // 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
+use super::{Channel, NotifiedBy};
+use crate::mail::{Email, Mailable};
+use crate::notifications::{ChannelManager, NotificationFacade};
+use crate::sms::Sms;
+use crate::support::facades::Facade;
 use std::any::{Any, type_name};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use super::{Channel, NotifiedBy};
-use crate::mail::{Email, Mailable};
-use crate::sms::Sms;
-use crate::notifications::{ChannelManager, NotificationFacade};
-use crate::support::facades::Facade;
 
 #[derive(Clone, PartialEq)]
 pub enum Route {
@@ -20,7 +20,11 @@ pub(crate) struct Fakes(Mutex<Vec<Arc<Recording>>>);
 
 impl Fakes {
     pub(super) fn active(&self) -> Option<Arc<Recording>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).last().cloned()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last()
+            .cloned()
     }
 }
 
@@ -28,7 +32,12 @@ impl Fakes {
 pub fn fake() -> NotificationFake {
     let manager = NotificationFacade::get_facade_root().expect("通知替身需要活动的应用上下文");
     let recording = Arc::new(Recording::default());
-    manager.typed_fakes.0.lock().unwrap_or_else(PoisonError::into_inner).push(recording.clone());
+    manager
+        .typed_fakes
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(recording.clone());
     NotificationFake { manager, recording }
 }
 
@@ -40,7 +49,11 @@ pub struct NotificationFake {
 
 impl Drop for NotificationFake {
     fn drop(&mut self) {
-        self.manager.typed_fakes.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.manager
+            .typed_fakes
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .retain(|recording| !Arc::ptr_eq(recording, &self.recording));
     }
 }
@@ -59,7 +72,10 @@ impl NotificationFake {
             .into_iter()
             .filter_map(|(notification, messages)| {
                 let notification = notification.downcast::<T>().ok()?;
-                Some(SentNotification { notification, messages })
+                Some(SentNotification {
+                    notification,
+                    messages,
+                })
             })
             .collect()
     }
@@ -84,7 +100,10 @@ impl NotificationFake {
     }
 
     #[track_caller]
-    pub fn assert_sent_to<T: Send + Sync + 'static>(&self, notifiable: &impl NotifiedBy<T>) -> &Self {
+    pub fn assert_sent_to<T: Send + Sync + 'static>(
+        &self,
+        notifiable: &impl NotifiedBy<T>,
+    ) -> &Self {
         self.assert_sent_to_where::<T>(notifiable, |_| true)
     }
 
@@ -107,10 +126,16 @@ impl NotificationFake {
     }
 
     #[track_caller]
-    pub fn assert_not_sent_to<T: Send + Sync + 'static>(&self, notifiable: &impl NotifiedBy<T>) -> &Self {
+    pub fn assert_not_sent_to<T: Send + Sync + 'static>(
+        &self,
+        notifiable: &impl NotifiedBy<T>,
+    ) -> &Self {
         let routes = notifiable.__routes();
         assert!(
-            !self.sent::<T>().iter().any(|sent| sent.messages.routes == routes),
+            !self
+                .sent::<T>()
+                .iter()
+                .any(|sent| sent.messages.routes == routes),
             "a `{}` was sent to the notifiable; recorded notifications: {:?}",
             type_name::<T>(),
             self.recorded(),
@@ -145,12 +170,19 @@ impl NotificationFake {
         self
     }
 
-
     fn recorded(&self) -> Vec<String> {
-        self.recording.records().iter().map(|record| {
-            let mode = if record.messages.queued { "queued" } else { "sent" };
-            format!("{} {mode}", record.name)
-        }).collect()
+        self.recording
+            .records()
+            .iter()
+            .map(|record| {
+                let mode = if record.messages.queued {
+                    "queued"
+                } else {
+                    "sent"
+                };
+                format!("{} {mode}", record.name)
+            })
+            .collect()
     }
 }
 
@@ -162,7 +194,6 @@ impl fmt::Debug for NotificationFake {
     }
 }
 
-
 pub struct SentNotification<T> {
     notification: Arc<T>,
     messages: Messages,
@@ -170,8 +201,10 @@ pub struct SentNotification<T> {
 
 impl<T> fmt::Debug for SentNotification<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SentNotification").field("type", &type_name::<T>())
-            .field("queued", &self.queued()).finish_non_exhaustive()
+        f.debug_struct("SentNotification")
+            .field("type", &type_name::<T>())
+            .field("queued", &self.queued())
+            .finish_non_exhaustive()
     }
 }
 
@@ -239,7 +272,6 @@ impl<T> Clone for SentNotification<T> {
     }
 }
 
-
 #[derive(Default)]
 pub(super) struct Recording(Mutex<Vec<Record>>);
 
@@ -250,11 +282,18 @@ struct Record {
 }
 
 impl Recording {
-    pub(super) fn record<T: Send + Sync + 'static>(&self, notification: T, deliveries: Vec<Messages>) {
+    pub(super) fn record<T: Send + Sync + 'static>(
+        &self,
+        notification: T,
+        deliveries: Vec<Messages>,
+    ) {
         let notification: Arc<dyn Any + Send + Sync> = Arc::new(notification);
-        self.records().extend(deliveries.into_iter().map(|messages| Record {
-            notification: notification.clone(), name: type_name::<T>(), messages,
-        }));
+        self.records()
+            .extend(deliveries.into_iter().map(|messages| Record {
+                notification: notification.clone(),
+                name: type_name::<T>(),
+                messages,
+            }));
     }
 
     fn records(&self) -> MutexGuard<'_, Vec<Record>> {

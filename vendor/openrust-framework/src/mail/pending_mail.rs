@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{database::Transaction, queue::DispatchOptions};
 
 use super::{
-    MailManager, MailResult, Mailable, DeliveredMessage, SentMessage,
+    DeliveredMessage, MailManager, MailResult, Mailable, SentMessage,
     mailables::{Address, Envelope},
 };
 
@@ -47,22 +47,34 @@ impl PendingMail {
     pub fn send_background<M: Mailable + 'static>(self, mailable: M) -> crate::Result<()> {
         let caller = Location::caller();
         let mailer = self.resolve(&mailable)?;
-        super::background::send(mailer, mailable, self.recipients)
-            .map_err(|error| error.at(caller))
+        super::background::send(mailer, mailable, self.recipients).map_err(|error| error.at(caller))
     }
 
     pub(super) fn deferred() -> Self {
-        Self { manager: (), mailer: None, recipients: Recipients::default() }
+        Self {
+            manager: (),
+            mailer: None,
+            recipients: Recipients::default(),
+        }
     }
 
     #[track_caller]
     pub fn send<M: Mailable>(self, mailable: M) -> PendingSend<M> {
-        PendingSend { mail: self, mailable, caller: Location::caller() }
+        PendingSend {
+            mail: self,
+            mailable,
+            caller: Location::caller(),
+        }
     }
 
     #[track_caller]
     pub fn queue<M: Mailable>(self, mailable: M) -> PendingQueue<M> {
-        PendingQueue { mail: self, mailable, options: crate::queue::Placement::default(), caller: Location::caller() }
+        PendingQueue {
+            mail: self,
+            mailable,
+            options: crate::queue::Placement::default(),
+            caller: Location::caller(),
+        }
     }
 
     fn resolve(&self, mailable: &dyn Mailable) -> MailResult<Arc<super::Mailer>> {
@@ -87,7 +99,11 @@ impl<M: Mailable + 'static> IntoFuture for PendingSend<M> {
             let send = async move {
                 let mailer = self.mail.resolve(&self.mailable)?;
                 if let Some(fake) = mailer.typed_fakes.active() {
-                    let prepared = super::PreparedMail::prepare(&mailer, &self.mailable, self.mail.recipients)?;
+                    let prepared = super::PreparedMail::prepare(
+                        &mailer,
+                        &self.mailable,
+                        self.mail.recipients,
+                    )?;
                     fake.sent(self.mailable, mailer.name.clone(), prepared.draft)?;
                     return Ok(SentMessage::default());
                 }
@@ -134,13 +150,18 @@ impl<M: Mailable + 'static> IntoFuture for PendingQueue<M> {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let caller = self.caller;
-            let mailer = self.mail.resolve(&self.mailable)
+            let mailer = self
+                .mail
+                .resolve(&self.mailable)
                 .map_err(|error| crate::Error::from(error).at(caller))?;
-            let message = super::PreparedMail::prepare(&mailer, &self.mailable, self.mail.recipients)
-                .map_err(|error| crate::Error::from(error).at(caller))?;
+            let message =
+                super::PreparedMail::prepare(&mailer, &self.mailable, self.mail.recipients)
+                    .map_err(|error| crate::Error::from(error).at(caller))?;
             let subject = self.mailable.queue_subject_type();
-            message.queue_after_commit(mailer, subject, self.options.into_options(), self.mailable)
-                .await.map_err(|error| error.at(caller))
+            message
+                .queue_after_commit(mailer, subject, self.options.into_options(), self.mailable)
+                .await
+                .map_err(|error| error.at(caller))
         })
     }
 }
@@ -153,7 +174,6 @@ impl PendingMail<Arc<MailManager>> {
             recipients: Recipients::to(addresses),
         }
     }
-
 }
 
 impl<B> PendingMail<B> {
@@ -181,12 +201,12 @@ impl<B> PendingMail<B> {
         self.recipients.locale = Some(locale.into());
         self
     }
-
 }
 
 impl PendingMail<Arc<MailManager>> {
     fn resolve(&self, mailable: &dyn Mailable) -> MailResult<Arc<super::Mailer>> {
-        self.manager.mailer(self.mailer.as_deref().or_else(|| mailable.mailer()))
+        self.manager
+            .mailer(self.mailer.as_deref().or_else(|| mailable.mailer()))
     }
 
     pub async fn send(self, mailable: &dyn Mailable) -> MailResult<Option<DeliveredMessage>> {

@@ -112,7 +112,12 @@ impl QueryValue<'_> {
             Self::Timestamp(_) => Type::TIMESTAMPTZ,
             Self::Uuid(_) => Type::UUID,
             Self::OwnedText(_) => Type::TEXT,
-            Self::Vector(_) => Type::new("vector".into(), 0, tokio_postgres::types::Kind::Simple, String::new()),
+            Self::Vector(_) => Type::new(
+                "vector".into(),
+                0,
+                tokio_postgres::types::Kind::Simple,
+                String::new(),
+            ),
             Self::Text(_)
             | Self::Ulid(_)
             | Self::Enum(_)

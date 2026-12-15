@@ -15,8 +15,12 @@ impl ReceiptPayload {
             .get(CONTENT_TYPE)
             .map(|header| header.to_str().map_err(|_| Error::InvalidRecord))
             .transpose()?;
-        let mut native =
-            original_request(request.method(), request.uri(), request.shared_body(), media_type)?;
+        let mut native = original_request(
+            request.method(),
+            request.uri(),
+            request.shared_body(),
+            media_type,
+        )?;
         let input = native.input(None).await?.unwrap_or_default();
         let attachment_media_type = if webhook.config().store_attachments()?
             && media_type.is_some_and(is_multipart)

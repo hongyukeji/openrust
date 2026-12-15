@@ -50,7 +50,8 @@ impl PendingBulk {
         super::after_commit(move || async move {
             manager.send_bulk(routed).await?;
             Ok(())
-        }).await?;
+        })
+        .await?;
         Ok(ids)
     }
 }

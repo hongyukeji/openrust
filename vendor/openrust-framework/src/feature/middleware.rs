@@ -8,7 +8,7 @@ use crate::{
         auth::Authenticatable as RequestUser, container::Container as _, http::Middleware,
         routing::Handler,
     },
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::IntoRouteHandler,
     support::facades::{Config, current_container},
 };

@@ -1,6 +1,9 @@
 use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult, Query, QueryDecode};
 
-use super::{Builder, Column, ColumnOperation, Distinct, OrderClause, SourceKind, Subselect, chunks::named_projection};
+use super::{
+    Builder, Column, ColumnOperation, Distinct, OrderClause, SourceKind, Subselect,
+    chunks::named_projection,
+};
 
 enum Projection {
     Single,
@@ -12,7 +15,8 @@ enum Projection {
 impl<'connection> Builder<'connection> {
     pub(in crate::database) fn include_distinct_model(mut self, table: &str) -> Self {
         if matches!(self.distinct, Distinct::All) && self.groups.is_empty() {
-            self.columns.insert(0, Column::Identifier(format!("{table}.*")));
+            self.columns
+                .insert(0, Column::Identifier(format!("{table}.*")));
         }
         self
     }
@@ -67,7 +71,8 @@ impl<'connection> Builder<'connection> {
             std::panic::Location::caller(),
             async move {
                 let (query, tx) = prepared?;
-                let statement = Self::aggregate_projection(query, tx.as_ref(), function, column).await?;
+                let statement =
+                    Self::aggregate_projection(query, tx.as_ref(), function, column).await?;
                 Ok(statement.scalar::<Option<T>>().await?.flatten())
             },
         ))
@@ -140,17 +145,21 @@ impl<'connection> Builder<'connection> {
         if self.joins.is_empty() {
             // UNION 的列名由首分支决定，其余分支只能按位置对应。
             let resolve = |requested: &mut String| {
-                let Some((_, name)) = requested.rsplit_once('.') else { return };
+                let Some((_, name)) = requested.rsplit_once('.') else {
+                    return;
+                };
                 let position = std::iter::once(&first.columns)
                     .chain(first.unions.iter().filter_map(|(_, branch)| match branch {
                         Subselect::Query(member) => Some(&member.columns),
                         Subselect::Failed(_) => None,
                     }))
-                    .find_map(|columns| columns.iter().position(|column| {
-                        named_projection(column).is_some_and(|(source, _)| {
-                            super::chunks::projection_matches(source, requested.as_str(), name)
+                    .find_map(|columns| {
+                        columns.iter().position(|column| {
+                            named_projection(column).is_some_and(|(source, _)| {
+                                super::chunks::projection_matches(source, requested.as_str(), name)
+                            })
                         })
-                    }));
+                    });
                 if let Some(output) = position.and_then(|i| first.columns.get(i)?.pluck_output()) {
                     *requested = format!("{alias}.{output}");
                 }
@@ -166,7 +175,8 @@ impl<'connection> Builder<'connection> {
                 }
             }
             for order in &mut self.orders {
-                if let OrderClause::Column { column, .. } | OrderClause::Expression(column) = order {
+                if let OrderClause::Column { column, .. } | OrderClause::Expression(column) = order
+                {
                     column.map_identifiers(&resolve);
                 }
             }
@@ -184,10 +194,12 @@ impl<'connection> Builder<'connection> {
             selections.push(Column::from("*"));
         }
         for selection in selections {
-            if matches!(&selection, Column::Identifier(name) if name == "*" || name.ends_with(".*")) {
+            if matches!(&selection, Column::Identifier(name) if name == "*" || name.ends_with(".*"))
+            {
                 let probe = self.clone_connection_query()?.select([selection]);
                 let names = probe.page_projection(true, tx).await?;
-                self.columns.extend(names.into_iter().map(Column::Identifier));
+                self.columns
+                    .extend(names.into_iter().map(Column::Identifier));
             } else {
                 self.columns.push(selection);
             }
@@ -262,7 +274,10 @@ impl<'connection> Builder<'connection> {
         }
         query.prepare_execution()?;
         let Column::Identifier(requested) = &column else {
-            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
+            return Ok((
+                query.select([column]).into_read_query(tx),
+                Projection::Single,
+            ));
         };
         if !requested.contains('.') {
             if requested != "*"
@@ -271,9 +286,15 @@ impl<'connection> Builder<'connection> {
                     .iter()
                     .any(|selected| selected.pluck_output() == Some(requested.as_str()))
             {
-                return Ok((query.into_read_query(tx), Projection::Name(requested.clone())));
+                return Ok((
+                    query.into_read_query(tx),
+                    Projection::Name(requested.clone()),
+                ));
             }
-            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
+            return Ok((
+                query.select([column]).into_read_query(tx),
+                Projection::Single,
+            ));
         }
 
         let name = requested.rsplit('.').next().unwrap_or(requested);
@@ -293,7 +314,10 @@ impl<'connection> Builder<'connection> {
                     .then_some((index, source, output))
                 })
         else {
-            return Ok((query.select([column]).into_read_query(tx), Projection::Single));
+            return Ok((
+                query.select([column]).into_read_query(tx),
+                Projection::Single,
+            ));
         };
         if source != requested {
             let output = output.to_owned();
@@ -324,13 +348,19 @@ impl<'connection> Builder<'connection> {
 fn unique_outputs(columns: &mut [Column]) {
     use std::collections::HashSet;
 
-    let reserved: HashSet<_> = columns.iter().filter_map(Column::pluck_output)
-        .map(str::to_ascii_lowercase).collect();
+    let reserved: HashSet<_> = columns
+        .iter()
+        .filter_map(Column::pluck_output)
+        .map(str::to_ascii_lowercase)
+        .collect();
     let mut seen = HashSet::new();
-    let mut aliases = (0_u64..).map(|n| format!("aggregate_column_{n}"))
+    let mut aliases = (0_u64..)
+        .map(|n| format!("aggregate_column_{n}"))
         .filter(|name| !reserved.contains(name));
     for column in columns {
-        let Some((source, name)) = named_projection(column) else { continue };
+        let Some((source, name)) = named_projection(column) else {
+            continue;
+        };
         if name == "*" || seen.insert(name.to_ascii_lowercase()) {
             continue;
         }
@@ -350,10 +380,15 @@ fn unique_outputs(columns: &mut [Column]) {
 
 fn map_aggregate_operand(column: &mut Column, columns: &[Column]) {
     column.map_identifiers(&|requested| {
-        let Some((_, name)) = requested.rsplit_once('.') else { return };
-        let output = columns.iter().filter_map(named_projection).find(|(source, _)| {
-            super::chunks::projection_matches(source, requested.as_str(), name)
-        });
+        let Some((_, name)) = requested.rsplit_once('.') else {
+            return;
+        };
+        let output = columns
+            .iter()
+            .filter_map(named_projection)
+            .find(|(source, _)| {
+                super::chunks::projection_matches(source, requested.as_str(), name)
+            });
         if let Some((_, output)) = output {
             *requested = output.to_owned();
         } else if columns.is_empty() || columns.iter().any(|c| c.pluck_output() == Some("*")) {

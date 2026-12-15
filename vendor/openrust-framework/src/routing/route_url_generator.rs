@@ -317,7 +317,11 @@ impl RouteUrlGenerator {
         }
         // 通配符值中的空段属于参数，不是路由模板的分隔符。
         if mode == Parameters::Handler && self.path.contains("{*") {
-            let path = if self.path.starts_with('/') { path } else { format!("/{path}") };
+            let path = if self.path.starts_with('/') {
+                path
+            } else {
+                format!("/{path}")
+            };
             Ok((domain, path))
         } else {
             Ok((domain, format!("/{}", path.trim_start_matches('/'))))

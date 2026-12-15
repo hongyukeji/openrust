@@ -31,8 +31,6 @@
 //! `role="presentation"`, as plain blocks. Entities decode once, at the end of parsing, so values
 //! the view escaped come out as written.
 
-
-
 /// The plain text version of an email's HTML.
 pub(super) fn from_html(html: &str) -> String {
     let mut writer = Writer::default();
@@ -61,7 +59,8 @@ impl Element {
 }
 
 const VOID: [&str; 14] = [
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
+    "track", "wbr",
 ];
 
 const SKIPPED: [&str; 6] = ["head", "script", "style", "template", "title", "noscript"];
@@ -222,7 +221,10 @@ impl Writer {
             "br" => self.line.push('\n'),
             "hr" => self.block("---".to_owned()),
             "img" => {
-                if let Some(alt) = element.attribute("alt").filter(|alt| !alt.trim().is_empty()) {
+                if let Some(alt) = element
+                    .attribute("alt")
+                    .filter(|alt| !alt.trim().is_empty())
+                {
                     self.text(alt);
                 }
             }
@@ -373,7 +375,9 @@ fn raw_text(nodes: &[Node]) -> String {
 
 fn collect_rows(nodes: &[Node], rows: &mut Vec<Vec<String>>) {
     for node in nodes {
-        let Node::Element(element) = node else { continue };
+        let Node::Element(element) = node else {
+            continue;
+        };
         match element.name.as_str() {
             "tr" => rows.push(
                 element
@@ -474,7 +478,10 @@ fn attribute(markup: &str) -> (String, String, &str) {
             let end = inner.find(quote).unwrap_or(inner.len());
             (&inner[..end], inner.get(end + 1..).unwrap_or(""))
         }
-        _ => rest.split_at(rest.find(|c: char| c.is_whitespace() || c == '>').unwrap_or(rest.len())),
+        _ => rest.split_at(
+            rest.find(|c: char| c.is_whitespace() || c == '>')
+                .unwrap_or(rest.len()),
+        ),
     };
 
     (name, decode(value), after)
@@ -566,8 +573,9 @@ mod tests {
 
     #[test]
     fn escaped_values_decode_once_and_markup_inside_them_stays_text() {
-        let text =
-            from_html("<p>Q&amp;A with &lt;b&gt;Ann&lt;/b&gt; &copy; Acme&nbsp;Inc &amp;amp; &#x1F600; &bogus;</p>");
+        let text = from_html(
+            "<p>Q&amp;A with &lt;b&gt;Ann&lt;/b&gt; &copy; Acme&nbsp;Inc &amp;amp; &#x1F600; &bogus;</p>",
+        );
 
         assert_eq!(text, "Q&A with <b>Ann</b> © Acme Inc &amp; 😀 &bogus;");
     }
@@ -617,6 +625,9 @@ mod tests {
             from_html("<p>Open <b>bold</p><p>Next</i> 3 < 4 <"),
             "Open bold\n\nNext 3 < 4 <"
         );
-        assert_eq!(from_html("<a href='https://acme.test'"), "https://acme.test");
+        assert_eq!(
+            from_html("<a href='https://acme.test'"),
+            "https://acme.test"
+        );
     }
 }

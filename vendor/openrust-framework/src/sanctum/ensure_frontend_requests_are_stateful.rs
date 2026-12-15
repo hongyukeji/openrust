@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     config::{ConfigError, Value},
     contracts::{config::Repository, http::Middleware},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, matches_pattern},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, matches_pattern},
 };
 
 #[derive(Clone)]

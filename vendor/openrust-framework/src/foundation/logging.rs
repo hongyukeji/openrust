@@ -3,11 +3,11 @@ use std::{fmt, sync::Arc};
 use tracing_log::{AsLog, AsTrace};
 use tracing_subscriber::{Layer, Registry, layer::SubscriberExt};
 
+use super::Application;
 use crate::{
     contracts::{container::Container as _, foundation::Application as _},
     log::LogManager,
 };
-use super::Application;
 
 mod channel;
 #[cfg(feature = "opentelemetry")]
@@ -63,7 +63,9 @@ impl LogLayers {
 
 impl fmt::Debug for LogLayers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LogLayers").field("layers", &self.layers.len()).finish()
+        f.debug_struct("LogLayers")
+            .field("layers", &self.layers.len())
+            .finish()
     }
 }
 
@@ -106,9 +108,14 @@ impl LogGuard {
     pub fn flush(&self) -> crate::log::LogResult<()> {
         #[cfg(feature = "opentelemetry")]
         let export = self.tracer_provider.as_ref().map_or(Ok(()), |provider| {
-            provider.force_flush().map_err(|error| crate::log::LogError::WriteFailed(Box::new(error)))
+            provider
+                .force_flush()
+                .map_err(|error| crate::log::LogError::WriteFailed(Box::new(error)))
         });
-        let result = self.manager.as_ref().map_or(Ok(()), |manager| manager.flush());
+        let result = self
+            .manager
+            .as_ref()
+            .map_or(Ok(()), |manager| manager.flush());
         #[cfg(feature = "opentelemetry")]
         return export.and(result);
         #[cfg(not(feature = "opentelemetry"))]
@@ -144,7 +151,8 @@ impl Application {
     /// 嵌入式应用在注册完成后显式安装；全局订阅器在进程内只能安装一次。
     pub fn init_logging(&self) -> Result<LogGuard, LoggingError> {
         let manager = self.container().make::<LogManager>().ok();
-        self.install_layers(manager, false)?.ok_or(LoggingError::AlreadyInstalled)
+        self.install_layers(manager, false)?
+            .ok_or(LoggingError::AlreadyInstalled)
     }
 
     fn install_layers(
@@ -154,7 +162,9 @@ impl Application {
     ) -> Result<Option<LogGuard>, LoggingError> {
         let config = self.config().ok();
         #[cfg(feature = "opentelemetry")]
-        let settings = config.as_ref().and_then(|config| config.get("opentelemetry"));
+        let settings = config
+            .as_ref()
+            .and_then(|config| config.get("opentelemetry"));
         let slot = self.shared.log_layers.lock().expect("日志层注册锁中毒");
         let optional = automatic && slot.as_ref().is_none_or(LogLayers::is_empty);
         #[cfg(feature = "opentelemetry")]
@@ -163,20 +173,31 @@ impl Application {
             return Ok(None);
         }
         drop(slot);
-        let level = config.as_ref()
+        let level = config
+            .as_ref()
             .and_then(|config| config.get("logging.level"))
-            .map(|value| value.as_str().unwrap_or_default().parse::<crate::config::LogLevel>())
+            .map(|value| {
+                value
+                    .as_str()
+                    .unwrap_or_default()
+                    .parse::<crate::config::LogLevel>()
+            })
             .unwrap_or_else(|| "debug".parse())
             .map_err(LoggingError::InvalidFilter)?;
         let mut slot = self.shared.log_layers.lock().expect("日志层注册锁中毒");
-        let mut pending = slot.take()
-            .ok_or(LoggingError::AlreadyInstalled)?;
+        let mut pending = slot.take().ok_or(LoggingError::AlreadyInstalled)?;
         drop(slot);
         #[cfg(feature = "opentelemetry")]
-        if pending.tracer_provider.is_none() && let Some(settings) = settings {
-            let settings = serde_json::from_value(settings).map_err(|_| LoggingError::OpenTelemetry)?;
-            let name = config.as_ref().and_then(|config| config.get("app.name"))
-                .and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "OpenRust".into());
+        if pending.tracer_provider.is_none()
+            && let Some(settings) = settings
+        {
+            let settings =
+                serde_json::from_value(settings).map_err(|_| LoggingError::OpenTelemetry)?;
+            let name = config
+                .as_ref()
+                .and_then(|config| config.get("app.name"))
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "OpenRust".into());
             pending.tracer_provider = telemetry::exporter(settings, name)?;
         }
         #[cfg(feature = "opentelemetry")]
@@ -189,7 +210,11 @@ impl Application {
         }
         let dispatch = tracing::Dispatch::new(tracing_subscriber::registry().with(pending.layers));
         if tracing::dispatcher::set_global_default(dispatch.clone()).is_err() {
-            return if optional { Ok(None) } else { Err(LoggingError::AlreadyInstalled) };
+            return if optional {
+                Ok(None)
+            } else {
+                Err(LoggingError::AlreadyInstalled)
+            };
         }
         if log::set_logger(&LogBridge).is_ok() {
             log::set_max_level(tracing::level_filters::LevelFilter::current().as_log());

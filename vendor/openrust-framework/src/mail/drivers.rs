@@ -4,10 +4,10 @@ use std::{
     sync::{Arc, OnceLock, Weak},
 };
 
-use serde::de::DeserializeOwned;
 use crate::{config::mail::MailerConfig, container::DriverCell};
+use serde::de::DeserializeOwned;
 
-use super::{MailFuture, MailManager, MailResult, Email, SentMessage, transport::Transport};
+use super::{Email, MailFuture, MailManager, MailResult, SentMessage, transport::Transport};
 use crate::{container::Container, contracts::container::Container as _};
 
 /// 单个邮件器的工厂参数。诊断信息只包含名称，不输出凭据。
@@ -37,26 +37,41 @@ impl MailerDefinition {
     }
 
     pub fn json_settings<T: DeserializeOwned + Send + Sync + 'static>(&self) -> crate::Result<&T> {
-        let invalid = || crate::fail(format!(
-            "邮件器 `{}` 缺少有效的 {} 配置", self.name, std::any::type_name::<T>()
-        ));
+        let invalid = || {
+            crate::fail(format!(
+                "邮件器 `{}` 缺少有效的 {} 配置",
+                self.name,
+                std::any::type_name::<T>()
+            ))
+        };
         if self.decoded.get().is_none() {
             let raw = self.settings.as_ref().ok_or_else(invalid)?;
             let settings = T::deserialize(raw).map_err(|_| invalid())?;
             let _ = self.decoded.set(Box::new(settings));
         }
-        self.decoded.get().and_then(|value| value.downcast_ref()).ok_or_else(invalid)
+        self.decoded
+            .get()
+            .and_then(|value| value.downcast_ref())
+            .ok_or_else(invalid)
     }
 }
 
 impl std::fmt::Debug for MailerDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailerDefinition").field("name", &self.name).finish_non_exhaustive()
+        f.debug_struct("MailerDefinition")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
     }
 }
 
-type Factory = Arc<dyn Fn(Arc<Container>, MailerDefinition)
-    -> MailFuture<'static, crate::Result<Arc<dyn Transport>>> + Send + Sync>;
+type Factory = Arc<
+    dyn Fn(
+            Arc<Container>,
+            MailerDefinition,
+        ) -> MailFuture<'static, crate::Result<Arc<dyn Transport>>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Default)]
 pub struct Drivers {
@@ -67,7 +82,9 @@ pub struct Drivers {
 
 impl std::fmt::Debug for Drivers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Drivers").field("drivers", &self.factories.keys()).finish()
+        f.debug_struct("Drivers")
+            .field("drivers", &self.factories.keys())
+            .finish()
     }
 }
 
@@ -77,7 +94,11 @@ impl Drivers {
         self
     }
 
-    pub fn add_mailer(&mut self, name: impl Into<String>, config: impl Into<MailerConfig>) -> &mut Self {
+    pub fn add_mailer(
+        &mut self,
+        name: impl Into<String>,
+        config: impl Into<MailerConfig>,
+    ) -> &mut Self {
         self.mailers.insert(name.into(), config.into());
         self
     }
@@ -88,13 +109,16 @@ impl Drivers {
         F: Fn(Arc<Container>, MailerDefinition) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = crate::Result<T>> + Send + 'static,
     {
-        self.factories.insert(name.to_ascii_lowercase(), Arc::new(move |app, definition| {
-            let pending = factory(app, definition);
-            Box::pin(async move {
-                let transport = pending.await?;
-                Ok(Arc::new(transport) as Arc<dyn Transport>)
-            })
-        }));
+        self.factories.insert(
+            name.to_ascii_lowercase(),
+            Arc::new(move |app, definition| {
+                let pending = factory(app, definition);
+                Box::pin(async move {
+                    let transport = pending.await?;
+                    Ok(Arc::new(transport) as Arc<dyn Transport>)
+                })
+            }),
+        );
         self
     }
 
@@ -112,7 +136,9 @@ impl Drivers {
             let owner = Arc::downgrade(&app);
             let registered = Arc::downgrade(&manager);
             manager.extend_named(driver, move |name, config| {
-                let typed = registered.upgrade().and_then(|manager| manager.definition(name))
+                let typed = registered
+                    .upgrade()
+                    .and_then(|manager| manager.definition(name))
                     .unwrap_or_else(|| MailerConfig::from_value(config));
                 Ok(Arc::new(LazyTransport {
                     owner: owner.clone(),
@@ -144,12 +170,22 @@ impl Transport for LazyTransport {
             if let Some(transport) = self.transport.get() {
                 return transport.send(message).await;
             }
-            let app = self.owner.upgrade().ok_or_else(|| super::transport("邮件应用已释放"))?;
+            let app = self
+                .owner
+                .upgrade()
+                .ok_or_else(|| super::transport("邮件应用已释放"))?;
             let owner = app.clone();
             let factory = self.factory.clone();
             let definition = self.definition.clone();
-            let transport = self.transport.resolve(&app, || format!("邮件器 {}", self.definition.name()),
-                move || factory(owner, definition)).await.map_err(super::transport)?;
+            let transport = self
+                .transport
+                .resolve(
+                    &app,
+                    || format!("邮件器 {}", self.definition.name()),
+                    move || factory(owner, definition),
+                )
+                .await
+                .map_err(super::transport)?;
             transport.send(message).await
         })
     }

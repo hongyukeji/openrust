@@ -21,7 +21,9 @@ use crate::{
     },
     cookie::CookieOptions,
     foundation::maintenance::MaintenancePayload,
-    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode, abort},
+    http::{
+        Body, BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode, abort,
+    },
     support::facades::{Cookie, Redirect},
 };
 

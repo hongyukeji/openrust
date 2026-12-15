@@ -100,7 +100,8 @@ impl LocalFilesystemAdapter {
                 Err(error) if error.kind() == io::ErrorKind::CrossesDevices => Ok(false),
                 Err(error) => Err(error),
             }
-        }).await
+        })
+        .await
     }
 
     pub(super) async fn read(&self, path: PathBuf) -> FilesystemResult<tokio::fs::File> {
@@ -233,52 +234,52 @@ impl LocalFilesystemAdapter {
         directories: bool,
         tx: tokio::sync::mpsc::Sender<String>,
     ) -> io::Result<()> {
-            let directory = match self.open_directory(Path::new(&path), false) {
-                Ok(directory) => directory,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => return Err(error),
-            };
-            let entries = directory.entries()?;
-            let mut stack = vec![(path, directory, entries)];
-            while let Some((prefix, parent, entries)) = stack.last_mut() {
-                if tx.is_closed() {
-                    break;
-                }
-                let Some(entry) = entries.next() else {
-                    stack.pop();
-                    continue;
-                };
-                let entry = entry?;
-                let name = entry.file_name();
-                let Some(name) = name.to_str().filter(|name| validate_path(name).is_ok()) else {
-                    continue;
-                };
-                let kind = entry.file_type()?;
-                if !kind.is_file() && !kind.is_dir() {
-                    continue;
-                }
-                let relative = if prefix.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{prefix}/{name}")
-                };
-                let child = if recursive && kind.is_dir() {
-                    Some(open_child(parent, Path::new(name), false, 0)?)
-                } else {
-                    None
-                };
-
-                if let Some(child) = child {
-                    let entries = child.entries()?;
-                    if directories && tx.blocking_send(relative.clone()).is_err() {
-                        break;
-                    }
-                    stack.push((relative, child, entries));
-                } else if kind.is_dir() == directories && tx.blocking_send(relative).is_err() {
-                    break;
-                }
+        let directory = match self.open_directory(Path::new(&path), false) {
+            Ok(directory) => directory,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let entries = directory.entries()?;
+        let mut stack = vec![(path, directory, entries)];
+        while let Some((prefix, parent, entries)) = stack.last_mut() {
+            if tx.is_closed() {
+                break;
             }
-            Ok(())
+            let Some(entry) = entries.next() else {
+                stack.pop();
+                continue;
+            };
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str().filter(|name| validate_path(name).is_ok()) else {
+                continue;
+            };
+            let kind = entry.file_type()?;
+            if !kind.is_file() && !kind.is_dir() {
+                continue;
+            }
+            let relative = if prefix.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            let child = if recursive && kind.is_dir() {
+                Some(open_child(parent, Path::new(name), false, 0)?)
+            } else {
+                None
+            };
+
+            if let Some(child) = child {
+                let entries = child.entries()?;
+                if directories && tx.blocking_send(relative.clone()).is_err() {
+                    break;
+                }
+                stack.push((relative, child, entries));
+            } else if kind.is_dir() == directories && tx.blocking_send(relative).is_err() {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub(super) async fn list(
@@ -288,7 +289,10 @@ impl LocalFilesystemAdapter {
         directories: bool,
     ) -> FilesystemResult<Vec<String>> {
         use crate::stream::TryStreamExt as _;
-        let mut found: Vec<_> = self.entries(path, recursive, directories).try_collect().await?;
+        let mut found: Vec<_> = self
+            .entries(path, recursive, directories)
+            .try_collect()
+            .await?;
         if !directories {
             found.sort_unstable();
         }

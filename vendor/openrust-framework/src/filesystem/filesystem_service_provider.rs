@@ -29,7 +29,9 @@ impl ServiceProvider for FilesystemServiceProvider {
             )?;
             container.singleton::<crate::storage::StorageManager, _>(|container| {
                 let filesystem = container.make::<FilesystemManager>()?;
-                Ok(Arc::new(crate::storage::StorageManager::from_manager(filesystem)))
+                Ok(Arc::new(crate::storage::StorageManager::from_manager(
+                    filesystem,
+                )))
             })?;
             container.singleton::<dyn crate::contracts::filesystem::Factory, _>(|container| {
                 Ok(container.make::<FilesystemManager>()?)

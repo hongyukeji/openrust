@@ -570,11 +570,16 @@ impl AuthManager {
     ) -> AuthResult<Option<crate::database::Value>> {
         use crate::contracts::session::Session as _;
 
-        if self.container.upgrade().is_some_and(|container| {
-            container.bound::<super::configuration::SessionConfigured>()
-        }) && Self::selected_guard(request).is_none_or(|guard| guard == "web") {
+        if self
+            .container
+            .upgrade()
+            .is_some_and(|container| container.bound::<super::configuration::SessionConfigured>())
+            && Self::selected_guard(request).is_none_or(|guard| guard == "web")
+        {
             // 归属索引跟随实际保存的身份，不使用请求守卫或 acting_as 的临时用户。
-            let id = request.session()?.get(super::USER_ID_KEY)
+            let id = request
+                .session()?
+                .get(super::USER_ID_KEY)
                 .filter(|id| !id.is_null())
                 .cloned()
                 .map(serde_json::from_value::<super::AuthIdentifier>)

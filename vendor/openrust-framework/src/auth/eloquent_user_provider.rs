@@ -268,14 +268,19 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
             if super::native_email_verification::verified(&current) {
                 return Ok(Some(erase(current)));
             }
-            let before = current.__update_snapshot().ok_or(AuthError::InvalidIdentity)?;
+            let before = current
+                .__update_snapshot()
+                .ok_or(AuthError::InvalidIdentity)?;
             verify(&mut current);
             let changes = current.__declared_column_changes()?;
             if changes.len() != 1 {
                 return Err(AuthError::Configuration("邮箱验证必须只变更验证状态列"));
             }
             let field = changes.keys().next().ok_or(AuthError::InvalidIdentity)?;
-            let previous = before.get_attribute(field).cloned().ok_or(AuthError::InvalidIdentity)?;
+            let previous = before
+                .get_attribute(field)
+                .cloned()
+                .ok_or(AuthError::InvalidIdentity)?;
             let expected = Attributes::from([(field.clone(), previous)]);
             let guard = UpdateGuard {
                 expected: &expected,
@@ -287,11 +292,15 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
             }
             let mut query = self.query()?.use_write_pdo();
             query.r#where(&self.identifier, "=", Value::from(id.clone()));
-            Ok(query.first().await?.filter(|saved| {
-                providers::same_identity(&id, &saved.get_auth_identifier())
-                    && saved.get_attribute(email_column) == original.get_attribute(email_column)
-                    && super::native_email_verification::verified(saved)
-            }).map(erase))
+            Ok(query
+                .first()
+                .await?
+                .filter(|saved| {
+                    providers::same_identity(&id, &saved.get_auth_identifier())
+                        && saved.get_attribute(email_column) == original.get_attribute(email_column)
+                        && super::native_email_verification::verified(saved)
+                })
+                .map(erase))
         })
     }
 

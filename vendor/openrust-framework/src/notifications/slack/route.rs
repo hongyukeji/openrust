@@ -12,8 +12,13 @@ pub struct Route(Destination);
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Destination {
-    Channel { channel: String, token: Option<String> },
-    Webhook { url: String },
+    Channel {
+        channel: String,
+        token: Option<String>,
+    },
+    Webhook {
+        url: String,
+    },
 }
 
 impl Route {
@@ -64,7 +69,10 @@ impl fmt::Debug for Route {
                 .field("channel", channel)
                 .field("token", &token.as_ref().map(|_| "[redacted]"))
                 .finish(),
-            Destination::Webhook { .. } => f.debug_struct("Route").field("webhook", &"[redacted]").finish(),
+            Destination::Webhook { .. } => f
+                .debug_struct("Route")
+                .field("webhook", &"[redacted]")
+                .finish(),
         }
     }
 }

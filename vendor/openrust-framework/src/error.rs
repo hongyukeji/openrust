@@ -94,7 +94,10 @@ impl Error {
     pub fn status(&self) -> StatusCode {
         self.0
             .status
-            .or_else(|| self.is::<crate::rate_limit::TooManyAttempts>().then_some(StatusCode::TOO_MANY_REQUESTS))
+            .or_else(|| {
+                self.is::<crate::rate_limit::TooManyAttempts>()
+                    .then_some(StatusCode::TOO_MANY_REQUESTS)
+            })
             .or_else(|| self.derived_status().map(|(status, _)| status))
             .or_else(|| self.downcast_ref::<HttpError>().map(HttpError::status))
             .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)

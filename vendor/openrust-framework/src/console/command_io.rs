@@ -28,7 +28,9 @@ impl<'a> CommandIo<'a> {
 
     pub(super) fn can_prompt(&self) -> bool {
         self.is_interactive()
-            || (!self.no_interaction() && self.input.is_interactive() && self.input.get_stream().is_some())
+            || (!self.no_interaction()
+                && self.input.is_interactive()
+                && self.input.get_stream().is_some())
     }
 
     pub fn verbosity(&self) -> OutputVerbosity {
@@ -52,15 +54,18 @@ impl<'a> CommandIo<'a> {
     }
 
     pub fn verbose(&mut self, message: impl AsRef<str>) {
-        self.output.diagnostic(message.as_ref(), OutputVerbosity::Verbose);
+        self.output
+            .diagnostic(message.as_ref(), OutputVerbosity::Verbose);
     }
 
     pub fn very_verbose(&mut self, message: impl AsRef<str>) {
-        self.output.diagnostic(message.as_ref(), OutputVerbosity::VeryVerbose);
+        self.output
+            .diagnostic(message.as_ref(), OutputVerbosity::VeryVerbose);
     }
 
     pub fn debug(&mut self, message: impl AsRef<str>) {
-        self.output.diagnostic(message.as_ref(), OutputVerbosity::Debug);
+        self.output
+            .diagnostic(message.as_ref(), OutputVerbosity::Debug);
     }
 
     pub(super) fn no_interaction(&self) -> bool {
@@ -310,13 +315,21 @@ impl<'a> CommandIo<'a> {
         }
         let output = self.output.get_output();
         if !output.stdout_closed {
-            let line = super::markup::line(message.as_ref(), output.streams_to_terminal() && output.is_decorated());
+            let line = super::markup::line(
+                message.as_ref(),
+                output.streams_to_terminal() && output.is_decorated(),
+            );
             self.write_stdout(&line);
         }
     }
 
     pub fn ensure_written(&mut self) -> std::io::Result<()> {
-        self.output.get_output().output.write_failure.take().map_or(Ok(()), Err)
+        self.output
+            .get_output()
+            .output
+            .write_failure
+            .take()
+            .map_or(Ok(()), Err)
     }
 
     fn write_stdout(&mut self, text: &str) {
@@ -366,7 +379,8 @@ impl<'a> CommandIo<'a> {
         if self.verbosity() < minimum {
             return;
         }
-        if !self.output.streams_to_terminal() || !io::stderr().is_terminal()
+        if !self.output.streams_to_terminal()
+            || !io::stderr().is_terminal()
             || std::env::var_os("TERM").is_some_and(|term| term == "dumb")
         {
             self.output.diagnostic(message, minimum);

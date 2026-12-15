@@ -13,10 +13,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-
 use super::Message;
-use crate::{Result, support::facades::{Config, Crypt, Http}};
-use crate::queue::{Attempt, Job, JobOptions, Queueable, __queueable::ModelRows};
+use crate::queue::{__queueable::ModelRows, Attempt, Job, JobOptions, Queueable};
+use crate::{
+    Result,
+    support::facades::{Config, Crypt, Http},
+};
 use aws_lc_rs::hmac;
 
 pub trait Action: Serialize + DeserializeOwned + Send + 'static {
@@ -72,7 +74,6 @@ impl Interaction {
         self.selected_conversation.as_deref()
     }
 
-
     pub async fn reply(&self, message: impl Into<Message>) -> Result<()> {
         let message = message.into();
         message.check()?;
@@ -95,14 +96,26 @@ impl Interaction {
     }
 
     async fn respond(&self, body: Value) -> Result<()> {
-        let url = self.response_url.as_deref()
+        let url = self
+            .response_url
+            .as_deref()
             .filter(|url| crate::notifications::channels::secure_endpoint(url).unwrap_or(false))
             .ok_or_else(|| crate::fail("Slack 交互缺少有效的回复地址"))?;
-        let response = Http::pending_request()?.as_json().redact_url().redact_payload()
-            .without_redirecting().timeout(super::request_timeout()?).max_response_bytes(1024 * 1024)
-            .post(url, &body).await.map_err(|_| crate::fail("无法发送 Slack 交互回复"))?;
+        let response = Http::pending_request()?
+            .as_json()
+            .redact_url()
+            .redact_payload()
+            .without_redirecting()
+            .timeout(super::request_timeout()?)
+            .max_response_bytes(1024 * 1024)
+            .post(url, &body)
+            .await
+            .map_err(|_| crate::fail("无法发送 Slack 交互回复"))?;
         if !response.successful() {
-            return Err(crate::fail(format!("Slack 交互回复失败，HTTP {}", response.status().as_u16())));
+            return Err(crate::fail(format!(
+                "Slack 交互回复失败，HTTP {}",
+                response.status().as_u16()
+            )));
         }
         Ok(())
     }
@@ -121,10 +134,12 @@ impl fmt::Debug for Interaction {
     }
 }
 
-
 pub async fn interactions(headers: HeaderMap, body: Bytes) -> Result<StatusCode> {
     let config = Config::get("services.slack.signing_secret")?;
-    let secret = config.as_ref().and_then(Value::as_str).filter(|s| !s.is_empty())
+    let secret = config
+        .as_ref()
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
         .ok_or_else(|| crate::fail("Slack 交互需要配置 SLACK_SIGNING_SECRET"))?;
     verify(secret, &headers, &body)?;
 
@@ -136,7 +151,9 @@ pub async fn interactions(headers: HeaderMap, body: Bytes) -> Result<StatusCode>
     let payload: Payload = serde_json::from_str(&form.payload).map_err(|_| malformed())?;
     let dispatch = payload
         .into_action()?
-        .and_then(|(registration, value, interaction)| (registration.dispatch)(&value, interaction));
+        .and_then(|(registration, value, interaction)| {
+            (registration.dispatch)(&value, interaction)
+        });
     if let Some(dispatch) = dispatch {
         dispatch.await?;
     }
@@ -157,23 +174,19 @@ fn verify(secret: &str, headers: &HeaderMap, body: &[u8]) -> Result<()> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     if now.abs_diff(Duration::from_secs(seconds)) > Duration::from_secs(5 * 60) {
-        return Err(crate::abort_with(
-            401,
-            "Slack 请求时间偏差超过五分钟",
-        ));
+        return Err(crate::abort_with(401, "Slack 请求时间偏差超过五分钟"));
     }
     let signature = header("x-slack-signature")
         .and_then(|signature| signature.strip_prefix("v0="))
         .ok_or_else(unsigned)?;
     let prefix = format!("v0:{timestamp}:");
 
-
     if signature.len() != 64 || !signature.is_ascii() {
         return Err(unsigned());
     }
     let mut digest = [0u8; 32];
     for (i, byte) in digest.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&signature[i*2..i*2+2], 16).map_err(|_| unsigned())?;
+        *byte = u8::from_str_radix(&signature[i * 2..i * 2 + 2], 16).map_err(|_| unsigned())?;
     }
     let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
     hmac::verify(&key, &[prefix.as_bytes(), body].concat(), &digest).map_err(|_| unsigned())
@@ -260,7 +273,6 @@ impl Payload {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub(super) struct Encoded {
     pub(super) name: &'static str,
@@ -309,11 +321,16 @@ pub struct __Handle<A> {
     action: PhantomData<fn() -> A>,
 }
 
-
 impl<A: Action> Queueable for __Handle<A> {
-    fn __store(&self, _: &mut ModelRows) -> Result<Value> { Ok(serde_json::to_value(self)?) }
-    fn __assemble(value: Value, _: &ModelRows) -> Result<Self> { Ok(serde_json::from_value(value)?) }
-    async fn __restore(value: Value) -> Result<Self> { Ok(serde_json::from_value(value)?) }
+    fn __store(&self, _: &mut ModelRows) -> Result<Value> {
+        Ok(serde_json::to_value(self)?)
+    }
+    fn __assemble(value: Value, _: &ModelRows) -> Result<Self> {
+        Ok(serde_json::from_value(value)?)
+    }
+    async fn __restore(value: Value) -> Result<Self> {
+        Ok(serde_json::from_value(value)?)
+    }
 }
 
 impl<A: Action> Job for __Handle<A> {
@@ -324,7 +341,8 @@ impl<A: Action> Job for __Handle<A> {
     }
 
     async fn handle(self, _: &Attempt) -> Result<()> {
-        let (action, interaction): (A, Interaction) = serde_json::from_slice(&Crypt::decrypt_string(&self.payload)?)?;
+        let (action, interaction): (A, Interaction) =
+            serde_json::from_slice(&Crypt::decrypt_string(&self.payload)?)?;
 
         action.handle(&interaction).await
     }
@@ -349,7 +367,10 @@ impl __Registration {
 
 inventory::collect!(__Registration);
 
-fn dispatch<A: Action>(value: &str, interaction: Interaction) -> Option<BoxFuture<'static, Result<()>>> {
+fn dispatch<A: Action>(
+    value: &str,
+    interaction: Interaction,
+) -> Option<BoxFuture<'static, Result<()>>> {
     let action: A = match serde_json::from_str(value) {
         Ok(action) => action,
         Err(_) => return None,
@@ -366,12 +387,13 @@ fn dispatch<A: Action>(value: &str, interaction: Interaction) -> Option<BoxFutur
 }
 
 fn registry() -> &'static HashMap<&'static str, &'static __Registration> {
-    static REGISTRY: LazyLock<HashMap<&'static str, &'static __Registration>> = LazyLock::new(|| {
-        inventory::iter::<__Registration>
-            .into_iter()
-            .map(|registration| (registration.name, registration))
-            .collect()
-    });
+    static REGISTRY: LazyLock<HashMap<&'static str, &'static __Registration>> =
+        LazyLock::new(|| {
+            inventory::iter::<__Registration>
+                .into_iter()
+                .map(|registration| (registration.name, registration))
+                .collect()
+        });
 
     &REGISTRY
 }

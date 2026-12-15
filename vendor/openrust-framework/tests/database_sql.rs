@@ -14,7 +14,9 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{
         container::Container as _,
         database::LostConnectionDetector as _,
@@ -2064,9 +2066,7 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     Box::pin(async move {
         async fn read(write: bool, force_writer: bool) -> Result<Value, DatabaseError> {
             if write {
-                Db::table("probe")?
-                    .increment("id", 1)
-                    .await?;
+                Db::table("probe")?.increment("id", 1).await?;
             }
             let query =
                 Db::table("probe")?.when(force_writer, |query| query.use_write_connection());

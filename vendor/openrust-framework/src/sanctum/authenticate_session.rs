@@ -1,7 +1,7 @@
 use crate::{
     auth::{Auth, AuthError, AuthManager, session_fingerprint::SessionFingerprint},
     contracts::{config::Repository, http::Middleware, session::Session as _},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// Invalidates first-party sessions when the account password changes.
@@ -60,8 +60,11 @@ impl Middleware for AuthenticateSession {
                 };
                 let user = auth.user_for_guard(request, Some(guard.as_str())).await?;
                 let valid = if let Some(user) = user {
-                    SessionFingerprint::for_guard(auth.config(), guard)?
-                        .matches_session(user.as_ref(), guard, &stored)?
+                    SessionFingerprint::for_guard(auth.config(), guard)?.matches_session(
+                        user.as_ref(),
+                        guard,
+                        &stored,
+                    )?
                 } else {
                     false
                 };

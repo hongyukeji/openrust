@@ -60,7 +60,11 @@ async fn redirect_to_explicit_form(_: Valid<Booking>) -> Redirect {
         .with("starts_on", "Select a venue.")
         .for_form("cart");
     Redirect::to("/booking/errors")
-        .with_errors(InvalidInput::new().with("name", "Required.").for_form("guest"))
+        .with_errors(
+            InvalidInput::new()
+                .with("name", "Required.")
+                .for_form("guest"),
+        )
         .with_errors(errors)
 }
 
@@ -247,15 +251,7 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             );
             let html = format!("{headers}Accept: text/html\r\n");
             send(address, "POST", path, body, &html, 302).await;
-            send(
-                address,
-                "POST",
-                "/booking/redirect",
-                body,
-                &html,
-                302,
-            )
-            .await;
+            send(address, "POST", "/booking/redirect", body, &html, 302).await;
             let next = send(address, "GET", "/booking/errors", "", &headers, 200).await;
             assert_eq!(
                 json_body(&next)["errors"],
@@ -265,7 +261,11 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         }
         let response = send(address, "GET", "/booking/errors", "", &headers, 200).await;
         let response = json_body(&response);
-        assert_eq!(response["errors"].as_object().unwrap().len(), 1, "{response}");
+        assert_eq!(
+            response["errors"].as_object().unwrap().len(),
+            1,
+            "{response}"
+        );
         let messages = response["errors"][bag][field]
             .as_array()
             .unwrap_or_else(|| panic!("{response}"));

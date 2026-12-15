@@ -4,8 +4,8 @@ mod jobs;
 use openrust::{
     config::{ConfigError, Environment},
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{
         container::Container as _,

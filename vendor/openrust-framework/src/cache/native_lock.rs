@@ -6,18 +6,31 @@ use crate::{
     time::ExactDuration,
 };
 
-use super::{Cache, CacheError, Repository, TypedRepository, lock::{ScopedLock, acquire_guard}};
+use super::{
+    Cache, CacheError, Repository, TypedRepository,
+    lock::{ScopedLock, acquire_guard},
+};
 
 pub fn owner_token() -> String {
     crate::support::Str::random(32)
 }
 
 pub fn lock(name: &str, ttl: impl Into<ExactDuration>) -> Result<TypedLock> {
-    Ok(TypedLock::new(Cache::store(None)?, name, ttl.into().into(), owner_token()))
+    Ok(TypedLock::new(
+        Cache::store(None)?,
+        name,
+        ttl.into().into(),
+        owner_token(),
+    ))
 }
 
 pub fn restore_lock(name: &str, owner: &str) -> Result<TypedLock> {
-    Ok(TypedLock::new(Cache::store(None)?, name, Duration::ZERO, owner.into()))
+    Ok(TypedLock::new(
+        Cache::store(None)?,
+        name,
+        Duration::ZERO,
+        owner.into(),
+    ))
 }
 
 impl TypedRepository {
@@ -78,7 +91,9 @@ impl TypedLock {
         if self.ttl.is_zero() {
             return Err(CacheError::InvalidValue.into());
         }
-        Ok(self.repository.lock(&self.name, Some(self.ttl), Some(&self.owner))?)
+        Ok(self
+            .repository
+            .lock(&self.name, Some(self.ttl), Some(&self.owner))?)
     }
 
     fn existing(&self) -> Result<Box<dyn LockContract>> {
@@ -101,7 +116,10 @@ impl TypedLock {
     }
 
     pub fn block(&self, wait: impl Into<ExactDuration>) -> Block<'_> {
-        Block { lock: self, wait: wait.into().into() }
+        Block {
+            lock: self,
+            wait: wait.into().into(),
+        }
     }
 
     pub async fn release(&self) -> Result<bool> {
@@ -150,10 +168,13 @@ pub struct Block<'a> {
 impl Block<'_> {
     async fn retry(&self, started: tokio::time::Instant) -> Result<()> {
         if started.elapsed().saturating_add(self.lock.interval) > self.wait {
-            return Err(Error::new(423, LockTimeout {
-                name: self.lock.name.clone(),
-                wait: self.wait,
-            }));
+            return Err(Error::new(
+                423,
+                LockTimeout {
+                    name: self.lock.name.clone(),
+                    wait: self.wait,
+                },
+            ));
         }
         tokio::time::sleep(self.lock.interval).await;
         Ok(())

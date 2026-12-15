@@ -118,7 +118,11 @@ impl Pages {
             };
             let mut found = false;
             for route in routes.for_handler(page.handler) {
-                if !route.methods.iter().any(|method| matches!(method.as_str(), "GET" | "ANY")) {
+                if !route
+                    .methods
+                    .iter()
+                    .any(|method| matches!(method.as_str(), "GET" | "ANY"))
+                {
                     continue;
                 }
                 found = true;

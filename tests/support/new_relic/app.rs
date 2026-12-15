@@ -11,8 +11,8 @@ use std::{backtrace::Backtrace, fmt, io, process::ExitCode, sync::Arc, time::Dur
 
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{
         debug::{ExceptionBehavior, SharedException},

@@ -2,7 +2,7 @@ use crate::{
     contracts::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
-    http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response, ResponseFlash},
+    http::{BorrowedNext, HttpError, HttpFuture, Method, Request, Response, ResponseFlash},
     session::{SessionError, SessionManager, SessionSeed, session_manager::RequestSession},
     support::facades::{Auth, Url, current_container},
 };
@@ -76,7 +76,10 @@ async fn handle_session(
         && path.as_str().starts_with('/')
         && !path.as_str().starts_with("//")
     {
-        Some((Url::for_request(request)?.full()?, request.route_name.clone()))
+        Some((
+            Url::for_request(request)?.full()?,
+            request.route_name.clone(),
+        ))
     } else {
         None
     };
@@ -118,7 +121,11 @@ async fn handle_session(
             .as_ref()
             .map(|value| value.lock().map_err(|_| SessionError::Storage))
             .transpose()?;
-        let cookie = manager.cookie(&session, payload.as_ref().map(|v| v.as_str()), stateful_frontend)?;
+        let cookie = manager.cookie(
+            &session,
+            payload.as_ref().map(|v| v.as_str()),
+            stateful_frontend,
+        )?;
         response.set_cookie(&cookie, request.is_secure())?;
     }
     // 框架 请求在响应完成后仍可访问 Session，供终止回调及 HTTP 断言读取。

@@ -2,8 +2,8 @@ use std::{error::Error, sync::Arc};
 
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     container::ServiceKey,
     contracts::container::BindingResolutionError,

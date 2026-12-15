@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::mail::{MailFuture, MailResult, Email, SentMessage, transport};
+use crate::mail::{Email, MailFuture, MailResult, SentMessage, transport};
 
 use super::Transport;
 

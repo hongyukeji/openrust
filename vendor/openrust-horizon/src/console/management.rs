@@ -2,7 +2,9 @@ use super::error;
 use crate::{Repository, SupervisorOptions};
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     support::facades::Artisan,

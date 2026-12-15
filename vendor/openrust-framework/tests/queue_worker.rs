@@ -5062,18 +5062,32 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     );
     request(address, "entry-create").await;
     assert_eq!(db.table("jobs").count().await.unwrap(), 1);
-    db.statement("update queue_updated_entries set label = ? where id = 1", &["创建后修改".into()])
-        .await
-        .unwrap();
-    let output = run(&root.0, &["queue:work", "--queue=created-entry", "--once", "--json"]).await;
+    db.statement(
+        "update queue_updated_entries set label = ? where id = 1",
+        &["创建后修改".into()],
+    )
+    .await
+    .unwrap();
+    let output = run(
+        &root.0,
+        &["queue:work", "--queue=created-entry", "--once", "--json"],
+    )
+    .await;
     assert_eq!(json_lines(&output)[1]["status"], "success");
     assert_eq!(
-        db.table("receipts").r#where("name", "=", "模型创建队列").count().await.unwrap(),
+        db.table("receipts")
+            .r#where("name", "=", "模型创建队列")
+            .count()
+            .await
+            .unwrap(),
         1
     );
-    db.statement("update queue_updated_entries set label = ? where id = 1", &["初始值".into()])
-        .await
-        .unwrap();
+    db.statement(
+        "update queue_updated_entries set label = ? where id = 1",
+        &["初始值".into()],
+    )
+    .await
+    .unwrap();
     request(address, "entry-update").await;
     assert_eq!(db.table("jobs").count().await.unwrap(), 1);
     assert_eq!(
@@ -5121,11 +5135,19 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     db.statement("delete from queue_updated_entries where id = 1", &[])
         .await
         .unwrap();
-    let output = run(&root.0, &["queue:work", "--queue=created-entry", "--once", "--json"]).await;
+    let output = run(
+        &root.0,
+        &["queue:work", "--queue=created-entry", "--once", "--json"],
+    )
+    .await;
     assert_eq!(json_lines(&output)[1]["status"], "missing_models");
     assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
     assert_eq!(
-        db.table("receipts").r#where("name", "=", "模型创建队列").count().await.unwrap(),
+        db.table("receipts")
+            .r#where("name", "=", "模型创建队列")
+            .count()
+            .await
+            .unwrap(),
         1
     );
     let output = run(&root.0, &run_queue).await;

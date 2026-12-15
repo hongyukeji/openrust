@@ -65,6 +65,7 @@ pub use column::{
 };
 pub use column_aggregate::{Numeric, Ordered, QueryTable};
 pub(crate) use concerns::has_events::ModelEvents;
+pub use concerns::has_events::without_events;
 pub use concerns::{
     ModelState,
     has_relationships::EagerLoads,
@@ -81,7 +82,6 @@ pub(crate) use fields::FieldModel;
 pub use fill::{__FillReplicaColumn, __ReplicaColumn, FilledValue};
 pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
 pub use hooks::{Change, Changes, Created, Deleted, Draft, Hooks, Updated};
-pub use concerns::has_events::without_events;
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]

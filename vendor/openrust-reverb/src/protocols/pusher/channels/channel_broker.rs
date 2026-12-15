@@ -187,16 +187,21 @@ impl ChannelBroker {
             .cloned();
         let previous = subscribers.remove(socket);
         let new_subscription = previous.is_none();
-        let departed = previous.and_then(|subscription| subscription.member).filter(|old| {
-            member.as_ref().is_none_or(|new| new.user_id != old.user_id)
-                && !has_member(subscribers, &old.user_id)
-        });
-        subscribers.insert(socket.into(), Subscription {
-            member,
-            ready: true,
-            distributed: false,
-            join_id: None,
-        });
+        let departed = previous
+            .and_then(|subscription| subscription.member)
+            .filter(|old| {
+                member.as_ref().is_none_or(|new| new.user_id != old.user_id)
+                    && !has_member(subscribers, &old.user_id)
+            });
+        subscribers.insert(
+            socket.into(),
+            Subscription {
+                member,
+                ready: true,
+                distributed: false,
+                join_id: None,
+            },
+        );
 
         let data = if presence {
             let hash: BTreeMap<_, _> = subscribers
@@ -211,7 +216,11 @@ impl ChannelBroker {
         };
         let subscribed = Frame::on_channel("pusher_internal:subscription_succeeded", data, channel);
         if new_subscription {
-            state.connections.get_mut(socket).expect("订阅连接存在").active_channels += 1;
+            state
+                .connections
+                .get_mut(socket)
+                .expect("订阅连接存在")
+                .active_channels += 1;
         }
         state.send(socket, &subscribed);
         state.replay_cache(socket, channel);
@@ -253,7 +262,11 @@ impl ChannelBroker {
             .collect();
         channels
             .into_iter()
-            .filter_map(|channel| state.unsubscribe(socket, &channel).map(|join| (channel, join)))
+            .filter_map(|channel| {
+                state
+                    .unsubscribe(socket, &channel)
+                    .map(|join| (channel, join))
+            })
             .collect()
     }
 
@@ -278,23 +291,32 @@ impl ChannelBroker {
             return Err(SubscriptionError::UnknownSocket);
         }
         let join = format!("{:032x}", fastrand::u128(..));
-        let previous = state
-            .channels
-            .entry(channel.into())
-            .or_default()
-            .insert(socket.into(), Subscription {
+        let previous = state.channels.entry(channel.into()).or_default().insert(
+            socket.into(),
+            Subscription {
                 member: Some(member),
                 ready: false,
                 distributed: true,
                 join_id: Some(join.clone()),
-            });
+            },
+        );
         if previous.is_some_and(|subscription| subscription.ready) {
-            state.connections.get_mut(socket).expect("在线频道连接存在").active_channels -= 1;
+            state
+                .connections
+                .get_mut(socket)
+                .expect("在线频道连接存在")
+                .active_channels -= 1;
         }
         Ok(join)
     }
 
-    pub(crate) fn presence_subscribed(&self, socket: &str, channel: &str, join: &str, frame: &Frame) {
+    pub(crate) fn presence_subscribed(
+        &self,
+        socket: &str,
+        channel: &str,
+        join: &str,
+        frame: &Frame,
+    ) {
         let mut state = self.state.lock().unwrap();
         if let Some(subscription) = state
             .channels
@@ -305,7 +327,11 @@ impl ChannelBroker {
             && subscription.join_id.as_deref() == Some(join)
         {
             subscription.ready = true;
-            state.connections.get_mut(socket).expect("在线频道连接存在").active_channels += 1;
+            state
+                .connections
+                .get_mut(socket)
+                .expect("在线频道连接存在")
+                .active_channels += 1;
             state.send(socket, frame);
             state.replay_cache(socket, channel);
         }
@@ -339,7 +365,10 @@ impl ChannelBroker {
         }
         for subscribers in state.channels.values() {
             for (socket, subscription) in subscribers {
-                if subscription.member.as_ref().is_some_and(|member| member.user_id == user)
+                if subscription
+                    .member
+                    .as_ref()
+                    .is_some_and(|member| member.user_id == user)
                     && let Some(connection) = state.connections.get(socket)
                 {
                     connection.disconnect.cancel();
@@ -367,7 +396,9 @@ impl ChannelBroker {
             .channels
             .get(channel)
             .and_then(|sockets| sockets.get(socket))
-            .is_some_and(|subscription| subscription.ready && subscription.join_id.as_deref() == Some(join))
+            .is_some_and(|subscription| {
+                subscription.ready && subscription.join_id.as_deref() == Some(join)
+            })
             && let Some(connection) = state.connections.get(socket)
         {
             connection.disconnect.cancel();
@@ -440,7 +471,11 @@ impl ChannelBroker {
             })
             .collect();
         Metrics {
-            connections: state.connections.values().filter(|socket| socket.active_channels > 0).count(),
+            connections: state
+                .connections
+                .values()
+                .filter(|socket| socket.active_channels > 0)
+                .count(),
             channels,
         }
     }
@@ -458,10 +493,18 @@ fn only_latest_presence_join_can_acknowledge_once() {
     let channel = "presence-test";
     let disconnected = tokio_util::sync::CancellationToken::new();
     assert!(broker.connect(socket.into(), send, disconnected.clone(), None));
-    let join = |user: &str| broker.begin_presence(socket, channel, Member {
-        user_id: user.into(),
-        user_info: json!({}),
-    }).unwrap();
+    let join = |user: &str| {
+        broker
+            .begin_presence(
+                socket,
+                channel,
+                Member {
+                    user_id: user.into(),
+                    user_info: json!({}),
+                },
+            )
+            .unwrap()
+    };
     let old = join("old");
     let current = join("current");
     let frame = Frame::on_channel("pusher_internal:subscription_succeeded", json!({}), channel);
@@ -483,7 +526,10 @@ fn only_latest_presence_join_can_acknowledge_once() {
     assert_eq!(broker.remove_subscription(socket, channel), Some(current));
     assert_eq!(broker.remove_subscription(socket, channel), None);
     let pending = join("pending");
-    assert_eq!(broker.remove_connection(socket), vec![(channel.to_owned(), pending)]);
+    assert_eq!(
+        broker.remove_connection(socket),
+        vec![(channel.to_owned(), pending)]
+    );
     assert!(broker.remove_connection(socket).is_empty());
 }
 

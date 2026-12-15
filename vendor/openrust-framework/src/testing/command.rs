@@ -97,7 +97,12 @@ impl TestCommand {
     ) -> Self {
         self.expect(
             question,
-            Answer::Multiple(answers.into_iter().map(|item| Box::new(item) as _).collect()),
+            Answer::Multiple(
+                answers
+                    .into_iter()
+                    .map(|item| Box::new(item) as _)
+                    .collect(),
+            ),
         )
     }
 
@@ -172,7 +177,10 @@ impl TestCommandResult {
     fn diagnostics(&self) -> String {
         format!(
             "退出状态 {}（原始状态 {}）\n标准输出：\n{}\n标准错误：\n{}",
-            self.exit_code(), self.status, self.stdout, self.stderr
+            self.exit_code(),
+            self.status,
+            self.stdout,
+            self.stderr
         )
     }
 
@@ -193,14 +201,20 @@ impl TestCommandResult {
         assert!(
             self.questions.iter().any(|question| question == expected),
             "命令未询问 {expected:?}，实际问题为 {:?}\n{}",
-            self.questions, self.diagnostics()
+            self.questions,
+            self.diagnostics()
         );
         self
     }
 
     #[track_caller]
     pub fn assert_failed(&self) -> &Self {
-        assert_ne!(self.exit_code(), 0, "Artisan 命令应执行失败\n{}", self.diagnostics());
+        assert_ne!(
+            self.exit_code(),
+            0,
+            "Artisan 命令应执行失败\n{}",
+            self.diagnostics()
+        );
         self
     }
 
@@ -228,7 +242,8 @@ impl TestCommandResult {
     pub fn assert_output_missing(&self, unexpected: &str) -> &Self {
         assert!(
             !self.stdout.contains(unexpected),
-            "Artisan 标准输出包含 {unexpected:?}\n{}", self.diagnostics()
+            "Artisan 标准输出包含 {unexpected:?}\n{}",
+            self.diagnostics()
         );
         self
     }
@@ -237,7 +252,8 @@ impl TestCommandResult {
     pub fn assert_error_output_missing(&self, unexpected: &str) -> &Self {
         assert!(
             !self.stderr.contains(unexpected),
-            "Artisan 标准错误包含 {unexpected:?}\n{}", self.diagnostics()
+            "Artisan 标准错误包含 {unexpected:?}\n{}",
+            self.diagnostics()
         );
         self
     }
@@ -246,14 +262,20 @@ impl TestCommandResult {
     pub fn assert_no_output(&self) -> &Self {
         assert!(
             self.stdout.is_empty() && self.stderr.is_empty(),
-            "Artisan 仍产生了输出\n{}", self.diagnostics()
+            "Artisan 仍产生了输出\n{}",
+            self.diagnostics()
         );
         self
     }
 
     #[track_caller]
     pub fn assert_exit_code(&self, expected: u8) -> &Self {
-        assert_eq!(self.exit_code(), expected, "预期退出码 {expected}\n{}", self.diagnostics());
+        assert_eq!(
+            self.exit_code(),
+            expected,
+            "预期退出码 {expected}\n{}",
+            self.diagnostics()
+        );
         self
     }
 

@@ -135,7 +135,7 @@ async fn cloned_file_builders_keep_settings_and_header_errors() {
 async fn native_response_can_compose_a_file_before_the_http_boundary_opens_it() {
     use openrust::{
         contracts::http::Middleware,
-        http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+        http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
         support::facades::App,
     };
     use std::sync::Arc;

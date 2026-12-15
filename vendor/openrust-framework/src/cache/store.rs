@@ -100,7 +100,11 @@ impl Store for StoreCore {
     }
 
     fn write_millis<'a>(
-        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        millis: NonZeroU64,
+        add: bool,
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, value, Some(Duration::from_millis(millis.get())), add))
     }
@@ -133,7 +137,12 @@ impl Store for StoreCore {
         value: &'a Value,
         seconds: Option<NonZeroU64>,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, seconds.map(|s| Duration::from_secs(s.get())), true))
+        Box::pin(self.write(
+            key,
+            value,
+            seconds.map(|s| Duration::from_secs(s.get())),
+            true,
+        ))
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
@@ -225,10 +234,13 @@ impl Store for StoreCore {
             }
             let millis = u64::try_from(ttl.as_nanos().div_ceil(1_000_000))
                 .map_err(|_| CacheError::InvalidValue)?;
-            Ok((Change::Write(Record {
-                value: value.clone(),
-                expires: expires(Some(Duration::from_millis(millis)))?,
-            }), true))
+            Ok((
+                Change::Write(Record {
+                    value: value.clone(),
+                    expires: expires(Some(Duration::from_millis(millis)))?,
+                }),
+                true,
+            ))
         }))
     }
 
@@ -259,7 +271,9 @@ impl Store for StoreCore {
                     let Value::Json(number) = entry.value else {
                         return Err(CacheError::InvalidValue);
                     };
-                    let value = number.as_i64().and_then(|n| n.checked_add(amount))
+                    let value = number
+                        .as_i64()
+                        .and_then(|n| n.checked_add(amount))
                         .ok_or(CacheError::InvalidValue)?;
                     (value, entry.expires)
                 }
@@ -270,7 +284,13 @@ impl Store for StoreCore {
                     (amount, expires(Some(Duration::from_millis(ttl.get())))?)
                 }
             };
-            Ok((Change::Write(Record { value: value.into(), expires }), Some(value)))
+            Ok((
+                Change::Write(Record {
+                    value: value.into(),
+                    expires,
+                }),
+                Some(value),
+            ))
         }))
     }
 

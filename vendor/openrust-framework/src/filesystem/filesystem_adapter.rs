@@ -101,8 +101,12 @@ impl FilesystemAdapter {
 
     fn check_mount(&self, path: &str) -> FilesystemResult<()> {
         use crate::support::facades::Facade;
-        let Some(mounts) = &self.nested_mounts else { return Ok(()) };
-        let name = self.signed_route.as_deref()
+        let Some(mounts) = &self.nested_mounts else {
+            return Ok(());
+        };
+        let name = self
+            .signed_route
+            .as_deref()
             .and_then(|route| route.strip_prefix("storage."))
             .ok_or(FilesystemError::UnsupportedOperation)?;
         if mounts.iter().any(|prefix| path.starts_with(prefix))
@@ -296,10 +300,15 @@ impl FilesystemAdapter {
         if self.signed_route.is_none()
             && matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
         {
-            let expires = expiration.duration_since(SystemTime::UNIX_EPOCH)
-                .map_err(|_| FilesystemError::InvalidConfiguration)?.as_secs();
+            let expires = expiration
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_err(|_| FilesystemError::InvalidConfiguration)?
+                .as_secs();
             let operation = if upload { "upload" } else { "download" };
-            return Ok(format!("{}?expires={expires}&operation={operation}", self.public_url(path)?));
+            return Ok(format!(
+                "{}?expires={expires}&operation={operation}",
+                self.public_url(path)?
+            ));
         }
         let name = self
             .signed_route
@@ -314,7 +323,10 @@ impl FilesystemAdapter {
         let mut parameters = vec![RouteParameter::named("path", path)];
         self.check_mount(path)?;
         if self.nested_mounts.is_some() {
-            parameters.push(RouteParameter::named("operation", if upload { "upload" } else { "download" }));
+            parameters.push(RouteParameter::named(
+                "operation",
+                if upload { "upload" } else { "download" },
+            ));
         } else if upload {
             parameters.push(RouteParameter::named("upload", "1"));
         }
@@ -370,7 +382,10 @@ impl FilesystemAdapter {
     }
 
     pub(crate) async fn same_object(
-        &self, path: &str, other: &Self, destination: &str,
+        &self,
+        path: &str,
+        other: &Self,
+        destination: &str,
     ) -> FilesystemResult<bool> {
         validate_path(path)?;
         validate_path(destination)?;
@@ -398,15 +413,16 @@ impl FilesystemAdapter {
                 }
             }
             (Driver::S3(a), Driver::S3(b)) => Ok(a.same_object(path, b, destination)),
-            (Driver::Custom(a), Driver::Custom(b)) => {
-                Ok(Arc::ptr_eq(a, b) && path == destination)
-            }
+            (Driver::Custom(a), Driver::Custom(b)) => Ok(Arc::ptr_eq(a, b) && path == destination),
             _ => Ok(false),
         }
     }
 
     pub(crate) async fn rename_local(
-        &self, path: &str, other: &Self, destination: &str,
+        &self,
+        path: &str,
+        other: &Self,
+        destination: &str,
     ) -> FilesystemResult<bool> {
         let (Driver::Local(source), Driver::Local(target)) = (&self.driver, &other.driver) else {
             return Ok(false);
@@ -418,10 +434,15 @@ impl FilesystemAdapter {
     }
 
     pub(crate) async fn copy_from_disk(
-        &self, source: &Self, path: &str, destination: &str,
+        &self,
+        source: &Self,
+        path: &str,
+        destination: &str,
     ) -> FilesystemResult<bool> {
         match (&self.driver, &source.driver) {
-            (Driver::S3(target), Driver::S3(origin)) => target.copy_from(origin, path, destination).await,
+            (Driver::S3(target), Driver::S3(origin)) => {
+                target.copy_from(origin, path, destination).await
+            }
             _ => Ok(false),
         }
     }
@@ -592,9 +613,17 @@ impl FilesystemAdapter {
                 _ => Err(FilesystemError::UnsupportedOperation),
             };
         };
-        let encoded = path.split('/').map(crate::url::encode_segment).collect::<Vec<_>>().join("/");
+        let encoded = path
+            .split('/')
+            .map(crate::url::encode_segment)
+            .collect::<Vec<_>>()
+            .join("/");
         let url = format!("{}/{encoded}", base.trim_end_matches('/'));
-        Ok(if base.starts_with('/') { crate::url::to(&url) } else { url })
+        Ok(if base.starts_with('/') {
+            crate::url::to(&url)
+        } else {
+            url
+        })
     }
 
     pub fn url(&self, path: &str) -> FilesystemResult<String> {
@@ -644,10 +673,15 @@ impl FilesystemAdapter {
     ) -> FilesystemResult<Response> {
         let normalized_path = normalize_path(path)?;
         let path = normalized_path.as_ref();
-        self.open_range(path, None).await?.response(path, name, headers, disposition)
+        self.open_range(path, None)
+            .await?
+            .response(path, name, headers, disposition)
     }
 
-    pub(crate) async fn file_metadata(&self, path: &str) -> FilesystemResult<crate::storage::Metadata> {
+    pub(crate) async fn file_metadata(
+        &self,
+        path: &str,
+    ) -> FilesystemResult<crate::storage::Metadata> {
         validate_path(path)?;
         match &self.driver {
             Driver::Local(disk) => {
@@ -674,7 +708,9 @@ impl FilesystemAdapter {
     }
 
     pub(crate) async fn open_with_metadata(
-        &self, path: &str, range: Option<&str>,
+        &self,
+        path: &str,
+        range: Option<&str>,
     ) -> FilesystemResult<OpenedFile> {
         let mut file = self.open_range(path, range).await?;
         if file.length.is_some() {
@@ -685,7 +721,9 @@ impl FilesystemAdapter {
         file.content_type = metadata.content_type;
         file.last_modified = metadata.last_modified;
         // 自定义流不要求实现 Seek，按需丢弃前缀并限制剩余长度。
-        if let Some(Some(bytes)) = range.and_then(|value| crate::storage::single_range(value, metadata.size)) {
+        if let Some(Some(bytes)) =
+            range.and_then(|value| crate::storage::single_range(value, metadata.size))
+        {
             let mut prefix = (&mut file.reader).take(bytes.start);
             if tokio::io::copy(&mut prefix, &mut tokio::io::sink()).await? != bytes.start {
                 return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
@@ -695,7 +733,11 @@ impl FilesystemAdapter {
         Ok(file)
     }
 
-    pub(crate) async fn open_range(&self, path: &str, range: Option<&str>) -> FilesystemResult<OpenedFile> {
+    pub(crate) async fn open_range(
+        &self,
+        path: &str,
+        range: Option<&str>,
+    ) -> FilesystemResult<OpenedFile> {
         validate_path(path)?;
         Ok(match &self.driver {
             Driver::Local(disk) => {
@@ -703,14 +745,15 @@ impl FilesystemAdapter {
                 let mut reader = disk.read(path.into()).await?;
                 let metadata = reader.metadata().await?;
                 let length = metadata.len();
-                let count = match range.and_then(|value| crate::storage::single_range(value, length)) {
-                    Some(Some(bytes)) => {
-                        reader.seek(std::io::SeekFrom::Start(bytes.start)).await?;
-                        bytes.end - bytes.start
-                    }
-                    Some(None) => 0,
-                    None => length,
-                };
+                let count =
+                    match range.and_then(|value| crate::storage::single_range(value, length)) {
+                        Some(Some(bytes)) => {
+                            reader.seek(std::io::SeekFrom::Start(bytes.start)).await?;
+                            bytes.end - bytes.start
+                        }
+                        Some(None) => 0,
+                        None => length,
+                    };
                 OpenedFile {
                     last_modified: metadata.modified().ok(),
                     length: Some(length),
@@ -961,7 +1004,10 @@ impl FilesystemAdapter {
     }
 
     pub(crate) fn entries<'a>(
-        &'a self, path: &'a str, recursive: bool, directories: bool,
+        &'a self,
+        path: &'a str,
+        recursive: bool,
+        directories: bool,
     ) -> crate::stream::BoxStream<'a, FilesystemResult<String>> {
         match &self.driver {
             Driver::S3(disk) => disk.entries(path, recursive, directories),
@@ -987,7 +1033,10 @@ impl FilesystemAdapter {
             Driver::Local(disk) => disk.list(path.to_owned(), recursive, directories).await,
             Driver::S3(disk) => {
                 use crate::stream::TryStreamExt as _;
-                let mut entries: Vec<_> = disk.entries(path, recursive, directories).try_collect().await?;
+                let mut entries: Vec<_> = disk
+                    .entries(path, recursive, directories)
+                    .try_collect()
+                    .await?;
                 entries.sort_unstable();
                 Ok(entries)
             }

@@ -212,7 +212,10 @@ impl InputAliases {
         // 保留提交顺序，规则使用解码后的键，错误路径仍使用原始拼写。
         for (raw, value) in std::mem::take(fields) {
             if let Some(key) = changes.remove(&raw)
-                && let Ok(field) = self.path.iter().chain(std::iter::once(&key))
+                && let Ok(field) = self
+                    .path
+                    .iter()
+                    .chain(std::iter::once(&key))
                     .try_fold(String::new(), |prefix, part| path::join(&prefix, part))
             {
                 self.renamed.insert(field, raw);

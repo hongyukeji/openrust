@@ -25,9 +25,9 @@ impl fmt::Display for AuthIdentifier {
             Self::Integer(value) => value.fmt(formatter),
             Self::UnsignedInteger(value) => value.fmt(formatter),
             Self::String(value) => value.fmt(formatter),
-            Self::Array(_) | Self::Object(_) => formatter.write_str(
-                &serde_json::to_string(self).map_err(|_| fmt::Error)?,
-            ),
+            Self::Array(_) | Self::Object(_) => {
+                formatter.write_str(&serde_json::to_string(self).map_err(|_| fmt::Error)?)
+            }
         }
     }
 }

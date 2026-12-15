@@ -64,7 +64,10 @@ impl RequestHandle {
         }))
     }
     pub(crate) fn scoped(identity: request_context::RequestIdentity) -> Self {
-        Self { request: None, identity: Some(identity) }
+        Self {
+            request: None,
+            identity: Some(identity),
+        }
     }
 
     pub fn from_request(request: HttpRequest) -> Self {
@@ -77,7 +80,9 @@ impl RequestHandle {
         let source = if self.identity.is_some() {
             request_context::current_request().ok_or(BindingResolutionError::FacadeNotSet)?
         } else {
-            self.request.clone().ok_or(BindingResolutionError::FacadeNotSet)?
+            self.request
+                .clone()
+                .ok_or(BindingResolutionError::FacadeNotSet)?
         };
         let request =
             source
@@ -128,7 +133,10 @@ impl Facade for Request {
     }
     fn swap(instance: Arc<RequestHandle>) -> Result<(), BindingResolutionError> {
         let current = Self::get_facade_root()?;
-        if current.request.as_ref().zip(instance.request.as_ref())
+        if current
+            .request
+            .as_ref()
+            .zip(instance.request.as_ref())
             .is_some_and(|(left, right)| Arc::ptr_eq(left, right))
             || current
                 .identity

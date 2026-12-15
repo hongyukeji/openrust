@@ -83,12 +83,16 @@ Custom verification, {{ $minutes }} minutes.
 async fn reset_email_renders_the_link_without_exposing_it_in_debug() {
     let mut app = application(false);
     let response = app.get("/mail/reset").await.unwrap();
-    response.assert_ok().assert_json_path("subject", json!("Reset your password"));
+    response
+        .assert_ok()
+        .assert_json_path("subject", json!("Reset your password"));
     for (part, separator) in [("html", "&amp;"), ("text", "&")] {
         let body = response.json_at(Some(part)).unwrap();
         let body = body.as_str().unwrap();
         assert!(body.contains("This link expires in 60 minutes."));
-        assert!(body.contains(&format!("token=fixture-secret{separator}email=test%40example.test")));
+        assert!(body.contains(&format!(
+            "token=fixture-secret{separator}email=test%40example.test"
+        )));
     }
 }
 

@@ -73,14 +73,18 @@ impl CallbackConfirmation {
         };
         let mut retried = false;
         loop {
-            if matches!(review.state(), ReviewState::Cancelled | ReviewState::Expired) {
+            if matches!(
+                review.state(),
+                ReviewState::Cancelled | ReviewState::Expired
+            ) {
                 self.store
                     .note_late_callback(&review, receipt)
                     .await
                     .map_err(storage_error)?;
                 return Ok(Completed);
             }
-            if review.state() != ReviewState::Running || review.confirmation_callback_id().is_some() {
+            if review.state() != ReviewState::Running || review.confirmation_callback_id().is_some()
+            {
                 return Ok(Completed);
             }
             if self

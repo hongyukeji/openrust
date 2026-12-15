@@ -70,8 +70,12 @@ pub fn refused(error: &crate::Error) -> bool {
 
 fn permanent(error: &(dyn Error + 'static)) -> bool {
     error.is::<Refused>()
-        || error.downcast_ref::<Rejection>().is_some_and(|error| error.refused)
-        || error.downcast_ref::<crate::http::client::Error>().is_some_and(crate::http::client::Error::is_permanent)
+        || error
+            .downcast_ref::<Rejection>()
+            .is_some_and(|error| error.refused)
+        || error
+            .downcast_ref::<crate::http::client::Error>()
+            .is_some_and(crate::http::client::Error::is_permanent)
 }
 
 pub fn refused_source(mut error: &(dyn Error + 'static)) -> bool {
@@ -79,7 +83,9 @@ pub fn refused_source(mut error: &(dyn Error + 'static)) -> bool {
         if permanent(error) {
             return true;
         }
-        let Some(source) = error.source() else { return false };
+        let Some(source) = error.source() else {
+            return false;
+        };
         error = source;
     }
 }
@@ -108,7 +114,9 @@ pub async fn dispatch<J: super::Job>(
     queue: String,
     delay: Option<Moment>,
 ) -> crate::Result<()> {
-    let mut pending = super::dispatch(job).on_connection(connection).on_queue(queue);
+    let mut pending = super::dispatch(job)
+        .on_connection(connection)
+        .on_queue(queue);
     if let Some(name) = display_name {
         pending = pending.display_name(name);
     }
@@ -152,7 +160,10 @@ impl Rejection {
 
 impl fmt::Debug for Rejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let status = self.response.response().map(|response| response.status().as_u16());
+        let status = self
+            .response
+            .response()
+            .map(|response| response.status().as_u16());
         f.debug_struct("Rejection")
             .field("provider", &self.provider)
             .field("message_kind", &self.message_kind)
@@ -163,7 +174,11 @@ impl fmt::Debug for Rejection {
 
 impl fmt::Display for Rejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} 拒绝了{}：{}；{}", self.provider, self.message_kind, self.response, self.message)
+        write!(
+            f,
+            "{} 拒绝了{}：{}；{}",
+            self.provider, self.message_kind, self.response, self.message
+        )
     }
 }
 

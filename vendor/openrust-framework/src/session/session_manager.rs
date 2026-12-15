@@ -88,8 +88,14 @@ pub struct SessionManager {
 }
 
 type RequestUser = Arc<OnceLock<crate::database::Value>>;
-type DriverFactory = dyn Fn(&Container, &Request, &mut Option<RequestUser>, Duration)
-    -> SessionResult<Box<dyn SessionHandler>> + Send + Sync;
+type DriverFactory = dyn Fn(
+        &Container,
+        &Request,
+        &mut Option<RequestUser>,
+        Duration,
+    ) -> SessionResult<Box<dyn SessionHandler>>
+    + Send
+    + Sync;
 
 pub(super) struct RequestSession {
     pub(super) store: Store,
@@ -246,10 +252,24 @@ impl SessionManager {
         let Some(driver) = self.settings.driver.as_deref() else {
             return Ok(());
         };
-        if matches!(driver, "database" | "array" | "memory" | "file" | "native" | "null"
-            | "cookie" | "redis" | "apc" | "memcached" | "dynamodb")
-            || self.factories.read().map_err(|_| "会话驱动注册表不可用")?
-                .contains_key(&driver.to_ascii_lowercase())
+        if matches!(
+            driver,
+            "database"
+                | "array"
+                | "memory"
+                | "file"
+                | "native"
+                | "null"
+                | "cookie"
+                | "redis"
+                | "apc"
+                | "memcached"
+                | "dynamodb"
+        ) || self
+            .factories
+            .read()
+            .map_err(|_| "会话驱动注册表不可用")?
+            .contains_key(&driver.to_ascii_lowercase())
         {
             return Ok(());
         }
@@ -271,8 +291,15 @@ impl SessionManager {
     pub(super) fn register_factory(
         &self,
         driver: String,
-        factory: impl Fn(&Container, &Request, &mut Option<RequestUser>, Duration)
-            -> SessionResult<Box<dyn SessionHandler>> + Send + Sync + 'static,
+        factory: impl Fn(
+            &Container,
+            &Request,
+            &mut Option<RequestUser>,
+            Duration,
+        ) -> SessionResult<Box<dyn SessionHandler>>
+        + Send
+        + Sync
+        + 'static,
     ) -> SessionResult<()> {
         if driver.trim().is_empty() {
             return Err(SessionError::Configuration);
@@ -281,10 +308,7 @@ impl SessionManager {
             .factories
             .write()
             .map_err(|_| SessionError::Storage)?
-            .insert(
-                driver.to_ascii_lowercase(),
-                Arc::new(factory),
-            );
+            .insert(driver.to_ascii_lowercase(), Arc::new(factory));
         drop(previous);
         Ok(())
     }
@@ -354,7 +378,9 @@ impl SessionManager {
         request: &Request,
         incoming: Option<&str>,
     ) -> SessionResult<Option<RequestSession>> {
-        let mut id = incoming.filter(|id| super::store::valid_id(id)).map(str::to_owned);
+        let mut id = incoming
+            .filter(|id| super::store::valid_id(id))
+            .map(str::to_owned);
         let mut cookie_payload = None;
         let mut database_user = None;
         let Some(driver) = self.settings.driver.as_deref() else {
@@ -477,7 +503,9 @@ impl SessionManager {
         match driver {
             "database" => self.database_handler()?.gc(self.lifetime).await,
             "file" | "native" => self.file_handler()?.gc(self.lifetime).await,
-            "redis" | "apc" | "memcached" | "dynamodb" | "array" | "memory" | "cookie" | "null" => Ok(None),
+            "redis" | "apc" | "memcached" | "dynamodb" | "array" | "memory" | "cookie" | "null" => {
+                Ok(None)
+            }
             _ => Err(SessionError::Configuration),
         }
     }

@@ -13,8 +13,8 @@ use crate::{
     contracts::{config::Repository, queue::JobHandler},
     database::{Connection, DatabaseFuture, Db, Value as DbValue},
     queue::{
-        DispatchOptions, JobContext, JobId, JobOptions, Payload, QueueError, QueueFacade, QueueFuture,
-        QueueResult,
+        DispatchOptions, JobContext, JobId, JobOptions, Payload, QueueError, QueueFacade,
+        QueueFuture, QueueResult,
     },
 };
 
@@ -104,12 +104,21 @@ pub(super) async fn dispatch<M: __Declared>(
             return Ok(());
         }
         if let Some(name) = debounce {
-            dispatch_claimed(&name, rows, options, automatic, (debounce_for, max_wait), route).await
+            dispatch_claimed(
+                &name,
+                rows,
+                options,
+                automatic,
+                (debounce_for, max_wait),
+                route,
+            )
+            .await
         } else {
             manager.dispatch(payload, route, None).await?;
             Ok(())
         }
-    }).await
+    })
+    .await
 }
 
 async fn dispatch_claimed(
@@ -123,7 +132,9 @@ async fn dispatch_claimed(
     // 手动派发失败时需要恢复旧任务，保留自动同步的完整等待窗口。
     let (debounce_for, max_wait) = window;
     let lifetime = crate::queue::debounce_retention(debounce_for, Some(max_wait));
-    let seconds = lifetime.as_secs().saturating_add(u64::from(lifetime.subsec_nanos() != 0));
+    let seconds = lifetime
+        .as_secs()
+        .saturating_add(u64::from(lifetime.subsec_nanos() != 0));
     let retention_seconds = i64::try_from(seconds).unwrap_or(i64::MAX);
     let lock = Cache::lock(&format!("{name}:claim"), Some(CLAIM_LEASE))?;
     lock.block_with(CLAIM_WAIT, || async move {

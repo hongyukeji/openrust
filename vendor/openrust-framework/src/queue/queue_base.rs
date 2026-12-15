@@ -214,9 +214,17 @@ impl Queue {
         #[cfg(feature = "opentelemetry")]
         if !span.is_disabled() {
             if let Some(trace) = &payload.trace {
-                crate::foundation::observability::continue_http_trace(&span, &trace.headers(), false);
+                crate::foundation::observability::continue_http_trace(
+                    &span,
+                    &trace.headers(),
+                    false,
+                );
             }
-            if let Some(system) = self.manager().ok().and_then(|m| m.messaging_system(context.connection())) {
+            if let Some(system) = self
+                .manager()
+                .ok()
+                .and_then(|m| m.messaging_system(context.connection()))
+            {
                 span.record("messaging.system", system.as_str());
             }
         }

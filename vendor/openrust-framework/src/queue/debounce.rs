@@ -140,9 +140,12 @@ pub(super) async fn superseded(payload: &Payload) -> bool {
     let Some((latest, _)) = keys(payload) else {
         return false;
     };
-    latest_id(&latest)
-        .await
-        .is_some_and(|current| payload.uuid().parse::<JobId>().is_ok_and(|id| current != id))
+    latest_id(&latest).await.is_some_and(|current| {
+        payload
+            .uuid()
+            .parse::<JobId>()
+            .is_ok_and(|id| current != id)
+    })
 }
 
 pub(super) async fn running(name: &str, id: &str) {

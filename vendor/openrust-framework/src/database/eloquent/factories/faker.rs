@@ -339,7 +339,11 @@ mod domains;
 
 impl Faker {
     pub fn word(&self) -> String {
-        generate!(&self.random, self.provider_locale(), faker::lorem::raw::Word,)
+        generate!(
+            &self.random,
+            self.provider_locale(),
+            faker::lorem::raw::Word,
+        )
     }
 }
 
@@ -700,11 +704,16 @@ impl Faker {
     }
 
     pub fn paragraph_list(&self, count: usize) -> Vec<String> {
-        (0..count).map(|_| self.paragraph_with_sentence_count(3, true)).collect()
+        (0..count)
+            .map(|_| self.paragraph_with_sentence_count(3, true))
+            .collect()
     }
 
     pub fn paragraphs(&self, count: usize) -> String {
-        (0..count).map(|_| self.paragraph()).collect::<Vec<_>>().join("\n\n")
+        (0..count)
+            .map(|_| self.paragraph())
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 
     pub fn paragraphs_as_text(&self, count: usize) -> String {
@@ -4604,7 +4613,11 @@ impl Faker {
         self.slug_with_word_count(Some(3), false).to_lowercase()
     }
 
-    pub fn slug_with_word_count(&self, word_count: Option<usize>, variable_word_count: bool) -> String {
+    pub fn slug_with_word_count(
+        &self,
+        word_count: Option<usize>,
+        variable_word_count: bool,
+    ) -> String {
         self.word_list(lorem_count(
             &self.random,
             word_count.unwrap_or(6),
@@ -5654,12 +5667,25 @@ macro_rules! unique_strings {
 }
 
 impl Unique<'_> {
-    unique_strings!(name, first_name, last_name, user_name, email, word, slug, company, phone_number, url);
+    unique_strings!(
+        name,
+        first_name,
+        last_name,
+        user_name,
+        email,
+        word,
+        slug,
+        company,
+        phone_number,
+        url
+    );
 
     /// 相同长度连续 1000 次重复时触发 panic。
     #[track_caller]
     pub fn alphanumeric(&mut self, length: usize) -> String {
-        self.0.alphanumeric(length).expect("指定长度的唯一字符串已耗尽")
+        self.0
+            .alphanumeric(length)
+            .expect("指定长度的唯一字符串已耗尽")
     }
 
     /// 空区间或区间内所有整数均已使用时触发 panic。
@@ -5687,7 +5713,9 @@ impl UniqueFaker<'_> {
             }
         }
         // 只剩少量候选时，随机碰撞不能证明整个范围已耗尽。
-        if self.1 > 0 && let Some(value) = (low..=high).find(|&value| claim(value)) {
+        if self.1 > 0
+            && let Some(value) = (low..=high).find(|&value| claim(value))
+        {
             return Ok(T::from_wide(value));
         }
         Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
@@ -5725,8 +5753,14 @@ impl UniqueFaker<'_> {
         self.generate("paragraph", || self.0.paragraph())
     }
 
-    pub fn paragraph_with_sentence_count(&self, count: usize, variable: bool) -> DatabaseResult<String> {
-        self.generate("paragraph", || self.0.paragraph_with_sentence_count(count, variable))
+    pub fn paragraph_with_sentence_count(
+        &self,
+        count: usize,
+        variable: bool,
+    ) -> DatabaseResult<String> {
+        self.generate("paragraph", || {
+            self.0.paragraph_with_sentence_count(count, variable)
+        })
     }
 
     pub fn text(&self, max: usize) -> DatabaseResult<String> {
@@ -6562,7 +6596,9 @@ impl UniqueFaker<'_> {
         word_count: Option<usize>,
         variable_word_count: bool,
     ) -> DatabaseResult<String> {
-        self.generate("slug", || self.0.slug_with_word_count(word_count, variable_word_count))
+        self.generate("slug", || {
+            self.0.slug_with_word_count(word_count, variable_word_count)
+        })
     }
 
     pub fn url(&self) -> DatabaseResult<String> {

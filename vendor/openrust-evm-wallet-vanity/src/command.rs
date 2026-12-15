@@ -5,8 +5,8 @@ use std::io::{self, IsTerminal as _};
 use openrust::{
     config::{Environment, Value},
     console::{
-        ArtisanCommand as Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output,
-        Question, Table, Terminal,
+        ArtisanCommand as Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture,
+        Input, Output, Question, Table, Terminal,
     },
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     foundation::Application,

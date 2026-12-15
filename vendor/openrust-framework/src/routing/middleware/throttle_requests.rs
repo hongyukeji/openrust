@@ -13,7 +13,7 @@ use crate::{
     },
     contracts::http::Middleware,
     database::Value,
-    http::{HeaderMap, HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HeaderMap, HttpError, HttpFuture, Request, Response},
     redis::limiters::DurationLimiter,
     support::facades::{Facade, RateLimiter, Redis},
 };
@@ -202,7 +202,10 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         Ok(max) => Some(max),
         Err(_) => match literal.parse::<f64>() {
             Ok(max) if max.is_finite() => numeric_attempts(max),
-            _ => match identity.as_ref().and_then(|identity| identity.user.as_ref()) {
+            _ => match identity
+                .as_ref()
+                .and_then(|identity| identity.user.as_ref())
+            {
                 Some(user) => user
                     .get_auth_attribute(attempts)?
                     .and_then(attribute_attempts),

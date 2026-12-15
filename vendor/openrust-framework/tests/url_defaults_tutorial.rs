@@ -6,7 +6,7 @@ use openrust::{
         http::{Kernel as _, Middleware},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{RouteParameter, Router, SignatureMode, UrlValue, middleware::SubstituteBindings},
     support::{Uri, facades::Url},
 };

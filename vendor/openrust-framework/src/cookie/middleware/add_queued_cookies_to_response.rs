@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     support::facades::Cookie,
 };
 

@@ -102,7 +102,8 @@ impl QueueFake {
 
     pub fn pushed<J: Job>(&self) -> Vec<Pushed<J>> {
         // 只复制目标类型的记录，并在释放锁后解码用户任务。
-        let records: Vec<_> = self.recording
+        let records: Vec<_> = self
+            .recording
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .jobs
@@ -110,7 +111,8 @@ impl QueueFake {
             .filter(|record| record.payload.name() == J::NAME)
             .cloned()
             .collect();
-        records.into_iter()
+        records
+            .into_iter()
             .map(|record| Pushed {
                 job: decode::<J>(&record.payload),
                 id: record.payload.uuid().parse().expect("任务 ID 有效"),
@@ -236,7 +238,10 @@ impl QueueFake {
             .iter()
             .filter(|record| record.payload.name() == first)
             .map(|record| {
-                record.payload.chain.iter()
+                record
+                    .payload
+                    .chain
+                    .iter()
                     .flat_map(|chain| &chain.remaining)
                     .map(|payload| link_name(payload).to_owned())
                     .collect()
@@ -571,7 +576,9 @@ impl super::QueueManager {
                 BatchJob::Chain(chain) => chain.len(),
                 BatchJob::TypedChain(chain) => chain.jobs.len(),
             })
-            .try_fold(0_u64, |total, size| total.checked_add(u64::try_from(size).ok()?))
+            .try_fold(0_u64, |total, size| {
+                total.checked_add(u64::try_from(size).ok()?)
+            })
             .ok_or(super::QueueError::InvalidPayload)?;
         let mut snapshot = Batch::new(
             id,

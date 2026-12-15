@@ -413,9 +413,11 @@ async fn supplied_kernel_input_keeps_its_stream_position_interaction_and_shutdow
             AsyncCommandCallback::new(|_, input, output| {
                 Box::pin(async move {
                     let value = input.io(output).ask_with("Name", Some("Guest")).await?;
-                    input
-                        .io(output)
-                        .line_with(&format!("VALUE={}", value.unwrap_or_default()), None, None)?;
+                    input.io(output).line_with(
+                        &format!("VALUE={}", value.unwrap_or_default()),
+                        None,
+                        None,
+                    )?;
                     Ok(0)
                 })
             }),

@@ -11,8 +11,8 @@ use crate::foundation::bootstrap::LoadEnvironmentVariables;
 use super::{ConfigError, Environment, EnvironmentOptions, EnvironmentSource, Value};
 
 use crate::time::ExactDuration;
-use std::time::Duration;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,7 +33,8 @@ impl Default for Cache {
             prefix: "app_cache_".into(),
             stores: BTreeMap::new(),
         };
-        cache.add_store("memory", StoreConfig::Memory)
+        cache
+            .add_store("memory", StoreConfig::Memory)
             .add_store("database", DatabaseStore::new())
             .add_store("redis", RedisStore::new())
             .add_store("discard", StoreConfig::Discard)
@@ -55,12 +56,17 @@ impl Cache {
             let slug = crate::support::Str::slug_with(&ascii, "_", None, &[]);
             cache.prefix = format!("{slug}_cache_");
         }
-        cache.add_store("database", DatabaseStore::from_env(env))
+        cache
+            .add_store("database", DatabaseStore::from_env(env))
             .add_store("redis", RedisStore::from_env(env));
         cache
     }
 
-    pub fn add_store(&mut self, name: impl Into<String>, store: impl Into<StoreConfig>) -> &mut Self {
+    pub fn add_store(
+        &mut self,
+        name: impl Into<String>,
+        store: impl Into<StoreConfig>,
+    ) -> &mut Self {
         self.stores.insert(name.into(), store.into());
         self
     }
@@ -81,11 +87,18 @@ pub enum StoreConfig {
 
 impl StoreConfig {
     pub fn custom(driver: impl Into<String>) -> CustomStore {
-        CustomStore { driver: driver.into(), settings: None, json: None, options: BTreeMap::new() }
+        CustomStore {
+            driver: driver.into(),
+            settings: None,
+            json: None,
+            options: BTreeMap::new(),
+        }
     }
 
     pub fn failover(stores: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        Self::Failover(FailoverStore { stores: stores.into_iter().map(Into::into).collect() })
+        Self::Failover(FailoverStore {
+            stores: stores.into_iter().map(Into::into).collect(),
+        })
     }
 
     pub fn driver(&self) -> &str {
@@ -108,7 +121,11 @@ pub struct FailoverStore {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomStore {
     pub driver: String,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none", serialize_with = "super::driver_settings::reject_runtime")]
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "super::driver_settings::reject_runtime"
+    )]
     pub settings: Option<super::DriverSettings>,
     #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
     pub(crate) json: Option<Value>,
@@ -118,7 +135,9 @@ pub struct CustomStore {
 
 impl std::fmt::Debug for CustomStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CustomStore").field("driver", &self.driver).finish_non_exhaustive()
+        f.debug_struct("CustomStore")
+            .field("driver", &self.driver)
+            .finish_non_exhaustive()
     }
 }
 
@@ -130,7 +149,10 @@ impl CustomStore {
     }
 
     pub fn json_settings(mut self, settings: impl Serialize) -> Result<Self, ConfigError> {
-        self.json = Some(super::__serialize_section("cache.stores.settings", settings)?);
+        self.json = Some(super::__serialize_section(
+            "cache.stores.settings",
+            settings,
+        )?);
         self.settings = None;
         Ok(self)
     }
@@ -157,7 +179,10 @@ impl Default for RedisStore {
 
 impl RedisStore {
     pub fn new() -> Self {
-        Self { connection: "cache".into(), lock_connection: "default".into() }
+        Self {
+            connection: "cache".into(),
+            lock_connection: "default".into(),
+        }
     }
 
     pub fn from_env(env: &Environment) -> Self {
@@ -233,7 +258,10 @@ impl DatabaseStore {
             connection: env.get("DB_CACHE_CONNECTION").map(str::to_owned),
             table: env.get("DB_CACHE_TABLE").unwrap_or("cache").into(),
             lock_connection: env.get("DB_CACHE_LOCK_CONNECTION").map(str::to_owned),
-            lock_table: env.get("DB_CACHE_LOCK_TABLE").unwrap_or("cache_locks").into(),
+            lock_table: env
+                .get("DB_CACHE_LOCK_TABLE")
+                .unwrap_or("cache_locks")
+                .into(),
             ..Self::new()
         }
     }

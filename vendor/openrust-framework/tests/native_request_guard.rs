@@ -112,7 +112,11 @@ async fn native_only(
 ) -> Result<Json<Value>, HttpError> {
     assert!(auth.check().await?);
     assert_eq!(auth.user().await?.unwrap().auth_id(), user.auth_id());
-    assert!(!auth.check_password(&openrust::hash::Password::from("fixture")).await?);
+    assert!(
+        !auth
+            .check_password(&openrust::hash::Password::from("fixture"))
+            .await?
+    );
     Ok(Json(json!({"id":auth.id().await?})))
 }
 
@@ -138,7 +142,9 @@ fn request_account(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
     Box::pin(async move {
         let auth = Auth::<ApiAccount>::of(request.parts()).await?;
         let (mut other, _) = http::Request::new(()).into_parts();
-        other.extensions.insert(openrust::auth::AuthCache::default());
+        other
+            .extensions
+            .insert(openrust::auth::AuthCache::default());
         assert!(Auth::<ApiAccount>::of(&other).await.is_err());
         let id = request.with_container(auth.id()).await?;
         let account = request
@@ -148,7 +154,9 @@ fn request_account(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         assert_eq!(id, account);
         assert_eq!(
             openrust::auth::user_id(request).await?,
-            account.as_ref().map(|id| (serde_json::json!(id), "id".to_owned()))
+            account
+                .as_ref()
+                .map(|id| (serde_json::json!(id), "id".to_owned()))
         );
         Response::json(StatusCode::OK, account)
     })
@@ -204,10 +212,20 @@ async fn native_user_is_bound_only_to_the_current_request() {
     let mut incoming = request("GET", "/api/native-only", None);
     RequestUser::insert(incoming.extensions_mut(), NativeOnly("first".into()));
     RequestUser::insert(incoming.extensions_mut(), NativeOnly("0007".into()));
-    let actor = incoming.extensions().get::<RequestUser<NativeOnly>>().unwrap();
+    let actor = incoming
+        .extensions()
+        .get::<RequestUser<NativeOnly>>()
+        .unwrap();
     assert!(!format!("{actor:?}").contains("0007"));
-    app.call(incoming).await.unwrap().assert_ok().assert_exact_json(json!({"id":"0007"}));
-    app.call(request("GET", "/api/native-only", None)).await.unwrap().assert_status(401);
+    app.call(incoming)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({"id":"0007"}));
+    app.call(request("GET", "/api/native-only", None))
+        .await
+        .unwrap()
+        .assert_status(401);
 }
 
 #[tokio::test]

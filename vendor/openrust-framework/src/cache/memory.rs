@@ -39,7 +39,11 @@ impl Entry {
 
 impl Entries {
     fn live(&mut self, key: &str, now: SystemTime) -> Option<&mut Entry> {
-        if self.values.get(key).is_some_and(|entry| !entry.is_live(now)) {
+        if self
+            .values
+            .get(key)
+            .is_some_and(|entry| !entry.is_live(now))
+        {
             self.values.remove(key);
         }
 
@@ -47,7 +51,8 @@ impl Entries {
     }
 
     fn insert(&mut self, key: &str, value: String, ttl: Duration, now: SystemTime) {
-        self.values.insert(key.to_owned(), Entry::new(value, ttl, now));
+        self.values
+            .insert(key.to_owned(), Entry::new(value, ttl, now));
 
         self.writes_since_sweep += 1;
         if self.writes_since_sweep >= (self.values.len() + self.locks.len()).max(64) {
@@ -76,7 +81,10 @@ impl Store for MemoryStore {
     async fn get(&self, key: &str) -> Result<Option<String>> {
         let now = system_now();
 
-        Ok(self.entries().live(key, now).map(|entry| entry.value.clone()))
+        Ok(self
+            .entries()
+            .live(key, now)
+            .map(|entry| entry.value.clone()))
     }
 
     async fn put(&self, key: &str, value: String, ttl: Duration) -> Result<()> {
@@ -149,7 +157,10 @@ impl Store for MemoryStore {
         let mut entries = self.entries();
         let now = system_now();
         for (key, expected, _) in &changes {
-            if !entries.live(key, now).is_some_and(|entry| &entry.value == expected) {
+            if !entries
+                .live(key, now)
+                .is_some_and(|entry| &entry.value == expected)
+            {
                 return Ok(Some(false));
             }
         }
@@ -163,7 +174,13 @@ impl Store for MemoryStore {
         Ok(Some(true))
     }
 
-    async fn compare_and_swap(&self, key: &str, current: Option<&str>, new: String, ttl: Duration) -> Result<bool> {
+    async fn compare_and_swap(
+        &self,
+        key: &str,
+        current: Option<&str>,
+        new: String,
+        ttl: Duration,
+    ) -> Result<bool> {
         let now = system_now();
         let mut entries = self.entries();
         if entries.live(key, now).map(|entry| entry.value.as_str()) != current {
@@ -233,7 +250,10 @@ impl Store for MemoryStore {
     async fn release_lock(&self, name: &str, owner: &str) -> Result<bool> {
         let now = system_now();
         let mut entries = self.entries();
-        if entries.held_lock(name, now).is_none_or(|lock| lock.value != owner) {
+        if entries
+            .held_lock(name, now)
+            .is_none_or(|lock| lock.value != owner)
+        {
             return Ok(false);
         }
 
@@ -251,7 +271,10 @@ impl Store for MemoryStore {
     async fn refresh_lock(&self, name: &str, owner: &str, ttl: Duration) -> Result<bool> {
         let now = system_now();
         let mut entries = self.entries();
-        let Some(lock) = entries.held_lock(name, now).filter(|lock| lock.value == owner) else {
+        let Some(lock) = entries
+            .held_lock(name, now)
+            .filter(|lock| lock.value == owner)
+        else {
             return Ok(false);
         };
 
@@ -263,6 +286,9 @@ impl Store for MemoryStore {
     async fn lock_owner(&self, name: &str) -> Result<Option<String>> {
         let now = system_now();
 
-        Ok(self.entries().held_lock(name, now).map(|lock| lock.value.clone()))
+        Ok(self
+            .entries()
+            .held_lock(name, now)
+            .map(|lock| lock.value.clone()))
     }
 }

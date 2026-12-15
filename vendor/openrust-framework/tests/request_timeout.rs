@@ -18,7 +18,7 @@ use openrust::{
         http::Kernel,
     },
     http::{
-        Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode,
+        Body, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode,
         middleware::{TimedOut, Timeout},
     },
     routing::{Router, RoutingError},

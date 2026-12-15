@@ -222,9 +222,9 @@ impl Responsable for Redirect {
             let _ = Log::log(Level::Warning, "重定向闪存需要会话", &Default::default());
         } else {
             // 先解析隐式表单名，正文读取失败时不能留下部分闪存数据。
-            let implicit_form = if self.flash.iter().any(|flash| {
-                matches!(flash, Flash::Errors(errors) if errors.explicit_form().is_none())
-            }) {
+            let implicit_form = if self.flash.iter().any(
+                |flash| matches!(flash, Flash::Errors(errors) if errors.explicit_form().is_none()),
+            ) {
                 InvalidInput::request_form(request).await?
             } else {
                 String::new()

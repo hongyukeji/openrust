@@ -2,7 +2,7 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, BorrowedNext, Request as HttpRequest, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request as HttpRequest, Response, StatusCode},
     routing::{Router, RoutingError},
     support::facades::Request,
     validation::RuleSet,

@@ -1,10 +1,10 @@
 //! 可选扩展观测执行作用域的接缝。
 
-mod sql_target;
-#[cfg(feature = "opentelemetry")]
-mod sql_sanitize;
 #[cfg(feature = "opentelemetry")]
 pub(crate) mod failure;
+#[cfg(feature = "opentelemetry")]
+mod sql_sanitize;
+mod sql_target;
 
 use std::{
     error::Error,
@@ -41,7 +41,11 @@ pub(crate) async fn trace_notification<T, E: Error + 'static>(
         if let Err(error) = &result {
             if let Some((provider, status)) = REJECTION.with(std::cell::Cell::get) {
                 let kind = if provider == "Resend" { "email" } else { "SMS" };
-                failure::record(&span, &status.to_string(), format!("{provider} rejected the {kind} with HTTP {status}"));
+                failure::record(
+                    &span,
+                    &status.to_string(),
+                    format!("{provider} rejected the {kind} with HTTP {status}"),
+                );
             } else {
                 failure::error(&span, error, "notification failed");
             }
@@ -57,7 +61,10 @@ pub(crate) async fn trace_notification<T, E: Error + 'static>(
 
 #[cfg(feature = "opentelemetry")]
 pub(crate) fn continue_http_trace(span: &tracing::Span, headers: &http::HeaderMap, health: bool) {
-    use opentelemetry::{propagation::{Extractor, TextMapPropagator}, trace::TraceContextExt};
+    use opentelemetry::{
+        propagation::{Extractor, TextMapPropagator},
+        trace::TraceContextExt,
+    };
     use opentelemetry_sdk::propagation::TraceContextPropagator;
     use tracing_opentelemetry::OpenTelemetrySpanExt;
 
@@ -76,9 +83,8 @@ pub(crate) fn continue_http_trace(span: &tracing::Span, headers: &http::HeaderMa
         let _ = span.set_parent(opentelemetry::Context::new().with_telemetry_suppressed());
         return;
     }
-    let parent = TraceContextPropagator::new().extract_with_context(
-        &opentelemetry::Context::new(), &Headers(headers),
-    );
+    let parent = TraceContextPropagator::new()
+        .extract_with_context(&opentelemetry::Context::new(), &Headers(headers));
     if parent.span().span_context().is_valid() {
         let _ = span.set_parent(parent);
     }
@@ -161,10 +167,13 @@ impl TraceContext {
         use tracing_opentelemetry::OpenTelemetrySpanExt;
 
         let mut carrier = std::collections::HashMap::<String, String>::new();
-        TraceContextPropagator::new().inject_context(&tracing::Span::current().context(), &mut carrier);
+        TraceContextPropagator::new()
+            .inject_context(&tracing::Span::current().context(), &mut carrier);
         Some(Self {
             traceparent: carrier.remove("traceparent")?,
-            tracestate: carrier.remove("tracestate").filter(|state| !state.is_empty() && state.len() <= 512),
+            tracestate: carrier
+                .remove("tracestate")
+                .filter(|state| !state.is_empty() && state.len() <= 512),
         })
     }
 
@@ -487,10 +496,13 @@ impl Execution {
         self,
         future: impl Future<Output = crate::database::DatabaseResult<T>> + Send + 'a,
         outcome: impl FnOnce(&crate::database::DatabaseResult<T>) -> Outcome + Send + 'a,
-    ) -> std::pin::Pin<Box<dyn Future<Output = crate::database::DatabaseResult<T>> + Send + 'a>> {
+    ) -> std::pin::Pin<Box<dyn Future<Output = crate::database::DatabaseResult<T>> + Send + 'a>>
+    {
         #[cfg(feature = "opentelemetry")]
         let future = async move { future.await.inspect_err(record_sql_error) };
-        let future: std::pin::Pin<Box<dyn Future<Output = crate::database::DatabaseResult<T>> + Send + 'a>> = Box::pin(future);
+        let future: std::pin::Pin<
+            Box<dyn Future<Output = crate::database::DatabaseResult<T>> + Send + 'a>,
+        > = Box::pin(future);
         Box::pin(self.run(future, outcome))
     }
 }
@@ -498,14 +510,19 @@ impl Execution {
 #[cfg(feature = "opentelemetry")]
 fn record_sql_error(error: &crate::database::DatabaseError) {
     let span = tracing::Span::current();
-    if span.metadata().is_none_or(|meta| meta.target() != "database" || meta.name() != "db_query") {
+    if span
+        .metadata()
+        .is_none_or(|meta| meta.target() != "database" || meta.name() != "db_query")
+    {
         return;
     }
     let code = sql_sanitize::error_code(error).unwrap_or_else(|| "_OTHER".to_owned());
     span.record("db.response.status_code", code.as_str());
     span.record("error.type", code.as_str());
     use tracing_opentelemetry::OpenTelemetrySpanExt;
-    span.set_status(opentelemetry::trace::Status::error(format!("database error {code}")));
+    span.set_status(opentelemetry::trace::Status::error(format!(
+        "database error {code}"
+    )));
 }
 
 pub(crate) fn sql_stream<T>(

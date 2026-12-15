@@ -144,13 +144,19 @@ impl Migrator {
     /// 遍历全部应用迁移组，不含扩展包的候选迁移。
     pub fn application_entries(&self) -> impl Iterator<Item = &'static MigrationEntry> + '_ {
         let groups = self.additional.0.read().expect("迁移声明锁中毒").clone();
-        self.registry.0.iter().chain(groups.0.into_iter().flat_map(|group| group.iter()))
+        self.registry
+            .0
+            .iter()
+            .chain(groups.0.into_iter().flat_map(|group| group.iter()))
     }
 
     pub(crate) fn register_migrations(&self, migrations: super::Migrations) -> Result<(), String> {
         let mut groups = self.additional.0.write().expect("迁移声明锁中毒");
         let mut combined = super::Migrations::from(self.registry.0);
-        combined.add(groups.clone()).add(migrations.clone()).validate()?;
+        combined
+            .add(groups.clone())
+            .add(migrations.clone())
+            .validate()?;
         groups.add(migrations);
         Ok(())
     }
@@ -311,7 +317,10 @@ impl Migrator {
             .packages
             .read()
             .expect("package migrations lock poisoned");
-        let mut entries: Vec<_> = self.application_entries().map(|entry| (entry, None)).collect();
+        let mut entries: Vec<_> = self
+            .application_entries()
+            .map(|entry| (entry, None))
+            .collect();
         let application_count = entries.len();
         for package in packages.iter() {
             if package.application_override

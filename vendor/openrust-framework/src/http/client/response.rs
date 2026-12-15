@@ -134,7 +134,11 @@ impl std::fmt::Debug for DecodeError {
 
 impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "无法将 {} 的 HTTP 响应（{}）解码为 {}", self.address, self.status, self.target)?;
+        write!(
+            f,
+            "无法将 {} 的 HTTP 响应（{}）解码为 {}",
+            self.address, self.status, self.target
+        )?;
         if let Some(summary) = &self.summary {
             write!(f, "，正文开头：{summary:?}")?;
         }
@@ -344,7 +348,12 @@ impl Response {
     }
 
     pub(super) fn fmt_status_error(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "请求 {} 返回 HTTP {}", self.diagnostic_address(), self.status)?;
+        write!(
+            f,
+            "请求 {} 返回 HTTP {}",
+            self.diagnostic_address(),
+            self.status
+        )?;
         if !self.redact_body
             && let Some(body) = self.body.buffered()
             && let Some(summary) = self.diagnostic_summary(&body)
@@ -359,7 +368,11 @@ impl Response {
         serde_json::from_slice(&body).map_err(|error| {
             #[cfg(feature = "opentelemetry")]
             if let Some(span) = &self.decode_span {
-                crate::foundation::observability::failure::record(span, "decode", "HTTP response decode failed");
+                crate::foundation::observability::failure::record(
+                    span,
+                    "decode",
+                    "HTTP response decode failed",
+                );
             }
             Error::Decode(DecodeError {
                 status: self.status,

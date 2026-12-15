@@ -1,6 +1,8 @@
 use openrust::contracts::foundation::Application as _;
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::debug::{Exception, ExceptionHandler},
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},

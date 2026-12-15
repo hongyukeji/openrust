@@ -44,13 +44,19 @@ pub struct Backoff {
 
 impl Backoff {
     pub fn exponential(base: impl Into<crate::time::ExactDuration>) -> Self {
-        Self { base: base.into().into(), exponential: true }
+        Self {
+            base: base.into().into(),
+            exponential: true,
+        }
     }
 }
 
 impl<T: Into<crate::time::ExactDuration>> From<T> for Backoff {
     fn from(base: T) -> Self {
-        Self { base: base.into().into(), exponential: false }
+        Self {
+            base: base.into().into(),
+            exponential: false,
+        }
     }
 }
 
@@ -113,7 +119,11 @@ impl RetryDelays {
 
     fn next(&mut self) -> Option<Duration> {
         match self {
-            Self::Policy { remaining, backoff, factor } if *remaining > 0 => {
+            Self::Policy {
+                remaining,
+                backoff,
+                factor,
+            } if *remaining > 0 => {
                 *remaining -= 1;
                 let delay = backoff.base.saturating_mul(*factor);
                 if backoff.exponential {
@@ -473,13 +483,7 @@ impl RequestBuilder {
             header::CONTENT_TYPE,
             HeaderValue::from_str(content_type.as_ref()).map_err(|_| Error::InvalidRequest)?,
         );
-        Ok(self.attach_body(
-            name,
-            body,
-            filename.as_deref(),
-            headers,
-            Some(length),
-        ))
+        Ok(self.attach_body(name, body, filename.as_deref(), headers, Some(length)))
     }
 
     /// 附加缓冲正文或串流。未知长度传入 `None`，缓冲正文的长度会自动取得。
@@ -976,7 +980,9 @@ impl RequestBuilder {
             redact_url: self.redact_url,
             digest: self.digest.as_ref(),
             digest_origin: request.url().origin(),
-            max_redirects: self.redirects.filter(|_| self.destination.is_none() && self.configure.is_empty()),
+            max_redirects: self
+                .redirects
+                .filter(|_| self.destination.is_none() && self.configure.is_empty()),
             destination: self.destination.as_ref(),
             timeout: self.timeout,
             distinguish_connection_setup_failure: self.distinguish_connection_setup_failure,
@@ -1024,9 +1030,9 @@ impl RequestBuilder {
                 Ok(response)
                     if self.ensure_successful && !response.successful()
                         || response.failed()
-                        && (throw_on_retry_failure
-                            || delays.len() > 0
-                            || self.throw_condition.is_some()) =>
+                            && (throw_on_retry_failure
+                                || delays.len() > 0
+                                || self.throw_condition.is_some()) =>
                 {
                     Error::Status(Box::new(response))
                 }
@@ -1043,7 +1049,8 @@ impl RequestBuilder {
                 Some(condition) => condition.permits(&error, replay.as_mut())?,
                 None => true,
             };
-            if retryable && let Some(delay) = delays.next()
+            if retryable
+                && let Some(delay) = delays.next()
                 && let Some(wait) = retry_wait(&error, delay, self.timeout, deadline)
             {
                 if faked {
@@ -1064,7 +1071,8 @@ impl RequestBuilder {
             }
             return match error {
                 Error::Status(response)
-                    if !self.ensure_successful && !throw_on_retry_failure
+                    if !self.ensure_successful
+                        && !throw_on_retry_failure
                         && !self
                             .throw_condition
                             .as_ref()

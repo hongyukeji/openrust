@@ -10,7 +10,9 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::http::Kernel as _,
     database::{
         Connection, DatabaseError, DatabaseResult, Db,

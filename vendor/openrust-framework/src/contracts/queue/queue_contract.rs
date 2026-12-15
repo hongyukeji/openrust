@@ -79,11 +79,7 @@ pub trait Queue: Send + Sync {
     }
 
     /// 按输入顺序派发独立任务；驱动可合并同一队列的写入。
-    fn bulk<'a>(
-        &'a self,
-        queue: &'a str,
-        jobs: &'a [Payload],
-    ) -> QueueFuture<'a, QueueResult<()>> {
+    fn bulk<'a>(&'a self, queue: &'a str, jobs: &'a [Payload]) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             for job in jobs {
                 self.push(job, Some(queue)).await?;

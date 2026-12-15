@@ -39,29 +39,30 @@ mod drivers;
 pub use crate::contracts::session::Write;
 pub use crate::foundation::http::middleware::PreventRequestForgery;
 pub use crate::http::ResponseFlash as Flash;
-pub use middleware::StartSession;
-pub use drivers::{Drivers, Identity, SessionStore};
 pub use array_session_handler::{ArraySessionHandler, MemoryStore};
 pub(crate) use blocking::{RouteBlock, SessionLock};
 pub use cache_based_session_handler::CacheBasedSessionHandler;
 pub use cookie_session_handler::CookieSessionHandler;
-pub use current::{Session, SessionInternals};
 pub(crate) use current::MiddlewareSession;
+pub use current::{Session, SessionInternals};
 pub use database_session_handler::{
     DatabaseSessionHandler, DatabaseSessionMetadata, DatabaseSessionRecord,
 };
+pub use drivers::{Drivers, Identity, SessionStore};
 pub use encrypted_store::EncryptedStore;
 pub use file_session_handler::FileSessionHandler;
+pub use middleware::StartSession;
 pub use null_session_handler::NullSessionHandler;
 pub use session_manager::SessionManager;
 pub use session_service_provider::SessionServiceProvider;
-pub use store::Store;
 pub(crate) use store::SessionState;
+pub use store::Store;
 
 /// 当前请求的 CSRF 令牌，未启动会话时返回错误。
 pub fn csrf_token() -> crate::Result<String> {
     let owner = crate::support::facades::current_container().ok_or(SessionError::Configuration)?;
-    crate::http::request_context::csrf_token(&owner).ok_or_else(|| SessionError::Configuration.into())
+    crate::http::request_context::csrf_token(&owner)
+        .ok_or_else(|| SessionError::Configuration.into())
 }
 
 /// 生成可以直接放入表单的隐藏字段。

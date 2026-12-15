@@ -43,7 +43,9 @@ impl Drop for Lease {
         let mut entries = entries().lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(entry) = entries.get_mut(&self.0) {
             entry.subscribers -= 1;
-            entry.default.store(entry.subscribers == 0, Ordering::SeqCst);
+            entry
+                .default
+                .store(entry.subscribers == 0, Ordering::SeqCst);
         }
     }
 }
@@ -56,7 +58,10 @@ pub struct Signal {
 pub fn signal(kind: tokio::signal::unix::SignalKind) -> io::Result<Signal> {
     let number = kind.as_raw_value();
     if signal_hook::consts::FORBIDDEN.contains(&number) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "无法捕获该信号。"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "无法捕获该信号。",
+        ));
     }
     let lease = Lease::acquire(number)?;
     Ok(Signal {
@@ -70,7 +75,10 @@ impl Signal {
         self.receiver.recv().await
     }
 
-    pub(super) fn poll_recv(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<()>> {
+    pub(super) fn poll_recv(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<()>> {
         self.receiver.poll_recv(cx)
     }
 }

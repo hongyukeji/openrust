@@ -29,7 +29,9 @@ impl SlackChannel {
         if let Some(url) = route.webhook {
             send_webhook(payload, &url).await?;
         } else {
-            let channel = route.channel.filter(|id| !id.trim().is_empty())
+            let channel = route
+                .channel
+                .filter(|id| !id.trim().is_empty())
                 .ok_or_else(|| delivery("Slack 通知缺少频道"))?;
             payload.insert("channel".into(), channel.into());
             send_message(payload, route.token).await?;
@@ -217,8 +219,15 @@ async fn send_message(
             // 仅用错误码分类，不把供应商响应写入失败事件。
             let reason = "The Slack Bot API rejected the message.";
             match payload["error"].as_str() {
-                Some("ratelimited" | "rate_limited" | "internal_error" | "fatal_error"
-                    | "service_unavailable" | "request_timeout") | None => Err(delivery(reason)),
+                Some(
+                    "ratelimited"
+                    | "rate_limited"
+                    | "internal_error"
+                    | "fatal_error"
+                    | "service_unavailable"
+                    | "request_timeout",
+                )
+                | None => Err(delivery(reason)),
                 Some(_) => Err(delivery(crate::queue::delivery::Refused(reason.into()))),
             }
         }

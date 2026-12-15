@@ -2,7 +2,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode,
+        Body, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode,
         middleware::ProtectSensitiveData,
     },
     support::facades::Route,

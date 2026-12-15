@@ -1,6 +1,6 @@
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode, abort},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode, abort},
 };
 
 /// Rejects an oversized declared body without polling its stream.

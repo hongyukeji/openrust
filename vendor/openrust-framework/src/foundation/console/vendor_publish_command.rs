@@ -12,8 +12,8 @@ use jiff::{SignedDuration, Timestamp, civil::DateTime, tz::TimeZone};
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output, generator_command::write_generated,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output, generator_command::write_generated,
     },
     contracts::foundation::Application as _,
     foundation::{Application, events::VendorTagPublished},

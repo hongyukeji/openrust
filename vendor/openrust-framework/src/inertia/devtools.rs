@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 const ENTRIES: &str = "/_inertia/devtools/entries/";

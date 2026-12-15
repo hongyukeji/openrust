@@ -4,10 +4,10 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
 use crate::config::search::{CustomEngine, EngineConfig, Search as SearchConfig};
 use crate::container::DriverCell;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 
 use crate::{
     Result, container::Container, contracts::container::Container as _, database::query::Vector,
@@ -190,7 +190,8 @@ impl Drivers {
 
     /// 为当前应用提供驱动参数，驱动仍由 search.engine 选择。
     pub fn define_engine(&mut self, engine: CustomEngine) -> &mut Self {
-        self.definitions.insert(engine.driver.to_ascii_lowercase(), engine);
+        self.definitions
+            .insert(engine.driver.to_ascii_lowercase(), engine);
         self
     }
 
@@ -228,7 +229,8 @@ impl Drivers {
             }
             if let EngineConfig::Custom(custom) = &mut config.engine {
                 // 只有可序列化的部分进入配置仓库；进程内参数随应用注册。
-                self.definitions.insert(custom.driver.to_ascii_lowercase(), custom.clone());
+                self.definitions
+                    .insert(custom.driver.to_ascii_lowercase(), custom.clone());
                 custom.settings = None;
             }
             container
@@ -290,7 +292,10 @@ impl EngineDefinition {
             EngineConfig::Custom(engine) => engine.settings.as_ref(),
             _ => None,
         };
-        crate::config::DriverSettings::downcast(settings, format_args!("搜索引擎 `{}`", self.driver()))
+        crate::config::DriverSettings::downcast(
+            settings,
+            format_args!("搜索引擎 `{}`", self.driver()),
+        )
     }
 
     pub fn json_settings<T: DeserializeOwned>(&self) -> Result<T> {
@@ -341,21 +346,29 @@ impl Runtime {
     }
 
     pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
-        if config.get("search.engine").is_some_and(|value| {
-            value.as_str().is_none_or(|name| name.trim().is_empty())
-        }) {
+        if config
+            .get("search.engine")
+            .is_some_and(|value| value.as_str().is_none_or(|name| name.trim().is_empty()))
+        {
             return Err(crate::fail("search.engine 必须为非空驱动名"));
         }
-        if config.get("search.queue").is_some_and(|value| !value.is_boolean()) {
+        if config
+            .get("search.queue")
+            .is_some_and(|value| !value.is_boolean())
+        {
             return Err(crate::fail("search.queue 必须为布尔值"));
         }
-        if config.get("search.prefix").is_some_and(|value| !value.is_string()) {
+        if config
+            .get("search.prefix")
+            .is_some_and(|value| !value.is_string())
+        {
             return Err(crate::fail("search.prefix 必须为字符串"));
         }
         super::queued::debounce_window(config)?;
         let (driver, settings) = configured(config);
         let definition = EngineParameters { driver, settings };
-        if !matches!(definition.driver.as_str(), "database" | "discard") && definition.builtin()?.is_none()
+        if !matches!(definition.driver.as_str(), "database" | "discard")
+            && definition.builtin()?.is_none()
         {
             self.factory(&definition.driver)?;
         }
@@ -371,24 +384,36 @@ impl Runtime {
         let owner = container.clone();
         let engine = self
             .engine
-            .resolve(&container, || "搜索引擎".into(), move || async move {
-                if let Some(engine) = definition.builtin()? {
-                    return Ok(engine);
-                }
-                let factory = runtime.factory(&definition.driver)?;
-                let mut custom = runtime.definitions
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .get(&definition.driver)
-                    .cloned()
-                    .unwrap_or_else(|| EngineConfig::custom(&definition.driver));
-                if let Some(json) = &custom.json {
-                    definition.settings = json.clone();
-                } else if !definition.settings.is_null() {
-                    custom.json = Some(definition.settings.clone());
-                }
-                factory(owner, EngineDefinition { config: custom.into(), raw: definition }).await
-            })
+            .resolve(
+                &container,
+                || "搜索引擎".into(),
+                move || async move {
+                    if let Some(engine) = definition.builtin()? {
+                        return Ok(engine);
+                    }
+                    let factory = runtime.factory(&definition.driver)?;
+                    let mut custom = runtime
+                        .definitions
+                        .read()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .get(&definition.driver)
+                        .cloned()
+                        .unwrap_or_else(|| EngineConfig::custom(&definition.driver));
+                    if let Some(json) = &custom.json {
+                        definition.settings = json.clone();
+                    } else if !definition.settings.is_null() {
+                        custom.json = Some(definition.settings.clone());
+                    }
+                    factory(
+                        owner,
+                        EngineDefinition {
+                            config: custom.into(),
+                            raw: definition,
+                        },
+                    )
+                    .await
+                },
+            )
             .await?;
         Ok(engine.clone())
     }

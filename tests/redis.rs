@@ -140,7 +140,10 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     let mut settings = openrust::config::redis::Redis::default();
     let endpoint = format!("redis://127.0.0.1:{port}");
     settings.default = "reports".into();
-    settings.add_connection("reports", openrust::config::redis::ConnectionConfig::new(&endpoint));
+    settings.add_connection(
+        "reports",
+        openrust::config::redis::ConnectionConfig::new(&endpoint),
+    );
     let typed = RedisManager::new(&settings);
     let original = typed.default_connection().unwrap();
     assert_eq!(original.name(), "reports");
@@ -154,11 +157,19 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     typed.remove_connection("reports");
     assert!(typed.default_connection().is_err());
     assert_eq!(
-        original.command::<String>("GET").arg("probe:sentinel").await.unwrap(),
+        original
+            .command::<String>("GET")
+            .arg("probe:sentinel")
+            .await
+            .unwrap(),
         "keep"
     );
     assert_eq!(
-        replacement.command::<Option<String>>("GET").arg("probe:sentinel").await.unwrap(),
+        replacement
+            .command::<Option<String>>("GET")
+            .arg("probe:sentinel")
+            .await
+            .unwrap(),
         None
     );
 
@@ -360,14 +371,11 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         .command("CLIENT", &[b"KILL", b"ID", client_id.as_bytes()])
         .await
         .unwrap();
-    let recovered = tokio::time::timeout(
-        Duration::from_secs(4),
-        repository.get("reports/latest"),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-    .unwrap();
+    let recovered = tokio::time::timeout(Duration::from_secs(4), repository.get("reports/latest"))
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     assert_eq!(recovered, Value::from("ready"));
 
     let mut surviving = repository.lock("survives-flush", None, None).unwrap();

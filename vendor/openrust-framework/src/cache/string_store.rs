@@ -1,8 +1,8 @@
 //! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。
-use std::{sync::Arc, time::Duration};
-use futures_util::future::BoxFuture;
-use crate::Result;
 use super::DiscardStore;
+use crate::Result;
+use futures_util::future::BoxFuture;
+use std::{sync::Arc, time::Duration};
 
 fn locks_unsupported() -> crate::Error {
     crate::fail("该缓存驱动不支持锁")
@@ -11,9 +11,19 @@ fn locks_unsupported() -> crate::Error {
 pub trait Store: Send + Sync + 'static {
     fn get(&self, key: &str) -> impl Future<Output = Result<Option<String>>> + Send;
 
-    fn put(&self, key: &str, value: String, ttl: Duration) -> impl Future<Output = Result<()>> + Send;
+    fn put(
+        &self,
+        key: &str,
+        value: String,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<()>> + Send;
 
-    fn add(&self, key: &str, value: String, ttl: Duration) -> impl Future<Output = Result<bool>> + Send;
+    fn add(
+        &self,
+        key: &str,
+        value: String,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<bool>> + Send;
 
     fn increment(&self, key: &str, by: i64) -> impl Future<Output = Result<Option<i64>>> + Send;
 
@@ -21,7 +31,12 @@ pub trait Store: Send + Sync + 'static {
 
     fn flush(&self) -> impl Future<Output = Result<()>> + Send;
 
-    fn increment_or_add(&self, key: &str, by: i64, ttl: Duration) -> impl Future<Output = Result<i64>> + Send {
+    fn increment_or_add(
+        &self,
+        key: &str,
+        by: i64,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<i64>> + Send {
         async move {
             for _ in 0..3 {
                 if let Some(value) = self.increment(key, by).await? {
@@ -32,9 +47,7 @@ pub trait Store: Send + Sync + 'static {
                 }
             }
 
-            Err(crate::fail(format!(
-                "缓存键 `{key}` 在递增期间持续变化"
-            )))
+            Err(crate::fail(format!("缓存键 `{key}` 在递增期间持续变化")))
         }
     }
 
@@ -87,7 +100,11 @@ pub trait Store: Send + Sync + 'static {
         }
     }
 
-    fn put_many(&self, values: Vec<(String, String)>, ttl: Duration) -> impl Future<Output = Result<()>> + Send {
+    fn put_many(
+        &self,
+        values: Vec<(String, String)>,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<()>> + Send {
         async move {
             for (key, value) in values {
                 self.put(&key, value, ttl).await?;
@@ -101,7 +118,12 @@ pub trait Store: Send + Sync + 'static {
         async { Ok(false) }
     }
 
-    fn acquire_lock(&self, name: &str, owner: &str, ttl: Duration) -> impl Future<Output = Result<bool>> + Send {
+    fn acquire_lock(
+        &self,
+        name: &str,
+        owner: &str,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<bool>> + Send {
         let _ = (name, owner, ttl);
         async { Err(locks_unsupported()) }
     }
@@ -116,7 +138,12 @@ pub trait Store: Send + Sync + 'static {
         async { Err(locks_unsupported()) }
     }
 
-    fn refresh_lock(&self, name: &str, owner: &str, ttl: Duration) -> impl Future<Output = Result<bool>> + Send {
+    fn refresh_lock(
+        &self,
+        name: &str,
+        owner: &str,
+        ttl: Duration,
+    ) -> impl Future<Output = Result<bool>> + Send {
         let _ = (name, owner, ttl);
         async { Err(locks_unsupported()) }
     }
@@ -164,7 +191,13 @@ impl<S: Store> Store for Arc<S> {
         self.as_ref().replace_pair(entries, ttl).await
     }
 
-    async fn compare_and_swap(&self, key: &str, current: Option<&str>, new: String, ttl: Duration) -> Result<bool> {
+    async fn compare_and_swap(
+        &self,
+        key: &str,
+        current: Option<&str>,
+        new: String,
+        ttl: Duration,
+    ) -> Result<bool> {
         self.as_ref().compare_and_swap(key, current, new, ttl).await
     }
 
@@ -234,7 +267,13 @@ impl Store for DiscardStore {
         Ok(by)
     }
 
-    async fn compare_and_swap(&self, _key: &str, current: Option<&str>, _new: String, _ttl: Duration) -> Result<bool> {
+    async fn compare_and_swap(
+        &self,
+        _key: &str,
+        current: Option<&str>,
+        _new: String,
+        _ttl: Duration,
+    ) -> Result<bool> {
         Ok(current.is_none())
     }
 
@@ -261,11 +300,17 @@ impl Store for DiscardStore {
 pub trait ErasedStore: Send + Sync {
     fn get<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Option<String>>>;
     fn put<'a>(&'a self, key: &'a str, value: String, ttl: Duration) -> BoxFuture<'a, Result<()>>;
-    fn add<'a>(&'a self, key: &'a str, value: String, ttl: Duration) -> BoxFuture<'a, Result<bool>>;
+    fn add<'a>(&'a self, key: &'a str, value: String, ttl: Duration)
+    -> BoxFuture<'a, Result<bool>>;
     fn increment<'a>(&'a self, key: &'a str, by: i64) -> BoxFuture<'a, Result<Option<i64>>>;
     fn forget<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<bool>>;
     fn flush(&self) -> BoxFuture<'_, Result<()>>;
-    fn increment_or_add<'a>(&'a self, key: &'a str, by: i64, ttl: Duration) -> BoxFuture<'a, Result<i64>>;
+    fn increment_or_add<'a>(
+        &'a self,
+        key: &'a str,
+        by: i64,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<i64>>;
     fn replace_pair(
         &self,
         entries: [(String, String, String); 2],
@@ -282,10 +327,20 @@ pub trait ErasedStore: Send + Sync {
     fn many<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Result<Vec<Option<String>>>>;
     fn put_many(&self, values: Vec<(String, String)>, ttl: Duration) -> BoxFuture<'_, Result<()>>;
     fn prune(&self) -> BoxFuture<'_, Result<bool>>;
-    fn acquire_lock<'a>(&'a self, name: &'a str, owner: &'a str, ttl: Duration) -> BoxFuture<'a, Result<bool>>;
+    fn acquire_lock<'a>(
+        &'a self,
+        name: &'a str,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<bool>>;
     fn release_lock<'a>(&'a self, name: &'a str, owner: &'a str) -> BoxFuture<'a, Result<bool>>;
     fn force_release_lock<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<()>>;
-    fn refresh_lock<'a>(&'a self, name: &'a str, owner: &'a str, ttl: Duration) -> BoxFuture<'a, Result<bool>>;
+    fn refresh_lock<'a>(
+        &'a self,
+        name: &'a str,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<bool>>;
     fn lock_owner<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Option<String>>>;
 }
 
@@ -298,7 +353,12 @@ impl<S: Store> ErasedStore for S {
         Box::pin(Store::put(self, key, value, ttl))
     }
 
-    fn add<'a>(&'a self, key: &'a str, value: String, ttl: Duration) -> BoxFuture<'a, Result<bool>> {
+    fn add<'a>(
+        &'a self,
+        key: &'a str,
+        value: String,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(Store::add(self, key, value, ttl))
     }
 
@@ -314,7 +374,12 @@ impl<S: Store> ErasedStore for S {
         Box::pin(Store::flush(self))
     }
 
-    fn increment_or_add<'a>(&'a self, key: &'a str, by: i64, ttl: Duration) -> BoxFuture<'a, Result<i64>> {
+    fn increment_or_add<'a>(
+        &'a self,
+        key: &'a str,
+        by: i64,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(Store::increment_or_add(self, key, by, ttl))
     }
 
@@ -352,7 +417,12 @@ impl<S: Store> ErasedStore for S {
         Box::pin(Store::prune(self))
     }
 
-    fn acquire_lock<'a>(&'a self, name: &'a str, owner: &'a str, ttl: Duration) -> BoxFuture<'a, Result<bool>> {
+    fn acquire_lock<'a>(
+        &'a self,
+        name: &'a str,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(Store::acquire_lock(self, name, owner, ttl))
     }
 
@@ -364,7 +434,12 @@ impl<S: Store> ErasedStore for S {
         Box::pin(Store::force_release_lock(self, name))
     }
 
-    fn refresh_lock<'a>(&'a self, name: &'a str, owner: &'a str, ttl: Duration) -> BoxFuture<'a, Result<bool>> {
+    fn refresh_lock<'a>(
+        &'a self,
+        name: &'a str,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(Store::refresh_lock(self, name, owner, ttl))
     }
 

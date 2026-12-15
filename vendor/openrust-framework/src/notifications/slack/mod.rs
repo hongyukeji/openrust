@@ -26,20 +26,23 @@ pub use blocks::{
 };
 pub use event_metadata::EventMetadata;
 pub use install::{Installation, Webhook, authorize_url, install};
+#[doc(hidden)]
+pub use interaction::{__Handle, __Registration};
 pub use interaction::{Action, Interaction, interactions};
 pub use openrust_routing_macros::slack_action as action;
 pub use openrust_routing_macros::slack_markdown as markdown;
-#[doc(hidden)]
-pub use interaction::{__Handle, __Registration};
 pub use selects::{StaticSelectElement, UsersSelectElement};
 pub use slack_message::SlackMessage;
 
 pub(super) fn request_timeout() -> super::NotificationResult<std::time::Duration> {
-    let Some(value) = crate::support::facades::Config::get("services.slack.timeout")
-        .map_err(super::delivery)? else {
+    let Some(value) =
+        crate::support::facades::Config::get("services.slack.timeout").map_err(super::delivery)?
+    else {
         return Ok(crate::config::slack::Slack::DEFAULT_TIMEOUT);
     };
-    value.as_u64().filter(|seconds| *seconds > 0)
+    value
+        .as_u64()
+        .filter(|seconds| *seconds > 0)
         .map(std::time::Duration::from_secs)
         .ok_or_else(|| super::delivery("services.slack.timeout 必须为正整数秒"))
 }

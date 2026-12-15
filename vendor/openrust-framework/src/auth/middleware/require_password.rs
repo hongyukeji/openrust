@@ -1,7 +1,7 @@
 use crate::{
     auth::{Auth, AuthError},
     contracts::{http::Middleware, session::Session as _},
-    http::{ApiResult, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{ApiResult, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     session::{PASSWORD_CONFIRMED_AT, confirmation_seconds},
     support::facades::{Redirect, Url},
 };

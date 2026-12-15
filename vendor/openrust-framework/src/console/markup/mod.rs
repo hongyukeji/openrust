@@ -2,7 +2,11 @@
 mod color;
 
 pub(super) fn line(text: &str, terminal: bool) -> String {
-    let colors = if terminal { Colors::stdout() } else { Colors::Plain };
+    let colors = if terminal {
+        Colors::stdout()
+    } else {
+        Colors::Plain
+    };
     let mut line = render(text, colors);
     line.push('\n');
     line

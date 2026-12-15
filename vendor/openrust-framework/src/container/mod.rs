@@ -363,8 +363,14 @@ impl Container {
     pub(crate) fn built<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
         let entry = {
             let registry = self.registry.read().expect("container lock poisoned");
-            let key = registry.get_alias(ServiceKey::typed::<T>(), |_| false).ok()?;
-            registry.instances.get(&key).or_else(|| registry.bindings.get(&key))?.clone()
+            let key = registry
+                .get_alias(ServiceKey::typed::<T>(), |_| false)
+                .ok()?;
+            registry
+                .instances
+                .get(&key)
+                .or_else(|| registry.bindings.get(&key))?
+                .clone()
         };
         let state = match entry.value.downcast_ref::<Binding<T>>()? {
             Binding::Instance { state, .. }

@@ -20,7 +20,7 @@ use openrust::{
         },
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{
         BindingContext, ResourceAction, ResourceController, ResourceRegistration, RouteParameter,
         Router, RoutingError, SignatureMode, UrlError,

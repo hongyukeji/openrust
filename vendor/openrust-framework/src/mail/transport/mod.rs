@@ -7,7 +7,7 @@ mod sendmail_transport;
 mod ses_transport;
 mod smtp_transport;
 
-use super::{MailFuture, MailResult, Email, SentMessage};
+use super::{Email, MailFuture, MailResult, SentMessage};
 
 pub(super) use api_transport::{ApiTransport, Provider as ApiProvider};
 pub(super) use composite_transport::CompositeTransport;

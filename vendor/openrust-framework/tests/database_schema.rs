@@ -1306,8 +1306,8 @@ async fn sqlite_rebuild_preserves_children_catalog_objects_and_sequence() {
 async fn schema_facade_uses_the_artisan_application_connection() {
     use openrust::{
         console::{
-            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-            Output,
+            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+            ConsoleFuture, Input, Output,
         },
         foundation::Application,
         support::facades::Schema,

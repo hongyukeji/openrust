@@ -50,7 +50,10 @@ impl Migrations {
             }
         }
         if !duplicates.is_empty() {
-            return Err(format!("迁移重复注册：{}", duplicates.into_iter().collect::<Vec<_>>().join(", ")));
+            return Err(format!(
+                "迁移重复注册：{}",
+                duplicates.into_iter().collect::<Vec<_>>().join(", ")
+            ));
         }
         Ok(())
     }
@@ -58,7 +61,13 @@ impl Migrations {
 
 impl std::fmt::Debug for Migrations {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_list().entries(self.0.iter().flat_map(|group| group.iter().map(|entry| entry.path))).finish()
+        f.debug_list()
+            .entries(
+                self.0
+                    .iter()
+                    .flat_map(|group| group.iter().map(|entry| entry.path)),
+            )
+            .finish()
     }
 }
 

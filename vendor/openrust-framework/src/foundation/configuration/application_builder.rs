@@ -430,7 +430,10 @@ impl ApplicationBuilder {
     /// 读取最终配置，在扩展注册的日志层之后追加应用日志层。
     pub fn with_logging(
         self,
-        configure: impl FnOnce(&mut crate::foundation::LogLayers, &dyn Repository) + Send + Sync + 'static,
+        configure: impl FnOnce(&mut crate::foundation::LogLayers, &dyn Repository)
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         self.registered(move |app| {
             let config = app.configuration_repository()?;
@@ -606,7 +609,9 @@ impl ApplicationBuilder {
         if self.seed_once.is_some() && !self.refresh_database {
             return Err(BootstrapError::SeedOnceWithoutRefresh);
         }
-        self.migrations.validate().map_err(BootstrapError::Migrations)?;
+        self.migrations
+            .validate()
+            .map_err(BootstrapError::Migrations)?;
         let invalid_path = |source| BootstrapError::InvalidBasePath {
             path: self.base_path.clone(),
             source,

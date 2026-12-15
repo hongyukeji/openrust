@@ -766,7 +766,10 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
         |session: openrust::session::Session,
          auth: openrust::auth::guard::Auth<Identity>,
          openrust::http::Json(body): openrust::http::Json<Value>| async move {
-            Ok(auth.identifier().await?.is_some_and(|id| id.to_string() == "42")
+            Ok(auth
+                .identifier()
+                .await?
+                .is_some_and(|id| id.to_string() == "42")
                 && session.try_get::<u64>("authorized_channel")? == Some(42)
                 && body["proof"] == "trusted")
         },

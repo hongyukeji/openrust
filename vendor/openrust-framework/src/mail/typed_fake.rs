@@ -13,7 +13,11 @@ pub(super) struct Fakes(Mutex<Vec<Arc<Recording>>>);
 
 impl Fakes {
     pub(super) fn active(&self) -> Option<Arc<Recording>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).last().cloned()
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last()
+            .cloned()
     }
 }
 
@@ -21,7 +25,12 @@ impl Fakes {
 pub fn fake() -> TypedMailFake {
     let manager = super::Mail::get_facade_root().expect("邮件替身需要活动的应用上下文");
     let recording = Arc::new(Recording::default());
-    manager.typed_fakes.0.lock().unwrap_or_else(PoisonError::into_inner).push(recording.clone());
+    manager
+        .typed_fakes
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(recording.clone());
     TypedMailFake { manager, recording }
 }
 
@@ -33,7 +42,11 @@ pub struct TypedMailFake {
 
 impl Drop for TypedMailFake {
     fn drop(&mut self) {
-        self.manager.typed_fakes.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.manager
+            .typed_fakes
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .retain(|recording| !Arc::ptr_eq(recording, &self.recording));
     }
 }
@@ -73,7 +86,10 @@ impl TypedMailFake {
     }
 
     #[track_caller]
-    pub fn assert_sent_where<M: Mailable + 'static>(&self, predicate: impl Fn(&SentEmail<M>) -> bool) -> &Self {
+    pub fn assert_sent_where<M: Mailable + 'static>(
+        &self,
+        predicate: impl Fn(&SentEmail<M>) -> bool,
+    ) -> &Self {
         assert!(
             self.sent::<M>().iter().any(predicate),
             "没有发送匹配的 `{}`，邮件记录： {:?}",
@@ -94,7 +110,10 @@ impl TypedMailFake {
     }
 
     #[track_caller]
-    pub fn assert_queued_where<M: Mailable + 'static>(&self, predicate: impl Fn(&QueuedEmail<M>) -> bool) -> &Self {
+    pub fn assert_queued_where<M: Mailable + 'static>(
+        &self,
+        predicate: impl Fn(&QueuedEmail<M>) -> bool,
+    ) -> &Self {
         assert!(
             self.queued::<M>().iter().any(predicate),
             "没有排队匹配的 `{}`，邮件记录： {:?}",
@@ -136,7 +155,12 @@ impl TypedMailFake {
     }
 
     #[track_caller]
-    fn assert_times<M: Mailable + 'static>(&self, delivery: &str, actual: usize, expected: usize) -> &Self {
+    fn assert_times<M: Mailable + 'static>(
+        &self,
+        delivery: &str,
+        actual: usize,
+        expected: usize,
+    ) -> &Self {
         assert_eq!(
             actual,
             expected,
@@ -266,8 +290,6 @@ pub(crate) enum Delivery {
     },
 }
 
-
-
 #[derive(Default)]
 pub(crate) struct Recording(Mutex<Vec<Record>>);
 
@@ -294,8 +316,18 @@ impl Built {
 }
 
 impl Recording {
-    pub(super) fn sent<M: Mailable + 'static>(&self, mailable: M, mailer: String, draft: super::MessageDraft) -> crate::Result<()> {
-        self.record(Built::new(mailable), mailer, Email::render(draft)?, Delivery::Sent);
+    pub(super) fn sent<M: Mailable + 'static>(
+        &self,
+        mailable: M,
+        mailer: String,
+        draft: super::MessageDraft,
+    ) -> crate::Result<()> {
+        self.record(
+            Built::new(mailable),
+            mailer,
+            Email::render(draft)?,
+            Delivery::Sent,
+        );
         Ok(())
     }
 

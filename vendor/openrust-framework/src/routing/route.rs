@@ -558,7 +558,10 @@ impl Route {
             let domain = self.domain.as_deref().expect("域名模式必须有对应的模板");
             let mut labels = host.split('.');
             for _ in domain.split('.') {
-                if !labels.next().is_some_and(super::route_pattern::is_host_label) {
+                if !labels
+                    .next()
+                    .is_some_and(super::route_pattern::is_host_label)
+                {
                     return false;
                 }
             }

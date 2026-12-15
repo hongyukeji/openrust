@@ -5,7 +5,6 @@ use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
 use syn::{Expr, LitStr, Token};
 
-
 pub(crate) struct Markdown {
     format: LitStr,
     positional: Vec<Expr>,
@@ -47,12 +46,19 @@ pub(crate) fn expand_markdown(markdown: Markdown) -> syn::Result<TokenStream> {
     } = markdown;
     let pieces = pieces(&format)?;
     let positional_count = positional.len();
-    let (mut names, named): (Vec<String>, Vec<Expr>) =
-        named.into_iter().map(|(name, expr)| (name.to_string(), expr)).unzip();
+    let (mut names, named): (Vec<String>, Vec<Expr>) = named
+        .into_iter()
+        .map(|(name, expr)| (name.to_string(), expr))
+        .unzip();
     let mut arguments: Vec<Expr> = positional.into_iter().chain(named).collect();
     let mut used = vec![false; arguments.len()];
     let mut next = 0;
-    let binding = |index| syn::Ident::new(&format!("__slack_argument_{index}"), proc_macro2::Span::mixed_site());
+    let binding = |index| {
+        syn::Ident::new(
+            &format!("__slack_argument_{index}"),
+            proc_macro2::Span::mixed_site(),
+        )
+    };
     let markdown = syn::Ident::new("__slack_markdown", proc_macro2::Span::mixed_site());
     let value = syn::Ident::new("__slack_value", proc_macro2::Span::mixed_site());
     let mut pushes = Vec::new();
@@ -97,11 +103,16 @@ pub(crate) fn expand_markdown(markdown: Markdown) -> syn::Result<TokenStream> {
         });
     }
     if let Some(unused) = used.iter().position(|used| !used) {
-        return Err(syn::Error::new(arguments[unused].span(), "argument never used"));
+        return Err(syn::Error::new(
+            arguments[unused].span(),
+            "argument never used",
+        ));
     }
 
     let bindings = (0..arguments.len()).map(binding);
-    let arguments = arguments.iter().map(|expr| quote_spanned!(expr.span()=> &(#expr)));
+    let arguments = arguments
+        .iter()
+        .map(|expr| quote_spanned!(expr.span()=> &(#expr)));
 
     Ok(quote! {
         match (#(#arguments,)*) {
@@ -139,14 +150,22 @@ fn pieces(format: &LitStr) -> syn::Result<Vec<Piece>> {
                 characters.next();
                 literal.push(character);
             }
-            '}' => return Err(error("unmatched `}` in format string; write `}}` for a literal brace")),
+            '}' => {
+                return Err(error(
+                    "unmatched `}` in format string; write `}}` for a literal brace",
+                ));
+            }
             '{' => {
                 let mut placeholder = String::new();
                 loop {
                     match characters.next() {
                         Some('}') => break,
                         Some(character) => placeholder.push(character),
-                        None => return Err(error("unclosed `{` in format string; write `{{` for a literal brace")),
+                        None => {
+                            return Err(error(
+                                "unclosed `{` in format string; write `{{` for a literal brace",
+                            ));
+                        }
                     }
                 }
                 let (name, spec) = placeholder.split_once(':').unwrap_or((&placeholder, ""));

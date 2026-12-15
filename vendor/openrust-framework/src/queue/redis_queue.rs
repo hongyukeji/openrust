@@ -572,11 +572,7 @@ impl Contract for RedisQueue {
         })
     }
 
-    fn bulk<'a>(
-        &'a self,
-        queue: &'a str,
-        jobs: &'a [Payload],
-    ) -> QueueFuture<'a, QueueResult<()>> {
+    fn bulk<'a>(&'a self, queue: &'a str, jobs: &'a [Payload]) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             let queue = self.queue_name(Some(queue))?;
             let manager = self.registry.manager()?;
@@ -600,9 +596,13 @@ impl Contract for RedisQueue {
                         attempts: 0,
                         created_at: Some(created_at()),
                     };
-                    command.arg(serde_json::to_string(&job).map_err(|_| QueueError::InvalidPayload)?);
+                    command
+                        .arg(serde_json::to_string(&job).map_err(|_| QueueError::InvalidPayload)?);
                 }
-                self.connection.query::<u32>(&command).await.map_err(backend)?;
+                self.connection
+                    .query::<u32>(&command)
+                    .await
+                    .map_err(backend)?;
             }
             Ok(())
         })

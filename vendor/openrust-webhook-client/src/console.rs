@@ -1,7 +1,9 @@
 use crate::{DatabaseWebhookStore, jobs::QueuedWebhookJob, models::WebhookCall};
 use clap::{Arg, ArgAction, Command as Syntax, value_parser};
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     database::DatabaseManager,
     foundation::Application,
     queue::QueueManager,
@@ -305,7 +307,10 @@ impl Command for Inspect {
             let args = input.matches();
             let id = args.get_one::<String>("id").expect("必填 ID");
             let json = if args.get_flag("lookup-hint") {
-                let hint = store.inspect_lookup_hint(id).await.map_err(ConsoleError::from_source)?;
+                let hint = store
+                    .inspect_lookup_hint(id)
+                    .await
+                    .map_err(ConsoleError::from_source)?;
                 serde_json::to_string(&hint)
             } else if args.get_flag("attempts") {
                 let after = args.get_one::<u64>("after").copied().unwrap_or(0);

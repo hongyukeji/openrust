@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     contracts::http::Middleware,
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// 普通正文及 multipart 普通字段合计的字节限制。

@@ -1,6 +1,6 @@
 use crate::contracts::events::Event;
 
-use super::{Email, DeliveredMessage};
+use super::{DeliveredMessage, Email};
 
 /// Emitted before a composed message is handed to a mail transport.
 pub struct MessageSending {

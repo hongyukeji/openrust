@@ -23,7 +23,24 @@ pub(super) fn json_choice(answer: Selection) -> Result<Value, ConsoleError> {
             })*
         };
     }
-    convert!(Value, String, &'static str, bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, f32, f64);
+    convert!(
+        Value,
+        String,
+        &'static str,
+        bool,
+        u8,
+        u16,
+        u32,
+        u64,
+        usize,
+        i8,
+        i16,
+        i32,
+        i64,
+        isize,
+        f32,
+        f64
+    );
     Err(ConsoleError::new("旧版选择题需要 JSON 应答"))
 }
 
@@ -131,43 +148,55 @@ pub(super) fn scripted_menu(
     multiple: bool,
     no_interaction: bool,
 ) -> Option<Result<Option<Vec<Selection>>, ConsoleError>> {
-    Some(take_answer(label, no_interaction, |answer| matches!(
-        (multiple, answer), (true, Answer::Multiple(_)) | (false, Answer::Choice(_))
-    ))?.map(|answer| answer.map(|answer| match answer {
-        Answer::Choice(value) => vec![value],
-        Answer::Multiple(values) => values,
-        _ => unreachable!(),
-    })))
+    Some(
+        take_answer(label, no_interaction, |answer| {
+            matches!(
+                (multiple, answer),
+                (true, Answer::Multiple(_)) | (false, Answer::Choice(_))
+            )
+        })?
+        .map(|answer| {
+            answer.map(|answer| match answer {
+                Answer::Choice(value) => vec![value],
+                Answer::Multiple(values) => values,
+                _ => unreachable!(),
+            })
+        }),
+    )
 }
 
 pub(super) async fn scripted_answer(
     question: &Question,
     no_interaction: bool,
 ) -> Option<Result<Value, ConsoleError>> {
-    Some(match take_answer(question.get_question(), no_interaction, |answer| answer.matches(question))? {
-        Err(error) => Err(error),
-        Ok(Some(answer)) => match question.answer_for_test(answer).await {
-            Ok(value) => Ok(value),
-            Err(error) => {
-                let label = question.get_question();
-                let message = if question.is_hidden() {
-                    format!("隐藏问题 {label:?} 拒绝了测试应答")
+    Some(
+        match take_answer(question.get_question(), no_interaction, |answer| {
+            answer.matches(question)
+        })? {
+            Err(error) => Err(error),
+            Ok(Some(answer)) => match question.answer_for_test(answer).await {
+                Ok(value) => Ok(value),
+                Err(error) => {
+                    let label = question.get_question();
+                    let message = if question.is_hidden() {
+                        format!("隐藏问题 {label:?} 拒绝了测试应答")
+                    } else {
+                        format!("问题 {label:?} 拒绝了测试应答：{error}")
+                    };
+                    Err(prompt_failed(message))
+                }
+            },
+            Ok(None) => {
+                if question.get_default().is_none_or(Value::is_null) {
+                    Err(ConsoleError::from_source(
+                        ConsoleQuestionError::MissingInput,
+                    ))
                 } else {
-                    format!("问题 {label:?} 拒绝了测试应答：{error}")
-                };
-                Err(prompt_failed(message))
+                    question.default_answer().await
+                }
             }
         },
-        Ok(None) => {
-            if question.get_default().is_none_or(Value::is_null) {
-                Err(ConsoleError::from_source(
-                    ConsoleQuestionError::MissingInput,
-                ))
-            } else {
-                question.default_answer().await
-            }
-        }
-    })
+    )
 }
 
 pub(super) fn prompt_failed(message: String) -> ConsoleError {

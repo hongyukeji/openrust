@@ -23,8 +23,11 @@ impl Slack {
 
     pub fn try_from_env(env: &Environment) -> Result<Self, ConfigError> {
         for key in [
-            "SLACK_BOT_TOKEN", "SLACK_BOT_USER_OAUTH_TOKEN", "SLACK_SIGNING_SECRET",
-            "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET",
+            "SLACK_BOT_TOKEN",
+            "SLACK_BOT_USER_OAUTH_TOKEN",
+            "SLACK_SIGNING_SECRET",
+            "SLACK_CLIENT_ID",
+            "SLACK_CLIENT_SECRET",
         ] {
             env.get_utf8(key)?;
         }
@@ -33,11 +36,14 @@ impl Slack {
 
     fn read<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Self {
         let optional = |value: Option<&str>| {
-            value.filter(|s| !s.eq_ignore_ascii_case("null") && !s.eq_ignore_ascii_case("(null)"))
+            value
+                .filter(|s| !s.eq_ignore_ascii_case("null") && !s.eq_ignore_ascii_case("(null)"))
                 .map(str::to_owned)
         };
         Self {
-            bot_token: optional(get("SLACK_BOT_TOKEN").or_else(|| get("SLACK_BOT_USER_OAUTH_TOKEN"))),
+            bot_token: optional(
+                get("SLACK_BOT_TOKEN").or_else(|| get("SLACK_BOT_USER_OAUTH_TOKEN")),
+            ),
             signing_secret: optional(get("SLACK_SIGNING_SECRET")),
             client_id: optional(get("SLACK_CLIENT_ID")),
             client_secret: optional(get("SLACK_CLIENT_SECRET")),

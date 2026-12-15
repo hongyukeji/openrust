@@ -189,9 +189,13 @@ fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
 
     // 仅解开查询定位包装，不穿透提交或回滚后的回调错误。
     match (driver, error.original()) {
-        (Driver::MySql | Driver::MariaDb, DatabaseError::Mysql {
-            source: mysql_async::Error::Server(error), ..
-        }) => matches!(error.code, 1020 | 1205 | 1213),
+        (
+            Driver::MySql | Driver::MariaDb,
+            DatabaseError::Mysql {
+                source: mysql_async::Error::Server(error),
+                ..
+            },
+        ) => matches!(error.code, 1020 | 1205 | 1213),
         (Driver::Sqlite, DatabaseError::Sqlite { source, .. }) => matches!(
             source.sqlite_error_code(),
             Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
@@ -200,21 +204,23 @@ fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
             .code()
             .is_some_and(|code| matches!(code.code(), "40001" | "40P01")),
         (Driver::SqlServer, DatabaseError::SqlServer { source, .. }) => source.is_deadlock(),
-        (_, DatabaseError::Driver { source, .. }) => source.as_database_error().is_some_and(|error| {
-            match driver {
-                Driver::MySql | Driver::MariaDb => error
-                    .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                    .is_some_and(|error| matches!(error.number(), 1020 | 1205 | 1213)),
-                Driver::Postgres => error
-                    .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
-                    .is_some_and(|error| matches!(error.code(), "40001" | "40P01")),
-                Driver::Sqlite => error
-                    .try_downcast_ref::<sqlx::sqlite::SqliteError>()
-                    .and_then(|error| error.code()?.parse::<u32>().ok())
-                    .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
-                Driver::SqlServer => false,
-            }
-        }),
+        (_, DatabaseError::Driver { source, .. }) => {
+            source
+                .as_database_error()
+                .is_some_and(|error| match driver {
+                    Driver::MySql | Driver::MariaDb => error
+                        .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                        .is_some_and(|error| matches!(error.number(), 1020 | 1205 | 1213)),
+                    Driver::Postgres => error
+                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                        .is_some_and(|error| matches!(error.code(), "40001" | "40P01")),
+                    Driver::Sqlite => error
+                        .try_downcast_ref::<sqlx::sqlite::SqliteError>()
+                        .and_then(|error| error.code()?.parse::<u32>().ok())
+                        .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
+                    Driver::SqlServer => false,
+                })
+        }
         _ => false,
     }
 }
@@ -231,7 +237,9 @@ pub trait TransactionalService: Sync {
         attempts: u32,
     ) -> impl std::future::Future<Output = DatabaseResult<T>> + Send {
         super::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.connection()?.transaction_boxed(callback, attempts).await
+            self.connection()?
+                .transaction_boxed(callback, attempts)
+                .await
         })
     }
 }
@@ -309,10 +317,7 @@ impl Connection {
     where
         F: AsyncFnOnce(&mut Transaction) -> DatabaseResult<T>,
     {
-        super::events::with_query_caller(
-            std::panic::Location::caller(),
-            self.run_once(callback),
-        )
+        super::events::with_query_caller(std::panic::Location::caller(), self.run_once(callback))
     }
 
     async fn run_once<T, F>(&self, callback: F) -> DatabaseResult<T>
@@ -347,7 +352,11 @@ impl Connection {
         if attempts == 0 {
             return Err(DatabaseError::InvalidTransactionAttempts);
         }
-        let mut remaining = if joined(Some(self))?.is_some() { 1 } else { attempts };
+        let mut remaining = if joined(Some(self))?.is_some() {
+            1
+        } else {
+            attempts
+        };
         loop {
             let result = self.run_once(callback.clone()).await;
             remaining -= 1;
@@ -487,9 +496,7 @@ impl Connection {
                 };
                 remaining -= 1;
                 match result {
-                    Err(ref error)
-                        if remaining > 0 && concurrency_error(error, self.driver()) =>
-                    {
+                    Err(ref error) if remaining > 0 && concurrency_error(error, self.driver()) => {
                         continue;
                     }
                     result => return result,
@@ -532,7 +539,9 @@ macro_rules! observed_transaction_query {
                     let started = Instant::now();
                     let result = physical.$operation($sql, bindings).await;
                     bindings.record_execution(started.elapsed());
-                    result.map_err(|error| error.execution_error(&$transaction.connection, $sql, bindings))?
+                    result.map_err(|error| {
+                        error.execution_error(&$transaction.connection, $sql, bindings)
+                    })?
                 };
                 let elapsed = start.elapsed();
                 $after(&result);
@@ -951,7 +960,11 @@ impl Transaction {
             let elapsed = started.elapsed();
             physical.pop();
             self.levels.pop();
-            (self.levels.is_empty().then(|| physical.take()), sql, elapsed)
+            (
+                self.levels.is_empty().then(|| physical.take()),
+                sql,
+                elapsed,
+            )
         };
         self.notify_control(sql, elapsed);
         let release = if let Some(physical) = release {
@@ -1599,7 +1612,8 @@ impl Transaction {
                     let started = Instant::now();
                     let result = physical.unprepared(sql).await;
                     bindings.record_execution(started.elapsed());
-                    result.map_err(|error| error.execution_error(&self.connection, sql, bindings))?
+                    result
+                        .map_err(|error| error.execution_error(&self.connection, sql, bindings))?
                 };
                 let elapsed = start.elapsed();
                 self.connection.set_record_modification_state(true);

@@ -34,25 +34,42 @@ impl MemoryStore {
     fn read_bytes(&self, id: &str, lifetime: Duration) -> SessionResult<Option<Vec<u8>>> {
         let time = now();
         let records = self.records.lock().map_err(|_| SessionError::Storage)?;
-        Ok(records.get(id)
+        Ok(records
+            .get(id)
             .filter(|record| time.duration_since(record.written).unwrap_or_default() <= lifetime)
             .map(|record| record.payload.clone()))
     }
 
-    fn save(&self, id: &str, payload: Vec<u8>, user_id: Option<serde_json::Value>, mode: Write) -> SessionResult<()> {
+    fn save(
+        &self,
+        id: &str,
+        payload: Vec<u8>,
+        user_id: Option<serde_json::Value>,
+        mode: Write,
+    ) -> SessionResult<()> {
         if payload.len() > super::store::MAX_PAYLOAD_BYTES {
             return Err(SessionError::PayloadTooLarge);
         }
         let written = now();
         let mut records = self.records.lock().map_err(|_| SessionError::Storage)?;
         if mode == Write::New || records.contains_key(id) {
-            records.insert(id.to_owned(), Record { written, payload, user_id });
+            records.insert(
+                id.to_owned(),
+                Record {
+                    written,
+                    payload,
+                    user_id,
+                },
+            );
         }
         Ok(())
     }
 
     fn remove(&self, id: &str) -> SessionResult<()> {
-        self.records.lock().map_err(|_| SessionError::Storage)?.remove(id);
+        self.records
+            .lock()
+            .map_err(|_| SessionError::Storage)?
+            .remove(id);
         Ok(())
     }
 
@@ -71,10 +88,20 @@ impl MemoryStore {
 
 impl SessionStore for MemoryStore {
     async fn read(&self, id: &str, lifetime: Duration) -> crate::Result<Option<String>> {
-        Ok(self.read_bytes(id, lifetime)?.map(String::from_utf8).transpose()?)
+        Ok(self
+            .read_bytes(id, lifetime)?
+            .map(String::from_utf8)
+            .transpose()?)
     }
 
-    async fn write(&self, id: &str, payload: String, _lifetime: Duration, identity: &Identity, mode: Write) -> crate::Result<()> {
+    async fn write(
+        &self,
+        id: &str,
+        payload: String,
+        _lifetime: Duration,
+        identity: &Identity,
+        mode: Write,
+    ) -> crate::Result<()> {
         Ok(self.save(id, payload.into_bytes(), identity.user_id().cloned(), mode)?)
     }
 
@@ -135,9 +162,13 @@ impl SessionHandler for ArraySessionHandler {
         mode: Write,
     ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            let user_id = self.user.as_ref().and_then(|user| user.get())
+            let user_id = self
+                .user
+                .as_ref()
+                .and_then(|user| user.get())
                 .filter(|id| !matches!(id, crate::database::Value::Null))
-                .map(super::drivers::json_id).transpose()?;
+                .map(super::drivers::json_id)
+                .transpose()?;
             self.store.save(id, payload.to_vec(), user_id, mode)
         })
     }
@@ -155,9 +186,12 @@ impl SessionHandler for ArraySessionHandler {
         Box::pin(async move {
             if self.user.is_some() {
                 let user_id = super::drivers::json_id(user_id)?;
-                self.store.retain(|id, record| id == except || record.user_id.as_ref() != Some(&user_id))?;
+                self.store.retain(|id, record| {
+                    id == except || record.user_id.as_ref() != Some(&user_id)
+                })?;
             } else {
-                self.store.retain(|id, record| id == except || !matches(&record.payload))?;
+                self.store
+                    .retain(|id, record| id == except || !matches(&record.payload))?;
             }
             Ok(())
         })

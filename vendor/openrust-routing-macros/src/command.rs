@@ -34,7 +34,10 @@ pub(crate) fn expand(args: TokenStream, item: syn::Item) -> Result<TokenStream> 
     match item {
         syn::Item::Fn(function) => expand_function(options, function),
         syn::Item::Impl(block) => expand_impl(options, block),
-        _ => Err(Error::new_spanned(item, "命令宏需要异步函数或结构体的 impl 块")),
+        _ => Err(Error::new_spanned(
+            item,
+            "命令宏需要异步函数或结构体的 impl 块",
+        )),
     }
 }
 
@@ -51,13 +54,22 @@ fn expand_impl(options: Options, block: syn::ItemImpl) -> Result<TokenStream> {
         match attr {
             Meta::Path(path) if path.is_ident("long_running") => long_running = true,
             Meta::Path(path) if path.is_ident("with_ticks") => ticks = true,
-            _ => return Err(Error::new_spanned(attr, "命令 impl 仅支持 long_running 和 with_ticks")),
+            _ => {
+                return Err(Error::new_spanned(
+                    attr,
+                    "命令 impl 仅支持 long_running 和 with_ticks",
+                ));
+            }
         }
     }
-    let handler = block.items.iter().find_map(|item| match item {
-        syn::ImplItem::Fn(method) if method.sig.ident == "handle" => Some(method),
-        _ => None,
-    }).ok_or_else(|| Error::new_spanned(&block.self_ty, "命令必须提供 async fn handle(self)"))?;
+    let handler = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            syn::ImplItem::Fn(method) if method.sig.ident == "handle" => Some(method),
+            _ => None,
+        })
+        .ok_or_else(|| Error::new_spanned(&block.self_ty, "命令必须提供 async fn handle(self)"))?;
     let sig = &handler.sig;
     if sig.asyncness.is_none()
         || sig.unsafety.is_some()
@@ -65,7 +77,10 @@ fn expand_impl(options: Options, block: syn::ItemImpl) -> Result<TokenStream> {
         || !sig.generics.params.is_empty()
         || !matches!(sig.receiver(), Some(receiver) if receiver.reference.is_none() && receiver.colon_token.is_none())
     {
-        return Err(Error::new_spanned(sig, "命令需要非泛型的安全异步方法 handle(self, ...)"));
+        return Err(Error::new_spanned(
+            sig,
+            "命令需要非泛型的安全异步方法 handle(self, ...)",
+        ));
     }
     let mut console = false;
     let mut setup = Vec::new();
@@ -83,7 +98,12 @@ fn expand_impl(options: Options, block: syn::ItemImpl) -> Result<TokenStream> {
                     console = true;
                     quote!(__console)
                 }
-                _ => return Err(Error::new_spanned(ty, "命令只支持借用 &Application 或一个 &mut Console")),
+                _ => {
+                    return Err(Error::new_spanned(
+                        ty,
+                        "命令只支持借用 &Application 或一个 &mut Console",
+                    ));
+                }
             },
             _ => {
                 setup.push(quote! {
@@ -97,10 +117,15 @@ fn expand_impl(options: Options, block: syn::ItemImpl) -> Result<TokenStream> {
         arguments.push(value);
     }
     let ty = &block.self_ty;
-    let cfg = handler.attrs.iter().filter(|attr| attr.path().is_ident("cfg"));
+    let cfg = handler
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("cfg"));
     let long_running = long_running || ticks;
-    let application = (sig.inputs.len() > 1 + usize::from(console)).then(|| quote! {
-        let app = ::openrust::foundation::console::__command_application()?;
+    let application = (sig.inputs.len() > 1 + usize::from(console)).then(|| {
+        quote! {
+            let app = ::openrust::foundation::console::__command_application()?;
+        }
     });
     Ok(quote! {
         #block

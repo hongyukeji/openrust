@@ -176,7 +176,8 @@ impl Process {
     #[track_caller]
     pub fn start(self) -> Result<RunningProcess> {
         let caller = Location::caller();
-        self.start_at(caller, true).map_err(|error| error.at(caller))
+        self.start_at(caller, true)
+            .map_err(|error| error.at(caller))
     }
 
     fn start_at(self, caller: &'static Location<'static>, stream: bool) -> Result<RunningProcess> {
@@ -207,24 +208,24 @@ impl Process {
             pending.start()
         };
         let process = process.map_err(|error| match error {
-                super::Error::Io(error) => {
-                    let hint = if invocation
-                        .program()
-                        .to_string_lossy()
-                        .contains(char::is_whitespace)
-                    {
-                        "，请将程序与参数分别传入"
-                    } else {
-                        ""
-                    };
-                    crate::Error::from(error).context(format!(
-                        "无法在 `{}` 启动命令 `{}`{hint}",
-                        invocation.path().display(),
-                        invocation.command()
-                    ))
-                }
-                error => crate::Error::from(error),
-            })?;
+            super::Error::Io(error) => {
+                let hint = if invocation
+                    .program()
+                    .to_string_lossy()
+                    .contains(char::is_whitespace)
+                {
+                    "，请将程序与参数分别传入"
+                } else {
+                    ""
+                };
+                crate::Error::from(error).context(format!(
+                    "无法在 `{}` 启动命令 `{}`{hint}",
+                    invocation.path().display(),
+                    invocation.command()
+                ))
+            }
+            error => crate::Error::from(error),
+        })?;
         process.finish_fake_output();
         Ok(RunningProcess::new(command, process, receiver, limits))
     }
@@ -235,7 +236,9 @@ impl Process {
     }
 
     async fn run_at(self, caller: &'static Location<'static>) -> Result<ProcessResult> {
-        let running = self.start_at(caller, false).map_err(|error| error.at(caller))?;
+        let running = self
+            .start_at(caller, false)
+            .map_err(|error| error.at(caller))?;
         running.wait().await.map_err(|error| error.at(caller))
     }
 }

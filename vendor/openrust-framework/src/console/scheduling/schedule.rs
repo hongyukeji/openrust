@@ -682,7 +682,10 @@ impl Schedule {
     }
 
     pub fn environments(&mut self, names: impl IntoIterator<Item = impl AsRef<str>>) -> &mut Self {
-        let names: Vec<_> = names.into_iter().map(|name| name.as_ref().to_owned()).collect();
+        let names: Vec<_> = names
+            .into_iter()
+            .map(|name| name.as_ref().to_owned())
+            .collect();
         self.with_pending(move |event| {
             event.environments.clone_from(&names);
         })

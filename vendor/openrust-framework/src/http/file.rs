@@ -167,11 +167,18 @@ const FILE_FRAMING_HEADERS: [HeaderName; 4] = [
 
 impl Response {
     pub(crate) async fn resolve_pending_file(
-        &mut self, method: &http::Method, headers: &HeaderMap,
+        &mut self,
+        method: &http::Method,
+        headers: &HeaderMap,
     ) -> Result<(), HttpError> {
-        let mut served = if let Some(file) = self.parts_mut().extensions.remove::<crate::storage::FileResponse>() {
+        let mut served = if let Some(file) = self
+            .parts_mut()
+            .extensions
+            .remove::<crate::storage::FileResponse>()
+        {
             file.serve(method, headers).await?
-        } else if let Some(PendingFile(file)) = self.parts_mut().extensions.remove::<PendingFile>() {
+        } else if let Some(PendingFile(file)) = self.parts_mut().extensions.remove::<PendingFile>()
+        {
             Arc::unwrap_or_clone(file).open().await?
         } else {
             return Ok(());

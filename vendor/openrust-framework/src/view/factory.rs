@@ -723,7 +723,9 @@ impl Factory {
         } else {
             self.get_shared()
         };
-        if !context.mail && let Some(errors) = super::middleware::shared_errors() {
+        if !context.mail
+            && let Some(errors) = super::middleware::shared_errors()
+        {
             data.insert("errors".into(), errors);
         }
         data.extend(
@@ -752,7 +754,8 @@ impl Factory {
         let request = if context.mail {
             ViewData::new()
         } else {
-            self.shared_data().map_or_else(ViewData::new, |data| data.lock().unwrap().clone())
+            self.shared_data()
+                .map_or_else(ViewData::new, |data| data.lock().unwrap().clone())
         };
         let mut request = json_data(&request)?;
         let session = if context.mail {

@@ -84,8 +84,14 @@ impl Running {
     ) -> reqwest::Response {
         let mut query = BTreeMap::from([
             ("auth_key".into(), key.to_owned()),
-            ("auth_timestamp".into(), std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs().to_string()),
+            (
+                "auth_timestamp".into(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs()
+                    .to_string(),
+            ),
             ("auth_version".into(), "1.0".into()),
         ]);
         query.extend(
@@ -149,10 +155,24 @@ fn invalid_apps_report_the_problem_without_credentials() {
     for (apps, expected) in [
         (vec![], "REVERB_APP_ID"),
         (vec![blank], "非空"),
-        (vec![application("one", "private-key"), application("one", "other")], "ID 重复"),
-        (vec![application("one", "private-key"), application("two", "private-key")], "Key 重复"),
+        (
+            vec![
+                application("one", "private-key"),
+                application("one", "other"),
+            ],
+            "ID 重复",
+        ),
+        (
+            vec![
+                application("one", "private-key"),
+                application("two", "private-key"),
+            ],
+            "Key 重复",
+        ),
     ] {
-        let error = Server::new(apps, PREFIX, 2048).err().expect("应拒绝无效应用配置");
+        let error = Server::new(apps, PREFIX, 2048)
+            .err()
+            .expect("应拒绝无效应用配置");
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
         let message = error.to_string();
         assert!(message.contains(expected));
@@ -385,7 +405,8 @@ async fn serves_signed_http_and_websocket_with_reconnect_and_application_isolati
         send(
             &mut first,
             json!({"event":"client-state","channel":"private-orders","data":data.to_string()}),
-        ).await;
+        )
+        .await;
         let frame = next(&mut second).await;
         assert_eq!(frame.get("data"), Some(&data));
     }
@@ -436,10 +457,14 @@ async fn termination_includes_signed_in_sockets_without_subscriptions() {
         let id = hello(&mut socket).await;
         let raw = json!({"id": user}).to_string();
         let auth = format!("{key}:{}", sign_user(SECRET.as_bytes(), &id, &raw));
-        send(&mut socket, json!({
-            "event": "pusher:signin",
-            "data": {"auth": auth, "user_data": raw}
-        })).await;
+        send(
+            &mut socket,
+            json!({
+                "event": "pusher:signin",
+                "data": {"auth": auth, "user_data": raw}
+            }),
+        )
+        .await;
         expected(&mut socket, "pusher:signin_success").await;
         socket
     }
@@ -447,23 +472,28 @@ async fn termination_includes_signed_in_sockets_without_subscriptions() {
     let run = Running::start(vec![
         application("test", "test-key"),
         application("other", "other-key"),
-    ]).await;
+    ])
+    .await;
     let first = login(&run, "test-key", "alice").await;
     let second = login(&run, "test-key", "alice").await;
     let different_user = login(&run, "test-key", "bob").await;
     let different_app = login(&run, "other-key", "alice").await;
-    let response = run.request(
-        reqwest::Method::POST,
-        "/apps/test/users/alice/terminate_connections",
-        "test-key",
-        &[],
-        "{}",
-        "{}",
-    ).await;
+    let response = run
+        .request(
+            reqwest::Method::POST,
+            "/apps/test/users/alice/terminate_connections",
+            "test-key",
+            &[],
+            "{}",
+            "{}",
+        )
+        .await;
     assert!(response.status().is_success());
     for mut socket in [first, second] {
         assert!(matches!(
-            timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+            timeout(Duration::from_secs(2), socket.next())
+                .await
+                .unwrap(),
             Some(Ok(Message::Close(_)))
         ));
     }
@@ -480,16 +510,23 @@ async fn subscription_length_is_checked_before_authorization() {
     let mut socket = run.socket("test-key", ORIGIN).await;
     let id = hello(&mut socket).await;
     let channel = format!("private-{}", "a".repeat(157));
-    send(&mut socket, json!({"event":"pusher:subscribe","data":{"channel":channel}})).await;
+    send(
+        &mut socket,
+        json!({"event":"pusher:subscribe","data":{"channel":channel}}),
+    )
+    .await;
     let frame = next(&mut socket).await;
     assert_eq!(frame["event"], "pusher:subscription_error");
     assert_eq!(frame["channel"], channel);
     let data: Value = serde_json::from_str(frame["data"].as_str().unwrap()).unwrap();
-    assert_eq!(data, json!({
-        "type": "InvalidChannelName",
-        "error": "Channel name is too long",
-        "status": 4300
-    }));
+    assert_eq!(
+        data,
+        json!({
+            "type": "InvalidChannelName",
+            "error": "Channel name is too long",
+            "status": 4300
+        })
+    );
     subscribe(&mut socket, &id, &"a".repeat(164), None).await;
     run.stop().await;
 }
@@ -501,7 +538,9 @@ async fn denies_invalid_origins_and_enforces_connection_limit() {
         assert_eq!(data["code"], code);
         assert_eq!(data["message"], message);
         assert!(matches!(
-            timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+            timeout(Duration::from_secs(2), socket.next())
+                .await
+                .unwrap(),
             Some(Ok(Message::Close(_)))
         ));
     }
@@ -1041,20 +1080,32 @@ async fn websocket_preserves_order_across_signed_batches() {
     subscribe(&mut socket, &id, "private-orders", None).await;
     for start in [0, 10] {
         let batch = (start..start + 10)
-            .map(|sequence| json!({
-                "name": "ordered",
-                "channel": "private-orders",
-                "data": json!({"sequence": sequence}).to_string()
-            }))
+            .map(|sequence| {
+                json!({
+                    "name": "ordered",
+                    "channel": "private-orders",
+                    "data": json!({"sequence": sequence}).to_string()
+                })
+            })
             .collect::<Vec<_>>();
-        assert!(run.batch(json!({"batch": batch})).await.status().is_success());
+        assert!(
+            run.batch(json!({"batch": batch}))
+                .await
+                .status()
+                .is_success()
+        );
     }
     run.stop().await;
     for sequence in 0..20 {
-        assert_eq!(expected(&mut socket, "ordered").await, json!({"sequence": sequence}));
+        assert_eq!(
+            expected(&mut socket, "ordered").await,
+            json!({"sequence": sequence})
+        );
     }
     assert!(matches!(
-        timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+        timeout(Duration::from_secs(2), socket.next())
+            .await
+            .unwrap(),
         Some(Ok(Message::Close(_)))
     ));
 }

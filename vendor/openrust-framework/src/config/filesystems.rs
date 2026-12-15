@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
-use super::{ConfigError, Environment, Value, __serialize_section};
+use super::{__serialize_section, ConfigError, Environment, Value};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize)]
@@ -11,9 +11,21 @@ pub struct Filesystems {
 
 impl Default for Filesystems {
     fn default() -> Self {
-        let mut config = Self { default: "local".into(), disks: BTreeMap::new() };
-        config.add_disk("local", LocalDisk::new("storage/app/private").mount("/storage/private/local"))
-            .add_disk("public", LocalDisk::new("storage/app/public").mount("/storage").public());
+        let mut config = Self {
+            default: "local".into(),
+            disks: BTreeMap::new(),
+        };
+        config
+            .add_disk(
+                "local",
+                LocalDisk::new("storage/app/private").mount("/storage/private/local"),
+            )
+            .add_disk(
+                "public",
+                LocalDisk::new("storage/app/public")
+                    .mount("/storage")
+                    .public(),
+            );
         config
     }
 }
@@ -43,15 +55,20 @@ impl Filesystems {
         let Some(raw) = env.get_utf8(KEY)?.filter(|s| !s.trim().is_empty()) else {
             return Ok(());
         };
-        let disks: Vec<ManagedDisk> = serde_json::from_str(raw).map_err(|_| ConfigError::InvalidType {
-            key: KEY.into(), expected: "托管存储配置数组",
-        })?;
+        let disks: Vec<ManagedDisk> =
+            serde_json::from_str(raw).map_err(|_| ConfigError::InvalidType {
+                key: KEY.into(),
+                expected: "托管存储配置数组",
+            })?;
         for disk in disks {
             if disk.is_default {
                 self.default.clone_from(&disk.disk);
             }
             let mut config = ManagedCloudDisk::new(
-                disk.bucket, disk.endpoint, disk.access_key_id, disk.access_key_secret,
+                disk.bucket,
+                disk.endpoint,
+                disk.access_key_id,
+                disk.access_key_secret,
             );
             if let Some(region) = disk.region {
                 config.region = region;
@@ -139,7 +156,11 @@ pub struct LocalDisk {
 
 impl LocalDisk {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), mount: None, public: false }
+        Self {
+            root: root.into(),
+            mount: None,
+            public: false,
+        }
     }
 
     pub fn mount(mut self, mount: impl Into<String>) -> Self {
@@ -183,15 +204,19 @@ pub struct ManagedCloudDisk {
 
 impl ManagedCloudDisk {
     pub fn new(
-        bucket: impl Into<String>, endpoint: impl Into<String>,
-        access_key: impl Into<String>, secret_key: impl Into<String>,
+        bucket: impl Into<String>,
+        endpoint: impl Into<String>,
+        access_key: impl Into<String>,
+        secret_key: impl Into<String>,
     ) -> Self {
         Self {
             bucket: bucket.into(),
             endpoint: endpoint.into(),
             region: "auto".into(),
             credentials: S3Credentials {
-                access_key: access_key.into(), secret_key: secret_key.into(), session_token: None,
+                access_key: access_key.into(),
+                secret_key: secret_key.into(),
+                session_token: None,
             },
             public_url: None,
         }
@@ -225,7 +250,10 @@ pub struct S3Disk {
 impl S3Disk {
     pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
         let optional = |name: &str| -> Result<Option<String>, ConfigError> {
-            Ok(env.get_utf8(name)?.filter(|v| !v.is_empty()).map(str::to_owned))
+            Ok(env
+                .get_utf8(name)?
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned))
         };
         let mut disk = Self::new(
             optional("AWS_BUCKET")?.unwrap_or_default(),
@@ -236,15 +264,21 @@ impl S3Disk {
         disk.path_style = match optional("AWS_USE_PATH_STYLE_ENDPOINT")?.as_deref() {
             None | Some("false" | "0") => false,
             Some("true" | "1") => true,
-            _ => return Err(ConfigError::InvalidType {
-                key: "AWS_USE_PATH_STYLE_ENDPOINT".into(), expected: "布尔值",
-            }),
+            _ => {
+                return Err(ConfigError::InvalidType {
+                    key: "AWS_USE_PATH_STYLE_ENDPOINT".into(),
+                    expected: "布尔值",
+                });
+            }
         };
         if let (Some(access_key), Some(secret_key)) = (
-            optional("AWS_ACCESS_KEY_ID")?, optional("AWS_SECRET_ACCESS_KEY")?,
+            optional("AWS_ACCESS_KEY_ID")?,
+            optional("AWS_SECRET_ACCESS_KEY")?,
         ) {
             disk.credentials = Some(S3Credentials {
-                access_key, secret_key, session_token: optional("AWS_SESSION_TOKEN")?,
+                access_key,
+                secret_key,
+                session_token: optional("AWS_SESSION_TOKEN")?,
             });
         }
         Ok(disk)
@@ -271,7 +305,11 @@ impl S3Disk {
         self
     }
 
-    pub fn credentials(mut self, access_key: impl Into<String>, secret_key: impl Into<String>) -> Self {
+    pub fn credentials(
+        mut self,
+        access_key: impl Into<String>,
+        secret_key: impl Into<String>,
+    ) -> Self {
         self.credentials = Some(S3Credentials {
             access_key: access_key.into(),
             secret_key: secret_key.into(),

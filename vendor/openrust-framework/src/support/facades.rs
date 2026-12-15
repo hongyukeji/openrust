@@ -46,8 +46,8 @@ pub use config::Config;
 pub use facade::Facade;
 pub(crate) use facade::{
     CloseContext, ContextSnapshot, WeakContextSnapshot, application_scope, application_scope_sync,
-    context_identity, context_snapshot, current_container, current_memos, database_routing, isolated_scope,
-    retain_context, scope,
+    context_identity, context_snapshot, current_container, current_memos, database_routing,
+    isolated_scope, retain_context, scope,
 };
 pub use redirect::Redirect;
 pub use response::Response;

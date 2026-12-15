@@ -6,8 +6,8 @@ use openrust::{
     workflow::{
         DatabaseStore, RunId, Status,
         store::{
-            Claim, Created, Delivery, Entry, EntryStatus, Filter, Kind, NewRun,
-            Outcome, Store, Waited,
+            Claim, Created, Delivery, Entry, EntryStatus, Filter, Kind, NewRun, Outcome, Store,
+            Waited,
         },
     },
 };
@@ -91,8 +91,22 @@ async fn verify_tables(load: LoadConfig) {
     assert_eq!(stored.status, Status::Pending);
     assert_eq!(stored.wake_at, Some(now));
     let stale = now.checked_sub(std::time::Duration::from_nanos(1)).unwrap();
-    assert!(!store.overdue(stale).await.unwrap().iter().any(|run| run.id == id));
-    assert!(store.overdue(now).await.unwrap().iter().any(|run| run.id == id));
+    assert!(
+        !store
+            .overdue(stale)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == id)
+    );
+    assert!(
+        store
+            .overdue(now)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == id)
+    );
     assert_eq!(stored.attributes["tenant"], "fixture");
     let Claim::Claimed { lease, .. } = store
         .claim(id, std::time::Duration::from_secs(60))
@@ -200,7 +214,10 @@ async fn verify_tables(load: LoadConfig) {
             .unwrap(),
         Claim::Superseded
     );
-    assert_eq!(store.find(id).await.unwrap().unwrap().status, Status::Waiting);
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
     let Claim::Claimed {
         lease: next,
         entries,

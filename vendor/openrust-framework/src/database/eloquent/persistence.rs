@@ -1069,7 +1069,9 @@ async fn save_model<M: Model>(
         None => model.state().attributes.clone(),
     };
     model.__refresh_declared_columns();
-    let updated = exists.then(|| update_snapshots(model, update_before)).flatten();
+    let updated = exists
+        .then(|| update_snapshots(model, update_before))
+        .flatten();
     let result = async {
         fire_with_transaction(
             model,
@@ -1384,7 +1386,9 @@ fn update_snapshots<M: Model>(model: &M, before: Option<M>) -> Option<(M, M)> {
     let after = model.__update_snapshot()?;
     let before = before.or_else(|| {
         let mut original = model.__update_snapshot()?;
-        original.state_mut().apply_attributes(model.state().get_original().clone());
+        original
+            .state_mut()
+            .apply_attributes(model.state().get_original().clone());
         original.__refresh_declared_columns();
         Some(original)
     })?;

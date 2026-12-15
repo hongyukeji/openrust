@@ -387,10 +387,15 @@ impl Question {
             Answer::Password(mut value) => self.answer_from_text(std::mem::take(&mut *value)),
             Answer::Confirmation(value) => Value::Bool(value),
             Answer::Choice(value) => {
-                return self.answer_scripted_choices(&[super::testing::json_choice(value)?]).await;
+                return self
+                    .answer_scripted_choices(&[super::testing::json_choice(value)?])
+                    .await;
             }
             Answer::Multiple(values) => {
-                let values = values.into_iter().map(super::testing::json_choice).collect::<Result<Vec<_>, _>>()?;
+                let values = values
+                    .into_iter()
+                    .map(super::testing::json_choice)
+                    .collect::<Result<Vec<_>, _>>()?;
                 return self.answer_scripted_choices(&values).await;
             }
         };

@@ -39,7 +39,10 @@ pub(super) enum Message {
     Event(Delivery),
     Presence(PresenceDelivery),
     Metrics(MetricRequest),
-    Terminate { app_id: String, terminate_user: String },
+    Terminate {
+        app_id: String,
+        terminate_user: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -230,7 +233,8 @@ impl Publisher {
             return Err(redis_error());
         }
         let replies = reply.on_message().map(|message| {
-            serde_json::from_slice::<Metrics>(message.get_payload_bytes()).map_err(|_| redis_error())
+            serde_json::from_slice::<Metrics>(message.get_payload_bytes())
+                .map_err(|_| redis_error())
         });
         time::timeout(
             self.timeout.min(Duration::from_secs(10)),
@@ -259,7 +263,9 @@ impl Publisher {
 
     pub(super) async fn leave(&self, app: &str, channel: &str, socket: &str, join: &str) {
         // If Redis is unavailable the socket lease expires without being renewed.
-        let _ = self.presence(app, channel, "leave", socket, join, &[]).await;
+        let _ = self
+            .presence(app, channel, "leave", socket, join, &[])
+            .await;
     }
 
     pub(super) async fn refresh(
@@ -268,9 +274,11 @@ impl Publisher {
         channel: &str,
         sockets: &std::collections::HashMap<String, String>,
     ) -> io::Result<Vec<String>> {
-        let pairs: Vec<_> = sockets.iter().flat_map(|(socket, join)| [socket.as_str(), join.as_str()]).collect();
-        self.presence(app, channel, "refresh", "", "", &pairs)
-            .await
+        let pairs: Vec<_> = sockets
+            .iter()
+            .flat_map(|(socket, join)| [socket.as_str(), join.as_str()])
+            .collect();
+        self.presence(app, channel, "refresh", "", "", &pairs).await
     }
 
     async fn presence(
@@ -338,7 +346,10 @@ async fn collect_metrics(
 async fn incomplete_metrics_are_not_returned_as_cluster_totals() {
     use futures_util::stream;
 
-    let snapshot = || Metrics { connections: 2, ..Metrics::default() };
+    let snapshot = || Metrics {
+        connections: 2,
+        ..Metrics::default()
+    };
     let partial = stream::iter([Ok(snapshot())]);
     assert!(collect_metrics(partial, 2).await.is_err());
     let invalid = stream::iter([Ok(snapshot()), Err(redis_error())]);

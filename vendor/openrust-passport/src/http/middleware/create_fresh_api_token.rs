@@ -1,7 +1,7 @@
 use crate::{ApiTokenCookieFactory, Passport};
 use openrust::{
     contracts::{container::Container as _, http::Middleware, session::Session as _},
-    http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Method, Request, Response},
     support::facades::{Auth, Cookie},
 };
 /// Add to the web group after Session and cookie middleware.

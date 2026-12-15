@@ -12,7 +12,9 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 use super::Kernel;
 use crate::{
     contracts::http::{Kernel as _, Middleware, TerminableMiddleware},
-    http::{Body, HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts},
+    http::{
+        Body, BorrowedNext, HttpError, HttpFuture, Request, RequestParts, Response, ResponseParts,
+    },
 };
 
 struct Terminable<M>(Arc<M>);

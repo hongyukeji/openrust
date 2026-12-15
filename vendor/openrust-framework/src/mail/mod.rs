@@ -1,16 +1,16 @@
 //! Mail composition, mailer selection, and delivery.
 
-mod drivers;
 mod background;
 mod builder;
-pub mod resend;
-mod text;
+mod drivers;
 pub mod events;
 mod facade;
 mod inline_attachment;
 mod mail_fake;
+pub mod resend;
+mod text;
 mod typed_fake;
-pub use typed_fake::{fake, TypedMailFake, SentEmail, QueuedEmail};
+pub use typed_fake::{QueuedEmail, SentEmail, TypedMailFake, fake};
 mod mail_manager;
 mod mail_service_provider;
 mod mailable;
@@ -27,23 +27,25 @@ pub mod transport;
 use std::{error::Error, future::Future, pin::Pin};
 
 pub use drivers::{Drivers, MailerDefinition};
-pub use transport::Transport;
 pub use facade::Mail;
 pub use mail_fake::{MailFake, RecordedMail};
 pub use mail_manager::MailManager;
 pub use mail_service_provider::MailServiceProvider;
 pub use mailable::Mailable;
 pub use openrust_routing_macros::Mailable;
+pub use transport::Transport;
 
 #[doc(hidden)]
 pub fn __view_field(value: &impl serde::Serialize) -> MailResult<crate::view::ViewValue> {
-    serde_json::to_value(value).map(Into::into).map_err(composition)
+    serde_json::to_value(value)
+        .map(Into::into)
+        .map_err(composition)
 }
+pub use builder::{Body, Message};
 pub use mailables::{Address, Recipients};
 pub use mailer::Mailer;
 pub use markdown::Markdown;
 pub use message::{DeliveredMessage, Email, SentMessage};
-pub use builder::{Body, Message};
 
 /// 传输专用的可序列化选项，名称在排队和投递之间保持稳定。
 pub trait TransportOption: serde::Serialize + serde::de::DeserializeOwned {

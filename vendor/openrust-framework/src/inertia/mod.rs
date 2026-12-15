@@ -8,9 +8,9 @@ mod session;
 
 pub use crate::http::Response as HttpResponse;
 pub use devtools::DevToolsRecorder;
-pub use live::{BroadcastName, on, on_channel};
 #[doc(hidden)]
 pub use live::LiveEvent;
+pub use live::{BroadcastName, on, on_channel};
 pub use request::Inertia;
 
 use std::{
@@ -33,7 +33,10 @@ pub use ::inertia::{
 
 use crate::{
     contracts::{http::Middleware as HttpMiddleware, session::Session as _},
-    http::{Body, Html, HttpError, HttpFuture, IntoResponse, BorrowedNext, Request, Response, StatusCode},
+    http::{
+        Body, BorrowedNext, Html, HttpError, HttpFuture, IntoResponse, Request, Response,
+        StatusCode,
+    },
     support::facades::{App, Config as ConfigFacade, Facade as _, Vite},
     view::{View, view},
 };

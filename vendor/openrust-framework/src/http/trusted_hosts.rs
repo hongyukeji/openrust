@@ -21,7 +21,12 @@ impl TrustHosts {
 
     pub fn only(hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
-            names: Some(hosts.into_iter().map(|name| name.into().to_ascii_lowercase()).collect()),
+            names: Some(
+                hosts
+                    .into_iter()
+                    .map(|name| name.into().to_ascii_lowercase())
+                    .collect(),
+            ),
         }
     }
 
@@ -40,17 +45,22 @@ impl TrustHosts {
         }
         let host = request.get_host()?;
         let subdomain = |parent: &str| {
-            !parent.is_empty() && host.strip_suffix(parent)
-                .and_then(|prefix| prefix.strip_suffix('.'))
-                .is_some_and(|prefix| !prefix.is_empty())
+            !parent.is_empty()
+                && host
+                    .strip_suffix(parent)
+                    .and_then(|prefix| prefix.strip_suffix('.'))
+                    .is_some_and(|prefix| !prefix.is_empty())
         };
         let allowed = match &self.names {
             Some(names) => names.iter().any(|name| {
                 name == "*" || name == &host || name.strip_prefix("*.").is_some_and(subdomain)
             }),
-            None => app_url.and_then(|url| url::Url::parse(url).ok()).is_some_and(|url| {
-                url.host_str().is_some_and(|parent| host == parent || subdomain(parent))
-            }),
+            None => app_url
+                .and_then(|url| url::Url::parse(url).ok())
+                .is_some_and(|url| {
+                    url.host_str()
+                        .is_some_and(|parent| host == parent || subdomain(parent))
+                }),
         };
         allowed.then_some(()).ok_or(HttpError::InvalidRequest)
     }
@@ -65,7 +75,10 @@ impl crate::contracts::http::Middleware for TrustHosts {
         Box::pin(async move {
             use crate::support::facades::Config;
             let env = Config::get("app.env")?;
-            if !matches!(env.as_ref().and_then(|value| value.as_str()), Some("local" | "testing")) {
+            if !matches!(
+                env.as_ref().and_then(|value| value.as_str()),
+                Some("local" | "testing")
+            ) {
                 let url = Config::get("app.url")?;
                 self.check(request, url.as_ref().and_then(|value| value.as_str()))?;
             }

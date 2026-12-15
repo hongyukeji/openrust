@@ -10,21 +10,21 @@ mod environment_file;
 mod error;
 pub mod features;
 pub mod filesystems;
-pub mod queue;
-pub mod redis;
 mod key;
 pub mod logging;
 pub mod mail;
 #[cfg(feature = "opentelemetry")]
 pub mod opentelemetry;
+pub mod queue;
+pub mod redis;
 pub use logging::{InvalidLogLevel, LogLevel};
 pub(crate) mod macros;
 pub use macros::{ConfigMacro, ConfigMacroArguments, ConfigMacroOutput, ConfigMacroRegistry};
 pub(crate) mod typed;
 pub use key::ConfigKey;
 mod repository;
-mod section;
 pub mod search;
+mod section;
 pub mod slack;
 pub mod social;
 pub mod workflow;
@@ -43,7 +43,9 @@ pub(crate) fn dependency_cycle<'a>(
             if exiting {
                 active.remove(node);
                 visited.insert(node);
-            } else if !visited.contains(node) && let Some(targets) = edges.get(node) {
+            } else if !visited.contains(node)
+                && let Some(targets) = edges.get(node)
+            {
                 if !active.insert(node) {
                     return Some(node);
                 }

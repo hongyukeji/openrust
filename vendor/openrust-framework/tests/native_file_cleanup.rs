@@ -1,7 +1,7 @@
 use openrust::{
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
-    http::{Body, File, BorrowedNext, Request, Response, StatusCode, middleware},
+    http::{Body, BorrowedNext, File, Request, Response, StatusCode, middleware},
     support::facades::Route,
     testing::TestApp,
 };

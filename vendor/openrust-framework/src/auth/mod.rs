@@ -43,8 +43,8 @@ use std::{future::Future, pin::Pin};
 /// Configuration class reference with a compiled Eloquent authentication factory.
 /// `model!(crate::app::models::User)` corresponds to PHP's `User::class`.
 pub use crate::__auth_model as model;
-pub use auth_manager::AuthManager;
 pub use crate::session::USER_ID_KEY;
+pub use auth_manager::AuthManager;
 pub use auth_service_provider::AuthServiceProvider;
 pub use authenticated::Authenticated;
 pub use configuration::{AuthConfig, Registry, SessionUsers};
@@ -64,10 +64,10 @@ pub use native_email_verification::{
 };
 pub use native_passwords::{Passwords, ResetPasswordEmail};
 pub use native_provider::{Provider, UserProvider};
-pub(crate) use native_request_guard::insert_test_actor;
-pub use native_request_guard::user_id;
 #[doc(hidden)]
 pub use native_request_guard::__authenticated;
+pub(crate) use native_request_guard::insert_test_actor;
+pub use native_request_guard::user_id;
 pub use openrust_routing_macros::auth_page as page;
 pub use openrust_routing_macros::policy;
 pub use openrust_routing_macros::{Authenticatable, MustVerifyEmail};
@@ -96,7 +96,10 @@ pub use facade::Auth;
 /// 拒绝访客。浏览器可跳转到已登记的登录页，JSON 请求保留 401。
 #[track_caller]
 pub fn unauthenticated() -> crate::Error {
-    crate::Error::new(crate::http::StatusCode::UNAUTHORIZED, crate::http::HttpError::Unauthenticated)
+    crate::Error::new(
+        crate::http::StatusCode::UNAUTHORIZED,
+        crate::http::HttpError::Unauthenticated,
+    )
 }
 
 /// 用当前密钥或轮换前的密钥校验完整的十六进制 HMAC-SHA256 签名。

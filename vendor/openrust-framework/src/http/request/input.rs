@@ -1331,13 +1331,23 @@ impl Request {
 
     // 同步视图只使用已经解析的字段，不读取正文流，也不复制整个请求。
     pub(super) fn cached_page_form(&self) -> Option<&str> {
-        let query = self.query_input.as_ref().or_else(|| self.query_cache.get()?.as_ref().ok());
+        let query = self
+            .query_input
+            .as_ref()
+            .or_else(|| self.query_cache.get()?.as_ref().ok());
         let fields = match self.input_source().ok()? {
-            InputSource::Json => self.json_input.as_ref().and_then(|json| json.as_ref().ok()?.input_value().ok()),
-            InputSource::Form => self.form_input.as_ref().or_else(|| Some(&self.payload_input.as_ref()?.as_ref().ok()?.fields)),
+            InputSource::Json => self
+                .json_input
+                .as_ref()
+                .and_then(|json| json.as_ref().ok()?.input_value().ok()),
+            InputSource::Form => self
+                .form_input
+                .as_ref()
+                .or_else(|| Some(&self.payload_input.as_ref()?.as_ref().ok()?.fields)),
             InputSource::Query => query,
         };
-        fields.and_then(|value| value.get("_form"))
+        fields
+            .and_then(|value| value.get("_form"))
             .or_else(|| query?.get("_form"))
             .and_then(Value::as_str)
             .filter(|name| !name.is_empty())

@@ -12,7 +12,7 @@ use openrust::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
     },
-    http::{Body, HttpError, HttpFuture, Method, BorrowedNext, Request, Response, StatusCode},
+    http::{Body, BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode},
     routing::{MiddlewareEntry, RouteGroup, Router},
     support::facades::Broadcast,
 };

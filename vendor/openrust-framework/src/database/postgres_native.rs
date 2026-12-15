@@ -405,7 +405,10 @@ impl Lease {
         self.finish("execute", result).map(|()| true)
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
+    pub(super) async fn control(
+        &mut self,
+        command: TransactionCommand,
+    ) -> DatabaseResult<Option<String>> {
         let sql = match (command, self.depth) {
             (TransactionCommand::BeginImmediate, _) => {
                 return Err(DatabaseError::UnsupportedOperation(
@@ -443,9 +446,16 @@ impl Lease {
         if !parameters.iter().any(|(_, ty)| unresolved(ty)) {
             return Ok(());
         }
-        let result = self.start()?.client.describe_unnamed("SELECT NULL::vector", &[]).await;
+        let result = self
+            .start()?
+            .client
+            .describe_unnamed("SELECT NULL::vector", &[])
+            .await;
         let columns = self.finish("describe vector", result)?;
-        let vector = columns.first().ok_or(DatabaseError::InvalidQuery("无法解析 PostgreSQL 向量类型"))?.type_();
+        let vector = columns
+            .first()
+            .ok_or(DatabaseError::InvalidQuery("无法解析 PostgreSQL 向量类型"))?
+            .type_();
         for (_, ty) in parameters {
             if unresolved(ty) {
                 *ty = vector.clone();
@@ -800,7 +810,10 @@ struct PgTemporal(String);
 
 impl<'a> FromSql<'a> for PgTemporal {
     fn accepts(ty: &Type) -> bool {
-        matches!(*ty, Type::DATE | Type::TIME | Type::TIMESTAMP | Type::TIMESTAMPTZ)
+        matches!(
+            *ty,
+            Type::DATE | Type::TIME | Type::TIMESTAMP | Type::TIMESTAMPTZ
+        )
     }
 
     fn from_sql(ty: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {

@@ -152,7 +152,10 @@ impl RoutePattern {
         uri: &str,
         constraints: &HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
-        if uri.split('/').any(|segment| segment.starts_with([':', '*'])) {
+        if uri
+            .split('/')
+            .any(|segment| segment.starts_with([':', '*']))
+        {
             return Err(RoutingError::InvalidUri {
                 uri: uri.to_owned(),
             });

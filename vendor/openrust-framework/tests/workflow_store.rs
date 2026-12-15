@@ -132,7 +132,9 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let link = started["link"].as_str().unwrap();
     let text = started["text"].as_str().unwrap();
-    assert!(text.contains("workflow_token=unknown-text&workflow_value=%22a+b%2Bc%26d%22&signature="));
+    assert!(
+        text.contains("workflow_token=unknown-text&workflow_value=%22a+b%2Bc%26d%22&signature=")
+    );
     app.get(text)
         .await
         .unwrap()
@@ -1046,7 +1048,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     assert_eq!(stored.create(pending).await.unwrap(), Created::Saved);
     app.artisan(["workflow:recover"]).await.assert_successful();
     // 模拟另一名 Worker 在恢复扫描结束后改期。
-    let future = Timestamp::now().checked_add(Duration::from_secs(300)).unwrap();
+    let future = Timestamp::now()
+        .checked_add(Duration::from_secs(300))
+        .unwrap();
     for deadline in [future, Timestamp::now()] {
         let Claim::Claimed { lease, .. } = stored
             .claim(missing_wakeup, Duration::from_secs(60))
@@ -1060,7 +1064,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
                 .release(
                     missing_wakeup,
                     &lease,
-                    Outcome::Waiting { wake_at: Some(deadline) },
+                    Outcome::Waiting {
+                        wake_at: Some(deadline)
+                    },
                     Timestamp::now(),
                 )
                 .await
@@ -2668,37 +2674,64 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
     let calls = Arc::new(AtomicUsize::new(0));
     let factory_calls = calls.clone();
     let mut app = TestApp::create(move |builder| {
-        builder.with_config(|_, _| {
-            Ok([("app".into(), json!({"locale":"en"}))].into())
-        }).with_services(move |services| {
-            use openrust::config::workflow::{StoreConfig, Workflow};
-            let mut config = Workflow { default: "external".into(), stores: Default::default() };
-            config.add_store("external", StoreConfig::custom("mock").settings(factory_calls.clone()));
-            config.add_store("other", StoreConfig::Memory);
-            services.workflow().configure(config);
-            services.workflow().extend("MOCK", move |_, definition| {
-                let calls = factory_calls.clone();
-                async move {
-                    assert_eq!(definition.name(), "external");
-                    assert!(definition.settings::<String>().is_err());
-                    assert!(Arc::ptr_eq(definition.settings::<Arc<AtomicUsize>>()?, &calls));
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok(MemoryStore::default())
-                }
-            });
-        }).with_routing(Routing::default().web(|| {
-            Route::get("/start-named", || async {
-                store().await?.create(run(RunId::generate(), Timestamp::now())).await?;
-                Ok::<_, openrust::Error>("created")
-            })?;
-            Route::get("/count-named", |manager: Inject<StoreManager>| async move {
-                let count = manager.store(None).await?.list(Filter::new(100)).await?.len();
-                let other = manager.store(Some("other")).await?.list(Filter::new(100)).await?.len();
-                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, json!({"count":count,"other":other}))?)
-            })?;
-            Ok(())
-        }))
-    }).unwrap();
+        builder
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+            .with_services(move |services| {
+                use openrust::config::workflow::{StoreConfig, Workflow};
+                let mut config = Workflow {
+                    default: "external".into(),
+                    stores: Default::default(),
+                };
+                config.add_store(
+                    "external",
+                    StoreConfig::custom("mock").settings(factory_calls.clone()),
+                );
+                config.add_store("other", StoreConfig::Memory);
+                services.workflow().configure(config);
+                services.workflow().extend("MOCK", move |_, definition| {
+                    let calls = factory_calls.clone();
+                    async move {
+                        assert_eq!(definition.name(), "external");
+                        assert!(definition.settings::<String>().is_err());
+                        assert!(Arc::ptr_eq(
+                            definition.settings::<Arc<AtomicUsize>>()?,
+                            &calls
+                        ));
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        Ok(MemoryStore::default())
+                    }
+                });
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/start-named", || async {
+                    store()
+                        .await?
+                        .create(run(RunId::generate(), Timestamp::now()))
+                        .await?;
+                    Ok::<_, openrust::Error>("created")
+                })?;
+                Route::get("/count-named", |manager: Inject<StoreManager>| async move {
+                    let count = manager
+                        .store(None)
+                        .await?
+                        .list(Filter::new(100))
+                        .await?
+                        .len();
+                    let other = manager
+                        .store(Some("other"))
+                        .await?
+                        .list(Filter::new(100))
+                        .await?
+                        .len();
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        json!({"count":count,"other":other}),
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
     app.boot().await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     app.get("/start-named").await.unwrap().assert_successful();

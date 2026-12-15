@@ -23,11 +23,11 @@ mod database_lock;
 mod database_store;
 mod drivers;
 pub use drivers::{Drivers, StoreDefinition};
-mod string_store;
-mod string_adapter;
 mod memory;
+mod string_adapter;
+mod string_store;
 pub use memory::MemoryStore;
-pub use string_store::{Store, ErasedStore};
+pub use string_store::{ErasedStore, Store};
 mod dynamo_db_lock;
 mod dynamo_db_store;
 mod engine;
@@ -55,6 +55,8 @@ mod redis_tag_set;
 mod redis_tagged_cache;
 mod repository;
 pub use macro_support::CacheMacro;
+mod native;
+mod native_lock;
 mod session_store;
 mod storage_store;
 mod store;
@@ -62,13 +64,11 @@ mod store_registry;
 mod tag_set;
 mod tagged_cache;
 mod typed;
-mod native;
-mod native_lock;
-pub use native_lock::{Block, LockTimeout, TypedLock, lock, owner_token, restore_lock};
 pub use native::{
-    TypedRepository, add, decrement, flexible, flush, forget, get, has, increment, increment_or_add,
-    manager, many, memo, pull, put, put_many, remember, store, touch,
+    TypedRepository, add, decrement, flexible, flush, forget, get, has, increment,
+    increment_or_add, manager, many, memo, pull, put, put_many, remember, store, touch,
 };
+pub use native_lock::{Block, LockTimeout, TypedLock, lock, owner_token, restore_lock};
 
 use std::{
     error::Error,

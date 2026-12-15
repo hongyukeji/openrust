@@ -163,8 +163,8 @@ pub(super) fn epoch_millis(time: SystemTime) -> CacheResult<i64> {
 pub(super) fn expires(lease: Option<Duration>) -> CacheResult<i64> {
     match lease {
         Some(duration) if !duration.is_zero() => {
-            let millis =
-                i64::try_from(duration.as_nanos().div_ceil(1_000_000)).map_err(|_| CacheError::InvalidValue)?;
+            let millis = i64::try_from(duration.as_nanos().div_ceil(1_000_000))
+                .map_err(|_| CacheError::InvalidValue)?;
             now()?
                 .checked_add(millis.max(1))
                 .ok_or(CacheError::InvalidValue)

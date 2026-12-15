@@ -220,7 +220,9 @@ impl<U: Authenticatable> Passwords<U> {
 
     /// 校验链接，不消耗令牌。
     pub async fn validate(&self, email: &str, token: &str) -> crate::Result<Option<U>> {
-        Ok(self.verified(email, token).await?
+        Ok(self
+            .verified(email, token)
+            .await?
             .map(|(user, _, _)| typed_user::<U>(user.as_ref()).cloned())
             .transpose()?)
     }

@@ -83,7 +83,9 @@ impl Channel for MailChannel {
         payload: Value,
     ) -> NotificationFuture<'_, NotificationResult<Option<ChannelResponse>>> {
         Box::pin(async move {
-            let ciphertext = payload.as_str().ok_or_else(|| delivery("邮件通知任务格式无效"))?;
+            let ciphertext = payload
+                .as_str()
+                .ok_or_else(|| delivery("邮件通知任务格式无效"))?;
             let message = PreparedMail::decrypt(ciphertext).map_err(NotificationError::Mail)?;
             let sent = message.send(true).await.map_err(NotificationError::Mail)?;
             Ok(sent.map(ChannelResponse::Mail))

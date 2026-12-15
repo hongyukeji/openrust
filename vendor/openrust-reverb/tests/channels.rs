@@ -27,10 +27,16 @@ fn presence_resubscription_replaces_the_signed_member() {
     let (mut observer, _) = connect(&broker, "1.1", 8);
     let (mut socket, _) = connect(&broker, "1.2", 8);
     let join = |id: &str, user: &str, version: u32| {
-        broker.subscribe(id, channel, Some(Member {
-            user_id: user.into(),
-            user_info: json!({"version": version}),
-        })).unwrap();
+        broker
+            .subscribe(
+                id,
+                channel,
+                Some(Member {
+                    user_id: user.into(),
+                    user_info: json!({"version": version}),
+                }),
+            )
+            .unwrap();
     };
     let accepted = "pusher_internal:subscription_succeeded";
     let added = "pusher_internal:member_added";
@@ -40,11 +46,17 @@ fn presence_resubscription_replaces_the_signed_member() {
     frame(&mut socket, accepted);
     frame(&mut observer, added);
     join("1.2", "first", 2);
-    assert_eq!(frame(&mut socket, accepted)["presence"]["hash"]["first"]["version"], 2);
+    assert_eq!(
+        frame(&mut socket, accepted)["presence"]["hash"]["first"]["version"],
+        2
+    );
     assert!(observer.try_recv().is_err());
     join("1.2", "second", 1);
     assert_eq!(frame(&mut socket, accepted)["presence"]["count"], 2);
-    assert_eq!(frame(&mut observer, "pusher_internal:member_removed")["user_id"], "first");
+    assert_eq!(
+        frame(&mut observer, "pusher_internal:member_removed")["user_id"],
+        "first"
+    );
     assert_eq!(frame(&mut observer, added)["user_id"], "second");
 }
 

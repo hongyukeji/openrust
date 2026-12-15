@@ -8,7 +8,7 @@ use aws_sdk_ses::{
 use serde::Deserialize;
 use tokio::sync::OnceCell;
 
-use crate::mail::{MailFuture, MailResult, Email, SentMessage, mailables::Envelope, transport};
+use crate::mail::{Email, MailFuture, MailResult, SentMessage, mailables::Envelope, transport};
 
 use super::Transport;
 
@@ -233,7 +233,12 @@ fn message_tags<'a>(
         .unwrap_or_default()
         .iter()
         .map(|tag| (tag.name.as_str(), tag.value.as_str()))
-        .chain(envelope.named_tags.iter().map(|(name, value)| (name.as_str(), value.as_str())))
+        .chain(
+            envelope
+                .named_tags
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str())),
+        )
         .chain(
             envelope
                 .metadata
@@ -246,5 +251,7 @@ fn receipt(id: &str) -> MailResult<SentMessage> {
     if id.is_empty() || id.chars().any(char::is_control) {
         return Err(transport("SES receipt did not contain a valid message ID."));
     }
-    Ok(SentMessage::new(id).with_header("X-Message-ID").with_header("X-SES-Message-ID"))
+    Ok(SentMessage::new(id)
+        .with_header("X-Message-ID")
+        .with_header("X-SES-Message-ID"))
 }

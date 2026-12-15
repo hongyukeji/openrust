@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    MailFuture, MailResult, Mailable, Email, MessageDraft, SendQueuedMailable, DeliveredMessage,
+    DeliveredMessage, Email, MailFuture, MailResult, Mailable, MessageDraft, SendQueuedMailable,
     mailables::Address,
     message_customization::MessageCustomizers,
     pending_mail::Recipients,
@@ -203,7 +203,12 @@ impl Mailer {
         self.transmit(message, kind, queued).await
     }
 
-    pub(super) async fn transmit(&self, message: Email, kind: &str, queued: bool) -> MailResult<Option<DeliveredMessage>> {
+    pub(super) async fn transmit(
+        &self,
+        message: Email,
+        kind: &str,
+        queued: bool,
+    ) -> MailResult<Option<DeliveredMessage>> {
         let before = self
             .events
             .until(
@@ -231,7 +236,8 @@ impl Mailer {
             mail.mailer = self.name.as_str(),
             error.type = tracing::field::Empty,
         );
-        let receipt = trace_notification(span, async { self.transport.send(&message).await }).await?;
+        let receipt =
+            trace_notification(span, async { self.transport.send(&message).await }).await?;
         let sent = DeliveredMessage::new(message, receipt);
         self.events
             .dispatch(
@@ -248,11 +254,7 @@ impl Mailer {
         Ok(Some(sent))
     }
 
-    async fn compose(
-        &self,
-        mailable: &dyn Mailable,
-        recipients: &Recipients,
-    ) -> MailResult<Email> {
+    async fn compose(&self, mailable: &dyn Mailable, recipients: &Recipients) -> MailResult<Email> {
         trace_notification(
             super::render_span(),
             self.compose_message(mailable, recipients),
@@ -269,7 +271,11 @@ impl Mailer {
         Email::prepare(draft).await
     }
 
-    pub(super) fn render_draft(&self, mailable: &dyn Mailable, recipients: &Recipients) -> MailResult<MessageDraft> {
+    pub(super) fn render_draft(
+        &self,
+        mailable: &dyn Mailable,
+        recipients: &Recipients,
+    ) -> MailResult<MessageDraft> {
         let defaults = self.addresses();
         let mailable = mailable.build().map_err(super::composition)?;
         let mut envelope = mailable.envelope()?;

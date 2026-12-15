@@ -373,9 +373,15 @@ impl Localizer {
             .unwrap_or_else(|| self.locales().locale)
     }
 
-    pub(crate) fn with_locale_sync<T>(&self, locale: &str, operation: impl FnOnce() -> T) -> TranslationResult<T> {
+    pub(crate) fn with_locale_sync<T>(
+        &self,
+        locale: &str,
+        operation: impl FnOnce() -> T,
+    ) -> TranslationResult<T> {
         let locale = canonical_locale(locale)?;
-        let mut locales = ACTIVE_LOCALES.try_with(|locales| locales.borrow().clone()).unwrap_or_default();
+        let mut locales = ACTIVE_LOCALES
+            .try_with(|locales| locales.borrow().clone())
+            .unwrap_or_default();
         locales.insert(self.identity(), locale);
         Ok(ACTIVE_LOCALES.sync_scope(std::cell::RefCell::new(locales), operation))
     }

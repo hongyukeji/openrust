@@ -2,7 +2,9 @@ use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
 
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::http::Kernel as _,
     database::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Json, Value,

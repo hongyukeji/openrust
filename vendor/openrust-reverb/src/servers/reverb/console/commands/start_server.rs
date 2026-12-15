@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use openrust::{
     cache::CacheManager,
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{cache::Repository as _, foundation::Application as _},
     foundation::{Application, wait_for_shutdown},
 };
@@ -89,7 +91,10 @@ fn raise_open_file_limit() {
 
     let mut limit = getrlimit(Resource::Nofile);
     let target = file_limit_target(limit.maximum, cfg!(target_os = "macos"));
-    if limit.current.is_some_and(|current| target.is_none_or(|max| current < max)) {
+    if limit
+        .current
+        .is_some_and(|current| target.is_none_or(|max| current < max))
+    {
         limit.current = target;
         // 系统拒绝提高软上限时，仍可沿用原有限制启动。
         let _ = setrlimit(Resource::Nofile, limit);

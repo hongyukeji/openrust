@@ -31,8 +31,14 @@ async fn sqlite_decodes_numeric_dates_and_distinguishes_offsets_from_wall_time()
             .unwrap()
             .unwrap();
         assert_eq!(row.try_get::<Timestamp>("seconds").unwrap().as_second(), -1);
-        assert_eq!(row.try_get::<Timestamp>("julian").unwrap().as_second(), -21600);
-        assert_eq!(row.try_get::<Timestamp>("local_stamp").unwrap().as_second(), 1800);
+        assert_eq!(
+            row.try_get::<Timestamp>("julian").unwrap().as_second(),
+            -21600
+        );
+        assert_eq!(
+            row.try_get::<Timestamp>("local_stamp").unwrap().as_second(),
+            1800
+        );
         assert_eq!(
             row.try_get::<DateTime>("local_stamp").unwrap(),
             "1969-12-31T23:30:00".parse::<DateTime>().unwrap()
@@ -52,14 +58,18 @@ async fn sqlite_typed_timestamp_uses_utc_and_configured_precision() {
         let db = connection(json!({
             "driver":"sqlite", "database":":memory:", "native_driver":native, "time_precision":3
         }));
-        let row = db.query("SELECT ? AS stamp, ? AS local_time")
+        let row = db
+            .query("SELECT ? AS stamp, ? AS local_time")
             .bind(instant)
             .bind(instant.time())
             .select_one()
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(row.try_get::<String>("stamp").unwrap(), "2024-02-29T23:30:00.120+00:00");
+        assert_eq!(
+            row.try_get::<String>("stamp").unwrap(),
+            "2024-02-29T23:30:00.120+00:00"
+        );
         assert_eq!(row.try_get::<String>("local_time").unwrap(), "01:30:00.120");
     }
 }
@@ -90,9 +100,11 @@ async fn postgres_binary_temporal_errors_are_local_to_the_column() {
     for native in [false, true] {
         let db = connection(json!({"url":url, "native_driver":native}));
         let row = db
-            .query("SELECT DATE 'infinity' AS bad_date, TIMESTAMP '-infinity' AS bad_stamp,
+            .query(
+                "SELECT DATE 'infinity' AS bad_date, TIMESTAMP '-infinity' AS bad_stamp,
                     TIMESTAMPTZ 'infinity' AS bad_instant, TIME '24:00:00' AS bad_clock,
-                    TIME '23:59:59.999999' AS valid_clock, NULL::time AS missing")
+                    TIME '23:59:59.999999' AS valid_clock, NULL::time AS missing",
+            )
             .select_one()
             .await
             .unwrap()
@@ -188,13 +200,25 @@ async fn mysql_native_time_keeps_datetime_and_time_precision() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(durations.get("negative_time"), Some(&Value::from("-25:01:02.12")));
+        assert_eq!(
+            durations.get("negative_time"),
+            Some(&Value::from("-25:01:02.12"))
+        );
         assert_eq!(durations.get("full_day"), Some(&Value::from("24:00:00")));
-        assert_eq!(durations.get("clock_time"), Some(&Value::from("1:02:03.00001")));
-        assert!(durations.try_get::<jiff::civil::Time>("negative_time").is_err());
+        assert_eq!(
+            durations.get("clock_time"),
+            Some(&Value::from("1:02:03.00001"))
+        );
+        assert!(
+            durations
+                .try_get::<jiff::civil::Time>("negative_time")
+                .is_err()
+        );
         assert!(durations.try_get::<jiff::civil::Time>("full_day").is_err());
         assert_eq!(
-            durations.try_get::<jiff::civil::Time>("clock_time").unwrap(),
+            durations
+                .try_get::<jiff::civil::Time>("clock_time")
+                .unwrap(),
             jiff::civil::Time::new(1, 2, 3, 10_000).unwrap()
         );
         let table = format!("date_boundary_{}", fastrand::u64(..));

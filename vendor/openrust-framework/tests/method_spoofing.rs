@@ -4,8 +4,8 @@ use openrust::{
     contracts::http::Middleware,
     foundation::configuration::Routing,
     http::{
-        Body, HttpError, HttpFuture, Method, MethodOverride, BorrowedNext, Request, Response, StatusCode,
-        middleware::SpoofMethods,
+        Body, BorrowedNext, HttpError, HttpFuture, Method, MethodOverride, Request, Response,
+        StatusCode, middleware::SpoofMethods,
     },
     routing::Router,
     testing::TestApp,

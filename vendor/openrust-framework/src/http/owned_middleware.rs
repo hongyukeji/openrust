@@ -30,9 +30,9 @@ impl Next {
     pub async fn run(self, request: Request) -> Response {
         let _ = self.forward.send(request);
         self.response.await.unwrap_or_else(|_| {
-            Response::from_http(
-                axum::response::IntoResponse::into_response(super::StatusCode::INTERNAL_SERVER_ERROR),
-            )
+            Response::from_http(axum::response::IntoResponse::into_response(
+                super::StatusCode::INTERNAL_SERVER_ERROR,
+            ))
         })
     }
 }
@@ -57,7 +57,9 @@ impl<M: Middleware> BorrowedMiddleware for M {
                 tokio::pin!(handler);
                 let relay = async {
                     if let Ok(mut owned) = incoming.await {
-                        owned.extensions_mut().remove::<crate::session::MiddlewareSession>();
+                        owned
+                            .extensions_mut()
+                            .remove::<crate::session::MiddlewareSession>();
                         session.release()?;
                         request.resume_middleware(owned)?;
                         super::request_context::refresh_metadata(request);

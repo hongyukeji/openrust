@@ -82,7 +82,9 @@ pub async fn run_application(
     app.container()
         .instance(Arc::new(ExecutableEntry))
         .expect("compiled entry is initially unbound");
-    app.shared.process_logging.store(true, std::sync::atomic::Ordering::Release);
+    app.shared
+        .process_logging
+        .store(true, std::sync::atomic::Ordering::Release);
     let application = app.share();
     let (result, error_context) = if artisan {
         let arguments: Vec<_> = arguments.collect();

@@ -1157,8 +1157,18 @@ impl Seeder for PolymorphicFactories {
             assert!(faker.resolve_date_max(" ").is_err());
             assert_eq!(faker.resolve_date_max("\u{b}1e999\u{c}")?, epoch);
             assert_eq!(faker.resolve_date_max("-1e999")?, epoch);
-            assert_eq!(faker.unique_with_reset(false).unix_time_expression("1e999")?, 0);
-            assert!(faker.unique_with_reset(false).unix_time(Some(epoch)).is_err());
+            assert_eq!(
+                faker
+                    .unique_with_reset(false)
+                    .unix_time_expression("1e999")?,
+                0
+            );
+            assert!(
+                faker
+                    .unique_with_reset(false)
+                    .unix_time(Some(epoch))
+                    .is_err()
+            );
             faker.unique_with_reset(true);
             assert!(faker.unix_time_expression("+1000000-01-01")? >= 0);
             assert!(faker.unix_time_expression("@-9223372036854775808")? <= 0);
@@ -1304,7 +1314,12 @@ impl Seeder for PolymorphicFactories {
                     "Faker start date exceeds end date"
                 ))
             ));
-            assert_eq!(faker.unique_with_reset(false).date_time_between(start, start)?, start);
+            assert_eq!(
+                faker
+                    .unique_with_reset(false)
+                    .date_time_between(start, start)?,
+                start
+            );
             assert!(matches!(
                 faker
                     .unique_with_reset(false)
@@ -1395,15 +1410,21 @@ impl Seeder for PolymorphicFactories {
                 ));
             }
             assert_eq!(
-                faker.unique_with_reset(false).number_between(i64::MIN, i64::MIN)?,
+                faker
+                    .unique_with_reset(false)
+                    .number_between(i64::MIN, i64::MIN)?,
                 i64::MIN
             );
             assert_eq!(
-                faker.unique_with_reset(false).number_between(i64::MAX, i64::MAX)?,
+                faker
+                    .unique_with_reset(false)
+                    .number_between(i64::MAX, i64::MAX)?,
                 i64::MAX
             );
             assert!(matches!(
-                faker.unique_with_reset(false).number_between(i64::MIN, i64::MIN),
+                faker
+                    .unique_with_reset(false)
+                    .number_between(i64::MIN, i64::MIN),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
             assert!(faker.unique_with_reset(false).random_digit()? <= 9);
@@ -1427,7 +1448,9 @@ impl Seeder for PolymorphicFactories {
                 0.0
             );
             assert!(matches!(
-                faker.unique_with_reset(false).random_float(Some(0), 0.0, Some(0.0)),
+                faker
+                    .unique_with_reset(false)
+                    .random_float(Some(0), 0.0, Some(0.0)),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
             ));
             assert!((100_000_000..=999_999_999).contains(&faker.random_number(Some(9), true)?));
@@ -1444,7 +1467,12 @@ impl Seeder for PolymorphicFactories {
                     "Faker strict digit count is zero"
                 ))
             ));
-            assert_eq!(faker.unique_with_reset(false).random_number(Some(0), false)?, 0);
+            assert_eq!(
+                faker
+                    .unique_with_reset(false)
+                    .random_number(Some(0), false)?,
+                0
+            );
             assert!(matches!(
                 faker.unique_with_reset(false).random_number(Some(0), false),
                 Err(DatabaseError::InvalidQuery("unique Faker values exhausted"))
@@ -1548,7 +1576,10 @@ impl Seeder for PolymorphicFactories {
                     ("generated_name".into(), name.into()),
                     (
                         "generated_score".into(),
-                        faker.unique_with_reset(false).number_between(10, 11)?.into(),
+                        faker
+                            .unique_with_reset(false)
+                            .number_between(10, 11)?
+                            .into(),
                     ),
                     (
                         "generated_at".into(),
@@ -2471,10 +2502,15 @@ fn faker_unique_words_replay_beyond_the_dictionary() -> DatabaseResult<()> {
     let draw = || {
         faker.reseed(73_u64);
         let unique = faker.unique_with_reset(true);
-        (0..1024).map(|_| unique.word()).collect::<DatabaseResult<Vec<_>>>()
+        (0..1024)
+            .map(|_| unique.word())
+            .collect::<DatabaseResult<Vec<_>>>()
     };
     let words = draw()?;
-    assert_eq!(words.iter().collect::<std::collections::HashSet<_>>().len(), 1024);
+    assert_eq!(
+        words.iter().collect::<std::collections::HashSet<_>>().len(),
+        1024
+    );
     assert!(words.iter().any(|word| word.ends_with('2')));
     assert_eq!(words, draw()?);
     faker.reseed(73_u64);
@@ -2499,7 +2535,13 @@ fn faker_lorem_preserves_counts_byte_limits_and_unique_history() -> DatabaseResu
     assert_eq!(sentence.split_whitespace().count(), 4);
     assert!(sentence.starts_with(char::is_uppercase));
     assert!(sentence.ends_with('.'));
-    assert_eq!(faker.paragraph_with_sentence_count(4, false).matches('.').count(), 4);
+    assert_eq!(
+        faker
+            .paragraph_with_sentence_count(4, false)
+            .matches('.')
+            .count(),
+        4
+    );
     assert_eq!(faker.sentences(4).len(), 4);
     assert_eq!(faker.sentences_as_text(4).matches('.').count(), 4);
     assert_eq!(faker.paragraph_list(4).len(), 4);
@@ -2797,7 +2839,13 @@ fn faker_internet_formats_use_localized_suffixes_and_upstream_slug_counts() -> D
     let faker = Faker::new("en-US")?;
     assert!(faker.slug_with_word_count(Some(0), true).is_empty());
     for _ in 0..64 {
-        assert_eq!(faker.slug_with_word_count(Some(3), false).split('-').count(), 3);
+        assert_eq!(
+            faker
+                .slug_with_word_count(Some(3), false)
+                .split('-')
+                .count(),
+            3
+        );
         assert!((4..=9).contains(&faker.slug_with_word_count(None, true).split('-').count()));
         let domain = faker.domain_name()?;
         let (name, suffix) = domain.rsplit_once('.').unwrap();
@@ -2909,7 +2957,12 @@ fn faker_mail_and_password_follow_internet_formatter_contracts() -> DatabaseResu
     assert!(unique.user_name().is_ok());
     assert_eq!(unique.password(Some(0), Some(0))?, "");
     assert!(unique.password(Some(0), Some(0)).is_err());
-    assert!(faker.unique_with_reset(true).password(Some(0), Some(0)).is_ok());
+    assert!(
+        faker
+            .unique_with_reset(true)
+            .password(Some(0), Some(0))
+            .is_ok()
+    );
     Ok(())
 }
 
@@ -3075,7 +3128,12 @@ fn faker_gendered_names_follow_catalogs_and_share_unique_history() -> DatabaseRe
     assert!(unique.first_name_female().is_ok());
     assert!(unique.name_with_gender(Some("male")).is_ok());
     assert!(unique.name().is_ok());
-    assert!(faker.unique_with_reset(true).first_name_with_gender(None).is_ok());
+    assert!(
+        faker
+            .unique_with_reset(true)
+            .first_name_with_gender(None)
+            .is_ok()
+    );
     Ok(())
 }
 
@@ -5763,7 +5821,12 @@ fn faker_vat_samples_match_regional_provider_contracts() -> DatabaseResult<()> {
             .vat_with_type(Some("branch"))?
             .starts_with("GB")
     );
-    assert!(fake(Some("nl-NL"))?.unique_with_reset(true).btw()?.starts_with("NL"));
+    assert!(
+        fake(Some("nl-NL"))?
+            .unique_with_reset(true)
+            .btw()?
+            .starts_with("NL")
+    );
     let taiwanese = fake(Some("zh-Hant"))?.vat(None)?;
     assert_eq!(taiwanese.len(), 8);
     assert!(taiwanese.bytes().all(|digit| digit.is_ascii_digit()));
@@ -6604,7 +6667,9 @@ fn faker_named_miscellaneous_and_base_match_typed_values() -> DatabaseResult<()>
         expected.into()
     );
     assert!(matches!(
-        faker.unique_with_reset(false).format("biasedNumberBetween", &[])?,
+        faker
+            .unique_with_reset(false)
+            .format("biasedNumberBetween", &[])?,
         Value::Integer(0..=100)
     ));
     assert!(
@@ -7565,7 +7630,10 @@ fn faker_named_modifiers_keep_upstream_retry_and_history_rules() -> DatabaseResu
 
     faker.add_provider(FakerProvider::new().formatter("constant", |_, _| Ok(7.into())));
     assert!(unique.format("constant", &[]).is_err());
-    assert_eq!(faker.unique_with_reset(true).format("constant", &[])?, 7.into());
+    assert_eq!(
+        faker.unique_with_reset(true).format("constant", &[])?,
+        7.into()
+    );
     assert!(matches!(
         unique.format("unknown", &[]),
         Err(DatabaseError::UnknownFakerFormatter(name)) if name == "unknown"
@@ -7807,14 +7875,24 @@ fn faker_date_formats_report_errors_through_public_consumers() -> DatabaseResult
     for format in ["%", "%J"] {
         assert!(faker.date(Some(format), Some(epoch)).is_err());
         assert!(faker.time(Some(format), Some(epoch)).is_err());
-        assert!(faker.unique_with_reset(true).date(Some(format), Some(epoch)).is_err());
+        assert!(
+            faker
+                .unique_with_reset(true)
+                .date(Some(format), Some(epoch))
+                .is_err()
+        );
         assert!(
             faker
                 .credit_card_expiration_date_string(true, Some(format))
                 .is_err()
         );
     }
-    assert_eq!(faker.unique_with_reset(true).date(Some("%Y"), Some(epoch))?, "1970");
+    assert_eq!(
+        faker
+            .unique_with_reset(true)
+            .date(Some("%Y"), Some(epoch))?,
+        "1970"
+    );
     assert!(
         jiff::civil::Date::strptime(
             "%Y-%m-%d",

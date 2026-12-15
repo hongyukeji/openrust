@@ -224,8 +224,18 @@ pub(crate) struct PreparedSms {
 }
 
 impl PreparedSms {
-    pub(crate) async fn queue(self, options: DispatchOptions, display_name: Option<&'static str>) -> Result<()> {
-        crate::notifications::sms::queue_native(Some(self.sender), self.message, options, display_name).await
+    pub(crate) async fn queue(
+        self,
+        options: DispatchOptions,
+        display_name: Option<&'static str>,
+    ) -> Result<()> {
+        crate::notifications::sms::queue_native(
+            Some(self.sender),
+            self.message,
+            options,
+            display_name,
+        )
+        .await
     }
 
     pub(crate) async fn send(self) -> Result<SentSms> {
@@ -234,7 +244,10 @@ impl PreparedSms {
             recording.sent(self.message);
             return Ok(SentSms::default());
         }
-        let submission = manager.driver(&self.sender)?.submit(self.message.transport()?).await?;
+        let submission = manager
+            .driver(&self.sender)?
+            .submit(self.message.transport()?)
+            .await?;
         Ok(SentSms {
             id: submission.message_ids.into_iter().next(),
         })
@@ -274,7 +287,10 @@ impl IntoFuture for PendingQueue {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             require_context(self.caller);
-            self.sms.prepare(self.message)?.queue(self.options.into_options(), None).await
+            self.sms
+                .prepare(self.message)?
+                .queue(self.options.into_options(), None)
+                .await
         })
     }
 }

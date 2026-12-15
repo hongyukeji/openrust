@@ -101,7 +101,12 @@ fn faker_platform_tokens_preserve_catalogs_and_unique_history() {
     let format = Regex::new(&format!("^{WINDOWS}$")).unwrap();
     assert!(windows.iter().all(|token| format.is_match(token)));
     assert!(unique.windows_platform_token().is_err());
-    assert!(faker.unique_with_reset(true).windows_platform_token().is_ok());
+    assert!(
+        faker
+            .unique_with_reset(true)
+            .windows_platform_token()
+            .is_ok()
+    );
 
     let unique = faker.unique_with_reset(true);
     let linux: HashSet<_> = (0..2).map(|_| unique.linux_processor().unwrap()).collect();

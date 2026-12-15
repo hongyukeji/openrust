@@ -90,7 +90,11 @@ impl UpsertRows<'_> {
         }
     }
 
-    pub(super) fn compile_insert(&self, query: &Builder<'_>, ignore: bool) -> DatabaseResult<(String, Vec<Value>)> {
+    pub(super) fn compile_insert(
+        &self,
+        query: &Builder<'_>,
+        ignore: bool,
+    ) -> DatabaseResult<(String, Vec<Value>)> {
         let rows = match self {
             Self::Records(rows) => return query.compile_insert(rows, ignore),
             Self::Values(rows) => rows,
@@ -104,7 +108,10 @@ impl UpsertRows<'_> {
         let columns = query.write_columns(rows[0].columns())?;
         let (values, bindings) = query.compile_value_rows(rows)?;
         if !columns.is_empty() || query.grammar()?.is_mysql() {
-            return Ok((format!("{target} ({columns}) values {values}{suffix}"), bindings));
+            return Ok((
+                format!("{target} ({columns}) values {values}{suffix}"),
+                bindings,
+            ));
         }
         if rows.len() == 1 {
             return Ok((format!("{target} default values{suffix}"), bindings));

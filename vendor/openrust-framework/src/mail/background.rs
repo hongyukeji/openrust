@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{Mailable, Mailer, Email, RecordedMail, DeliveredMessage, pending_mail::Recipients};
+use super::{DeliveredMessage, Email, Mailable, Mailer, RecordedMail, pending_mail::Recipients};
 use crate::{
     Result,
     contracts::container::Container as _,
@@ -10,9 +10,17 @@ use crate::{
     task::CapturedScope,
 };
 
-pub(super) fn send<M: Mailable + 'static>(mailer: Arc<Mailer>, mailable: M, recipients: Recipients) -> Result<()> {
-    let locale = recipients.locale.as_deref().or_else(|| mailable.locale())
-        .map(crate::localization::canonical_locale).transpose()?;
+pub(super) fn send<M: Mailable + 'static>(
+    mailer: Arc<Mailer>,
+    mailable: M,
+    recipients: Recipients,
+) -> Result<()> {
+    let locale = recipients
+        .locale
+        .as_deref()
+        .or_else(|| mailable.locale())
+        .map(crate::localization::canonical_locale)
+        .transpose()?;
     let render = || -> Result<_> {
         let draft = mailer.render_draft(&mailable, &recipients)?;
         draft.envelope.validate_delivery()?;
@@ -25,16 +33,22 @@ pub(super) fn send<M: Mailable + 'static>(mailer: Arc<Mailer>, mailable: M, reci
     };
     let kind = mailable.kind().to_owned();
     let locale = locale.or_else(|| Lang::get_locale().ok());
-    let owner = mailer.owner.upgrade().ok_or_else(|| crate::fail("邮件应用已释放"))?;
+    let owner = mailer
+        .owner
+        .upgrade()
+        .ok_or_else(|| crate::fail("邮件应用已释放"))?;
     let tasks = owner.make::<BackgroundTasks>()?;
-    let scope = CapturedScope::capture().expect("后台邮件需要活动的应用作用域").without_transactions();
+    let scope = CapturedScope::capture()
+        .expect("后台邮件需要活动的应用作用域")
+        .without_transactions();
     let span = tracing::Span::current();
     let committed = Db::has_active_transaction()?;
     let recording = mailer.typed_fakes.active().map(|fake| (fake, mailable));
     let launch = move || -> Result<()> {
         let runtime = tokio::runtime::Handle::try_current()
             .map_err(|_| crate::fail("后台邮件需要 Tokio 运行时"))?;
-        let work = tasks.admit(committed)
+        let work = tasks
+            .admit(committed)
             .ok_or_else(|| crate::abort_with(503, "应用正在关闭，无法发送后台邮件"))?;
         if let Some((fake, mailable)) = recording {
             return fake.sent(mailable, mailer.name.clone(), draft);
@@ -43,17 +57,27 @@ pub(super) fn send<M: Mailable + 'static>(mailer: Arc<Mailer>, mailable: M, reci
         if let Some(fake) = fake {
             let envelope = draft.envelope.clone();
             let message = if draft.attachment_sources.is_empty() {
-                Some(DeliveredMessage::new(Email::compose(draft)?, Default::default()))
+                Some(DeliveredMessage::new(
+                    Email::compose(draft)?,
+                    Default::default(),
+                ))
             } else {
                 None
             };
             fake.record(RecordedMail {
-                kind, mailer: mailer.name.clone(), envelope, locale, message, queue: None,
+                kind,
+                mailer: mailer.name.clone(),
+                envelope,
+                locale,
+                message,
+                queue: None,
             });
             return Ok(());
         }
         crate::task::run_background(scope, runtime, tasks, work, span, async move {
-            mailer.transmit(Email::prepare(draft).await?, &kind, false).await?;
+            mailer
+                .transmit(Email::prepare(draft).await?, &kind, false)
+                .await?;
             Ok(())
         });
         Ok(())
@@ -61,11 +85,14 @@ pub(super) fn send<M: Mailable + 'static>(mailer: Arc<Mailer>, mailable: M, reci
     if !committed {
         return launch();
     }
-    let callback = move || -> crate::database::DatabaseFuture<'static, crate::database::DatabaseResult<()>> {
-        Box::pin(async move {
-            launch().map_err(|error| DatabaseError::AfterCommit { source: error.into() })
-        })
-    };
+    let callback =
+        move || -> crate::database::DatabaseFuture<'static, crate::database::DatabaseResult<()>> {
+            Box::pin(async move {
+                launch().map_err(|error| DatabaseError::AfterCommit {
+                    source: error.into(),
+                })
+            })
+        };
     if Db::defer_after_commit(callback)?.is_some() {
         return Err(crate::fail("后台邮件注册前事务已关闭"));
     }

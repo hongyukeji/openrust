@@ -72,7 +72,9 @@ pub async fn ctrl_c() -> io::Result<()> {
     #[cfg(unix)]
     {
         let mut interrupt = Receiver::new(libc::SIGINT)?;
-        poll_fn(|cx| interrupt.poll_recv(cx)).await.ok_or_else(|| io::Error::other("中断信号监听已关闭。"))
+        poll_fn(|cx| interrupt.poll_recv(cx))
+            .await
+            .ok_or_else(|| io::Error::other("中断信号监听已关闭。"))
     }
     #[cfg(not(unix))]
     tokio::signal::ctrl_c().await
@@ -161,7 +163,10 @@ impl Scope {
             }
         }
         if validated.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "至少需要注册一个信号。"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "至少需要注册一个信号。",
+            ));
         }
         let mut subscriptions = self.registry.lock().expect("信号注册表未在回调中持锁");
         let mut additions = Vec::new();
@@ -328,7 +333,10 @@ impl CommandSignal {
             if signal_hook::consts::FORBIDDEN.contains(&number)
                 || signal_hook::low_level::signal_name(number).is_none()
             {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("无法捕获信号 {number}。")));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("无法捕获信号 {number}。"),
+                ));
             }
             return Ok(number);
         }

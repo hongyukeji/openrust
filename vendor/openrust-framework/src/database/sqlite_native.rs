@@ -334,7 +334,10 @@ impl Lease {
         .await
     }
 
-    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<Option<String>> {
+    pub(super) async fn control(
+        &mut self,
+        command: TransactionCommand,
+    ) -> DatabaseResult<Option<String>> {
         let sql = match (command, self.depth) {
             (TransactionCommand::Begin, 0) => "BEGIN".into(),
             (TransactionCommand::BeginImmediate, 0) => "BEGIN IMMEDIATE".into(),
@@ -611,7 +614,9 @@ fn encode<'a>(values: impl Iterator<Item = &'a Value>) -> DatabaseResult<Vec<Par
                 Value::Bytes(value) => Parameter::Blob(value.clone()),
                 Value::Json(value) => Parameter::Text(value.to_string()),
                 Value::RawJson(value) => Parameter::Text(value.0.get().to_owned()),
-                Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+                Value::InvalidJson(_) => {
+                    return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
+                }
             })
         })
         .collect()

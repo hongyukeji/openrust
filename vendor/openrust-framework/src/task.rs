@@ -215,7 +215,9 @@ tokio::task_local! {
 }
 
 pub(crate) async fn with_command_span<F: Future>(span: tracing::Span, future: F) -> F::Output {
-    COMMAND_SPAN.scope((facades::context_identity(), span), future).await
+    COMMAND_SPAN
+        .scope((facades::context_identity(), span), future)
+        .await
 }
 
 /// 任务和流式响应持有原执行作用域，直至停止使用。

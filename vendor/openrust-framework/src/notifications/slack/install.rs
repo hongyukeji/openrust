@@ -3,7 +3,10 @@ use std::fmt;
 use serde::Deserialize;
 use url::Url;
 
-use crate::{Result, support::facades::{Config, Http}};
+use crate::{
+    Result,
+    support::facades::{Config, Http},
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Installation {
@@ -55,9 +58,16 @@ fn credential(key: &str, variable: &str) -> Result<String> {
 
 /// 生成工作区安装链接。应用须在会话中保存一次性 state 并在回调时校验。
 #[track_caller]
-pub fn authorize_url<S: AsRef<str>>(state: &str, scopes: impl IntoIterator<Item = S>) -> Result<String> {
+pub fn authorize_url<S: AsRef<str>>(
+    state: &str,
+    scopes: impl IntoIterator<Item = S>,
+) -> Result<String> {
     let id = credential("services.slack.client_id", "SLACK_CLIENT_ID")?;
-    let scope = scopes.into_iter().map(|s| s.as_ref().to_owned()).collect::<Vec<_>>().join(",");
+    let scope = scopes
+        .into_iter()
+        .map(|s| s.as_ref().to_owned())
+        .collect::<Vec<_>>()
+        .join(",");
     let mut url = Url::parse("https://slack.com/oauth/v2/authorize").expect("固定 Slack 授权地址");
     url.query_pairs_mut()
         .append_pair("client_id", &id)
@@ -94,29 +104,45 @@ pub async fn install(code: &str) -> Result<Installation> {
         .without_redirecting()
         .timeout(super::request_timeout()?)
         .max_response_bytes(1024 * 1024)
-        .post("https://slack.com/api/oauth.v2.access", &[
-            ("code", code),
-            ("client_id", client_id.as_str()),
-            ("client_secret", client_secret.as_str()),
-        ])
+        .post(
+            "https://slack.com/api/oauth.v2.access",
+            &[
+                ("code", code),
+                ("client_id", client_id.as_str()),
+                ("client_secret", client_secret.as_str()),
+            ],
+        )
         .await
         .map_err(|_| crate::fail("无法连接 Slack 安装接口"))?;
     if !response.successful() {
-        return Err(crate::fail(format!("Slack 安装请求失败，HTTP {}", response.status().as_u16())));
+        return Err(crate::fail(format!(
+            "Slack 安装请求失败，HTTP {}",
+            response.status().as_u16()
+        )));
     }
-    let answer: Answer = response.json().map_err(|_| crate::fail("无法解析 Slack 安装响应"))?;
+    let answer: Answer = response
+        .json()
+        .map_err(|_| crate::fail("无法解析 Slack 安装响应"))?;
     if !answer.ok {
         return Err(crate::fail("Slack 拒绝安装应用"));
     }
-    let bot_token = answer.access_token.filter(|token| !token.is_empty())
+    let bot_token = answer
+        .access_token
+        .filter(|token| !token.is_empty())
         .ok_or_else(|| crate::fail("Slack 安装响应缺少 access_token"))?;
     Ok(Installation {
         bot_token,
         bot_user_id: answer.bot_user_id.unwrap_or_default(),
         team_id: answer.team.id,
         team_name: answer.team.name,
-        scopes: answer.scope.as_deref().unwrap_or_default().split(',')
-            .filter(|scope| !scope.is_empty()).map(str::to_owned).collect(),
+        scopes: answer
+            .scope
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .filter(|scope| !scope.is_empty())
+            .map(str::to_owned)
+            .collect(),
         webhook: answer.incoming_webhook,
     })
 }

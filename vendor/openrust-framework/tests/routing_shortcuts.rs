@@ -5,7 +5,7 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Body, HeaderMap, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{Body, BorrowedNext, HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{RouteGroup, Router, RoutingError, ViewRouteOptions},
     support::{
         ProviderResult, ServiceProvider,

@@ -8,8 +8,8 @@ use std::{
 use clap::{Arg, Command as Syntax};
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::console::Kernel as _,
     foundation::{Application, console::Kernel, run_application},

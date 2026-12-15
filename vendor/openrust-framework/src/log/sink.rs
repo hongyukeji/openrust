@@ -192,13 +192,17 @@ impl Handler {
     pub(super) fn flush(&self) -> io::Result<()> {
         match self {
             Self::File { file, .. } => {
-                let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut file = file
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 file.as_mut().map_or(Ok(()), |file| file.flush())
             }
             Self::Rotating { file, .. } => file.flush(),
             Self::Stdout { .. } => io::stdout().flush(),
             Self::Stderr { .. } | Self::Errorlog { .. } => io::stderr().flush(),
-            Self::Filtered { writer, handler, .. } => writer.drain().and(handler.flush()),
+            Self::Filtered {
+                writer, handler, ..
+            } => writer.drain().and(handler.flush()),
             Self::Formatted { handler, .. } => handler.flush(),
             // 未触发的告警缓冲区不是待写队列。
             Self::Buffered(buffer) => buffer.target.flush(),
@@ -263,10 +267,14 @@ impl Handler {
     pub(super) fn write_line(&self, at: jiff::Timestamp, bytes: &[u8]) -> io::Result<()> {
         match self {
             Self::File { options, file, .. } => {
-                let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut file = file
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 options.write(&options.path, &mut file, bytes)
             }
-            Self::Rotating { file, .. } => file.write(at.to_zoned(jiff::tz::TimeZone::UTC).date(), bytes),
+            Self::Rotating { file, .. } => {
+                file.write(at.to_zoned(jiff::tz::TimeZone::UTC).date(), bytes)
+            }
             Self::Stdout { .. } => io::stdout().lock().write_all(bytes),
             Self::Stderr { .. } => io::stderr().lock().write_all(bytes),
             Self::Errorlog { .. } => {
@@ -299,10 +307,24 @@ impl Handler {
             }
         };
         match self.as_ref() {
-            Self::File { level: minimum, bubble, .. }
-            | Self::Rotating { level: minimum, bubble, .. }
-            | Self::Stderr { level: minimum, bubble }
-            | Self::Stdout { level: minimum, bubble } if level >= *minimum => {
+            Self::File {
+                level: minimum,
+                bubble,
+                ..
+            }
+            | Self::Rotating {
+                level: minimum,
+                bubble,
+                ..
+            }
+            | Self::Stderr {
+                level: minimum,
+                bubble,
+            }
+            | Self::Stdout {
+                level: minimum,
+                bubble,
+            } if level >= *minimum => {
                 write_line()?;
                 Ok(!bubble)
             }
@@ -340,16 +362,24 @@ impl Handler {
             Self::Buffered(buffer) => {
                 if let Some(batch) = buffer.accept(record, formatter) {
                     for (record, formatter) in batch {
-                        buffer
-                            .target
-                            .write(&record, &RecordText::default(), formatter.as_ref(), writer)?;
+                        buffer.target.write(
+                            &record,
+                            &RecordText::default(),
+                            formatter.as_ref(),
+                            writer,
+                        )?;
                     }
                 } else {
                     buffer.target.write(record, text, formatter, writer)?;
                 }
                 Ok(false)
             }
-            Self::Filtered { directive, targets, handler, writer } => {
+            Self::Filtered {
+                directive,
+                targets,
+                handler,
+                writer,
+            } => {
                 // 同一指令已在活跃 span 中匹配，静态目标表无法重放动态选择器。
                 if let Some(filters) = &record.matched_filter {
                     if filters.iter().any(|rule| rule.as_ref() == directive) {
@@ -360,10 +390,18 @@ impl Handler {
                 let Some(targets) = targets else {
                     return handler.write(record, text, formatter, Some(writer));
                 };
-                let target = record.context.get("target").and_then(|v| v.as_str())
+                let target = record
+                    .context
+                    .get("target")
+                    .and_then(|v| v.as_str())
                     .unwrap_or(record.channel.as_ref());
                 let severity = match level {
-                    Level::Debug if record.context.get("tracing.level").and_then(|v| v.as_str()) == Some("TRACE") => tracing::Level::TRACE,
+                    Level::Debug
+                        if record.context.get("tracing.level").and_then(|v| v.as_str())
+                            == Some("TRACE") =>
+                    {
+                        tracing::Level::TRACE
+                    }
                     Level::Debug => tracing::Level::DEBUG,
                     Level::Info | Level::Notice => tracing::Level::INFO,
                     Level::Warning => tracing::Level::WARN,
@@ -402,7 +440,9 @@ pub(super) fn write(handlers: &[Arc<Handler>], record: &LogRecord<'_>) -> io::Re
         match handler.write(record, &text, None, None) {
             Ok(true) => break,
             Ok(false) => {}
-            Err(error) if record.matched_filter.is_some() && error.kind() == io::ErrorKind::WouldBlock => {
+            Err(error)
+                if record.matched_filter.is_some() && error.kind() == io::ErrorKind::WouldBlock =>
+            {
                 result = result.and(Err(error));
             }
             Err(error) => return Err(error),

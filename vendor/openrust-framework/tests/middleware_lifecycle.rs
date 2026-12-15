@@ -13,7 +13,7 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware, TerminableMiddleware},
     foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
     http::{
-        Body, HttpError, HttpFuture, BorrowedNext, Request, RequestParts, Response, ResponseParts,
+        Body, BorrowedNext, HttpError, HttpFuture, Request, RequestParts, Response, ResponseParts,
         StatusCode,
     },
     routing::{MiddlewareEntry, RoutingError},

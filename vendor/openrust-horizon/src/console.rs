@@ -1,7 +1,9 @@
 use crate::{Error, MasterSupervisor, Repository};
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     support::facades::Artisan,
@@ -289,7 +291,8 @@ impl Command for HorizonCommand {
 
 fn signals() -> std::io::Result<impl std::future::Future<Output = ()>> {
     #[cfg(unix)]
-    let mut terminate = openrust::console::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut terminate =
+        openrust::console::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
     Ok(async move {

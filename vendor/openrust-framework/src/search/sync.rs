@@ -225,18 +225,24 @@ pub(super) fn listen_to<M: Searchable + __Declared>(
     application: &Application,
 ) -> DatabaseResult<()> {
     use crate::contracts::events::Dispatcher as _;
-    let dispatcher = application.container().make::<crate::events::Dispatcher>()?;
+    let dispatcher = application
+        .container()
+        .make::<crate::events::Dispatcher>()?;
     let listener = Arc::new(SyncListener::<M>(std::marker::PhantomData));
     for name in [
         std::any::type_name::<Created<M>>(),
         std::any::type_name::<Updated<M>>(),
         std::any::type_name::<Deleted<M>>(),
     ] {
-        dispatcher.listen(name, listener.clone(), crate::events::Delivery::Sync)
+        dispatcher
+            .listen(name, listener.clone(), crate::events::Delivery::Sync)
             .map_err(|error| crate::database::DatabaseError::ModelEvent(Box::new(error)))?;
     }
     // 未声明软删除列时，类型化变更快照无法识别恢复操作。
-    if M::metadata().deleted_at_column().is_some_and(|name| !M::__declared_columns().contains(&name)) {
+    if M::metadata()
+        .deleted_at_column()
+        .is_some_and(|name| !M::__declared_columns().contains(&name))
+    {
         application
             .container()
             .make::<crate::database::eloquent::ModelEvents>()?
@@ -247,7 +253,10 @@ pub(super) fn listen_to<M: Searchable + __Declared>(
 
 struct Listener;
 
-fn selected_keys<M: Searchable>(model: &M, changes: Option<&Changes<M>>) -> DatabaseResult<Vec<Value>> {
+fn selected_keys<M: Searchable>(
+    model: &M,
+    changes: Option<&Changes<M>>,
+) -> DatabaseResult<Vec<Value>> {
     if MUTED.try_with(|()| ()).is_ok() {
         return Ok(Vec::new());
     }
@@ -255,7 +264,8 @@ fn selected_keys<M: Searchable>(model: &M, changes: Option<&Changes<M>>) -> Data
     let Some(changes) = changes else {
         return Ok(vec![key]);
     };
-    let visibility_changed = M::metadata().deleted_at_column()
+    let visibility_changed = M::metadata()
+        .deleted_at_column()
         .is_some_and(|name| changes.columns().any(|column| column == name));
     if !visibility_changed && !model.needs_reindex(changes) {
         return Ok(Vec::new());
@@ -269,7 +279,10 @@ fn selected_keys<M: Searchable>(model: &M, changes: Option<&Changes<M>>) -> Data
     Ok(vec![key])
 }
 
-fn observed_keys<M: Searchable + __Declared>(model: &M, changes: Option<&Changes<M>>) -> Vec<Value> {
+fn observed_keys<M: Searchable + __Declared>(
+    model: &M,
+    changes: Option<&Changes<M>>,
+) -> Vec<Value> {
     selected_keys(model, changes).unwrap_or_else(|error| {
         report_sync_error::<M>(error.into());
         Vec::new()
@@ -282,7 +295,9 @@ fn payload<E: crate::contracts::events::Event>(
     event: &dyn crate::contracts::events::Event,
 ) -> Option<&E> {
     event.downcast_ref::<E>().or_else(|| {
-        event.downcast_ref::<crate::event::Event<E>>().map(std::ops::Deref::deref)
+        event
+            .downcast_ref::<crate::event::Event<E>>()
+            .map(std::ops::Deref::deref)
     })
 }
 
@@ -291,7 +306,10 @@ impl<M: Searchable + __Declared> crate::contracts::events::Listener for SyncList
         &'a self,
         event: &'a dyn crate::contracts::events::Event,
         context: &'a mut crate::events::EventContext<'_>,
-    ) -> crate::events::EventFuture<'a, crate::events::EventResult<Option<crate::events::ListenerResponse>>> {
+    ) -> crate::events::EventFuture<
+        'a,
+        crate::events::EventResult<Option<crate::events::ListenerResponse>>,
+    > {
         Box::pin(async move {
             let (model, changes) = if let Some(created) = payload::<Created<M>>(event) {
                 (&created.model, None)
@@ -314,12 +332,16 @@ impl<M: Searchable + __Declared> crate::contracts::events::Listener for SyncList
                     Ok(())
                 })?;
             } else {
-                let connection = model.get_connection().map_err(crate::events::EventError::Transaction)?;
+                let connection = model
+                    .get_connection()
+                    .map_err(crate::events::EventError::Transaction)?;
                 let target = connection.clone();
                 Db::after_commit_on(Some(&connection), move || async move {
                     sync_written::<M>(target, keys).await;
                     Ok(())
-                }).await.map_err(crate::events::EventError::Transaction)?;
+                })
+                .await
+                .map_err(crate::events::EventError::Transaction)?;
             }
             Ok(None)
         })

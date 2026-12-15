@@ -237,10 +237,7 @@ impl Transport {
                     return Ok(Some(response));
                 }
                 Ok(response) => {
-                    return Err(openrust::Error::from(HttpError::Status(Box::new(
-                        response,
-                    )))
-                    .into());
+                    return Err(openrust::Error::from(HttpError::Status(Box::new(response))).into());
                 }
                 Err(error @ HttpError::Timeout) => {
                     let mut state = host.state();

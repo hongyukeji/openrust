@@ -7,7 +7,7 @@ use std::{
 
 use crate::{
     contracts::{container::Container as _, http::Middleware},
-    http::{HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BorrowedNext, HttpError, HttpFuture, Request, Response},
     support::facades::current_container,
 };
 
@@ -46,7 +46,9 @@ pub struct RequestUser<U>(Arc<U>);
 
 impl<U> std::fmt::Debug for RequestUser<U> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("RequestUser").finish_non_exhaustive()
+        formatter
+            .debug_struct("RequestUser")
+            .finish_non_exhaustive()
     }
 }
 
@@ -122,8 +124,8 @@ pub async fn user_id(request: &mut Request) -> AuthResult<Option<(serde_json::Va
     let Some(user) = request.user(None).await? else {
         return Ok(None);
     };
-    let id = serde_json::to_value(user.get_auth_identifier())
-        .map_err(|_| AuthError::InvalidIdentity)?;
+    let id =
+        serde_json::to_value(user.get_auth_identifier()).map_err(|_| AuthError::InvalidIdentity)?;
     let model = user.wrapped_auth_user().unwrap_or(user.as_ref()).type_id();
     let column = identifier_column(model, user.get_auth_identifier_name())?;
     Ok(Some((id, column)))
@@ -196,7 +198,10 @@ impl Request {
     pub(super) fn clear_request_guard_user<U: Clone + Send + Sync + 'static>(&mut self) {
         let extensions = self.extensions_mut();
         extensions.remove::<RequestUser<U>>();
-        if extensions.get::<RequestIdentity>().is_some_and(|identity| identity.model == TypeId::of::<U>()) {
+        if extensions
+            .get::<RequestIdentity>()
+            .is_some_and(|identity| identity.model == TypeId::of::<U>())
+        {
             extensions.remove::<RequestIdentity>();
         }
         if let Some(actors) = extensions.get_mut::<TestActors>() {

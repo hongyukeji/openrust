@@ -1,6 +1,6 @@
 use crate::{
     contracts::http::Middleware,
-    http::{BodyTimeout, HttpError, HttpFuture, BorrowedNext, Request, Response},
+    http::{BodyTimeout, BorrowedNext, HttpError, HttpFuture, Request, Response},
 };
 
 /// 在路由匹配前应用 POST 请求的方法覆写。

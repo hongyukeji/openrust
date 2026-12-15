@@ -137,7 +137,12 @@ impl JsonProjectionPaths {
         let fields = value.as_object().filter(|fields| fields.len() == len)?;
         let order = super::form_value::list_indices(fields)?;
         let keys = fields.keys().collect::<Vec<_>>();
-        Some(order.into_iter().map(|index| keys[index].to_owned()).collect())
+        Some(
+            order
+                .into_iter()
+                .map(|index| keys[index].to_owned())
+                .collect(),
+        )
     }
 
     pub(super) fn visit_set_items(&mut self, mut visit: impl FnMut(&mut Self, &mut Value)) {
@@ -253,7 +258,9 @@ impl Data {
         let prefix = format!("{path}.");
         fn parent<'a, T>(index: &'a BTreeMap<String, T>, prefix: &str) -> Option<&'a str> {
             use std::ops::Bound::{Included, Unbounded};
-            let (key, _) = index.range::<str, _>((Included(prefix), Unbounded)).next()?;
+            let (key, _) = index
+                .range::<str, _>((Included(prefix), Unbounded))
+                .next()?;
             key.starts_with(prefix).then(|| &key[..prefix.len() - 1])
         }
         parent(uploads, &prefix).or_else(|| parent(numbers, &prefix))
