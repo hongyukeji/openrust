@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：运行 termination_includes_signed_in_sockets_without_subscriptions，验证本地和 Redis 双节点多连接断开及应用隔离。
+
 - [ ] LR-05：验证 Redis 迟到退订不删除新订阅、断线清理及订阅失败后的成员计数。
 
 - [ ] LR-05：验证 Redis 续租期间同连接重新订阅、旧结果晚到和当前租约过期断开。

@@ -332,6 +332,11 @@ impl ChannelBroker {
 
     pub(crate) fn terminate_user(&self, user: &str) {
         let state = self.state.lock().unwrap();
+        for connection in state.connections.values() {
+            if connection.user_id.as_deref() == Some(user) {
+                connection.disconnect.cancel();
+            }
+        }
         for subscribers in state.channels.values() {
             for (socket, subscription) in subscribers {
                 if subscription.member.as_ref().is_some_and(|member| member.user_id == user)

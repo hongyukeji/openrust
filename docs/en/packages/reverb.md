@@ -1,5 +1,7 @@
 # Reverb
 
+The signed `POST /apps/{app}/users/{user}/terminate_connections` endpoint closes matching presence connections and sockets authenticated through `pusher:signin`, even without a channel subscription. Other applications are unaffected.
+
 Redis removes a presence member on unsubscribe or disconnect only if the subscription ID still matches. Delayed cleanup cannot remove a newer subscription.
 
 Redis lease refreshes use the subscription ID. A delayed refresh result cannot disconnect a newer subscription on the same socket and channel.

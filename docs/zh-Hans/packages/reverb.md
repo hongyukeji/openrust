@@ -1,5 +1,7 @@
 # Reverb
 
+签名接口 `POST /apps/{app}/users/{user}/terminate_connections` 会断开指定应用中该用户的 Presence 连接和通过 `pusher:signin` 登录的连接，包括未订阅频道的连接。其他应用不受影响。
+
 退订或断开连接时，Redis 仅在订阅标识仍匹配时移除在线成员，避免迟到的清理请求误删新订阅。
 
 Redis 续租会核对订阅标识。同一连接重新订阅同一频道后，旧续租请求的延迟结果不会断开新订阅。

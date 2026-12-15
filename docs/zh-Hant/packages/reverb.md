@@ -1,5 +1,7 @@
 # Reverb
 
+簽章端點 `POST /apps/{app}/users/{user}/terminate_connections` 會中斷指定應用程式中該使用者的 Presence 連線和透過 `pusher:signin` 登入的連線，包括尚未訂閱頻道的連線。其他應用程式不受影響。
+
 取消訂閱或中斷連線時，Redis 僅在訂閱識別碼仍相符時移除線上成員，避免延遲的清理請求誤刪新訂閱。
 
 Redis 續租會核對訂閱識別碼。同一連線重新訂閱同一頻道後，舊續租請求的延遲結果不會中斷新訂閱。

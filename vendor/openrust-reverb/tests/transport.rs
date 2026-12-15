@@ -430,6 +430,51 @@ async fn serves_signed_http_and_websocket_with_reconnect_and_application_isolati
 }
 
 #[tokio::test]
+async fn termination_includes_signed_in_sockets_without_subscriptions() {
+    async fn login(run: &Running, key: &str, user: &str) -> Socket {
+        let mut socket = run.socket(key, ORIGIN).await;
+        let id = hello(&mut socket).await;
+        let raw = json!({"id": user}).to_string();
+        let auth = format!("{key}:{}", sign_user(SECRET.as_bytes(), &id, &raw));
+        send(&mut socket, json!({
+            "event": "pusher:signin",
+            "data": {"auth": auth, "user_data": raw}
+        })).await;
+        expected(&mut socket, "pusher:signin_success").await;
+        socket
+    }
+
+    let run = Running::start(vec![
+        application("test", "test-key"),
+        application("other", "other-key"),
+    ]).await;
+    let first = login(&run, "test-key", "alice").await;
+    let second = login(&run, "test-key", "alice").await;
+    let different_user = login(&run, "test-key", "bob").await;
+    let different_app = login(&run, "other-key", "alice").await;
+    let response = run.request(
+        reqwest::Method::POST,
+        "/apps/test/users/alice/terminate_connections",
+        "test-key",
+        &[],
+        "{}",
+        "{}",
+    ).await;
+    assert!(response.status().is_success());
+    for mut socket in [first, second] {
+        assert!(matches!(
+            timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+            Some(Ok(Message::Close(_)))
+        ));
+    }
+    for mut socket in [different_user, different_app] {
+        send(&mut socket, json!({"event": "pusher:ping", "data": {}})).await;
+        expected(&mut socket, "pusher:pong").await;
+    }
+    run.stop().await;
+}
+
+#[tokio::test]
 async fn subscription_length_is_checked_before_authorization() {
     let run = Running::start(vec![application("test", "test-key")]).await;
     let mut socket = run.socket("test-key", ORIGIN).await;
