@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC，8ef3fef3c 加本批测试修订，锁文件同下，默认功能。执行 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 test --test queue_hard_timeout --locked --config profile.dev.debug=0` 退出 0（target/tmp/rel-p0-worker-7.log）。测试入口与 Artisan 子进程使用主程序同等栈，启动独立控制台前恢复 Ctrl+C 接收。SQLite 实测缺失模型、失败回调保留原始错误、空队列连接拒绝启动、硬超时、重试、在途任务排空、独立和托管 Worker 内存策略、默认 main 和禁用运行器通过。未覆盖 MySQL、Redis、其他平台或 Release。
+
 Windows x64 MSVC，542a22529，锁文件与下条相同。python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 build --bin main --locked --config profile.dev.debug=0 默认功能链接成功（10m11s，target/tmp/rel-p0-main.log）。python -B -X utf8 tests/release_app_smoke.py target/tmp/rel-p0-1990/cargo-target/debug/main.exe 通过。隔离 APP_BASE_PATH 提供视图及语言资源，route:list --json 含 home，未知命令退出 1，SQLite 两次 migrate 后 3 条记录，migrate:status、cache:clear、空数据库队列退出及空调度成功。真实 TCP /、/up 为 200，GET 和 POST /api/unknown 为 JSON 404。预探测空目录不带资源时首页 500，不能把普通二进制当作 standalone 制品。未覆盖 Release、独立安装、任务执行、优雅关停与恢复。
 
 Windows x64 MSVC，源码 e738c08bde74d6d328d2a7afef1b2f4fb44e9e1e，Cargo.lock SHA-256 BADC4F9F8547FC9AF31AB7EFF59BD9B1337E1F17FD5F30E230AED5A4FFE32F61。保留主线 5ef7735f2 修复，移除本地重复试验后执行 python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 check --locked，默认功能框架和应用均通过（36.01s，target/tmp/rel-p0-1.99.0-6.log）。SQLx 和 tokio-postgres 依赖仍有警告。本次不覆盖链接、测试目标和独立安装。

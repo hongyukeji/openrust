@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows x64 Rust 1.99 锁定依赖的 SQLite Worker 进程验收通过，修正 Windows 测试栈、信号继承及过期断言，生产实现未变。见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续隔离 MySQL、Redis 验收及原生驱动收口。
+
 Windows x64 默认功能实际链接及 tests/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。
 
 首发 P0：macOS arm64 已通过 Rust 1.99.0 默认应用、工作区和框架无默认功能的锁定检查，Rust 1.100.0 全工作区严格 Clippy 通过。接手时按[首发编译账本](audits/rel-v01-msrv.md)补 Linux 及发布阶段的 Windows 验收。

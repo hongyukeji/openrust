@@ -1493,7 +1493,7 @@ mod acceptance {
             assert_eq!(status, Some(0), "{lines:?}");
             assert_eq!(
                 lines.last().unwrap()["status"],
-                if discard { "success" } else { "failed" }
+                if discard { "missing_models" } else { "failed" }
             );
             assert!(!root.join("missing-model.failed").exists());
             if !discard {
@@ -1699,7 +1699,10 @@ mod acceptance {
             let uuid = outcome["uuid"].as_str().unwrap();
             let record = provider.find(uuid).await.unwrap().unwrap();
             assert_eq!(record.payload.data().as_str(), Some(kind));
-            assert_eq!(record.exception, "queue job execution failed");
+            assert_eq!(
+                record.exception,
+                "queue job execution failed: original probe error"
+            );
             let marker = std::fs::read_to_string(root.join(format!("{kind}.failed"))).unwrap();
             assert!(marker.starts_with(&format!(
                 "{}:callback-probe:1:",
@@ -2361,6 +2364,18 @@ mod acceptance {
         db: &DatabaseConnection,
         queue: &dyn openrust::contracts::queue::Queue,
     ) {
+        #[cfg(windows)]
+        {
+            // 子进程会继承启动器忽略 Ctrl+C 的设置，创建独立控制台前先恢复接收。
+            #[link(name = "Kernel32")]
+            unsafe extern "system" {
+                fn SetConsoleCtrlHandler(
+                    handler: Option<unsafe extern "system" fn(u32) -> i32>,
+                    add: i32,
+                ) -> i32;
+            }
+            assert_ne!(unsafe { SetConsoleCtrlHandler(None, 0) }, 0);
+        }
         let address = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -2492,7 +2507,15 @@ mod acceptance {
                 .env("APP_DISABLED_RUNNERS", "http")
                 .env("QUEUE_CONNECTION", connection);
             let empty = runtime_output(&mut command).await;
-            assert!(empty.status.success(), "{empty:?}");
+            if connection.is_empty() {
+                assert_eq!(empty.status.code(), Some(1), "{empty:?}");
+                assert!(
+                    String::from_utf8_lossy(&empty.stderr).contains("queue.default"),
+                    "{empty:?}"
+                );
+            } else {
+                assert!(empty.status.success(), "{empty:?}");
+            }
             assert!(empty.stdout.is_empty(), "{empty:?}");
         }
 
@@ -3445,14 +3468,28 @@ mod acceptance {
         {
             return external_fixture(&mode, Path::new(&std::env::args_os().nth(2).unwrap()));
         }
-        if std::env::var_os("APP_BASE_PATH").is_some()
+        let entry: fn() -> ExitCode = if std::env::var_os("APP_BASE_PATH").is_some()
             || std::env::args_os()
                 .nth(1)
                 .is_some_and(|argument| argument == "artisan")
         {
-            return run_artisan();
+            run_artisan
+        } else {
+            run_acceptance
+        };
+        // 此测试同时充当 Artisan 子进程，栈大小与 build.rs 中的 Windows 主程序一致。
+        #[cfg(windows)]
+        {
+            std::thread::Builder::new()
+                .name("queue-acceptance".into())
+                .stack_size(16 * 1024 * 1024)
+                .spawn(entry)
+                .expect("无法启动队列验收线程")
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
         }
-        run_acceptance()
+        #[cfg(unix)]
+        entry()
     }
 
     #[tokio::main(flavor = "current_thread")]
@@ -3480,8 +3517,7 @@ mod acceptance {
                     .contains("Queue job execution process failed:")
             );
         }
-        // This fixture drives several large async scenarios. Keep their poll state
-        // off the test entry point's stack so child modes use the ordinary OS stack.
+        // 大型异步场景的轮询状态放在堆上，避免叠加占用入口栈。
         Box::pin(exercise("sqlite")).await;
         if std::env::var_os("TEST_WORKER_MYSQL_URL").is_some() {
             Box::pin(exercise("mysql")).await;

@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 Worker：Windows x64 Rust 1.99 SQLite 硬超时、重试与关停进程验收已通过，见 [最低工具链记录](audits/rel-v01-msrv.md)。其他后端与最终交付快照仍待验。
+
 - [ ] 首发 P0：在 [macOS 检查与定向回归](audits/rel-v01-msrv.md) 基础上，补 Rust 1.99.0 的 Linux 64 位、发布阶段 Windows 及候选 feature 组合验收，再固定 REL-V01 候选组合。
 
 - [x] 首发 P0：解决 Artisan 分发链 Send 推导、图片存储布局超限，Windows x64 Rust 1.99.0 默认功能 check --locked 通过。
