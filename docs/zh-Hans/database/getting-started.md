@@ -34,6 +34,8 @@ MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATAB
 
 MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。在 Unix 上，套接字路径为 UTF-8 且显式设置 `ssl_mode=disabled` 时，默认使用 `mysql_async`。其他套接字配置仍使用 SQLx。
 
+在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空 `unix_socket`。
+
 ### MariaDB {#mariadb}
 
 设置 `DB_CONNECTION=mariadb`，主机、数据库、凭据及 TLS 设置与 MySQL 相同。通过 `DB_URL` 配置时使用 `mariadb://`。为校验服务端证书和名称，将 `MYSQL_ATTR_SSL_CA` 指向服务端 CA 证书，`DB_HOST` 使用证书所覆盖的名称或地址。

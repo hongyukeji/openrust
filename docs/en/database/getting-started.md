@@ -34,6 +34,8 @@ For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DAT
 
 MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. On Unix, socket connections with a UTF-8 path and explicit `ssl_mode=disabled` use `mysql_async` by default. Other socket configurations still use SQLx.
 
+On other platforms, a nonempty `unix_socket` is invalid for MySQL, MariaDB and PostgreSQL.
+
 ### MariaDB {#mariadb}
 
 Set `DB_CONNECTION=mariadb` and use the same host, database, credential and TLS settings as MySQL. Use `mariadb://` when supplying `DB_URL`. To verify the server certificate and name, set `MYSQL_ATTR_SSL_CA` to the server CA certificate and use a `DB_HOST` covered by the server certificate.

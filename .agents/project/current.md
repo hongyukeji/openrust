@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：非 Unix 套接字配置已提前拒绝，[Windows 双库 TCP 切换](audits/rel-v01-msrv.md)通过；WSL 缺少 Cargo，保留 Unix 加密套接字回退。
+
 LR-03：PostgreSQL 自动建库已统一使用 tokio-postgres，[双向 TLS 与 Artisan 建库](audits/rel-v01-msrv.md)连续两轮通过。跟踪首轮快照库连接失败，继续清理 SQLx 业务池和 Unix 套接字分支。
 
 LR-03：MySQL TCP 建库已统一使用 mysql_async；[双向 TLS 和 Artisan 快照](audits/rel-v01-msrv.md)三项通过。继续核对 PostgreSQL 维护库与 MySQL 套接字路径。

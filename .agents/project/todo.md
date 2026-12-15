@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：Windows 套接字配置边界已验。Unix 仍需补齐 mysql_async 套接字 TLS 与真实握手验收后再移除回退。
+
 LR-03：PostgreSQL 兼容池维护建库已迁移；跟踪 Windows 快照库 migrate:install 偶发连接失败、Unix 套接字与 SQLx 业务池。
 
 LR-03：MySQL、PostgreSQL Windows 双向 TLS 和快照复测已完成。Unix 套接字、PostgreSQL 兼容池建库及真实主从切换仍待处理。

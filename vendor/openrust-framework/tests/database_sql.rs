@@ -1893,11 +1893,40 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
     );
 }
 
+#[cfg(not(unix))]
+#[tokio::test]
+async fn unix_socket_requires_a_supported_platform_before_pool_acquisition() {
+    let root = Root::new();
+    for driver in ["mysql", "mariadb", "pgsql"] {
+        for native in [true, false] {
+            let db = manager(
+                &root,
+                json!({"connections":{
+                    "local":{"driver":driver, "database":"fixture", "unix_socket":"db.sock", "native_driver":native},
+                    "tcp":{"driver":driver, "database":"fixture", "unix_socket":"", "native_driver":native}
+                }}),
+            );
+            assert!(
+                matches!(
+                    db.connection(Some("local")),
+                    Err(DatabaseError::InvalidConfiguration("unix_socket"))
+                ),
+                "{driver} native={native}"
+            );
+            assert_eq!(
+                db.connection(Some("tcp")).unwrap().uses_native_driver(),
+                native
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn mysql_socket_driver_respects_transport_and_tls() {
     let root = Root::new();
     for (mode, native, expected) in [
-        ("disabled", true, cfg!(unix)),
+        ("disabled", true, true),
         ("disabled", false, false),
         ("preferred", true, false),
         ("required", true, false),

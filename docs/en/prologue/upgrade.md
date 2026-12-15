@@ -68,6 +68,8 @@ The `Driver`, `Postgres`, `Mysql` and `Sqlite` variants of `DatabaseError` gaine
 
 Match `DatabaseError::Encode { .. }` and `DatabaseError::Decode { .. }` instead of unpacking SQLx conversion errors from `Driver.source`.
 
+On Windows, remove `unix_socket` and configure a TCP host and port. MySQL, MariaDB and PostgreSQL now reject nonempty Unix socket paths when constructing a connection.
+
 `Driver.source` now holds a boxed standard error instead of `sqlx::Error`. Use `as_server_error()` for server codes and `DatabaseError::Io { source, .. }` for I/O failures.
 
 Native `Query` now honors the same opt-in retry policy as other drivers. Review calls that relied on automatic replay after a disconnect.

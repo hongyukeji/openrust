@@ -516,7 +516,7 @@ fn postgres_schema_endpoint(
     database: &str,
 ) -> DatabaseResult<super::super::migrations::PostgresSchemaTarget> {
     let sslmode = postgres_ssl_mode(options)?.as_str();
-    let socket = postgres_socket(options, root)?;
+    let socket = unix_socket(options, root)?;
     let host = match socket.as_deref() {
         Some(socket) => socket.to_str().ok_or_else(|| invalid("unix_socket"))?,
         None => options.string("host", "127.0.0.1")?,
@@ -809,7 +809,7 @@ fn native_postgres_options(
             .map(|(cert, key)| (cert.as_path(), key.as_path())),
     )?;
     let mut native = tokio_postgres::Config::new();
-    match postgres_socket(config, root)? {
+    match unix_socket(config, root)? {
         #[cfg(unix)]
         Some(socket) => native.host_path(socket),
         #[cfg(not(unix))]
@@ -872,7 +872,7 @@ fn postgres_connect_options(
         .ssl_mode(sslmode)
         .options([("search_path", path)])
         .options_raw(config.string("startup_options", "")?);
-    if let Some(socket) = postgres_socket(config, root)? {
+    if let Some(socket) = unix_socket(config, root)? {
         options = options.socket(socket);
     }
     if let Some(name) = config
@@ -972,8 +972,11 @@ fn postgres_ssl_ca(options: &Options, root: &Path) -> DatabaseResult<Option<Path
     Ok((!certificate.is_empty()).then(|| root.join(certificate)))
 }
 
-fn postgres_socket(options: &Options, root: &Path) -> DatabaseResult<Option<PathBuf>> {
+fn unix_socket(options: &Options, root: &Path) -> DatabaseResult<Option<PathBuf>> {
     let socket = options.string("unix_socket", "")?;
+    if !cfg!(unix) && !socket.is_empty() {
+        return Err(invalid("unix_socket"));
+    }
     Ok((!socket.is_empty()).then(|| root.join(socket)))
 }
 
@@ -1425,7 +1428,6 @@ fn mysql_connect_options(
     if ssl_mode == crate::config::database::SslMode::Allow {
         return Err(invalid("ssl_mode"));
     }
-    let socket = config.string("unix_socket", "")?;
     Ok(super::super::mysql_native::Endpoint {
         host: String::new(),
         port,
@@ -1433,7 +1435,7 @@ fn mysql_connect_options(
         database: (!database.is_empty()).then(|| database.to_owned()),
         charset: charset.to_owned(),
         collation: (!collation.is_empty()).then(|| collation.to_owned()),
-        socket: (!socket.is_empty()).then(|| root.join(socket)),
+        socket: unix_socket(config, root)?,
         ssl_mode,
     })
 }

@@ -68,6 +68,8 @@ SQLite 預設使用 `rusqlite`。原生 SQLite 錯誤可透過 `DatabaseError::S
 
 請直接比對 `DatabaseError::Encode { .. }` 和 `DatabaseError::Decode { .. }`，不再從 `Driver.source` 拆解 SQLx 轉換錯誤。
 
+Windows 使用者請移除 `unix_socket` 並設定 TCP 主機與連接埠。MySQL、MariaDB 和 PostgreSQL 現在會在建立連線時拒絕非空的 Unix 通訊端路徑。
+
 `Driver.source` 改為裝箱的標準錯誤，不再公開 `sqlx::Error`。伺服器錯誤碼請用 `as_server_error()` 取得，I/O 失敗請比對 `DatabaseError::Io { source, .. }`。
 
 原生 `Query` 現在與其他驅動程式一樣，需要明確啟用斷線重試。請檢查依賴自動重送的呼叫。

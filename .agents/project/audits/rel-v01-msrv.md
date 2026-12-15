@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- unix_socket_requires server_endpoint_candidates`。设置 REQUIRE_DATABASE_ENDPOINT=1、TEST_DATABASE_ENDPOINT_URL 分别指向 Docker PostgreSQL 18 和 MySQL 8.4，两轮各 2 项通过（target/tmp/rel-p0-socket-{2,3}.log）。验证三种配置的原生和兼容池均拒绝非空 Unix 路径、空路径可用及真实 TCP 端点切换。三语内容检查通过。Ubuntu-24.04 WSL 未找到 Cargo；LR-03 在具备 Rust 1.99 的 Unix 环境补验，mysql_async rustls_io.rs 对 Socket 跳过 TLS，故加密套接字仍须保留 SQLx。
+
+LR-03 迁移影响（2c7259b4e）：非 Unix 平台上的非空 unix_socket 在连接构造时统一返回 InvalidConfiguration，覆盖 MySQL、MariaDB 和 PostgreSQL 的原生及兼容池。Windows 应改用 TCP，不再等到首次查询才报告驱动不支持套接字。
+
 LR-03，基于 826abac21，Windows x64、Rust 1.99.0 --locked。PostgreSQL 缺库维护连接统一使用 tokio-postgres，兼容池按选定写端延迟加载 TLS 配置。守卫 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin` 首轮已有快照库 migrate:install 连接失败，原因未确认；相同参数重建隔离实例连续两轮各 2 项通过（target/tmp/rel-p0-mtls-826a-{1,2,3}.log）。强制双向 TLS，Artisan migrate --force --no-interaction 分别创建原生池和兼容池缺失库并确认迁移表，验证无身份拒绝导出、SQL 与归档恢复。未重验 Unix 套接字。
 
 LR-03，基于 68c5aac87，Windows x64，Rust 1.99.0 --locked。迁移创建缺失 MySQL 库时按端点能力选驱动，两种业务池的 TCP 建库均用 mysql_async。守卫 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/mysql_tls_smoke.py --client-bin target/tmp/rel-p0-client/mysql-8.4.8-winx64/bin` 通过 1 项，同守卫 `tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin` 通过 2 项（target/tmp/rel-p0-mtls-68c5-{1,2}.log）。Docker 双向 TLS 覆盖客户端身份缺失拒绝、MySQL 双配置 Artisan 建库、两库快照导出与擦除恢复、PostgreSQL 归档恢复。未覆盖 Unix 套接字，原生无法满足套接字加密要求时仍保留 SQLx。
