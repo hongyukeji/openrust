@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-04：同步及 Worker 共用 MissingModels 分类，模型宏登记子进程恢复所需静态名称。未编译验收。
+
 LR-04：RunsJobs 必需模型缺失失败保留 MissingModels 及键，原 QueueError 断言已迁移，未编译。
 
 LR-04：队列尝试替换结果后在锁外析构旧错误，已补回归用例，未编译验收。

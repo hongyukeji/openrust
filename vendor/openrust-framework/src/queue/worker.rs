@@ -986,7 +986,7 @@ impl Worker {
         } else {
             result
         };
-        let missing_model = matches!(&result, Err(QueueError::MissingModel(_)));
+        let missing_model = result.as_ref().is_err_and(QueueError::is_missing_model);
         let discard = (missing_model && job.payload().delete_when_missing_models)
             || matches!(&result, Err(QueueError::Debounced));
         let mut chain_recorded = false;
@@ -1410,7 +1410,7 @@ impl Worker {
                 ),
             ).await;
         }
-        if matches!(error, QueueError::MissingModel(_)) {
+        if error.is_missing_model() {
             return Ok(WorkResult::Failed);
         }
         let mut context = JobContext {

@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 
 use super::{
     BatchId, Callback, Catch, EncodedCallback, Finally, Job, JobContext, JobList,
-    JobTypes, Point, QueueError, QueueFacade, Then, typed_job,
+    JobTypes, Point, QueueFacade, Then, typed_job,
 };
 use crate::{Application, Error, Result, bus::BatchJob};
 
@@ -96,7 +96,7 @@ impl<J: Job> TestJob<J> {
             result.cancelled = context.cancel_batch;
             result.outcome = match execution {
                 Err(error) => Outcome::Failed(error.into_error()),
-                Ok(Err(QueueError::MissingModel(_))) if payload.delete_when_missing_models => {
+                Ok(Err(error)) if payload.delete_when_missing_models && error.is_missing_model() => {
                     Outcome::Deleted
                 }
                 Ok(Err(error)) => Outcome::Failed(typed_job::job_error(&error)),

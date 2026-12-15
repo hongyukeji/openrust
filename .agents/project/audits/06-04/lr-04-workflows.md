@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 queue/queueable.rs 和 payload.rs，类型化恢复统一返回 QueueError::MissingModels，保留旧式 MissingModel 分类。子进程按模型宏登记名重建静态引用，未注册回退旧式错误。typed_queue_job 增加 Worker 失败表诊断断言，未运行。前批 901a62f9b 已推送 master。
+
 对照 7837d40d8 queue/payload.rs 的 unrestorable 和 src/testing/queue.rs，RunsJobs 不再把必需模型缺失失败降为 QueueError；消费者改断言 MissingModels、Person 及键 2。Worker 投递分类不变。未运行。前批 1c77428cb 已推送 master。
 
 对照 7837d40d8 crates/queue/src/queue/attempt.rs 的 request，四个结果入口共用锁外析构逻辑。新增析构时尝试取锁检查与 IsolatedProbe 先失败再删除断言，未运行。前批 f7db6d6c8 已推送 master。

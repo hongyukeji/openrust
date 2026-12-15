@@ -1819,6 +1819,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             }
         }
 
+        ::openrust::queue::__inventory::submit! {
+            ::openrust::queue::__ModelName(::core::stringify!(#name))
+        }
+
         impl ::openrust::model::Model for #name {
             type Key = #key_ty;
             type Create = #create;

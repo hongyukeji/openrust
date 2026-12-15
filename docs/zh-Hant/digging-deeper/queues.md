@@ -24,6 +24,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 缺少必要模型且啟用 `fail_when_missing_models` 時，單次執行應使用 `assert_failed_with::<queue::MissingModels>()` 取代 `QueueError` 斷言。對 `error()` 中的錯誤向下轉型後可讀取 `model()` 和 `keys()`。預設刪除策略使用 `assert_deleted()`。
 
+型別化任務還原時若缺少資料列，`QueueError::MissingModels` 會攜帶模型名稱和主鍵。舊式任務和子程序傳回的未註冊模型仍需處理 `MissingModel(String)`。
+
 同一次任務執行中多次呼叫 `release`、`delete` 或 `fail`，且處理器回傳 `Ok(())` 時，以最後一次請求為準。例如先呼叫 `fail` 再呼叫 `delete`，最終會刪除任務。
 
 鏈內批次在 `names()` 和斷言診斷中均顯示為 `batch`。請用 `batch(index)` 讀取批次，`get::<J>(index)` 在該位置傳回 `None`。

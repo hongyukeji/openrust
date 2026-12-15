@@ -322,6 +322,9 @@ pub(super) fn failure_error(error: &QueueError, timeout: Option<Duration>) -> Er
 }
 
 pub(super) fn job_error(error: &QueueError) -> Error {
+    if let QueueError::MissingModels(missing) = error {
+        return missing.clone().into();
+    }
     if let QueueError::Execution { source } = error
         && let Some(original) = Error::from_boxed_ref(source.as_ref())
     {
@@ -335,11 +338,7 @@ async fn restore<J: Job>(context: &mut JobContext<'_>, payload: &Payload) -> Que
         Ok(job) => Ok(job),
         Err(error) => {
             if let Some(missing) = error.downcast_ref::<MissingModels>() {
-                // 单次执行无需 Worker 的投递分类，保留原始错误及缺失主键。
-                if context.test_chain.is_some() && !payload.delete_when_missing_models {
-                    return Err(execution(error));
-                }
-                return Err(QueueError::MissingModel(missing.model().to_owned()));
+                return Err(QueueError::MissingModels(missing.clone()));
             }
             // 只对载荷格式错误停止重试，恢复模型时的临时查询错误仍可重试。
             if error.downcast_ref::<super::queueable::Undecodable>().is_some() {

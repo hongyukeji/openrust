@@ -24,6 +24,8 @@ Import `openrust::testing::RunsJobs` to run a single job attempt with `app.job(j
 
 When a required model is missing and `fail_when_missing_models` is enabled, use `assert_failed_with::<queue::MissingModels>()` instead of checking for `QueueError`. Downcast `error()` to inspect `model()` and `keys()`. Otherwise, use `assert_deleted()`.
 
+Typed job restoration now reports `QueueError::MissingModels` with the model name and keys. Keep handling `MissingModel(String)` for legacy jobs and unregistered models returned by child processes.
+
 If a handler calls `release`, `delete`, or `fail` more than once and returns `Ok(())`, the last request wins. For example, `fail` followed by `delete` results in deletion.
 
 A batch in a chain appears as `batch` in `names()` and assertion diagnostics. Read it with `batch(index)`; `get::<J>(index)` returns `None` for a batch.

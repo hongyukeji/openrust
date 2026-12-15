@@ -149,7 +149,7 @@ impl SyncQueue {
             let elapsed = attempt_duration(started.elapsed());
             duration = Some(elapsed);
             match execution {
-                Err(QueueError::MissingModel(_)) if payload.delete_when_missing_models => {
+                Err(error) if payload.delete_when_missing_models && error.is_missing_model() => {
                     discarded = true;
                 }
                 result => result?,
@@ -205,7 +205,7 @@ impl SyncQueue {
             if !payload.chain_catches().is_empty() {
                 self.registry.run_chain_catches(payload, error).await?;
             }
-            if matches!(error, QueueError::MissingModel(_)) {
+            if error.is_missing_model() {
                 return Ok(());
             }
             let mut failed_context = JobContext {

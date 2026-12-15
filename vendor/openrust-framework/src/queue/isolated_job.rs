@@ -39,6 +39,7 @@ struct Request {
 struct Response {
     error: Option<String>,
     missing_model: Option<String>,
+    missing_keys: Option<Vec<String>>,
     #[serde(default)]
     rate_limit: Option<(u32, Duration)>,
     #[serde(default)]
@@ -107,7 +108,7 @@ pub(crate) async fn serve(
                 }
                 let result = manager.fire_isolated_job(&mut context, &request.payload).await;
                 let outcome = if request.payload.delete_when_missing_models
-                    && matches!(&result, Err(super::QueueError::MissingModel(_)))
+                    && result.as_ref().is_err_and(super::QueueError::is_missing_model)
                 {
                     JobOutcome::MissingModels
                 } else if result.is_err() || context.fail_immediately {
@@ -128,7 +129,8 @@ pub(crate) async fn serve(
         if let Err(error) = &result
             && !context.fail_immediately
             && !context.settled_failure
-            && !matches!(error, super::QueueError::MissingModel(_) | super::QueueError::Debounced)
+            && !error.is_missing_model()
+            && !matches!(error, super::QueueError::Debounced)
         {
             context.stop_retries = Some(
                 container
@@ -156,12 +158,17 @@ pub(crate) async fn serve(
         })),
     )
     .await;
-    let missing_model = match &result {
-        Err(super::QueueError::MissingModel(table)) => Some(table.clone()),
-        _ => None,
+    let (missing_model, missing_keys) = match &result {
+        Err(super::QueueError::MissingModel(table)) => (Some(table.clone()), None),
+        Err(super::QueueError::MissingModels(missing)) => (
+            Some(missing.model().to_owned()),
+            Some(missing.keys().to_vec()),
+        ),
+        _ => (None, None),
     };
     let response = Response {
         missing_model,
+        missing_keys,
         rate_limit: result
             .as_ref()
             .err()
@@ -300,6 +307,14 @@ pub(super) async fn execute(
         return Ok(Some(Err(super::typed_job::execution(error.into()))));
     }
     if let Some(table) = response.missing_model {
+        if let Some(keys) = response.missing_keys
+            && let Some(model) = inventory::iter::<super::__ModelName>
+                .into_iter()
+                .find(|name| name.0 == table)
+        {
+            let missing = super::MissingModels::new(model.0, keys);
+            return Ok(Some(Err(QueueError::MissingModels(missing))));
+        }
         return Ok(Some(Err(QueueError::MissingModel(table))));
     }
     Ok(Some(response.error.map_or(Ok(()), |error| {

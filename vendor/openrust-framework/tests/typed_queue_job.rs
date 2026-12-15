@@ -6400,6 +6400,15 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 2);
+            assert_eq!(
+                Db::table("failed_jobs")
+                    .unwrap()
+                    .r#where("exception", "like", "%`Person`%key `2`%")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
             let connection = Db::connection(None).unwrap();
             let records = connection
                 .select("SELECT name FROM typed_job_records ORDER BY name", &[])

@@ -66,6 +66,9 @@ mod typed_middleware;
 pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};
 #[doc(hidden)]
 pub use inventory as __inventory;
+#[doc(hidden)]
+pub struct __ModelName(pub &'static str);
+inventory::collect!(__ModelName);
 pub use openrust_routing_macros::job;
 pub use openrust_routing_macros::job_middleware as middleware;
 #[doc(hidden)]
@@ -138,6 +141,8 @@ pub enum QueueError {
     },
     InvalidPayload,
     MissingModel(String),
+    /// 类型化任务恢复失败，保留缺失模型和全部主键。
+    MissingModels(MissingModels),
     Debounced,
     InvalidBatchConnection,
     Timeout,
@@ -160,6 +165,10 @@ pub enum QueueError {
 }
 
 impl QueueError {
+    fn is_missing_model(&self) -> bool {
+        matches!(self, Self::MissingModel(_) | Self::MissingModels(_))
+    }
+
     /// 保存原始错误对象，不要求错误实现 Clone 或序列化。
     pub fn execution(source: impl Error + Send + Sync + 'static) -> Self {
         Self::Execution {
@@ -200,6 +209,7 @@ impl std::fmt::Display for QueueError {
             }
             Self::InvalidPayload => f.write_str("invalid queue payload"),
             Self::MissingModel(table) => write!(f, "queued model in {table:?} was not found"),
+            Self::MissingModels(missing) => std::fmt::Display::fmt(missing, f),
             Self::Debounced => f.write_str("任务已被后续派发取代"),
             Self::LostReservation => f.write_str("queue job reservation has expired or changed"),
             Self::Unavailable(_) => f.write_str("application queue manager is unavailable"),
@@ -213,6 +223,7 @@ impl Error for QueueError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Unavailable(source) => Some(source.as_ref()),
+            Self::MissingModels(missing) => Some(missing),
             Self::Backend { source } | Self::Execution { source } => Some(source.as_ref()),
             _ => None,
         }

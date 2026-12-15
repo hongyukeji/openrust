@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。
+
 - [ ] LR-04：执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。
 
 - [ ] LR-04：运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。
