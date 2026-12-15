@@ -20,7 +20,7 @@ The application’s `bootstrap/` directory contains the declarations used to con
 
 `bootstrap/app.rs` declares configuration, routes, middleware and console commands. `bootstrap/mod.rs` exposes the application factory to the library entry point. `bootstrap/providers.rs` lists the application’s [service providers](../architecture-concepts/providers.md#registering-providers).
 
-The bootstrap declares Web and console routes and the health path with `with_routing`. Rust uses the `Routing` builder for these options and registers compiled configuration, providers and commands through `with_config`, `with_providers` and `with_artisan_commands`.
+The bootstrap declares Web, API and console routes and the health path with `with_routing_config`. Rust uses the `Routing` builder for these options and registers compiled configuration, providers and commands through `with_config`, `with_providers_config` and `with_artisan_commands`.
 
 For the order in which the framework uses these declarations, see the [request lifecycle](../architecture-concepts/lifecycle.md).
 ## Application Builder Hooks

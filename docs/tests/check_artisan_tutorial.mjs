@@ -117,7 +117,10 @@ try {
                     assert.equal(await page.locator('h3#artisan-in-docker').count(),1);
                     const shell=page.locator('h3#tinker + p');
                     assert.equal(await shell.count(),1);
-                    assert((await shell.innerText()).includes('Planned'));
+                    const extensions = await shell.locator('code').allTextContents();
+                    assert(extensions.includes('pail') && extensions.includes('tinker'));
+                    assert(!(await shell.innerText()).includes('Planned'));
+                    assert((await page.locator('h3#tinker + p + p').innerText()).includes('--engine'));
                     assert.equal(await page.locator('h3#customizing-dev-processes').count(),1);
                     assert.equal(await page.locator('h3#filtering-dev-processes').count(),1);
                     assert.equal(await page.locator('h3#restarting-failed-processes').count(),1);

@@ -40,9 +40,9 @@ Console Kernel [引导应用](../architecture-concepts/lifecycle.md)后分派 Ar
 
 Windows 上使用 `artisan.bat`。编译后的应用通过 `main artisan` 接收相同的命令。
 
-列表和帮助成功时返回退出码 0。未知命令和非法参数返回 1。标记为 `Planned` 的条目可以查看帮助，执行时返回 1。部分保留条目沿用 Laravel PHP 的命令名。启用扩展后，扩展可以替换占位项，也可以在列表中注册自己的命令。
+列表和帮助成功时返回退出码 0。未知命令返回 1。无法识别的选项或缺少必填参数返回 2。标记为 `Planned` 的条目可以查看帮助，执行时返回 1。部分保留条目沿用 Laravel PHP 的命令名。启用扩展后，扩展可以替换占位项，也可以在列表中注册自己的命令。
 
-生成到 `app/console/commands` 的命令在构建时注册。需要显式注册时，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中声明 `routes/console.rs` 的控制台路由。应用命令可以替换同名占位项。
+生成到 `app/console/commands` 的命令在构建时注册。需要显式注册时，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing_config` 中声明 `routes/console.rs` 的控制台路由。应用命令可以替换同名占位项。
 
 `routes/console.rs` 导入 `openrust::support::facades::Artisan`，通过 `Artisan::command("inspire", …)` 向 `register()` 执行期间绑定的控制台注册闭包，通过 `purpose()` 设置帮助和命令列表中的说明。闭包接收命令输出对象，正常返回时退出码为 0。
 
@@ -92,7 +92,7 @@ export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LI
 
 独立构建使用 `./main artisan list`、`./main artisan help inspire` 或 `./main artisan inspire`，无需 Cargo。配置相对于可执行文件解析，从其他工作目录启动也可运行。参阅[部署](../getting-started/deployment.md)。
 
-直接运行编译后的 `main` 会按配置[启动应用服务](../getting-started/deployment.md#一起运行服务)。用 `main artisan` 单独执行控制台命令，不启动这些服务。无法识别的首参数会在创建应用前显示程序用法并返回退出码 2。Artisan 分派错误返回 1。
+直接运行编译后的 `main` 会按配置[启动应用服务](../getting-started/deployment.md#一起运行服务)。用 `main artisan` 单独执行控制台命令，不启动这些服务。无法识别的首参数会在创建应用前显示程序用法并返回退出码 2。调用 Artisan 时，可根据退出码区分命令不存在（1）和命令行参数解析失败（2）。
 
 在 CMD 中运行 `artisan.bat inspire`。在 PowerShell 中使用 `.\artisan.bat help inspire --format=json`。源码启动器需要在 `PATH` 中找到 `cargo.exe`，执行前会切换到应用目录。在 CMD 中用 `%ERRORLEVEL%` 读取退出码，在 PowerShell 中用 `$LASTEXITCODE`。[Windows 独立发布版](../getting-started/deployment.md#windows-standalone)使用 `.\main.exe artisan inspire`。
 

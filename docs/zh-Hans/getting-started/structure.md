@@ -20,7 +20,7 @@
 
 `bootstrap/app.rs` 声明配置、路由、中间件和命令入口。`bootstrap/mod.rs` 向应用库入口导出应用工厂。`bootstrap/providers.rs` 列出应用的[服务提供者](../architecture-concepts/providers.md#注册服务提供者)。
 
-装配入口通过 `with_routing` 声明 Web 路由、控制台路由和健康路径。Rust 用 `Routing` Builder 表达这些选项，并通过 `with_config`、`with_providers` 和 `with_artisan_commands` 注册编译进应用的配置、Provider 和命令。
+装配入口通过 `with_routing_config` 声明 Web 路由、API 路由、控制台路由和健康路径。Rust 用 `Routing` Builder 表达这些选项，并通过 `with_config`、`with_providers_config` 和 `with_artisan_commands` 注册编译进应用的配置、Provider 和命令。
 
 框架使用这些声明的顺序见[请求生命周期](../architecture-concepts/lifecycle.md)。
 ## 应用构建钩子

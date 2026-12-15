@@ -40,9 +40,9 @@ Console Kernel [引導應用程式](../architecture-concepts/lifecycle.md)後分
 
 Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 接收相同的命令。
 
-清單和說明成功時傳回結束代碼 0。未知命令和無效引數傳回 1。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。部分保留項目沿用 Laravel PHP 的命令名稱。啟用擴充套件後，套件可取代預留項目，也可在清單中註冊自己的命令。
+清單和說明成功時傳回結束代碼 0。未知命令傳回 1。無法辨識的選項或缺少必要引數傳回 2。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。部分保留項目沿用 Laravel PHP 的命令名稱。啟用擴充套件後，套件可取代預留項目，也可在清單中註冊自己的命令。
 
-產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
+產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing_config` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
 
 `routes/console.rs` 匯入 `openrust::support::facades::Artisan`，透過 `Artisan::command("inspire", …)` 向 `register()` 執行期間繫結的主控台註冊閉包，透過 `purpose()` 設定說明和命令清單中的描述。閉包接收命令輸出物件，正常傳回時結束代碼為 0。
 
@@ -92,7 +92,7 @@ export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LI
 
 獨立建置使用 `./main artisan list`、`./main artisan help inspire` 或 `./main artisan inspire`，無需 Cargo。設定相對於可執行檔解析，從其他工作目錄啟動也可執行。參閱[部署](../getting-started/deployment.md)。
 
-直接執行編譯後的 `main` 會依設定[啟動應用程式服務](../getting-started/deployment.md#一起執行服務)。用 `main artisan` 單獨執行主控台命令，這些服務不會啟動。無法辨識的首個引數會在建立應用程式前顯示程式用法並回傳結束代碼 2。Artisan 分派錯誤回傳 1。
+直接執行編譯後的 `main` 會依設定[啟動應用程式服務](../getting-started/deployment.md#一起執行服務)。用 `main artisan` 單獨執行主控台命令，這些服務不會啟動。無法辨識的首個引數會在建立應用程式前顯示程式用法並回傳結束代碼 2。呼叫 Artisan 時，可依結束代碼區分命令不存在（1）和命令列引數解析失敗（2）。
 
 在 CMD 中執行 `artisan.bat inspire`。在 PowerShell 中使用 `.\artisan.bat help inspire --format=json`。原始碼啟動器需要在 `PATH` 中找到 `cargo.exe`，執行前會切換到應用程式目錄。在 CMD 中用 `%ERRORLEVEL%` 讀取結束代碼，在 PowerShell 中用 `$LASTEXITCODE`。[Windows 獨立部署](../getting-started/deployment.md#windows-standalone)使用 `.\main.exe artisan inspire`。
 
