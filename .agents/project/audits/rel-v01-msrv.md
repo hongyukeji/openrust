@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+LR-03，基于 68c5aac87，Windows x64，Rust 1.99.0 --locked。迁移创建缺失 MySQL 库时按端点能力选驱动，两种业务池的 TCP 建库均用 mysql_async。守卫 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/mysql_tls_smoke.py --client-bin target/tmp/rel-p0-client/mysql-8.4.8-winx64/bin` 通过 1 项，同守卫 `tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin` 通过 2 项（target/tmp/rel-p0-mtls-68c5-{1,2}.log）。Docker 双向 TLS 覆盖客户端身份缺失拒绝、MySQL 双配置 Artisan 建库、两库快照导出与擦除恢复、PostgreSQL 归档恢复。未覆盖 Unix 套接字，原生无法满足套接字加密要求时仍保留 SQLx。
+
 Windows x64，基于 c57232466，守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- mysql_tls_distinguishes native_mysql_queries_and_transactions`。本机 Docker 强制安全传输，证书 SAN 仅 127.0.0.1，设置 TEST_MYSQL_TLS_URL、TEST_MYSQL_TLS_WRONG_CA 和 TEST_MYSQL_NATIVE_URL。MySQL 8.4.13 两项通过，MariaDB 11.8.10 追加 TEST_MARIADB_SNAPSHOT_URL 与 mariadb_snapshot_conflict 三项通过（target/tmp/rel-p0-tls-1.log、rel-p0-tls-3.log）。验证匹配证书、localhost 名称拒绝、verify_ca、错误 CA 拒绝及事务；MariaDB 首轮断言未解开查询位置包装，改读 original() 后双驱动均确认 1020、旧事务不可复用、回滚回调一次和仅外层重试。未覆盖双向 TLS 或真实主从切换。
 
 Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test --locked --config profile.dev.debug=0` 分包运行，target/tmp/rel-p0-driver-{1,2,3,4}.log。框架 8 个目标 11 项通过（三库约束、MySQL 8.4 超时/断连/锁冲突、PostgreSQL 18 语句缓存与事务恢复等）；PostgreSQL 上 Pulse cache 2 项、Telescope provider 和 watchers 3 项通过。三语内容检查通过。独立 TLS 证书错误及 MariaDB 未重跑；SQLx 仍用于内部执行。

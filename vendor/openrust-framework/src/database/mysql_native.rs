@@ -77,10 +77,10 @@ pub(super) async fn create_database(
     credentials: &SchemaCredentials,
     timeout: Duration,
     sql: &str,
-    native_driver: bool,
 ) -> DatabaseResult<()> {
     tokio::time::timeout(timeout, async {
-        if !native_driver {
+        // 建库不借用业务连接池；仅在原生驱动无法保留套接字配置时回退。
+        if !supports_native(selected) {
             return create_with_sqlx(selected, credentials, sql).await;
         }
         let options = connect_options(selected, credentials);

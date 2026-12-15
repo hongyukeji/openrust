@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：MySQL TCP 建库已统一使用 mysql_async；[双向 TLS 和 Artisan 快照](audits/rel-v01-msrv.md)三项通过。继续核对 PostgreSQL 维护库与 MySQL 套接字路径。
+
 LR-03：Windows Rust 1.99 的 MySQL、MariaDB [TLS 和快照隔离复测](audits/rel-v01-msrv.md)通过。下一步继续清理 SQLx 内部执行。
 
 LR-03：Driver.source 已改为标准装箱错误，I/O 单独分类，框架、Pulse、Telescope [16 项通过](audits/rel-v01-msrv.md)。仍需清理 SQLx 内部执行与配置，补验 TLS。

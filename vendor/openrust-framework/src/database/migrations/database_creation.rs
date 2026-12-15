@@ -126,7 +126,7 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
         ));
     };
     // Pool::acquire reports the last endpoint's error when every attempt fails.
-    let (selected, timeout, native_driver) = match &writer.pool {
+    let (selected, timeout) = match &writer.pool {
         Pool::Mysql(pools) => {
             let pool = pools.last().expect("configured MySQL write pools");
             (
@@ -134,12 +134,11 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
                     &pool.connect_options(),
                 )),
                 pool.options().get_acquire_timeout(),
-                false,
             )
         }
         Pool::NativeMysql(pools) => {
             let pool = pools.last().expect("configured MySQL write pools");
-            (pool.connect_options(), pool.timeout(), true)
+            (pool.connect_options(), pool.timeout())
         }
         _ => {
             return Err(DatabaseError::UnsupportedSchema(
@@ -147,14 +146,7 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
             ));
         }
     };
-    crate::database::mysql_native::create_database(
-        &selected,
-        credentials,
-        timeout,
-        sql,
-        native_driver,
-    )
-    .await
+    crate::database::mysql_native::create_database(&selected, credentials, timeout, sql).await
 }
 
 #[cfg(test)]

@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：MySQL、PostgreSQL Windows 双向 TLS 和快照复测已完成。Unix 套接字、PostgreSQL 兼容池建库及真实主从切换仍待处理。
+
 LR-03：MySQL 与 MariaDB 单向 TLS 身份校验和 MariaDB 1020 快照冲突已补验；双向 TLS、真实主从切换仍待验。
 
 LR-03：Driver.source 的 SQLx 公开类型和扩展匹配已迁移，继续处理原生驱动替换及 TLS 失败路径。
