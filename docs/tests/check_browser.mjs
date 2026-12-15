@@ -80,6 +80,10 @@ try {
                         nav.getByRole("link", { name: nextLabel, exact: true }).click(),
                     ]);
                     await Promise.all([
+                        page.waitForURL(base + next + "/prologue/upgrade.html"),
+                        page.locator(".VPDocFooter a[href*='prologue/upgrade']").click(),
+                    ]);
+                    await Promise.all([
                         page.waitForURL(base + next + "/getting-started/configuration.html"),
                         page.locator(".VPDocFooter a[href*='getting-started/configuration']").click(),
                     ]);
@@ -101,7 +105,7 @@ try {
                         assert.match(await page.locator("main").innerText(), /even_when_paused/);
                         await page.locator("#schedule-groups").waitFor();
                         await page.locator("#task-hooks").waitFor();
-                        assert.match(await page.locator("main").innerText(), /task-before/);
+                        assert.match(await page.locator("main").innerText(), /\.after\(\|result: Event<TaskResult>\|/);
                         await page.locator("#events").waitFor();
                         assert.match(await page.locator("main").innerText(), /console\.scheduled_task_finished/);
                         assert.match(await page.locator("main").innerText(), /\.group\(/);

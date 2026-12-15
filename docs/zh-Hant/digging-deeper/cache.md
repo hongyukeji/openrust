@@ -176,7 +176,7 @@ pub async fn report_title() -> CacheResult<Value> {
 }
 ```
 
-### 型別化讀取 {#typed-cache-values}
+### 型別化讀取 {#typed-cache-reads}
 
 用 `string`、`integer`、`float`、`boolean` 和 `array` 直接讀取，不必傳預設值參數。需要預設值時用 `_or`，例如 `integer_or("reports:limit", 10)`；非同步延遲計算用 `_or_else`。缺少的鍵與快取中的 JSON `null` 使用預設值，命中時不執行預設回呼。快取值型別不符時仍傳回 `CacheError::InvalidType`，不會被預設值掩蓋。數字讀取保留快取本身的有效數字字串轉換，`array` 接受 JSON 陣列和物件。
 

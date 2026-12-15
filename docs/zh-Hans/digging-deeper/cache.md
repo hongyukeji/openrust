@@ -176,7 +176,7 @@ pub async fn report_title() -> CacheResult<Value> {
 }
 ```
 
-### 类型化读取 {#typed-cache-values}
+### 类型化读取 {#typed-cache-reads}
 
 用 `string`、`integer`、`float`、`boolean` 和 `array` 直接读取，不必传默认值参数。需要默认值时用 `_or`，例如 `integer_or("reports:limit", 10)`；异步惰性默认值用 `_or_else`。缺失键和缓存中的 JSON `null` 使用默认值，命中时不执行默认回调。缓存值类型不符时仍返回 `CacheError::InvalidType`，不会由默认值掩盖。数字读取保留缓存自身的有效数字字符串转换，`array` 接受 JSON 数组和对象。
 

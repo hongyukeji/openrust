@@ -592,7 +592,7 @@ async fn main() {
 
 實際可呼叫的物件或靜態方法，只在邏輯建構堆疊尚無該類別時加入類別情境。`Class@method` 按框架BoundMethod.callClass 保留父情境；相依仍建立自己的正常建構情境。逐次非同步 poll 與取消時恢復情境，確保並行與多應用隔離。Application 入口同時建立該應用的 Facade 情境。進行中的呼叫保留選定綁定、原始參數與接收者，直到完成或取消。
 
-編譯型別 `C` 替代 PHP 類名反射；Rust trait 別名與具體類別間不自動投影方法。介接器以 `Result<R, BindingResolutionError>` 傳播注入錯誤，`R` 本身可為業務 Result。為支援 Rust 1.94 的非同步借用，儲存回呼及呼叫分派 Future 使用 Box。
+編譯型別 `C` 替代 PHP 類名反射；Rust trait 別名與具體類別間不自動投影方法。介接器以 `Result<R, BindingResolutionError>` 傳播注入錯誤，`R` 本身可為業務 Result。為支援非同步借用，儲存回呼及呼叫分派 Future 使用 Box。
 
 ## 延遲閉包
 
@@ -635,7 +635,7 @@ async fn main() {
 }
 ```
 
-`Callback::reusable` 向 Rust 1.94 的閉包推斷提供可重複執行的 `Fn` 契約，一般呼叫的 `Callback::new` 繼續支援 `FnOnce`。包裝回呼需要 `Send + Sync`，可變共享狀態使用同步機制。回傳閉包借用 Container/Application，不能比它存活更久。每次回傳獨立 Send Future，可回傳外部借用值。具體閉包型別避免包裝器本身的 Box，共享回呼使用 Arc，非同步分派保留前述 Box Future 介接。
+`Callback::reusable` 向 Rust 的閉包推斷提供可重複執行的 `Fn` 契約，一般呼叫的 `Callback::new` 繼續支援 `FnOnce`。包裝回呼需要 `Send + Sync`，可變共享狀態使用同步機制。回傳閉包借用 Container/Application，不能比它存活更久。每次回傳獨立 Send Future，可回傳外部借用值。具體閉包型別避免包裝器本身的 Box，共享回呼使用 Arc，非同步分派保留前述 Box Future 介接。
 
 ## 綁定目錄與清理
 

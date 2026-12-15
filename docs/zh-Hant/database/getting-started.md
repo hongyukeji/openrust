@@ -1,6 +1,6 @@
 # 資料庫
 
-## 設定
+## 設定 {#configuration}
 
 應用程式骨架從 `DATABASE_URL` 讀取預設連線位址。兩個變數都已設定時，預設連線優先使用 `DATABASE_URL`。既有設定可繼續使用 `DB_URL`。預設連線也會讀取 `DB_MAX_CONNECTIONS`、`DB_TIME_PRECISION`、`DB_STICKY`、`DB_READ_HOSTS` 和 `DB_WRITE_URL`。用 `DB_CONNECTION` 選擇具名連線。未設定時，非空的 `DATABASE_URL` 會使用 `postgres` 作為連線名稱，無 URL 的應用程式使用 SQLite。
 

@@ -176,7 +176,7 @@ pub async fn report_title() -> CacheResult<Value> {
 }
 ```
 
-### Typed cache reads {#typed-cache-values}
+### Typed cache reads {#typed-cache-reads}
 
 Use `string`, `integer`, `float`, `boolean`, or `array` without a default argument. Use `_or` for a default, such as `integer_or("reports:limit", 10)`, or `_or_else` for an asynchronous fallback. Missing entries and cached JSON `null` use the fallback; hits do not evaluate it. Incompatible cached values return `CacheError::InvalidType` even when a default exists. Numeric reads retain cache-specific validated numeric-string conversion; `array` accepts JSON arrays and objects.
 

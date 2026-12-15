@@ -1,6 +1,6 @@
 # Database
 
-## Configuration
+## Configuration {#configuration}
 
 The application skeleton reads `DATABASE_URL` for its default connection. When both URL variables are set, `DATABASE_URL` takes precedence on the default connection. `DB_URL` remains available for existing configurations. The same default connection also reads `DB_MAX_CONNECTIONS`, `DB_TIME_PRECISION`, `DB_STICKY`, `DB_READ_HOSTS` and `DB_WRITE_URL`. Set `DB_CONNECTION` to choose a named connection. Without it, a nonempty `DATABASE_URL` selects the `postgres` name, and an application without a URL starts with SQLite.
 

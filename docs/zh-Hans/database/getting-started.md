@@ -1,6 +1,6 @@
 # 数据库
 
-## 配置
+## 配置 {#configuration}
 
 应用骨架从 `DATABASE_URL` 读取默认连接地址。两个变量都已设置时，默认连接优先使用 `DATABASE_URL`。现有配置可继续使用 `DB_URL`。默认连接也读取 `DB_MAX_CONNECTIONS`、`DB_TIME_PRECISION`、`DB_STICKY`、`DB_READ_HOSTS` 和 `DB_WRITE_URL`。用 `DB_CONNECTION` 选择具名连接。未设置时，非空 `DATABASE_URL` 使用 `postgres` 作为连接名，无 URL 的应用使用 SQLite。
 
