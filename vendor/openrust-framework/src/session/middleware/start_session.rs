@@ -70,33 +70,44 @@ async fn handle_session(
         }
     }
     request.attach_session(session);
+    // 下游可能改写 URI 或请求头；仅记住用户进入当前路由时的地址。
+    let precognitive = request.is_precognitive();
+    let navigation = if request.matched_route
+        && request.method() == Method::GET
+        && !request.ajax()
+        && !request.prefetch()
+        && !precognitive
+        && let Some(path) = request.effective_uri().path_and_query()
+        && path.as_str().starts_with('/')
+        && !path.as_str().starts_with("//")
+    {
+        Some((Url::for_request(request)?.full()?, request.route_name.clone()))
+    } else {
+        None
+    };
     let mut response = next.run(request).await;
+    // 路由中间件也可能在会话启动后才确认预验证请求。
+    let precognitive = precognitive || request.is_precognitive();
     // Login and logout can change the identity. The guard still needs the active store.
-    if !request.is_precognitive()
+    if !precognitive
         && let Some(database_user) = database_user
         && let Some(user) = Auth::manager()?.database_session_user(request).await?
     {
         let _ = database_user.set(user);
     }
     let mut session = request.take_session().ok_or(SessionError::Configuration)?;
+    if let Some((url, route)) = navigation
+        && !precognitive
+    {
+        session.set_previous_url(&url)?;
+        session.set_previous_route(route.as_deref())?;
+    }
     if let Some(ResponseFlash(values)) = response.parts_mut().extensions.remove::<ResponseFlash>()
-        && !request.is_precognitive()
+        && !precognitive
     {
         for (key, value) in values {
             session.flash(&key, value)?;
         }
-    }
-    if request.matched_route
-        && request.method() == Method::GET
-        && !request.ajax()
-        && !request.prefetch()
-        && !request.is_precognitive()
-        && let Some(path) = request.effective_uri().path_and_query()
-        && path.as_str().starts_with('/')
-        && !path.as_str().starts_with("//")
-    {
-        session.set_previous_url(&Url::for_request(request)?.full()?)?;
-        session.set_previous_route(request.route_name.as_deref())?;
     }
     #[cfg(feature = "sanctum")]
     let stateful_frontend = crate::sanctum::StatefulFrontend::is_active(request);
@@ -104,7 +115,7 @@ async fn handle_session(
     let stateful_frontend = false;
     let cookie = manager.cookie(&session, stateful_frontend)?;
     response.set_cookie(&cookie, request.is_secure())?;
-    if !request.is_precognitive() {
+    if !precognitive {
         session.save().await?;
         // 回收可能写入主库，不能让它影响路由中的读写分离。
         manager.collect_garbage(&mut session).await;

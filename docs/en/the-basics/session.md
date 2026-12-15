@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 Typed session reads return values or `Option`; writes such as `put` and `flash` return `()`. On failure these methods log the error and return the default value. For authorization or explicit error handling use `try_get`, `try_put` and the other `try_*` methods. Call `session.regenerate()?` to keep the data or `session.invalidate()?` to clear it. Both rotate the ID and CSRF token immediately. When saving, the driver removes only the original ID, even after multiple rotations. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
 
+For a matched GET navigation, `StartSession` captures the URL and query string before downstream middleware can rewrite them. It updates `session.previous_url()` after the response returns. AJAX, prefetch, and confirmed precognitive requests do not replace the previous page.
+
 Use `openrust::session::csrf_token()?` to read the current token and `openrust::session::csrf_field()?` to generate an escaped hidden `_token` input. Both require an active session. After rotating the session, call the helper again to get the new token.
 
 ## Flash Data

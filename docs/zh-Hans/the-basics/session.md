@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 类型化会话读取直接返回值或 `Option`，`put`、`flash` 等写入返回 `()`。失败时这些方法记录错误并返回默认值。授权判断或需要显式处理错误时请用 `try_get`、`try_put` 等 `try_*` 方法。调用 `session.regenerate()?` 保留数据，或用 `session.invalidate()?` 清空数据。两者都会立即轮换 ID 和 CSRF 令牌。即使连续轮换，保存时驱动也只删除最初的 ID。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
 
+对匹配路由的 GET 页面访问，`StartSession` 在下游中间件改写请求前记录 URL 和查询字符串，响应返回后再更新 `session.previous_url()`。AJAX、预取和已确认的预验证请求不会覆盖上一页。
+
 使用 `openrust::session::csrf_token()?` 读取当前令牌，使用 `openrust::session::csrf_field()?` 生成经过 HTML 转义的 `_token` 隐藏字段。两者都需要已启动的会话。轮换会话后请重新调用辅助函数获取新令牌。
 
 ## 闪存数据

@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 型別化工作階段讀取直接回傳值或 `Option`，`put`、`flash` 等寫入回傳 `()`。失敗時這些方法記錄錯誤並回傳預設值。授權判斷或需要明確處理錯誤時請使用 `try_get`、`try_put` 等 `try_*` 方法。呼叫 `session.regenerate()?` 保留資料，或用 `session.invalidate()?` 清空資料。兩者都會立即輪替 ID 和 CSRF 權杖。即使連續輪替，儲存時驅動程式也只刪除最初的 ID。對既有陣列的下一個索引寫入會附加項目，刪除某個索引時該位置保留 `null`。
 
+對符合路由的 GET 頁面瀏覽，`StartSession` 在下游中介層改寫請求前記錄 URL 和查詢字串，回應傳回後再更新 `session.previous_url()`。AJAX、預先擷取及已確認的預先驗證請求不會覆蓋上一頁。
+
 使用 `openrust::session::csrf_token()?` 讀取目前的權杖，使用 `openrust::session::csrf_field()?` 產生經過 HTML 跳脫的 `_token` 隱藏欄位。兩者都需要已啟動的工作階段。輪替工作階段後請重新呼叫輔助函式取得新權杖。
 
 ## 快閃資料

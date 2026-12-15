@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 session/middleware.rs，路由入口快照 URL、查询参数与名称，返回时复查预验证状态。typed_session 新增下游改写 URI 及方法的消费者；未运行。
+
 对照 7837d40d8 session/middleware.rs，StartSession 在路由执行及会话写入成功后抽样回收，回收错误只记录警告；独立 session:garbage-collect 仍传播错误。实际 HTTP 和 Artisan 尚未验收。
 
 对照 7837d40d8 session/mod.rs 增加公开 csrf_token/ csrf_field，复用请求上下文隔离当前会话，统一两个模板引擎的隐藏字段。typed_session 已增加连续轮换断言，未运行。

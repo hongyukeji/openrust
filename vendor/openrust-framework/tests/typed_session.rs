@@ -2,7 +2,7 @@ use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
     database::DatabaseManager,
     foundation::configuration::Routing,
-    http::{HttpError, Json, StatusCode},
+    http::{BorrowedNext, HttpError, Json, Method, Request, Response, StatusCode, middleware},
     routing::{Router, RoutingError},
     session::Session,
     support::facades::Session as SessionFacade,
@@ -81,8 +81,18 @@ async fn flush(session: Session) -> Result<Json<Value>, HttpError> {
     snapshot(session)
 }
 
+#[middleware]
+async fn rewrite_after_dispatch(request: &mut Request, next: BorrowedNext<'_>) -> Response {
+    let response = next.run(request).await;
+    request.parts_mut().uri = "/internal".parse().unwrap();
+    request.set_method(Method::POST);
+    response
+}
+
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/typed-session/start", start)?;
+    router
+        .get("/typed-session/start", start)?
+        .middleware(rewrite_after_dispatch());
     router.get("/typed-session/read", read)?;
     router.get("/typed-session/keep", keep)?;
     router.get("/typed-session/rotate", rotate)?;
@@ -127,7 +137,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         ).await.unwrap();
     }
 
-    let seeded = MakesHttpRequests::get(app, "/typed-session/start").await;
+    let seeded = MakesHttpRequests::get(app, "/typed-session/start?page=2").await;
     seeded
         .assert_ok()
         .assert_json_path("cart", json!(["first", null, "appended"]))
@@ -152,7 +162,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         payload["previous_url"]
             .as_str()
             .unwrap()
-            .ends_with("/typed-session/start")
+            .ends_with("/typed-session/start?page=2")
     );
 
     let rotated = MakesHttpRequests::get(app, "/typed-session/rotate")
