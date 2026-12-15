@@ -267,25 +267,23 @@ impl<T, E: Into<T>> Elements<T> for Vec<E> {
 }
 
 macro_rules! tuples {
-    ($($element:ident),+) => {
+    ($($element:ident: $index:tt),+) => {
         impl<T, $($element: Into<T>),+> Elements<T> for ($($element,)+) {
-            #[expect(non_snake_case, reason = "the bindings reuse the type parameters' names")]
             fn into_elements(self) -> Vec<T> {
-                let ($($element,)+) = self;
-                vec![$($element.into()),+]
+                vec![$(self.$index.into()),+]
             }
         }
     };
 }
 
-tuples!(A);
-tuples!(A, B);
-tuples!(A, B, C);
-tuples!(A, B, C, D);
-tuples!(A, B, C, D, E);
-tuples!(A, B, C, D, E, F);
-tuples!(A, B, C, D, E, F, G);
-tuples!(A, B, C, D, E, F, G, H);
+tuples!(A: 0);
+tuples!(A: 0, B: 1);
+tuples!(A: 0, B: 1, C: 2);
+tuples!(A: 0, B: 1, C: 2, D: 3);
+tuples!(A: 0, B: 1, C: 2, D: 3, E: 4);
+tuples!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5);
+tuples!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6);
+tuples!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7);
 
 #[derive(Debug, Clone)]
 pub struct Button {

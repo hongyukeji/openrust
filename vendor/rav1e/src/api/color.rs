@@ -8,13 +8,15 @@
 // PATENTS file, you can obtain it at www.aomedia.org/license/patent.
 
 use crate::serialize::*;
-use crate::wasm_bindgen::*;
 
 use arg_enum_proc_macro::ArgEnum;
 use num_derive::FromPrimitive;
 
 /// Sample position for subsampled chroma
-#[wasm_bindgen]
+#[cfg_attr(
+  all(target_arch = "wasm32", feature = "wasm"),
+  wasm_bindgen::prelude::wasm_bindgen
+)]
 #[derive(
   Copy,
   Clone,
@@ -209,7 +211,10 @@ impl ColorDescription {
 /// Allowed pixel value range
 ///
 /// C.f. `VideoFullRangeFlag` variable specified in ISO/IEC 23091-4/ITU-T H.273
-#[wasm_bindgen]
+#[cfg_attr(
+  all(target_arch = "wasm32", feature = "wasm"),
+  wasm_bindgen::prelude::wasm_bindgen
+)]
 #[derive(
   ArgEnum,
   Debug,

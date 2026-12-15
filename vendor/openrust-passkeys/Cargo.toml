@@ -19,6 +19,8 @@ aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc",
 thiserror = "2"
 
 [dev-dependencies]
+# 只在开发图中解析本地补丁的测试依赖。
+crypto-glue = { version = "=0.2.2", features = ["test-support"] }
 jiff = { version = "=0.2.46", features = ["serde"] }
 http = "1.4"
 tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "net", "io-util", "time"] }

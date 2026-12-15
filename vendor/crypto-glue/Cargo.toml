@@ -27,6 +27,7 @@ license = "MPL-2.0"
 repository = "https://github.com/kanidm/crypto-glue/"
 
 [features]
+test-support = ["dep:rustls", "dep:tracing-subscriber"]
 alloc = ["argon2/alloc"]
 default = ["alloc"]
 
@@ -181,6 +182,18 @@ features = [
 [dependencies.zeroize]
 version = "1.6.0"
 features = ["serde"]
+
+[dependencies.tracing-subscriber]
+default-features = false
+features = ["fmt"]
+version = "^0.3.20"
+optional = true
+
+[target."cfg(any(unix, windows))".dependencies.rustls]
+version = "0.23"
+features = ["aws-lc-rs", "std"]
+default-features = false
+optional = true
 
 [dev-dependencies.tracing-subscriber]
 version = "^0.3.20"

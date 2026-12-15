@@ -9,6 +9,20 @@ use syn::{
     punctuated::Punctuated,
 };
 
+// 函数式声明同时提供类型和构造器。用 Rust 类型名声明，再按函数名重导出两者。
+fn generated_type(prefix: &str, name: &Ident) -> Ident {
+    use syn::ext::IdentExt;
+    let mut ty = String::from(prefix);
+    for part in name.unraw().to_string().split('_') {
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            ty.extend(first.to_uppercase());
+            ty.extend(chars);
+        }
+    }
+    quote::format_ident!("{ty}")
+}
+
 mod authenticatable;
 mod command;
 mod database_binding;

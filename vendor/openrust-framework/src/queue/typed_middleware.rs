@@ -181,26 +181,24 @@ impl<T: IntoMiddleware> IntoMiddleware for Option<T> {
 }
 
 macro_rules! tuple_middleware {
-    ($($name:ident),+) => {
+    ($($name:ident: $index:tt),+) => {
         impl<$($name: IntoMiddleware),+> IntoMiddleware for ($($name,)+) {
-            #[expect(non_snake_case, reason = "the bindings reuse the type parameters' names")]
             fn into_group(self) -> MiddlewareGroup {
-                let ($($name,)+) = self;
-                MiddlewareGroup::new()$(.with($name))+
+                MiddlewareGroup::new()$(.with(self.$index))+
             }
         }
     };
 }
 
-tuple_middleware!(A);
-tuple_middleware!(A, B);
-tuple_middleware!(A, B, C);
-tuple_middleware!(A, B, C, D);
-tuple_middleware!(A, B, C, D, E);
-tuple_middleware!(A, B, C, D, E, F);
-tuple_middleware!(A, B, C, D, E, F, G);
-tuple_middleware!(A, B, C, D, E, F, G, H);
-tuple_middleware!(A, B, C, D, E, F, G, H, I);
-tuple_middleware!(A, B, C, D, E, F, G, H, I, K);
-tuple_middleware!(A, B, C, D, E, F, G, H, I, K, L);
-tuple_middleware!(A, B, C, D, E, F, G, H, I, K, L, M);
+tuple_middleware!(A: 0);
+tuple_middleware!(A: 0, B: 1);
+tuple_middleware!(A: 0, B: 1, C: 2);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, K: 9);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, K: 9, L: 10);
+tuple_middleware!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, K: 9, L: 10, M: 11);

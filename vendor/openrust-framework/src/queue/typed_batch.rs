@@ -92,30 +92,28 @@ impl<I: IntoIterator<Item: IntoBatchJob>> IntoBatchJobs<Iterable> for I {
 }
 
 macro_rules! tuple_jobs {
-    ($($name:ident),+) => {
+    ($($name:ident: $index:tt),+) => {
         impl<$($name: IntoBatchJob),+> sealed::Sealed<()> for ($($name,)+) {}
         impl<$($name: IntoBatchJob),+> IntoBatchJobs for ($($name,)+) {
-            #[allow(non_snake_case)]
             fn into_chains(self) -> Result<Vec<BatchJob>> {
-                let ($($name,)+) = self;
-                Ok(vec![$($name.into_chain()?),+])
+                Ok(vec![$(self.$index.into_chain()?),+])
             }
         }
     };
 }
 
-tuple_jobs!(A);
-tuple_jobs!(A, B);
-tuple_jobs!(A, B, C);
-tuple_jobs!(A, B, C, D);
-tuple_jobs!(A, B, C, D, E);
-tuple_jobs!(A, B, C, D, E, F);
-tuple_jobs!(A, B, C, D, E, F, G);
-tuple_jobs!(A, B, C, D, E, F, G, H);
-tuple_jobs!(A, B, C, D, E, F, G, H, I);
-tuple_jobs!(A, B, C, D, E, F, G, H, I, J);
-tuple_jobs!(A, B, C, D, E, F, G, H, I, J, K);
-tuple_jobs!(A, B, C, D, E, F, G, H, I, J, K, L);
+tuple_jobs!(A: 0);
+tuple_jobs!(A: 0, B: 1);
+tuple_jobs!(A: 0, B: 1, C: 2);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10);
+tuple_jobs!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10, L: 11);
 
 /// 等待后派发整个批次，并返回批次 ID。
 #[derive(Debug)]

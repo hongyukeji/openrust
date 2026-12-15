@@ -1,5 +1,34 @@
 # 注册清单入口的 IDE 可见性
 
+## 2026-12-16 根工作区的测试依赖和命名检查
+
+基线为 `075b46e54` 的 76 条路径提示。对照根清单及各补丁包自己的开发依赖，继续使用单个 Cargo 项目。直接把 rav1e 作为成员试跑，Cargo 确认 `image → ravif → rav1e → image` 成环，未采用。根工作区仍为 37 个成员。
+
+| 范围 | 原提示 | 处理及证据 |
+| --- | ---: | --- |
+| rav1e 和框架 HEIF | 55 + 1 | 仅在 wasm32 且启用 wasm 时展开绑定宏，原生目标直接声明三个枚举。框架的开发依赖启用补丁包的 `test-support`，解析随机数、插值测试、解析器和属性测试。隔离运行 84 项测试，框架的 AVIF、HEIC、JPEG XL 和 HEIF 元数据用例通过 |
+| crypto-glue | 17 | Passkeys 的开发依赖启用原生 Rustls 和日志格式化支持。独立副本运行 17 项测试，含双向 TLS。保留仓内原始上游锁文件 |
+| sqlx-postgres | 3 | 按同包 Execute、Describe 的组织方式将编码测试放入测试模块，与 `TEST_VAL` 使用相同的编译条件。保留原字节断言，隔离副本用本地 sqlx-core 通过 3 项测试 |
+
+测试依赖只进入开发图。初版使用 tracing-subscriber 的默认功能，特性合并导致日志枚举触发 Clippy 的大小检查。改用 fmt，并移除工作区中 quickcheck 的默认日志功能。与 `81d3001a5` 比较，`cargo tree --locked --offline --prefix none -e normal,build,features` 归一源码路径后，应用、框架和 Passkeys 的 5,206、5,145 和 6,083 行分别一致。锁文件仅新增 quickcheck 1.1.0，已有包版本、来源和校验和不变。
+
+命名检查保留原脚本。队列批次、任务链、中间件和 Slack 元组使用位置索引，函数式宏用驼峰类型及原函数名重导出构造器。注册名继续取声明名，反射取得的底层生成类型名会变化。模型生成大写列常量和字段访问器，访问器单独校验 snake_case，支持原始标识符。AVIF 的 C 类型使用具名类型重导出，第三方枚举项更名见包内 README.openrust.md。
+
+
+运行时验证和注册路径复核还发现以下问题。
+
+- macOS ARM64 调试构建中，`typed_chain_waits_for_chained_batches` 经空批次嵌套两次进入 `dispatch_batch_continuation`，在后续数据库调用中栈溢出。增大测试栈仅用于定位。将普通派发和防抖派发的 Future 分支移到独立函数构造并装箱，保留原路由、顺序和失败处理。原用例在默认测试栈复验。
+- `isolated_attempts_do_not_resolve_a_delivery_driver` 原先缺少默认连接配置，应用启动时已失败。先用有效空驱动启动，再注册有计数的失败工厂。隔离执行不解析驱动，主动解析恰好调用一次。
+- Pennant 的重复声明诊断一度输出内部类型名。注册时记录原模块与函数路径，继续使用 `duplicate_flags` 的原有断言。
+- Pennant 的 `Team` 已注册第三个特性 `sampled_preview`，原批量读取夹具只写入两个，首次抽样会再写库一次。补齐第三项并断言其值，仍严格要求一次 SQL，绑定由两个特性加一个作用域改为三个特性加一个作用域。
+- 事件发现以注册路径排序，函数式队列监听器使用声明路径，固有 impl 仍使用类型路径。独立 Worker 用例增加原路径断言，队列的自定义任务名独立保留。
+
+macOS、Rust 1.100.0。应用入口 5 项、资源路由 9 项、中间件与模型各 1 项、Pennant 24 项、路由宏 14 项、AVIF 单元测试 9 项通过，另跑 Slack 5 项和图片 2 项。队列使用隔离 SQLite，未接外部 Redis、MySQL 或 PostgreSQL 服务，未测 wasm32、Windows 或 Linux。独立测试中 crypto-glue 提示主页和仓库地址重复，rav1e 的 logexp.rs 有 6 条旧整型常量弃用警告。未修改上游这些无关项目。
+
+队列 `typed_queue_job` 在默认测试栈通过 54 项，2 个标记 ignored 的子进程入口由消费者按需启动。快进到 `415d41d54` 后，严格检查发现数据库模板测试仍在按 SQLx Row 传两个泛型参数。按框架 Row 的单泛型入口读取，保留数组及重复参数的值断言。通过 `tests/postgres_acceptance.py` 提供独立 PostgreSQL 18.7 运行 `postgres_template_numbering_retains_native_arrays_and_joins_transactions`，1 项通过。未运行其他数据库服务矩阵。
+
+RustRover 2026.2.4 在 `415d41d54` 加本地修改的快照完成 4,300/4,300 个 Rust 文件的命令行检查，`RsUnresolvedPath` 从 76 降为 0，`RsReferenceIsNotPublic` 保持 0。隔离副本故意加入未解析路径和私有访问，分别命中两项检查。最后修改的 event.rs、typed_queue_job.rs 和 database_query_template.rs 单文件复扫也为 0。本地和快照均只登记根 Cargo.toml。未检查全部 IDE 规则或逐页查看实时窗口。后续快进 `4bd0fe1e0` 的两个外部数据库文件未重扫 IDE。最终工作区通过 `cargo fmt --all --check`、`python3 -B tests/rust_naming.py` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`，三组版本探针通过。
+
 ## 2026-12-16 单根 Cargo 工作区
 
 RustRover 只需打开根 `Cargo.toml`。如果以前单独附加过这几个包，在 Cargo 窗口选中各自的顶层入口，点击「分离 Cargo 项目」，再刷新根项目。不要分离 `openrust` 或删除包目录。下节的单包附加和复制锁文件步骤只用于复现历史基线。

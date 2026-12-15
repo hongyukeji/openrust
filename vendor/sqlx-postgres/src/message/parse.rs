@@ -62,34 +62,39 @@ impl FrontendMessage for Parse<'_> {
     }
 }
 
-#[test]
-fn test_encode_parse() {
-    const EXPECTED: &[u8] = b"P\0\0\0\x26sqlx_s_1234567890\0SELECT $1\0\0\x01\0\0\0\x19";
+#[cfg(test)]
+mod tests {
+    use super::{FrontendMessage, Oid, Parse, StatementId};
 
-    let mut buf = Vec::new();
-    let m = Parse {
-        statement: StatementId::TEST_VAL,
-        query: "SELECT $1",
-        param_types: &[Oid(25)],
-    };
+    #[test]
+    fn test_encode_parse() {
+        const EXPECTED: &[u8] = b"P\0\0\0\x26sqlx_s_1234567890\0SELECT $1\0\0\x01\0\0\0\x19";
 
-    m.encode_msg(&mut buf).unwrap();
+        let mut buf = Vec::new();
+        let m = Parse {
+            statement: StatementId::TEST_VAL,
+            query: "SELECT $1",
+            param_types: &[Oid(25)],
+        };
 
-    assert_eq!(buf, EXPECTED);
-}
+        m.encode_msg(&mut buf).unwrap();
 
-#[test]
-fn test_encode_parse_unnamed_statement() {
-    const EXPECTED: &[u8] = b"P\0\0\0\x15\0SELECT $1\0\0\x01\0\0\0\x19";
+        assert_eq!(buf, EXPECTED);
+    }
 
-    let mut buf = Vec::new();
-    let m = Parse {
-        statement: StatementId::UNNAMED,
-        query: "SELECT $1",
-        param_types: &[Oid(25)],
-    };
+    #[test]
+    fn test_encode_parse_unnamed_statement() {
+        const EXPECTED: &[u8] = b"P\0\0\0\x15\0SELECT $1\0\0\x01\0\0\0\x19";
 
-    m.encode_msg(&mut buf).unwrap();
+        let mut buf = Vec::new();
+        let m = Parse {
+            statement: StatementId::UNNAMED,
+            query: "SELECT $1",
+            param_types: &[Oid(25)],
+        };
 
-    assert_eq!(buf, EXPECTED);
+        m.encode_msg(&mut buf).unwrap();
+
+        assert_eq!(buf, EXPECTED);
+    }
 }

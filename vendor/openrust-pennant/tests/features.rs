@@ -947,6 +947,11 @@ async fn named_flags_and_everyone_preserve_scope_and_value_contracts() {
             .set("banner", &scope, json!("preview"))
             .await
             .unwrap();
+        // all() 会读取 Team 的全部特性，缺值会触发首次抽样并额外写库。
+        driver
+            .set("sampled_preview", &scope, json!(true))
+            .await
+            .unwrap();
     }
     fixture.connection.enable_query_log();
     fixture
@@ -955,12 +960,13 @@ async fn named_flags_and_everyone_preserve_scope_and_value_contracts() {
             let flags = first.features().all().await.unwrap();
             assert_eq!(flags.get("new-checkout"), Some(&json!(true)));
             assert_eq!(flags.get("banner"), Some(&json!("preview")));
+            assert_eq!(flags.get("sampled_preview"), Some(&json!(true)));
             assert!(!flags.contains_key("release_name"));
             let queries = fixture.connection.get_query_log();
             assert_eq!(queries.len(), 1);
             assert!(matches!(
                 &queries[0].bindings,
-                openrust::database::events::QueryBindings::Positional(values) if values.len() == 3
+                openrust::database::events::QueryBindings::Positional(values) if values.len() == 4
             ));
             assert!(feature::active(&checkout_flag).await.is_err());
             assert!(

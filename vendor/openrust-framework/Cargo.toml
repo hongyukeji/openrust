@@ -178,6 +178,8 @@ path = "tests/concurrency_defer.rs"
 harness = false
 
 [dev-dependencies]
+# 只在开发图中解析本地补丁的测试依赖。
+rav1e = { version = "=0.8.1", default-features = false, features = ["test-support"] }
 tower = { version = "0.5.3", features = ["retry"] }
 tracing-core = { version = "0.1", default-features = false }
 

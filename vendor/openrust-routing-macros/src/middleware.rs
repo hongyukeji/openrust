@@ -59,7 +59,7 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
         })
         .collect::<String>();
     let type_name: syn::Ident = if owned {
-        name.clone()
+        super::generated_type("__Middleware", name)
     } else {
         syn::parse_str(&type_name)
             .map_err(|_| Error::new_spanned(name, "无法从函数名生成有效的中间件类型名"))?
@@ -102,7 +102,6 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
     let (definition, destructure) = if owned && fields.is_empty() {
         (
             quote! {
-                #[allow(non_camel_case_types)]
                 #[derive(Debug, Clone, Copy, Default)]
                 #visibility struct #type_name;
             },
@@ -111,7 +110,6 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
     } else {
         let definition = if owned {
             quote! {
-                #[allow(non_camel_case_types)]
                 #[derive(Clone)]
                 #visibility struct #type_name(#(#visibility #fields),*);
             }
@@ -132,6 +130,7 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
             quote!(let Self(#(#field_values),*) = ::std::clone::Clone::clone(self);),
         )
     };
+    let alias = owned.then(|| quote!(#(#cfg)* #visibility use #type_name as #name;));
     let implementation = if owned {
         quote! {
             impl ::openrust::http::Middleware for #type_name {
@@ -171,6 +170,7 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
         #(#cfg)*
         #(#docs)*
         #definition
+        #alias
         #(#cfg)*
         #implementation
     })

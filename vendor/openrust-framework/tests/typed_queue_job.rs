@@ -130,15 +130,19 @@ impl IsolatedProbe {
 #[tokio::test]
 async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
     use openrust::testing::RunsJobs;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
-    let app = TestApp::create(|builder| {
+    let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
                 Ok([
                     ("app".into(), json!({"env":"testing","locale":"en"})),
                     (
                         "queue".into(),
-                        json!({"default":"offline","connections":{}}),
+                        json!({"default":"offline","connections":{"offline":{"driver":"null"}}}),
                     ),
                 ]
                 .into())
@@ -148,6 +152,15 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
             })
     })
     .unwrap();
+    // 启动时校验连接配置，只有实际解析驱动才会调用工厂。
+    app.boot().await.unwrap();
+    let manager = app.app().make::<queue::QueueManager>().await.unwrap();
+    let resolutions = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&resolutions);
+    manager.extend("null", move |_, _, _| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        Err(queue::QueueError::InvalidConfiguration)
+    });
     app.app()
         .job(IsolatedProbe)
         .attempt(0)
@@ -163,6 +176,9 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
     let entries = recorded.0.lock().unwrap();
     assert_eq!(entries[0].1, "offline");
     assert_eq!(entries[0].2, "notices");
+    assert_eq!(resolutions.load(Ordering::Relaxed), 0);
+    assert!(manager.connection(None).is_err());
+    assert_eq!(resolutions.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
@@ -1209,6 +1225,11 @@ impl QueuedMacroListener {
 #[tokio::test]
 async fn typed_event_queued_macro_discovers_and_runs_in_independent_worker() {
     use openrust::{database::migrations::MigrationEntry, event};
+    assert!(
+        event::__inventory::iter::<event::__Registration>
+            .into_iter()
+            .any(|entry| (entry.name)() == concat!(module_path!(), "::record_queued_macro"))
+    );
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
         "database/migrations/0001_queue.rs",
         &queue_migration::Definition,

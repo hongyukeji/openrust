@@ -70,6 +70,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
 
     for field in &mut fields.named {
         let ident = field.ident.as_ref().expect("具名字段");
+        let column_name = column_accessor(ident)?;
         let ty = &field.ty;
         let mut renamed = None;
         let mut default = false;
@@ -118,10 +119,9 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 }
                 definitions.push(quote!(::openrust::model::JoinColumn { name: #column, selected: #selected, required: false }));
             }
-            let marker = format_ident!("__JoinMorph_{name}_{field}");
+            let marker = super::generated_type(&format!("__JoinMorph{name}"), ident);
             morph_markers.push(quote! {
                 #[doc(hidden)]
-                #[allow(non_camel_case_types)]
                 #vis struct #marker;
 
                 impl ::openrust::model::JoinMorphField for #marker {
@@ -132,8 +132,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 }
             });
             columns.push(quote! {
-                #[allow(non_upper_case_globals)]
-                #vis const #ident: ::openrust::model::JoinMorphColumns<#marker> = ::openrust::model::JoinMorphColumns::__new();
+                #vis const #column_name: ::openrust::model::JoinMorphColumns<#marker> = ::openrust::model::JoinMorphColumns::__new();
             });
             raw_fields.push(quote!(#ident: <#ty>::__decode(row, #kind_selected, #key_selected)?));
             pivot_fields
@@ -160,8 +159,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         let selected = selected_column(&column);
         definitions.push(quote!(::openrust::model::JoinColumn { name: #column, selected: #selected, required: #required }));
         columns.push(quote!(
-            #[allow(non_upper_case_globals)]
-            #vis const #ident: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::__join_column(#table, #column);
+            #vis const #column_name: ::openrust::model::Column<Self, #ty> = ::openrust::model::Column::__join_column(#table, #column);
         ));
         setters.push(quote!(
             #vis fn #ident(self, value: impl ::openrust::model::FillValue<#ty>) -> Self {
@@ -278,6 +276,23 @@ pub(super) fn identifier(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
+// 查询 DSL 使用 Rust 字段名，数据库列重命名不改变访问器。原始标识符保留 r#。
+pub(super) fn column_accessor(field: &syn::Ident) -> Result<syn::Ident> {
+    let name = field.unraw().to_string();
+    let accessor = snake_case(&name);
+    if name != accessor {
+        return Err(Error::new_spanned(
+            field,
+            "模型字段请使用 snake_case，数据库列名可通过 column 指定",
+        ));
+    }
+    Ok(if field.to_string().starts_with("r#") {
+        format_ident!("r#{accessor}")
+    } else {
+        format_ident!("{accessor}")
+    })
+}
+
 pub(super) fn snake_case(name: &str) -> String {
     let mut result = String::new();
     let mut letters = name.chars().peekable();
@@ -297,4 +312,24 @@ pub(super) fn snake_case(name: &str) -> String {
         previous = Some(letter);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::column_accessor;
+
+    #[test]
+    fn column_accessors_preserve_rust_names_and_reject_mixed_case() {
+        for name in ["created_at", "r#type"] {
+            let field = syn::parse_str(name).unwrap();
+            assert_eq!(column_accessor(&field).unwrap(), name);
+        }
+        let field = syn::parse_quote!(createdAt);
+        assert!(
+            column_accessor(&field)
+                .unwrap_err()
+                .to_string()
+                .contains("snake_case")
+        );
+    }
 }

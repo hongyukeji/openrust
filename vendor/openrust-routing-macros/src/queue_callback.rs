@@ -209,6 +209,7 @@ fn function_callback(
     }
     let visibility = function.vis.clone();
     let name = sig.ident.clone();
+    let callback = super::generated_type("__QueueCallback", &name);
     let output = sig.output.clone();
     function.vis = syn::Visibility::Inherited;
     function.sig.ident = format_ident!("__callback_call");
@@ -231,9 +232,9 @@ fn function_callback(
     let implementation_item = syn::parse2(quote!(impl #name { #function #(#methods)* }))?;
     let expanded = implementation(implementation_item, explicit_name, fail_missing)?;
     Ok(quote! {
-        #[allow(non_camel_case_types)]
         #[derive(::openrust::queue::Queueable)]
-        #visibility struct #name(#(#visibility #captures),*);
+        #visibility struct #callback(#(#visibility #captures),*);
+        #visibility use #callback as #name;
         #expanded
     })
 }

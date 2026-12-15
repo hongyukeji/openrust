@@ -69,25 +69,26 @@ pub(super) fn expand(mut function: ItemFn) -> syn::Result<TokenStream> {
         }
     }
     let name = &sig.ident;
+    let middleware = super::generated_type("__JobMiddleware", name);
     let fields = (0..parameters.len())
         .map(|index| format_ident!("__queue_parameter_{index}"))
         .collect::<Vec<_>>();
     let (definition, destructure) = if parameters.is_empty() {
         (
-            quote!(#[derive(Debug, Clone, Copy, Default)] #visibility struct #name;),
+            quote!(#[derive(Debug, Clone, Copy, Default)] #visibility struct #middleware;),
             quote!(),
         )
     } else {
         (
-            quote!(#visibility struct #name(#(#visibility #parameters),*);),
+            quote!(#visibility struct #middleware(#(#visibility #parameters),*);),
             quote!(let Self(#(#fields),*) = self;),
         )
     };
     let call = quote_spanned!(output.span()=> let __queue_output: ::openrust::Result<()> = #name(#(#values,)* __queue_next, #(#fields),*).await;);
     Ok(quote! {
         #(#documentation)*
-        #[allow(non_camel_case_types)]
         #definition
+        #visibility use #middleware as #name;
         impl ::openrust::queue::Middleware for #name {
             async fn handle(self, __queue_attempt: &::openrust::queue::Attempt, __queue_next: ::openrust::queue::Next) -> ::openrust::Result<()> {
                 #function

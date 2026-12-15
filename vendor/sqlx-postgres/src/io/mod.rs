@@ -142,18 +142,23 @@ impl IdInner {
     }
 }
 
-#[test]
-fn statement_id_display_matches_encoding() {
-    const EXPECTED_STR: &str = "sqlx_s_1234567890";
-    const EXPECTED_BYTES: &[u8] = b"sqlx_s_1234567890\0";
+#[cfg(test)]
+mod tests {
+    use super::StatementId;
 
-    let mut bytes = Vec::new();
+    #[test]
+    fn statement_id_display_matches_encoding() {
+        const EXPECTED_STR: &str = "sqlx_s_1234567890";
+        const EXPECTED_BYTES: &[u8] = b"sqlx_s_1234567890\0";
 
-    StatementId::TEST_VAL.put_name_with_nul(&mut bytes);
+        let mut bytes = Vec::new();
 
-    assert_eq!(bytes, EXPECTED_BYTES);
+        StatementId::TEST_VAL.put_name_with_nul(&mut bytes);
 
-    let str = StatementId::TEST_VAL.display().unwrap().to_string();
+        assert_eq!(bytes, EXPECTED_BYTES);
 
-    assert_eq!(str, EXPECTED_STR);
+        let str = StatementId::TEST_VAL.display().unwrap().to_string();
+
+        assert_eq!(str, EXPECTED_STR);
+    }
 }

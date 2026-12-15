@@ -1303,17 +1303,6 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         project
             .push(quote!(self.#field = ::openrust::model::#slot::__project(self, #relation_name);));
     }
-    let constants = columns.iter().map(
-        |Scalar {
-             field, ty, column, ..
-         }| {
-            quote!(
-                #[allow(non_upper_case_globals)]
-                #vis const #field: ::openrust::model::Column<Self, #ty> =
-                    ::openrust::model::Column::__declared(#table, #column, |model| &model.#field);
-            )
-        },
-    );
     let mut associated_names: HashSet<_> = columns
         .iter()
         .map(|column| column.field.unraw().to_string())
@@ -1323,20 +1312,26 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 .map(|relation| relation.field.unraw().to_string()),
         )
         .collect();
-    let aliases: Vec<_> = columns
-        .iter()
-        .filter_map(|Scalar { field, ty, .. }| {
-            let alias = field.unraw().to_string().to_uppercase();
-            associated_names.insert(alias.clone()).then(|| {
-                let alias = format_ident!("{alias}");
-                quote! {
-                    #[doc(hidden)]
-                    #[allow(non_upper_case_globals)]
-                    #vis const #alias: ::openrust::model::Column<Self, #ty> = Self::#field;
-                }
-            })
-        })
-        .collect();
+    let mut constants = Vec::new();
+    for Scalar {
+        field, ty, column, ..
+    } in &columns
+    {
+        let accessor = super::join_row::column_accessor(field)?;
+        let name = field.unraw().to_string().to_uppercase();
+        let value =
+            quote!(::openrust::model::Column::__declared(#table, #column, |model| &model.#field));
+        let column_type = quote!(::openrust::model::Column<Self, #ty>);
+        if associated_names.insert(name.clone()) {
+            let constant = format_ident!("{name}");
+            constants.push(quote! {
+                #vis const #constant: #column_type = #value;
+                #vis const #accessor: #column_type = Self::#constant;
+            });
+        } else {
+            constants.push(quote!(#vis const #accessor: #column_type = #value;));
+        }
+    }
     let relation_aliases =
         writable_relations
             .iter()
@@ -1520,7 +1515,6 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             const __MODEL_COLUMNS: &'static [&'static str] = &[#(#row_columns),*];
             const __REQUIRED_CREATE_COLUMNS: &'static [&'static str] = &[#(#required),*];
             #(#constants)*
-            #(#aliases)*
             #(#relation_aliases)*
             #(#methods)*
             #vis fn query() -> #framework::DeclaredBuilder<Self> {
@@ -1937,7 +1931,7 @@ fn write_builders(
         #[must_use = "创建在等待构建器时执行"]
         #vis struct #create(#framework::CreateBuilder<#name>);
 
-        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        #[allow(clippy::wrong_self_convention)]
         impl #create {
             #(#setters)*
             #relation_setters
@@ -2006,7 +2000,7 @@ fn write_builders(
         #[must_use = "更新在等待构建器时执行"]
         #vis struct #update<'a>(#framework::UpdateBuilder<'a, #name>);
 
-        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        #[allow(clippy::wrong_self_convention)]
         impl #update<'_> {
             #(#update_setters)*
             #(#morph_updates)*
@@ -2044,7 +2038,7 @@ fn write_builders(
         #[must_use = "批量更新在等待构建器时执行"]
         #vis struct #mass_update(#framework::MassUpdateBuilder<#name>);
 
-        #[allow(non_snake_case, clippy::wrong_self_convention)]
+        #[allow(clippy::wrong_self_convention)]
         impl #mass_update {
             #(#mass_setters)*
             #(#morph_updates)*

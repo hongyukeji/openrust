@@ -150,6 +150,7 @@ fn queued_listener(
     connection: Option<LitStr>,
     delay: Option<Expr>,
 ) -> syn::Result<TokenStream> {
+    let is_function = matches!(&item, Item::Fn(_));
     let (declaration, ty, ident, event, methods, attributes) = match item {
         Item::Fn(mut function) => {
             let ident = function.sig.ident.clone();
@@ -161,11 +162,14 @@ fn queued_listener(
                 attribute.path().is_ident("doc") || attribute.path().is_ident("cfg")
             });
             function.attrs.retain(|attr| !attr.path().is_ident("doc"));
+            let listener = super::generated_type("__Listener", &ident);
+            let cfg = attributes.iter().filter(|attr| attr.path().is_ident("cfg"));
             let declaration = quote! {
                 #(#type_attributes)*
-                #[allow(non_camel_case_types)]
                 #[derive(Debug, Clone, Copy, Default)]
-                #visibility struct #ident;
+                #visibility struct #listener;
+                #(#cfg)*
+                #visibility use #listener as #ident;
             };
             let methods = quote! {
                 async fn handle(__listener_event: ::openrust::event::Event<Self::Event>, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> {
@@ -184,6 +188,14 @@ fn queued_listener(
         }
         Item::Impl(implementation) => queued_impl(implementation, options.debounce)?,
         item => return Err(Error::new_spanned(item, "queued 需要函数或固有 impl")),
+    };
+    // 事件发现按声明路径排序，不能让生成的类型名改变监听顺序。
+    let discovery_name = if is_function {
+        let original = ident.to_string();
+        let original = original.trim_start_matches("r#");
+        quote!(|| concat!(module_path!(), "::", #original))
+    } else {
+        quote!(::std::any::type_name::<#ty>)
     };
     let name = options.name.map_or_else(
         || quote!(concat!(module_path!(), "::", stringify!(#ident))),
@@ -217,7 +229,7 @@ fn queued_listener(
         ::openrust::event::__inventory::submit! {
             ::openrust::event::__Registration {
                 crate_name: ::core::env!("CARGO_CRATE_NAME"),
-                name: ::std::any::type_name::<#ty>,
+                name: #discovery_name,
                 register: |events| { events.__listen_queued::<#ty>(); },
             }
         }

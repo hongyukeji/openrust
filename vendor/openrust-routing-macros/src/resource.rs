@@ -111,7 +111,7 @@ fn discover_actions(module: &[&Ident]) -> TokenStream {
     quote! {
         {
             #(
-                #[allow(non_upper_case_globals, dead_code)]
+                #[allow(dead_code)]
                 const #names: ::openrust::routing::__MissingResourceAction =
                     ::openrust::routing::__MissingResourceAction;
             )*

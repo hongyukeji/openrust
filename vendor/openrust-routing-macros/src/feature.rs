@@ -177,12 +177,15 @@ pub(crate) fn expand(args: Args, mut function: ItemFn) -> syn::Result<TokenStrea
         .iter()
         .filter(|attr| attr.path().is_ident("cfg"));
     let cfg_registration = cfg.clone();
+    let cfg_alias = cfg.clone();
+    let feature = super::generated_type("__Feature", &ident);
     function.attrs.retain(|attr| !attr.path().is_ident("doc"));
     Ok(quote! {
         #(#public_attributes)*
-        #[allow(non_camel_case_types)]
         #[derive(Debug, Clone, Copy, Default)]
-        #visibility struct #ident;
+        #visibility struct #feature;
+        #(#cfg_alias)*
+        #visibility use #feature as #ident;
 
         #(#cfg)*
         impl ::openrust::feature::Feature for #ident {
@@ -214,8 +217,10 @@ pub(crate) fn expand(args: Args, mut function: ItemFn) -> syn::Result<TokenStrea
         }
 
         #(#cfg_registration)*
-        ::openrust::feature::__inventory::submit! {
-            ::openrust::feature::__Registration::new::<#ident>()
-        }
+        ::openrust::feature::__inventory::submit! {{
+            let mut registration = ::openrust::feature::__Registration::new::<#ident>();
+            registration.type_name = || concat!(module_path!(), "::", stringify!(#ident));
+            registration
+        }}
     })
 }

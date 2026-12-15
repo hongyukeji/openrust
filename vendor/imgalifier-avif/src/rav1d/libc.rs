@@ -1,10 +1,11 @@
 //! The handful of C type aliases and errno values rav1d needs, so the `libc` crate is not required.
-#![allow(non_camel_case_types)]
 
-pub type ptrdiff_t = isize;
-pub type intptr_t = isize;
-pub type uintptr_t = usize;
-pub type off_t = i64;
+pub type PtrDiff = isize;
+pub type IntPtr = isize;
+pub type UIntPtr = usize;
+pub type Offset = i64;
+
+pub use self::{IntPtr as intptr_t, Offset as off_t, PtrDiff as ptrdiff_t, UIntPtr as uintptr_t};
 
 pub const ENOENT: i32 = 2;
 pub const EAGAIN: i32 = 11;

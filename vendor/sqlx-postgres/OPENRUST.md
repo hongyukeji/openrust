@@ -9,3 +9,5 @@ The driver backports the SQLx 0.9.1 retry for PostgreSQL's stale result shape er
 The path-specific whitespace attributes preserve trailing spaces from the published examples and source.
 
 The JSON codec shares the parent module's `Json` and `Type` imports with the driver. Offline query descriptions still use the same `Json` type. Each numeric helper is compiled with its only consumer, `PgNumeric::ZERO` with `rust_decimal` and `PgNumeric::size_hint` with `bigdecimal`. Both conversions are unchanged.
+
+The statement identifier and Parse encoding tests now use the same test module boundary as Describe and Execute. Their fixtures remain test-only. Expected wire bytes and assertions are unchanged.

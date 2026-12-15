@@ -1756,12 +1756,10 @@ impl QueueManager {
                 {
                     let (connection, queue) = self.route_chain_step(&options)?;
                     Box::pin(self.execute_chained_batch(&next, &connection, &queue)).await
-                } else if next.debounce_id.is_some() {
-                    super::debounce::dispatch(next.clone(), options)
+                } else {
+                    self.dispatch_continuation_job(next.clone(), options)
                         .await
                         .map(drop)
-                } else {
-                    self.dispatch(next.clone(), options, None).await.map(drop)
                 }
             }
             .await;
@@ -1776,6 +1774,20 @@ impl QueueManager {
             }
         }
         Ok(())
+    }
+
+    // 空批次会在当前调用链继续派发。单独构造任务 Future，避免每层都在栈上
+    // 为普通派发和防抖派发中较大的状态机保留空间。
+    fn dispatch_continuation_job(
+        &self,
+        next: Payload,
+        options: DispatchOptions,
+    ) -> futures_util::future::BoxFuture<'_, QueueResult<DispatchResult>> {
+        if next.debounce_id.is_some() {
+            Box::pin(super::debounce::dispatch(next, options))
+        } else {
+            Box::pin(self.dispatch(next, options, None))
+        }
     }
 
     fn resolve(&self, name: Option<&str>) -> QueueResult<Arc<ConfiguredQueue>> {

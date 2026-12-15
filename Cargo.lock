@@ -2972,6 +2972,7 @@ dependencies = [
  "pkcs8 0.11.0",
  "rand 0.10.3",
  "rsa",
+ "rustls",
  "sec1 0.8.1",
  "serde",
  "sha1 0.11.0",
@@ -2980,6 +2981,7 @@ dependencies = [
  "spki 0.8.1",
  "subtle",
  "tracing",
+ "tracing-subscriber",
  "uuid 1.29.2",
  "x509-cert 0.3.0",
  "zeroize",
@@ -7038,6 +7040,7 @@ dependencies = [
  "proc-macro2",
  "pulldown-cmark",
  "quick-xml",
+ "rav1e",
  "ravif",
  "redis",
  "regex",
@@ -7222,6 +7225,7 @@ version = "0.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
+ "crypto-glue",
  "http",
  "jiff 0.2.46",
  "openrust-framework",
@@ -8460,6 +8464,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quickcheck"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95c589f335db0f6aaa168a7cd27b1fc6920f5e1470c804f814d9cd6e62a0f70b"
+dependencies = [
+ "rand 0.10.3",
+]
+
+[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8686,11 +8699,13 @@ dependencies = [
  "log",
  "maybe-rayon",
  "new_debug_unreachable",
+ "nom 8.0.0",
  "noop_proc_macro",
  "num-derive",
  "num-traits",
  "pastey",
  "profiling",
+ "quickcheck",
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "simd_helpers",

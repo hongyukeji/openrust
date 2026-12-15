@@ -40,6 +40,7 @@ repository = "https://github.com/xiph/rav1e/"
 no-default-features = true
 
 [features]
+test-support = ["dep:interpolate_name", "dep:rand", "dep:quickcheck", "nom"]
 asm = [
     "nasm-rs",
     "cc",
@@ -277,6 +278,20 @@ optional = true
 
 [dependencies.y4m]
 version = "0.8"
+optional = true
+
+# 父工作区的开发图不自动包含路径依赖自身的 dev-dependencies。
+[dependencies.interpolate_name]
+version = "0.2.4"
+optional = true
+
+[dependencies.quickcheck]
+default-features = false
+version = "1.0"
+optional = true
+
+[dependencies.rand]
+version = "0.9"
 optional = true
 
 [dev-dependencies.interpolate_name]
