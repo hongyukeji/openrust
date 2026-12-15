@@ -121,6 +121,8 @@ impl IsolatedProbe {
         assert_eq!(attempt.connection(), "offline");
         assert_eq!(attempt.queue(), "default");
         assert_eq!(attempt.number(), 1);
+        attempt.fail(openrust::fail("superseded"));
+        attempt.delete();
         Ok(())
     }
 }
@@ -141,7 +143,7 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
                 services.instance(Recorded::default());
             })
     }).unwrap();
-    app.app().job(IsolatedProbe).attempt(0).await.assert_succeeded();
+    app.app().job(IsolatedProbe).attempt(0).await.assert_deleted();
     app.app()
         .job(Notice { message: "local".into() })
         .await

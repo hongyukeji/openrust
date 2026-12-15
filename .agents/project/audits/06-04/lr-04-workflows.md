@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 crates/queue/src/queue/attempt.rs 的 request，四个结果入口共用锁外析构逻辑。新增析构时尝试取锁检查与 IsolatedProbe 先失败再删除断言，未运行。前批 f7db6d6c8 已推送 master。
+
 对照 7837d40d8 crates/queue/src/queue/chain.rs 的 Link::name 和 fake.rs 的 JobList::get，统一批次显示及类型隔离。typed_queue_job 已补嵌套链失败诊断，未运行。前批 25da11fb5 已推送 master。
 
 对照 7837d40d8 crates/queue/src/queue/fake.rs 的 chains 和 recorded_names，按首任务列出实际后续链，断言不打印任务载荷。typed_queue_job 已补失败用例，未运行。前批 06fdeb649 已推送 master。

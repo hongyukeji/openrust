@@ -22,6 +22,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 匯入 `openrust::testing::RunsJobs` 後，使用 `app.job(job).attempt(2).await` 執行單次工作嘗試，透過 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 斷言結果。`in_batch()` 可檢查批次工作追加及取消，`chain()` 可檢查工作鏈修改。測試會恢復模型及執行中介軟體，且不會派送後續工作或呼叫失敗掛鉤。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 執行回呼，並可設定測試批次的工作計數及取消狀態。
 
+同一次任務執行中多次呼叫 `release`、`delete` 或 `fail`，且處理器回傳 `Ok(())` 時，以最後一次請求為準。例如先呼叫 `fail` 再呼叫 `delete`，最終會刪除任務。
+
 鏈內批次在 `names()` 和斷言診斷中均顯示為 `batch`。請用 `batch(index)` 讀取批次，`get::<J>(index)` 在該位置傳回 `None`。
 
 `assert_chained` 失敗時會列出以預期任務開頭的實際任務鏈，只顯示任務名稱，不輸出承載資料。

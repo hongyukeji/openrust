@@ -173,19 +173,19 @@ impl Attempt {
         self.effects().cancel_batch = true;
     }
     pub fn release(&self, delay: impl Into<ExactDuration>) {
-        self.effects().requested = Some(Requested::Release(delay.into().into()));
+        self.request(Requested::Release(delay.into().into()));
     }
     pub fn delete(&self) {
-        self.effects().requested = Some(Requested::Delete);
+        self.request(Requested::Delete);
     }
     pub fn fail(&self, error: impl Into<Error>) {
-        self.effects().requested = Some(Requested::Fail(error.into()));
+        self.request(Requested::Fail(error.into()));
     }
 
     /// 任务已自行记录失败，队列只结束本次执行，不重复处理失败。
     #[doc(hidden)]
     pub fn fail_settled(&self, error: Error) {
-        self.effects().requested = Some(Requested::Settle(error));
+        self.request(Requested::Settle(error));
     }
 
     /// 将单个或多个任务按顺序加入剩余链的前面。
@@ -204,11 +204,60 @@ impl Attempt {
         }
     }
 
+    fn request(&self, requested: Requested) {
+        // 旧错误的析构可能再次访问尝试状态，必须在释放锁后执行。
+        let previous = self.effects().requested.replace(requested);
+        drop(previous);
+    }
+
     fn effects(&self) -> std::sync::MutexGuard<'_, Effects> {
         self.effects
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+}
+
+#[test]
+fn replaced_error_is_dropped_after_unlocking_attempt() {
+    use std::sync::{
+        Weak,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    #[derive(Debug)]
+    struct Probe(Weak<Attempt>, Arc<AtomicBool>);
+
+    impl fmt::Display for Probe {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("检查任务结果替换")
+        }
+    }
+
+    impl std::error::Error for Probe {}
+
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            if let Some(attempt) = self.0.upgrade() {
+                let unlocked = attempt.effects.try_lock().is_ok();
+                self.1.store(unlocked, Ordering::SeqCst);
+            }
+        }
+    }
+
+    let attempt = Arc::new(Attempt {
+        id: JobId(uuid::Uuid::now_v7()),
+        name: "probe",
+        connection: "sync".into(),
+        queue: "default".into(),
+        number: 1,
+        batch: None,
+        effects: Mutex::default(),
+    });
+    let unlocked = Arc::new(AtomicBool::new(false));
+    attempt.fail(Probe(Arc::downgrade(&attempt), unlocked.clone()));
+    attempt.delete();
+    assert!(unlocked.load(Ordering::SeqCst));
+    assert!(matches!(attempt.effects().requested, Some(Requested::Delete)));
 }
 
 #[doc(hidden)]
