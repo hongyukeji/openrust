@@ -335,6 +335,10 @@ async fn restore<J: Job>(context: &mut JobContext<'_>, payload: &Payload) -> Que
         Ok(job) => Ok(job),
         Err(error) => {
             if let Some(missing) = error.downcast_ref::<MissingModels>() {
+                // 单次执行无需 Worker 的投递分类，保留原始错误及缺失主键。
+                if context.test_chain.is_some() && !payload.delete_when_missing_models {
+                    return Err(execution(error));
+                }
                 return Err(QueueError::MissingModel(missing.model().to_owned()));
             }
             // 只对载荷格式错误停止重试，恢复模型时的临时查询错误仍可重试。

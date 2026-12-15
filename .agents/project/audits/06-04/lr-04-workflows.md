@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 queue/payload.rs 的 unrestorable 和 src/testing/queue.rs，RunsJobs 不再把必需模型缺失失败降为 QueueError；消费者改断言 MissingModels、Person 及键 2。Worker 投递分类不变。未运行。前批 1c77428cb 已推送 master。
+
 对照 7837d40d8 crates/queue/src/queue/attempt.rs 的 request，四个结果入口共用锁外析构逻辑。新增析构时尝试取锁检查与 IsolatedProbe 先失败再删除断言，未运行。前批 f7db6d6c8 已推送 master。
 
 对照 7837d40d8 crates/queue/src/queue/chain.rs 的 Link::name 和 fake.rs 的 JobList::get，统一批次显示及类型隔离。typed_queue_job 已补嵌套链失败诊断，未运行。前批 25da11fb5 已推送 master。

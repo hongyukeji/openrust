@@ -5157,12 +5157,19 @@ async fn runs_jobs_restores_current_models_and_observes_missing_policy() {
         })
         .await
         .assert_deleted();
-    application
+    let failed = application
         .job(RequiredPerson {
             person: missing.clone(),
         })
-        .await
-        .assert_failed_with::<queue::QueueError>();
+        .await;
+    let cause = failed
+        .assert_failed_with::<queue::MissingModels>()
+        .error()
+        .unwrap()
+        .downcast_ref::<queue::MissingModels>()
+        .unwrap();
+    assert_eq!(cause.model(), "Person");
+    assert_eq!(cause.keys(), &["2"]);
     application
         .callback(ChainFailureRecord {
             label: "callback".into(),
