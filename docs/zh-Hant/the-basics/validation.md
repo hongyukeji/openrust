@@ -404,6 +404,8 @@ API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回�
 
 需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
 
+在同一個重新導向上連續呼叫 `with_errors` 可以保留多個表單的錯誤。同名表單以最後一次的訊息為準。上一個請求的錯誤不會再次寫入快閃資料。
+
 重新導向需要 `_form` 時，會在寫入任何快閃資料前讀取輸入。本文逾時（408）或超限（413）會中止重新導向，不會留下部分快閃資料。所有錯誤袋都透過 `for_form` 指定時，略過這次讀取。不同錯誤袋可以共存，同一錯誤袋以最後一次寫入為準。
 
 用 `view("booking.form", ()).with_errors(&errors)` 直接顯示錯誤，不寫入下一次請求的工作階段。`View` 和 `Redirect` 都接受錯誤物件或其參照。表單名稱依序取明確指定的 `for_form`、已讀取的 `_form`、驗證型別宣告的表單名稱和 `default`。在 MiniJinja 中用 `error("email", form="booking")` 讀取具名錯誤。

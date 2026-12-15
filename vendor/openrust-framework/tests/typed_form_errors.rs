@@ -56,7 +56,9 @@ async fn redirect_to_explicit_form(_: Valid<Booking>) -> Redirect {
     let errors = InvalidInput::new()
         .with("starts_on", "Select a venue.")
         .for_form("cart");
-    Redirect::to("/booking/errors").with_errors(errors)
+    Redirect::to("/booking/errors")
+        .with_errors(InvalidInput::new().with("name", "Required.").for_form("guest"))
+        .with_errors(errors)
 }
 
 async fn unscoped() -> Result<Json<Value>, HttpError> {
@@ -216,6 +218,33 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             .and_then(|cookie| cookie.split(';').next())
             .unwrap();
         let headers = format!("Cookie: booking_session={cookie}\r\n");
+        if path == "/booking/redirect-explicit" {
+            let first = send(address, "GET", "/booking/errors", "", &headers, 200).await;
+            assert_eq!(
+                json_body(&first)["errors"],
+                json!({
+                    "guest": {"name": ["Required."]},
+                    "cart": {"starts_on": ["Select a venue."]}
+                })
+            );
+            let html = format!("{headers}Accept: text/html\r\n");
+            send(address, "POST", path, body, &html, 302).await;
+            send(
+                address,
+                "POST",
+                "/booking/redirect",
+                body,
+                &html,
+                302,
+            )
+            .await;
+            let next = send(address, "GET", "/booking/errors", "", &headers, 200).await;
+            assert_eq!(
+                json_body(&next)["errors"],
+                json!({"row-redirect": {"starts_on": ["Pick another day.", "Pick another day."]}})
+            );
+            continue;
+        }
         let response = send(address, "GET", "/booking/errors", "", &headers, 200).await;
         let response = json_body(&response);
         let messages = response["errors"][bag][field]

@@ -223,8 +223,13 @@ impl Responsable for Redirect {
             } else {
                 String::new()
             };
+            // 仅合并本次响应的表单，避免续存上一次请求的错误袋。
+            let mut pending_errors = None;
             for flash in self.flash {
                 match flash {
+                    Flash::Value(key, Ok(value)) if key == "errors" => {
+                        pending_errors = Some(value);
+                    }
                     Flash::Value(key, Ok(value)) => {
                         response = response.with(request, &key, value)?
                     }
@@ -238,9 +243,17 @@ impl Responsable for Redirect {
                     }
                     Flash::Errors(errors) => {
                         let form = errors.explicit_form().unwrap_or(&implicit_form);
-                        response = response.with_errors(request, &errors, form)?;
+                        let messages = serde_json::json!(errors.errors());
+                        if let Some(Value::Object(forms)) = &mut pending_errors {
+                            forms.insert(form.to_owned(), messages);
+                        } else {
+                            pending_errors = Some(serde_json::json!({ (form): messages }));
+                        }
                     }
                 }
+            }
+            if let Some(errors) = pending_errors {
+                response = response.with(request, "errors", errors)?;
             }
         }
 

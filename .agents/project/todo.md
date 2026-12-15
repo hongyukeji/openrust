@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 typed_form_errors 验证同响应多表单和连续重定向的错误隔离。
+
 - [ ] LR-02：运行 handler_urls、routing_params 验证域名标签、混合大小写、字段投影隔离、非法模板及自定义正则跨标签 404。
 
 - [ ] LR-02：运行 routing_literal_patterns 覆盖非法段注册原子性，实测长字段的模型绑定与链接生成。
