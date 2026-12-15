@@ -2,7 +2,6 @@ use super::confirm;
 
 use std::{
     fmt::Write as _,
-    io::{self, IsTerminal as _, Write as _},
     path::{Component, Path, PathBuf},
 };
 
@@ -293,16 +292,13 @@ impl Command for MigrationCommand {
                 }
                 Kind::Run => {
                     let pretend = matches.get_flag("pretend");
-                    let confirm_create =
-                        |connection: &Connection| confirm_database_creation(matches, connection);
-                    let can_confirm = matches.get_flag("force")
-                        || (!matches.get_flag("no-interaction") && io::stdin().is_terminal());
                     let result = async {
                         let selected = if pretend {
                             None
                         } else {
                             selected_seeder(app, matches)?
                         };
+                        let mut created = None;
                         let (rows, loaded) = migrator
                             .run_with_schema(
                                 database,
@@ -312,14 +308,20 @@ impl Command for MigrationCommand {
                                     step: matches.get_flag("step"),
                                 },
                                 matches.get_one::<String>("schema-path").map(Path::new),
-                                if can_confirm {
-                                    Some(&confirm_create)
-                                } else {
-                                    None
-                                },
+                                Some(Box::new(|connection| {
+                                    Box::pin(confirm_database_creation(
+                                        input,
+                                        output,
+                                        connection,
+                                        &mut created,
+                                    ))
+                                })),
                             )
                             .await
                             .map_err(console_error)?;
+                        if let Some(name) = created {
+                            writeln!(output.stderr, "Database `{name}` created.").unwrap();
+                        }
                         if loaded {
                             output.info("Loading stored database schemas.");
                         }
@@ -378,7 +380,7 @@ impl Command for MigrationCommand {
                             matches.get_flag("step"),
                             wipe_options(matches),
                             matches.get_one::<String>("schema-path").map(Path::new),
-                            Some(&|_| Ok(true)),
+                            Some(Box::new(|_| Box::pin(async { Ok(true) }))),
                         )
                         .await
                         .map_err(console_error)?;
@@ -422,40 +424,52 @@ fn wipe_options(matches: &clap::ArgMatches) -> WipeOptions {
     }
 }
 
-fn confirm_database_creation(
-    matches: &clap::ArgMatches,
-    connection: &Connection,
+async fn confirm_database_creation(
+    input: &Input,
+    output: &mut Output,
+    connection: Connection,
+    created: &mut Option<String>,
 ) -> DatabaseResult<bool> {
-    if matches.get_flag("force") {
-        return Ok(true);
-    }
-    let mut output = io::stderr().lock();
-    if connection.is_sqlite() {
-        writeln!(
-            output,
-            "The SQLite database configured for this application does not exist: {}",
-            connection.get_database_name()
-        )
-    } else {
-        writeln!(
-            output,
-            "The database {:?} does not exist on the {:?} connection.",
-            connection.get_database_name(),
+    let name = connection.get_database_name();
+    if !input.matches().get_flag("force") {
+        let missing = format!(
+            "Database `{name}` doesn't exist on connection `{}`.",
             connection.get_name()
-        )
+        );
+        writeln!(output.stderr, "{missing}").unwrap();
+        let mut io = input.io(output);
+        // 仅真实终端允许回车确认，重定向或无人值守时不能隐式同意。
+        let answer = if input.matches().get_flag("no-interaction") {
+            None
+        } else {
+            let interactive = io.is_interactive();
+            let question = io.confirm("Would you like to create it?");
+            let question = if interactive {
+                question.default(true)
+            } else {
+                question
+            };
+            match question.await {
+                Ok(answer) => Some(answer),
+                Err(crate::console::PromptError::NonInteractive(_)) => None,
+                Err(error) => return Err(DatabaseError::SchemaIo(std::io::Error::other(error))),
+            }
+        };
+        drop(io);
+        match answer {
+            Some(true) => {}
+            Some(false) => {
+                writeln!(output.stderr, "{}", crate::console::command_cancelled()).unwrap();
+                return Ok(false);
+            }
+            None => {
+                writeln!(output.stderr, "Use `--force` to create it.").unwrap();
+                return Ok(false);
+            }
+        }
     }
-    .map_err(DatabaseError::SchemaIo)?;
-    write!(output, "Would you like to create it? [Y/n] ").map_err(DatabaseError::SchemaIo)?;
-    output.flush().map_err(DatabaseError::SchemaIo)?;
-    let mut response = String::new();
-    let read = io::stdin()
-        .read_line(&mut response)
-        .map_err(DatabaseError::SchemaIo)?;
-    Ok(read != 0
-        && matches!(
-            response.trim().to_ascii_lowercase().as_str(),
-            "" | "y" | "yes"
-        ))
+    *created = Some(name.to_owned());
+    Ok(true)
 }
 
 fn selected_seeder(

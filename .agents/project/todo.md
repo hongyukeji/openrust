@@ -1,6 +1,6 @@
 # 项目待办
 
-P0 / LR-03：原生 PostgreSQL 缺库确认及重试已通过迁移器实测，后续保留该回归并覆盖 Artisan 命令交互。
+P0 / LR-03：原生 PostgreSQL 缺库确认及重试已通过迁移器和 Artisan 内核实测，待补终端按键及 MySQL 回归。
 
 P0 / LR-03：PostgreSQL 客户端模拟已删除，池化端点已验证原生参数绑定；继续清理非池化 SQLx 连接、事务及测试辅助接口，保留原生驱动行为回归。见 [实测](audits/rel-v01-msrv.md)。
 

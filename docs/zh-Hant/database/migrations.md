@@ -175,7 +175,7 @@ fn configure_migrations(app: &Application) -> ProviderResult {
 
 ### 建立缺少的資料庫 {#creating-a-missing-database}
 
-設定的 MySQL、MariaDB 或 PostgreSQL 資料庫不存在時，`migrate` 會在建立前提示確認。無人值守部署可使用 `--force`。選定的寫入帳號需要有權建立資料庫。對於 MySQL 和 MariaDB，Artisan 先透過 TLS 連線至選定的寫入端點，再選用新建的資料庫執行遷移。PostgreSQL 會使用選定的遷移端點，包括已設定的直連端點，並暫時連線至 `postgres` 管理資料庫。
+設定的 MySQL、MariaDB 或 PostgreSQL 資料庫不存在時，`migrate` 會在建立前提示確認。拒絕確認不會建立資料庫。`--no-interaction`（`-n`）只關閉互動，不授權建立資料庫。要略過確認並建立資料庫，請使用 `--force`。選定的寫入帳號需要有權建立資料庫。對於 MySQL 和 MariaDB，Artisan 先透過 TLS 連線至選定的寫入端點，再選用新建的資料庫執行遷移。PostgreSQL 會使用選定的遷移端點，包括已設定的直連端點，並暫時連線至 `postgres` 管理資料庫。
 
 對於 SQLite，`migrate` 會詢問是否在設定的路徑建立缺少的資料庫檔案。無人值守時使用 `--force`。未指定此選項時，`--no-interaction` 會保留檔案缺少的狀態。資料庫檔案的上層目錄須已存在。既有檔案及唯讀連線不會自動建立。
 

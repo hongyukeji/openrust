@@ -66,6 +66,62 @@ mod connection_migration {
 }
 
 #[tokio::test]
+#[ignore = "在本机独占 PostgreSQL 临时实例上验证 Artisan 建库"]
+async fn artisan_postgres_creation_prompts_before_migrating() {
+    use openrust::testing::MakesConsoleRequests;
+
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            let settings = |database: &str| json!({
+                "driver":"pgsql", "database":database, "host":"127.0.0.1",
+                "port":std::env::var("TEST_POSTGRES_CREATION_PORT").unwrap().parse::<u16>().unwrap(),
+                "username":"postgres", "sslmode":"disable",
+                "password":std::env::var("TEST_POSTGRES_CREATION_PASSWORD").unwrap()
+            });
+            Ok(BTreeMap::from([
+                migration_fixture_locale(),
+                ("database".into(), json!({
+                    "default":"pgsql",
+                    "connections":{
+                        "pgsql":settings("test_artisan_creation"),
+                        "forced":settings("test_artisan_forced")
+                    },
+                    "migrations":{"table":"artisan_history"}
+                })),
+            ]))
+        })
+    }).unwrap();
+    app.boot().await.unwrap();
+    let app = app.app();
+    app.command("migrate -n")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("--force");
+    app.command("migrate")
+        .expects_confirmation("Would you like to create it?", false)
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("Command cancelled.");
+    app.command("migrate")
+        .expects_confirmation("Would you like to create it?", true)
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Database `test_artisan_creation` created.");
+    app.command("migrate --database=forced -n --force")
+        .await
+        .assert_successful();
+    let manager = app.make::<DatabaseManager>().await.unwrap();
+    for name in ["pgsql", "forced"] {
+        let db = manager.connection(Some(name)).unwrap();
+        assert!(db.uses_native_driver());
+        assert_eq!(
+            db.table("artisan_history").count_column("*").await.unwrap(),
+            0
+        );
+    }
+}
+
+#[tokio::test]
 async fn artisan_runs_connection_migrations_in_autocommit_and_previews_both_directions() {
     static CONNECTION_ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
         "database/migrations/0001_connection_step.rs",

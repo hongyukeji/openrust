@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 585e0f738，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_migrations -- --include-ignored database_creation artisan_postgres_creation`，3 项单元与 1 项 Artisan 内核测试通过，日志 target/tmp/rel-p0-create-585.log。独占 PostgreSQL 18，使用上项端口及密码变量。migrate -n 失败并提示 --force，脚本拒绝退出 1，确认与另库 -n --force 成功；psql 独立核实两库 artisan_history 均为空表。本批未验真实终端按键及 MySQL。三语内容、rustfmt 和差异检查通过。
+
 基于已推送的 c73ff0f9e，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib -- --include-ignored database_creation postgres_schema`，命中 database_creation 3 项全部通过（未命中独立 Schema 测试），日志 target/tmp/rel-p0-unit-c73-2.log。使用一次性 PostgreSQL 18 空实例，TEST_POSTGRES_CREATION_PORT 和 TEST_POSTGRES_CREATION_PASSWORD 指向本机独占容器。迁移器拒绝建库后仍为 3D000，允许后创建并重试迁移仓库，psql 复核 migration_history 为 0 行。原生连接模拟启动错误排除 28P01、42501、08006，核对直连端点及 SQLite 并发建库。未覆盖 Artisan 交互提示。
 
 守卫 rel-p0-1990 冷启动 `cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework`，默认 feature，8 个 database_* 集成目标单线程定向 23/23 通过，日志 target/tmp/rel-p0-emulate-7f8-4.log。Docker PostgreSQL 18 与 PgBouncer 单后端事务池，要求真实连接。模型写入 2、标识符 2、查询绑定 6、模板及事务池 7、原生表达式 2、事务游标 1、时间边界 1、关联预加载 2，含 3 项 Artisan。rustfmt、node docs/tests/check_content.mjs、git diff --check 通过。仅 Windows x64 测试构建，非最终 Release。

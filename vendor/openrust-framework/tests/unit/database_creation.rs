@@ -59,7 +59,13 @@ async fn postgres_creation_requires_confirmation_and_retries_the_repository() {
         root.path().to_owned(),
     );
     let declined = migrator
-        .run_with_schema(None, &[], RunOptions::default(), None, Some(&|_| Ok(false)))
+        .run_with_schema(
+            None,
+            &[],
+            RunOptions::default(),
+            None,
+            Some(Box::new(|_| Box::pin(async { Ok(false) }))),
+        )
         .await;
     assert!(matches!(
         declined,
@@ -73,7 +79,13 @@ async fn postgres_creation_requires_confirmation_and_retries_the_repository() {
         Some(MissingDatabase::Postgres)
     ));
     migrator
-        .run_with_schema(None, &[], RunOptions::default(), None, Some(&|_| Ok(true)))
+        .run_with_schema(
+            None,
+            &[],
+            RunOptions::default(),
+            None,
+            Some(Box::new(|_| Box::pin(async { Ok(true) }))),
+        )
         .await
         .unwrap();
     assert_eq!(

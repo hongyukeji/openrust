@@ -26,7 +26,9 @@ use super::{
     schema_state,
 };
 
-type ConfirmDatabaseCreation<'a> = &'a (dyn Fn(&Connection) -> DatabaseResult<bool> + Send + Sync);
+type ConfirmDatabaseCreation<'a> = Box<
+    dyn FnOnce(Connection) -> crate::database::DatabaseFuture<'a, DatabaseResult<bool>> + Send + 'a,
+>;
 
 /// Runs and rolls back compiled migrations against a configured ledger.
 pub struct Migrator {
@@ -503,7 +505,7 @@ impl Migrator {
                 let Some(creation) = missing.prepare(&connection)? else {
                     return Err(error);
                 };
-                if !confirm(&connection)? {
+                if !confirm(connection).await? {
                     return Err(DatabaseError::DatabaseCreationDeclined);
                 }
                 creation.create().await?;
