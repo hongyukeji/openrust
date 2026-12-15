@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：Transaction::native 与 NativeConnection 已删除，保留游标互斥。继续清理连接池侧 SQLx API 与内部依赖。
+LR-03：Transaction::native、NativeConnection 和 TypedConnection::native_pool 已删除。继续迁移 acquire、类型化连接与内部驱动依赖。
 
 LR-03：已撤下 TypedQuery 和 TypedQueryBackend 导出，普通参数统一为 QueryParameter。仍需迁移 SQLx 租约、内部驱动状态和依赖。
 

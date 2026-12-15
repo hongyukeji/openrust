@@ -439,7 +439,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
         Box::pin(async {
             let db = test.database().await?.typed::<MySql>()?;
             assert!(db.acquire().await.is_err());
-            assert!(db.native_pool().await.is_err());
+            assert!(db.clone().outside_transaction().acquire().await.is_err());
             let mut nested = db.begin_transaction().await?;
             nested
                 .query("INSERT INTO items (name) VALUES (?)")

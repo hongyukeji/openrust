@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0 --test database_pool_health --test database_query_template --test database_seeding --test database_testing`，按 target/tmp/rel-p0-pool-1.log 中的用例名定向运行，7 通过。PostgreSQL 18 与 MySQL 8.4 均实测空闲连接失去响应后的恢复，另验 MySQL 会话过期、事务保护、PostgreSQL 隔离、SQLite 游标和关闭重连、管理器关停。三语内容检查通过。
+
+LR-03 迁移影响（bc2595841）：按 e67594d1 crates/database/src/db/connection.rs:291、299 移除 TypedConnection::native_pool，所有句柄通过 Connection::close 关闭、disconnect 重建。故障夹具等待单连接归还，不再取得完整驱动池。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0 --test database_sql --test database_testing --test database_seeding --test database_typed_query`，定向过滤 5 项（target/tmp/rel-p0-lease-4.log）。修正 Db::scalar 值类型和错误上下文断言后全部通过。SQLite 验证活动游标拒绝并恢复，PostgreSQL 18 验证独立连接隔离、日志、回滚、特殊参数及原生 HTTP/Artisan，MySQL 8.4 验证 HTTP、Artisan 与嵌套写入回滚。三语内容检查通过。
 
 LR-03 迁移影响（da1733c03）：按 e67594d1 crates/database/src/db/transaction.rs:188 统一通过 Transaction::query 访问同一会话。删除 Transaction::native、NativeConnection 和 TransactionNativeActive，驱动专用参数改为框架绑定或显式 SQL 投影；查询重新纳入监听与事务保护，游标占用仍立即报错。

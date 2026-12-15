@@ -941,8 +941,7 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         let connection = Db::default_connection()?.typed::<Postgres>()?;
         let named = Db::connection(Some("primary"))?.typed::<Postgres>()?;
         assert!(Db::connection(Some("primary"))?.typed::<Sqlite>().is_err());
-        let pool: sqlx::PgPool = connection.native_pool().await?;
-        assert!(!pool.is_closed());
+        assert!(!connection.server_version().await?.is_empty());
 
         connection
             .statement("CREATE TABLE native_access_probe (tags text[])", &[])
@@ -1066,8 +1065,7 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
         .await?;
     transaction.commit().await?;
 
-    let pool = connection.native_pool().await?;
-    pool.close().await;
+    connection.clone().close().await;
     let attempt = tokio::time::timeout(Duration::from_secs(1), connection.acquire())
         .await
         .expect("调用方关闭当前池后应返回驱动错误");

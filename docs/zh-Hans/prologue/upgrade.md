@@ -62,6 +62,8 @@ SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 将 `transaction.typed_query::<DB>(sql)` 改为 `transaction.query(sql)`，通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
 
+已移除 `TypedConnection::native_pool`。`connection.close().await` 阻止所有副本借出新连接并等待已借连接归还。`connection.disconnect()` 允许下次查询重建连接池，但不能撤销管理器关停。
+
 将 `Transaction::native` 和 `NativeConnection` 替换为 `Transaction::query`，托管语句参与查询日志和事务回滚。
 
 请将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。`TypedConnection` 现在与 `Connection` 共用查询入口。

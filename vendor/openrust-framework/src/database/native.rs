@@ -83,16 +83,6 @@ impl<DB: Database> TypedConnection<DB> {
         }
     }
 
-    /// 返回当前世代的首选 SQLx 写库池，用于跟踪其生命周期。
-    #[doc(hidden)]
-    pub async fn native_pool(&self) -> DatabaseResult<sqlx::Pool<DB>> {
-        self.ensure_native_pool_access()?;
-        let generation = self.pools.generation()?;
-        self.establish_generation(&generation).await?;
-        let pools = generation.writer.native_pools::<DB>()?;
-        Ok(pools.first().expect("已配置写库连接池").clone())
-    }
-
     fn ensure_native_pool_access(&self) -> DatabaseResult<()> {
         self.ensure_real_operation()?;
         if test_transaction::active(&self.connection) {

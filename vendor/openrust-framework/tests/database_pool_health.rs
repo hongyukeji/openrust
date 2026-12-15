@@ -97,11 +97,19 @@ async fn exercise(
     assert_eq!(identify(&connection).await?, Some(first));
     if statement_cache_capacity > 0 {
         if connection.get_driver_name() == "pgsql" {
-            let pool = connection.typed::<sqlx::Postgres>()?.native_pool().await?;
-            await_idle(|| pool.num_idle()).await;
+            connection
+                .typed::<sqlx::Postgres>()?
+                .acquire()
+                .await?
+                .return_to_pool()
+                .await;
         } else {
-            let pool = connection.typed::<sqlx::MySql>()?.native_pool().await?;
-            await_idle(|| pool.num_idle()).await;
+            connection
+                .typed::<sqlx::MySql>()?
+                .acquire()
+                .await?
+                .return_to_pool()
+                .await;
         }
     }
     proxy.stall_first.notify_one();
@@ -300,8 +308,11 @@ async fn mysql_pool_lifetime(
         .await?
         .unwrap();
     if !native_driver {
-        let idle_pool = idle.typed::<sqlx::MySql>()?.native_pool().await?;
-        await_idle(|| idle_pool.num_idle()).await;
+        idle.typed::<sqlx::MySql>()?
+            .acquire()
+            .await?
+            .return_to_pool()
+            .await;
     }
     let observer = lifetime_connection(json!({"url":url}), directory)?;
     let mut lease = lifetime.begin_transaction().await?;
