@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 与 e67594d1f 的 session/middleware.rs，已有记录解密失败按空属性启动并保留 Write::Existing，缺失记录按发布版签发新 ID。session_http 增加两种损坏文件的实际请求用例，尚未运行。
+
 对照 7837d40d8 session/middleware.rs，路由入口快照 URL、查询参数与名称，返回时复查预验证状态。typed_session 新增下游改写 URI 及方法的消费者；未运行。
 
 对照 7837d40d8 session/middleware.rs，StartSession 在路由执行及会话写入成功后抽样回收，回收错误只记录警告；独立 session:garbage-collect 仍传播错误。实际 HTTP 和 Artisan 尚未验收。

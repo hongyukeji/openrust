@@ -699,6 +699,27 @@ async fn cookie_sessions_reject_over_budget_headers_and_session_blocking() {
 }
 
 #[tokio::test]
+async fn unreadable_encrypted_session_keeps_only_the_existing_id() {
+    let root = tempfile::tempdir().unwrap();
+    let (address, server) = start_local_driver(root.path(), "file").await;
+    for damaged in [b"invalid ciphertext".as_slice(), &[0xff, 0xfe]] {
+        let seed = send(address, "seed", "").await;
+        let (cookie, original) = read(&seed);
+        let file = root.path().join("sessions").join(original["id"].as_str().unwrap());
+        std::fs::write(&file, damaged).unwrap();
+        let response = send(address, "read", cookie).await;
+        let (_, recovered) = read(&response);
+        assert_eq!(recovered["id"], original["id"]);
+        assert_ne!(recovered["token"], original["token"]);
+        assert!(recovered["name"].is_null());
+        assert!(recovered["message"].is_null());
+        assert!(Encrypter::appears_encrypted(&std::fs::read_to_string(file).unwrap()));
+    }
+    server.abort();
+    server.await.unwrap_err();
+}
+
+#[tokio::test]
 async fn file_sessions_persist_across_applications_and_prune_expired_files() {
     use std::{fs, time::SystemTime};
 

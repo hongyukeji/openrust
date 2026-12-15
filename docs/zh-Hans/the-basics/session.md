@@ -4,6 +4,8 @@
 
 实现 `session::SessionStore`，通过 `registrar.sessions().extend("custom", async |app| { ... })` 注册工厂，并设置 `SESSION_DRIVER=custom`。初始化成功后，应用共享存储实例。每次写入都会传入请求身份和有效期。遇到 `Write::Existing` 时，只更新仍存在的记录，避免恢复并发请求已注销的会话。
 
+服务端记录缺失时，会话使用新 ID。记录存在但无法解密时，会话保留原 ID，丢弃全部属性并生成新的 CSRF 令牌。存储读取错误仍会向上返回。
+
 `SESSION_DRIVER=memory` 与 `array` 使用相同的进程内会话存储，不能跨进程共享，重启后数据丢失。自定义驱动名忽略 ASCII 大小写，未注册的驱动在启动时返回 `StartupError::Session`。
 
 ## 配置

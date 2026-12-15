@@ -4,6 +4,8 @@ Use `SESSION_DRIVER=memory` for process-local sessions. Cloning `session::Memory
 
 Implement `session::SessionStore` and register a factory with `registrar.sessions().extend("custom", async |app| { ... })`. Set `SESSION_DRIVER=custom`. The application shares the store after successful initialization. Each write receives the request identity and lifetime. For `Write::Existing`, update only a record that still exists so a concurrent logout cannot be undone.
 
+A missing server-side record starts a new session with a fresh ID. If a record exists but its payload cannot be decrypted, the session keeps the ID, discards all attributes and generates a new CSRF token. Storage read errors still propagate.
+
 `SESSION_DRIVER=memory` uses the same process-local session storage as `array`. It does not share sessions across processes or persist them across restarts. Custom driver names are matched without regard to ASCII case. An unregistered driver returns `StartupError::Session` during boot.
 
 ## Configuration

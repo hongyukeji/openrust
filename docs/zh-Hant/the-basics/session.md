@@ -4,6 +4,8 @@
 
 實作 `session::SessionStore`，透過 `registrar.sessions().extend("custom", async |app| { ... })` 註冊工廠，並設定 `SESSION_DRIVER=custom`。初始化成功後，應用程式共用儲存實例。每次寫入都會傳入請求身分與有效期限。遇到 `Write::Existing` 時，只更新仍存在的記錄，避免恢復並行請求已登出的工作階段。
 
+伺服器端記錄不存在時，工作階段使用新 ID。記錄存在但無法解密時，工作階段保留原 ID，捨棄所有屬性並產生新的 CSRF 權杖。儲存層的讀取錯誤仍會向上傳遞。
+
 `SESSION_DRIVER=memory` 與 `array` 使用相同的行程內工作階段儲存區，不能跨行程共用，重新啟動後資料會遺失。自訂驅動程式名稱忽略 ASCII 大小寫，未註冊的驅動程式在啟動時回傳 `StartupError::Session`。
 
 ## 設定

@@ -19,12 +19,14 @@ impl EncryptedStore {
 impl SessionHandler for EncryptedStore {
     fn read<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<Option<Vec<u8>>>> {
         Box::pin(async move {
-            Ok(self
-                .handler
-                .read(id)
-                .await?
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .and_then(|encrypted| self.encrypter.decrypt(&encrypted, true).ok()))
+            let stored = self.handler.read(id).await?;
+            // 记录存在但不可解密时丢弃全部属性，仍按 Existing 写入，避免重建已并发删除的记录。
+            Ok(stored.map(|bytes| {
+                std::str::from_utf8(&bytes)
+                    .ok()
+                    .and_then(|encrypted| self.encrypter.decrypt(encrypted, true).ok())
+                    .unwrap_or_else(|| b"{}".to_vec())
+            }))
         })
     }
 
