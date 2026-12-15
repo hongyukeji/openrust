@@ -330,7 +330,7 @@ async fn shutdown_tracks_retired_and_on_demand_connections() -> DatabaseResult<(
     assert_eq!(original.configuration().max_connections, 1);
     assert_eq!(original.driver_name(), "SQLite");
     let cloned = original.clone();
-    let borrowed = original.typed::<sqlx::Sqlite>()?.acquire().await?;
+    let borrowed = original.begin().await?;
     assert!(cloned.close().now_or_never().is_none());
     assert!(original.server_version().await.is_err());
     drop(borrowed);
@@ -341,7 +341,7 @@ async fn shutdown_tracks_retired_and_on_demand_connections() -> DatabaseResult<(
     assert!(original.server_version().await.is_err());
     cloned.disconnect();
     assert!(!original.server_version().await?.is_empty());
-    let lease = original.typed::<sqlx::Sqlite>()?.acquire().await?;
+    let lease = original.begin().await?;
     original.disconnect();
     assert_eq!(original.query("SELECT 1").scalar::<i64>().await?, Some(1));
     let memory = || ConnectionConfig::sqlite(SqliteOptions::new());

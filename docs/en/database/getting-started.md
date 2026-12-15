@@ -10,7 +10,7 @@ The application reads `config/database.rs`. The default connection is `sqlite`. 
 
 The application bundles SQLite 3.54.1. Writable SQLite files use WAL by default. SQLite connections use `synchronous=NORMAL`, a 5-second busy timeout, and foreign key enforcement by default. A URL can set `journal_mode`, `synchronous`, `busy_timeout` in milliseconds, `foreign_keys`, and `statement_cache_capacity`. For example, `sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` allows SQLite to create the file and wait up to 1.5 seconds on a lock. These URL options override the corresponding connection settings. Use `mode=ro` to open an existing file read-only.
 
-SQLite uses `rusqlite` by default for managed queries, transactions and migrations. For direct SQLx access through `TypedConnection<Sqlite>`, use a named connection configured with `native_driver=false`. Set `DB_SQLITE_NATIVE_DRIVER=false` to use SQLx for the application's `sqlite` connection, or add `native_driver=false` to the SQLite URL.
+SQLite uses `rusqlite` by default for managed queries, transactions and migrations. Set `DB_SQLITE_NATIVE_DRIVER=false` to use SQLx for the application's `sqlite` connection, or add `native_driver=false` to the SQLite URL.
 
 For programmatic SQLite configuration, import `ConnectionConfig` and `SqliteOptions` from `openrust::config::database`. Convert the result to `openrust::config::Value` and place it under `database.connections`. Relative filenames resolve from the application root. `SqliteOptions::new()` selects a private in-memory database. Call `create_if_missing(true)` to let the connection create a file and `read_only(true)` to open a file for reads.
 
@@ -32,7 +32,7 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 
 For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. The application’s MySQL connection requires TLS by default. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
-MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. Direct access through `TypedConnection<MySql>` requires a SQLx connection. On Unix, socket connections with a UTF-8 path and explicit `ssl_mode=disabled` use `mysql_async` by default. Other socket configurations still use SQLx.
+MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. On Unix, socket connections with a UTF-8 path and explicit `ssl_mode=disabled` use `mysql_async` by default. Other socket configurations still use SQLx.
 
 ### MariaDB {#mariadb}
 
@@ -220,7 +220,7 @@ PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from
 
 `Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. PostgreSQL also accepts strings for contextually typed values such as `cidr` and `numeric`. Named and unnamed statements can mix text-format string parameters with binary-format typed parameters.
 
-PostgreSQL uses the native driver by default. Direct connections default to a statement cache capacity of 100. Each physical connection caches statements by SQL and parameter types. For SQLx-specific APIs such as `TypedConnection<Postgres>`, set `native_driver=false` on a named, direct connection.
+PostgreSQL uses the native driver by default. Direct connections default to a statement cache capacity of 100. Each physical connection caches statements by SQL and parameter types.
 
 Use `ConnectionConfig::postgres(PostgresOptions::new())` from `openrust::config::database` to build a PostgreSQL connection in code. Configure the address, database, TLS credentials, and startup settings on `PostgresOptions`. For mutual TLS, set both the client certificate and the client key. Convert the connection to `openrust::config::Value` and put it under `database.connections`. Relative certificate paths resolve from the application root. For an explicit Unix socket connection, supply the socket directory.
 
@@ -679,13 +679,13 @@ Use the driver's placeholder syntax, such as `$1` for PostgreSQL and `?` for SQL
 
 A typed cursor records its query on the first driver response, including an empty result. A listener waiting for the stream's pooled connection resumes once the connection is returned, even if you drop the cursor early.
 
-### Native SQLx access {#native-sqlx-access}
+### Managed sessions {#native-sqlx-access}
 
 Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 
-Get the current connection with `Db::default_connection()` or a named connection with `Db::connection(Some(name))`. If you use direct SQLx access, add SQLx to your application dependencies and import the driver type from that crate. Call `connection.typed::<DB>()` on a connection configured for SQLx. Use `MySql` for MariaDB.
+Use `transaction.query(sql)` for the current session. To query outside the transaction, use `connection.clone().outside_transaction().query(sql)`.
 
-For the current session, use `transaction.query(sql)`. `connection.outside_transaction().acquire()` explicitly checks out a separate write connection.
+
 
 This example assumes PostgreSQL and a `native_access_probe` table with a `tags text[]` column.
 
@@ -703,7 +703,7 @@ pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
 }
 ```
 
-Native SQLx calls bypass framework query listeners and sticky-read tracking. On an application connection with sticky reads enabled, call `connection.set_record_modification_state(true)` when a native write should route subsequent reads to the writer. Rollback-managed test sessions restrict raw driver access to keep routine writes inside their test transaction.
+
 
 ### Shared connection interface {#connection-interface}
 

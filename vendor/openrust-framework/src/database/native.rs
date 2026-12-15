@@ -6,7 +6,6 @@ use super::{
     Connection, DatabaseError, DatabaseResult,
     connection::{Lease, PhysicalConnection, Pool},
     connection_pools::PoolGroup,
-    test_transaction, transaction,
 };
 
 /// 保留数据库驱动类型的应用连接。与普通 `Connection` 共享连接池和应用作用域。
@@ -50,47 +49,6 @@ impl Connection {
             connection: self.clone(),
             driver: PhantomData,
         })
-    }
-}
-
-impl<DB: Database> TypedConnection<DB> {
-    /// 将此句柄的查询和原生池借用放在当前事务之外。
-    pub fn outside_transaction(mut self) -> Self {
-        self.connection = self.connection.outside_transaction();
-        self
-    }
-
-    /// 从写库取用 SQLx 连接。用完后归还池，驱动调用不派发框架查询事件。
-    pub async fn acquire(&self) -> DatabaseResult<PoolConnection<DB>> {
-        self.ensure_native_pool_access()?;
-        if transaction::joined(Some(&self.connection))?.is_some() {
-            return Err(DatabaseError::UnsupportedOperation(
-                "当前连接存在活动事务，请使用 Transaction::query 或 outside_transaction()",
-            ));
-        }
-        loop {
-            let generation = self.pools.generation()?;
-            self.establish_generation(&generation).await?;
-            let pools = generation.writer.native_pools::<DB>()?;
-            match checkout_pools(&pools).await {
-                Err(sqlx::Error::PoolClosed)
-                    if !Arc::ptr_eq(&generation, &self.pools.generation()?) =>
-                {
-                    continue;
-                }
-                result => return result.map_err(DatabaseError::driver("connect")),
-            }
-        }
-    }
-
-    fn ensure_native_pool_access(&self) -> DatabaseResult<()> {
-        self.ensure_real_operation()?;
-        if test_transaction::active(&self.connection) {
-            return Err(DatabaseError::UnsupportedOperation(
-                "回滚型测试作用域无法取用独立的 SQLx 池连接",
-            ));
-        }
-        Ok(())
     }
 }
 

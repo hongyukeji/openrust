@@ -17,6 +17,7 @@ use tokio::{
 struct FaultProxy {
     address: SocketAddr,
     stall_first: Arc<Notify>,
+    stalled: Arc<Notify>,
     task: JoinHandle<()>,
 }
 
@@ -26,6 +27,8 @@ impl FaultProxy {
         let address = listener.local_addr().unwrap();
         let stall_first = Arc::new(Notify::new());
         let stall = Arc::clone(&stall_first);
+        let stalled = Arc::new(Notify::new());
+        let ack = Arc::clone(&stalled);
         let task = tokio::spawn(async move {
             let mut clients = JoinSet::new();
             let mut first = true;
@@ -36,12 +39,14 @@ impl FaultProxy {
                         let (mut client, _) = accepted.unwrap();
                         let backend = backend.clone();
                         let stall = std::mem::take(&mut first).then(|| Arc::clone(&stall));
+                        let ack = Arc::clone(&ack);
                         clients.spawn(async move {
                             let mut server = TcpStream::connect(&backend).await.unwrap();
                             if let Some(stall) = stall {
                                 tokio::select! {
                                     _ = tokio::io::copy_bidirectional(&mut client, &mut server) => {},
                                     _ = stall.notified() => {
+                                        ack.notify_one();
                                         // 持有两端的套接字，模拟网络不再传输但也没有断开。
                                         std::future::pending::<()>().await;
                                         drop((client, server));
@@ -58,6 +63,7 @@ impl FaultProxy {
         Self {
             address,
             stall_first,
+            stalled,
             task,
         }
     }
@@ -95,25 +101,12 @@ async fn exercise(
     let identify = |db: &Connection| db.query(backend_id).scalar::<i64>();
     let first = identify(&connection).await?.unwrap();
     assert_eq!(identify(&connection).await?, Some(first));
-    if statement_cache_capacity > 0 {
-        if connection.get_driver_name() == "pgsql" {
-            connection
-                .typed::<sqlx::Postgres>()?
-                .acquire()
-                .await?
-                .return_to_pool()
-                .await;
-        } else {
-            connection
-                .typed::<sqlx::MySql>()?
-                .acquire()
-                .await?
-                .return_to_pool()
-                .await;
-        }
-    }
-    proxy.stall_first.notify_one();
+    // 查询归还连接时驱动会异步检查会话；在空闲期结束后再阻断网络。
     tokio::time::sleep(idle_time).await;
+    proxy.stall_first.notify_one();
+    tokio::time::timeout(Duration::from_secs(2), proxy.stalled.notified())
+        .await
+        .expect("代理未进入阻断状态");
     let started = std::time::Instant::now();
     let result = tokio::time::timeout(
         Duration::from_secs(acquire_timeout + 2),
@@ -307,13 +300,6 @@ async fn mysql_pool_lifetime(
         .scalar::<i64>()
         .await?
         .unwrap();
-    if !native_driver {
-        idle.typed::<sqlx::MySql>()?
-            .acquire()
-            .await?
-            .return_to_pool()
-            .await;
-    }
     let observer = lifetime_connection(json!({"url":url}), directory)?;
     let mut lease = lifetime.begin_transaction().await?;
     let active_id = lease

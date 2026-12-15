@@ -56,9 +56,9 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 對於 PostgreSQL 查詢結果，將讀取 UUID、數值或日期時間欄位的 `String` 欄位改為對應的 Rust 型別。呼叫端需要文字時，在 SQL 中用 `::text` 轉換結果欄位。 [資料庫查詢](../database/getting-started.md#sql-templates)
 
-PostgreSQL 預設使用原生驅動程式。使用 `TypedConnection<Postgres>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。集區連線預設使用無名陳述式。原生驅動程式處理 PostgreSQL 伺服器錯誤時，可從 `DatabaseError::Postgres` 讀取 SQLSTATE。 [PostgreSQL 連線](../database/getting-started.md#direct-connection-alias)
+PostgreSQL 預設使用原生驅動程式。集區連線預設使用無名陳述式。原生驅動程式處理 PostgreSQL 伺服器錯誤時，可從 `DatabaseError::Postgres` 讀取 SQLSTATE。 [PostgreSQL 連線](../database/getting-started.md#direct-connection-alias)
 
-SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
+SQLite 預設使用 `rusqlite`。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
 將 `transaction.typed_query::<DB>(sql)` 改為 `transaction.query(sql)`，透過框架 `QueryParameter` 繫結參數。PostgreSQL 整數範圍可用 `int4range($1, $2)` 和兩個 `i32` 參數建構。
 
@@ -84,9 +84,9 @@ SQLite 可透過 `ConnectionConfig::sqlite` 接收型別化的 `SqliteOptions`�
 
 PostgreSQL 可使用 `ConnectionConfig::postgres` 和 `PostgresOptions` 設定連線。將結果轉為連線設定值後放入 `database.connections`。 [PostgreSQL 設定](../database/getting-started.md#configuration)
 
-MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan 遷移和受管理的 MySQL 測試資料庫。使用 `TypedConnection<MySql>` 或直接借用 SQLx 連線時，請使用設定了 `native_driver=false` 的具名連線。原生驅動程式錯誤可透過 `DatabaseError::Mysql` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [MySQL 和 MariaDB 設定](../database/getting-started.md#configuration)
+MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan 遷移和受管理的 MySQL 測試資料庫。原生驅動程式錯誤可透過 `DatabaseError::Mysql` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [MySQL 和 MariaDB 設定](../database/getting-started.md#configuration)
 
-資料庫 facade 的受管理查詢使用 `Db::default_connection()` 和 `Db::connection(Some(name))`。將 `default_connection_for` 和 `connection_for` 呼叫移轉到這些入口。直接使用 SQLx 的應用程式從自己的 SQLx 依賴匯入型別，在設定為 SQLx 的連線上呼叫 `typed::<DB>()`。 [直接存取 SQLx](../database/getting-started.md#native-sqlx-access)
+已移除 `TypedConnection::acquire`。透過 `Db::default_connection()` 或 `Db::connection(Some(name))` 取得連線後呼叫 `query` 或 `begin`。 [託管工作階段](../database/getting-started.md#native-sqlx-access)
 
 將自訂 `QueryParameter` 傳入受管理查詢的 `Query::bind_visible` 時，該型別須實作 `Debug`。參數的除錯文字可記錄時，可為該型別實作 `Debug`。使用 `bind` 時只記錄 Rust 型別。 [SQL 範本](../database/getting-started.md#sql-templates)
 

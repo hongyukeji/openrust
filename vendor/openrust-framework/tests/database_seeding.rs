@@ -917,7 +917,7 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
 
 #[tokio::test]
 async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResult<()> {
-    use sqlx::{self, Postgres, Sqlite};
+    use sqlx::Sqlite;
 
     if std::env::var_os("TEST_POSTGRES_URL").is_none() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
@@ -938,8 +938,8 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection()?.typed::<Postgres>()?;
-        let named = Db::connection(Some("primary"))?.typed::<Postgres>()?;
+        let connection = Db::default_connection()?;
+        let named = Db::connection(Some("primary"))?;
         assert!(Db::connection(Some("primary"))?.typed::<Sqlite>().is_err());
         assert!(!connection.server_version().await?.is_empty());
 
@@ -953,11 +953,6 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                 let connection = connection.clone();
                 let named = named.clone();
                 Box::pin(async move {
-                    let error = tokio::time::timeout(Duration::from_secs(1), named.acquire())
-                        .await
-                        .expect("活动事务中的池借用必须立即拒绝")
-                        .expect_err("池连接无法加入当前事务");
-                    assert!(error.to_string().contains("Transaction::query"));
                     transaction
                         .query("INSERT INTO native_access_probe VALUES ($1)")
                         .bind(openrust::database::PgTextArray(&["alpha", "beta"]))
@@ -968,15 +963,12 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                         Db::scalar("SELECT count(*) FROM native_access_probe", &[]).await?,
                         openrust::database::Value::Integer(1)
                     );
-                    let mut outside = connection.clone().outside_transaction().acquire().await?;
-                    let visible: i64 =
-                        sqlx::query_scalar("SELECT count(*) FROM native_access_probe")
-                            .fetch_one(&mut *outside)
-                            .await
-                            .unwrap();
-                    assert_eq!(visible, 0);
-                    drop(outside);
-
+                    let visible = named
+                        .outside_transaction()
+                        .query("SELECT count(*) FROM native_access_probe")
+                        .scalar::<i64>()
+                        .await?;
+                    assert_eq!(visible, Some(0));
                     let count = connection
                         .table("native_access_probe")
                         .count_column("*")
@@ -997,10 +989,10 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
             0
         );
         write_native_tags(vec!["committed".into()]).await.unwrap();
-        let mut outside = named.acquire().await?;
-        let tags: Vec<String> = sqlx::query_scalar("SELECT tags FROM native_access_probe")
-            .fetch_one(&mut *outside)
-            .await
+        let tags = named
+            .query("SELECT tags FROM native_access_probe")
+            .scalar::<Vec<String>>()
+            .await?
             .unwrap();
         assert_eq!(tags, ["committed"]);
         connection
@@ -1066,16 +1058,6 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
     transaction.commit().await?;
 
     connection.clone().close().await;
-    let attempt = tokio::time::timeout(Duration::from_secs(1), connection.acquire())
-        .await
-        .expect("调用方关闭当前池后应返回驱动错误");
-    assert!(matches!(
-        attempt,
-        Err(DatabaseError::Pool {
-            reason: openrust::database::PoolError::Closed,
-            ..
-        })
-    ));
     let attempt = tokio::time::timeout(Duration::from_secs(1), connection.scalar("SELECT 1", &[]))
         .await
         .expect("普通查询不能对同一个关闭的连接池无限重试");

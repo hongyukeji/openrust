@@ -10,7 +10,7 @@
 
 应用内置 SQLite 3.54.1。可写 SQLite 文件默认使用 WAL。SQLite 连接默认使用 `synchronous=NORMAL`，锁等待超时为 5 秒，并启用外键约束。URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允许 SQLite 创建文件，锁等待上限为 1.5 秒。这些 URL 参数优先于对应的连接配置。用 `mode=ro` 以只读方式打开已有文件。
 
-SQLite 默认通过 `rusqlite` 执行框架查询、事务和迁移。使用 `TypedConnection<Sqlite>` 直接调用 SQLx 时，请使用配置了 `native_driver=false` 的具名连接。应用的 `sqlite` 连接可通过 `DB_SQLITE_NATIVE_DRIVER=false` 切换到 SQLx，也可在 SQLite URL 中加入 `native_driver=false`。
+SQLite 默认通过 `rusqlite` 执行框架查询、事务和迁移。应用的 `sqlite` 连接可通过 `DB_SQLITE_NATIVE_DRIVER=false` 切换到 SQLx，也可在 SQLite URL 中加入 `native_driver=false`。
 
 在代码中配置 SQLite 时，从 `openrust::config::database` 导入 `ConnectionConfig` 和 `SqliteOptions`。将结果转换为 `openrust::config::Value`，放入 `database.connections`。相对文件名以应用根目录为基准。`SqliteOptions::new()` 使用私有内存数据库。用 `create_if_missing(true)` 允许连接创建文件，用 `read_only(true)` 以只读方式打开文件。
 
@@ -32,7 +32,7 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 
 MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。应用配置通过 `DB_URL` 设置连接的 `url`，由其提供驱动和连接凭据。应用的 MySQL 连接默认要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 启用证书与主机名验证，也可在连接配置中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 校验证书链和服务器名称。`verify_ca` 校验证书链。
 
-MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。通过 `TypedConnection<MySql>` 直接访问时需要 SQLx 连接。在 Unix 上，套接字路径为 UTF-8 且显式设置 `ssl_mode=disabled` 时，默认使用 `mysql_async`。其他套接字配置仍使用 SQLx。
+MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。在 Unix 上，套接字路径为 UTF-8 且显式设置 `ssl_mode=disabled` 时，默认使用 `mysql_async`。其他套接字配置仍使用 SQLx。
 
 ### MariaDB {#mariadb}
 
@@ -220,7 +220,7 @@ PostgreSQL 根据所在表达式或目标列推断字符串、ULID、JSON 和向
 
 当 PostgreSQL 推断出 `uuid` 或 `inet` 时，`Connection::query` 和 `query!` 可以绑定 UUID 字符串以及带可选网络前缀的 IPv4 或 IPv6 地址。PostgreSQL 也接受 `cidr`、`numeric` 等由 SQL 上下文确定类型的字符串值。具名和无名语句均可混用文本格式的字符串参数和二进制格式的类型化参数。
 
-PostgreSQL 默认使用原生驱动。直连的语句缓存容量默认为 100，每个物理连接按 SQL 文本和参数类型缓存语句。使用 `TypedConnection<Postgres>` 等 SQLx 专用接口时，在具名直连的配置中设置 `native_driver=false`。
+PostgreSQL 默认使用原生驱动。直连的语句缓存容量默认为 100，每个物理连接按 SQL 文本和参数类型缓存语句。
 
 在代码中使用 `openrust::config::database` 的 `ConnectionConfig::postgres(PostgresOptions::new())` 构造 PostgreSQL 连接。可在 `PostgresOptions` 中配置地址、数据库、TLS 凭据及启动参数。启用双向 TLS 时同时设置客户端证书和私钥。将连接转换为 `openrust::config::Value` 后加入 `database.connections`。证书的相对路径以应用根目录为基准。显式使用 Unix 套接字时，传入套接字所在目录。
 
@@ -679,13 +679,13 @@ pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
 
 类型化游标在首个驱动响应时记录查询，空结果也会记录。即使提前丢弃游标，等待流归还池连接的监听器也会在连接归还后继续执行。
 
-### 原生 SQLx 访问 {#native-sqlx-access}
+### 托管会话 {#native-sqlx-access}
 
 通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
 
-使用 `Db::default_connection()` 获取当前连接，或用 `Db::connection(Some(name))` 获取具名连接。直接使用 SQLx 的应用需要声明 SQLx 依赖并从该 crate 导入驱动类型，再对配置为 SQLx 的连接调用 `connection.typed::<DB>()`。MariaDB 使用 `MySql` 类型。
+使用 `transaction.query(sql)` 访问当前会话。在事务外查询时使用 `connection.clone().outside_transaction().query(sql)`。
 
-使用 `transaction.query(sql)` 访问当前会话。`connection.outside_transaction().acquire()` 显式借用另一条写连接。
+
 
 下例使用 PostgreSQL，假设 `native_access_probe` 表包含 `tags text[]` 列。
 
@@ -703,7 +703,7 @@ pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
 }
 ```
 
-直接调用 SQLx 会绕过框架查询监听和 sticky 读写跟踪。应用连接开启 sticky 时，如需让原生写入后的读取走写库，调用 `connection.set_record_modification_state(true)`。回滚型测试会话限制直接驱动访问，测试写入由测试事务统一回滚。
+
 
 ### 共用连接接口 {#connection-interface}
 

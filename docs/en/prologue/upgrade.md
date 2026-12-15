@@ -56,9 +56,9 @@ Custom validation rules that match `validation::InputValue` must also handle its
 
 For PostgreSQL query results, update any `String` fields that read UUID, numeric, or temporal columns to the corresponding Rust type. If a caller needs a textual projection, cast the column with `::text` in SQL. [Database queries](../database/getting-started.md#sql-templates)
 
-PostgreSQL now uses the native driver by default. Move code using `TypedConnection<Postgres>` or raw SQLx leases to a named connection with `native_driver=false`. Pooled connections use unnamed statements by default. When handling PostgreSQL-specific server errors with the native driver, read the SQLSTATE from `DatabaseError::Postgres`. [PostgreSQL connections](../database/getting-started.md#direct-connection-alias)
+PostgreSQL now uses the native driver by default. Pooled connections use unnamed statements by default. When handling PostgreSQL-specific server errors with the native driver, read the SQLSTATE from `DatabaseError::Postgres`. [PostgreSQL connections](../database/getting-started.md#direct-connection-alias)
 
-SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>` or raw SQLx leases to a named connection with `native_driver=false`. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
+SQLite now uses `rusqlite` by default. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
 
 Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 
@@ -84,9 +84,9 @@ The SQLite connection accepts typed `SqliteOptions` via `ConnectionConfig::sqlit
 
 PostgreSQL connection configuration can use `ConnectionConfig::postgres` and `PostgresOptions` instead of a driver-specific options type. Convert the result to a connection value under `database.connections`. [PostgreSQL configuration](../database/getting-started.md#configuration)
 
-MySQL and MariaDB TCP connections now use `mysql_async` by default, including Artisan migrations and managed MySQL test databases. Use a named connection with `native_driver=false` for `TypedConnection<MySql>` or raw SQLx leases. Use `DatabaseError::Mysql` for native driver errors or the driver-independent predicates for common constraints. [MySQL and MariaDB configuration](../database/getting-started.md#configuration)
+MySQL and MariaDB TCP connections now use `mysql_async` by default, including Artisan migrations and managed MySQL test databases. Use `DatabaseError::Mysql` for native driver errors or the driver-independent predicates for common constraints. [MySQL and MariaDB configuration](../database/getting-started.md#configuration)
 
-The database facade now exposes `Db::default_connection()` and `Db::connection(Some(name))` for managed execution. Replace `default_connection_for` and `connection_for` with these entry points. Direct SQLx callers should import from their own SQLx dependency and call `typed::<DB>()` on a connection configured for SQLx. [Direct SQLx access](../database/getting-started.md#native-sqlx-access)
+`TypedConnection::acquire` was removed. Use `Db::default_connection()` or `Db::connection(Some(name))` and call `query` or `begin`. [Managed sessions](../database/getting-started.md#native-sqlx-access)
 
 Managed `Query::bind_visible` requires `Debug` for custom `QueryParameter` types. Implement `Debug` when the parameter’s debug output can be logged, or use `bind` to record only its Rust type. [SQL templates](../database/getting-started.md#sql-templates)
 

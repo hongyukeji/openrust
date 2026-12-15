@@ -79,8 +79,6 @@ fn manager(root: &Root, config: serde_json::Value) -> DatabaseManager {
 
 #[tokio::test]
 async fn refused_database_connections_report_the_endpoint_before_pool_timeout() {
-    use sqlx::{MySql, Postgres};
-
     // 已绑定而未开始监听，因此不会抢占其他服务的端口。
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -105,18 +103,13 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
     let run = async {
         let pg = manager.connection(Some("pgsql")).unwrap();
         let mysql = manager.connection(Some("mysql")).unwrap();
-        let typed_pg = manager
-            .connection(Some("typed_pgsql"))
-            .unwrap()
-            .typed::<Postgres>()
-            .unwrap();
-        let typed_mysql = mysql.typed::<MySql>().unwrap();
+        let typed_pg = manager.connection(Some("typed_pgsql")).unwrap();
         let native_mysql = manager.connection(Some("native_mysql")).unwrap();
         let (query, mysql_query, pg_lease, mysql_lease) = tokio::join!(
             pg.select("select 1", &[]),
             native_mysql.select("select 1", &[]),
-            typed_pg.acquire(),
-            typed_mysql.acquire(),
+            typed_pg.begin(),
+            mysql.begin(),
         );
         [
             query.unwrap_err(),
@@ -144,9 +137,7 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
 
 #[tokio::test]
 async fn saturated_network_pools_wait_for_an_existing_lease() {
-    use sqlx::{Database, MySql, Postgres};
-
-    async fn verify<DB: Database>(url: &str) {
+    async fn verify(url: &str) {
         let root = Root::new();
         let manager = manager(
             &root,
@@ -156,8 +147,7 @@ async fn saturated_network_pools_wait_for_an_existing_lease() {
             }),
         );
         let connection = manager.connection(None).unwrap();
-        let typed = connection.typed::<DB>().unwrap();
-        let lease = typed.acquire().await.unwrap();
+        let mut lease = connection.begin().await.unwrap();
         let query = connection.select("select 1", &[]);
         tokio::pin!(query);
         assert!(
@@ -165,7 +155,7 @@ async fn saturated_network_pools_wait_for_an_existing_lease() {
                 .await
                 .is_err()
         );
-        drop(lease);
+        lease.roll_back(None).await.unwrap();
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(3), query)
                 .await
@@ -183,12 +173,12 @@ async fn saturated_network_pools_wait_for_an_existing_lease() {
     tokio::join!(
         async {
             if let Some(url) = postgres {
-                verify::<Postgres>(&url).await;
+                verify(&url).await;
             }
         },
         async {
             if let Some(url) = mysql {
-                verify::<MySql>(&url).await;
+                verify(&url).await;
             }
         },
     );
@@ -1294,7 +1284,7 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
             "unavailable": make(true, Endpoint::hosts([invalid.clone()])),
         }}),
     );
-    for (name, native) in [("native", true), ("compat", false)] {
+    for name in ["native", "compat"] {
         let write_selector = format!("{name}::write");
         let writer = manager.connection(write_selector.as_str()).unwrap();
         let connection = manager.connection(Some(name)).unwrap();
@@ -1319,14 +1309,8 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
                 connection.scalar(sql, &[]).await.unwrap(),
                 "endpoint-reader".into()
             );
-            if !native {
-                let typed = writer.typed::<sqlx::Postgres>().unwrap();
-                assert!(typed.acquire().await.is_ok());
-            }
-        } else if !native {
-            let typed = writer.typed::<sqlx::MySql>().unwrap();
-            assert!(typed.acquire().await.is_ok());
         }
+        assert!(!writer.server_version().await.unwrap().is_empty());
     }
     assert!(
         manager

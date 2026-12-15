@@ -412,16 +412,12 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
     test.assert_database_missing("items", &[("name", "http".into())])
         .await?;
 
-    use sqlx::MySql;
-
-    let typed = external.typed::<MySql>()?;
-    let mut pooled = typed.acquire().await?;
-    let count: i64 = sqlx::query_scalar("SELECT CAST(count(*) AS SIGNED) FROM items")
-        .fetch_one(&mut *pooled)
+    let count = external
+        .query("SELECT CAST(count(*) AS SIGNED) FROM items")
+        .scalar::<i64>()
         .await?;
-    assert_eq!(count, 1);
-    drop(pooled);
-    let mut native_transaction = typed.begin_transaction().await?;
+    assert_eq!(count, Some(1));
+    let mut native_transaction = external.begin_transaction().await?;
     native_transaction
         .query("INSERT INTO items (name) VALUES (?)")
         .bind("managed")
@@ -437,9 +433,13 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
 
     test.database_transaction(|test| {
         Box::pin(async {
-            let db = test.database().await?.typed::<MySql>()?;
-            assert!(db.acquire().await.is_err());
-            assert!(db.clone().outside_transaction().acquire().await.is_err());
+            let db = test.database().await?;
+            assert_eq!(
+                db.query("SELECT count(*) FROM items")
+                    .scalar::<i64>()
+                    .await?,
+                Some(1)
+            );
             let mut nested = db.begin_transaction().await?;
             nested
                 .query("INSERT INTO items (name) VALUES (?)")
