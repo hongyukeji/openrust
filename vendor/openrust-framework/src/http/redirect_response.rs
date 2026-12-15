@@ -257,35 +257,6 @@ impl RedirectResponse {
     }
 }
 
-impl Request {
-    pub(crate) fn old_input_snapshot(&self) -> serde_json::Map<String, Value> {
-        let Some(mut input @ Value::Object(_)) = self.input_snapshot() else {
-            return Default::default();
-        };
-        self.sanitize_old_input(&mut input);
-        match input {
-            Value::Object(fields) => fields,
-            _ => Default::default(),
-        }
-    }
-
-    fn sanitize_old_input(&self, input: &mut Value) {
-        use crate::contracts::container::Container as _;
-        let exclusions = self
-            .exceptions
-            .as_ref()
-            .and_then(std::sync::Weak::upgrade)
-            .and_then(|owner| {
-                owner
-                    .make::<dyn crate::contracts::debug::ExceptionHandler>()
-                    .ok()
-            })
-            .map(|handler| handler.flash_exclusions())
-            .unwrap_or_default();
-        crate::foundation::exceptions::sanitize_input(self, input, &exclusions);
-    }
-}
-
 impl From<RedirectResponse> for Response {
     fn from(redirect: RedirectResponse) -> Self {
         redirect.0

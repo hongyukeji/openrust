@@ -360,6 +360,8 @@ A JSON request updates its JSON input. A non-JSON GET or HEAD updates the query 
 
 In a route with session middleware, use `request.flash().await?` to store the current input for the next request. Use `request.flash_only(&["profile.name", "page"]).await?` to select specific fields or `request.flash_except(&["password", "password_confirmation"]).await?` to exclude fields. Selection supports dotted paths. Uploaded files remain in the file bag.
 
+`flash`, `flash_only` and `flash_except` remove password fields, validation secrets and paths configured with `dont_flash` after selecting input. Explicit selection does not override these exclusions.
+
 Read the result with `request.old(Some("profile.name"))` or retrieve the bag with `request.old(None)`. An exact key takes precedence over a dotted path. Explicit null remains available as `Some(Value::Null)`. Use `Option` methods to supply a fallback when the value is missing.
 
 Use `request.flush()?` to replace the old input with an empty bag. The other session values remain available. Old input expires after the following request.

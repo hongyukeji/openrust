@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 native_errors_registration、session_http 和 validation_password_input，核对请求闪存的默认与自定义排除。
+
 - [ ] LR-02：运行 package_assets，核对 Session::old 与模板的嵌套路径、扁平同名键和数组下标。
 
 - [ ] LR-02：运行 typed_form_errors、package_assets、validation_password_input，补视图请求快照的敏感字段与未加载正文验收。

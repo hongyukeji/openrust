@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：请求闪存、视图和重定向共用敏感字段过滤，已补 HTTP 用例，未运行。
+
 LR-02：类型化会话与 MiniJinja 的旧输入按点路径读取，保留视图到会话的回退。未编译验收。
 
 LR-02：Redirect 和 View 接受 with_input(&Request)，手工映射迁至 View::with_input_map。未编译验收。

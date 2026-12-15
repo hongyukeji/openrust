@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 errors/input.rs 的 scrub_input：本地 Request::flash、flash_only、flash_except 扩展入口统一遵循密码与 dont_flash 排除规则，显式选择不再绕过排除。native_errors_registration 待运行。前批 e66c4aab9 已推送 master。
+
 对照 7837d40d8 http/input.rs 的 get、session/mod.rs 的 old 与 view/jinja.rs：类型化 Session 和 MiniJinja 的 old 按点分段。扁平带点键需迁为嵌套对象，传统 Store::get_old_input 不变。package_assets 待运行。前批 c003e8407 已推送 master。
 
 对照 7837d40d8 errors/input.rs：View::with_input(map) 迁移为 with_input_map(map)，已定位 package_assets 三处消费者；新 View 和 Redirect 的 with_input(&Request) 使用已解析输入快照，未加载正文时须先 load_input。旧 RedirectResponse 异步入口保留。前批 77d8d8d64 已推送 master。

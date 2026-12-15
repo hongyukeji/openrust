@@ -362,6 +362,8 @@ JSON 請求更新 JSON 輸入。非 JSON 的 GET 或 HEAD 更新查詢資料。�
 
 在使用工作階段中介層的路由中，用 `request.flash().await?` 儲存目前輸入，供下一次請求讀取。用 `request.flash_only(&["profile.name", "page"]).await?` 選取欄位，或用 `request.flash_except(&["password", "password_confirmation"]).await?` 排除欄位。欄位選擇支援點路徑。上傳檔案保存在檔案資料中。
 
+`flash`、`flash_only` 和 `flash_except` 在選取輸入後會移除密碼欄位、驗證器標記的敏感欄位和 `dont_flash` 指定的路徑。明確選取欄位不能覆寫這些排除規則。
+
 用 `request.old(Some("profile.name"))` 讀取舊輸入的一個欄位，或用 `request.old(None)` 取得整份資料。先比對字面鍵，再解析點路徑。明確空值保留為 `Some(Value::Null)`，缺少時可用 `Option` 方法提供預設值。
 
 用 `request.flush()?` 將舊輸入替換為空。工作階段內的其他值仍可讀取。舊輸入在下一次請求結束後過期。

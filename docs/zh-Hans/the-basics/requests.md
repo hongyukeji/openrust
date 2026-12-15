@@ -362,6 +362,8 @@ JSON 请求更新 JSON 输入。非 JSON 的 GET 或 HEAD 更新查询数据。�
 
 在使用会话中间件的路由中，用 `request.flash().await?` 保存当前输入供下一次请求读取。用 `request.flash_only(&["profile.name", "page"]).await?` 选取字段，或用 `request.flash_except(&["password", "password_confirmation"]).await?` 排除字段。字段选择支持点路径。上传文件保存在文件数据中。
 
+`flash`、`flash_only` 和 `flash_except` 在选择输入后会移除密码字段、验证器标记的敏感字段和 `dont_flash` 指定的路径。显式选择字段不能覆盖这些排除规则。
+
 用 `request.old(Some("profile.name"))` 读取旧输入的一个字段，或用 `request.old(None)` 获取整袋数据。先匹配字面键，再解析点路径。显式空值保留为 `Some(Value::Null)`，缺失时可用 `Option` 方法提供默认值。
 
 用 `request.flush()?` 将旧输入替换为空。会话内的其他值仍可读取。旧输入在下一次请求结束后过期。

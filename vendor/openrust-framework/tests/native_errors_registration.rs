@@ -157,6 +157,20 @@ async fn native_reporters_receive_the_owned_error_and_skip_client_errors() {
     assert_eq!(*calls.lock().unwrap(), ["typed", "all"]);
 }
 
+fn flash_sensitive_form(
+    request: &mut Request,
+) -> openrust::http::HttpFuture<'_, Result<openrust::http::RedirectResponse, HttpError>> {
+    Box::pin(async move {
+        let mode = request.route("mode").unwrap_or_default().to_owned();
+        match mode.as_str() {
+            "only" => request.flash_only(&["profile", "password", "note"]).await?,
+            "except" => request.flash_except(&["unused"]).await?,
+            _ => request.flash().await?,
+        }
+        Ok(Redirect::to("/previous", Default::default())?)
+    })
+}
+
 fn submit_sensitive_form(
     request: &mut Request,
 ) -> openrust::http::HttpFuture<'_, Result<openrust::http::RedirectResponse, HttpError>> {
@@ -188,11 +202,24 @@ async fn native_flash_exclusions_apply_to_an_explicit_redirect() {
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/submit", submit_sensitive_form)?;
+                Route::get("/flash/{mode}", flash_sensitive_form)?;
                 Ok(())
             }))
     })
     .unwrap();
 
+    for mode in ["all", "only", "except"] {
+        let url = format!(
+            "/flash/{mode}?profile%5Baccount%5D=hidden&profile%5Bname%5D=visible&password=hidden&note=visible"
+        );
+        MakesHttpRequests::get(app.app(), &url)
+            .await
+            .assert_redirect_to("/previous")
+            .assert_session_has(
+                "_old_input",
+                json!({"profile":{"name":"visible"}, "note":"visible"}),
+            );
+    }
     MakesHttpRequests::get(app.app(), "/submit")
         .await
         .assert_redirect_to("/previous")
