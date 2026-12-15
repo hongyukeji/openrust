@@ -119,7 +119,7 @@ impl Session {
 
     pub fn try_old<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, HttpError> {
         Ok(self
-            .read(|store| store.get_old_input(Some(key)).cloned())?
+            .read(|store| super::old_input_field(store.get("_old_input")?, key).cloned())?
             .and_then(|value| serde_json::from_value(value).ok()))
     }
 

@@ -12,10 +12,8 @@ use crate::{
     contracts::routing::UrlRoutable,
     http::{HttpError, HttpFuture},
     routing::{UrlError, UrlResult, UrlValue},
-    support::{
-        Arr,
-        facades::{App, Url, Vite},
-    },
+    session::old_input_field,
+    support::facades::{App, Url, Vite},
     url::Params,
 };
 
@@ -311,12 +309,12 @@ fn helpers(environment: &mut Environment<'static>, format: Format) {
                 .and_then(|input| {
                     input
                         .downcast_object_ref::<RenderInput>()
-                        .and_then(|input| Arr::get(&input.0, key))
+                        .and_then(|input| old_input_field(&input.0, key))
                         .map(Value::from_serialize)
                 })
                 .or_else(|| {
                     session_value(state, |session| {
-                        Arr::get(session.get("_old_input")?, key).map(Value::from_serialize)
+                        old_input_field(session.get("_old_input")?, key).map(Value::from_serialize)
                     })
                     .flatten()
                 })

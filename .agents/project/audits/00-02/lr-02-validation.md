@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 http/input.rs 的 get、session/mod.rs 的 old 与 view/jinja.rs：类型化 Session 和 MiniJinja 的 old 按点分段。扁平带点键需迁为嵌套对象，传统 Store::get_old_input 不变。package_assets 待运行。前批 c003e8407 已推送 master。
+
 对照 7837d40d8 errors/input.rs：View::with_input(map) 迁移为 with_input_map(map)，已定位 package_assets 三处消费者；新 View 和 Redirect 的 with_input(&Request) 使用已解析输入快照，未加载正文时须先 load_input。旧 RedirectResponse 异步入口保留。前批 77d8d8d64 已推送 master。
 
 对照 7837d40d8 validation/invalid_input.rs：类型化自动重定向与显式 Redirect 一致，不再续存旧表单。Valid 解码、规则和 InvalidInput 路径标识来源，传统验证异常仍调用 flash_errors。typed_form_errors 增加同会话旧错误前置请求，未运行。前批 22a64d4ed 已推送 master。

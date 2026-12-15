@@ -24,6 +24,8 @@
 
 直接回填表單用 `view("form", ()).with_input(&request)`，重新導向後回填用 `Redirect::back().with_input(&request)`。兩者都讀取已解析的輸入快照，並過濾密碼欄位和設定的排除項目。若尚未載入本文，先呼叫 `request.load_input().await?`。手動過濾的對應表請從 `view.with_input(map)` 遷移到 `view.with_input_map(map)`。
 
+MiniJinja 的 `old("items.0.code")` 和型別化 `Session::old` 逐層讀取物件和陣列。名為 `items.0.code` 的扁平鍵不能覆蓋巢狀值。檢視中缺少該路徑時，`old()` 先查詢工作階段，再使用預設值。
+
 HTML 視圖會逸出一般值，`with_html(...)` 繫結的可信 HTML 會直接呈現。純文字郵件視圖依原文輸出值。使用 `view(...).fragment("summary")` 可單獨呈現具名區塊。
 
 ### 格式化日期、JavaScript 與屬性 {#jinja-formatting-helpers}

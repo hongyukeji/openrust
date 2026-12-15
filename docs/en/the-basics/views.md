@@ -24,6 +24,8 @@ On Web routes with a session, `session(key)`, `csrf_token()` and `csrf_field()` 
 
 Use `view("form", ()).with_input(&request)` to repopulate a form directly, or `Redirect::back().with_input(&request)` to flash input for the next request. Both use the parsed input snapshot and exclude password fields and configured exclusions. If the body has not been loaded, call `request.load_input().await?` first. For a manually filtered map, replace `view.with_input(map)` with `view.with_input_map(map)`.
 
+The MiniJinja helper `old("items.0.code")` and typed `Session::old` traverse nested objects and arrays. A literal key named `items.0.code` does not override the nested value. If the view lacks the path, `old()` checks the session before using the fallback.
+
 HTML views escape ordinary values and render trusted `with_html(...)` bindings as markup. A plain-text mail view renders values without HTML escaping. A named block can be rendered on its own with `view(...).fragment("summary")`.
 
 ### Formatting dates, JavaScript, and attributes {#jinja-formatting-helpers}

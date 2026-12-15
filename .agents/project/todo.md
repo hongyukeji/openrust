@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 package_assets，核对 Session::old 与模板的嵌套路径、扁平同名键和数组下标。
+
 - [ ] LR-02：运行 typed_form_errors、package_assets、validation_password_input，补视图请求快照的敏感字段与未加载正文验收。
 
 - [ ] LR-02：运行 typed_form_errors 和 validation_web，核对连续提交时类型化与传统验证器的错误袋隔离边界。

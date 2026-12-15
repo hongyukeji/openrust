@@ -323,13 +323,21 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                             let session = request.session_mut()?;
                             session.put("notice", json!("<session>"))?;
                             session.flash_input(
-                                json!({"profile": {"town": "flash"}, "name": "flash name"}),
+                                json!({
+                                    "profile": {"town": "flash"},
+                                    "profile.town": "flat",
+                                    "name": "flash name"
+                                }),
                             )?;
                             Ok::<_, HttpError>(
                                 view("form", ())
                                     .with_html("banner", Html::raw("<b>trusted</b>"))
                                     .with_input_map(
-                                        [("name".into(), json!("explicit name"))]
+                                        [
+                                            ("name".into(), json!("explicit name")),
+                                            ("profile.town".into(), json!("flat override")),
+                                            ("items".into(), json!([{"code": "nested"}])),
+                                        ]
                                             .into_iter()
                                             .collect(),
                                     ),
@@ -364,7 +372,7 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
     for (name, source) in [
         (
             "form.html",
-            r#"{{ csrf_field() }}{{ csrf_token() }}|{{ session("notice") }}|{{ old("name") }}|{{ old("profile.town") }}|{{ old("missing", "fallback") }}|{{ error("email") }}|{{ error("name", form="login") }}|{{ banner }}"#,
+            r#"{{ csrf_field() }}{{ csrf_token() }}|{{ session("notice") }}|{{ old("name") }}|{{ old("profile.town") }}|{{ old("items.0.code") }}|{{ old("missing", "fallback") }}|{{ error("email") }}|{{ error("name", form="login") }}|{{ banner }}"#,
         ),
         (
             "blocks.html",
@@ -396,7 +404,7 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
     assert!(field.contains(&format!("name=\"_token\" value=\"{token}\"")));
     assert_eq!(
         messages,
-        "&lt;session&gt;|explicit name|flash|fallback|&lt;invalid email&gt;|login error|<b>trusted</b>"
+        "&lt;session&gt;|explicit name|flash|nested|fallback|&lt;invalid email&gt;|login error|<b>trusted</b>"
     );
     app.get("/jinja-no-session")
         .await

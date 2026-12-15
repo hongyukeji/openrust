@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：类型化会话与 MiniJinja 的旧输入按点路径读取，保留视图到会话的回退。未编译验收。
+
 LR-02：Redirect 和 View 接受 with_input(&Request)，手工映射迁至 View::with_input_map。未编译验收。
 
 LR-02：类型化验证失败自动重定向仅暂存当前表单，旧验证器保留错误袋合并。未编译验收。

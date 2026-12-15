@@ -3,6 +3,20 @@
 /// Web 会话守卫保存登录用户标识的路径。
 pub const USER_ID_KEY: &str = "_auth.web.id";
 
+/// 表单路径逐段读取，带点的字面键不能覆盖嵌套字段。
+pub(crate) fn old_input_field<'a>(
+    input: &'a serde_json::Value,
+    path: &str,
+) -> Option<&'a serde_json::Value> {
+    let mut parts = path.split('.');
+    let root = input.as_object()?.get(parts.next()?)?;
+    parts.try_fold(root, |value, part| match value {
+        serde_json::Value::Array(items) => items.get(part.parse::<usize>().ok()?),
+        serde_json::Value::Object(fields) => fields.get(part),
+        _ => None,
+    })
+}
+
 mod array_session_handler;
 mod blocking;
 mod cache_based_session_handler;
