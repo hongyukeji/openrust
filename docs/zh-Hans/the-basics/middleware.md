@@ -18,11 +18,24 @@
 
 ## 以异步函数编写中间件 {#function-middleware}
 
-使用 `#[middleware]` 把函数转换为类型化中间件工厂。在 `&mut Request` 和 `Next` 之前声明路由抽取项和服务依赖，在其后声明配置值。生成的工厂创建中间件值，每次请求会克隆配置值。函数可返回 `Response` 或 `Result<Response, HttpError>`。
+按值传入 `Request` 时，`#[middleware]` 生成与函数同名的类型。注册 `pass_through` 时不加括号。`Next` 后的配置参数成为元组字段。`Request` 前的参数使用 Axum 的 `FromRequestParts<()>` 提取，失败时直接返回拒绝响应，不调用下游。返回值可用 `Response` 或 `openrust::Result<Response>`。
+
+```rust
+use openrust::http::{Next, Request, Response, middleware};
+
+#[middleware]
+async fn pass_through(request: Request, next: Next) -> openrust::Result<Response> {
+    Ok(next.run(request).await)
+}
+```
+
+`make:middleware` 生成 `openrust::http::Middleware` 实现。其 `async fn handle(&self, request: Request, next: Next) -> openrust::Result<Response>` 可以把 `next` 传给接收 `Next` 的辅助函数。保留借用请求的实现时，导入 `openrust::contracts::http::Middleware`，将 `Next<'a>` 改为 `openrust::http::BorrowedNext<'a>`。
+
+使用 `#[middleware]` 把函数转换为类型化中间件工厂。在 `&mut Request` 和 `BorrowedNext` 之前声明路由抽取项和服务依赖，在其后声明配置值。生成的工厂创建中间件值，每次请求会克隆配置值。函数可返回 `Response` 或 `Result<Response, HttpError>`。
 
 ```rust
 use openrust::{
-    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    http::{HttpError, BorrowedNext, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router, RoutingError},
 };
 
@@ -35,7 +48,7 @@ struct Article {
 async fn match_parity(
     Params(article): Params<Article>,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
     expected: u64,
 ) -> Result<Response, HttpError> {
     if article.id % 2 != expected {
@@ -117,15 +130,16 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 
 在 `with_middleware` 中调用 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全局、Web 和 API 栈中的匹配项。在 `web` 或 `api` 回调中调用同名方法即可单独修改一组。替换项插入每个栈的第一个匹配位置，其余匹配项会被移除。`contains` 和 `remove` 均可通过 Tower 层类型或 `Layer<L>` 匹配。要更改自定义命名组的内容，请修改它的注册。
 
+`TrimStrings::except` 保留默认密码字段例外，并添加指定路径。对已有实例使用 `trim.extend_exceptions(paths)` 追加例外。裁剪只移除首尾的 Unicode 空白字符和 NUL 字符。
+
 ```rust
 use openrust::{
-    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
     http::MiddlewareConfig,
 };
 
 fn configure(middleware: &mut MiddlewareConfig) {
-    let mut trim = TrimStrings::default();
-    trim.except(["reference"]);
+    let trim = TrimStrings::except(["reference"]);
     middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
 }
 ```
@@ -143,6 +157,10 @@ fn configure(middleware: &mut MiddlewareConfig) {
 multipart 表单需要把 `_method` 放在首个文件字段前。没有声明长度或超过全局缓冲额度的 URL 编码表单，可通过请求头或查询参数指定覆写方法。应用需要自定义策略时，使用 `MethodOverride::new`。
 
 ## Tower 层 {#tower-layers}
+
+用 `MiddlewareGroup::apply_to_router(router)` 在 Axum 匹配路由前执行中间件，未命中的请求也会经过该组。独立组请直接传入实例；未解析的名称和未初始化的有状态 API 中间件会在组装时触发 panic。原生 Tower 中间件可实现 `openrust::http::Around`，用 `AroundLayer` 包装，通过 `call_next(next, request).await` 转发请求。
+
+复用已配置的 Web 或 API 组时，默认成员和编辑顺序都会保留。普通路由在应用组装时解析名称；独立路由使用调用时已有的配置递归展开嵌套组，遇到循环引用会拒绝装配。
 
 用 `openrust::http::layer` 包装服务错误类型为 `Infallible` 的 Tower 层，可应用到单条路由、路由组、资源动作或全局中间件栈。在 `with_middleware` 中通过 `prepend` 或 `append` 注册全局层。全局层也处理路由错误响应，GET 和 HEAD 健康探测会跳过全局栈。Tower 层传递原生 HTTP 请求时，处理器在当前应用和请求作用域内运行。可用 `without_middleware_type` 按层类型排除继承的路由层。
 

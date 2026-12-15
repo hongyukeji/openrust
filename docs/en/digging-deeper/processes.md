@@ -33,7 +33,11 @@ With the native process builder, `quietly()` discards retained output while stil
 
 Native `ProcessResult` exposes the command line, an optional exit code, output text via `output()` and `error_output()`, and the original bytes via `output_bytes()` and `error_output_bytes()`. A signal-terminated process has no exit code. `ensure_successful()` returns a `ProcessFailed` containing the result on failure. When execution exceeds a deadline, downcast the application error to `ProcessTimedOut` to inspect the captured result, the limit and whether it was an idle timeout. Factory and facade consumers use `FactoryProcessResult`, which retains the command and byte-oriented methods.
 
+Use `run()` when you only need the final result or an `on_output` callback. It does not queue a separate stream of chunks. Use `start()` when you need to read chunks yourself.
+
 The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits.
+
+After the main process exits, the native API drains remaining output for up to 100 ms. Background descendants can keep running, but inherited pipes no longer hold up `wait()` indefinitely. Calling `wait()` or `stop()` immediately releases the unread chunk queue unless you already took it with `chunks()`. This does not disable `on_output` or change whether the final result captures output.
 
 ```rust
 use openrust::{process::Process, stream::StreamExt};

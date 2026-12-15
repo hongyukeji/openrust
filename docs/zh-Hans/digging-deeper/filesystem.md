@@ -12,6 +12,14 @@ let state = disk.json::<serde_json::Value>("reports/state.json").await?;
 
 `storage::manager()` 获取应用存储管理器。`storage::build` 按需创建本地盘或 S3 盘，不注册盘名，也不替换默认盘。本地相对根目录以应用根目录为起点。按需创建的本地盘暂不支持 HTTP 挂载。
 
+`storage::StorageManager::new(&config, base_path)` 使用 `Filesystems` 配置快照和独立的磁盘注册表。本地相对根目录以 `base_path` 为起点。读穿盘的 `copy` 和 `move_to` 可将备用盘文件直接复制到主盘目标路径，不额外回填原路径。移动操作在目标写入成功后才删除备用副本。
+
+调用 `temporary_url` 和 `temporary_upload_url` 时请传入磁盘原始路径，不要预先进行 URL 编码。例如，文件名 `part%2Fone.txt` 在链接中应为 `part%252Fone.txt`。此前路径重复编码的本地链接需重新签发。
+
+使用 `read_stream` 时请读取到流结束并传递流错误。完整读取时，源文件提前结束会返回 `UnexpectedEof`，超出声明长度会返回 `InvalidData`。即使客户端只请求部分字节，读穿磁盘也会先核对暂存的备用文件长度，再回填主盘。
+
+生成本地挂载链接时，请使用当前应用注册的磁盘。独立管理器不能凭同名磁盘复用挂载。`Disk::temporary_url` 和 `Disk::temporary_upload_url` 在调用时就将相对有效期换算为截止时间，不会等到 `await` 时才计算。
+
 ```rust
 use openrust::{config::filesystems::LocalDisk, storage};
 
@@ -22,6 +30,8 @@ exports.put("summary.txt", "ready").await?;
 `ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` 默认创建私有桶配置，签名区域为 `auto`。私有文件使用临时地址，仅公开桶设置 `.public_url(base)`。`MANAGED_CLOUD_DISK_CONFIG` 现使用 `managed_cloud` 驱动，升级后需重建配置缓存。
 
 迁移时，`storage::build(ReadThroughDisk::new("s3", "local"))` 仅在 `s3` 缺少文件时读取 `local`，并默认尝试回填 `s3`。使用 `without_promotion()` 禁用回填，或用 `throw_on_promotion_failure()` 让回填失败时读取也失败。写入和列举只使用主盘，删除时先删备用盘副本。
+
+启用回填时，应用需要能写入管理器基础目录下的 `target/tmp`，用于暂存完整文件。默认情况下，写入主盘失败时，应用会报告异常并返回暂存内容。
 
 ```rust
 use openrust::{config::filesystems::ReadThroughDisk, storage};
@@ -84,6 +94,8 @@ local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await
 `storage` 按遍历顺序返回本地条目，按页读取 S3 条目，不保证排序。S3 使用末尾带 `/` 的对象标记目录。删除 `reports` 目录只删除 `reports/` 前缀下的对象，不删除同名文件 `reports` 或 `reports-old/` 下的对象。
 
 使用相对路径。框架会合并重复的分隔符并忽略 `.`，遇到 `..`、绝对路径或保留的暂存文件名时返回 `storage::InvalidPath`。向 `files` 或 `directories` 传入 `""` 可列出根目录，递归列举用 `all_files` 或 `all_directories`。列表错误通过流返回。`delete_directory` 不允许删除根目录。
+
+自定义驱动可覆盖 `Filesystem::list_entries(directory, recursive, directories)`，按需读取分页结果。返回相对磁盘根目录的路径，使用 `/` 分隔。`recursive` 为真时包含子目录中的条目，`directories` 为真时列出目录而非文件。默认实现会先完整加载现有 `files` 或 `directories` 的结果，再逐项返回。
 
 ## 配置
 

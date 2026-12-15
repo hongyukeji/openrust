@@ -2,15 +2,23 @@
 
 Set `BROADCAST_QUEUE_CONNECTION` and `BROADCAST_QUEUE` for queued broadcasts. Both ordinary and typed events can override either setting independently. Immediate broadcasts bypass the queue. An invalid default broadcaster or unknown broadcast queue connection causes `StartupError::Broadcast` at startup.
 
+Native queued broadcasts use `broadcast.deliver.v1`. Workers show the event type or, for anonymous broadcasts, the broadcast name. Delivery runs at most three times, with delays of 1 and 5 seconds. Reverb HTTP 4xx responses stop retries except for 408, 409, and 429.
+
+Reverb signs each batch of up to 100 channels separately. Only HTTP 2xx counts as success. A redirect or other error stops the remaining batches. A queue retry starts again with the first batch, so consumers should tolerate duplicate deliveries.
+
 ## Broadcast connections
 
 Set `BROADCAST_CONNECTION` to the connection name defined in `config/broadcasting.rs`. The default `null` connection discards deliveries. The `log` driver writes the channel names, event name, payload, and originating socket to the application log.
+
+Serialize `openrust::config::broadcasting::Broadcasting::from_env(env)` with `serde_json::to_value` for typed configuration. Its default `discard` connection drops deliveries like the skeleton’s `null`. Register `Reverb::new(app_id, key, secret).endpoint(origin)` with `add_connection`. Use an HTTP or HTTPS origin and a positive timeout (default: ten seconds). For proxy paths use `options` instead of `endpoint`.
 
 A provider can resolve `BroadcastManager` and call `extend` with a driver name and constructor. The manager passes the selected connection's configuration to that constructor. Drivers implement `Broadcaster` to deliver events and produce authorization responses.
 
 ## Authorizing channels
 
 Register typed private channel handlers with `Routing::channels`. This registers POST `/broadcasting/auth` in the web middleware group with request forgery protection and scoped model bindings. Authorization responses use `Cache-Control: no-store, private`. Existing applications using `Broadcast::channel` with `with_broadcasting` retain their GET and POST authorization routes.
+
+Reverb checks `socket_id` before invoking the authorization callback. Use two nonempty groups of ASCII digits separated by a dot, up to 200 bytes in total. A malformed socket ID or an empty private or presence channel name returns 400. Public and `private-encrypted-` channels cannot be authorized here (403). Body read errors retain their HTTP status.
 
 A typed registration function takes `&mut Channels` and can register `channels.private("example-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
 

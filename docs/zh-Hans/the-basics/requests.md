@@ -38,6 +38,8 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 ## 请求路径、主机和 URL {#request-path-host-and-method}
 
+请求和可信代理提供的主机名只接受 ASCII 字母、数字、点、下划线和连字符，IPv6 地址须用方括号包裹。显式端口须为一至五位十进制数字，且不能超出 `u16` 范围。可信代理的 `X-Forwarded-Port` 还须非零。
+
 `path()` 返回保留斜杠与路由挂载前缀的原始编码路径。用 `trimmed_path()` 读取去掉两端斜杠的应用路径，或用 `decoded_path()` 进一步进行百分号解码。`segments()` 和从 1 开始的 `segment(index)` 读取解码后的应用路径段。`is(pattern)` 匹配解码后的应用路径，`resembles(pattern)` 匹配原始编码路径并忽略两端斜杠。`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。
 
 `origin()` 返回生效的协议和主机，并保留显式端口。`url()` 加上原始编码路径，`full_url()` 还保留原始查询串的顺序和编码，均返回 `String`。需要包含可信代理基础路径及规范化查询的应用 URL 时，使用 `normalized_url()?` 和 `normalized_full_url()?`。请求门面、Blade 请求助手及 `full_url_is(patterns)?` 使用这种应用 URL。签名验证使用原始请求目标。

@@ -25,6 +25,8 @@ broadcast::private("exports.42")
 
 通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
 
+在事务内派发普通类型化事件时，所有即时监听器成功后，才会登记广播和其余监听器。即使调用方捕获即时监听器错误并提交事务，本次失败的派发也不会留下待执行的广播或普通类型化监听器。提交后先广播，再运行其余监听器。
+
 使用 `#[derive(openrust::event::Event)]` 声明类型化事件，通过 `.dispatch().await?` 派发事件值。事件类型上的 `#[event(at_dispatch)]` 使同步监听器在派发时执行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 声明异步监听函数。应用事件服务启动时发现 `app` crate 内的监听器。其他 crate 可通过应用 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口注册。每个应用仅发现同一 crate 一次。
 
 使用 `#[event::listener(queued, queue = "people", tries = 2)]` 声明异步函数或固有 `impl` 形式的队列监听器。事件类型须实现 `Queueable`。队列监听函数接收 `Event<T>`、可选的注入服务或配置分区和 `&Attempt`。`impl` 形式声明 `async fn handle`，可自定义 `should_queue`、`failed`、`middleware` 和需配置 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 设置派发选项。宏独立于事件发现注册对应的队列 Worker 处理器。

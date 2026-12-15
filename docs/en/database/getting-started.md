@@ -179,6 +179,8 @@ Use `Db::connection(Some("reporting"))` to select a configured connection by nam
 
 Use `Db::using_connection` when queries, models, and transactions started in a future should share a named default. Explicitly named connections still take precedence. The previous default applies again when the future returns, panics, or is dropped. Connection lookup occurs when the operation needs the connection.
 
+Use `db::using_connection` in an application scope to return any future output unchanged, including a plain value such as `db::using_connection("reporting", async { db::manager().default_connection_name() }).await`.
+
 ```rust
 use openrust::database::Db;
 
@@ -230,6 +232,18 @@ PostgreSQL query results can decode text types, enum labels, `citext`, `json`, a
 
 Set `ConnectionConfig::time_precision` to `0` through `6` to control fractional seconds. Typed connections default to `6`. `DB_TIME_PRECISION` overrides the default connection when using `Database::apply_env`.
 
+When `SUM` returns PostgreSQL `NUMERIC` or MySQL `DECIMAL`, `scalar::<i64>()` accepts `42.00` but rejects `42.01` and values outside the `i64` range. Text columns are not converted. A derived `Newtype` follows the decoding rules of its inner type.
+
+Use `db::Value::json(value)` to bind a serializable value explicitly as JSON. For example, `db::Value::json(vec![1_u8, 2])` binds `[1,2]` instead of binary data. Serialization failures are reported when the query executes.
+
+SQLite typed SQL stores instants in UTC with an explicit `+00:00` offset, for example `2024-02-29T23:30:00.120+00:00`. Local date-time values keep their wall time without an offset. Both the native and SQLx drivers truncate fractional seconds before formatting.
+
+PostgreSQL binary decoding rejects infinite dates and timestamps, values outside the supported calendar range, and `TIME '24:00:00'`. Use `try_get` to handle the column error or cast the value to text in SQL if you need its literal representation.
+
+MySQL and MariaDB `TIME` can represent a duration. Read negative values and durations of 24 hours or more as text, not as a time of day. Binary all-zero dates decode as `NULL`; midnight remains a valid time.
+
+When decoding SQLite results into Jiff `DateTime` or `Timestamp`, integers are Unix seconds and floating-point values are Julian days. For text, `DateTime` preserves local clock fields while `Timestamp` applies the offset, assuming UTC if none is given.
+
 Framework queries truncate typed time and date-time parameters to the configured precision before encoding them. Schema time columns use the connection precision when they omit a width. An explicit column width takes precedence for the column definition.
 
 #### Configuring Read and Write Endpoints {#typed-database-endpoints}
@@ -259,6 +273,8 @@ Use `ConnectionConfig::mysql(MySqlOptions::new())` or `ConnectionConfig::mariadb
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}
 
 `Db::disconnect` retires the current read and write pools. The next asynchronous operation opens fresh pools. `Db::reconnect` refreshes them immediately from the current configuration, preserving the logical connection and its query log. `Db::purge` also removes the cached connection. The next lookup creates a new logical connection.
+
+`Db::purge` preserves active transactions and read routing state. Existing handles keep their original pools, while later lookups get new pools. To retire the original pools immediately, call `Db::disconnect` before `Db::purge`.
 
 An in-flight transaction remains on its original session until it ends. Connections that already hold a session can finish their work while new operations use the replacement pools.
 
@@ -361,6 +377,14 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 ### Listening for Query Events {#listening-for-query-events}
 
+`db::listen` and `DatabaseManager::listen` register synchronous `QueryInfo` callbacks across managed connections. `connection.listen` applies only to that connection and its clones. Manager callbacks run first. A cursor reports its first successful response once. For the original `QueryExecuted` event API, replace `connection.listen(listener)?` with `connection.listen_event(listener)?`; `Db::listen` is unchanged.
+
+A cursor that fails before its first response sends no success notification. If a later fetch fails, the listener has already run once. Inspect `error.query_error()` for the original query and its call site, including when PostgreSQL fetches rows in batches.
+
+Listeners also receive successful transaction and savepoint commands after the session lock is released. A nested rollback and its savepoint release form one notification. Automatic cleanup of a dropped transaction is not reported.
+
+On a manager or connection, `before_starting_transaction` takes a callback receiving the connection name and current depth (zero before the outer transaction). Returning an error prevents the start. Rename asynchronous connection hooks to `before_starting_transaction_with_context`; the `Db` facade retains its asynchronous API.
+
 Use `Db::listen` to observe successful queries on the application's connections. `QueryExecuted` carries the original SQL and bindings, the read or write role, the connection and the elapsed `Duration`. A cursor emits once at the first successful response, including an empty result. The event measures time up to that response. A pooled listener waiting for a connection can resume when the cursor releases its connection, including when the caller drops the cursor early.
 
 ### Monitoring Cumulative Query Time {#monitoring-cumulative-query-time}
@@ -419,7 +443,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 ## Database Transactions
 
-Use `Db::transaction` for the default connection or call `transaction` on a named connection. Within the callback, raw SQL, query builders and models that use the same connection share the transaction's write session. Queries on other connections use their own sessions. The boxed future lets Rust borrow the transaction handle across asynchronous queries. The second argument specifies total attempts. Use `1` for a single attempt. Concurrency failures can rerun the outer callback, so keep side effects outside it or make them safe to repeat.
+Use `connection.transaction(async |tx| { ... })` for one attempt or `connection.transaction_with_attempts(3, async |tx| { ... })` for up to three. Queries and models on the same connection join the transaction. Keep non-repeatable side effects outside retryable callbacks. Migrate existing boxed callbacks to `connection.transaction_boxed(callback, attempts)`. The `Db::transaction` facade still accepts two arguments.
 
 MariaDB with InnoDB snapshot isolation can return error `1020` when the locking read in `first_or_create` or `update_or_create` encounters a row committed after the transaction's snapshot. MariaDB rolls back the whole transaction. With attempts remaining, OpenRust starts a new outer transaction and reruns the callback. A single attempt returns the original database error.
 
@@ -428,23 +452,17 @@ use openrust::database::{Connection, DatabaseResult, Value};
 
 pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
-        .transaction(
-            |transaction| {
-                let connection = connection.clone();
-                Box::pin(async move {
-                    transaction
-                        .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
-                        .await?;
-                    connection
-                        .scalar(
-                            "SELECT COUNT(*) FROM notes WHERE body = ?",
-                            &["hello".into()],
-                        )
-                        .await
-                })
-            },
-            3,
-        )
+        .transaction_with_attempts(3, async |transaction| {
+            transaction
+                .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
+                .await?;
+            connection
+                .scalar(
+                    "SELECT COUNT(*) FROM notes WHERE body = ?",
+                    &["hello".into()],
+                )
+                .await
+        })
         .await
 }
 ```
@@ -465,29 +483,23 @@ use openrust::database::{Connection, DatabaseError, DatabaseResult};
 
 pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
     connection
-        .transaction(
-            |_| {
-                let connection = connection.clone();
-                Box::pin(async move {
-                    let query = connection
-                        .table("cursor_sources")
-                        .r#where("id", ">", minimum)
-                        .order_by_column("id", "asc");
-                    let mut rows = query.cursor();
-                    while let Some(row) = rows.try_next().await? {
-                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
-                        connection
-                            .statement(
-                                "INSERT INTO cursor_copies VALUES ($1)",
-                                std::slice::from_ref(id),
-                            )
-                            .await?;
-                    }
-                    Ok(())
-                })
-            },
-            1,
-        )
+        .transaction(async |_| {
+            let query = connection
+                .table("cursor_sources")
+                .r#where("id", ">", minimum)
+                .order_by_column("id", "asc");
+            let mut rows = query.cursor();
+            while let Some(row) = rows.try_next().await? {
+                let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                connection
+                    .statement(
+                        "INSERT INTO cursor_copies VALUES ($1)",
+                        std::slice::from_ref(id),
+                    )
+                    .await?;
+            }
+            Ok(())
+        })
         .await
 }
 ```
@@ -501,6 +513,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 In managed queries, `bind` records the argument’s Rust type in query diagnostics. `bind_visible` also records the original argument’s `Debug` output. Use `bind` for sensitive values.
 
 Listeners can read `QueryExecuted::query_info()` for managed queries and ordinary SQL on a connection, transaction, or schema session. It includes the connection, driver, SQL with placeholders, binding diagnostics, and the source location. Ordinary positional and named binding values are hidden in `QueryInfo`. For managed queries, a driver failure exposes the same information in the `query` field of `DatabaseError::query_error()`. The formatted error shows the connection, driver and SQL. The underlying driver error is available through `source()`.
+
+`QueryInfo.driver` is a `db::Driver`. Match `db::Driver::MariaDb` separately from `db::Driver::MySql`, or use `info.driver.as_str()` for the configuration key. Binding diagnostics are available as `db::Binding`. Ordinary connection and transaction statements also attach query details on driver execution failures, including SQL Server. Use placeholders: SQL literals remain visible.
 
 `QueryInfo::read` describes the operation even when it uses the writer. `joined_transaction` identifies queries that enter an active transaction through a connection. Queries created directly on a transaction use `false`. `elapsed` measures driver work without time spent waiting for a pool connection or processing cursor rows in application code.
 
@@ -744,11 +758,37 @@ fn register() -> EventResult<()> {
 }
 ```
 
+`db::default_connection()` and `db::connection("reporting")` resolve connections in the current application. Call `driver()` on a connection or transaction to distinguish SQL dialects, including `Driver::MySql` and `Driver::MariaDb`.
+
+`db::manager().connection_names()` lists registered names in sorted order, even before the first query. `db::manager().connect(config)?` creates a separate connection from a `ConnectionConfig` without registering it or changing the default.
+
+`manager.default_connection_name()` follows the current `using_connection` scope. `manager.connection("reporting")?.name()` returns the resolved name. The manager’s `connection`, `disconnect` and `purge` methods accept `&str` or `Option<&str>`. For a `String`, pass `name.as_str()` instead of `Some(&name)`.
+
+Use `manager.add_connection("reporting", config)?` to register or replace a connection at runtime. Existing handles retain their pools. A replacement shares the previous registration’s transaction identity. `manager.remove_connection("reporting")` removes the name; registering it again creates a new identity. These changes are local to the manager.
+
+`manager.configuration("reporting")?` returns a copy of the registered `ConnectionConfig` without opening a pool. Editing the copy leaves the registration unchanged until you pass it to `add_connection`. A successful lookup does not validate the database URL.
+
+`connection.close().await` stops new checkouts across all clones and waits for borrowed connections. Release your own leases first. `connection.disconnect()` permits new pools on the next query, but cannot undo manager shutdown. `configuration()` returns the original configuration snapshot, which may contain credentials. `driver_name()` reports the backend (MySQL for MariaDB); `server_version().await?` queries the writer on every call.
+
+Use bound parameters whenever possible. For values where SQL rejects placeholders, such as a column default, `connection.escape(value)?` converts a `db::Literal` into a dialect-specific `SqlStr` without opening a connection. It accepts strings, byte slices, numbers, booleans and `Option`. It rejects text containing NUL and non-finite floats. Do not use it for table or column names.
+
+Calling `let closing = manager.shutdown();` stops the manager from lending new connections immediately. Finish active transactions and release borrowed connections before `closing.await`. Dropping the future does not reopen the pools. Call `manager.shutdown().await` again to resume waiting. Use `disconnect` instead when you need to reconnect later.
+
+`Application::start` waits for companion services to stop before closing the database. Artisan's `run_terminal` closes it after command termination. Both use the remaining `server.shutdown_timeout` budget and skip managers that were never built. When hosting `into_router()` yourself, close the manager after draining requests and background work.
+
+`db::transaction(async |tx| { ... })` commits on success and rolls back on error. Register follow-up work with `db::after_commit`. For retryable concurrency errors, `db::transaction_with_attempts(3, async |tx| { ... })` allows three attempts including the first. Nested transactions run only once.
+
+Retry limits include attempts that fail while starting the transaction. Only concurrency errors recognized by the current database backend qualify. An error from an after-commit callback does not replay a committed transaction.
+
+Use `openrust::db::begin().await?` on the default connection or `connection.begin().await?` on a named connection. The root transaction has `level() == 1`. `let mut nested = tx.begin().await?;` borrows the parent and creates a savepoint. `nested.commit().await?` releases the savepoint without committing the parent. `nested.rollback().await?` undoes the nested changes. Dropping the handle without committing rolls back the savepoint before the next operation.
+
 ### Transaction Callbacks {#transaction-callbacks}
 
 `Db::before_starting_transaction` registers a hook on the default connection. It runs before an outer transaction or savepoint starts. The hook receives the connection and, for a nested start, the active transaction. Returning an error stops that start.
 
 `Db::after_commit(|| async { … }).await?` registers work in the current transaction. It runs after the outermost successful commit and session release, or immediately when no transaction is active. Rolling back a savepoint discards callbacks registered in that savepoint. Callback failure after commit returns `DatabaseError::AfterCommit` after the data has been saved.
+
+Use `tx.scope(async |tx| { ... }).await?` to join ordinary queries to a manual transaction. Register work with `tx.after_commit(|| async { Ok(()) }).await?`. Registration fails on a closed or interrupted transaction. Existing boxed callbacks can use `scope_boxed` and synchronous registration via `after_commit_boxed`.
 
 `Transaction::after_roll_back` registers a callback for the current level. Callbacks from a committed savepoint remain attached to its parent until the outer transaction finishes. A confirmed rollback runs callbacks for the discarded levels. Outer rollback callbacks run after the session has been released.
 

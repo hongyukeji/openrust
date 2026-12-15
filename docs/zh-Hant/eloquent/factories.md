@@ -24,6 +24,16 @@ Artisan 會寫入 `database/factories/delivery_factory.rs`。在 `definition` �
 
 Faker 格式化器可能失敗時，定義傳回 `DatabaseResult<impl IntoCreate<Delivery>>`。定義失敗的資料列會跳過狀態處理，等待操作時會收到該錯誤。失敗批次不會留下記錄。
 
+在應用程式作用域內呼叫 `openrust::model::Faker::seed(42)`，可重設預設語言下模型工廠的隨機序列。這不會改變獨立的 `fake()` 產生器，也不會清空工廠去重記錄。測試自動種子不會覆蓋明確指定的種子。
+
+缺少應用程式上下文時，`Faker::seed` 會觸發 panic。需要明確處理設定錯誤時使用 `Faker::seed_factory(42)?`。
+
+用 `fake.number(1_u16..=3)` 產生數量，`fake.decimal(10..=500, 2)` 產生價格，`fake.float(1.0..=5.0)` 產生評分。定點小數需要指定上下界，最多支援 18 位小數。用 `fake.pick(&states)` 從非空切片中選取一項，`fake.alphanumeric(12)` 產生英數代碼，`fake.postal_code()` 產生在地化郵遞區號。
+
+`fake.unique().number(1..=3)` 和 `fake.unique().word()` 直接傳回值。產生失敗或整數範圍耗盡時會觸發 panic。使用 `unique_with_reset(false)` 處理錯誤，使用 `unique_with_reset(true)` 清空共用歷史。
+
+`fake.unique_with_reset(false).number(1..=3)?` 在不同整數型別和重疊範圍間共用去重記錄。連續碰撞後會檢查剩餘值，範圍耗盡時傳回錯誤。`fake.unique_with_reset(false).alphanumeric(12)?` 重試時不會增加代碼長度。`postal_code()` 和 `postcode()` 共用去重記錄。
+
 ```rust
 use openrust::{
     database::DatabaseResult,
@@ -42,7 +52,7 @@ pub struct DeliveryFactory;
 
 impl DeliveryFactory {
     fn definition(fake: &mut Faker) -> DatabaseResult<impl IntoCreate<Delivery>> {
-        let label = fake.unique(false).regexify("[A-Z]{3}[0-9]{6}")?;
+        let label = fake.unique_with_reset(false).regexify("[A-Z]{3}[0-9]{6}")?;
         Ok(create!(Delivery { label, priority: 0_i64 }))
     }
 
@@ -299,18 +309,18 @@ pub fn profile_factory<M: Model>() -> Factory<M> {
 ```
 
 
-在應用程式內，`fake()` 回傳 `Arc<Faker>`，相同規範化語言的呼叫共用產生器。`unique(false)` 的歷史和時區覆寫會跨呼叫保留，`unique(true)` 會清空共用歷史。工廠使用由選定連線所屬應用程式持有的獨立產生器，同一應用程式內的批次與後續工廠呼叫共用其歷史。產生器在建構批次時耗盡，會在寫入該批模型前回傳錯誤。應用程式外的 `fake()` 每次建立新產生器。可用 `Faker::new` 單獨建立產生器。
+在應用程式內，`fake()` 回傳 `Arc<Faker>`，相同規範化語言的呼叫共用產生器。`unique_with_reset(false)` 的歷史和時區覆寫會跨呼叫保留，`unique_with_reset(true)` 會清空共用歷史。工廠使用由選定連線所屬應用程式持有的獨立產生器，同一應用程式內的批次與後續工廠呼叫共用其歷史。產生器在建構批次時耗盡，會在寫入該批模型前回傳錯誤。應用程式外的 `fake()` 每次建立新產生器。可用 `Faker::new` 單獨建立產生器。
 
-用 `seed(2026)` 重設某個產生器的隨機序列。保持語言、formatter 呼叫順序和參數一致，就能重播同一序列。日期 formatter 預設使用目前時間時，重播時應傳入固定邊界。並行工作需要各自穩定重現時，用 `Faker::new` 為每個工作建立獨立產生器。
+用 `reseed(2026)` 重設某個產生器的隨機序列。保持語言、formatter 呼叫順序和參數一致，就能重播同一序列。日期 formatter 預設使用目前時間時，重播時應傳入固定邊界。並行工作需要各自穩定重現時，用 `Faker::new` 為每個工作建立獨立產生器。
 
-傳入 `None` 可從新的熵源重新設定種子。帶種子的值使用 Rust 隨機產生器。設定種子會保留去重歷史，需要同時重設歷史時，另行呼叫 `unique(true)`。
+傳入 `None` 可從新的熵源重新設定種子。帶種子的值使用 Rust 隨機產生器。設定種子會保留去重歷史，需要同時重設歷史時，另行呼叫 `unique_with_reset(true)`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::Faker};
 
 fn seeded_names() -> DatabaseResult<Vec<String>> {
     let faker = Faker::new("en-US")?;
-    faker.seed(2026);
+    faker.reseed(2026);
     Ok((0..3).map(|_| faker.name()).collect())
 }
 ```
@@ -346,7 +356,7 @@ fn php_date_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_date_sample() -> DatabaseResult<String> {
-    fake(Some("cs-CZ"))?.unique(false).formatted_date()
+    fake(Some("cs-CZ"))?.unique_with_reset(false).formatted_date()
 }
 ```
 
@@ -436,7 +446,7 @@ pub fn activity_factory<M: Model>() -> Factory<M> {
             ("weekday".into(), faker.date_time_in_timezone(Some(Timestamp::UNIX_EPOCH), None).strftime("%A").to_string().into()),
             ("timezone".into(), faker.timezone(Some("TW")).unwrap_or("UTC").into()),
             ("category".into(), faker.random_element(&["launch", "review"]).copied().unwrap_or("launch").into()),
-            ("active".into(), faker.boolean(Some(75)).into()),
+            ("active".into(), faker.boolean(75).into()),
             ("sample_locale".into(), faker.random_locale().into()),
             ("currency".into(), faker.currency_code().into()),
             ("sample_digest".into(), faker.sha256().into()),
@@ -469,7 +479,7 @@ fn sample_provider() -> DatabaseResult<String> {
 }
 ```
 
-用 `unique(reset).format(name, arguments)` 取得不重複的結果。與 上游 Faker 一樣，去重歷史依呼叫時的拼寫區分。`code` 與 `Code` 可解析到同一個 formatter，各自保留歷史。更換參數或提供器會沿用同一拼寫的歷史。結果保留 Rust 型別，整數 `7` 與文字 `"7"` 可分別回傳。依名稱呼叫與型別化呼叫各有獨立歷史，`unique(true)` 會清除目前產生器的兩類歷史。透過既有的 `optional` 與 `valid` 閉包呼叫 `format`，可提供預設值或驗證條件。`optional` 決定回傳預設值時會跳過 formatter 查找。
+用 `unique_with_reset(reset).format(name, arguments)` 取得不重複的結果。與 上游 Faker 一樣，去重歷史依呼叫時的拼寫區分。`code` 與 `Code` 可解析到同一個 formatter，各自保留歷史。更換參數或提供器會沿用同一拼寫的歷史。結果保留 Rust 型別，整數 `7` 與文字 `"7"` 可分別回傳。依名稱呼叫與型別化呼叫各有獨立歷史，`unique_with_reset(true)` 會清除目前產生器的兩類歷史。透過既有的 `optional` 與 `valid` 閉包呼叫 `format`，可提供預設值或驗證條件。`optional` 決定回傳預設值時會跳過 formatter 查找。
 
 ```rust
 use openrust::database::{
@@ -481,7 +491,7 @@ fn sample_named_modifiers() -> DatabaseResult<(Value, Option<Value>, Value)> {
     let faker = Faker::new("en-US")?;
     faker.add_provider(FakerProvider::new().formatter("code", |_, _| Ok("demo".into())));
 
-    let distinct = faker.unique(true).format("code", &[])?;
+    let distinct = faker.unique_with_reset(true).format("code", &[])?;
     let fallback = faker.optional(Some(0.0), Some("skip".into()), |faker| {
         faker.format("code", &[])
     })?;
@@ -519,7 +529,7 @@ fn sample_named_arguments() -> DatabaseResult<(Value, Value)> {
 
 `Faker\Extension\` 下的內建識別碼包括 `BarcodeExtension`、`BloodExtension`、`ColorExtension`、`FileExtension`（`mime_type`、`extension` 和 `file_path`）、`NumberExtension` 以及 `UuidExtension`（`uuid3`）。再次註冊同一識別碼會取代其方法集。數字、條碼、血型和檔案的產生器具名方法使用已註冊擴充。Rust 型別化方法繼續使用內建實作。取代前取得的擴充控制代碼或 formatter 保留已解析的回呼。
 
-限定名稱也可用於 `parse` 和 `unique(false).format(name, args)`，或在既有 `optional` 與 `valid` 回呼中傳給 `format`。
+限定名稱也可用於 `parse` 和 `unique_with_reset(false).format(name, args)`，或在既有 `optional` 與 `valid` 回呼中傳給 `format`。
 
 ```rust
 use openrust::database::{
@@ -533,7 +543,7 @@ fn sample_extension() -> DatabaseResult<(Value, String)> {
         r"App\Faker\Code",
         FakerProvider::new().formatter("value", |_, _| Ok("demo".into())),
     );
-    let value = faker.unique(true).format(r"App\Faker\Code->value", &[])?;
+    let value = faker.unique_with_reset(true).format(r"App\Faker\Code->value", &[])?;
     let label = faker.parse(r"account-{{ App\Faker\Code->value }}")?;
     Ok((value, label))
 }
@@ -579,7 +589,9 @@ fn sample_date_ranges() -> DatabaseResult<(Value, Value)> {
 
 ### 文字產生 {#text-generation}
 
-用 `words(count)`、`sentences(count)` 和 `paragraphs(count)` 產生指定數量的清單。對應的 `AsText` 方法用空格連接單字或句子，用空行分隔段落。`sentence_with_word_count(count, variable)` 和 `paragraph(count, variable)` 支援固定數量或依上游 Faker 規則浮動。原有依範圍取樣的 `sentence(words)` 也可以繼續使用。`text(max)` 以 UTF-8 位元組為上限。上限不足五個位元組或無法容納產生項目時回傳錯誤。這些方法皆支援 `unique`。詞庫由 fake-rs 依語言提供。
+`words(count)` 傳回以空格分隔的單字。`sentence()` 產生 4 至 10 個單字，`paragraph()` 產生 3 至 6 個句子，`paragraphs(count)` 以空白行分隔段落。`slug()` 以連字號串接三個小寫單字。
+
+用 `word_list(count)`、`sentences(count)` 和 `paragraph_list(count)` 產生指定數量的清單。對應的 `AsText` 方法用空格連接單字或句子，用空行分隔段落。`sentence_with_word_count(count, variable)` 和 `paragraph_with_sentence_count(count, variable)` 支援固定數量或依上游 Faker 規則浮動。原有依範圍取樣的 `sentence_in(words)` 也可以繼續使用。`text(max)` 以 UTF-8 位元組為上限。上限不足五個位元組或無法容納產生項目時回傳錯誤。這些方法皆支援 `unique`。詞庫由 fake-rs 依語言提供。
 
 用 `format` 呼叫 `word`、`words`、`sentence`、`sentences`、`paragraph`、`paragraphs`、`text`、`real_text` 和 `real_text_between`。複數方法回傳 JSON 陣列，第二個參數為 true 時合併為文字。`sentence`、`paragraph` 和 `slug` 的第二個參數傳 false 時固定數量。`password` 接收最短和最長長度。網路和 User Agent 的具名方法沿用既有產生器。
 
@@ -598,13 +610,13 @@ fn sample_named_text() -> DatabaseResult<(Value, Value)> {
 
 用 `numerify(Some(pattern))` 將 `#` 替換為數字、將 `%` 替換為非零數字。`lexify` 將 `?` 替換為 ASCII 小寫字母。`bothify` 處理這三種預留字元，並以相同機率將每個 `*` 替換為數字或小寫字母。`asciify` 將 `*` 替換為 `!` 至 `~` 的可列印 ASCII 字元。其餘字元照原樣保留。傳入 `None` 使用上游 Faker 預設範本。`random_letter()` 和 `random_ascii()` 回傳單一 Rust 字元。六個方法皆支援 `unique`。
 
-用 `regexify(pattern)?` 從基本正規表示式產生樣本。支援可選的斜線分隔符號和外層錨點、字面值、ASCII 字元類別和範圍、`\d`、`\w`、點號、一般群組、分支和有限重複。與上游 Faker 相同，`*` 和 `+` 分別為目前範本選取一至九的重複上限。語法錯誤、環視和反向參照等未支援功能，以及超出產生限制的模式均回傳錯誤。`unique(false).regexify(pattern)?` 可對結果去重。
+用 `regexify(pattern)?` 從基本正規表示式產生樣本。支援可選的斜線分隔符號和外層錨點、字面值、ASCII 字元類別和範圍、`\d`、`\w`、點號、一般群組、分支和有限重複。與上游 Faker 相同，`*` 和 `+` 分別為目前範本選取一至九的重複上限。語法錯誤、環視和反向參照等未支援功能，以及超出產生限制的模式均回傳錯誤。`unique_with_reset(false).regexify(pattern)?` 可對結果去重。
 
 ### 集合取樣 {#collection-sampling}
 
 用 `random_element(values)` 借用一個元素，空切片回傳 `None`。`random_key(values)` 回傳從零開始的位置。若要從映射鍵或列舉變體中選取，將鍵或變體的切片傳給 `random_element`。`random_elements(values, count, allow_duplicates)?` 接受 `Some(n)` 固定抽取數量，或用 `None` 在一到切片長度之間隨機選取數量。不放回時每個位置最多抽一次，不同位置上的相同值仍可同時出現。零筆回傳空向量。非零取樣要求切片非空，不放回取樣的數量不能超過切片長度。
 
-用 `shuffle_array(values)` 回傳打亂後的副本，或用 `shuffle_string(value)` 依 Unicode 純量值打亂字串。`boolean(None)` 有 50% 的機率回傳 true，傳入 `Some(75)` 可設為 75%。這些方法均支援 `unique`，泛型取樣與陣列打亂依 JSON 序列化結果判斷重複。
+用 `shuffle_array(values)` 回傳打亂後的副本，或用 `shuffle_string(value)` 依 Unicode 純量值打亂字串。`boolean(None)` 有 50% 的機率回傳 true，傳入 `75` 或 `Some(75)` 可設為 75%。這些方法均支援 `unique`，泛型取樣與陣列打亂依 JSON 序列化結果判斷重複。超過 100 的百分比按 100% 處理。
 
 具名 `random_element`、`random_elements`、`random_key`、`shuffle`、`shuffle_array` 和 `shuffle_string` 透過 `format` 接收執行時參數。集合使用 `Value::Json` 陣列或物件。多項抽樣與集合洗牌回傳 JSON 陣列。`random_key` 回傳陣列的數字索引或 JSON 物件的文字鍵。空集合的 `random_element` 與 `random_key` 回傳空值。`random_elements` 省略數量時取一項，明確傳入空值時從非空集合隨機決定正數數量。`shuffle_string` 依 UTF-8 碼點洗牌。`passthrough` 保留傳入的 `Value` 及型別。
 
@@ -650,7 +662,7 @@ fn named_miscellaneous_samples() -> DatabaseResult<impl IntoIterator<Item = Valu
 
 ### 網域名稱、URL 和 slug {#domain-url-slug-samples}
 
-用 `domain_word()?` 將產生的姓氏轉寫為小寫 ASCII，用 `tld()` 依支援語言地區的上游 Faker 權重抽取後綴，`domain_name()?` 將兩者連接。`url()?` 使用上游 HTTP 和 HTTPS 範本，可帶 `www`、slug 和 `.html`。姓氏使用 OpenRust 的語言資料和轉寫規則，與上游 Faker 的 ICU 或備援映射可能不同。姓氏無法轉寫出可用字元時，網域名稱和 URL 產生器回傳錯誤。`slug(count, variable)` 用連字號拼接產生的詞。傳入 `None` 使用六個基準詞、`Some(0)` 回傳空字串，`false` 固定詞數。五個產生器均支援 `unique`。
+用 `domain_word()?` 將產生的姓氏轉寫為小寫 ASCII，用 `tld()` 依支援語言地區的上游 Faker 權重抽取後綴，`domain_name()?` 將兩者連接。`url()?` 使用上游 HTTP 和 HTTPS 範本，可帶 `www`、slug 和 `.html`。姓氏使用 OpenRust 的語言資料和轉寫規則，與上游 Faker 的 ICU 或備援映射可能不同。姓氏無法轉寫出可用字元時，網域名稱和 URL 產生器回傳錯誤。`slug_with_word_count(count, variable)` 用連字號拼接產生的詞。傳入 `None` 使用六個基準詞、`Some(0)` 回傳空字串，`false` 固定詞數。五個產生器均支援 `unique`。
 
 ### 電子郵件和密碼樣本 {#email-and-password-samples}
 
@@ -676,7 +688,7 @@ fn regional_url_sample() -> DatabaseResult<(String, String)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_email_sample() -> DatabaseResult<String> {
-    fake(Some("ne-NP"))?.unique(false).email()
+    fake(Some("ne-NP"))?.unique_with_reset(false).email()
 }
 ```
 
@@ -688,7 +700,7 @@ fn regional_email_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn username_sample() -> DatabaseResult<String> {
-    fake(Some("lt-LT"))?.unique(false).user_name()
+    fake(Some("lt-LT"))?.unique_with_reset(false).user_name()
 }
 ```
 
@@ -699,7 +711,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn ascii_name_sample() -> DatabaseResult<(&'static str, &'static str)> {
     let faker = fake(Some("ar-EG"))?;
-    Ok((faker.unique(false).first_name_ascii()?, faker.last_name_ascii()?))
+    Ok((faker.unique_with_reset(false).first_name_ascii()?, faker.last_name_ascii()?))
 }
 ```
 
@@ -713,7 +725,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 fn display_phone_sample() -> DatabaseResult<(String, String)> {
     let bangladesh = fake(Some("bn-BD"))?;
     let brazil = fake(Some("pt-BR"))?;
-    Ok((bangladesh.phone_number(), brazil.unique(false).phone_number_cleared()?))
+    Ok((bangladesh.phone_number(), brazil.unique_with_reset(false).phone_number_cleared()?))
 }
 ```
 
@@ -731,7 +743,7 @@ fn regional_phone_sample() -> DatabaseResult<(String, String)> {
     let canada = fake(Some("en-CA"))?;
     Ok((
         malaysia.mobile_number_with_options(false, false)?,
-        canada.unique(false).phone_number_with_extension()?,
+        canada.unique_with_reset(false).phone_number_with_extension()?,
     ))
 }
 ```
@@ -746,7 +758,7 @@ fn named_phone_samples() -> DatabaseResult<impl IntoIterator<Item = Value>> {
     let canada = Faker::new("en-CA")?;
     Ok([
         malaysia.format("mobileNumber", &[false.into(), false.into()])?,
-        canada.unique(false).format("phoneNumberWithExtension", &[])?,
+        canada.unique_with_reset(false).format("phoneNumberWithExtension", &[])?,
     ])
 }
 ```
@@ -762,7 +774,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn phone_service_sample() -> DatabaseResult<(String, String)> {
     Ok((
-        fake(Some("en-SG"))?.unique(false).toll_free_line_number()?,
+        fake(Some("en-SG"))?.unique_with_reset(false).toll_free_line_number()?,
         fake(Some("ms-MY"))?.voip_number_with_options(false, false)?,
     ))
 }
@@ -777,7 +789,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn phone_component_sample() -> DatabaseResult<(String, String)> {
     Ok((
-        fake(Some("en-CA"))?.unique(false).toll_free_area_code()?,
+        fake(Some("en-CA"))?.unique_with_reset(false).toll_free_area_code()?,
         fake(Some("pt-BR"))?.cellphone(Some(false))?,
     ))
 }
@@ -792,13 +804,15 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn catalog_codes() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("en"))?;
-    Ok((faker.ean13(), faker.unique(false).isbn13()?))
+    Ok((faker.ean13(), faker.unique_with_reset(false).isbn13()?))
 }
 ```
 
 ### 檔案範例 {#file-samples}
 
-`mime_type()` 從固定 上游 Faker 目錄選擇 MIME 類型。`file_extension()` 先選 MIME 群組，再回傳不含點的副檔名。兩個方法與版本 3 的 `uuid()` 都支援 `unique`。`file(source_directory, target_directory, full_path)` 從既有目錄的頂層選取可讀檔案，再複製到另一個既有目錄，產生的檔名保留來源副檔名。Rust 使用明確路徑，失敗時回傳 I/O 錯誤。
+`uuid()` 現在產生 UUID v4。需要原來的版本 3 範例時使用 `uuid3()`。`ulid()` 使用應用程式時鐘的毫秒時間戳記和 80 位隨機數。重現 ULID 時要同時固定時鐘和種子。三者皆支援 `unique_with_reset(false)`。
+
+`mime_type()` 從固定 上游 Faker 目錄選擇 MIME 類型。`file_extension()` 先選 MIME 群組，再回傳不含點的副檔名。兩個方法與版本 3 的 `uuid3()` 都支援 `unique`。`file(source_directory, target_directory, full_path)` 從既有目錄的頂層選取可讀檔案，再複製到另一個既有目錄，產生的檔名保留來源副檔名。Rust 使用明確路徑，失敗時回傳 I/O 錯誤。
 
 ```rust
 use std::{io, path::{Path, PathBuf}};
@@ -943,9 +957,9 @@ fn identity_samples() -> DatabaseResult<impl IntoIterator<Item = String>> {
         fake(Some("kk-KZ"))?.company_name_suffix()?.to_owned(),
         fake(Some("uk-UA"))?.company_name()?.to_owned(),
         fake(Some("lt-LT"))?.company(),
-        fake(Some("tr-TR"))?.unique(false).company_field()?.to_owned(),
-        fake(Some("ms-MY"))?.unique(false).industry()?.to_owned(),
-        fake(Some("th-TH"))?.unique(false).slogan()?,
+        fake(Some("tr-TR"))?.unique_with_reset(false).company_field()?.to_owned(),
+        fake(Some("ms-MY"))?.unique_with_reset(false).industry()?.to_owned(),
+        fake(Some("th-TH"))?.unique_with_reset(false).slogan()?,
         fake(Some("fr-CA"))?.company(),
         fake(Some("it-CH"))?.company_suffix(),
         fake(Some("en-GB"))?.company(),
@@ -956,13 +970,13 @@ fn identity_samples() -> DatabaseResult<impl IntoIterator<Item = String>> {
         fake(Some("hr-HR"))?.company_prefix()?.to_owned(),
         fake(Some("hu-HU"))?.company(),
         fake(Some("nl-NL"))?.company(),
-        fake(Some("nl-BE"))?.unique(false).company_suffix()?,
+        fake(Some("nl-BE"))?.unique_with_reset(false).company_suffix()?,
         fake(Some("es-VE"))?.company_prefix()?.to_owned(),
         fake(Some("pt-PT"))?.company(),
         fake(Some("is-IS"))?.company(),
-        fake(Some("nb-NO"))?.unique(false).company_suffix()?,
+        fake(Some("nb-NO"))?.unique_with_reset(false).company_suffix()?,
         fake(Some("cs-CZ"))?.company(),
-        fake(Some("de-AT"))?.unique(false).company_suffix()?,
+        fake(Some("de-AT"))?.unique_with_reset(false).company_suffix()?,
         egypt.company(),
         fake(Some("ar-JO"))?.company_prefix()?.to_owned(),
         fake(Some("ko-KR"))?.company(),
@@ -984,7 +998,7 @@ fn identity_samples() -> DatabaseResult<impl IntoIterator<Item = String>> {
         fake(Some("is-IS"))?.vsk()?,
         fake(Some("fr-FR"))?.siret(None)?,
         polish.regon()?,
-        polish.unique(false).regon_local()?,
+        polish.unique_with_reset(false).regon_local()?,
         fake(Some("en-US"))?.ein()?,
         inn,
         kpp,
@@ -1000,15 +1014,15 @@ fn identity_samples() -> DatabaseResult<impl IntoIterator<Item = String>> {
         fake(Some("en-ZA"))?.licence_code()?.to_owned(),
         brazilian.cpf(None)?,
         brazilian.rg(Some(false))?,
-        brazilian.unique(false).cnpj(None)?,
+        brazilian.unique_with_reset(false).cnpj(None)?,
         polish.pesel(Some(birthdate), Some("F"))?,
-        polish.unique(false).taxpayer_identification_number()?,
+        polish.unique_with_reset(false).taxpayer_identification_number()?,
         fake(Some("en-US"))?.ssn()?,
         fake(Some("de-AT"))?.ssn_with_birthdate(Some(birthdate))?,
         fake(Some("is-IS"))?.ssn()?,
         fake(Some("fi-FI"))?.personal_identity_number_with_birthdate(Some(birthdate), None)?,
         fake(Some("en-GB"))?.nino()?,
-        fake(Some("zh-Hant"))?.unique(false).personal_identity_number(None)?,
+        fake(Some("zh-Hant"))?.unique_with_reset(false).personal_identity_number(None)?,
     ])
 }
 ```
@@ -1022,20 +1036,20 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn taiwanese_company_sample() -> DatabaseResult<String> {
     fake(Some("zh-Hant"))?
-        .unique(false)
+        .unique_with_reset(false)
         .company_en_with_last_name(|| Ok("Lin".into()))
 }
 ```
 
 ### 職業名稱 {#job-titles}
 
-呼叫 `job_title()` 從目前地區的 Company provider 產生職業名稱。`de-DE`、`en-US`、`fr-FR`、`id-ID`、`nb-NO`、`nl-NL`、`ru-RU`、`sv-SE`、`tr-TR` 和 `uk-UA` 有獨立詞表。比利時、加拿大與瑞士的法語地區繼承法國詞表。Company provider 繼承基礎職業範本時回傳單個 Lorem 詞，缺少 Company provider 時使用美國詞表。可透過 `unique(false).job_title()` 去重。
+呼叫 `job_title()` 從目前地區的 Company provider 產生職業名稱。`de-DE`、`en-US`、`fr-FR`、`id-ID`、`nb-NO`、`nl-NL`、`ru-RU`、`sv-SE`、`tr-TR` 和 `uk-UA` 有獨立詞表。比利時、加拿大與瑞士的法語地區繼承法國詞表。Company provider 繼承基礎職業範本時回傳單個 Lorem 詞，缺少 Company provider 時使用美國詞表。可透過 `unique_with_reset(false).job_title()` 去重。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn job_title_sample() -> DatabaseResult<String> {
-    fake(Some("id-ID"))?.unique(false).job_title()
+    fake(Some("id-ID"))?.unique_with_reset(false).job_title()
 }
 ```
 
@@ -1044,6 +1058,8 @@ fn job_title_sample() -> DatabaseResult<String> {
 用 `biased_number_between(min, max, function)?` 在包含端點的整數範圍內取樣。傳入 `None` 分別採用預設下限 0、上限 100 與平方根曲線。自訂曲線接收 [0, 1) 內的數並傳回 0 至 1 的機率。範圍反向、機率無效或取樣耗盡時回傳錯誤。此方法支援 `unique`。 透過名稱呼叫 `biased_number_between` 時可傳入下限、上限與選用字串 `"sqrt"`。自訂曲線透過型別化方法接收 Rust 閉包。
 
 用 `optional(weight, default, generate)?` 依機率呼叫具型別的產生閉包，或傳回選用的預設值。預設權重為 0.5，大於 1 時依 上游 Faker 的百分比規則解讀。用 `valid(predicate, max_retries, generate)?` 重試直到符合述詞，預設重試上限為 10,000。兩者都會傳遞產生錯誤。用 `unique_with_retries(reset, max_retries)` 設定共用去重歷史的控制代碼可嘗試的次數。
+
+連續抽到十個重複值後，`unique_with_reset(false)` 會為下一個姓名、使用者名稱、電子郵件地址、單字、短識別碼、公司名稱、電話號碼或網址樣本加上編號。例如單字從尾端加 `2` 開始，電子郵件地址在 `@` 前加 `.2`。`unique_with_retries` 遵守明確指定的重試上限，不加編號。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1094,7 +1110,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn blood_samples() -> DatabaseResult<(&'static str, &'static str, String)> {
     let faker = fake(None)?;
-    Ok((faker.blood_type(), faker.blood_rh(), faker.unique(false).blood_group()?))
+    Ok((faker.blood_type(), faker.blood_rh(), faker.unique_with_reset(false).blood_group()?))
 }
 ```
 
@@ -1107,7 +1123,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn color_samples() -> DatabaseResult<(String, [u8; 3], &'static str)> {
     let faker = fake(Some("zh-Hant"))?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     Ok((faker.rgba_css_color(), unique.rgb_color_as_array()?, unique.color_name()?))
 }
 ```
@@ -1137,7 +1153,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn browser_samples() -> DatabaseResult<(String, String)> {
     let faker = fake(None)?;
-    Ok((faker.user_agent()?, faker.unique(false).msedge()?))
+    Ok((faker.user_agent()?, faker.unique_with_reset(false).msedge()?))
 }
 ```
 
@@ -1150,7 +1166,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn bank_samples() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("en"))?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     Ok((unique.iban(Some("DE"), "0012", None)?, unique.swift_bic_number()?))
 }
 ```
@@ -1169,7 +1185,7 @@ fn regional_bank_samples() -> DatabaseResult<(String, String)> {
     let us = fake(Some("en-CA"))?;
     Ok((
         uk.bank_account_number("BANK", None, None)?,
-        us.unique(false).bank_routing_number()?,
+        us.unique_with_reset(false).bank_routing_number()?,
     ))
 }
 ```
@@ -1183,7 +1199,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn institution_samples() -> DatabaseResult<(&'static str, String)> {
     let faker = fake(Some("ms-MY"))?;
-    Ok((faker.foreign_bank()?, faker.unique(false).swift_code()?))
+    Ok((faker.foreign_bank()?, faker.unique_with_reset(false).swift_code()?))
 }
 ```
 
@@ -1197,7 +1213,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 fn vat_samples() -> DatabaseResult<(String, String)> {
     let french = fake(Some("fr-FR"))?;
     let uk = fake(Some("en-GB"))?;
-    Ok((french.unique(false).vat(None)?, uk.vat_with_type(Some("branch"))?))
+    Ok((french.unique_with_reset(false).vat(None)?, uk.vat_with_type(Some("branch"))?))
 }
 ```
 
@@ -1212,7 +1228,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::{CreditCardDetails
 
 fn card_samples() -> DatabaseResult<(CreditCardDetails, String)> {
     let faker = fake(Some("pt-BR"))?;
-    let details = faker.unique(false).credit_card_details(true)?;
+    let details = faker.unique_with_reset(false).credit_card_details(true)?;
     let number = faker.credit_card_number(Some("Elo"), true, None)?;
     Ok((details, number))
 }
@@ -1242,7 +1258,7 @@ fn sample_named_regional() -> DatabaseResult<(Value, Value)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn taiwan_address_sample() -> DatabaseResult<String> {
-    fake(Some("zh-Hant-TW"))?.unique(false).address()
+    fake(Some("zh-Hant-TW"))?.unique_with_reset(false).address()
 }
 ```
 
@@ -1252,7 +1268,7 @@ fn taiwan_address_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn french_department_sample() -> DatabaseResult<(&'static str, &'static str)> {
-    fake(Some("fr-FR"))?.unique(false).department()
+    fake(Some("fr-FR"))?.unique_with_reset(false).department()
 }
 ```
 
@@ -1263,7 +1279,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn swiss_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("fr-CH"))?;
-    Ok((faker.address(), faker.unique(false).canton_short()?))
+    Ok((faker.address(), faker.unique_with_reset(false).canton_short()?))
 }
 ```
 
@@ -1274,7 +1290,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn canadian_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("en-CA"))?;
-    Ok((faker.address(), faker.unique(false).province_abbr()?))
+    Ok((faker.address(), faker.unique_with_reset(false).province_abbr()?))
 }
 ```
 
@@ -1285,7 +1301,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn british_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("en-GB"))?;
-    Ok((faker.address(), faker.unique(false).county()?))
+    Ok((faker.address(), faker.unique_with_reset(false).county()?))
 }
 ```
 
@@ -1296,7 +1312,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn ugandan_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("en-UG"))?;
-    Ok((faker.address(), faker.unique(false).district()?))
+    Ok((faker.address(), faker.unique_with_reset(false).district()?))
 }
 ```
 
@@ -1318,7 +1334,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn indian_address_sample() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("en-IN"))?;
-    Ok((faker.address(), faker.unique(false).society_name()?))
+    Ok((faker.address(), faker.unique_with_reset(false).society_name()?))
 }
 ```
 
@@ -1341,7 +1357,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn japanese_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("ja-JP"))?;
-    Ok((faker.address(), faker.unique(false).prefecture()?))
+    Ok((faker.address(), faker.unique_with_reset(false).prefecture()?))
 }
 ```
 
@@ -1352,7 +1368,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn korean_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("ko-KR"))?;
-    Ok((faker.address(), faker.unique(false).metropolitan_city()?))
+    Ok((faker.address(), faker.unique_with_reset(false).metropolitan_city()?))
 }
 ```
 
@@ -1363,7 +1379,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn vietnamese_address_sample() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("vi-VN"))?;
-    Ok((faker.address(), faker.unique(false).district_name()?))
+    Ok((faker.address(), faker.unique_with_reset(false).district_name()?))
 }
 ```
 
@@ -1374,7 +1390,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn thai_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("th-TH"))?;
-    Ok((faker.address(), faker.unique(false).province()?))
+    Ok((faker.address(), faker.unique_with_reset(false).province()?))
 }
 ```
 
@@ -1429,7 +1445,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn turkish_address_sample() -> DatabaseResult<(String, &'static str)> {
     let faker = fake(Some("tr-TR"))?;
-    Ok((faker.address(), faker.unique(false).city_name()?))
+    Ok((faker.address(), faker.unique_with_reset(false).city_name()?))
 }
 ```
 
@@ -1440,7 +1456,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn ukrainian_address_sample() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("uk-UA"))?;
-    Ok((faker.address(), faker.unique(false).city_and_region()?))
+    Ok((faker.address(), faker.unique_with_reset(false).city_and_region()?))
 }
 ```
 
@@ -1461,7 +1477,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn swiss_german_address_sample() -> DatabaseResult<(String, (&'static str, &'static str))> {
     let faker = fake(Some("de-CH"))?;
-    Ok((faker.address(), faker.unique(false).canton()?))
+    Ok((faker.address(), faker.unique_with_reset(false).canton()?))
 }
 ```
 
@@ -1624,7 +1640,7 @@ OpenRust 已驗證固定 上游 Faker 版本的全部 71 個本地 Address 提�
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn person_name_sample() -> DatabaseResult<String> {
-    fake(Some("nl-NL"))?.unique(false).name()
+    fake(Some("nl-NL"))?.unique_with_reset(false).name()
 }
 ```
 
@@ -1636,7 +1652,7 @@ fn person_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn nordic_name_sample() -> DatabaseResult<String> {
-    fake(Some("is-IS"))?.unique(false).name_with_gender(Some("female"))
+    fake(Some("is-IS"))?.unique_with_reset(false).name_with_gender(Some("female"))
 }
 ```
 
@@ -1648,7 +1664,7 @@ fn nordic_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn gendered_surname_sample() -> DatabaseResult<String> {
-    fake(Some("lt-LT"))?.unique(false).last_name_with_gender(Some("female"))
+    fake(Some("lt-LT"))?.unique_with_reset(false).last_name_with_gender(Some("female"))
 }
 ```
 
@@ -1660,7 +1676,7 @@ fn gendered_surname_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn regional_person_sample() -> DatabaseResult<String> {
-    fake(Some("fr-CH"))?.unique(false).name_with_gender(Some("female"))
+    fake(Some("fr-CH"))?.unique_with_reset(false).name_with_gender(Some("female"))
 }
 ```
 
@@ -1672,7 +1688,7 @@ fn regional_person_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn spanish_name_sample() -> DatabaseResult<String> {
-    fake(Some("es-VE"))?.unique(false).name_with_gender(Some("female"))
+    fake(Some("es-VE"))?.unique_with_reset(false).name_with_gender(Some("female"))
 }
 ```
 
@@ -1684,7 +1700,7 @@ fn spanish_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn central_european_name_sample() -> DatabaseResult<String> {
-    fake(Some("cs-CZ"))?.unique(false).last_name_with_gender(Some("female"))
+    fake(Some("cs-CZ"))?.unique_with_reset(false).last_name_with_gender(Some("female"))
 }
 ```
 
@@ -1696,7 +1712,7 @@ fn central_european_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn balkan_name_sample() -> DatabaseResult<String> {
-    fake(Some("bg-BG"))?.unique(false).name_with_gender(Some("female"))
+    fake(Some("bg-BG"))?.unique_with_reset(false).name_with_gender(Some("female"))
 }
 ```
 
@@ -1708,7 +1724,7 @@ fn balkan_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn west_asian_name_sample() -> DatabaseResult<String> {
-    fake(Some("ka-GE"))?.unique(false).name()
+    fake(Some("ka-GE"))?.unique_with_reset(false).name()
 }
 ```
 
@@ -1720,7 +1736,7 @@ fn west_asian_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn patronymic_sample() -> DatabaseResult<&'static str> {
-    fake(Some("uk-UA"))?.unique(false).middle_name_with_gender(Some("female"))
+    fake(Some("uk-UA"))?.unique_with_reset(false).middle_name_with_gender(Some("female"))
 }
 ```
 
@@ -1732,7 +1748,7 @@ fn patronymic_sample() -> DatabaseResult<&'static str> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn vietnamese_middle_name_sample() -> DatabaseResult<&'static str> {
-    fake(Some("vi-VN"))?.unique(false).middle_name_with_gender(Some("female"))
+    fake(Some("vi-VN"))?.unique_with_reset(false).middle_name_with_gender(Some("female"))
 }
 ```
 
@@ -1745,7 +1761,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn malaysian_person_sample() -> DatabaseResult<(String, String)> {
     let faker = fake(Some("ms-MY"))?;
-    let unique = faker.unique(false);
+    let unique = faker.unique_with_reset(false);
     Ok((unique.first_name_male_malay()?, unique.my_kad_number(Some("male"), true, None)?))
 }
 ```
@@ -1760,7 +1776,7 @@ fn malaysian_person_sample() -> DatabaseResult<(String, String)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn romanian_cnp_sample() -> DatabaseResult<String> {
-    fake(Some("ro-RO"))?.unique(false).cnp(Some("female"), Some("1981-06-16"), Some("B1"), true)
+    fake(Some("ro-RO"))?.unique_with_reset(false).cnp(Some("female"), Some("1981-06-16"), Some("B1"), true)
 }
 ```
 
@@ -1772,7 +1788,7 @@ fn romanian_cnp_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn latvian_driver_licence() -> DatabaseResult<String> {
-    fake(Some("lv-LV"))?.unique(false).driver_licence()
+    fake(Some("lv-LV"))?.unique_with_reset(false).driver_licence()
 }
 ```
 
@@ -1784,7 +1800,7 @@ fn latvian_driver_licence() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn nepali_middle_name() -> DatabaseResult<&'static str> {
-    fake(Some("ne-NP"))?.unique(false).middle_name_female()
+    fake(Some("ne-NP"))?.unique_with_reset(false).middle_name_female()
 }
 ```
 
@@ -1796,7 +1812,7 @@ fn nepali_middle_name() -> DatabaseResult<&'static str> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn ugandan_surname() -> DatabaseResult<String> {
-    fake(Some("en-UG"))?.unique(false).last_name_female()
+    fake(Some("en-UG"))?.unique_with_reset(false).last_name_female()
 }
 ```
 
@@ -1808,7 +1824,7 @@ fn ugandan_surname() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn mongolian_initial() -> DatabaseResult<char> {
-    fake(Some("mn-MN"))?.unique(false).name_prefix()
+    fake(Some("mn-MN"))?.unique_with_reset(false).name_prefix()
 }
 ```
 
@@ -1822,7 +1838,7 @@ fn mongolian_initial() -> DatabaseResult<char> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn singapore_identity_sample() -> DatabaseResult<String> {
-    fake(Some("en-SG"))?.unique(false).nric(jiff::civil::Date::new(2000, 1, 1).ok())
+    fake(Some("en-SG"))?.unique_with_reset(false).nric(jiff::civil::Date::new(2000, 1, 1).ok())
 }
 ```
 
@@ -1834,7 +1850,7 @@ fn singapore_identity_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn belgian_rrn_sample() -> DatabaseResult<String> {
-    fake(Some("nl-BE"))?.unique(false).rrn(Some("female"))
+    fake(Some("nl-BE"))?.unique_with_reset(false).rrn(Some("female"))
 }
 ```
 
@@ -1858,7 +1874,7 @@ fn person_affixes() -> DatabaseResult<(&'static str, Option<&'static str>)> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn japanese_kana_name() -> DatabaseResult<String> {
-    fake(Some("ja-JP"))?.unique(false).kana_name(Some("female"))
+    fake(Some("ja-JP"))?.unique_with_reset(false).kana_name(Some("female"))
 }
 ```
 
@@ -1870,7 +1886,7 @@ fn japanese_kana_name() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn swiss_avs_sample() -> DatabaseResult<String> {
-    fake(Some("fr-CH"))?.unique(false).avs13()
+    fake(Some("fr-CH"))?.unique_with_reset(false).avs13()
 }
 ```
 
@@ -1882,7 +1898,7 @@ fn swiss_avs_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn czech_birth_number() -> DatabaseResult<String> {
-    fake(Some("cs-CZ"))?.unique(false).birth_number(Some("female"), 18, 65, 100)
+    fake(Some("cs-CZ"))?.unique_with_reset(false).birth_number(Some("female"), 18, 65, 100)
 }
 ```
 
@@ -1894,7 +1910,7 @@ fn czech_birth_number() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn french_nir_sample() -> DatabaseResult<String> {
-    fake(Some("fr-FR"))?.unique(false).nir(Some("female"), true)
+    fake(Some("fr-FR"))?.unique_with_reset(false).nir(Some("female"), true)
 }
 ```
 
@@ -1906,7 +1922,7 @@ fn french_nir_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn indonesian_nik_sample() -> DatabaseResult<String> {
-    fake(Some("id-ID"))?.unique(false).nik(Some("female"), jiff::civil::Date::new(2000, 2, 29).ok())
+    fake(Some("id-ID"))?.unique_with_reset(false).nik(Some("female"), jiff::civil::Date::new(2000, 2, 29).ok())
 }
 ```
 
@@ -1918,7 +1934,7 @@ fn indonesian_nik_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn kazakh_iin_sample() -> DatabaseResult<String> {
-    fake(Some("kk-KZ"))?.unique(false)
+    fake(Some("kk-KZ"))?.unique_with_reset(false)
         .individual_identification_number(jiff::civil::Date::new(2000, 2, 29).ok(), Some("female"))
 }
 ```
@@ -1930,7 +1946,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn venezuelan_rif_sample() -> DatabaseResult<String> {
     fake(Some("es-VE"))?
-        .unique(false)
+        .unique_with_reset(false)
         .taxpayer_identification_number_with_separator(Some("-"))
 }
 ```
@@ -1955,7 +1971,7 @@ fn taiwanese_name_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn baltic_driver_licence() -> DatabaseResult<String> {
-    fake(Some("lt-LT"))?.unique(false).driver_licence()
+    fake(Some("lt-LT"))?.unique_with_reset(false).driver_licence()
 }
 ```
 
@@ -1967,7 +1983,7 @@ fn baltic_driver_licence() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn malaysian_plate_sample() -> DatabaseResult<String> {
-    fake(Some("ms-MY"))?.unique(false).jpj_number_plate()
+    fake(Some("ms-MY"))?.unique_with_reset(false).jpj_number_plate()
 }
 ```
 
@@ -1979,7 +1995,7 @@ fn malaysian_plate_sample() -> DatabaseResult<String> {
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn polish_plate_sample() -> DatabaseResult<String> {
-    fake(Some("pl-PL"))?.unique(false).license_plate_with_options(
+    fake(Some("pl-PL"))?.unique_with_reset(false).license_plate_with_options(
         false, Some(&["dolnośląskie"]), Some(&["Wrocław"]),
     )
 }
@@ -2015,7 +2031,7 @@ fn named_regional_plate_samples() -> DatabaseResult<impl IntoIterator<Item = Val
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
 
 fn person_fallback_sample() -> DatabaseResult<String> {
-    fake(Some("en-CA"))?.unique(false).ssn()
+    fake(Some("en-CA"))?.unique_with_reset(false).ssn()
 }
 ```
 
@@ -2031,7 +2047,7 @@ use openrust::database::{DatabaseResult, eloquent::factories::fake};
 fn company_phrase_sample() -> DatabaseResult<(String, String)> {
     let french = fake(Some("fr-CA"))?;
     let taiwanese = fake(Some("zh-TW"))?;
-    Ok((french.unique(false).catch_phrase()?, taiwanese.bs()?))
+    Ok((french.unique_with_reset(false).catch_phrase()?, taiwanese.bs()?))
 }
 ```
 

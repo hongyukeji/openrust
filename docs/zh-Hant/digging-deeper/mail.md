@@ -70,7 +70,11 @@ fn attachment_sources(&self) -> MailResult<Vec<AttachmentSource>> {
 
 用 `Attachment::from_uploaded_file(&file)` 附加 HTTP 請求中的上傳檔案。預設使用用戶端提供的檔名和偵測到的 MIME 類型，無法辨識時採用用戶端宣告的類型。上傳位元組會隨佇列郵件保存。用 `Attachment::from_cloud_storage(path)?` 選取 `filesystems.cloud` 設定的磁碟，預設為 `s3`。
 
-用 `Attachment::from_url(url)?` 附加絕對 HTTP 或 HTTPS URL。郵件器在傳送時下載附件，佇列郵件由 Worker 下載。URL 路徑提供預設檔名，回應可提供 MIME 類型。用 `r#as` 重新命名，用 `with_mime` 覆寫類型。
+`mail::Attachment::from_url(url)` 直接回傳附件，呈現和入列時驗證網址。原有的 `mail::mailables::Attachment::from_url(url)?` 在建立時驗證。`Message::attach` 和 `Message::embed` 均可接收路徑、上傳檔案、URL 和記憶體附件。遍歷 `email.attachments()` 時可用 `content_id()` 識別內嵌圖片。
+
+`Email::attachments()` 和 Resend 請求保留 `Message::attach` 與 `Message::embed` 的呼叫順序。MIME 將內嵌圖片與 HTML 本文放在同一組。
+
+`mail::Attachment::from_url(url)` 只接受不含認證資訊的絕對 HTTPS 網址，下載不跟隨重新導向。`Message::attach` 可接收位元組附件或延遲讀取的來源。相對路徑以應用程式根目錄為準。`Attachment::from_upload(file).await?` 立即讀取上傳檔案。Resend 透過 `path` 自行下載 URL 附件。用 `email.to_mime().await?` 取得包含附件的完整 MIME。每封郵件由本機讀取的附件（含本機下載和內嵌圖片）共用 25 MiB 限額。傳送前可用 `Email::attachment_sources()` 查看延遲來源。
 
 ### 內嵌附件 {#inline-attachments}
 
@@ -153,6 +157,44 @@ fn envelope(&self) -> MailResult<Envelope> {
 ## 設定
 
 使用 `registrar.mail().extend("custom", async |app, definition| { ... })` 註冊非同步傳輸工廠，驅動名稱不區分大小寫。透過 `definition.name()` 和 `definition.settings::<Settings>()?` 讀取郵件器名稱及其專屬設定。首次傳送時才執行工廠，初始化失敗後下次傳送會重試。
+
+使用 `openrust::config::mail::MailerConfig`，透過 `registrar.mail().add_mailer("reports", MailerConfig::custom("custom").settings(options))` 註冊行程內參數。工廠可借用原始物件，取代內建傳輸時可透過 `definition.config()` 查看型別化設定。讀取 JSON 設定請使用 `definition.json_settings::<Settings>()?`。每個 Worker 啟動時都需要註冊行程內物件。
+
+在解析郵件器前，透過 `registrar.mail().configure(config)` 註冊 `openrust::config::mail::Mail::from_env(env)` 回傳的設定，取代郵件器清單、預設郵件器、寄件人、佇列和標誌，保留 Markdown 選項。未設定 `MAIL_FROM_NAME` 時使用 `APP_NAME`。範本可透過 `mail_logo` 讀取 `MAIL_LOGO_URL`。用 `Address::new(email).with_name(name)` 建立含顯示名稱的郵件地址。MIME 和 API 投遞使用國際化網域的 ASCII 形式。
+
+`mail::to(["a@example.com", "b@example.com"]).cc(&copies).mailer("reports")` 依序加入收件人並為寄送或排程指定郵件器，也可以從 `mail::mailer("reports")` 開始。`Recipients` 支援單一地址、陣列、向量和可轉換為地址的借用切片。若 `&User` 可轉換為 `Address`，也可傳入 `&Authenticated<User>`。
+
+用 `Message::new().subject("報告").text("已產生").attach(Attachment::from_bytes("data", "report.txt"))` 建立郵件。自訂傳輸需將 `Transport::send` 的參數由 `&Message` 改為 `&Email`，後者是已組裝的郵件。
+
+`Email::id()` 識別一次投遞。Resend 將它用作冪等鍵，Worker 重試相同佇列資料時沿用該值。`SentMessage::id()` 回傳供應商提供的回執 ID，沒有回執時為 `None`。自訂傳輸可讀取 `to()`、`cc()`、`bcc()`、`html()` 和 `text()`。`has_to`、`has_cc` 和 `has_bcc` 支援 Unicode 和 ASCII 兩種網域形式。
+
+`mail::render(message)?` 同步回傳 `Email`，無需收件人，不寄送郵件，也不讀取非同步附件來源。路由直接回傳該郵件時優先顯示 HTML，其次是純文字，兩者都沒有時回傳空 HTML。沒有收件人時，`formatted()` 回傳空位元組向量。即使沒有收件人，也可用 `email.to_mime().await?` 匯出包含郵件標頭和附件的預覽。實際寄送仍需收件人。
+
+對 `OrderShipped` 使用 `#[derive(openrust::mail::Mailable)]`，預設主旨為 `Order Shipped`，視圖為 `mail.order-shipped`。可用 `#[mail(subject = "Order {id}", view = "mail.order", text = "mail.order-text")]` 覆寫。地址欄位使用 `#[mail(to)]`、`cc`、`bcc` 或 `reply_to`。標有 `#[mail(attach)]` 的欄位不會進入視圖資料。路由可直接回傳衍生郵件。手寫郵件只需實作 `build()`。既有的 `envelope()` 和 `content()` 實作由預設建構方法呼叫。
+
+```rust
+use openrust::mail::{Mailable, Message};
+
+struct OrderShipped { id: u64 }
+
+impl Mailable for OrderShipped {
+    fn build(&self) -> openrust::Result<Message> {
+        Ok(Message::new()
+            .subject(format!("Order {}", self.id))
+            .text("Your order has shipped."))
+    }
+}
+```
+
+自訂傳輸回傳 `SentMessage::new(id)`，沒有供應商 ID 時回傳 `SentMessage::default()`。`mail::send` 回傳該回執。借用式門面與 `MessageSent` 事件使用 `DeliveredMessage`，透過 `message` 讀取已組裝郵件，透過 `receipt` 讀取回執。
+
+`Message::tag("type", "receipt")` 為 Resend 和 SES 加入鍵值標籤。名稱和值分別限 1 至 256 個 ASCII 字母、數字、底線或連字號。`Message::with` 儲存可序列化的 `TransportOption`，排入佇列後仍可透過 `Email::option::<T>()?` 讀取。可傳入 `resend::Topic::new(id)` 或 `resend::Template::new(id).variable("name", name)`。Resend 託管範本提供內文，不能與 HTML 或純文字內文同時使用。
+
+`Message::new().view(view)` 渲染 HTML，並開啟 `mail_text` 再次渲染以產生純文字。明確指定的 `text()` 無論呼叫先後均優先。`html()` 和 `text()` 也可分別傳入檢視。郵件檢視保留應用程式共用資料與本機資料，不注入請求共用資料、工作階段、驗證錯誤和舊輸入。
+
+用 `mail::send(message).await?` 立即寄送，或用 `mail::to(address).queue(message).on_connection("redis").on_queue("emails").await?` 排入佇列。兩者都在等待時才執行，交易中的派送會等到提交後進行。門面仍可使用 `Mail::to(address)?.send(&message).await?` 借用郵件物件。
+
+`mail::to(address).send_background(message)?` 會在回傳前渲染範本並檢查收件人。交易提交後才啟動投遞，回滾時捨棄。應用程式關閉時會等待已接受的工作。非同步附件讀取與傳輸失敗由例外處理器回報。背景寄送不提供持久化佇列保證。
 
 用 `MAIL_QUEUE_CONNECTION` 和 `MAIL_QUEUE` 設定郵件入列的預設連線和佇列。傳送時可分別覆寫這兩個值。傳輸未註冊、佇列連線不存在、組合郵件器清單為空或存在循環引用時，啟動會回傳 `StartupError::Mail`。
 
@@ -259,7 +301,7 @@ let content = Content {
 };
 ```
 
-主題套用於該 Markdown 郵件的 HTML 版本，佇列投遞也會採用相同設定。未指定主題或提供空字串時，郵件器採用應用程式的 Markdown 主題。Worker 從應用程式的視圖和主題目錄讀取樣式表。
+主題套用於該 Markdown 郵件的 HTML 版本，佇列投遞也會採用相同設定。未指定主題或提供空字串時，郵件器採用應用程式的 Markdown 主題。應用程式在入列前從視圖和主題目錄讀取樣式表。
 
 ### Markdown 擴充與安全編碼 {#markdown-extensions-and-encoding}
 
@@ -275,7 +317,9 @@ CommonMark 和表格一直可用。在 `config/mail.rs` 的 `mail.markdown.exten
 
 ## 郵件加入佇列
 
-讓 `Mailable::queue_options` 回傳佇列選項後，`send` 會將郵件加入佇列。`send_now` 立即傳送。`PendingMail::queue` 接收連線、佇列、延遲和選用交易。`after_commit` 將派送延後到交易提交。Worker 用佇列中的郵件定義呈現命名視圖並傳送。用 `./artisan queue:work --stop-when-empty` 消費郵件佇列。
+讓 `Mailable::queue_options` 回傳佇列選項後，`send` 會將郵件加入佇列。`send_now` 立即傳送。`PendingMail::queue` 接收連線、佇列、延遲和選用交易。`after_commit` 將派送延後到交易提交。應用程式在入列前呈現命名視圖，並使用應用程式金鑰加密郵件快照。Worker 解密後讀取外部附件。輪替金鑰時請保留舊金鑰，直到待處理工作完成。`Email::decrypt` 可讀取加密的 `email` 欄位，不下載外部檔案。用 `./artisan queue:work --stop-when-empty` 消費郵件佇列。
+
+佇列郵件和郵件通知預設最多嘗試三次，重試間隔為 10 秒和 60 秒。郵件 HTTP API 或附件下載回傳 4xx 時停止重試，408、409 和 429 除外。附件總量超限也會停止重試。
 
 匯入 `openrust::time::ToSpan` 後，可用 `DispatchOptions::default().delay(10.minutes())` 設定相對延遲。同一入口也支援絕對 `Timestamp` 或 `Moment`。
 
@@ -330,6 +374,18 @@ receipt
 ```
 
 ### 測試郵件傳送 {#testing-mailable-sending}
+
+保留 `mail::fake()` 傳回的守衛，依型別記錄原生郵件。釋放守衛後恢復上一層記錄器。交易內的佇列郵件只在提交後出現。
+
+```rust
+use openrust::mail;
+
+let sent = mail::fake();
+mail::to("buyer@example.com").queue(OrderShipped { id: 42 }).on_queue("orders").await?;
+sent.assert_queued_where::<OrderShipped>(|email| {
+    email.mailable().id == 42 && email.queue() == "orders"
+});
+```
 
 在測試應用程式中呼叫 `Mail::fake()`，即可檢查郵件並跳過傳輸和加入佇列。斷言區分即時傳送與排隊傳送。用 `Mailable::kind()` 選擇郵件記錄，用比對斷言檢查信封或佇列選項。
 

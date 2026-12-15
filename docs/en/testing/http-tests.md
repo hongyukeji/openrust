@@ -171,6 +171,8 @@ response.assert_cookie("preferences", "Ada Lovelace");
 download.assert_download("报告 7; \"final\".csv");
 ```
 
+`assert_download` uses the first `filename*` parameter. If it cannot decode that value as UTF-8, it falls back to the first `filename`. Failures distinguish a missing header, an unreadable attachment name and a different filename.
+
 Use `assert_encrypted_cookie(name, Some(text))` to require decryption and verify the plaintext. Use `assert_download_php(Some(text))` to compare the first filename parameter. Passing `None` to either method checks for the respective Cookie or attachment header.
 
 `assert_cookie_expired(name)` checks whether the response removed the cookie when it arrived. `assert_cookie_not_expired(name)` checks whether the cookie is still usable at the current test time. `assert_cookie_missing(name)` checks that the response has no matching Set-Cookie header, including a removal header.
@@ -195,6 +197,8 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ## JSON assertions
 
 `assert_json(expected)` checks a typed recursive subset. `assert_exact_json(expected)` compares the entire document, ignoring object key order. `assert_similar_json(expected)` also ignores list order recursively. `assert_json_count(count)` counts the root array or object, and `assert_json_count_at("data", count)` counts a collection at a dot path. Use `assert_json_count_at_segments(2, &["data", "a.b"])` for a field name with a literal dot. For PHP comparison and path rules, use `assert_json_php`, `assert_exact_json_php`, `assert_similar_json_php`, or `assert_json_count_php`.
+
+On failure, these comparisons identify the first difference by path, such as `data.2.email`. Array indices in `assert_similar_json` refer to the sorted lists.
 
 Use `json_at_segments` to read a field whose name contains a dot. Pass the same path segments to `assert_json_path_at_segments` for strict comparison or `assert_json_path_at_segments_where` for a predicate. Use `assert_json_path_canonicalizing_at_segments` when the comparison should also ignore list order.
 
@@ -294,6 +298,8 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 Use `assert_json_matches` to check a JSON response with dot paths and typed predicates. Import `openrust::testing::AssertableJson` to write a named assertion function. Each object or array scope checks its direct entries. Use `etc()` in a scope to allow additional entries there. For PHP-style matching, use `assert_json_with` with a mutable `PhpAssertableJson` callback.
 
+`each("", …)` checks every entry in the current collection. `first("", …)` checks only its first entry. Assert on the remaining entries or call `etc()` in that collection’s scope.
+
 ```rust
 use openrust::testing::{AssertableJson, MakesHttpRequests};
 
@@ -357,6 +363,8 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_route(handler_target, "a b");
 ```
 
+The handler assertion uses the same absolute signature check as the request. The URL must contain exactly one `signature` and at most one `expires`. The assertion distinguishes an invalid signature from an expired link.
+
 ### Inertia reloads {#inertia-reloads}
 
 With the `inertia` feature enabled, `assert_inertia()` can send a full or partial reload through the same test application. Reloads retain the request’s headers and browser cookies. If `resources/js/pages` exists, `component` also checks the corresponding page file.
@@ -401,6 +409,8 @@ These are capture limits for the in-process test tool. Use a running listener an
 ## Redirect, stream, cookie and view assertions
 
 `assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(text)` matches a case-sensitive substring. Send the request with `.from("/form")` to set its `Referer`, then use `assert_redirect_back()` to check the destination. `assert_redirect_back_with_errors(&["email"])` also checks validation errors, and `assert_redirect_back_without_errors()` checks that the default error bag and JSON contain no validation errors. Chain `assert_session_has_errors` for a specific session error bag. `assert_redirect_to_named_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_named_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
+
+For a relative page, `from` uses the application URL scheme and the request host at the time of the call. Set `Host` first to change the origin. An absolute referer is sent unchanged.
 
 `assert_header(name, value)` compares the first value exactly. `assert_header_contains(name, text)` matches a case-sensitive substring, including empty text. Both require a readable ASCII header value. Header names are case-insensitive, and `x-probe` and `x_probe` name separate fields. `assert_header_missing(name)` checks for the absence of a readable value. `assert_header_present(name)` checks whether the field exists, including when its value is empty or unreadable.
 

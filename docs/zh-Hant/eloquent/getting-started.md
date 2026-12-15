@@ -1035,6 +1035,8 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 在 Eloquent 查詢上使用 `fill_and_insert(rows)`，批次插入前會套用模型預設值、查詢預設屬性、修改器和轉換。建構器補齊缺少的唯一識別碼與時間戳記，保留明確提供的時間戳記，並略過批次賦值保護和模型持久化事件。`fill_and_insert_or_ignore(rows)` 使用驅動程式的忽略插入行為，`fill_and_insert_get_id(row)` 回傳單筆記錄由資料庫產生的 ID。`fill_for_insert(rows)` 僅回傳準備好的屬性。
 
+模型查詢的 `upsert_values(rows, keys, updates)` 接受 `db::IntoRows`，更新項目可以是欄位名稱清單或 `db::Values`。同一批次使用同一時刻補齊缺少的時間戳記。衝突時預設複製傳入的更新時間，明確指定的更新值優先。原本使用 `Vec<Attributes>` 搭配選用更新欄位的呼叫請改用 `upsert`。
+
 ## 刪除模型
 
 將主鍵傳給宣告式模型的 `destroy` 方法會載入相符實例，逐筆執行刪除，並回傳實際影響的筆數。缺少的記錄與觀察者取消的刪除計為零。鉤子或資料庫錯誤會停止本次批次操作，已刪除記錄由呼叫端的外層交易決定是否復原。動態主鍵或手動實作的模型可使用 `<Flight as Model>::destroy(keys)`。

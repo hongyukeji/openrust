@@ -64,6 +64,10 @@ fn main() -> Result<(), BindingResolutionError> {
 
 ## 解析
 
+佇列、快取、搜尋與工作流驅動工廠共用應用容器的循環相依檢測。工廠透過其他服務依賴自身尚未初始化的驅動時，解析會回傳錯誤。獨立呼叫者可等待同一次初始化。工廠失敗後可以重試。
+
+驅動程式在獨立的應用作用域內初始化。取消等待不會取消工廠執行。同一輪的等待者共用成功或失敗結果，失敗後的新呼叫會重新初始化。
+
 套件 Provider 可呼叫 `app.register_services(|registrar| { registrar.discover(env!("CARGO_CRATE_NAME")); })`，登記自身 crate 中已編譯的工廠、事件監聽器、Artisan 命令函式和排程任務。每個應用程式只登記同一 crate 一次。Seeder 探索由應用程式 Builder 設定。
 
 使用 `ApplicationBuilder::with_services(|services| { ... })` 在 Provider 和已發現的工廠之後宣告型別化實例與工廠。`services.config()` 讀取已組裝的設定，`services.config().section::<T>()` 傳回型別化快照或解析錯誤，可依結果決定要註冊的服務。用 `instance`、`bind`、`singleton` 註冊實例或工廠，用對應的 `_as` 方法註冊 trait 物件。工廠借用 `&Container` 並傳回 boxed Future。同型別依註冊順序覆寫。

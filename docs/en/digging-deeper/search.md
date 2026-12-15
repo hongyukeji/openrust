@@ -2,7 +2,11 @@
 
 `config/search.rs` loads `openrust::config::search::Search::from_env(env)?`. Only the selected engine reads its environment settings. For Meilisearch, choose either a named embedder or an embedding source with a model. The `openAi` source also requires an API key. Invalid combinations stop configuration loading.
 
-For a registered driver, set `search.engine = EngineConfig::custom("catalog").settings(options)?.into()` before calling `search.into_value()`. Settings must be serializable so the configuration cache and workers receive the same values.
+For a registered driver, set `search.engine = EngineConfig::custom("catalog").json_settings(options)?.into()` before calling `search.into_value()?`. Settings must be serializable so the configuration cache and workers receive the same values.
+
+For process-local Rust options, call `services.search().define_engine(EngineConfig::custom("catalog").settings(options))` in each application. The factory inspects `definition.config()` and borrows `definition.settings::<Options>()?`. A missing or mismatched type returns an error. These objects cannot be written to the configuration cache.
+
+To select the engine and replace all search settings together, pass a `config::search::Search` to `services.search().configure(search)` before first use. This replaces the prefix, queue flag and debounce window too. Register process-local settings in each Worker at startup.
 
 For model observers, queue synchronization and pluggable collection search, see the optional [Scout package](../packages/scout.md).
 
@@ -205,7 +209,7 @@ For a model with declared embedding dimensions, Turbopuffer indexes application 
 
 ### Synchronize model writes {#synchronize-model-writes}
 
-Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::settings` and initializes on the first sync or search.
+Implement `openrust::search::Engine` and register its factory with `services.search().extend(...)` in `with_services`. Select the registered name in `SEARCH_ENGINE`. The factory reads its application settings from `search.engines.<name>` through `EngineDefinition::json_settings` and initializes on the first sync or search.
 
 ### Semantic and hybrid search {#semantic-and-hybrid-search}
 
@@ -219,6 +223,8 @@ let matches = Post::search("green travel")
 Use `semantic()` for vector ranking alone. Run `search:index Post` before importing vector documents into Meilisearch. A custom engine receives the query vector in `Ranking` and the document vector in the `embedding` field during writes. A write with blank embedding input omits that field, so clear any stored vector when applying that write. When the model leaves embedding to the engine, `Ranking` carries no vector and the engine receives the query text.
 
 With `SEARCH_ENGINE=database`, add a nullable `embedding` vector column with the declared dimensions. Use PostgreSQL with pgvector or MariaDB with vector support. Run `search:import Post` to populate existing rows. Model writes synchronize the vector after commit, and `SEARCH_QUEUE=true` delegates that work to a queue worker. Blank input clears the column. Semantic search defaults to a minimum cosine similarity of `0.4`. Hybrid search combines up to 1,000 candidates from each ranking and returns at most 1,000 results.
+
+For database hybrid search, `keys()` reads the fused ranking directly. `paginate()` and `paginate_with()` use its length as the default total and load only the current page of models. `simple_paginate()` loads at most one extra model to detect the next page.
 
 Model writes automatically sync after the database transaction commits. The driver receives the latest rows allowed by `Searchable::indexed` and removes keys that no longer match. `needs_reindex` controls whether an update triggers a sync. For models with an index scope or a custom document, the default checks all updates. For other models, the default checks the primary key and the marked fields. An automatic sync failure is reported after the database write, and an explicit sync returns its error to the caller.
 
@@ -234,9 +240,11 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 
 Set `SEARCH_QUEUE=true` to send sync jobs to the application's default queue. The Worker reloads the current row through `indexed` when it processes the job, and retries if the driver fails. Repeated automatic writes for the same index, database connection, and key replace earlier waiting work. The application settings `search.debounce_for` and `search.max_wait` set the quiet period and maximum wait in seconds. They default to 5 and 60 respectively. Workers on different hosts need a shared cache for this coordination. Explicit `search::sync` queues chunks of up to 500 keys without the quiet period.
 
+The debounce record lasts at least five minutes, ten times the quiet period, or the maximum wait plus the quiet period, whichever is longest. Starting the latest job clears the waiting timer without shortening that retention period.
+
 Queued synchronization uses the resolved default queue connection. Synchronous connections skip the debounce cache. A queue fake records matching jobs after commit without replacing pending jobs in that cache. If a manual dispatch fails, the previous pending job keeps its debounce window.
 
-For a shorter window, set `search.debounce_for = std::time::Duration::from_millis(250).into()` before calling `search.into_value()`. Both `debounce_for` and `max_wait` retain fractional seconds through dispatch. Actual delivery depends on the queue driver and Worker polling interval.
+For a shorter window, set `search.debounce_for = std::time::Duration::from_millis(250).into()` before calling `search.into_value()?`. Both `debounce_for` and `max_wait` retain fractional seconds through dispatch. Actual delivery depends on the queue driver and Worker polling interval.
 
 Manual syncs and imports do not wait for the quiet period. On asynchronous queues, a newer job replaces a pending job only for the same prefixed index, database connection and ordered list of keys. Dispatch inside a transaction waits for commit.
 

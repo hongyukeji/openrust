@@ -11,6 +11,8 @@
 
 在终端运行不带名称的 `./artisan make:notification`，可输入类型名称并选择是否创建 Markdown 视图。确认创建后，可接受建议的视图名称或另行输入。传入选项时，Artisan 只询问类型名称。使用 `--no-interaction` 或管道输入时，需显式提供名称。
 
+两种内置模板都支持 `openrust::notification::to(&user).send(InvoicePaid).await?` 和 `openrust::notification::to(&user).queue(InvoicePaid).await?`。骨架 `User` 的邮箱为空时跳过邮件。原有通知门面仍可使用。已发布的自定义模板不会自动更新。
+
 Markdown 选项同时生成 Blade 模板。省略视图名称时，用 `mail.` 加上以连字符分词的各名称段。该命令在生成或重新生成通知源码时会替换同路径的 Markdown 模板。用 `--force` 重新生成已有 Rust 类型，用 `--test` 生成配套功能测试。重新构建前，在上级 `mod.rs` 中声明新模块。应用可在 `stubs/` 覆盖源码模板。
 
 ## 发送通知
@@ -57,6 +59,8 @@ pub async fn notify(customer: &dyn Notifiable) -> NotificationResult<()> {
 通过 `DatabaseRoute::find` 和返回记录的状态方法操作通知，避免直接更新通知表。这些方法保留所选连接和收件人范围。重复标记已读或未读保持幂等；数据库错误向上传递，写入失败或记录已删除时不会改变内存中的已读状态。
 
 ## 通知入队
+
+通过 `notification::to(...).queue(...)` 派发邮件、短信、Slack 或自定义渠道通知时，Worker 和失败任务列表显示通知类型。直接排队的邮件显示邮件类型。原生邮件和短信在事务提交前确定队列目标并加密消息，提交后才入队。
 
 通过 `Notification::queue_options` 为每位收件人的每个渠道返回 `DispatchOptions`。每次投递有自己的队列任务。Worker 解析渠道并触发投递事件。在活动事务中，调用 `ChannelManager::send_in_transaction` 并启用 `after_commit`，使回滚时丢弃待入队通知。
 
@@ -175,7 +179,29 @@ let response = mail.to_response().await?;
 
 ## Slack 通知 {#slack-notifications}
 
-用 `SLACK_BOT_USER_OAUTH_TOKEN` 配置 Slack 应用的 Bot 令牌，用 `SLACK_BOT_USER_DEFAULT_CHANNEL` 配置默认频道。选择 `slack` 通知渠道并实现 `to_slack`，即可通过 Bot API 发送。
+用 `SLACK_BOT_TOKEN` 配置 Slack 应用的 Bot 令牌，用 `SLACK_BOT_USER_DEFAULT_CHANNEL` 配置默认频道。选择 `slack` 通知渠道并实现 `to_slack`，即可通过 Bot API 发送。
+
+路由令牌优先于应用令牌。未设置 `SLACK_BOT_TOKEN` 时读取 `SLACK_BOT_USER_OAUTH_TOKEN`。Slack 队列通知默认最多尝试三次，重试间隔为 10 秒和 60 秒。限流和临时故障允许重试，`channel_not_found` 等明确拒绝会终止任务。
+
+`config::slack::Slack::from_env` 读取 Bot 令牌、`SLACK_SIGNING_SECRET`、`SLACK_CLIENT_ID` 和 `SLACK_CLIENT_SECRET`。调试输出隐藏令牌和两项密钥。`services.slack.timeout` 统一设置 Bot API 和 Webhook 的请求超时，单位为正整数秒，默认 10 秒。
+
+安装到工作区时，在会话中保存一次性随机 `state`，跳转到 `openrust::slack::authorize_url(&state, ["chat:write", "incoming-webhook"])?`。回调中取出并删除会话里的 `state`，校验通过后再调用 `openrust::slack::install(&code).await?`。返回的 `Installation` 包含工作区信息、权限范围、Bot 令牌和可选 Webhook。请妥善保管令牌和 Webhook 地址。
+
+使用 `slack::Route::channel("C0123").token(token)` 指定工作区机器人，或用 `slack::Route::webhook(url)` 指定 Webhook。字符串转换时仅将 `https://` 前缀识别为 Webhook。导入 `openrust::notification::Channel` 后可调用 `openrust::notification::Slack::send(route, message).await?`。旧接口需要 `NotificationRoute` 时用 `route.into()` 转换。
+
+自定义渠道可在定义 `async fn send(route, message)` 的固有实现上使用 `#[openrust::notification::channel(name = "alerts")]`。宏会注册 Worker 任务，并支持在入队前通过可选的同步 `check(&message)` 校验消息。
+
+类型化 Slack 和自定义渠道可使用 `notification::to(&recipient).send(notice).await?` 或 `notification::to(&recipients[..]).queue(notice).on_queue("alerts").await?`。缺少路由时跳过对应渠道。整批消息通过校验后才开始投递。
+
+使用 `notification::Mail` 时，接收人实现 `ReceivesMail::mail_address`，通知实现 `ToMail::mail`。返回 `None` 仅跳过邮件。邮箱地址会追加到邮件原有的收件人列表。未显式覆盖时，队列邮件沿用邮件器的连接和队列，并在事务提交后派发。
+
+在固有实现上使用 `#[openrust::notification]`。默认先处理 `mail` 和 `sms`，再按声明顺序处理 `slack` 和 `#[via(Channel)]` 方法。接收人实现 `ReceivesSms::sms_number`，返回 `None` 时仅跳过短信。`sms` 方法可返回文本或 `sms::Message`。队列短信复用直接排队时的加密投递任务。
+
+保留 `let notices = notification::fake();` 以拦截类型化通知。用 `notices.assert_sent_to::<InvoicePaid>(&user)` 断言接收人，或通过 `notices.sent::<InvoicePaid>()` 查看消息。队列通知在事务提交后才可见。释放替身会恢复上一层记录器或真实投递。`ToMail` 须返回满足 `'static` 的邮件对象。
+
+将原始请求头和 POST 正文字节传给 `openrust::slack::interactions`，并配置 `SLACK_SIGNING_SECRET`。处理器先验证签名和五分钟时间窗口，再解析表单。`#[slack::action]` 同时注册动作和加密队列任务。存在回复地址时，Worker 可调用 `Interaction::reply`、`update` 或 `delete`。
+
+用 `Button::action`、`Select`、`Overflow`、`UsersSelect` 或 `ConversationsSelect` 构建类型化的 `slack::Message`。`slack::markdown!` 转义插入的普通文本，保留显式提及和链接。在 `to_slack` 中用 `SlackMessage::try_from(message)?` 转换。交互回复和更新可直接接收类型化消息。
 
 ```rust
 use openrust::notifications::{

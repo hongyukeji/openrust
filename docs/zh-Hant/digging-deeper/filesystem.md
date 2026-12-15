@@ -12,6 +12,14 @@ let state = disk.json::<serde_json::Value>("reports/state.json").await?;
 
 `storage::manager()` 取得應用程式儲存管理器。`storage::build` 按需建立本機磁碟或 S3 磁碟，不註冊磁碟名稱，也不取代預設磁碟。本機相對根目錄以應用程式根目錄為起點。按需建立的本機磁碟暫不支援 HTTP 掛載。
 
+`storage::StorageManager::new(&config, base_path)` 使用 `Filesystems` 設定快照和獨立的磁碟登錄表。本機相對根目錄以 `base_path` 為起點。讀穿磁碟的 `copy` 和 `move_to` 可將備用磁碟的檔案直接複製到主磁碟目標路徑，不額外回填原路徑。移動操作在目標寫入成功後才刪除備用副本。
+
+呼叫 `temporary_url` 和 `temporary_upload_url` 時請傳入磁碟原始路徑，不要預先進行 URL 編碼。例如，檔名 `part%2Fone.txt` 在連結中應為 `part%252Fone.txt`。先前路徑重複編碼的本機連結需重新簽發。
+
+使用 `read_stream` 時請讀取至串流結束並傳遞串流錯誤。完整讀取時，來源檔案提前結束會回傳 `UnexpectedEof`，超出宣告長度會回傳 `InvalidData`。即使用戶端只請求部分位元組，讀穿磁碟也會先核對暫存的備用檔案長度，再回填主磁碟。
+
+產生本機掛載連結時，請使用目前應用程式註冊的磁碟。獨立管理器不能憑同名磁碟重用掛載。`Disk::temporary_url` 和 `Disk::temporary_upload_url` 在呼叫時就將相對有效期換算為截止時間，不會等到 `await` 時才計算。
+
 ```rust
 use openrust::{config::filesystems::LocalDisk, storage};
 
@@ -22,6 +30,8 @@ exports.put("summary.txt", "ready").await?;
 `ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` 預設建立私有儲存桶設定，簽章區域為 `auto`。私有檔案使用臨時網址，僅公開儲存桶設定 `.public_url(base)`。`MANAGED_CLOUD_DISK_CONFIG` 現使用 `managed_cloud` 驅動程式，升級後需重建設定快取。
 
 遷移時，`storage::build(ReadThroughDisk::new("s3", "local"))` 僅在 `s3` 缺少檔案時讀取 `local`，並預設嘗試回填 `s3`。使用 `without_promotion()` 停用回填，或用 `throw_on_promotion_failure()` 讓回填失敗時讀取也失敗。寫入和列舉只使用主磁碟，刪除時先刪備用磁碟副本。
+
+啟用回填時，應用程式需要能寫入管理器基礎目錄下的 `target/tmp`，用於暫存完整檔案。預設情況下，寫入主磁碟失敗時，應用程式會報告例外並傳回暫存內容。
 
 ```rust
 use openrust::{config::filesystems::ReadThroughDisk, storage};
@@ -84,6 +94,8 @@ local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await
 `storage` 依走訪順序回傳本機項目，分頁讀取 S3 項目，不保證排序。S3 使用結尾帶 `/` 的物件標記目錄。刪除 `reports` 目錄只刪除 `reports/` 前綴下的物件，不刪除同名檔案 `reports` 或 `reports-old/` 下的物件。
 
 使用相對路徑。框架會合併重複的分隔符號並忽略 `.`，遇到 `..`、絕對路徑或保留的暫存檔名時回傳 `storage::InvalidPath`。向 `files` 或 `directories` 傳入 `""` 可列出根目錄，遞迴列舉用 `all_files` 或 `all_directories`。清單錯誤透過串流回傳。`delete_directory` 不允許刪除根目錄。
+
+自訂驅動程式可覆寫 `Filesystem::list_entries(directory, recursive, directories)`，按需讀取分頁結果。傳回相對於磁碟根目錄的路徑，使用 `/` 分隔。`recursive` 為真時包含子目錄中的項目，`directories` 為真時列出目錄而非檔案。預設實作會先完整載入現有 `files` 或 `directories` 的結果，再逐項傳回。
 
 ## 設定
 

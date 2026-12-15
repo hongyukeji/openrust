@@ -33,7 +33,11 @@ assert_eq!(result.output(), b"test");
 
 原生 `ProcessResult` 提供命令行、可选的退出码、通过 `output()` 和 `error_output()` 读取的文本，以及通过 `output_bytes()` 和 `error_output_bytes()` 读取的原始字节。进程被信号终止时没有退出码。执行失败时，`ensure_successful()` 返回包含结果的 `ProcessFailed`。超过执行时限时，可将应用错误向下转换为 `ProcessTimedOut`，读取已捕获的结果、时限及是否为空闲超时。Factory 和门面消费者使用 `FactoryProcessResult`，保留命令及字节输出方法。
 
+只需要最终结果或 `on_output` 回调时，使用 `run()`，它不会额外缓存一份输出流。需要自行读取输出块时，使用 `start()`。
+
 原生 `Process::start()` 返回 `RunningProcess`。可通过 `chunks()` 一次性取得输出流，或用 `wait_until` 消费数据块直到满足条件。输出流包含剩余的数据块，最终结果仍保留全部捕获的输出。子进程退出后仍可读取其进程 ID。
+
+主进程退出后，原生接口最多再读取 100 毫秒的输出。后台子进程可以继续运行，继承的管道不会让 `wait()` 无限等待。调用 `wait()` 或 `stop()` 时会立即释放尚未取走的输出队列。已经通过 `chunks()` 取出的流、`on_output` 回调和最终结果的输出捕获设置不受影响。
 
 ```rust
 use openrust::{process::Process, stream::StreamExt};

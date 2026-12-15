@@ -8,6 +8,8 @@ Declare a typed job with `#[openrust::queue::job]` on an inherent implementation
 
 Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence. Synchronous jobs bypass debounce. The waiting window resets when the handler starts, so middleware that releases the job before entering the handler preserves the window.
 
+The worker skips a debounced job only when the cache identifies a different job by a valid UUID. A cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
+
 At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
 
 Typed job dispatch resolves the destination before registering an after-commit callback. Inside a transaction, receiving a job ID does not mean the job has been pushed yet. A rollback leaves no job for the worker or queue fake. `queue::dispatch_sync` runs immediately. Scheduled typed jobs borrow the registered job and encode it on each run, without requiring `Clone`.
@@ -19,6 +21,8 @@ Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain.
 In application tests, hold `let fake = queue::fake();` while dispatching typed jobs. Use `assert_pushed::<Job>()`, `assert_pushed_where::<Job>(...)`, `assert_pushed_times::<Job>(count)` and `assert_chained::<(First, Second)>()` to check the recorded jobs and their routing. The fake preserves model snapshots from dispatch time, records transaction-bound dispatches after commit, and restores the previous fake or real queue when dropped. Use `only::<Job>()` and `except::<Job>()` to select which job types it records.
 
 Import `openrust::testing::RunsJobs` to run a single job attempt with `app.job(job).attempt(2).await`. Assert its result with `assert_succeeded`, `assert_released_after`, `assert_deleted` or `assert_failed`. Use `in_batch()` to inspect batch additions and cancellation, and `chain()` to inspect chain edits. The test restores models and runs middleware, without dispatching the resulting jobs or invoking the failure hook. Use `app.callback(callback).then().await?`, `catch(error)` or `finally()` to run a callback against a test batch with configurable job counts and cancellation state.
+
+`chain()` and `added_to_batch()` show what the attempt requested, even if it released itself or returned an error. These assertions do not prove dispatch. The worker does not commit those additions on release or failure.
 
 Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain` with a single typed job, tuple or iterable. Prepending preserves the order of the supplied jobs. Added steps join the chain only when the attempt succeeds or explicitly deletes itself. Encoding failures permanently fail the attempt.
 
@@ -212,7 +216,7 @@ For asynchronous setup, register a factory in `with_services` using `app.queue()
 
 Use `Queue::connection_async(Some("reports")).await?` before checking `clearable()` or calling `into_any()` on an asynchronous driver. It waits for initialization and returns the actual driver. `Queue::connection` can return a lazy handle without connecting.
 
-Build a connection with `openrust::config::queue::ConnectionConfig::custom("reports").queue("exports").settings(options)?` and serialize it under `queue.connections`. Register a factory with `Queue::extend_typed("reports", |app, definition| { ... })`. Use `definition.name()` for the connection name, `definition.config()` for the full JSON configuration and `definition.settings::<ReportOptions>()?` for a typed reference. Settings must support serialization and deserialization for configuration caching. Custom driver names ignore ASCII case; connection names remain case-sensitive.
+Build a connection with `ConnectionConfig::custom("reports").queue("exports").settings(options)`. Add it to `openrust::config::queue::Queue` and call `services.queue().configure(config)` before resolving connections in each application and Worker. Register a factory with `Queue::extend_typed` or `services.queue().extend`. Use `definition.name()` for the connection name, `definition.config()` for the typed configuration and `definition.settings::<ReportOptions>()?` to borrow the original object. For configuration caching use `json_settings(options)?` and `definition.json_settings::<ReportOptions>()?`. The raw JSON is available via `definition.raw_config()`. Driver names ignore ASCII case; connection names are case-sensitive.
 
 In a service provider, register a connector with `Queue::extend("custom", connector)?`, then set a named connection's `driver` to `custom` in `config/queue.rs`. The connector receives the application container, the connection name and the full connection configuration. Return an `Arc<dyn openrust::contracts::queue::Queue>` whose connection name and default queue match the configuration.
 
@@ -263,6 +267,10 @@ Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` t
 ## Running the queue worker
 
 Use `./artisan queue:work database --stop-when-empty` to process pending jobs and exit. `--once` attempts one job. Use `--tries`, `--backoff` and `--timeout` to configure the worker. A job can override these values in `JobOptions`. Use `retry_for(20.minutes())` to replace the attempt-count limit with a retry window measured from dispatch. A release or retry scheduled beyond that window fails the job. Import `openrust::time::ToSpan` to configure a native time span with `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])`. On SIGTERM, the worker stops taking new jobs and finishes the current attempt.
+
+With a frozen application clock, `queue::fake()` records the time left until an absolute dispatch deadline. Past deadlines produce zero delay. Relative delays keep their original duration.
+
+Dispatch and worker retry checks use the application clock. A retry scheduled exactly at the end of `retry_for` is already too late, including a wait requested by a rate limiter.
 
 ### Queue workers and deployment {#queue-workers-and-deployment}
 
@@ -511,6 +519,42 @@ The Rust worker keeps large attempt, chain, and batch futures on the heap before
 
 Set `JobOptions::hard_timeout` for a job that can block an executor thread. Artisan isolates the job in a Unix process group or a Windows Job Object. The worker retains the reservation and applies the effective job timeout to the executor, including its startup. At the deadline it terminates the process tree and waits for the executor before dispatching `JobTimedOut` and settling failure or retry.
 
+`JobContext::job_id()` returns the driver’s record ID for a reserved job. The isolated handler and its failure callback receive the same ID for that attempt. Synchronous handlers without a reservation receive `None`. Use `Attempt::id()` for the ID assigned at dispatch.
+
+When a job calls `attempt.delete()` and returns successfully, the worker reports `WorkResult::Deleted` and Artisan prints `deleted` in the JSON `status` field. The chain and batch still advance as on success. Add a `Deleted` branch to exhaustive matches on `WorkResult`.
+
+A superseded job returns `WorkResult::Debounced` (`debounced` in Artisan JSON), including in an isolated process. A missing model returns `WorkResult::MissingModels` (`missing_models`) only when the job permits discarding it. Neither result advances the chain. Jobs configured with `fail_when_missing_models` still fail.
+
+The Worker does not retry a typed job whose payload cannot be decoded. Temporary query failures while restoring models still follow the retry policy. When a required model is missing, the chain's failure callbacks run even though the job cannot be restored for its own `failed` hook.
+
+After an exception, a worker that schedules another attempt using backoff returns `WorkResult::Retrying`. It logs a warning instead of reporting that attempt as a terminal failure. Artisan JSON keeps `status: "released_after_exception"` and adds `retrying: true`. An explicit release returns `WorkResult::Released` with `retrying: false`.
+
+Mail, SMS and notifications share `openrust::queue::Placement`. Call `placement.resolve(app.container(), connection, queue)` to resolve the connection and queue independently. Explicit values override sender defaults, which override queue configuration. Resolution does not consume the delay.
+
+Use `queue::delivery::settle(attempt, result)` in a delivery job to fail immediately on permanent HTTP rejections and return temporary errors for retry. `delivery::refused` accepts `openrust::Error`; use `delivery::refused_source` for standard Rust errors.
+
+For `queue:work --json`, change filters for explicit releases from `status: "success"` to `status: "released"`. The `result` remains `released`. A pending member skipped because its batch was cancelled reports `deleted`.
+
+When a job returns `rate_limit::TooManyAttempts` and retries are allowed, the worker releases it for `retry_after()` instead of applying the job’s backoff. This does not consume the exception budget. If the wait reaches the `retry_for` deadline or the job explicitly requests failure, the original rate-limit error goes to the failure handler.
+
+When a workflow has already recorded its run as failed, the worker shows a failed advance and removes the job without retrying, adding a `failed_jobs` entry or invoking the job’s failure hook. The chain stops and the batch counts a failure. Errors that prevent the workflow from recording its result still follow the queue’s failure policy.
+
+If the queue delivers a scheduled workflow advance early, the worker checks the stored wake time before acquiring a lease. A matching timer is scheduled again without running a step. Early deliveries for ended runs or replaced timers are discarded.
+
+For a scheduled advance, the built-in stores check the wake time while acquiring the lease. A stale timer returns `Claim::Superseded` without changing the run. Both workflow tables (runs and steps) need an integer `wake_nanos` column alongside `wake_at` to distinguish deadlines within a second. Set it to zero for existing whole-second timestamps. Custom stores should override `Store::claim_for` to make the check and the claim atomic; the default checks before calling `claim`.
+
+The runs table also needs an integer `lease_nanos` column with a default of `0`. Workers use it with `leased_until` to check the exact lease deadline during acquisition and recovery, independently of the workflow clock.
+
+Use `workflow::DatabaseStore` for the database-backed store. Application startup already calls `workflow::routes` to register signed resume URLs. Only call it for a router you build independently, and propagate registration errors with `?`.
+
+Register custom workflow store factories with `registrar.workflow().extend(...)` before any store is resolved. Driver names are case-insensitive. The last registration for a driver wins, including overrides of `memory` or `database`. Startup validates the configuration without creating stores. Once resolution starts, registrations cannot replace the configuration or factories.
+
+Use `workflow::Manager::of(&container).store()?` to obtain a default store handle synchronously. The first asynchronous operation initializes the driver. Within one application, the handle and `StoreManager::store(Some(name)).await?` share the driver for that name. Failed initialization can be retried.
+
+Match resume tokens exactly. If ownership changes between lookup and locking, the database store returns `Resumed::NotFound` instead of forwarding the value to the new run. Use a distinct token per run for delayed callbacks: a new delivery started after token reuse targets the current owner. Avoid tokens that differ only in case or trailing spaces when your database collation ignores those differences.
+
+`workflow:recover` carries the scanned deadline for overdue pending and waiting runs. `workflow:retry` carries the time recorded for that retry. A worker skips the queued advance if its deadline has since changed. A received notification or expired lease can still wake a run immediately without waiting for a future timer.
+
 External programs started through `Process` inherit the isolation boundary. A Unix program can escape by creating a new session or process group. Windows assigns the executor to its Job Object before the job starts and waits for all member processes to exit. Hard execution requires a built-in persistent queue reservation. The behavior was verified on Windows 11 with SQLite and on macOS and arm64 Linux with SQLite, MySQL, and Redis.
 
 ```rust
@@ -623,11 +667,19 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## Coordinating background jobs {#workflow-orchestration}
 
+Default resume links and custom `Resume<T>` handlers both verify the absolute URL signature. Duplicate `signature` or `expires` parameters, invalid signatures, and expired links return 403 without consuming the wait token.
+
+Resume handlers verify `workflow_token` and `workflow_value` even when listed in `app.signed_url_ignore`. You can still append other configured tracking parameters after signing.
+
+Resume links preserve the target query string and append form-encoded resume parameters. A space becomes `+` and a literal plus becomes `%2B`. Do not re-encode the URL after signing.
+
 Use [job chaining](#job-chaining) for a sequence such as preparing, generating and publishing a report. A worker dispatches the next job after the current job succeeds. Use [job batching](#job-batching) for jobs that can run independently and share progress and completion callbacks. For a job that should become eligible at a later time, set its queue delay or use the [scheduler](scheduling.md).
 
 The `openrust::workflow::tables!()` macro defines an application migration for the five durable workflow tables. The workflow runtime can replay named step outputs and typed waits. Registered workflows can start with `Workflow::start()` and progress through the queue worker. Declare a workflow using `#[openrust::workflow::workflow]` on an inherent `impl` of an input struct deriving `openrust::queue::Queueable`. Workflow model fields, optional model fields, and vectors of models store primary keys and restore fresh rows before each advance. Missing required or optional-present models fail the run, while missing vector members are omitted. Workflow fakes retain the input models as they were at startup. The async `handle(self, run: &Run)` method may receive `Inject<T>` services and `Section<T>` configuration in any order. The `name` and `queue` options are optional. Omitting the name uses the type path, and omitting the queue uses the connection default. An optional asynchronous `failed(self, error: &openrust::Error)` method runs when the workflow permanently fails and can receive `Inject<T>` and `Section<T>` dependencies. Use `workflow::resume_url(token, value)?` for a signed link with a fixed value, or `workflow::webhook_url(token)?` to receive a JSON body. The default route returns 202 when a run receives a value and 404 when no run owns the token. HEAD requests do not resume a run. Use `ResumeUrl::respond(handler, parameters)` to direct the signed link to an application handler whose last argument is `Resume<T>`. Use `expires` to set the expiration. Queue chains and batches track job execution. If your application waits for an external event between jobs, persist the business state and correlation ID. When the event is confirmed, check the stored state before dispatching the next job, and make repeat deliveries safe.
 
 The typed configuration `openrust::config::workflow::Workflow` defines named store settings. `WORKFLOW_STORE` selects the default store, and `DB_WORKFLOW_CONNECTION` specifies the database connection. The built-in configuration names are `database` and `memory`. The default name is validated at application boot. Use `./artisan config:show workflow` to inspect the configuration. The `openrust::workflow::store::MemoryStore` implements the public `Store` contract for application-local use. Resolve the default store with `openrust::workflow::store().await?` or a named store with `StoreManager::store(Some(name))`. Register custom drivers through `services.workflow().extend(...)`. The `database` Store persists runs, step records, waits and resume values in the application workflow tables. The runtime includes `Run::step`, `Run::sleep`, `Run::sleep_until`, `Run::wait_for` and `Run::inbox_for`. Use `workflow::resume(token, value).await?` to deliver a typed value and dispatch a wake-up when needed.
+
+Use `StoreConfig::custom("audit").settings(options)` for process-local options. Add the store to `Workflow` and register it with `services.workflow().configure(workflow)` before resolving any stores. The factory borrows `definition.settings::<Options>()?`. Each Worker must register its own objects. For cached configuration use `json_settings(options)?` and `definition.json_settings::<Options>()?` instead.
 
 Use `openrust::workflow::find(id).await?` to read the run and its recorded steps, or `openrust::workflow::waiting_for(token).await?` to find a waiting run. The returned `RunInfo` can be serialized as JSON. Use `openrust::workflow::cancel(id).reason("declined").await?` to cancel an active run with an optional reason. A successful cancellation returns `true` and dispatches the `RunCancelled` event. Repeated cancellation returns `false`.
 

@@ -38,6 +38,8 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 ## 請求路徑、主機和 URL {#request-path-host-and-method}
 
+請求和受信任代理提供的主機名稱只接受 ASCII 字母、數字、點、底線和連字號，IPv6 位址須用方括號包裹。明確指定的連接埠須為一至五位十進位數字，且不能超出 `u16` 範圍。受信任代理的 `X-Forwarded-Port` 還須非零。
+
 `path()` 傳回保留斜線與路由掛載前綴的原始編碼路徑。用 `trimmed_path()` 讀取移除兩端斜線的應用程式路徑，或用 `decoded_path()` 進一步進行百分號解碼。`segments()` 和從 1 開始的 `segment(index)` 讀取解碼後的應用程式路徑區段。`is(pattern)` 比對解碼後的應用程式路徑，`resembles(pattern)` 比對原始編碼路徑並忽略兩端斜線。`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。
 
 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`url()` 加上原始編碼路徑，`full_url()` 也保留原始查詢字串的順序和編碼，兩者皆傳回 `String`。需要包含可信代理基底路徑及正規化查詢的應用程式 URL 時，使用 `normalized_url()?` 和 `normalized_full_url()?`。請求門面、Blade 請求輔助函式與 `full_url_is(patterns)?` 使用這種應用程式 URL。簽名驗證使用原始請求目標。

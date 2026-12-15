@@ -18,11 +18,24 @@ An existing source file is kept unless you pass `--force`. To customize the temp
 
 ## Write middleware as an async function {#function-middleware}
 
-Use `#[middleware]` to turn a function into a typed middleware factory. Put route extractors and injected services before `&mut Request` and `Next`. Put configuration values after them. The generated factory creates a middleware value, and each invocation clones its configuration values. The function can return `Response` or `Result<Response, HttpError>`.
+With an owned `Request`, `#[middleware]` declares a type named after the function. Register `pass_through` without parentheses. Parameters after `Next` become tuple fields. Parameters before `Request` use Axum’s `FromRequestParts<()>`; a rejection returns its response without calling the next layer. Return `Response` or `openrust::Result<Response>`.
+
+```rust
+use openrust::http::{Next, Request, Response, middleware};
+
+#[middleware]
+async fn pass_through(request: Request, next: Next) -> openrust::Result<Response> {
+    Ok(next.run(request).await)
+}
+```
+
+`make:middleware` generates an implementation of `openrust::http::Middleware`. Its `async fn handle(&self, request: Request, next: Next) -> openrust::Result<Response>` can pass `next` to a helper taking `Next`. For existing implementations that borrow the request, import `openrust::contracts::http::Middleware` and replace `Next<'a>` with `openrust::http::BorrowedNext<'a>`.
+
+Use `#[middleware]` to turn a function into a typed middleware factory. Put route extractors and injected services before `&mut Request` and `BorrowedNext`. Put configuration values after them. The generated factory creates a middleware value, and each invocation clones its configuration values. The function can return `Response` or `Result<Response, HttpError>`.
 
 ```rust
 use openrust::{
-    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    http::{HttpError, BorrowedNext, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router, RoutingError},
 };
 
@@ -35,7 +48,7 @@ struct Article {
 async fn match_parity(
     Params(article): Params<Article>,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
     expected: u64,
 ) -> Result<Response, HttpError> {
     if article.id % 2 != expected {
@@ -117,15 +130,16 @@ The global `openrust::http::middleware::SecurityHeaders` middleware supplies `X-
 
 Use `MiddlewareConfig::remove::<M>()` or `replace(...)` inside `with_middleware` to edit matching entries in the global, Web, and API stacks. Use the same methods inside `web` or `api` to edit just that group. A replacement uses the first matching position in each stack and removes the other matches. For `contains` and `remove`, you can name a Tower layer by its type or by `Layer<L>`. To edit the contents of a custom named group, edit its registration.
 
+`TrimStrings::except` keeps the default password exceptions and adds the given paths. Use `trim.extend_exceptions(paths)` on an existing instance. Trimming removes only leading and trailing Unicode whitespace and NUL characters.
+
 ```rust
 use openrust::{
-    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
     http::MiddlewareConfig,
 };
 
 fn configure(middleware: &mut MiddlewareConfig) {
-    let mut trim = TrimStrings::default();
-    trim.except(["reference"]);
+    let trim = TrimStrings::except(["reference"]);
     middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
 }
 ```
@@ -143,6 +157,10 @@ The global `SpoofMethods` middleware allows a POST form to select PUT, PATCH, or
 For multipart forms, place `_method` before the first file. For URL-encoded forms without a declared length or larger than the global buffered-body budget, use the header or query parameter. Use `MethodOverride::new` only when an application needs an explicit policy.
 
 ## Tower layers {#tower-layers}
+
+Use `MiddlewareGroup::apply_to_router(router)` to run middleware before Axum matches a route, including misses. Pass concrete instances to standalone groups. Unresolved names and uninitialized stateful API middleware cause a panic during assembly. For native Tower middleware, implement `openrust::http::Around`, wrap it in `AroundLayer`, and forward requests with `call_next(next, request).await`.
+
+Reusing a configured Web or API group preserves its default entries and edits. Regular routes resolve names during application assembly. Standalone routers expand nested groups from the configuration available at the time of the call and reject circular references.
 
 Wrap an infallible Tower layer with `openrust::http::layer` to apply it to a route, route group, resource action, or the application's global stack. Register global layers in `with_middleware` with `prepend` or `append`. They also wrap routing error responses. GET and HEAD health probes bypass the global stack. When a layer forwards the native HTTP request, the handler runs in the existing application and request scope. Use the layer type with `without_middleware_type` to exclude an inherited route layer.
 

@@ -105,6 +105,14 @@ Import `WebhookRoutes` to call `Route::webhooks(uri, options)` or `Route::webhoo
 
 The webhook controller captures the original HTTP method before method overrides for signature validation and storage. Routing still uses the effective method. Before reading the body, the controller rejects more than 128 header entries or over 64 KiB of combined header names and values with 431, and full URLs over 8192 bytes with 414. Oversized bodies return 413.
 
+In a custom handler, use `WebhookRequest::from_request(request, &config).await?` to capture the same snapshot as the controller, including the original query string and repeated headers. This only reads the request. Pass the snapshot to `WebhookProcessor` for signature verification, storage, and dispatch.
+
+Cloning a `WebhookRequest` shares its immutable body. Signature checks and input parsing use the same original bytes. The snapshot is still buffered and subject to both the application and receiver size limits.
+
+For handlers returning `HttpError`, use `.map_err(openrust_webhook_client::Error::into_http_error)?` after awaiting the snapshot or processor. This preserves HTTP read errors and maps a verified event conflict to 409. Handle any application-specific responses before applying this conversion.
+
+Both the controller and manual `WebhookProcessor` reject original method names over 32 bytes (400) and URLs over 8192 bytes (414) before signature verification or dispatching unverified hints.
+
 Place routes in the application’s existing API or web route registration. The underlying `Router` also has a `webhooks` extension when `WebhookRouter` is imported; call it within application route registration. Groups retain prefixes, names and middleware. `webhooks_with` allows native constraints, defaults and route middleware customization. The package does not disable CSRF. If a supplier uses a web route, explicitly exclude only that callback path through the application’s request-forgery configuration; unrelated web routes remain protected.
 
 Configuration is selected from the router’s actual matched route name, not a custom Request route resolver or an account supplied in the URL/body. By default the name is `webhook-client-{name}`. `add_unique_token_to_route_name=true` appends a random eight-character suffix; this is naming, not authentication. Matching the fixed source, unique-token mode uses the first dot-separated name before that suffix; use names without dots in that mode.
@@ -300,7 +308,21 @@ For a supplier that supplies no signature, explicitly set `unverified_hint_recei
 
 Use `QueuedWebhookHint` with a database queue on the same connection as the hint store. Supply a `WebhookHintPolicy` that resolves only tasks already registered for the trusted scope, and a separate `ProcessWebhookHint` that checks the task again before looking it up. Configure a shared cache limiter across application nodes. The built-in adapter charges 1–600 requests per minute per scope and profile as configured. Accepted hints and unrecognized tasks return the same HTTP 202 response. Hint rows contain the local task reference and expire for processing after five minutes. Workers claim each hint once and get a 15-second task timeout.
 
+After checking registration, the worker calls `ProcessWebhookHint::handle_registered`. By default it calls `handle` and returns `HintOutcome::Completed` on success. Return `HintOutcome::Ignored` if the task becomes ineligible before the write. Errors still result in `failed`.
+
+A running hint is bound to the connection, queue, queue record ID and attempt number. The claim digest preserves field boundaries even when names contain colons. A failure callback from a duplicate delivery or a different attempt cannot fail that running hint. For an existing development database, add a nullable `claim_key` string column of length 64 to `webhook_hints` before starting workers.
+
+The worker checks the claim, local task ID and expiry against the write database after `is_registered` returns, including negative results and errors. An expired hint becomes `expired` without calling `handle_registered`. Only the current holder can settle the same task. A stale result cannot overwrite a terminal status or trigger a new queue failure.
+
+`WebhookHint::expires_at()` returns the exclusive deadline in Unix seconds from the inbox database. Check it again in the business update if processing can take time. The queue payload still contains only the hint ID and revision.
+
+Hint jobs fail on timeout. The queue failure hook marks only matching `pending` or `running` hints as `failed`, preserving terminal outcomes. A forced process exit can prevent the hook from running, so keep pruning expired hints.
+
 The lookup handler validates the supplier response in its own domain. The original notice stays an unverified hint. The hint transport carries the receipt ID and revision. The trusted receipt and processing queue continue to handle verified callbacks.
+
+After a worker interruption, preview unfinished hints with `./artisan webhook-client:recover --scope=billing/site-a --lookup-hints --pretend`. Remove `--pretend` to mark expired `pending` hints as `expired` and `running` hints as `failed` 60 seconds after expiry. This does not replay hints or enqueue jobs. Inspect the results before pruning.
+
+Use `./artisan webhook-client:inspect HINT_ID --scope=billing/site-a --lookup-hint` to see the status, expiry, profile and revision without the business task ID. `recoverable` means the hint is eligible for cleanup by the recovery command, not for replay. Missing and out-of-scope IDs return JSON `null`.
 
 Schedule `./artisan webhook-client:prune --scope=billing/site-a --lookup-hints` to remove expired hint records in that scope. Use `--pretend` to count candidates and `--limit` to set the batch size. Running hints retain a 60-second grace period after expiry so a worker can finish. The command leaves verified receipts and the domain tasks in place.
 

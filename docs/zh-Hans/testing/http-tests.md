@@ -171,6 +171,8 @@ response.assert_cookie("preferences", "Ada Lovelace");
 download.assert_download("报告 7; \"final\".csv");
 ```
 
+`assert_download` 读取首个 `filename*` 参数。无法按 UTF-8 解码时，回退到首个 `filename`。断言失败时会区分缺少响应头、无法解析附件名和文件名不符。
+
 用 `assert_encrypted_cookie(name, Some(text))` 要求 Cookie 解密成功并比较明文。用 `assert_download_php(Some(text))` 比较首个文件名参数。两种方法传入 `None` 时分别检查 Cookie 或附件响应头。
 
 `assert_cookie_expired(name)` 检查响应到达时是否删除了 Cookie。`assert_cookie_not_expired(name)` 检查 Cookie 在当前测试时钟下是否仍可用。`assert_cookie_missing(name)` 检查响应是否缺少同名 Set-Cookie 响应头，删除指令也算作同名响应头。
@@ -195,6 +197,8 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ## JSON 断言
 
 `assert_json(expected)` 按类型检查递归子集。`assert_exact_json(expected)` 比较完整文档，忽略对象键顺序。`assert_similar_json(expected)` 还会递归忽略列表顺序。`assert_json_count(count)` 检查根数组或对象的项数，`assert_json_count_at("data", count)` 检查点路径定位的集合。字段名本身含点号时，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。需要 PHP 比较或路径规则时，使用 `assert_json_php`、`assert_exact_json_php`、`assert_similar_json_php` 或 `assert_json_count_php`。
+
+比较失败时，断言会指出首个差异的路径，例如 `data.2.email`。`assert_similar_json` 中的数组下标对应排序后的列表。
 
 字段名含点号时，可通过 `json_at_segments` 读取。同样的路径段可传给 `assert_json_path_at_segments` 做严格比较，或传给 `assert_json_path_at_segments_where` 做谓词检查。 需要忽略列表顺序时，使用 `assert_json_path_canonicalizing_at_segments`。
 
@@ -294,6 +298,8 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 用 `assert_json_matches` 按点路径和类型谓词检查 JSON 响应。导入 `openrust::testing::AssertableJson` 可编写具名断言函数。每个对象或数组层都会核对直属项目，可在该层调用 `etc()` 允许额外项目。需要按 PHP 规则匹配时，使用 `assert_json_with` 和接收可变 `PhpAssertableJson` 的回调。
 
+`each("", …)` 检查当前集合的所有项目，`first("", …)` 只检查首项。使用 `first` 后，还需检查其余项目或在当前集合范围内调用 `etc()`。
+
 ```rust
 use openrust::testing::{AssertableJson, MakesHttpRequests};
 
@@ -357,6 +363,8 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_route(handler_target, "a b");
 ```
 
+处理器签名断言与请求入口共用绝对签名校验。地址必须恰好包含一个 `signature`，最多包含一个 `expires`。断言会区分签名无效和链接已过期。
+
 ### Inertia 重载 {#inertia-reloads}
 
 启用 `inertia` feature 后，`assert_inertia()` 可以通过同一个测试应用执行完整或局部重载。重载沿用初始请求的请求头和浏览器 Cookie。若存在 `resources/js/pages`，`component` 还会检查相应组件文件。
@@ -401,6 +409,8 @@ test.with_response_capture(ResponseCaptureOptions {
 ## 重定向、流、Cookie 与视图断言
 
 `assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(text)` 匹配区分大小写的子串。发送请求时用 `.from("/form")` 设置 `Referer`，再用 `assert_redirect_back()` 检查目标。`assert_redirect_back_with_errors(&["email"])` 也检查指定字段的验证错误，`assert_redirect_back_without_errors()` 检查默认错误包和 JSON 均无验证错误。需要检查具名会话错误包时，可链式调用 `assert_session_has_errors`。 `assert_redirect_to_named_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
+
+传入相对路径时，`from` 使用应用 URL 的协议和调用时的请求主机。要改变来源主机，请先设置 `Host`。绝对来源地址按原文发送。
 
 `assert_header(name, value)` 精确比较第一个头字段值。`assert_header_contains(name, text)` 匹配区分大小写的子串，允许传入空字符串。两种断言都要求头值可以读作 ASCII 文本。头名称不区分大小写，`x-probe` 和 `x_probe` 是不同字段。`assert_header_missing(name)` 检查是否缺少可读值。`assert_header_present(name)` 检查字段是否存在，含空值和不可读值。
 

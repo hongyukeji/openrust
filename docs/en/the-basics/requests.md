@@ -38,6 +38,8 @@ These methods always read standard `Accept-Language`, independently of `app.loca
 
 ## Request Path, Host and URL {#request-path-host-and-method}
 
+The request host and trusted proxy host must use ASCII letters, digits, dots, underscores and hyphens, or a bracketed IPv6 address. An explicit port must contain one to five decimal digits and fit in a `u16`. A trusted `X-Forwarded-Port` must also be nonzero.
+
 `path()` returns the original encoded path, including its slashes and any router mount prefix. Use `trimmed_path()` for the application path without surrounding slashes, or `decoded_path()` to also percent-decode it. `segments()` and the one-based `segment(index)` read the components of the decoded application path. `is(pattern)` matches that decoded path. `resembles(pattern)` matches the original encoded path and ignores surrounding slashes. `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method.
 
 `origin()` returns the effective scheme and authority with any explicit port. `url()` appends the original encoded path, and `full_url()` also preserves the original query order and encoding. Both return `String`. Use `normalized_url()?` and `normalized_full_url()?` for the application URL with its trusted proxy base path and normalized query. The request facade, Blade request helpers and `full_url_is(patterns)?` use this application URL. Signature verification uses the original request target.

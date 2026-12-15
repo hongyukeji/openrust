@@ -1,5 +1,11 @@
 # URL Generation
 
+Handler URLs preserve empty segments in wildcard values. For example, passing `docs//user guide/` to `/files/{*path}` produces `/files/docs//user%20guide/`, including the trailing slash.
+
+Handler URLs preserve the order of unused named parameters, including repeated keys and empty values. For example, two `tag` values, `Some("a b+c")` and `None`, produce `?tag=a+b%2Bc&tag=`. Signed handler URLs use the same encoding before signing.
+
+Handler URLs accept references to any `RouteParam`, including optional values and custom scalar types. Pass a declarative model as `&post`. For a handwritten type implementing only `UrlRoutable`, replace `&post` with `openrust::url::model(&post)` so the destination can select a field such as `{post:slug}`.
+
 ## Named route URLs
 
 Use `Url::route` with a route name and ordered parameters. Pass `true` for an absolute URL or `false` for a path. A `RouteParameter` can be named or positional. Parameters left after substituting the route pattern become the query string.
@@ -38,7 +44,7 @@ Pass a model by reference to use its route key or the field in a placeholder suc
 
 Use `Url::signed_route` for a persistent link or `Url::temporary_signed_route` with a `SystemTime` deadline. Attach `signed` or `signed:relative` to the destination route to match the signing mode. A modified or expired link receives HTTP 403. Signing uses `APP_KEY` as configured. `APP_PREVIOUS_KEYS` allows existing links to survive key rotation.
 
-To sign a linked handler, use `url::signed_route` or `url::temporary_signed_route`. The temporary form accepts an absolute `SystemTime` or a `Duration` from the application clock. Both cover the absolute origin and query string. The parameter names `signature` and `expires` are reserved.
+Use `url::signed_route` or `url::temporary_signed_route` for handlers. The latter accepts any value convertible to `Moment`, including `SystemTime`, `Duration` and `30.minutes()` with `openrust::time::ToSpan` in scope. The signature covers the absolute origin, path and query. The names `signature` and `expires` are reserved. Expiry is appended to the query after path substitution.
 
 ```rust
 use std::time::Duration;

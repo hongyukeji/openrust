@@ -1,5 +1,7 @@
 # 内容审核（扩展）
 
+视频查单期间收到新的签名回调或 Hive 提示时，如果供应商仍返回处理中，下一次查单即可进入调度。领取前已有的通知不会重复提前查单。查单失败后，即使供应商没有返回 `Retry-After`，通知也不会缩短本地退避时间。供应商限流和查单次数上限仍然生效。
+
 启用 `content-moderation` 功能，或在依赖 `openrust-content-moderation` 的应用中注册 `ModerationServiceProvider`。执行 `./artisan vendor:publish --tag=moderation-config` 发布配置模板。在应用的 Rust 配置中将 `moderation.drivers.comments.driver` 设为 `review-text`，并通过 `MODERATION_DRIVER=comments` 选择默认配置。
 
 本包提供自定义驱动契约、阿里云、腾讯云、Sightengine 和 Hive 的具名配置，以及持久化视频审核流程。各供应商小节说明支持的输入和审核覆盖。模型、语言和模态的实际覆盖取决于具名配置关联的供应商项目及已开通服务。
@@ -74,9 +76,19 @@
 
 如果 Hive 已为该项目开通 V1 Task Summary 接口，可设置 `video_query_api: "v1-task-summary"`，在 `video_classes` 中列出类别，并将 `video_review_score` 设为 0 至 1。该配置的任务可调用 `query_video()`。每次最多读取四页，每页 64 帧，并保留类别的最高分和对应时间。画面采样或分页受限时，覆盖保持部分。 [Hive 查单接口](https://docs.thehive.ai/reference/get-task-summary)
 
+Hive 提示只有在成功关联审核记录后才记为 `completed`。审核已过期或其他提示已先关联时，Worker 将提示记为 `ignored`，不再提前查单。
+
 各项视频检查使用独立项目和凭据。画面文字将 `video_model_type` 设为 `OCR_MODERATION`，语音设为 `TRANSCRIPTION`，两者都用 `video_review_severity` 设置 1、2 或 3 级复核门槛。OCR 证据保留对应帧时间，语音证据保留分类严重度。归一化结果仅提供类别证据，原始转写和匹配文字留在供应商响应。 [Hive OCR](https://docs.thehive.ai/reference/ocr-moderation) · [Hive 语音审核](https://docs.thehive.ai/reference/speech-moderation)
 
 Hive 回调可以通过 Webhook Client 接收查单提示。将 `HiveLookupHint` 绑定到固定的 Hive 配置修订，在路由设置 `moderation-hive-hint` 验签器，将该实例分别注册为具名 `unverified_hint_receiver` 的策略及 `QueuedWebhookHint` 的处理器。提示队列和收件库使用同一数据库，多实例部署使用共享缓存执行入口限流。
+
+Hive 在提前查单的数据库更新语句中核对提示截止时间，并发修改审核记录后的重试也使用同一截止时间。到期后不再调整查单排期。请保持收件库和审核库时钟同步。
+
+如果查单在提示写入前推进了审核版本，Worker 会重新核对任务归属，仅针对同一审核和检查记录补写一次。补写不会调用 Hive、绕过退避或直接决定审核结果。
+
+Worker 提前查单前会再次核对任务。任务已有清理标记、任务号在同一 Hive 账号内不再唯一，或任务与本地审核及检查记录不匹配时，Worker 会忽略提示。提示不能直接改变审核结论。
+
+签名回调和 Hive 提示在更新查单时间时都会复核远端任务号。如果更新语句能看到同账号的其他同号任务或有效清理标记，就不会提前查单。
 
 仅在 Hive 项目已开通 `video_query_api = "v1-task-summary"` 查单时启用此入口。已登记任务必须与固定项目和配置修订相符，最多提前一次计划查单。回调原文不写入收件库。Worker 用原项目凭据向 Hive 查询并应用原有覆盖规则。 [Hive 任务回调](https://docs.thehive.ai/reference/submit-a-task-asynchronously)
 
@@ -139,6 +151,10 @@ Sightengine 语音分段审核须确认原素材和每个片段各有一条音�
 匹配的终态通知会关联到原审核，并使原供应商任务到期查单。`moderation:recover` 派发带认证的查单，审核继续使用原有查询预算、截止时间和必检覆盖要求。
 
 ## 延期处理尚未关联的签名视频回调 {#deferred-video-callbacks}
+
+若并发查单先更新了审核版本，回调 Worker 会核对仍在运行的审核、检查项及固定配置，确认归属未变后立即重试一次本地排期写入。若仍有冲突且尚未登记确认请求，则延期 10 秒处理。重试不会直接请求供应商，也不会缩短已有的失败退避时间。
+
+首次找不到任务时延期 10 秒。条件更新未命中时，Worker 重新匹配供应商任务。原任务消失或已有有效清理标记时结束处理；重号或审核、检查、配置修订归属变化时永久失败。只有原任务仍在运行且尚未收到确认时才再次延期。
 
 阿里云、腾讯云和 Sightengine 的具名处理器均使用 `QueuedWebhookJob::register_with_database_deferred_processing` 注册，派发器使用同一任务名。数据库队列需与 `DatabaseWebhookStore` 使用同一连接。启用 `atomic_database_queue`，使接收记录与首个处理任务共同提交。通过 `DeferredProcessingPolicy` 设置延期次数和最长等待时间。Worker 可在原供应商任务 ID 保存前保留已验签的早到通知。任务关联后，知道接收记录 ID 的应用可调用 `QueuedWebhookJob::wake_deferred` 提前唤醒。Worker 使用延期时保存的队列目的地。 [接收记录与任务共同提交](webhook-client.md#atomic-database-queue) · [Webhook Client 延期处理](webhook-client.md#deferred-processing)
 
@@ -263,6 +279,10 @@ let recommendation = result.decision(&[Modality::Text]);
 调用 `VideoReviewService::cancel_group(id)`，在同一事务冻结组内的全部未结束检查，其他检查已失败时也可执行。已结束检查保留原有证据。本地事务提交后，服务再尝试停止已确认的远端任务，并在对应检查记录供应商结果。
 
 用 `ModerationStore::late_video_notices(id)` 查看当前应用和租户内的迟到结果。送审、认证查单和验签回调各保留首次观察，记录当时的审核状态和数据库时间。回调诊断可引用 Webhook Client 接收记录。发布继续使用 `effective_decision`。
+
+送审、查单、回调排期、取消和清理均核对读取时的配置快照。任务或配置被替换后，原取消确认不能释放当前任务的租约。
+
+查单结果写入时必须匹配原供应商任务号。迟到查单与签名回调诊断还会核对原配置快照，替换任务不会继承旧任务的迟到通知。
 
 ## 定时恢复视频审核 {#review-recovery}
 

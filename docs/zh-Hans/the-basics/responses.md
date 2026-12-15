@@ -261,6 +261,8 @@ use openrust::{http::middleware::CacheHeaders, time::ToSpan};
 route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
 ```
 
+`max_age` 和 `s_maxage` 接受 `ZonedDateTimeArithmetic`。日历跨度按配置中间件时的 UTC 时间换算，负时长按零处理。条件响应使用进入中间件时的 `If-None-Match` 请求头，Inertia 延迟渲染时也遵循该规则。
+
 在需要缓存策略的路由上使用 `cache.headers`。选项名使用 `snake_case`，用分号分隔。中间件处理成功的 GET 和 HEAD 响应。指定 `etag` 时沿用已有的验证器，或用与框架`xxh128` 相同的 XXH3-128 摘要计算响应体。流式响应可用 `etag=value` 显式提供验证器，无需缓冲整个流。
 
 ```rust
@@ -1043,6 +1045,8 @@ async fn notice() -> EventStream {
 ### 下载动态生成的内容 {#downloads-of-generated-content}
 
 用 `Download::new(name, body)` 返回已生成的内容，例如 CSV。媒体类型由文件名推断，也可通过 `content_type` 覆盖。不会失败的分块使用 `Download::stream`，可能失败的流使用 `Download::try_stream`。遇到第一个源错误时，应用报告该错误并中止下载。
+
+原生 `Download`、`File` 和存储文件响应在 `Content-Disposition` 中为 ASCII `filename` 加上双引号。如果回退名与原名不同，`filename*` 会保留经过百分号编码的 UTF-8 原名。例如 `Résumé.csv` 对应 `filename="Resume.csv"; filename*=UTF-8''R%C3%A9sum%C3%A9.csv`。读取时优先使用 `filename*`。
 
 ```rust
 use std::io;

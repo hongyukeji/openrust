@@ -105,6 +105,14 @@ pub async fn process_named(
 
 Webhook 控制器将方法覆盖前的原始 HTTP 方法用于验签和持久化，路由匹配仍使用覆盖后的方法。控制器读取正文前会检查请求头和完整 URL：超过 128 个请求头条目或名称与值合计超过 64 KiB 返回 431，完整 URL 超过 8192 字节返回 414。正文超限返回 413。
 
+在自定义处理器中，调用 `WebhookRequest::from_request(request, &config).await?` 可获得与控制器一致的快照，包括原始查询串和重复请求头。此方法只读取请求。将快照交给 `WebhookProcessor` 后才会执行验签、保存和派发。
+
+克隆 `WebhookRequest` 时共享不可变正文，验签和输入解析使用同一份原始字节。HTTP 快照仍需缓冲正文，并同时受应用和接收器大小限制。
+
+处理器返回 `HttpError` 时，可在快照或处理流程的 `.await` 后使用 `.map_err(openrust_webhook_client::Error::into_http_error)?`。它保留 HTTP 读取错误，并将已验签事件冲突映射为 409。应用需要自定义响应时，先处理对应错误，再转换其余错误。
+
+控制器和手动调用的 `WebhookProcessor` 都会在验签或派发未验证提示之前，拒绝超过 32 字节的原始方法名（400）和超过 8192 字节的 URL（414）。
+
 在应用现有 API 或 web 路由登记中注册。导入 `WebhookRouter` 后，底层 `Router` 也提供 `webhooks` 扩展，应在应用路由登记期间调用。组前缀、名称和中间件保留，`webhooks_with` 可设置原生参数约束、默认值和路由中间件。包不会关闭 CSRF；供应商使用 web 路由时，仅在应用请求伪造防护配置中显式排除该回调路径，其他 web 路由继续受保护。
 
 配置从路由器实际匹配的路由名选择，不跟随请求的自定义路由解析器，也不由 URL／正文里传入的账号选择。默认名称为 `webhook-client-{name}`，`add_unique_token_to_route_name=true` 追加八位随机后缀；这是命名机制，不是鉴权。与固定源码一致，唯一令牌模式按第一个点分隔名称，因此该模式下应使用不含点的配置名。
@@ -300,7 +308,21 @@ pub fn register_replay_policy(
 
 `QueuedWebhookHint` 使用与提示存储共用连接的数据库队列。通过 `WebhookHintPolicy` 只关联可信范围内已登记的本地任务，再由独立 `ProcessWebhookHint` 在查单前复核任务。各部署节点共用限流缓存。内置适配器按范围和 profile 实施每分钟 1–600 次的配置限额。已接受的提示与未知任务均返回相同的 HTTP 202。提示记录保存本地任务引用，五分钟后失去查单资格，每条提示只可领取一次，任务超时为 15 秒。
 
+Worker 复核登记后调用 `ProcessWebhookHint::handle_registered`。默认实现调用 `handle`，成功时返回 `HintOutcome::Completed`。若任务在复核与写入之间失效，可返回 `HintOutcome::Ignored`；处理错误仍记为 `failed`。
+
+运行中的提示绑定到连接名、队列名、队列记录 ID 和尝试次数。领取摘要区分字段边界，名称中包含冒号也不会导致字段混淆。重复投递或其他尝试的失败回调不能将该提示标为失败。已有开发库需在启动 Worker 前为 `webhook_hints` 增加长度为 64、允许为空的字符串列 `claim_key`。
+
+`is_registered` 返回后，无论登记通过、未登记还是核对报错，Worker 都会在写库复核领取凭据、本地任务 ID 和有效期。过期提示标为 `expired`，不调用 `handle_registered`。只有当前持有者能为原任务写入结果。过时的处理结果不会覆盖终态或触发新的队列失败。
+
+`WebhookHint::expires_at()` 返回收件库签发的 Unix 秒时间戳，到达该时间即失效。处理耗时较长时，请在业务更新语句中复核截止时间。队列载荷仍只包含提示 ID 和修订号。
+
+提示任务超时按终态失败处理。队列执行失败回调时，只将仍为 `pending` 或 `running` 的对应提示标为 `failed`，不会覆盖已有终态。进程被强制终止时，失败回调可能无法执行，仍需定期清理过期提示。
+
 查单处理器须按业务契约独立验证供应商响应。原始通知始终保留为无签名提示，提示任务只携带提示 ID 和修订。可信接收记录和队列继续处理已验签回调。
+
+Worker 中断后，可用 `./artisan webhook-client:recover --scope=billing/site-a --lookup-hints --pretend` 预览待收尾的提示。去掉 `--pretend` 后，过期的 `pending` 记录标为 `expired`，过期满 60 秒的 `running` 记录标为 `failed`。命令不重放提示、不派发任务。请在清理前检查结果。
+
+用 `./artisan webhook-client:inspect HINT_ID --scope=billing/site-a --lookup-hint` 查询状态、过期时间、配置名和修订号，不返回业务任务号。`recoverable` 表示可由恢复命令收尾，不表示可重放。记录不存在或不在当前范围时返回 JSON `null`。
 
 定期运行 `./artisan webhook-client:prune --scope=billing/site-a --lookup-hints`，清理该范围内已过期的提示记录。用 `--pretend` 查看候选数，`--limit` 设置单批上限。运行中的提示在过期后保留 60 秒宽限，供 Worker 结束处理。该命令只处理提示记录，已验签收件和业务任务各自保留。
 

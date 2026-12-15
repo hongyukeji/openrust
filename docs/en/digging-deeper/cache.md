@@ -1,8 +1,30 @@
 # Cache
 
+A cache factory can inspect the store name with `definition.name()` and borrow its typed configuration with `definition.config()`. For example, when replacing the built-in memory driver, match `StoreConfig::Memory`. For custom drivers, use `definition.settings::<Options>()?` to borrow the registered runtime options.
+
+Use `cache::store("redis")?.memo()` for a named store. The handle uses the active scope at read time. Without a scope, reads go directly to the store. Cloning a typed lock preserves its owner token: a clone can renew or release the lock but cannot acquire it again while held. Debug output omits the token.
+
+When a custom cache factory returns an application error, propagating it with `?` preserves the HTTP status and headers, such as `503` with `Retry-After: 30`. Ordinary backend errors remain internal errors.
+
+`config::cache::Cache::default()` selects memory; the application skeleton selects database unless `CACHE_STORE` overrides it. Register a Redis store with `cache.add_store("reports", RedisStore::new().connection("reports"))`. Its lock connection defaults to `default`.
+
+Register runtime settings with `registrar.cache().add_store("reports", StoreConfig::custom("archive").settings(options))`. The factory reads the original Rust value via `definition.settings::<Options>()?`. Runtime settings cannot be serialized. For configuration caching, use `json_settings(options)?` and `definition.json_settings::<Options>()?`.
+
+Pass `config::cache::DatabaseStore::new().without_pruning().into()` to `CacheManager::build` to disable automatic pruning. The default interval is one hour. PostgreSQL, MySQL and MariaDB locks survive a business transaction rollback. SQLite locks participate in the transaction on the same connection.
+
+Within a request or job, typed `cache::memo()?` reads remember hits and misses. Writes through any typed repository for the same store instance invalidate the affected keys, including writes through `cache::put`. A flush invalidates all remembered entries for that instance.
+
+Use `cache::manager()?.store("memory")?` for a typed, process-local repository. Clones of `MemoryStore` share values and locks. Flushing values keeps active locks. The default store is unchanged. For the existing value API, use `manager.driver(Some(&name))` or `manager.store(Some(name.as_str()))` when `name` is a `String`.
+
+Use `cache::manager()?.add_store("preview", cache::DiscardStore)` to register or replace a store at runtime. Existing repositories keep their original backend. `store_names()` lists configured and registered names in sorted order without initializing stores. Use `default_store_name()?` for the current name and `default_store()?` for its typed repository.
+
+String stores registered through `extend` receive keys and lock names with the store's `prefix` or, if unset, `cache.prefix` already applied. Do not add the prefix again. Use distinct prefixes when sharing a backend. The driver controls the scope of `flush` and `prune`; neither receives a prefix.
+
+`registrar.cache().extend` accepts an asynchronous factory returning a `cache::Store`. This interface exchanges JSON strings and uses `Duration` for expiry. Use `cache::ErasedStore` for dynamic dispatch. Existing drivers using `Value` or binary payloads should import `contracts::cache::Store` and register with `extend_value`. The synchronous `CacheManager::extend` API is unchanged.
+
 Set `CACHE_STORE=discard` to discard writes. Reads always miss and locks provide no mutual exclusion. Custom stores can use `cache::add_to_integer("visits", "41", 1)` for checked integer arithmetic. Non-integer strings and overflow return errors.
 
-Use `registrar.cache().extend("custom", async |app, definition| { ... })` to register a store factory. Read the store name with `definition.name()` and decode its settings with `definition.settings::<Settings>()?`. The first asynchronous operation initializes the store. A failed initialization is retried on the next operation.
+Use `registrar.cache().extend("custom", async |app, definition| { ... })` to register a store factory. Read the store name with `definition.name()` and its runtime settings with `definition.settings::<Settings>()?`. The first asynchronous operation starts initialization. If that operation times out, the next read, write or lock operation waits for the same result. Once a failure is reported, a later operation can retry initialization.
 
 For first access by tag, use `Cache::tags_async(&["orders"]).await?`. `cache:clear --tags` also waits for the driver. You can set a lock’s retry interval before its first blocking attempt.
 
@@ -40,6 +62,10 @@ lock.block(2.seconds()).get(|| async {
 ```
 
 `cache::flexible` returns fresh values immediately. Between the fresh and stale limits it returns the cached value and schedules a background refresh. Both limits start at the last write. Once the value expires, the caller waits for the callback. The existing `Cache::flexible` facade defers refresh until application termination.
+
+The background refresh checks the stored value and revision before and after the callback. If either is missing or changed, the refresh skips the write. The `memory`, `array`, `database` and standalone Redis drivers perform the final comparison and write atomically. Other drivers, including Redis Cluster, may allow a concurrent write between the check and the update.
+
+Custom string stores may implement `Store::replace_pair`. Return `Ok(None)` only when unsupported. A mismatch returns `Ok(Some(false))` and stops the refresh without a fallback write.
 
 ```rust
 let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
@@ -424,11 +450,15 @@ Set `CACHE_STORE=redis` to use the [Redis connections](../database/redis.md) for
 
 ## Cache Failover {#cache-failover}
 
+Malformed JSON returned by a string store does not trigger failover. The typed repository reports the key as present through `has`. Calls to `get`, `many` and `pull` return a decoding error without deleting the value. `remember` can replace it after its callback succeeds.
+
+A failover repository keeps the member instances it resolved when created. Replacing a member with `add_store` does not redirect existing reads, writes or locks. To use the replacement, call `manager.forget_driver(Some("failover"))?` and resolve the chain again. Finish work holding locks on the old backend before switching.
+
 Set `CACHE_STORE=failover` to make `failover` the default cache store. In `config/cache.rs`, the `stores` list for that driver defines the order. The application defaults to `database` followed by `array`. Use `["redis", "database", "array"]` to try Redis first.
 
-An operation starts with the first store each time. A store error advances to the next store. A cache miss or a successful `false` result ends the operation. When the primary recovers, reads start there again, so an entry written to a fallback during an outage may be absent. If every store fails, the operation returns the last error.
+After a failure, the store is skipped for 10 seconds. The first request after cooldown retries it. The last store is never skipped. A miss, `false`, or a value type error does not trigger failover. If every store fails, the last error is returned. Writes to a backup may no longer be visible once the primary recovers.
 
-Listen to `openrust::cache::events::CacheFailedOver` in the application dispatcher for newly failed stores. The event carries `store_name` and an `exception` message. Repeated failures of the same store only emit again after an operation in which it did not fail. A lock handle uses the first store that can create it. Acquiring, renewing, and releasing that handle all use the selected store.
+Listen to `openrust::cache::events::CacheFailedOver` in the application dispatcher for newly failed stores. The event carries `store_name` and an `exception` message. Repeated failures of the same store only emit again after an operation in which it did not fail. Locks are created, restored, renewed, released and cleared only on the first store, even during cooldown.
 
 ```rust
 use openrust::{

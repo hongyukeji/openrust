@@ -120,39 +120,26 @@ pub fn directory(users: Paginator<String>) -> Page {
 
 ## 实时属性 {#live-props}
 
-使用 `inertia::on(&event)` 订阅事件声明的所有频道，采用实际广播使用的事件名。无需构造事件即可指定频道时，实现 `BroadcastName` 并使用 `on_channel`。广播该事件时使用同一固定名称。本地开发时，配置 Reverb 广播连接并运行 `./artisan reverb:start`。在前端客户端配置订阅，收到事件后请求局部重载。
+`inertia::on(&event)` 使用运行时事件名订阅 `Broadcast::broadcast_on` 返回的全部频道。频道解析失败会返回原错误，空频道列表也会报错。`on_channel` 无需构造事件，使用派生名称。旧的 `ShouldBroadcast` 事件仍可实现 `BroadcastName` 来使用 `on_channel`。
+
+将显式指定类型的 `inertia::on::<OrderUpdated>(&event)` 改为 `inertia::on(&event)`，由事件推断错误类型。本地开发时，配置 Reverb 连接，运行 `./artisan reverb:start`，并让前端在收到事件时局部重载对应属性。
 
 ```rust
 use openrust::{
-    contracts::{broadcasting::ShouldBroadcast, events::Event},
-    broadcasting::BroadcastChannel,
-    http::HttpError,
-    inertia::{self, BroadcastName, Page, props},
+    broadcast::Channel,
+    event::Event,
+    inertia::{self, Page, props},
 };
 
+#[derive(Event)]
+#[event(broadcast(private = "orders", name = "order.updated"))]
 pub struct OrderUpdated;
 
-impl Event for OrderUpdated {
-    fn name(&self) -> &str {
-        Self::NAME
-    }
-}
-
-impl ShouldBroadcast for OrderUpdated {
-    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
-        vec!["orders".into()]
-    }
-}
-
-impl BroadcastName for OrderUpdated {
-    const NAME: &'static str = "OrderUpdated";
-}
-
-pub fn orders() -> Result<Page, HttpError> {
+pub fn orders() -> openrust::Result<Page> {
     Ok(inertia::render("Orders/Show", props! {
         order => inertia::live("shipped", inertia::on(&OrderUpdated)?),
         metrics => inertia::lazy(|| async { 42 })
-            .live(inertia::on_channel::<OrderUpdated>("orders")),
+            .live(inertia::on_channel::<OrderUpdated>(Channel::private("orders")?)),
     }))
 }
 ```

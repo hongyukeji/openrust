@@ -1,8 +1,30 @@
 # 快取
 
+快取工廠透過 `definition.name()` 讀取儲存名稱，透過 `definition.config()` 借用型別化設定。例如，替換內建記憶體驅動程式時可比對 `StoreConfig::Memory`。自訂驅動程式可用 `definition.settings::<Options>()?` 借用註冊時傳入的執行期參數。
+
+具名儲存庫使用 `cache::store("redis")?.memo()`。控制代碼在讀取時使用目前的作用域，沒有作用域時直接讀取底層儲存。複製型別化鎖會保留擁有者權杖，副本可以續租或釋放鎖，但不能重複取得仍持有的鎖。偵錯輸出不包含權杖。
+
+自訂快取工廠回傳應用程式錯誤時，用 `?` 傳遞錯誤會保留 HTTP 狀態碼和回應標頭，例如 `503` 和 `Retry-After: 30`。一般後端錯誤仍按內部錯誤處理。
+
+`config::cache::Cache::default()` 預設使用記憶體，應用程式骨架未指定 `CACHE_STORE` 時使用資料庫。用 `cache.add_store("reports", RedisStore::new().connection("reports"))` 註冊 Redis 儲存區，鎖連線預設為 `default`。
+
+用 `registrar.cache().add_store("reports", StoreConfig::custom("archive").settings(options))` 註冊行程內參數。工廠透過 `definition.settings::<Options>()?` 讀取原始 Rust 物件。這類參數無法序列化。需要設定快取時，改用 `json_settings(options)?` 和 `definition.json_settings::<Options>()?`。
+
+向 `CacheManager::build` 傳入 `config::cache::DatabaseStore::new().without_pruning().into()` 可關閉自動清理，預設間隔為一小時。PostgreSQL、MySQL 和 MariaDB 的快取鎖不隨業務交易回滾；SQLite 的鎖加入同一連線上的交易。
+
+同一請求或工作中，型別化 `cache::memo()?` 會記住命中與未命中。透過同一儲存區實例的任一型別化儲存庫寫入（包括 `cache::put`）會使對應鍵的記憶結果失效。清空儲存區會使該實例的所有記憶結果失效。
+
+使用 `cache::manager()?.store("memory")?` 取得行程內的型別化儲存庫。`MemoryStore` 的複本共用值與鎖，清空快取值不會釋放有效鎖。預設儲存區不變。沿用舊值介面時，若 `name` 是 `String`，請使用 `manager.driver(Some(&name))` 或 `manager.store(Some(name.as_str()))`。
+
+使用 `cache::manager()?.add_store("preview", cache::DiscardStore)` 在執行期間註冊或替換儲存區。已取得的儲存庫仍使用原後端。`store_names()` 依名稱排序列出設定和註冊的儲存區，不觸發初始化。`default_store_name()?` 回傳目前預設名稱，`default_store()?` 回傳對應的型別化儲存庫。
+
+透過 `extend` 註冊的字串驅動程式收到的鍵和鎖名已帶有儲存區的 `prefix`，未設定時使用 `cache.prefix`，無須重複加入。共用後端時應使用不同前綴。`flush` 和 `prune` 不接收前綴，清理範圍由驅動程式決定。
+
+`registrar.cache().extend` 接受回傳 `cache::Store` 的非同步工廠。此介面使用 JSON 字串交換資料，以 `Duration` 表示有效期限。動態分派可使用 `cache::ErasedStore`。既有的 `Value` 驅動程式或需要二進位值的驅動程式應匯入 `contracts::cache::Store` 並改用 `extend_value` 註冊。同步的 `CacheManager::extend` 介面不變。
+
 設定 `CACHE_STORE=discard` 可捨棄寫入。讀取一律未命中，鎖不提供互斥保證。自訂驅動程式可用 `cache::add_to_integer("visits", "41", 1)` 執行帶溢位檢查的整數加法。非整數字串和溢位均回傳錯誤。
 
-透過 `registrar.cache().extend("custom", async |app, definition| { ... })` 註冊儲存工廠。用 `definition.name()` 讀取儲存名稱，使用 `definition.settings::<Settings>()?` 解析設定。首次非同步操作時初始化儲存，失敗後下次操作會重試。
+透過 `registrar.cache().extend("custom", async |app, definition| { ... })` 註冊儲存工廠。用 `definition.name()` 讀取儲存名稱，用 `definition.settings::<Settings>()?` 讀取執行期參數。首次非同步操作啟動初始化。即使該操作逾時，後續讀寫或加鎖仍會等待同一次初始化的結果。初始化錯誤回傳後，下一次操作可重試。
 
 首次存取就需要標籤時，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也會等待驅動程式就緒。鎖的重試間隔可在首次阻塞等待前設定。
 
@@ -40,6 +62,10 @@ lock.block(2.seconds()).get(|| async {
 ```
 
 `cache::flexible` 在新鮮期內直接回傳快取。超過新鮮期但尚未過期時，先回傳快取並安排背景更新。兩個時限都從上次寫入算起。快取過期後，呼叫端等待回呼計算結果。原有 `Cache::flexible` 門面仍在應用程式終止階段更新。
+
+背景更新會在回呼前後檢查底層儲存中的值和版本。任一項缺少或發生變化時，更新工作會放棄寫回。`memory`、`array`、`database` 和單機 Redis 驅動程式以原子操作執行最後一次比較與寫入。其他驅動程式（包括 Redis Cluster）在檢查與寫入之間仍可能發生並行改寫。
+
+自訂字串儲存庫可實作 `Store::replace_pair`。僅在不支援該操作時回傳 `Ok(None)`。比對不符時回傳 `Ok(Some(false))`，更新工作會停止，不再嘗試一般寫入。
 
 ```rust
 let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
@@ -424,11 +450,15 @@ pub async fn generate_report() -> CacheResult<&'static str> {
 
 ## 快取容錯移轉 {#cache-failover}
 
+字串儲存庫傳回無效 JSON 時不會觸發容錯移轉。型別化儲存庫的 `has` 仍傳回鍵存在，`get`、`many` 和 `pull` 傳回解碼錯誤並保留原值。`remember` 可在回呼成功後取代原值。
+
+容錯移轉儲存庫保留建立時已解析的成員實例。用 `add_store` 替換成員後，原儲存庫的讀寫和鎖仍使用舊實例。要啟用新成員，呼叫 `manager.forget_driver(Some("failover"))?` 後重新解析容錯移轉鏈。切換前應先完成在舊後端持鎖的工作。
+
 設定 `CACHE_STORE=failover` 可將 `failover` 設為預設快取儲存。`config/cache.rs` 中該驅動程式的 `stores` 清單決定嘗試順序。應用程式預設先嘗試 `database`，再嘗試 `array`。需要優先使用 Redis 時，可設定為 `["redis", "database", "array"]`。
 
-每次操作都從第一個儲存開始。儲存回傳錯誤時才嘗試下一個，快取未命中或成功回傳 `false` 時直接結束。主要儲存恢復後會再次優先讀取它，故障期間寫入備援儲存的項目此時可能讀不到。所有儲存均失敗時，操作會回傳最後一個錯誤。
+儲存區發生故障後會略過 10 秒，冷卻結束後由首個請求重試。最後一個儲存區不受冷卻限制。快取未命中、回傳 `false` 或值型別錯誤不會觸發切換。所有儲存區均失敗時回傳最後一個錯誤。主要儲存區恢復後，備援儲存區中的寫入可能無法讀取。
 
-在應用程式事件分派器中監聽 `openrust::cache::events::CacheFailedOver`，可得知新發生的儲存錯誤。事件包含 `store_name` 和 `exception` 錯誤訊息。同一儲存連續回傳錯誤只會產生一次事件，經過一次該儲存未回傳錯誤的操作後，再次回傳錯誤才會重新觸發。鎖控制代碼由第一個能建立它的儲存提供，後續取得、續期與釋放均使用該儲存。
+在應用程式事件分派器中監聽 `openrust::cache::events::CacheFailedOver`，可得知新發生的儲存錯誤。事件包含 `store_name` 和 `exception` 錯誤訊息。同一儲存連續回傳錯誤只會產生一次事件，經過一次該儲存未回傳錯誤的操作後，再次回傳錯誤才會重新觸發。鎖的建立、還原、續期、釋放與清理只使用第一個儲存區，即使它正在冷卻也不會切換。
 
 ```rust
 use openrust::{

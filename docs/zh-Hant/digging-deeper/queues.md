@@ -8,6 +8,8 @@
 
 使用 `debounce_for` 延遲派送，並按去抖 ID 保留最新工作。定義 `debounce_id(&self)` 區分紀錄，使用 `max_wait` 限制等待視窗。明確派送延遲優先，同步工作略過去抖。處理器開始執行時重設等待視窗，中介軟體在進入處理器前釋放工作時保留該視窗。
 
+Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作。一般佇列讀取快取失敗時記錄警告並繼續執行；搜尋同步遇到快取服務錯誤時交由佇列重試。
+
 佇列服務啟動時會檢查預設連線、資料庫佇列表名、批次表名，以及使用 `database-uuids` 時的失敗任務表名。表名支援 `table` 或 `schema.table`。任務名稱在任務中必須唯一，回呼名稱在回呼中必須唯一。遇到衝突可透過 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名稱。
 
 型別化任務派送先解析目標連線與佇列，再登記提交後回呼。交易內取得任務 ID 不代表任務已經入列。回滾後，Worker 和佇列替身都不會收到任務。`queue::dispatch_sync` 會立即執行。排程器每次執行時借用並編碼已註冊的型別化任務，無需任務實作 `Clone`。
@@ -19,6 +21,8 @@
 應用測試中持有 `let fake = queue::fake();` 即可記錄型別化工作派送。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 檢查記錄及路由。替身保留派送時的模型快照，交易內派送在提交後記錄，釋放替身後恢復上一層替身或真實佇列。使用 `only::<Job>()` 和 `except::<Job>()` 選擇記錄的工作型別。
 
 匯入 `openrust::testing::RunsJobs` 後，使用 `app.job(job).attempt(2).await` 執行單次工作嘗試，透過 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 斷言結果。`in_batch()` 可檢查批次工作追加及取消，`chain()` 可檢查工作鏈修改。測試會恢復模型及執行中介軟體，且不會派送後續工作或呼叫失敗掛鉤。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 執行回呼，並可設定測試批次的工作計數及取消狀態。
+
+`chain()` 和 `added_to_batch()` 記錄本次嘗試提出的操作，即使工作自行釋放或傳回錯誤也能斷言。這些斷言不能證明已派送。Worker 不會在釋放或失敗時提交這些追加操作。
 
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。
 
@@ -212,7 +216,7 @@ Redis 將正延遲和工作保留的截止時間向上取整至毫秒。零延�
 
 檢查非同步驅動程式的 `clearable()` 能力或呼叫 `into_any()` 前，先用 `Queue::connection_async(Some("reports")).await?` 等待初始化並取得實際驅動程式。同步的 `Queue::connection` 可在尚未連線至後端時回傳延遲初始化的控制代碼。
 
-用 `openrust::config::queue::ConnectionConfig::custom("reports").queue("exports").settings(options)?` 建立連線，將其序列化到 `queue.connections` 下。用 `Queue::extend_typed("reports", |app, definition| { ... })` 註冊工廠。透過 `definition.name()` 取得連線名稱、`definition.config()` 取得完整 JSON 設定、`definition.settings::<ReportOptions>()?` 取得型別化設定參考。設定需支援序列化和反序列化，以便使用設定快取。自訂驅動程式名稱忽略 ASCII 大小寫，連線名稱仍區分大小寫。
+透過 `ConnectionConfig::custom("reports").queue("exports").settings(options)` 建立連線，加入 `openrust::config::queue::Queue`。在每個應用和 Worker 解析連線前呼叫 `services.queue().configure(config)`。用 `Queue::extend_typed` 或 `services.queue().extend` 註冊工廠。透過 `definition.name()` 取得連線名稱、`definition.config()` 取得型別化設定、`definition.settings::<ReportOptions>()?` 借用原始物件。使用設定快取時改用 `json_settings(options)?` 和 `definition.json_settings::<ReportOptions>()?`，透過 `definition.raw_config()` 讀取原始 JSON。驅動程式名稱忽略 ASCII 大小寫，連線名稱區分大小寫。
 
 在服務提供者中以 `Queue::extend("custom", connector)?` 註冊連線工廠，再將 `config/queue.rs` 中具名連線的 `driver` 設為 `custom`。工廠接收應用程式容器、連線名稱和完整連線設定，並傳回 `Arc<dyn openrust::contracts::queue::Queue>`。傳回的連線名稱和預設佇列需與設定一致。
 
@@ -263,6 +267,10 @@ SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，
 ## 執行佇列 Worker
 
 執行 `./artisan queue:work database --stop-when-empty` 處理待執行工作並結束。`--once` 嘗試一個工作。使用 `--tries`、`--backoff` 和 `--timeout` 設定 Worker，工作可透過 `JobOptions` 覆寫。使用 `retry_for(20.minutes())` 將嘗試次數上限改為從派送開始計算的重試期限。計畫釋放或重試超過期限時，工作進入失敗流程。匯入 `openrust::time::ToSpan` 後，可用 `JobOptions::default().timeout(3.seconds()).backoff([5.minutes(), 10.minutes()])` 設定原生時間區間。收到 SIGTERM 時，Worker 停止領取新工作並完成目前嘗試。
+
+凍結應用程式時鐘後，`queue::fake()` 依該時鐘記錄距指定派發時刻的剩餘時間。已過時刻的延遲為零，相對延遲保留原時長。
+
+派送和 Worker 的重試檢查均使用應用程式時鐘。重試時間恰好到達 `retry_for` 截止時刻也視為過期，限流要求的等待時間同樣計入。
 
 ### 佇列 Worker 與部署 {#queue-workers-and-deployment}
 
@@ -511,6 +519,42 @@ Rust Worker 在進入執行作用域前，將較大的工作嘗試、鏈與批�
 
 對於可能阻塞執行緒的工作，設定 `JobOptions::hard_timeout`。Artisan 在 Unix 程序群組或 Windows Job Object 中隔離工作。Worker 保留預約，並將實際工作逾時套用到執行程序，計時包含啟動。到期後，Worker 終止程序樹並等待執行程序退出，再派發 `JobTimedOut` 並結算失敗或重試。
 
+`JobContext::job_id()` 回傳佇列驅動程式分配的記錄 ID。隔離執行的處理器和失敗回呼在同一次嘗試中收到相同的記錄 ID。未領取佇列記錄的同步處理器得到 `None`。要讀取派發時分配的任務 ID，請使用 `Attempt::id()`。
+
+任務呼叫 `attempt.delete()` 並成功回傳時，Worker 回報 `WorkResult::Deleted`，Artisan 的 JSON `status` 為 `deleted`。任務鏈與批次仍按成功推進。窮舉比對 `WorkResult` 時需補上 `Deleted` 分支。
+
+被新任務取代的防抖任務回傳 `WorkResult::Debounced`（Artisan JSON 為 `debounced`），隔離程序也會略過處理器。模型缺失且允許捨棄時回傳 `WorkResult::MissingModels`（`missing_models`）。這兩種結果均不會推進任務鏈。設定 `fail_when_missing_models` 的任務仍會失敗。
+
+型別化任務的資料無法解碼時，Worker 不再重試。還原模型時的暫時查詢錯誤仍依重試策略處理。必要模型缺失時，任務本身無法還原並執行 `failed`，但任務鏈的失敗回呼仍會執行。
+
+發生例外後，Worker 按退避策略安排下一次嘗試時回傳 `WorkResult::Retrying`，記錄警告，不將本次嘗試當作最終失敗回報。Artisan JSON 保留 `status: "released_after_exception"` 並新增 `retrying: true`。主動釋放回傳 `WorkResult::Released`，對應 `retrying: false`。
+
+郵件、簡訊和通知共用 `openrust::queue::Placement`。呼叫 `placement.resolve(app.container(), connection, queue)` 分別解析連線與佇列。明確指定的值優先於傳送方預設值，最後使用佇列設定。解析時不會扣減延遲。
+
+投遞任務呼叫 `queue::delivery::settle(attempt, result)` 時，永久 HTTP 拒絕會立即失敗，暫時錯誤交給 Worker 重試。`delivery::refused` 接收 `openrust::Error`，標準 Rust 錯誤改用 `delivery::refused_source`。
+
+使用 `queue:work --json` 時，主動釋放的狀態篩選條件應從 `status: "success"` 改為 `status: "released"`，`result` 仍為 `released`。批次取消後略過的待處理成員回報為 `deleted`。
+
+任務回傳 `rate_limit::TooManyAttempts` 且允許重試時，Worker 依 `retry_after()` 釋放任務，不使用一般退避時間，也不消耗例外次數。等待將達到 `retry_for` 期限或任務明確要求失敗時，失敗處理器收到原始限流錯誤。
+
+工作流程已記錄執行失敗時，Worker 顯示推進失敗並移除任務，不重試、不寫入 `failed_jobs`，也不再次呼叫任務失敗掛鉤。任務鏈停止，批次計入一次失敗。若錯誤導致工作流程無法記錄結果，仍按佇列失敗策略處理。
+
+佇列提前交付定時推進任務時，Worker 會在領取租約前檢查工作流程儲存的喚醒時間。時間相符時只重新排程，不執行步驟；若執行已結束或計時器已被替換，則捨棄這次提前交付。
+
+內建儲存會在領取定時任務租約時核對喚醒時間。舊排程回傳 `Claim::Superseded`，不會修改執行狀態。工作流程執行表和步驟表都需在 `wake_at` 旁新增整數欄位 `wake_nanos`，用來區分同一秒內的不同排程。既有整秒時間填 `0`。自訂儲存應覆寫 `Store::claim_for`，在同一個原子操作中完成檢查和領取；預設實作先檢查再呼叫 `claim`。
+
+執行資料表還需新增整數欄位 `lease_nanos`，預設值為 `0`。Worker 領取和復原時結合 `leased_until` 判斷精確到期時間，租約使用系統時鐘，不受工作流程時鐘影響。
+
+資料庫儲存可透過 `workflow::DatabaseStore` 引用。應用程式啟動時已呼叫 `workflow::routes` 註冊簽章恢復路由。只有獨立建立路由器時才需要手動呼叫，並使用 `?` 傳遞註冊錯誤。
+
+在解析任何儲存之前，透過 `registrar.workflow().extend(...)` 註冊工作流程儲存工廠。驅動程式名稱不區分大小寫，同名驅動程式以最後一次註冊為準，也可以覆寫 `memory` 或 `database`。應用程式啟動時只驗證設定，不建立儲存。開始解析後不能再替換設定或工廠。
+
+透過 `workflow::Manager::of(&container).store()?` 同步取得預設儲存控制代碼，首次非同步操作時才初始化驅動程式。同一應用程式內，該控制代碼與 `StoreManager::store(Some(name)).await?` 共用同名驅動程式實例。初始化失敗後可重試。
+
+復原權杖須精確比對。資料庫查詢權杖後、加鎖前若持有者發生變化，本次復原回傳 `Resumed::NotFound`，不會將值轉交新的執行個體。延遲回呼應為每次執行分配不同的權杖，因為重用後才發起的新投遞會交給目前的持有者。若資料庫定序忽略大小寫或尾端空格，請避免使用僅有這些差異的權杖。
+
+`workflow:recover` 為已到期的待執行和等待中執行個體保留掃描時的喚醒時間，`workflow:retry` 保留本次重試寫入的時間。若領取前排程已改變，Worker 會略過舊任務。已收到通知或租約失效的執行個體仍可立即喚醒，不必等到未來的排程時間。
+
 透過 `Process` 啟動的外部程式會繼承隔離邊界。Unix 程式可以建立新工作階段或程序群組脫離此邊界。Windows 在工作啟動前將執行程序加入 Job Object，並等待其中所有程序退出。強制逾時需要內建持久佇列的預約。已在 Windows 11 上使用 SQLite 驗證，並在 macOS 與 arm64 Linux 上使用 SQLite、MySQL 和 Redis 驗證。
 
 ```rust
@@ -623,11 +667,19 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## 編排背景工作 {#workflow-orchestration}
 
+預設恢復連結和自訂 `Resume<T>` 處理器都驗證絕對網址簽章。重複的 `signature` 或 `expires` 參數、無效簽章及過期連結會回傳 403，不會消耗等待權杖。
+
+即使 `app.signed_url_ignore` 列出 `workflow_token` 和 `workflow_value`，恢復處理器也會驗證這兩個參數。設定中其他追蹤參數仍可在簽章後附加。
+
+恢復連結保留目標查詢字串，附加的恢復參數採用表單編碼。空格編碼為 `+`，加號編碼為 `%2B`。簽章後請勿重新編碼連結。
+
 依序準備、產生和發布報表等操作可使用[工作鏈](#job-chaining)。目前工作成功後，Worker 派送下一項。可獨立執行且需共用進度與完成回呼的工作可使用[工作批次](#job-batching)。工作需稍後開始時，可設定佇列延遲或使用[排程器](scheduling.md)。
 
 `openrust::workflow::tables!()` 巨集定義應用程式遷移，用於建立五張持久化工作流程資料表。工作流程執行層支援重播具名步驟輸出與型別化等候。已註冊的工作流程可透過 `Workflow::start()` 啟動，並由佇列 Worker 推進。為輸入結構體衍生 `openrust::queue::Queueable`，並在固有 `impl` 上使用 `#[openrust::workflow::workflow]` 宣告工作流程。模型、選用模型和模型向量欄位按主鍵儲存，並在每次推進前讀取最新資料。必要模型或非空選用模型遺失會導致執行失敗，向量中遺失的模型將被省略。工作流程測試替身保留啟動時的模型快照。非同步 `handle(self, run: &Run)` 方法可依任意順序接收 `Inject<T>` 服務和 `Section<T>` 設定。`name` 和 `queue` 選項皆可省略。省略名稱時使用型別路徑，省略佇列時使用連線預設佇列。選用的非同步 `failed(self, error: &openrust::Error)` 方法在工作流程永久失敗時執行，並可接收 `Inject<T>` 和 `Section<T>` 相依項。使用 `workflow::resume_url(token, value)?` 產生固定值簽名連結，或使用 `workflow::webhook_url(token)?` 接收 JSON 正文。預設路由在執行接收值時傳回 202，無執行持有 token 時傳回 404，HEAD 請求不會恢復執行。透過 `ResumeUrl::respond(handler, parameters)` 將簽名連結指向應用程式處理器，其最後一個參數為 `Resume<T>`。使用 `expires` 設定有效期。工作鏈和批次追蹤工作執行。應用程式需要在工作間等候外部事件時，請持久化業務狀態和關聯 ID。確認事件後先檢查已儲存的狀態，再派送下一項，並確保重複投遞可安全處理。
 
 型別化設定 `openrust::config::workflow::Workflow` 定義具名存放設定。`WORKFLOW_STORE` 選擇預設存放區，`DB_WORKFLOW_CONNECTION` 指定資料庫連線。內建設定名稱為 `database` 和 `memory`，預設名稱在應用程式啟動時驗證。使用 `./artisan config:show workflow` 檢視設定。`openrust::workflow::store::MemoryStore` 已實作應用程式程序內的公開 `Store` 契約。使用 `openrust::workflow::store().await?` 解析預設存放區，或使用 `StoreManager::store(Some(name))` 解析具名存放區。透過 `services.workflow().extend(...)` 註冊自訂驅動。`database` Store 將執行記錄、步驟記錄、等候及恢復值持久化到應用程式的工作流程資料表。執行層包含 `Run::step`、`Run::sleep`、`Run::sleep_until`、`Run::wait_for` 和 `Run::inbox_for`。使用 `workflow::resume(token, value).await?` 提交型別化恢復值，並在必要時派送喚醒工作。
+
+用 `StoreConfig::custom("audit").settings(options)` 提供行程內參數。將儲存加入 `Workflow`，在解析任何儲存前透過 `services.workflow().configure(workflow)` 註冊。工廠用 `definition.settings::<Options>()?` 借用原物件。每個 Worker 必須單獨註冊。使用設定快取時改用 `json_settings(options)?` 和 `definition.json_settings::<Options>()?`。
 
 使用 `openrust::workflow::find(id).await?` 讀取執行與步驟記錄，或使用 `openrust::workflow::waiting_for(token).await?` 尋找等候中的執行。傳回的 `RunInfo` 可以序列化為 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消進行中的執行，可以附帶取消理由。成功取消時傳回 `true` 並派送 `RunCancelled` 事件，重複取消傳回 `false`。
 

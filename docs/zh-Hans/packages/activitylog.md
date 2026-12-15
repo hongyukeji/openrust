@@ -60,14 +60,11 @@ use openrust_activitylog::{Activity, ActivityRepository};
 
 let repository = ActivityRepository::new(connection.clone());
 let prepared = repository.prepare(Activity::new("settings.updated"))?;
-connection.transaction(move |tx| {
-    let prepared = prepared.clone();
-    Box::pin(async move {
-        // Apply the business mutation through tx.table(...).
-        if let Some(record) = prepared { record.log_in(tx).await?; }
-        Ok(())
-    })
-}, 1).await?;
+connection.transaction(async move |tx| {
+    // Apply the business mutation through tx.table(...).
+    if let Some(record) = prepared { record.log_in(tx).await?; }
+    Ok(())
+}).await?;
 ```
 
 ## 脱敏与存储边界 {#redaction}

@@ -64,6 +64,10 @@ A direct self-alias is rejected. Alias cycles and factory dependency cycles retu
 
 ## Resolving
 
+Queue, cache, search and workflow driver factories share the application container’s cycle detection. If a factory depends on its own unfinished driver through another service, resolution returns an error. Independent callers can wait for the same initialization. A failed factory can be retried.
+
+Driver initialization runs in its own application scope. Cancelling a caller does not cancel the factory. Callers waiting on the same attempt share its result, including a failure. A new call after failure starts a fresh attempt.
+
 A package Provider can call `app.register_services(|registrar| { registrar.discover(env!("CARGO_CRATE_NAME")); })` to register its crate's compiled factories, event listeners, Artisan command functions, and scheduled tasks. The same crate registers once per application. Configure seeder discovery on the application builder.
 
 Use `ApplicationBuilder::with_services(|services| { ... })` to declare typed instances and factories after providers and discovered services register. `services.config()` reads the loaded configuration. `services.config().section::<T>()` returns a typed snapshot or a resolution error. Use `instance`, `bind`, or `singleton`, and use their `_as` forms for trait objects. Factories receive `&Container` and return a boxed future. Later registrations of the same type take precedence.

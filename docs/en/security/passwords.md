@@ -1,5 +1,15 @@
 # Password Reset
 
+Inject `openrust::auth::Passwords<User>` into the handler. The user type must match the `web` session guard. The default Eloquent provider reads from the primary database for resets. A custom typed provider that uses a different login field must implement `find_by_email`.
+
+Mark the GET page containing `{token}` with `#[auth::page(reset_password)]` for `send_reset_link(email)`. The skeleton implements `From<&User>` for `openrust::mail::Address`. For custom delivery, use `send_reset_link_with(email, send)` without a page or address conversion.
+
+The default cache must support locks. Unknown addresses and repeat requests within 60 seconds return success without delivery. `validate(email, token)` does not consume the link. `reset(email, token, &password)` consumes it before writing the password. With a session, cleanup of other sessions is scheduled after save.
+
+On session drivers that support cleanup, only other sessions matching the user and the previous credential fingerprint are removed. Sessions with another signed-in guard or no fingerprint are left intact. Cleanup alone does not guarantee revocation on every driver.
+
+`openrust::auth::ResetPasswordEmail` carries the reset URL and token. Its default mail view displays a 60-minute lifetime. Override it in `resources/views/vendor/auth/reset-password.blade.html` using `$url` and `$minutes`. Sending this message alone does not issue or validate a token.
+
 ## Requesting the password reset link
 
 Register the routes that accept reset requests and render the reset form. Mark the form handler with `#[auth::page(reset_password)]` and give its route a `{token}` parameter. The link includes the email address in the query string. An application without a marked handler can use the named `password.reset` route. The broker looks up the user through its configured provider. The user exposes `CanResetPassword` through `Authenticatable`.

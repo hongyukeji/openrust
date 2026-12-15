@@ -1,5 +1,15 @@
 # 密碼重設
 
+在處理器中注入 `openrust::auth::Passwords<User>`，使用者型別須與 `web` 工作階段守衛一致。預設 Eloquent 提供者在重設時從主資料庫讀取使用者。自訂型別化提供者的登入欄位不是電子郵件時須實作 `find_by_email`。
+
+為含 `{token}` 的 GET 頁面標記 `#[auth::page(reset_password)]` 後呼叫 `send_reset_link(email)`。骨架已為 `openrust::mail::Address` 實作 `From<&User>`。透過 `send_reset_link_with(email, send)` 自行投遞時，不需要標記頁面或轉換郵件地址。
+
+預設快取須支援鎖。未知信箱和 60 秒內的重複請求均回傳成功但不投遞。`validate(email, token)` 不消耗連結，`reset(email, token, &password)` 在寫入密碼前消耗權杖。請求有工作階段時，其他工作階段的清理安排在儲存後執行。
+
+支援主動清理的工作階段驅動程式只刪除使用者與舊憑證指紋均相符的其他工作階段。缺少指紋或同時登入其他守衛的工作階段會保留。不能僅靠主動清理保證所有驅動程式上的舊工作階段失效。
+
+`openrust::auth::ResetPasswordEmail` 包含重設連結和權杖，預設郵件檢視顯示 60 分鐘有效期限。可用 `resources/views/vendor/auth/reset-password.blade.html` 覆寫檢視，使用 `$url` 和 `$minutes`。單獨寄送郵件不會簽發或驗證權杖。
+
 ## 請求密碼重設連結
 
 註冊接收重設請求和呈現表單的路由。為表單處理器加上 `#[auth::page(reset_password)]`，並在路由中宣告 `{token}`。連結的查詢字串包含電子郵件地址。應用程式也可以沿用具名路由 `password.reset`。密碼代理透過設定的提供器查找使用者，使用者透過 `Authenticatable` 提供 `CanResetPassword` 能力。

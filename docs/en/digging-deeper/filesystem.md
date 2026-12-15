@@ -12,6 +12,14 @@ let state = disk.json::<serde_json::Value>("reports/state.json").await?;
 
 `storage::manager()` resolves the application storage manager. `storage::build` creates a local or S3 disk without registering a name or replacing the default disk. A relative local root starts at the application base path. On-demand local disks do not support HTTP mounts.
 
+`storage::StorageManager::new(&config, base_path)` takes a snapshot of `Filesystems` and keeps its own disk registry. Relative local roots resolve against `base_path`. On a read-through disk, `copy` and `move_to` can copy a fallback file directly to the primary destination without populating the original path there. A move removes the fallback copy only after the destination succeeds.
+
+Pass the original disk path to `temporary_url` and `temporary_upload_url`. Do not URL-encode it first. For example, the literal filename `part%2Fone.txt` appears as `part%252Fone.txt` in the URL. Regenerate local links that previously encoded the path twice.
+
+Consume `read_stream` to the end and propagate stream errors. A full read reports `UnexpectedEof` if the source ends before its declared size and `InvalidData` if it delivers more bytes. A read-through disk checks the staged fallback file before promoting it, even for a range request.
+
+Use the current application's registered local disk to generate mounted URLs. An independent manager cannot reuse a mount by matching the disk name. `Disk::temporary_url` and `Disk::temporary_upload_url` convert a relative lifetime to a deadline when called, not when awaited.
+
 ```rust
 use openrust::{config::filesystems::LocalDisk, storage};
 
@@ -22,6 +30,8 @@ exports.put("summary.txt", "ready").await?;
 `ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` creates a private bucket configuration with signing region `auto`. Use temporary URLs for private files. Call `.public_url(base)` only for a public bucket. Rebuild cached configuration after upgrading: `MANAGED_CLOUD_DISK_CONFIG` now uses the `managed_cloud` driver.
 
 During a migration, `storage::build(ReadThroughDisk::new("s3", "local"))` reads from `local` only when the file is missing on `s3`. Reads copy the file to `s3` by default. Use `without_promotion()` to skip the copy or `throw_on_promotion_failure()` to fail the read if the copy fails. Writes and listings use the primary disk. Deletes remove the fallback copy first.
+
+When promotion is enabled, the application needs write access to `target/tmp` under the manager's base directory to stage the complete file. By default, if writing to the primary fails, the application reports the error and returns the staged content.
 
 ```rust
 use openrust::{config::filesystems::ReadThroughDisk, storage};
@@ -84,6 +94,8 @@ local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await
 `storage` streams local entries in traversal order and S3 entries by page. Do not assume sorted output. S3 directories use a trailing slash marker. Deleting `reports` removes objects under `reports/`, not the file `reports` or objects under `reports-old/`.
 
 Use relative paths. `.` and repeated separators are normalized; `..`, absolute paths and reserved staging names return `storage::InvalidPath`. Pass `""` to `files` or `directories` to list the root. Use `all_files` or `all_directories` for recursive listings. Read errors are stream items. `delete_directory` rejects the root.
+
+Custom drivers can override `Filesystem::list_entries(directory, recursive, directories)` to fetch pages on demand. Return paths relative to the disk root, using `/` separators. Set `recursive` to include descendants and `directories` to list directories instead of files. The default implementation loads the existing `files` or `directories` result in full before yielding entries.
 
 ## Configuration
 

@@ -1,5 +1,7 @@
 # 身份认证
 
+在应用请求上下文中，处理器可直接提取 `auth::guard::Auth<User>`、`auth::EmailVerification<User>` 和 `auth::Passwords<User>`，也可通过 `http::AxumParts<T>` 提取。克隆守卫共享当前请求，不会复制用户快照，请勿传给后台任务。登录构造器可从 `auth::PendingAttempt` 和 `auth::PendingLogin` 导入。
+
 ## Guard 与用户提供器
 
 `auth.guards` 配置选择 Guard 及其提供器。`session` Guard 使用当前 Web 请求的 Session。受保护路由使用 `auth` 中间件别名，访客路由使用 `guest`。通过 `Auth::guard(request, None)?.user().await?` 读取身份。每个请求独立保存已解析身份与选中的 Guard。
@@ -21,7 +23,23 @@ let builder = builder.with_auth(|auth, _config| {
 
 ### 注册自定义用户提供器 {#registering-a-custom-user-provider}
 
-应用可在容器服务上实现 `auth::UserProvider`，然后通过 `auth.session::<Members>()` 选择该服务。返回的 `User` 可使用 `Authenticatable` 派生。守卫在首次需要用户时解析服务。
+应用可在容器服务上实现 `auth::UserProvider`，然后通过 `auth.session::<Members>()` 选择该服务。返回的 `User` 可使用 `Authenticatable` 派生。在匹配的会话路由中，`Auth<U>` 会解析提供器并在本次请求内复用。没有会话时，请用 `Authenticate::via` 设置匹配的请求守卫。
+
+启动时，框架汇总重复登记的认证页面，并通过 `auth::Pages::check_routes` 检查标记的 GET 路由。重置密码链接需要 `{token}`，邮箱验证链接需要 `{id}` 和 `{hash}`。路由登记后，扩展可从容器解析 `auth::Pages`。
+
+使用原生用户提供器时，路由登记后可从容器解析 `auth::Registry`，调用 `registry.definition::<Member>()` 取得会话定义。用户类型不匹配会返回错误。`registry.pages` 包含已标记的页面。
+
+`model::Users<User>` 为派生 `Authenticatable` 的模型实现 `auth::UserProvider`。登录时按 `email` 或标有 `#[auth(username)]` 的字段查找。密码与邮箱验证更新执行模型钩子，记住登录令牌只写令牌列。需要显式构造旧提供器时使用 `auth::EloquentUserProvider::new`。
+
+在 `handle` 上同时标记 `#[auth(username)]` 和 `#[column("login_name")]` 时，登录查询使用 `login_name`，表单错误仍指向 `handle`。认证 ID 类型必须与模型主键类型一致。派生宏也会读取主键、邮箱、密码和记住登录令牌的列映射。
+
+返回 `Err(auth::unauthenticated())` 拒绝访客。浏览器可跳转到已登记的登录页，JSON 请求返回 401。`auth::signed(&encrypter, bytes, signature)` 使用当前和历史密钥校验完整的十六进制 HMAC-SHA256 签名。
+
+会话与记住登录 Cookie 的指纹使用当前应用密钥签发。轮换期间请将旧密钥保留在 `app.previous_keys`。使用旧版无密钥 Cookie 摘要或直接用 base64 配置文本计算指纹的用户需要重新登录。
+
+会话用户不存在时，守卫不会使用记住登录 Cookie 切换到其他账号。修改密码前，Cookie 必须匹配当前用户、令牌和指纹；修改后原令牌仍有效才会续签。
+
+`auth::UserProvider` 和 `auth::Provider<U>` 返回 `openrust::Result`。查无用户时返回 `Ok(None)`，存储错误用 `?` 传播。会话用户只需实现 `auth::Authenticatable`，标识可以是字符串、整数、JSON 数组或对象。复合标识请手写 `auth::Authenticatable`，保持序列化结果稳定。`Passwords<U>` 和 `EmailVerification<U>` 不再要求另行实现旧用户契约；启用邮箱验证需派生 `MustVerifyEmail`。`attempt` 和 `validate` 使用 `LOGIN_FIELD`。仅实现旧契约的用户改用 `attempt_legacy`、`validate_legacy` 和 `login_legacy`。
 
 ```rust
 use crate::app::auth::Members;
@@ -43,6 +61,14 @@ use crate::app::models::User;
 
 async fn profile(Authenticated(user): Authenticated<User>) -> String {
     format!("User {}", user.get_auth_identifier())
+
+`unique(..., ignore = user)` 使用模型提供器声明的主键。自定义 `UserProvider` 默认使用 `id`，可覆盖 `__id_column()` 指定其他列。同类型请求守卫使用该列，其他类型的请求身份使用 `id`。
+
+中间件验证身份后可调用 `RequestUser::insert(request.extensions_mut(), user)`。`Authenticated<U>` 和 `Auth<U>` 的只读方法共享该请求身份，不创建会话。用户只需实现 `openrust::auth::Authenticatable`。
+
+路由注入与 `Auth::<U>::of(request.parts()).await?` 共享当前请求的守卫句柄。持有可变请求时，通过 `request.with_container(auth.id()).await?` 读取身份。其他请求的部件会被拒绝。
+
+`check_password` 使用模型的 `auth_password()`，访客和无密码用户返回 false。仅实现动态契约的用户改用 `check_legacy_password`，保留哈希驱动错误。
 }
 ```
 
@@ -80,6 +106,12 @@ pub struct Member {
 当 `auth.session_credential_version_attribute` 适用于用户表时，即使模型未声明该列，认证提供器也会读取它。读取后、写入前版本发生变化，即使密码哈希不变，本次改密也会被拒绝。
 
 `auth_id()` 保留字段的 Rust 类型。派生出的用户可由现有请求守卫返回，并通过 `Authenticated<Member>` 读取。现有守卫按原格式存储有符号和无符号整数，并以文本保存字符串、UUID 和 ULID。
+
+类型化守卫的 `auth.id().await?` 返回 `Option<U::Id>`，保留模型的标识类型。需要原来的 `Option<AuthIdentifier>` 返回值，或用户只实现了动态认证契约时，改用 `auth.identifier().await?`。动态守卫的 `id()` 保持不变。
+
+使用 `auth::USER_ID_KEY`（`_auth.web.id`）读取 Web 会话用户标识。旧的 `login_web` 会话不迁移。其他守卫使用 `SessionGuard::storage_key(name)`。`TestResponse` 检查保存的会话，不把临时 `acting_as` 身份视为会话登录。
+
+登录身份验证规则和按用户限流优先使用请求守卫，其次使用会话。限流键包含用户类型和 JSON 标识，不同类型的用户即使 ID 相同也分别计数。数字限流规则变更键名后会重新计数。
 
 ## 标记认证页面 {#marking-authentication-pages}
 
@@ -347,6 +379,8 @@ let providers = serde_json::json!({
 
 ### 类型化请求守卫 {#typed-request-guards}
 
+将可变请求传给 `auth::user_id(request).await?`，可取得当前用户的 JSON 标识和主键列名，访客返回 `None`。请求守卫优先。仅当其用户类型与会话模型相同时，才沿用会话模型的主键列，否则使用 `id`。唯一性规则 `ignore_user()` 使用同一身份。
+
 在容器服务上实现 `auth::guard::RequestGuard`，并为目标路由挂上 `Authenticate::via::<G>()`。守卫可以通过请求头查找当前身份。同一次请求中，同一用户类型成功解析一次后会复用该身份。 异步守卫使用 `&mut Request` 借用，因为流式请求正文不实现 `Sync`。
 
 无需指定模型时，用 `request.authenticated().await?` 判断登录状态。它和 `#[validate(authenticated)]` 优先识别请求守卫的身份。未指定守卫的 `current_password` 只核对此身份的密码；即使会话用户有密码，请求身份没有密码时也会验证失败。数字限流按模型类型和 ID 区分请求身份。
@@ -355,7 +389,7 @@ let providers = serde_json::json!({
 use std::sync::Arc;
 
 use openrust::{
-    auth::{AuthResult, Authenticate, Authenticated, guard::RequestGuard},
+    auth::{Authenticate, Authenticated, guard::RequestGuard},
     container::{Inject, singleton},
     http::Request,
     routing::RoutingError,
@@ -373,11 +407,11 @@ pub struct ApiKeys {
 impl RequestGuard for ApiKeys {
     type User = ApiAccount;
 
-    async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
+    async fn user(&self, request: &Request) -> openrust::Result<Option<ApiAccount>> {
         let Some(key) = request.bearer_token() else {
             return Ok(None);
         };
-        self.keys.find(key).await
+        Ok(self.keys.find(key).await?)
     }
 }
 

@@ -70,7 +70,11 @@ fn attachment_sources(&self) -> MailResult<Vec<AttachmentSource>> {
 
 用 `Attachment::from_uploaded_file(&file)` 附加 HTTP 请求中的上传文件。默认使用客户端提供的文件名和检测到的 MIME 类型，无法识别时采用客户端声明的类型。上传字节随队列邮件保存。用 `Attachment::from_cloud_storage(path)?` 选择 `filesystems.cloud` 配置的磁盘，默认是 `s3`。
 
-用 `Attachment::from_url(url)?` 附加绝对 HTTP 或 HTTPS URL。邮件器在发送时下载附件，队列邮件由 Worker 下载。URL 路径提供默认文件名，响应可提供 MIME 类型。用 `r#as` 重命名，用 `with_mime` 覆盖类型。
+`mail::Attachment::from_url(url)` 直接返回附件，渲染和入队时校验地址。原有的 `mail::mailables::Attachment::from_url(url)?` 在构造时校验。`Message::attach` 和 `Message::embed` 均可接收路径、上传文件、URL 和内存附件。遍历 `email.attachments()` 时可用 `content_id()` 识别内嵌图片。
+
+`Email::attachments()` 和 Resend 请求保留 `Message::attach` 与 `Message::embed` 的调用顺序。MIME 将内嵌图片与 HTML 正文放在同一组。
+
+`mail::Attachment::from_url(url)` 只接受不含凭据的绝对 HTTPS 地址，下载不跟随重定向。`Message::attach` 可接收字节附件或延迟读取的来源。相对路径以应用根目录为准。`Attachment::from_upload(file).await?` 立即读取上传文件。Resend 通过 `path` 自行下载 URL 附件。用 `email.to_mime().await?` 获取包含附件的完整 MIME。每封邮件由本地读取的附件（含本地下载和内嵌图片）共用 25 MiB 限额。发送前可用 `Email::attachment_sources()` 查看延迟来源。
 
 ### 内嵌附件 {#inline-attachments}
 
@@ -153,6 +157,44 @@ fn envelope(&self) -> MailResult<Envelope> {
 ## 配置
 
 使用 `registrar.mail().extend("custom", async |app, definition| { ... })` 注册异步传输工厂，驱动名不区分大小写。通过 `definition.name()` 和 `definition.settings::<Settings>()?` 读取邮件器名称及其专属设置。首次发送时才执行工厂，初始化失败后下次发送会重试。
+
+使用 `openrust::config::mail::MailerConfig`，通过 `registrar.mail().add_mailer("reports", MailerConfig::custom("custom").settings(options))` 注册进程内参数。工厂可借用原始对象，替换内置传输时可通过 `definition.config()` 查看类型化配置。读取 JSON 配置请使用 `definition.json_settings::<Settings>()?`。每个 Worker 启动时都需要注册进程内对象。
+
+在解析邮件器前，通过 `registrar.mail().configure(config)` 注册 `openrust::config::mail::Mail::from_env(env)` 返回的配置，替换邮件器列表、默认邮件器、发件人、队列和标识，保留 Markdown 选项。`MAIL_FROM_NAME` 缺省时取 `APP_NAME`。模板可通过 `mail_logo` 读取 `MAIL_LOGO_URL`。用 `Address::new(email).with_name(name)` 创建带显示名的邮箱地址。MIME 和 API 投递使用国际化域名的 ASCII 形式。
+
+`mail::to(["a@example.com", "b@example.com"]).cc(&copies).mailer("reports")` 按顺序追加收件人并为发送或排队指定邮件器，也可以从 `mail::mailer("reports")` 开始。`Recipients` 支持单个地址、数组、向量和可转换为地址的借用切片。若 `&User` 可转换为 `Address`，也可传入 `&Authenticated<User>`。
+
+用 `Message::new().subject("报告").text("已生成").attach(Attachment::from_bytes("data", "report.txt"))` 构建邮件。自定义传输需将 `Transport::send` 的参数由 `&Message` 改为 `&Email`，后者是已组装的邮件。
+
+`Email::id()` 标识一次投递。Resend 将它用作幂等键，Worker 重试相同队列载荷时沿用该值。`SentMessage::id()` 返回供应商提供的回执 ID，没有回执时为 `None`。自定义传输可读取 `to()`、`cc()`、`bcc()`、`html()` 和 `text()`。`has_to`、`has_cc` 和 `has_bcc` 支持 Unicode 和 ASCII 两种域名形式。
+
+`mail::render(message)?` 同步返回 `Email`，无需收件人，不发送邮件，也不读取异步附件源。路由直接返回该邮件时优先显示 HTML，其次是纯文本，两者都没有时返回空 HTML。没有收件人时，`formatted()` 返回空字节向量。即使没有收件人，也可用 `email.to_mime().await?` 导出包含邮件头和附件的预览。实际发送仍需收件人。
+
+对 `OrderShipped` 使用 `#[derive(openrust::mail::Mailable)]`，默认主题为 `Order Shipped`，视图为 `mail.order-shipped`。可用 `#[mail(subject = "Order {id}", view = "mail.order", text = "mail.order-text")]` 覆盖。地址字段使用 `#[mail(to)]`、`cc`、`bcc` 或 `reply_to`。标有 `#[mail(attach)]` 的字段不进入视图数据。路由可直接返回派生邮件。手写邮件只需实现 `build()`。已有的 `envelope()` 和 `content()` 实现由默认构建方法调用。
+
+```rust
+use openrust::mail::{Mailable, Message};
+
+struct OrderShipped { id: u64 }
+
+impl Mailable for OrderShipped {
+    fn build(&self) -> openrust::Result<Message> {
+        Ok(Message::new()
+            .subject(format!("Order {}", self.id))
+            .text("Your order has shipped."))
+    }
+}
+```
+
+自定义传输返回 `SentMessage::new(id)`，没有供应商 ID 时返回 `SentMessage::default()`。`mail::send` 返回该回执。借用式门面与 `MessageSent` 事件使用 `DeliveredMessage`，通过 `message` 读取已组装邮件，通过 `receipt` 读取回执。
+
+`Message::tag("type", "receipt")` 为 Resend 和 SES 添加键值标签。名称和值分别限 1 至 256 个 ASCII 字母、数字、下划线或连字符。`Message::with` 保存可序列化的 `TransportOption`，排队后仍可通过 `Email::option::<T>()?` 读取。可传入 `resend::Topic::new(id)` 或 `resend::Template::new(id).variable("name", name)`。Resend 托管模板提供正文，不能与 HTML 或纯文本正文同时使用。
+
+`Message::new().view(view)` 渲染 HTML，并开启 `mail_text` 再次渲染以生成纯文本。显式 `text()` 无论调用先后均优先。`html()` 和 `text()` 也可分别传入视图。邮件视图保留应用共享数据与本地数据，不注入请求共享数据、会话、验证错误和旧输入。
+
+用 `mail::send(message).await?` 立即发送，或用 `mail::to(address).queue(message).on_connection("redis").on_queue("emails").await?` 排队。两者都在等待时才执行，事务中的派发会等到提交后进行。门面仍可使用 `Mail::to(address)?.send(&message).await?` 借用邮件对象。
+
+`mail::to(address).send_background(message)?` 在返回前渲染模板并检查收件人。事务提交后才启动投递，回滚时丢弃。应用关停会等待已接收的任务。异步附件读取和传输失败由异常处理器报告。后台发送不提供持久化队列保证。
 
 用 `MAIL_QUEUE_CONNECTION` 和 `MAIL_QUEUE` 设置邮件入队的默认连接和队列。发送时可分别覆盖这两个值。传输未注册、队列连接不存在、组合邮件器列表为空或存在循环引用时，启动返回 `StartupError::Mail`。
 
@@ -259,7 +301,7 @@ let content = Content {
 };
 ```
 
-主题应用于该 Markdown 邮件的 HTML 版本，队列投递也会采用同一设置。未指定主题或提供空字符串时，邮件器采用应用的 Markdown 主题。Worker 从应用的视图和主题目录读取样式表。
+主题应用于该 Markdown 邮件的 HTML 版本，队列投递也会采用同一设置。未指定主题或提供空字符串时，邮件器采用应用的 Markdown 主题。应用在入队前从视图和主题目录读取样式表。
 
 ### Markdown 扩展与安全编码 {#markdown-extensions-and-encoding}
 
@@ -275,7 +317,9 @@ CommonMark 和表格始终可用。在 `config/mail.rs` 的 `mail.markdown.exten
 
 ## 邮件入队
 
-让 `Mailable::queue_options` 返回队列选项后，`send` 会将邮件入队。`send_now` 立即发送。`PendingMail::queue` 接收连接、队列、延迟和可选事务。`after_commit` 将分派延后至事务提交。Worker 用队列中的邮件定义渲染命名视图并发送。用 `./artisan queue:work --stop-when-empty` 消费邮件队列。
+让 `Mailable::queue_options` 返回队列选项后，`send` 会将邮件入队。`send_now` 立即发送。`PendingMail::queue` 接收连接、队列、延迟和可选事务。`after_commit` 将分派延后至事务提交。应用在入队前渲染命名视图，并使用应用密钥加密邮件快照。Worker 解密后读取外部附件。轮换密钥时请保留旧密钥，直到在途任务处理完毕。`Email::decrypt` 可读取加密的 `email` 字段，不下载外部文件。用 `./artisan queue:work --stop-when-empty` 消费邮件队列。
+
+队列邮件和邮件通知默认最多尝试三次，重试间隔为 10 秒和 60 秒。邮件 HTTP API 或附件下载返回 4xx 时停止重试，408、409 和 429 除外。附件总量超限也会停止重试。
 
 导入 `openrust::time::ToSpan` 后，可用 `DispatchOptions::default().delay(10.minutes())` 设置相对延迟。同一入口也支持绝对 `Timestamp` 或 `Moment`。
 
@@ -330,6 +374,18 @@ receipt
 ```
 
 ### 测试邮件发送 {#testing-mailable-sending}
+
+保留 `mail::fake()` 返回的守卫，按类型记录原生邮件。释放守卫后恢复上一层记录器。事务内的排队邮件只在提交后出现。
+
+```rust
+use openrust::mail;
+
+let sent = mail::fake();
+mail::to("buyer@example.com").queue(OrderShipped { id: 42 }).on_queue("orders").await?;
+sent.assert_queued_where::<OrderShipped>(|email| {
+    email.mailable().id == 42 && email.queue() == "orders"
+});
+```
 
 在测试应用中调用 `Mail::fake()`，可以检查邮件并跳过传输和入队。断言区分即时发送和排队发送。用 `Mailable::kind()` 选择邮件记录，用匹配断言检查信封或队列选项。
 

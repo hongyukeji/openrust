@@ -1,5 +1,17 @@
 # 驗證
 
+巢狀映射可使用 UUID、ULID、IP 位址、字元或布林值作為鍵。解碼成功後，驗證規則依正規化的鍵查找成員，錯誤路徑保留提交時的拼寫。不同鍵解碼為同一個值時，驗證會回報鍵衝突。清單和映射的值也可使用 `NonZeroU32` 等非零整數型別。
+
+整數映射鍵使用標準十進位寫法：可以用 `0`、`1` 和有號的 `-1`，不能用 `01`、`+1` 或 `-0`。要保留前導零，請使用字串鍵。表單的布林鍵 `on` 與 `true` 會發生衝突。巢狀映射還支援用 `jiff::Timestamp`、本地日期、時間、日期時間和 `jiff::SignedDuration` 作鍵。
+
+如果 `counts` 使用整數鍵，`counts[01]` 的錯誤路徑為 `counts.01`，保留提交時的拼寫。在驗證錯誤預算內，一次請求可以同時回報多個無效鍵。
+
+例如，宣告 `type Counts = BTreeMap<u32, u8>` 後，提交 `counts[01]=2&counts[3]=300` 可同時回報 `counts.01`（鍵無效）與 `counts.3`（值超出範圍）。
+
+表單清單內嵌集合時，驗證錯誤保留提交時的索引。例如，即使清單中只有一個群組，`groups[9][contacts][5][name]` 的錯誤路徑仍為 `groups.9.contacts.5.name`。
+
+集合欄位宣告 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 時，驗證器會先轉換巢狀文字值，再查找去除重複後保留的集合成員。映射鍵保留原始大小寫。例如，轉大寫會將 `{"regionCode":"eu"}` 轉為 `{"regionCode":"EU"}`。
+
 ## 驗證已建構的值 {#validating-a-constructed-value}
 
 為結構體衍生 `Validate`，即可在命令、匯入任務或服務中驗證已建構的記錄。
@@ -392,6 +404,8 @@ API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回�
 
 需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
 
+重新導向需要 `_form` 時，會在寫入任何快閃資料前讀取輸入。本文逾時（408）或超限（413）會中止重新導向，不會留下部分快閃資料。所有錯誤袋都透過 `for_form` 指定時，略過這次讀取。不同錯誤袋可以共存，同一錯誤袋以最後一次寫入為準。
+
 用 `view("booking.form", ()).with_errors(&errors)` 直接顯示錯誤，不寫入下一次請求的工作階段。`View` 和 `Redirect` 都接受錯誤物件或其參照。表單名稱依序取明確指定的 `for_form`、已讀取的 `_form`、驗證型別宣告的表單名稱和 `default`。在 MiniJinja 中用 `error("email", form="booking")` 讀取具名錯誤。
 
 ### 列舉和 ID 欄位 {#enum-and-id-fields}
@@ -427,6 +441,10 @@ struct StorePost {
 無法辨識的 Serde 列舉成員名稱使用送出欄位的標準列舉驗證訊息，缺少必填欄位則使用必填訊息。回應會指出欄位名稱，省略被拒絕的值及 Serde 的列舉清單。可用 `#[validate(invalid = "請選擇可見性。")]` 自訂欄位無法解碼時的訊息。
 
 ### 巢狀輸入物件 {#nested-objects}
+
+巢狀欄位可用 `serde_json::Value` 或 `serde_json::Map<String, Value>` 接收原始 JSON。比較兩個原始 JSON 欄位時，`same` 和 `different` 忽略物件鍵的順序，但保留陣列順序。對物件使用 `contains(1)` 時，只查找值中的數字 `1`，不符合字串 `"1"` 或名為 `"1"` 的鍵。
+
+清單和映射的值可以使用 `jiff::civil::DateTime`、`jiff::civil::Time`、`jiff::Zoned`、`jiff::SignedDuration` 和 `ExactDuration`。條件規則依解析後的值比較前四種型別以及 UUID、ULID 和 IP 位址。例如，IPv6 位址 `::1` 與 `0:0:0:0:0:0:0:1` 相等。`ExactDuration` 不符合文字條件。
 
 為每個巢狀物件定義自己的 `#[openrust::input]` 型別。外層輸入也會執行巢狀物件的規則，包括清單及映射中的物件。只有接收請求的外層型別需要宣告提交授權。
 
@@ -482,6 +500,10 @@ struct UpdateRoles {
 
 文字比較區分大小寫。比較參數按宣告的成員型別解析，因此 `contains("1")` 能比對 `Vec<u64>` 中解碼後的整數。原始 JSON 成員仍區分字串 `"1"` 和數字 `1`。
 
+在 `Vec<String>` 中，`contains(1)` 不符合 `"1"`。在 `Vec<Decimal>` 中，`contains("1.00")` 能比對 `1.0`。`doesnt_contain` 使用相同的比較規則。映射只比較值，不比較鍵。
+
+對於型別化的十進位數，`confirmed` 將 `1.0` 和 `1.00` 視為相等，`distinct` 會拒絕同時包含這兩個值的清單。比較不會改變解碼後的小數位數。巢狀物件中的集合忽略成員順序，清單則保留順序。
+
 對於 `BTreeSet` 等集合，`max_items` 檢查原始送出數量，`min_items` 檢查解碼後的成員數量。`distinct` 會拒絕在解碼或欄位轉換時合併的重複項。
 
 ### 自訂訊息和標籤 {#custom-messages-and-labels}
@@ -531,6 +553,12 @@ JSON 解碼重試時可略過已讀取的序列前綴。新增錯誤與還原值
 ### 文字、選項與位數 {#typed-text-rules}
 
 可在型別化輸入上直接宣告文字規則。位數規則計算 ASCII 數字。需要保留前置零時使用 `String`。`same` 和 `different` 與所在物件中被引用欄位的解碼值比較。輸入宣告中的 `one_of` 和 `not_one_of` 依欄位型別解讀文字候選。例如 `"02"` 匹配整數 `2`，`"on"` 匹配 `true`。字串逐字比較，保留前置零並區分大小寫。程式化 `Rule::one_of` 和 `Rule::not_one_of` 對傳入的 JSON 值依型別和值比較。
+
+對於 `Decimal` 欄位，`one_of("1.00")` 接受 `1.0`，`not_one_of("1.00")` 則拒絕它。`required_if` 等條件規則也按十進位數值比較。
+
+對 `jiff::Zoned` 欄位，`one_of` 和 `not_one_of` 比較同一時刻，時區可以不同。浮點候選必須在欄位精度下為有限值。`Option`、`Sometimes` 或 `Box` 包裝的 JSON 值沿用純量比對，例如 `one_of("1")` 接受 JSON 的 `true`。
+
+用 `same` 或 `different` 比較型別化欄位時，`Decimal` 值 `1.00` 等於整數 `1`，但不等於字串 `"1.00"`。兩個集合的成員順序不同仍可相等。
 
 ```rust
 #[openrust::input]
@@ -640,6 +668,8 @@ struct Appointment {
 查詢字串接受原始方括號，例如 `?filter[status]=active&sort[]=name`。路徑和片段中的方括號應寫成 `%5B` 和 `%5D`。驗證會保留提交的字串。
 
 查詢字串和表單中的型別化清單接受不連續的數字鍵。例如，`items[10]=pen&items[2]=paper` 解碼為 `["paper", "pen"]`。請使用 `0` 和 `2` 這類標準的非負整數鍵。如果鍵 `10` 的值未通過驗證，錯誤使用提交時的路徑 `items.10`。映射欄位保留其鍵。
+
+不連續的數字鍵清單解碼失敗時，後續診斷依數字鍵順序從失敗項目開始。先前已成功解碼的元素不會再次占用診斷預算。
 
 JSON 中的型別化清單也接受使用這類鍵的物件。例如，`{"items":{"10":"pen","2":"paper"}}` 按與表單相同的順序解碼清單。型別化映射仍接收 `"10"` 和 `"2"` 兩個鍵。
 
@@ -1451,6 +1481,10 @@ struct RegionalQuery {
 `field.submitted_value()` 讀取目前欄位型別轉換前的值。`field.input.submitted()` 依用戶端送出時使用的鍵讀取完整輸入，包括別名及上傳檔案。這兩個入口讀取經過請求中介層和輸入準備的解析結果。例如表單送出的 `2` 在此檢視中仍為字串，型別化驗證值則可以是數字。
 
 用 `InputValue::as_exact_number` 將 JSON 數值讀取為 `InputNumber`，再用 `as_str()` 取得含尾端零和指數寫法的數字文字。型別轉換改變目前值時，可從送出的欄位讀取原值。對 `InputValue` 做窮舉比對時，需要處理 `Number` 分支。
+
+使用 `InputValue::get` 按字面鍵讀取物件。`value.get("a.b")` 讀取鍵 `a.b`，而 `value.get("a").and_then(|a| a.get("b"))` 讀取巢狀成員。鍵不存在或值不是物件時回傳 `None`。物件內的上傳檔案和數字原文會保留。窮舉比對時需增加 `InputValue::Container` 分支，也可以改用存取方法。
+
+使用 `value.at(0)` 讀取陣列首項。`value.array()` 和 `value.object()` 走訪型別化成員，保留上傳檔案和數字原文。`as_array()` 和 `as_object()` 回傳 JSON 檢視。
 
 ```rust
 use openrust::http::UploadedFile;

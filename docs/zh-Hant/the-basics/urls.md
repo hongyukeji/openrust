@@ -1,5 +1,11 @@
 # URL 產生
 
+依處理器產生 URL 時，萬用字元參數中的空路徑區段會保留。例如，給 `/files/{*path}` 傳入 `docs//user guide/`，產生的路徑為 `/files/docs//user%20guide/`，包含結尾的斜線。
+
+依處理器產生 URL 時，未填入預留位置的具名參數依原順序加入查詢字串，保留重複鍵與空值。例如，兩個 `tag` 的值分別為 `Some("a b+c")` 和 `None` 時，查詢字串為 `?tag=a+b%2Bc&tag=`。簽章連結也先依此規則編碼再簽章。
+
+依處理器產生 URL 時，可以傳入任意 `RouteParam` 的參照，包括選用值與自訂純量。宣告式模型可直接傳 `&post`。若手寫型別只實作了 `UrlRoutable`，請將 `&post` 改為 `openrust::url::model(&post)`，保留目標預留位置（如 `{post:slug}`）指定的欄位。
+
 ## 命名路由 URL
 
 透過 `Url::route` 傳入路由名稱與有序參數。傳 `true` 取得絕對 URL，傳 `false` 取得路徑。`RouteParameter` 支援具名參數和位置參數。替換路由預留位置後剩餘的參數會加入查詢字串。
@@ -38,7 +44,7 @@ let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports
 
 使用 `Url::signed_route` 產生長期連結，或使用 `Url::temporary_signed_route` 和 `SystemTime` 設定到期時間。在目的路由掛載與簽名模式對應的 `signed` 或 `signed:relative` 中介軟體。遭竄改或已到期的連結會傳回 HTTP 403。簽名依設定原樣使用 `APP_KEY`，輪替時可以透過 `APP_PREVIOUS_KEYS` 保留舊連結。
 
-依處理器產生簽章連結時，使用 `url::signed_route` 或 `url::temporary_signed_route`。暫時簽章接受絕對時間 `SystemTime`，也可傳入從應用程式時鐘起算的 `Duration`。簽章涵蓋絕對來源和查詢字串。`signature` 與 `expires` 為保留參數名稱。
+依處理器產生簽章連結時，使用 `url::signed_route` 或 `url::temporary_signed_route`。暫時連結接受可轉換為 `Moment` 的值，包括 `SystemTime`、`Duration` 和匯入 `openrust::time::ToSpan` 後的 `30.minutes()`。簽章涵蓋絕對來源、路徑和查詢字串。`signature` 與 `expires` 是保留參數名稱。到期時間在填入路徑後附加至查詢字串。
 
 ```rust
 use std::time::Duration;

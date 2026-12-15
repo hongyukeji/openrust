@@ -16,6 +16,12 @@ Artisan 先探索命令函式，再執行應用程式的命令註冊回呼。明
 
 Artisan 保留 `-q/--quiet`、`-v/--verbose` 和 `-n/--no-interaction`。命令和巢狀子命令會繼承這些選項，註冊前請移除與它們衝突的參數 ID、選項或別名。
 
+詳細程度沿實際呼叫路徑累加，例如 `artisan -v reports export -vv` 啟用偵錯輸出。跨層混用靜默和詳細選項屬於參數錯誤。`Input::option("verbose")` 表示總計數是否大於零，原生 Clap 計數只對應目前層級。
+
+使用 `openrust::console::command_span(&context)` 從擷取的應用程式上下文取得命令 span，即使正在執行子 span 也可使用。命令之外以及標有 `long_running` 或 `with_ticks` 的命令會回傳停用的 span。
+
+讀取端提前關閉主控台管道時，Artisan 回傳結束碼 141，不回報例外。可用 `ensure_written()` 一次取出待處理的寫入錯誤。子行程管道中斷仍視為命令失敗。
+
 ## 簡介 {#introduction}
 
 Console Kernel [引導應用程式](../architecture-concepts/lifecycle.md)後分派 Artisan 命令。應用程式骨架的命令清單和說明無需 HTTP 監聽或資料庫連線即可執行。
@@ -337,7 +343,7 @@ fn register_nested_commands() -> Result<(), ConsoleError> {
                 return Ok(status);
             }
             io.call_silently("reports:prepare", &[]).await?;
-            io.line("Ready")?;
+            io.line("Ready");
             Ok(0)
         })
     }))?;
@@ -497,7 +503,7 @@ use openrust::console::{Console, ConsoleError, command};
 #[command("reports:count")]
 async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut Console<'_>) -> Result<(), ConsoleError> {
     if !quiet_output {
-        console.line(&count.to_string())?;
+        console.line(&count.to_string());
     }
     Ok(())
 }
@@ -511,7 +517,9 @@ Artisan 在主控台組裝時從容器解析型別，之後同一應用程式重
 
 ## 訊號處理 {#signal-handling}
 
-用 `io.trap` 監聽一個訊號，或用 `io.trap_many` 監聽一組訊號。收到訊號後，最後註冊的回呼先執行。讓回呼保持簡短，通知非同步命令自行完成工作並釋放資源。
+向 `io.trap` 傳入單一訊號、陣列、切片或向量。一次註冊共用一個可變回呼，相同訊號編號只傳遞一次。空集合和不支援的訊號回傳 I/O 錯誤。收到訊號後，最後註冊的回呼先執行。讓回呼保持簡短，通知非同步命令自行完成工作並釋放資源。
+
+使用 `io.trap_shutdown()` 註冊 Ctrl+C 和 Unix 的 SIGTERM。複製回傳的 `Shutdown` 即可跨工作呼叫 `is_requested()` 或 `wait().await`。腳本訊號也會觸發此註冊。`io.shutdown().await` 直接等待系統訊號，在擷取輸出的命令中持續等待。
 
 ```rust
 use openrust::{
@@ -535,13 +543,13 @@ fn register_signal_command() -> Result<(), ConsoleError> {
                 #[cfg(windows)]
                 let signals = [CommandSignal::Interrupt, CommandSignal::Break];
 
-                io.trap_many(signals, move |_| signal_stop.notify_one())?;
+                io.trap(signals, move |_| signal_stop.notify_one())?;
 
                 if io.option("once") != Some(serde_json::Value::Bool(true)) {
                     stop.notified().await;
                 }
 
-                io.line("Report watcher stopped")?;
+                io.line("Report watcher stopped");
                 Ok(0)
             })
         }),
@@ -935,16 +943,16 @@ fn register_output() -> Result<(), ConsoleError> {
         Box::pin(async move {
             tokio::task::yield_now().await;
             let mut io = input.io(output);
-            io.info("Report ready")?;
-            io.line("<options=bold>Summary</>")?;
+            io.info("Report ready");
+            io.markup("<options=bold>Summary</>");
             io.comment("Report generated")?;
             io.question("Review the report")?;
-            io.warn("One record was skipped")?;
-            io.error("A record needs correction")?;
-            io.new_line(1)?;
+            io.warn("One record was skipped");
+            io.error("A record needs correction");
+            io.new_line();
             io.alert("Check complete")?;
             io.output_components().info("Saved")?;
-            io.line(&format!("Calls: {}", calls.fetch_add(1, Ordering::SeqCst) + 1))?;
+            io.line(&format!("Calls: {}", calls.fetch_add(1, Ordering::SeqCst) + 1));
             Ok(0)
         })
     }))?.purpose("Display a report")
@@ -1006,7 +1014,7 @@ fn register_questions() -> Result<(), ConsoleError> {
             let proceed = io.confirm("Continue").await?;
             let token = io.secret("Token").await?;
             let color = io.anticipate("Color", CompletionCallback::values(vec!["blue".into(), "green".into()]), Some("blue")).await?;
-            io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string())?;
+            io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string());
             Ok(0)
         })
     }))?.purpose("Collect report options")
@@ -1036,7 +1044,7 @@ fn register_choices() -> Result<(), ConsoleError> {
             let channel = io.choice_with("Channel", ["email", "sms"], Some(serde_json::json!(0)), Some(2), false).await?;
             let formats = io.choice_with("Formats", ["csv", "json"], Some(serde_json::json!("0,1")), Some(2), true).await?;
             let priority = io.choice_pairs_with("Priority", [("normal", "Normal"), ("urgent", "Urgent")], Some(serde_json::json!("normal")), Some(2), false).await?;
-            io.line(&serde_json::json!({"channel": channel, "formats": formats, "priority": priority}).to_string())?;
+            io.line(&serde_json::json!({"channel": channel, "formats": formats, "priority": priority}).to_string());
             Ok(0)
         })
     }))?.purpose("Collect report choices")
@@ -1054,7 +1062,11 @@ fn register_choices() -> Result<(), ConsoleError> {
 
 ## 表格 {#tables}
 
-使用 `input.io(output).table(headers, rows)` 呈現表格。表頭和資料列接受迭代器；JSON 純量儲存格沿用共用純量轉換，不額外加入 JSON 引號。模型資料先依需要的順序選取欄位，再將值傳入表格。
+`console.table(["Name", "Status"], [["Ada", "Ready"]])` 在編譯期檢查欄數。支援中文和多行儲存格，在終端中按寬度換行，擷取或重新導向時按內容的完整寬度輸出。
+
+總量未知時用 `spinner`，已知時用 `progress`，並行工作用 `progress_group`。`spin` 包裝單次非同步操作；`progress_each` 依序處理各項，向回呼傳入 `ProgressUpdate`，遇到第一個錯誤即停止。未結束的控制代碼釋放時取消顯示。擷取命令輸出時，開始和結束訊息寫入標準錯誤串流，靜默模式下不輸出。
+
+使用 `input.io(output).table_dynamic(headers, rows)` 呈現表格。表頭和資料列接受迭代器；JSON 純量儲存格沿用共用純量轉換，不額外加入 JSON 引號。模型資料先依需要的順序選取欄位，再將值傳入表格。
 
 ```rust
 use openrust::{
@@ -1071,7 +1083,7 @@ fn register_tables() -> Result<(), ConsoleError> {
         let rows = users.as_array().unwrap().iter().map(|user| {
             [user["name"].clone(), user["email"].clone()]
         });
-        input.io(output).table(["Name", "Email"], rows)?;
+        input.io(output).table_dynamic(["Name", "Email"], rows)?;
         Ok(0)
     })?;
     Ok(())
@@ -1105,7 +1117,7 @@ fn register_progress() -> Result<(), ConsoleError> {
             processed.push(item.to_uppercase());
             Ok(())
         })?;
-        io.new_line(1)?;
+        io.new_line();
 
         let count = i64::try_from(items.len()).map_err(ConsoleError::from_source)?;
         let mut bar = io.get_output().create_progress_bar(count)?;
@@ -1123,8 +1135,8 @@ fn register_progress() -> Result<(), ConsoleError> {
         }
         bar.finish()?;
         drop(bar);
-        io.new_line(1)?;
-        io.info(&format!("{}:{total}", processed.join(",")))?;
+        io.new_line();
+        io.info(&format!("{}:{total}", processed.join(",")));
         Ok(0)
     })?;
     Ok(())
@@ -1156,7 +1168,7 @@ fn register_progress_iteration() -> Result<(), ConsoleError> {
         for number in io.get_output().progress_iterate([2, 4, 6]) {
             sum += number?;
         }
-        io.info(&format!("sum:{sum}"))?;
+        io.info(&format!("sum:{sum}"));
         Ok(0)
     })?;
     Ok(())
@@ -1184,7 +1196,7 @@ fn register_progress_async() -> Result<(), ConsoleError> {
                 bar.advance()?;
                 Ok(())
             })).await?;
-            io.new_line(1)?;
+            io.new_line();
 
             let mut values = vec![1, 2, 3];
             io.with_progress_bar_iter_mut_async(&mut values, |value, _, _key| {
@@ -1194,8 +1206,8 @@ fn register_progress_async() -> Result<(), ConsoleError> {
                     Ok(())
                 })
             }).await?;
-            io.new_line(1)?;
-            io.info(&format!("values:{}", values.iter().sum::<i32>()))?;
+            io.new_line();
+            io.info(&format!("values:{}", values.iter().sum::<i32>()));
             Ok(0)
         })
     }))?;
@@ -1298,8 +1310,8 @@ fn register_formatter_styles() -> Result<(), ConsoleError> {
         io.get_output().write(rendered.as_str(), false, OutputFormat::Raw)?;
         let reset: &mut dyn ResetInterface = &mut stack;
         reset.reset();
-        io.new_line(1)?;
-        io.info(&format!("stack:{}", stack.get_current().apply("plain")?))?;
+        io.new_line();
+        io.info(&format!("stack:{}", stack.get_current().apply("plain")?));
         Ok(0)
     })?;
     Ok(())
@@ -2301,7 +2313,7 @@ fn register_dynamic_components() -> Result<(), ConsoleError> {
             ]).await?;
             io.components().call("info", vec!["Saved".into()]).await?;
             io.components().call("task", vec!["Index".into(), ComponentArgument::task(|_| Ok(true))]).await?;
-            io.line(&format!("Choice:{color}"))?;
+            io.line(&format!("Choice:{color}"));
             Ok(0)
         })
     }))?;
@@ -2361,7 +2373,7 @@ fn register_custom_components() -> Result<(), ConsoleError> {
         Box::pin(async move {
             let mut io = input.io(output);
             let result = io.components().call("Badge", vec!["Ready".into()]).await?;
-            io.line(&result.to_string())?;
+            io.line(&result.to_string());
             Ok(0)
         })
     }))?;

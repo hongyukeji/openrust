@@ -25,6 +25,10 @@ pub struct Member {
 
 ## 类型化验证链接 {#typed-verification-links}
 
+已登录用户访问含重复 `signature` 或 `expires` 参数的链接时，处理器返回 403，不会调用提供器写入验证状态。转发链接时请保留原始签名查询串。
+
+`EmailVerification<U>` 使用 `auth::id_string(&user.auth_id())` 生成并核对链接中的用户标识。字符串保留原文，其他标识采用 JSON 表示。若自定义用户的旧认证标识与此结果不同，请重新发送验证链接。
+
 在 `web` 路由组的处理器中接收 `EmailVerification<Member>`。把发送处理器注册为带限流的 POST 路由，把标记的处理器注册为含有 `{id}` 和 `{hash}` 的 GET 路由。实现 `From<&Member> for Address` 指定收件人。
 
 类型化会话用户派生 `MustVerifyEmail` 后，HTTP 启动前必须登记 `verify_email` 页面。仅为支持邮箱验证的类型化会话用户标记验证页面。配置页面期间，独立 Artisan 命令仍可运行。

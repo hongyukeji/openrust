@@ -179,6 +179,8 @@ async fn find_user(id: i64) -> DatabaseResult<Option<Row>> {
 
 用 `Db::using_connection` 为一个 Future 内的查询、模型和新事务统一选择具名默认连接。显式指定的连接优先。Future 返回、发生 panic 或被丢弃后，恢复外层默认连接。连接在操作需要时解析。
 
+在应用作用域内，`db::using_connection` 可原样返回任意异步结果，例如 `db::using_connection("reporting", async { db::manager().default_connection_name() }).await` 直接返回连接名。
+
 ```rust
 use openrust::database::Db;
 
@@ -230,6 +232,18 @@ PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 
 
 将 `ConnectionConfig::time_precision` 设为 `0` 到 `6`，可控制小数秒位数。类型化连接默认使用 `6`。调用 `Database::apply_env` 时，`DB_TIME_PRECISION` 覆盖默认连接的精度。
 
+当 `SUM` 返回 PostgreSQL `NUMERIC` 或 MySQL `DECIMAL` 时，`scalar::<i64>()` 可以读取 `42.00`，但会拒绝 `42.01` 和超出 `i64` 范围的值。文本列不做此转换。派生 `Newtype` 的类型沿用内部类型的解码规则。
+
+使用 `db::Value::json(value)` 显式按 JSON 绑定可序列化值。例如 `db::Value::json(vec![1_u8, 2])` 绑定的是 `[1,2]`，而非二进制数据。序列化失败时，执行查询会返回错误。
+
+SQLite 类型化 SQL 将时间戳转为 UTC 并显式写入 `+00:00`，例如 `2024-02-29T23:30:00.120+00:00`。本地日期时间保留原值，不附加时区偏移。原生驱动和 SQLx 均在格式化前按配置截断小数秒。
+
+PostgreSQL 二进制解码会拒绝无限日期和时间戳、超出支持范围的日期时间以及 `TIME '24:00:00'`。使用 `try_get` 处理列解码错误；如需保留字面值，请在 SQL 中显式转换为文本。
+
+MySQL 和 MariaDB 的 `TIME` 可以表示时长。负值和达到或超过 24 小时的时长应按文本读取，不应作为一天中的时间读取。二进制协议中的全零日期解码为 `NULL`，午夜仍是有效时间。
+
+将 SQLite 结果读为 Jiff `DateTime` 或 `Timestamp` 时，整数表示 Unix 秒，浮点数表示儒略日。对于文本，`DateTime` 保留当地日期和时间，`Timestamp` 按偏移量换算，未指定偏移量时使用 UTC。
+
 框架查询在编码前按配置精度截断类型化时间和日期时间参数。Schema 时间列省略精度时使用连接精度。显式指定的列精度优先用于列定义。
 
 #### 配置读写端点 {#typed-database-endpoints}
@@ -259,6 +273,8 @@ SQLite、PostgreSQL、MySQL 和 MariaDB 可通过 `ConnectionConfig` 的 `acquir
 #### 断开、重连及清除连接 {#reconnecting-database-connections}
 
 `Db::disconnect` 退役当前读写连接池，下一次异步操作按当前配置建立新池。`Db::reconnect` 立即刷新连接池，保留逻辑连接和查询日志。`Db::purge` 同时清除缓存的连接，下次解析会创建新的逻辑连接。
+
+`Db::purge` 保留活动事务和读写路由状态。旧句柄继续使用原连接池，后续解析的句柄使用新池。如需立即停用原池，请先调用 `Db::disconnect` 再调用 `Db::purge`。
 
 进行中的事务继续使用原会话直到结束。已取得会话的操作可以完成，新操作使用替换后的连接池。
 
@@ -361,6 +377,14 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 ### 监听查询事件 {#listening-for-query-events}
 
+`db::listen` 和 `DatabaseManager::listen` 为管理器下的所有连接注册同步 `QueryInfo` 回调。`connection.listen` 只对该连接及其克隆生效。管理器回调先执行。游标只在首次成功响应时通知一次。原先接收 `QueryExecuted` 事件的 `connection.listen(listener)?` 改用 `connection.listen_event(listener)?`，`Db::listen` 不变。
+
+游标在首次响应前失败时，不会发送成功通知。后续取行失败时，监听器已经执行过一次，不会重复通知。即使 PostgreSQL 分批取行，也可通过 `error.query_error()` 查看原始查询和调用位置。
+
+事务和保存点控制语句成功执行后，框架在释放会话锁后通知监听器。嵌套回滚及其保存点释放合并为一次通知。丢弃事务触发的自动清理不发送通知。
+
+管理器和连接的 `before_starting_transaction` 回调接收连接名和当前层级（最外层事务开始前为零）。返回错误可阻止开启事务或保存点。连接的异步钩子改用 `before_starting_transaction_with_context`，`Db` 门面保留异步接口。
+
 使用 `Db::listen` 监听应用连接的成功查询。`QueryExecuted` 包含原始 SQL、绑定参数、读写角色、连接和 `Duration` 耗时。游标在首次成功响应时派发一次，包括空结果。耗时截至该响应。等待连接池连接的监听器可在游标释放连接后继续执行，包括调用方提前丢弃游标时。
 
 ### 监控累计查询耗时 {#monitoring-cumulative-query-time}
@@ -419,7 +443,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 ## 数据库事务
 
-默认连接使用 `Db::transaction`，具名连接直接调用 `transaction`。回调内使用同一连接的原生 SQL、查询构建器和模型共享事务的写库会话。其他连接使用各自的会话。Rust 用装箱的 Future 在异步查询期间借用事务句柄。第二个参数是总尝试次数，传 `1` 表示执行一次。并发错误可能重跑外层回调，把外部副作用放在事务之外，或保证可以安全重复执行。
+单次事务使用 `connection.transaction(async |tx| { ... })`，最多尝试三次使用 `connection.transaction_with_attempts(3, async |tx| { ... })`。同一连接上的查询和模型共享事务。不可重复的副作用应放在重试回调之外。原有装箱回调迁移到 `connection.transaction_boxed(callback, attempts)`。`Db::transaction` 门面仍接收两个参数。
 
 MariaDB 启用 InnoDB 快照隔离时，`first_or_create` 或 `update_or_create` 的锁定回读遇到快照之后提交的记录，可能返回错误 `1020`。MariaDB 会回滚整个事务。有剩余尝试次数时，OpenRust 会开启新的外层事务并重跑回调。仅配置一次尝试时会返回原始数据库错误。
 
@@ -428,23 +452,17 @@ use openrust::database::{Connection, DatabaseResult, Value};
 
 pub async fn add_note(connection: &Connection) -> DatabaseResult<Value> {
     connection
-        .transaction(
-            |transaction| {
-                let connection = connection.clone();
-                Box::pin(async move {
-                    transaction
-                        .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
-                        .await?;
-                    connection
-                        .scalar(
-                            "SELECT COUNT(*) FROM notes WHERE body = ?",
-                            &["hello".into()],
-                        )
-                        .await
-                })
-            },
-            3,
-        )
+        .transaction_with_attempts(3, async |transaction| {
+            transaction
+                .insert("INSERT INTO notes (body) VALUES (?)", &["hello".into()])
+                .await?;
+            connection
+                .scalar(
+                    "SELECT COUNT(*) FROM notes WHERE body = ?",
+                    &["hello".into()],
+                )
+                .await
+        })
         .await
 }
 ```
@@ -465,29 +483,23 @@ use openrust::database::{Connection, DatabaseError, DatabaseResult};
 
 pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<()> {
     connection
-        .transaction(
-            |_| {
-                let connection = connection.clone();
-                Box::pin(async move {
-                    let query = connection
-                        .table("cursor_sources")
-                        .r#where("id", ">", minimum)
-                        .order_by_column("id", "asc");
-                    let mut rows = query.cursor();
-                    while let Some(row) = rows.try_next().await? {
-                        let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
-                        connection
-                            .statement(
-                                "INSERT INTO cursor_copies VALUES ($1)",
-                                std::slice::from_ref(id),
-                            )
-                            .await?;
-                    }
-                    Ok(())
-                })
-            },
-            1,
-        )
+        .transaction(async |_| {
+            let query = connection
+                .table("cursor_sources")
+                .r#where("id", ">", minimum)
+                .order_by_column("id", "asc");
+            let mut rows = query.cursor();
+            while let Some(row) = rows.try_next().await? {
+                let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
+                connection
+                    .statement(
+                        "INSERT INTO cursor_copies VALUES ($1)",
+                        std::slice::from_ref(id),
+                    )
+                    .await?;
+            }
+            Ok(())
+        })
         .await
 }
 ```
@@ -501,6 +513,8 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 托管查询的 `bind` 在查询诊断中记录参数的 Rust 类型。`bind_visible` 还会记录原始参数的 `Debug` 文本。敏感值使用 `bind`。
 
 监听器通过 `QueryExecuted::query_info()` 获取托管查询及连接、事务和 Schema 会话中普通 SQL 的执行信息，包括连接名、驱动、带占位符的 SQL、参数诊断和调用位置。普通位置参数和命名参数的值在 `QueryInfo` 中隐藏。托管查询的驱动执行失败时，`DatabaseError::query_error()` 返回的 `query` 字段提供同样的信息。错误文本显示连接名、驱动和 SQL。可以通过 `source()` 读取原始驱动错误。
+
+`QueryInfo.driver` 现为 `db::Driver`。可分别匹配 `db::Driver::MariaDb` 和 `db::Driver::MySql`，或用 `info.driver.as_str()` 取得配置名。绑定诊断类型为 `db::Binding`。普通连接及事务语句在驱动执行失败时也会附带查询信息，包括 SQL Server。请使用占位符，直接写入 SQL 的字面量仍然可见。
 
 `QueryInfo::read` 表示使用读取方法，包括显式走写库的读取。`joined_transaction` 标记通过连接加入已有事务的查询，直接在事务上创建的查询取值为 `false`。`elapsed` 统计驱动执行耗时，排除连接池等待和应用处理游标结果的时间。
 
@@ -744,11 +758,37 @@ fn register() -> EventResult<()> {
 }
 ```
 
+`db::default_connection()` 和 `db::connection("reporting")` 从当前应用取得连接。调用连接或事务的 `driver()` 可以区分 SQL 方言，包括 `Driver::MySql` 和 `Driver::MariaDb`。
+
+`db::manager().connection_names()` 按名称排序列出已注册的连接，包括尚未使用的连接。`db::manager().connect(config)?` 根据 `ConnectionConfig` 创建独立连接，不注册名称，也不改变默认连接。
+
+`manager.default_connection_name()` 返回当前 `using_connection` 作用域的默认连接名。`manager.connection("reporting")?.name()` 返回解析后的连接名。管理器的 `connection`、`disconnect` 和 `purge` 接受 `&str` 或 `Option<&str>`。持有 `String` 时请传 `name.as_str()`，不要传 `Some(&name)`。
+
+用 `manager.add_connection("reporting", config)?` 在运行时注册或替换连接。旧句柄保留原来的连接池，新句柄沿用同一注册项的事务身份。`manager.remove_connection("reporting")` 移除名称，之后重新注册会获得独立的事务身份。变更只对当前管理器生效。
+
+`manager.configuration("reporting")?` 返回已注册的 `ConnectionConfig` 副本，不创建连接池。修改副本不会改变原有注册项，需调用 `add_connection` 才能替换。能读取配置不代表数据库 URL 有效。
+
+`connection.close().await` 停止所有克隆借出新连接，并等待已借出的连接归还。请先归还自己持有的连接。`connection.disconnect()` 允许下次查询重建连接池，但不能撤销管理器关闭。`configuration()` 返回创建时的配置快照，可能含凭据。`driver_name()` 返回底层驱动名（MariaDB 使用 MySQL），`server_version().await?` 每次都查询写库。
+
+优先使用绑定参数。对于列默认值等不接受占位符的位置，`connection.escape(value)?` 将 `db::Literal` 转为当前方言的 `SqlStr`，无需打开连接。可传入字符串、字节切片、数字、布尔值和 `Option`。含 NUL 的文本和非有限浮点数会被拒绝。不要用它处理表名或列名。
+
+调用 `let closing = manager.shutdown();` 后，管理器立即停止借出新连接。先结束活动事务并归还借出的连接，再执行 `closing.await`。丢弃等待任务不会重新打开连接池，可再次调用 `manager.shutdown().await` 继续等待。需要稍后重连时请使用 `disconnect`。
+
+`Application::start` 等所有伴随服务停止后才关闭数据库。Artisan 的 `run_terminal` 在命令终止后关闭数据库。两者都只使用 `server.shutdown_timeout` 的剩余时间，跳过从未创建的管理器。自行托管 `into_router()` 时，请在请求和后台任务结束后自行关闭管理器。
+
+`db::transaction(async |tx| { ... })` 在成功时提交，失败时回滚。使用 `db::after_commit` 注册提交后的操作。遇到可重试的并发错误时，`db::transaction_with_attempts(3, async |tx| { ... })` 最多执行三次，包含首次执行。嵌套事务只执行一次。
+
+事务开始阶段失败也计入尝试次数。只有当前数据库驱动识别的并发错误才可重试。提交后的回调失败不会重放已提交的事务。
+
+使用 `openrust::db::begin().await?` 在默认连接上开启事务，或使用 `connection.begin().await?` 指定连接。根事务的 `level()` 为 1。`let mut nested = tx.begin().await?;` 借用父事务并创建保存点。`nested.commit().await?` 仅释放保存点，不提交父事务。`nested.rollback().await?` 撤销这一层的修改。直接丢弃未提交的句柄时，框架会在下一次操作前回滚保存点。
+
 ### 事务回调 {#transaction-callbacks}
 
 `Db::before_starting_transaction` 在默认连接注册钩子，在最外层事务或保存点开始前运行。钩子收到连接，嵌套开始时还可借用活动事务。钩子返回错误会中止本次开始操作。
 
 `Db::after_commit(|| async { … }).await?` 在当前事务中注册回调。最外层事务提交成功、会话释放后执行。没有活动事务时立即运行。保存点回滚时丢弃在该保存点中注册的回调。提交后回调失败会返回 `DatabaseError::AfterCommit`，此时数据已经保存。
+
+用 `tx.scope(async |tx| { ... }).await?` 让普通查询加入手动事务。用 `tx.after_commit(|| async { Ok(()) }).await?` 登记提交后的工作。已关闭或中断的事务会拒绝登记。已有装箱回调可改用 `scope_boxed` 和同步登记入口 `after_commit_boxed`。
 
 `Transaction::after_roll_back` 为当前层级注册回调。保存点提交后，回滚回调保留在父事务，直到最外层事务结束。确认回滚后执行被撤销层级的回调。最外层回滚回调在会话归还后运行。
 

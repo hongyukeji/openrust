@@ -1,5 +1,7 @@
 # Authentication
 
+Within an application request, handlers can extract `auth::guard::Auth<User>`, `auth::EmailVerification<User>` and `auth::Passwords<User>` directly or through `http::AxumParts<T>`. Cloning the guard shares the current request, not a snapshot of the user. Do not pass it to a background job. The login builders are exported as `auth::PendingAttempt` and `auth::PendingLogin`.
+
 ## Guards and User Providers
 
 The `auth.guards` configuration selects a guard and its provider. The `session` guard uses the current web request’s session. Attach the `auth` middleware alias to protected routes and `guest` to routes for guests. Read the resolved identity with `Auth::guard(request, None)?.user().await?`. Each request has its own resolved identities and selected guard.
@@ -21,7 +23,23 @@ This configures the `web` guard and the `users` provider. It preserves other gua
 
 ### Registering a custom user provider {#registering-a-custom-user-provider}
 
-Implement `auth::UserProvider` on a service in the application container and select it with `auth.session::<Members>()`. Its `User` can use the `Authenticatable` derive. The guard resolves the service when it first needs a user.
+Implement `auth::UserProvider` on a service in the application container and select it with `auth.session::<Members>()`. Its `User` can use the `Authenticatable` derive. On a matching session route, `Auth<U>` resolves the provider and reuses it within that request. Without a session, supply a matching request guard with `Authenticate::via`.
+
+At startup, the framework collects duplicate page registrations and checks the marked GET routes with `auth::Pages::check_routes`. A reset link needs `{token}`; an email verification link needs both `{id}` and `{hash}`. Extensions can resolve `auth::Pages` from the container after route registration.
+
+For a native user provider, resolve `auth::Registry` after route registration and call `registry.definition::<Member>()` to obtain its session definition. A different user type returns an error. `registry.pages` contains the marked pages.
+
+`model::Users<User>` implements `auth::UserProvider` for a model that derives `Authenticatable`. It looks up logins by `email` or the field marked `#[auth(username)]`. Password and email verification updates run model hooks. Remember token updates only write the token. Use `auth::EloquentUserProvider::new` for explicit construction of the legacy provider.
+
+With `#[auth(username)]` and `#[column("login_name")]` on `handle`, login queries use `login_name` and validation errors use `handle`. The authentication ID type must match the model key type. The derive also respects column mappings for the ID, email, password and remember token.
+
+Return `Err(auth::unauthenticated())` to reject a guest. Browsers can redirect to the registered login page; JSON requests receive 401. `auth::signed(&encrypter, bytes, signature)` checks a full hexadecimal HMAC-SHA256 signature against the current and previous keys.
+
+Session and remember-cookie fingerprints are signed using the current application key. Keep old keys in `app.previous_keys` during rotation. Users with legacy unsigned cookie digests or fingerprints computed from the literal base64 configuration string must sign in again.
+
+If the stored session user no longer exists, the guard does not switch accounts using a remember cookie. A password change only renews a cookie that matched the same user, token and fingerprint before the change and whose token is still valid afterward.
+
+`auth::UserProvider` and `auth::Provider<U>` return `openrust::Result`. Return `Ok(None)` for a missing user and propagate storage errors with `?`. Session users only need `auth::Authenticatable`. Session IDs may be strings, integers, JSON arrays or objects. For composite IDs, implement `auth::Authenticatable` manually and use a stable serialization. `Passwords<U>` and `EmailVerification<U>` do not require a separate legacy implementation. Derive `MustVerifyEmail` to enable verification. `attempt` and `validate` use `LOGIN_FIELD`. Users implementing only the legacy contract use `attempt_legacy`, `validate_legacy` and `login_legacy`.
 
 ```rust
 use crate::app::auth::Members;
@@ -43,6 +61,14 @@ use crate::app::models::User;
 
 async fn profile(Authenticated(user): Authenticated<User>) -> String {
     format!("User {}", user.get_auth_identifier())
+
+For `unique(..., ignore = user)`, model providers use the model's primary key. A custom `UserProvider` defaults to `id`; override `__id_column()` for another column. A request guard for the same user type uses that column too. A different request user type uses `id`.
+
+After verifying a user, middleware can call `RequestUser::insert(request.extensions_mut(), user)` to set a request-only identity. `Authenticated<U>` and the read methods of `Auth<U>` share this identity without creating a session. The user can implement just `openrust::auth::Authenticatable`.
+
+Route injection and `Auth::<U>::of(request.parts()).await?` share the current request's guard handle. When holding a mutable request, use `request.with_container(auth.id()).await?` to read the identity. Parts from a different request are rejected.
+
+`check_password` uses the model's `auth_password()` and returns false for a guest or a user without a password. For dynamic users, migrate to `check_legacy_password` to preserve hash driver errors.
 }
 ```
 
@@ -80,6 +106,12 @@ If an update hook restores the old password hash, the password change fails and 
 When `auth.session_credential_version_attribute` applies to the user table, the model provider also selects that column even if the model does not declare it. A version change between reading and writing rejects the password change even when the hash has not changed.
 
 `auth_id()` retains the field's Rust type. A derived user can be returned to the existing request guard and accessed as `Authenticated<Member>`. The existing guards store signed and unsigned integer IDs, and store strings, UUIDs and ULIDs as text.
+
+For a typed guard, `auth.id().await?` returns `Option<U::Id>` without converting the model's ID to a storage value. Use `auth.identifier().await?` for the previous `Option<AuthIdentifier>` result or for users that implement only the dynamic authentication contract. Dynamic guards keep their existing `id()` method.
+
+Read the web session user ID with `auth::USER_ID_KEY` (`_auth.web.id`). Existing `login_web` sessions are not migrated. For other guards use `SessionGuard::storage_key(name)`. `TestResponse` checks the saved session, not a temporary `acting_as` identity.
+
+The authenticated validation rule and per-user throttles prefer the request guard over the session. Throttles distinguish users by type and JSON ID, so different user types with the same ID have separate counters. Numeric throttles start new counters after this key change.
 
 ## Marking authentication pages {#marking-authentication-pages}
 
@@ -347,6 +379,8 @@ Synchronous callbacks can use `manager.resolved_user(None)` or `Auth::resolved_u
 
 ### Typed request guards {#typed-request-guards}
 
+Use `auth::user_id(request).await?` with a mutable request to get the current user's JSON ID and column name, or `None` for a guest. A request guard takes precedence. Its user uses the session model's ID column only when the user types match; otherwise the column is `id`. The `ignore_user()` uniqueness rule uses the same identity.
+
 Implement `auth::guard::RequestGuard` on a container service and attach `Authenticate::via::<G>()` to the route. The guard can use the request headers and return a user for that request. Every successful resolution is reused for that user type during the request. The guard borrows `&mut Request` across asynchronous work because the streaming request body is not `Sync`.
 
 Use `request.authenticated().await?` to check sign-in without naming a model. This check and `#[validate(authenticated)]` prefer the request guard. An unqualified `current_password` checks that identity only. If it has no password, validation fails even when a session user has a password. Numeric throttles distinguish request users by model type and ID.
@@ -355,7 +389,7 @@ Use `request.authenticated().await?` to check sign-in without naming a model. Th
 use std::sync::Arc;
 
 use openrust::{
-    auth::{AuthResult, Authenticate, Authenticated, guard::RequestGuard},
+    auth::{Authenticate, Authenticated, guard::RequestGuard},
     container::{Inject, singleton},
     http::Request,
     routing::RoutingError,
@@ -373,11 +407,11 @@ pub struct ApiKeys {
 impl RequestGuard for ApiKeys {
     type User = ApiAccount;
 
-    async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
+    async fn user(&self, request: &Request) -> openrust::Result<Option<ApiAccount>> {
         let Some(key) = request.bearer_token() else {
             return Ok(None);
         };
-        self.keys.find(key).await
+        Ok(self.keys.find(key).await?)
     }
 }
 

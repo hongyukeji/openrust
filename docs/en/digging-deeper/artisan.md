@@ -16,6 +16,12 @@ Artisan discovers command functions before running application command callbacks
 
 Artisan reserves `-q/--quiet`, `-v/--verbose` and `-n/--no-interaction`. Commands and nested subcommands inherit them. Remove conflicting local argument IDs, flags and aliases before registering a command.
 
+Verbosity adds up across the invoked command path: `artisan -v reports export -vv` selects debug output. Combining quiet and verbose at different levels is an argument error. `Input::option("verbose")` reports whether the total is positive; native Clap counts are local to each level.
+
+Use `openrust::console::command_span(&context)` to retrieve the command span from a captured application context, even inside a child span. Outside a command or in a command marked `long_running` or `with_ticks`, it returns a disabled span.
+
+When a reader closes the console pipe early, Artisan exits with status 141 without reporting an exception. Call `ensure_written()` to handle a pending write failure once. A broken pipe from a child process is still a command failure.
+
 ## Introduction {#introduction}
 
 The Console Kernel [boots the application](../architecture-concepts/lifecycle.md) before dispatching an Artisan command. The skeleton’s command listing and help run without an HTTP listener or a database connection.
@@ -337,7 +343,7 @@ fn register_nested_commands() -> Result<(), ConsoleError> {
                 return Ok(status);
             }
             io.call_silently("reports:prepare", &[]).await?;
-            io.line("Ready")?;
+            io.line("Ready");
             Ok(0)
         })
     }))?;
@@ -497,7 +503,7 @@ use openrust::console::{Console, ConsoleError, command};
 #[command("reports:count")]
 async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut Console<'_>) -> Result<(), ConsoleError> {
     if !quiet_output {
-        console.line(&count.to_string())?;
+        console.line(&count.to_string());
     }
     Ok(())
 }
@@ -511,7 +517,9 @@ Artisan resolves a bound type during console registration and uses its same inst
 
 ## Signal Handling {#signal-handling}
 
-Use `io.trap` for one signal or `io.trap_many` for a group. When a signal arrives, the most recently registered callback runs first. Keep callbacks short and notify the async command so it can finish its own work and release resources.
+Pass a signal, array, slice or vector to `io.trap`. Each registration shares one mutable callback and delivers duplicate signal numbers only once. Empty groups and unsupported signals return an I/O error. When a signal arrives, the most recently registered callback runs first. Keep callbacks short and notify the async command so it can finish its own work and release resources.
+
+Use `io.trap_shutdown()` to register Ctrl+C and, on Unix, SIGTERM. Clone the returned `Shutdown` to share `is_requested()` and `wait().await` across tasks. Scripted signals reach this trap. `io.shutdown().await` waits directly for an OS signal and stays pending in captured commands.
 
 ```rust
 use openrust::{
@@ -535,13 +543,13 @@ fn register_signal_command() -> Result<(), ConsoleError> {
                 #[cfg(windows)]
                 let signals = [CommandSignal::Interrupt, CommandSignal::Break];
 
-                io.trap_many(signals, move |_| signal_stop.notify_one())?;
+                io.trap(signals, move |_| signal_stop.notify_one())?;
 
                 if io.option("once") != Some(serde_json::Value::Bool(true)) {
                     stop.notified().await;
                 }
 
-                io.line("Report watcher stopped")?;
+                io.line("Report watcher stopped");
                 Ok(0)
             })
         }),
@@ -935,16 +943,16 @@ fn register_output() -> Result<(), ConsoleError> {
         Box::pin(async move {
             tokio::task::yield_now().await;
             let mut io = input.io(output);
-            io.info("Report ready")?;
-            io.line("<options=bold>Summary</>")?;
+            io.info("Report ready");
+            io.markup("<options=bold>Summary</>");
             io.comment("Report generated")?;
             io.question("Review the report")?;
-            io.warn("One record was skipped")?;
-            io.error("A record needs correction")?;
-            io.new_line(1)?;
+            io.warn("One record was skipped");
+            io.error("A record needs correction");
+            io.new_line();
             io.alert("Check complete")?;
             io.output_components().info("Saved")?;
-            io.line(&format!("Calls: {}", calls.fetch_add(1, Ordering::SeqCst) + 1))?;
+            io.line(&format!("Calls: {}", calls.fetch_add(1, Ordering::SeqCst) + 1));
             Ok(0)
         })
     }))?.purpose("Display a report")
@@ -1006,7 +1014,7 @@ fn register_questions() -> Result<(), ConsoleError> {
             let proceed = io.confirm("Continue").await?;
             let token = io.secret("Token").await?;
             let color = io.anticipate("Color", CompletionCallback::values(vec!["blue".into(), "green".into()]), Some("blue")).await?;
-            io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string())?;
+            io.line(&serde_json::json!({"name": name, "proceed": proceed, "token_present": token.is_some(), "color": color}).to_string());
             Ok(0)
         })
     }))?.purpose("Collect report options")
@@ -1036,7 +1044,7 @@ fn register_choices() -> Result<(), ConsoleError> {
             let channel = io.choice_with("Channel", ["email", "sms"], Some(serde_json::json!(0)), Some(2), false).await?;
             let formats = io.choice_with("Formats", ["csv", "json"], Some(serde_json::json!("0,1")), Some(2), true).await?;
             let priority = io.choice_pairs_with("Priority", [("normal", "Normal"), ("urgent", "Urgent")], Some(serde_json::json!("normal")), Some(2), false).await?;
-            io.line(&serde_json::json!({"channel": channel, "formats": formats, "priority": priority}).to_string())?;
+            io.line(&serde_json::json!({"channel": channel, "formats": formats, "priority": priority}).to_string());
             Ok(0)
         })
     }))?.purpose("Collect report choices")
@@ -1054,7 +1062,11 @@ Wrap a type implementing `Display` in `ChoiceLabel(value)` when using applicatio
 
 ## Tables {#tables}
 
-Use `input.io(output).table(headers, rows)` to render a table. Headers and rows accept iterators; JSON scalar cells use the shared scalar conversion without adding JSON quotes. Select model columns in the desired order before passing their values to the table.
+`console.table(["Name", "Status"], [["Ada", "Ready"]])` checks column counts at compile time. Unicode and multiline cells wrap to terminal width. Captured or redirected output uses the full content width.
+
+Use `spinner` for open-ended work, `progress` for a known total and `progress_group` for concurrent tasks. `spin` wraps one async operation. `progress_each` runs items in order, passes a `ProgressUpdate` to each callback and stops on the first error. Dropping an unfinished handle cancels its display. Captured commands write start and end lines to stderr unless quiet.
+
+Use `input.io(output).table_dynamic(headers, rows)` to render a table. Headers and rows accept iterators; JSON scalar cells use the shared scalar conversion without adding JSON quotes. Select model columns in the desired order before passing their values to the table.
 
 ```rust
 use openrust::{
@@ -1071,7 +1083,7 @@ fn register_tables() -> Result<(), ConsoleError> {
         let rows = users.as_array().unwrap().iter().map(|user| {
             [user["name"].clone(), user["email"].clone()]
         });
-        input.io(output).table(["Name", "Email"], rows)?;
+        input.io(output).table_dynamic(["Name", "Email"], rows)?;
         Ok(0)
     })?;
     Ok(())
@@ -1105,7 +1117,7 @@ fn register_progress() -> Result<(), ConsoleError> {
             processed.push(item.to_uppercase());
             Ok(())
         })?;
-        io.new_line(1)?;
+        io.new_line();
 
         let count = i64::try_from(items.len()).map_err(ConsoleError::from_source)?;
         let mut bar = io.get_output().create_progress_bar(count)?;
@@ -1123,8 +1135,8 @@ fn register_progress() -> Result<(), ConsoleError> {
         }
         bar.finish()?;
         drop(bar);
-        io.new_line(1)?;
-        io.info(&format!("{}:{total}", processed.join(",")))?;
+        io.new_line();
+        io.info(&format!("{}:{total}", processed.join(",")));
         Ok(0)
     })?;
     Ok(())
@@ -1156,7 +1168,7 @@ fn register_progress_iteration() -> Result<(), ConsoleError> {
         for number in io.get_output().progress_iterate([2, 4, 6]) {
             sum += number?;
         }
-        io.info(&format!("sum:{sum}"))?;
+        io.info(&format!("sum:{sum}"));
         Ok(0)
     })?;
     Ok(())
@@ -1184,7 +1196,7 @@ fn register_progress_async() -> Result<(), ConsoleError> {
                 bar.advance()?;
                 Ok(())
             })).await?;
-            io.new_line(1)?;
+            io.new_line();
 
             let mut values = vec![1, 2, 3];
             io.with_progress_bar_iter_mut_async(&mut values, |value, _, _key| {
@@ -1194,8 +1206,8 @@ fn register_progress_async() -> Result<(), ConsoleError> {
                     Ok(())
                 })
             }).await?;
-            io.new_line(1)?;
-            io.info(&format!("values:{}", values.iter().sum::<i32>()))?;
+            io.new_line();
+            io.info(&format!("values:{}", values.iter().sum::<i32>()));
             Ok(0)
         })
     }))?;
@@ -1298,8 +1310,8 @@ fn register_formatter_styles() -> Result<(), ConsoleError> {
         io.get_output().write(rendered.as_str(), false, OutputFormat::Raw)?;
         let reset: &mut dyn ResetInterface = &mut stack;
         reset.reset();
-        io.new_line(1)?;
-        io.info(&format!("stack:{}", stack.get_current().apply("plain")?))?;
+        io.new_line();
+        io.info(&format!("stack:{}", stack.get_current().apply("plain")?));
         Ok(0)
     })?;
     Ok(())
@@ -2301,7 +2313,7 @@ fn register_dynamic_components() -> Result<(), ConsoleError> {
             ]).await?;
             io.components().call("info", vec!["Saved".into()]).await?;
             io.components().call("task", vec!["Index".into(), ComponentArgument::task(|_| Ok(true))]).await?;
-            io.line(&format!("Choice:{color}"))?;
+            io.line(&format!("Choice:{color}"));
             Ok(0)
         })
     }))?;
@@ -2361,7 +2373,7 @@ fn register_custom_components() -> Result<(), ConsoleError> {
         Box::pin(async move {
             let mut io = input.io(output);
             let result = io.components().call("Badge", vec!["Ready".into()]).await?;
-            io.line(&result.to_string())?;
+            io.line(&result.to_string());
             Ok(0)
         })
     }))?;

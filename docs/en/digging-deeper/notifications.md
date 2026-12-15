@@ -11,6 +11,8 @@ The command writes a Rust notification under `app/notifications`, using snake_ca
 
 In a terminal, run `./artisan make:notification` without a name to enter the type name and choose whether to create a Markdown view. If you accept, you can keep the suggested name or enter another. If you pass options, Artisan only asks for the type name. With `--no-interaction` or piped input, provide the name explicitly.
 
+Both built-in templates support `openrust::notification::to(&user).send(InvoicePaid).await?` and `openrust::notification::to(&user).queue(InvoicePaid).await?`. The application `User` skips email when its address is blank. The original notification facade remains available. Published custom stubs are not updated automatically.
+
 The Markdown option also writes a Blade template. With no view name, the command uses `mail.` followed by the kebab-case name components. The command replaces an existing Markdown template at that path when the notification source is generated or regenerated. Use `--force` to regenerate an existing Rust type, and `--test` for a matching feature test. Declare the new module in its parent `mod.rs` before rebuilding. Override source templates under `stubs/`.
 
 ## Sending notifications
@@ -57,6 +59,8 @@ Use `DatabaseRoute::notifications`, `read_notifications`, and `unread_notificati
 Use `DatabaseRoute::find` and the returned record’s state methods instead of updating notification rows directly. These methods retain the selected connection and recipient scope. Repeated read/unread marking is idempotent; database errors propagate, and a failed write or a deleted record does not change the in-memory read state.
 
 ## Queueing notifications
+
+For jobs queued through `notification::to(...).queue(...)`, the worker and failed job list show the notification type across mail, SMS, Slack, and custom channels. A direct mail job shows the mailable type. Mail and SMS resolve their queue destination and encrypt the message before the transaction commits, but dispatch only after commit.
 
 Return `DispatchOptions` from `Notification::queue_options` for each recipient and channel that should be queued. Each delivery gets its own job. The worker resolves the channel and emits delivery events. When using an active transaction, call `ChannelManager::send_in_transaction` with `after_commit` enabled to discard queued deliveries on rollback.
 
@@ -175,7 +179,29 @@ Register a provider through `SmsManager::extend`. See [registering providers](sm
 
 ## Slack notifications {#slack-notifications}
 
-Configure the Slack app’s bot token with `SLACK_BOT_USER_OAUTH_TOKEN` and a fallback channel with `SLACK_BOT_USER_DEFAULT_CHANNEL`. Select the `slack` channel and implement `to_slack` to send through the Bot API.
+Configure the Slack app’s bot token with `SLACK_BOT_TOKEN` and a fallback channel with `SLACK_BOT_USER_DEFAULT_CHANNEL`. Select the `slack` channel and implement `to_slack` to send through the Bot API.
+
+A route token overrides the application token. If `SLACK_BOT_TOKEN` is unset, the application reads `SLACK_BOT_USER_OAUTH_TOKEN`. Queued Slack notifications default to three attempts, 10 and then 60 seconds apart. Rate limits and temporary outages allow retries; an explicit rejection such as `channel_not_found` ends the job.
+
+`config::slack::Slack::from_env` reads the bot token, `SLACK_SIGNING_SECRET`, `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. Debug output masks the token and both secrets. `services.slack.timeout` sets the Bot API and webhook request timeout in positive whole seconds (default: 10).
+
+To install the app in a workspace, store a random single-use `state` in the session and redirect to `openrust::slack::authorize_url(&state, ["chat:write", "incoming-webhook"])?`. In the callback, consume and verify the saved state before calling `openrust::slack::install(&code).await?`. The returned `Installation` contains team details, scopes, a bot token and an optional webhook. Protect the token and webhook URL as secrets.
+
+Use `slack::Route::channel("C0123").token(token)` for a workspace bot or `slack::Route::webhook(url)` for an incoming webhook. Converting a string treats only the `https://` prefix as a webhook. With `openrust::notification::Channel` in scope, call `openrust::notification::Slack::send(route, message).await?`. Convert with `route.into()` where an existing `NotificationRoute` is required.
+
+For a custom channel, apply `#[openrust::notification::channel(name = "alerts")]` to an inherent implementation with `async fn send(route, message)`. The macro registers the worker job and uses an optional synchronous `check(&message)` before queueing.
+
+For typed Slack and custom channels, use `notification::to(&recipient).send(notice).await?` or `notification::to(&recipients[..]).queue(notice).on_queue("alerts").await?`. A missing route skips that channel. The batch checks all messages before starting delivery.
+
+For `notification::Mail`, implement `ReceivesMail::mail_address` on the recipient and `ToMail::mail` on the notification. Returning `None` skips only email. The address is appended to the mailable’s recipients. Queued mail uses the mailer’s connection and queue unless overridden, and dispatch waits for the transaction to commit.
+
+Apply `#[openrust::notification]` to an inherent implementation. The default order is `mail`, `sms`, then `slack` and `#[via(Channel)]` methods in declaration order. Implement `ReceivesSms::sms_number` on the recipient. Returning `None` skips only SMS. The `sms` method may return text or an `sms::Message`. Queued SMS uses the same encrypted delivery job as direct SMS queueing.
+
+Keep `let notices = notification::fake();` in scope to intercept typed notifications. Use `notices.assert_sent_to::<InvoicePaid>(&user)` or inspect `notices.sent::<InvoicePaid>()`. Queued records appear only after commit. Dropping the guard restores the previous recorder or real delivery. `ToMail` must return a `'static` mailable.
+
+Pass the original headers and raw POST body to `openrust::slack::interactions`. Configure `SLACK_SIGNING_SECRET`. The handler verifies the signature and five-minute timestamp window before parsing the form. `#[slack::action]` registers an action and its encrypted queue job. The worker can use `Interaction::reply`, `update` or `delete` when a response URL is present.
+
+Build a typed `slack::Message` with `Button::action`, `Select`, `Overflow`, `UsersSelect` or `ConversationsSelect`. Use `slack::markdown!` to escape interpolated text while preserving explicit mentions and links. In `to_slack`, convert with `SlackMessage::try_from(message)?`. Interaction replies and updates accept the typed message directly.
 
 ```rust
 use openrust::notifications::{

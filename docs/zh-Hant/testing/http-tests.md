@@ -171,6 +171,8 @@ response.assert_cookie("preferences", "Ada Lovelace");
 download.assert_download("报告 7; \"final\".csv");
 ```
 
+`assert_download` 讀取第一個 `filename*` 參數。無法以 UTF-8 解碼時，改用第一個 `filename`。斷言失敗時會區分缺少回應標頭、無法解析附件名稱和檔名不符。
+
 用 `assert_encrypted_cookie(name, Some(text))` 要求 Cookie 解密成功並比對明文。用 `assert_download_php(Some(text))` 比對第一個檔名參數。兩種方法傳入 `None` 時分別檢查 Cookie 或附件回應標頭。
 
 `assert_cookie_expired(name)` 檢查回應到達時是否刪除了 Cookie。`assert_cookie_not_expired(name)` 檢查 Cookie 在目前測試時鐘下是否仍可用。`assert_cookie_missing(name)` 檢查回應是否缺少同名 Set-Cookie 標頭，刪除指令也算作同名標頭。
@@ -195,6 +197,8 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ## JSON 斷言
 
 `assert_json(expected)` 按型別檢查遞迴子集。`assert_exact_json(expected)` 比對完整文件，忽略物件鍵順序。`assert_similar_json(expected)` 還會遞迴忽略清單順序。`assert_json_count(count)` 檢查根陣列或物件的項目數，`assert_json_count_at("data", count)` 檢查點路徑定位的集合。欄位名稱本身含點號時，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。需要 PHP 比對或路徑規則時，使用 `assert_json_php`、`assert_exact_json_php`、`assert_similar_json_php` 或 `assert_json_count_php`。
+
+比對失敗時，斷言會指出第一處差異的路徑，例如 `data.2.email`。`assert_similar_json` 中的陣列索引對應排序後的清單。
 
 欄位名稱含點號時，可透過 `json_at_segments` 讀取。相同的路徑段可傳給 `assert_json_path_at_segments` 做嚴格比較，或傳給 `assert_json_path_at_segments_where` 做述詞檢查。 需要忽略清單順序時，使用 `assert_json_path_canonicalizing_at_segments`。
 
@@ -294,6 +298,8 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 用 `assert_json_matches` 依點路徑和型別述詞檢查 JSON 回應。匯入 `openrust::testing::AssertableJson` 可撰寫具名斷言函式。每個物件或陣列層都會核對直屬項目，可在該層呼叫 `etc()` 允許額外項目。需要依 PHP 規則比對時，使用 `assert_json_with` 和接收可變 `PhpAssertableJson` 的回呼。
 
+`each("", …)` 檢查目前集合的所有項目，`first("", …)` 只檢查首項。使用 `first` 後，仍需檢查其餘項目或在目前集合範圍內呼叫 `etc()`。
+
 ```rust
 use openrust::testing::{AssertableJson, MakesHttpRequests};
 
@@ -357,6 +363,8 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_route(handler_target, "a b");
 ```
 
+處理器簽章斷言與請求入口共用絕對簽章驗證。網址必須恰好包含一個 `signature`，最多包含一個 `expires`。斷言會區分簽章無效和連結已過期。
+
 ### Inertia 重新載入 {#inertia-reloads}
 
 啟用 `inertia` feature 後，`assert_inertia()` 可以透過同一個測試應用程式執行完整或局部重新載入。重新載入會沿用初始請求的標頭及瀏覽器 Cookie。若存在 `resources/js/pages`，`component` 亦會檢查相應的元件檔案。
@@ -401,6 +409,8 @@ test.with_response_capture(ResponseCaptureOptions {
 ## 重新導向、串流、Cookie 與檢視斷言
 
 `assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(text)` 比對區分大小寫的子字串。送出請求時用 `.from("/form")` 設定 `Referer`，再用 `assert_redirect_back()` 檢查目標。`assert_redirect_back_with_errors(&["email"])` 也檢查指定欄位的驗證錯誤，`assert_redirect_back_without_errors()` 檢查預設錯誤包和 JSON 均無驗證錯誤。需要檢查具名工作階段錯誤包時，可鏈式呼叫 `assert_session_has_errors`。 `assert_redirect_to_named_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
+
+傳入相對路徑時，`from` 使用應用程式 URL 的通訊協定與呼叫當下的請求主機。要變更來源主機，請先設定 `Host`。絕對來源位址按原文傳送。
 
 `assert_header(name, value)` 精確比對第一個標頭值。`assert_header_contains(name, text)` 比對區分大小寫的子字串，允許傳入空字串。兩種斷言都要求標頭值可以讀作 ASCII 文字。標頭名稱不區分大小寫，`x-probe` 和 `x_probe` 是不同欄位。`assert_header_missing(name)` 檢查是否缺少可讀值。`assert_header_present(name)` 檢查欄位是否存在，包含空值和不可讀值。
 

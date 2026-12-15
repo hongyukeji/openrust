@@ -10,7 +10,15 @@ Set `REVERB_APP_ID`, `REVERB_APP_KEY`, and `REVERB_APP_SECRET` to the credential
 
 ## Running the server
 
-Set `REVERB_ENABLED=true` for the default embedded mode. Starting the application binds both the HTTP and Reverb listeners. `REVERB_SERVER_HOST`, `REVERB_SERVER_PORT`, and `REVERB_SERVER_PATH` configure the Reverb listener. Use `REVERB_HOST`, `REVERB_PORT`, and `REVERB_SCHEME` for the destination used by the broadcaster. For a local listener without a TLS proxy, use `REVERB_SCHEME=http`.
+Set `REVERB_ENABLED=true` for the default embedded mode. Starting the application binds both the HTTP and Reverb listeners. `REVERB_SERVER_HOST`, `REVERB_SERVER_PORT`, and `REVERB_SERVER_PATH` configure the Reverb listener. Use `REVERB_HOST`, `REVERB_PORT`, and `REVERB_SCHEME` for the destination used by the broadcaster. For a local listener without TLS, use `REVERB_SCHEME=http`.
+
+For direct HTTPS and WSS in embedded mode or `reverb:start`, set `REVERB_SERVER_TLS_CERT` to a PEM certificate chain and `REVERB_SERVER_TLS_KEY` to the private key file. Omit the key setting for a combined PEM file. Relative paths start at the application root. Use `REVERB_SCHEME=https` when publishing directly to this listener. Without a certificate, the listener uses HTTP and WS.
+
+Set `REVERB_APP_ALLOWED_ORIGINS` to comma-separated host patterns such as `example.com,*.example.com`. The default is `*`. `REVERB_APP_MAX_CHANNELS_PER_CONNECTION` defaults to 1000 distinct channels. A new subscription over the limit returns `pusher:subscription_error` (4300). Unsubscribing frees a slot.
+
+Enable `REVERB_APP_RATE_LIMITING_ENABLED=true` to limit incoming text and binary JSON frames per connection. `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` and `REVERB_APP_RATE_LIMIT_DECAY_SECONDS` both default to 60. Excess frames return error 4301. Set `REVERB_APP_RATE_LIMIT_TERMINATE=true` to also disconnect.
+
+The server sends a heartbeat after `REVERB_APP_PING_INTERVAL` seconds of silence. If the next interval also passes without a reply, it sends error 4201 and closes the connection. Clients that use WebSocket control frames receive a control ping. `REVERB_APP_ACTIVITY_TIMEOUT` is advertised during the handshake.
 
 For a separate process, set `REVERB_MODE=standalone` and start Reverb through Artisan:
 
@@ -51,7 +59,13 @@ A node disconnected from Redis returns HTTP `503` for signed user event publishe
 
 Send signed requests to `POST /apps/{id}/events` or `POST /apps/{id}/batch_events`. A batch accepts an ordered `batch` array with an event name, channel, JSON-encoded `data`, and optional `socket_id` and `info` per item. The server validates the whole batch before dispatching it. Both endpoints can return the requested channel statistics.
 
+A request body that is not a JSON object returns HTTP 400. Invalid fields return HTTP 422 with a JSON map of field names to message arrays. For example, `batch.1.data` identifies the second item. If validation fails, no item in the batch is published.
+
 Use signed GET requests to `/apps/{id}/connections`, `/apps/{id}/channels`, `/apps/{id}/channels/{channel}`, or `/apps/{id}/channels/{channel}/users`. Use `filter_by_prefix` to restrict a channel list and `info` to select fields such as `subscription_count`, `user_count`, or `cache`. With Redis scaling, the listener combines responding nodes' snapshots and deduplicates presence user IDs.
+
+`/apps/{id}/connections` counts each connection with at least one active subscription once. Open sockets without subscriptions still count toward the connection limit. The channel users endpoint returns `{}` with HTTP 404 for a missing channel or HTTP 400 for a non-presence channel.
+
+Signed REST requests require an `auth_timestamp` within 600 seconds of the server clock. Send a signed `POST /apps/{id}/users/{user}/terminate_connections` to close connections subscribed as that presence member in this application. With Redis scaling, `{}` confirms publication, not that every node has finished closing connections.
 
 Channels beginning with `cache-`, `private-cache-`, or `presence-cache-` replay the last event after subscription succeeds, or emit `pusher:cache_miss` if there is no cached event. Channel authorization still applies. As in Reverb, each listener holds that cache while the channel has local subscribers and discards it when the last local subscriber leaves.
 

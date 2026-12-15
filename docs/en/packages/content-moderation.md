@@ -1,5 +1,7 @@
 # Content Moderation (Extension)
 
+If a new signed callback or Hive hint arrives during a video lookup and the provider still reports processing, the next lookup becomes eligible immediately. Notifications already present when the worker claimed the lookup do not accelerate it again. After a failed lookup, notifications do not shorten the local retry delay even when the provider omits `Retry-After`. Provider rate limits and attempt limits still apply.
+
 Enable the `content-moderation` feature or register `ModerationServiceProvider` in an application that depends on `openrust-content-moderation`. Run `./artisan vendor:publish --tag=moderation-config` to publish the configuration template. In your application's Rust configuration, set `moderation.drivers.comments.driver` to `review-text` and set `MODERATION_DRIVER=comments` for the default profile.
 
 The package provides custom driver contracts, named Alibaba Cloud, Tencent Cloud, Sightengine and Hive profiles, and a durable video review workflow. Each provider section describes its supported inputs and coverage. Actual model, language, and modality coverage depends on the named provider project and its enabled services.
@@ -74,9 +76,19 @@ Use a named `hive` profile with the numeric `video_project` ID of your Hive V2 E
 
 For a project that Hive has enabled for the V1 Task Summary API, set `video_query_api: "v1-task-summary"`, list the classes in `video_classes` and set `video_review_score` from 0 to 1. This enables `query_video()` for tasks from that profile. It reads at most four pages of 64 frames and retains the peak class scores with their times. Visual sampling or capped pages produce partial coverage. [Hive Task Summary](https://docs.thehive.ai/reference/get-task-summary)
 
+The worker marks a Hive hint `completed` only after linking it to the review. If the review has expired or another hint was linked first, the worker records `ignored` and does not advance the next lookup.
+
 Use a separate project and credential for each video check. Set `video_model_type` to `OCR_MODERATION` for on-screen text or `TRANSCRIPTION` for speech. In either case set `video_review_severity` to 1, 2 or 3. OCR findings retain their frame time. Speech findings retain their classification severity. Transcripts and detected text stay out of the normalized assessment. [Hive OCR](https://docs.thehive.ai/reference/ocr-moderation) · [Hive speech moderation](https://docs.thehive.ai/reference/speech-moderation)
 
 Hive callback notifications can use the Webhook Client as lookup hints. Bind `HiveLookupHint` to the exact pinned Hive profile and configure the route with the `moderation-hive-hint` validator. Register it as the policy for the named `unverified_hint_receiver` and as the handler for `QueuedWebhookHint`. Use the same database for the hint queue and the inbox. With multiple instances, configure a shared cache for the route limit.
+
+Hive checks the hint deadline in the database update that advances the lookup, including the retry after a concurrent review change. At or after expiry it leaves the lookup schedule unchanged. Keep the inbox and review database clocks synchronized.
+
+If polling advances the review version before the hint is recorded, the worker checks ownership again and retries the local write once for the same review and check. This retry does not call Hive, bypass backoff, or decide the review outcome.
+
+Before advancing a lookup, the worker checks the task again. It ignores hints if the task has a cleanup marker, is no longer unique within the Hive account, or no longer matches the local review and check. A hint cannot set the moderation decision.
+
+For both signed callbacks and Hive hints, the database update checks that the remote task ID still matches and that no other matching task in the same account or active cleanup marker is visible to the statement.
 
 Use the hint route only when the Hive project can query tasks with `video_query_api = "v1-task-summary"`. Only known task IDs from the configured project and profile can advance the scheduled lookup once. The original notification body stays out of the inbox. The Worker queries Hive with the original project credentials and applies the configured coverage rules. [Hive task callbacks](https://docs.thehive.ai/reference/submit-a-task-asynchronously)
 
@@ -139,6 +151,10 @@ Give `SightengineCallbackProcessor` the review store, the account alias used by 
 The processor links a matching terminal notification to its review and makes the original provider task due for confirmation. `moderation:recover` then queues the authenticated query. The review continues to apply its stored query budget, deadline and required coverage.
 
 ## Defer signed video callbacks until the task is known {#deferred-video-callbacks}
+
+If a concurrent lookup advances the review version before the callback can update the schedule, the worker retries the local update once for the same running review, check and pinned profile. If contention continues and confirmation is still pending, processing is deferred for 10 seconds. This retry does not contact the provider or shorten an existing failure backoff.
+
+An unknown task is deferred for 10 seconds on first lookup. If a conditional update loses a race, the worker checks the provider task again. A removed or retired task ends processing. Ambiguous matches and changes to the review, check or profile revision cause permanent failure. Only the original running task still awaiting confirmation is deferred again.
 
 For Alibaba Cloud, Tencent Cloud and Sightengine, register the named processor with `QueuedWebhookJob::register_with_database_deferred_processing` and configure the dispatcher to use that job name. Use a database queue on the same connection as `DatabaseWebhookStore`. Enable `atomic_database_queue` to commit the receipt and its first job together. Set the deferral limit and maximum age with `DeferredProcessingPolicy`. The Worker can then keep an early, verified receipt pending while the original provider task ID is being saved. Once the task is linked, an application that has the receipt ID can call `QueuedWebhookJob::wake_deferred`. The Worker uses the queue destination saved with the deferral. [Atomic receipt and dispatch](webhook-client.md#atomic-database-queue) · [Webhook Client deferred processing](webhook-client.md#deferred-processing)
 
@@ -263,6 +279,10 @@ For a confirmed task ID, the service attempts to stop the remote task with the o
 Call `VideoReviewService::cancel_group(id)` to freeze every unfinished check in a group in one database transaction, including when another check has already failed. Completed checks retain their evidence. The service attempts remote cancellation for confirmed tasks after committing the local update, and records the provider result on each check.
 
 Use `ModerationStore::late_video_notices(id)` to inspect late results in the current application and tenant. It retains the first submission, authenticated lookup, and signed callback observations. For a callback the notice can reference the Webhook Client receipt. The record captures the observed state and database time. Publication continues to use `effective_decision`.
+
+Submission, lookup, callback scheduling, cancellation and cleanup compare the stored profile snapshot with the one originally read. A cancellation acknowledgement for a replaced task or profile cannot release the current task's lease.
+
+Lookup results must match the original provider task ID. Late lookup and signed callback notices also require the original profile snapshot; replacing a task does not transfer its notices.
 
 ## Recovering scheduled reviews {#review-recovery}
 

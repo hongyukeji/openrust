@@ -4,6 +4,32 @@
 
 应用处理器可以使用 `openrust::support::facades` 中的 `Http`。`Http::get(url).await?` 返回带状态码的响应。用 `status`、`successful` 或 `failed` 检查状态，`throw()` 将 4xx 或 5xx 转为携带响应的错误。`json::<T>()` 用于类型化解码，`body()?` 按需返回正文 `Bytes`；文件读取失败返回 `Error::ResponseBody`。
 
+在待发送请求或响应上调用 `ensure_successful()` 可要求状态为 2xx。与 `throw()` 不同，它也会拒绝未跟随的重定向。可用 `error.response()` 查看响应。`error.is_permanent()` 将 408、409、429 以外的 4xx 视为永久拒绝。
+
+`header(name)` 返回 `Option<&str>`，读取原始头值请改用 `header_value(name)`。`bytes()` 和 `text()` 读取原始缓冲快照，不移动资源游标。`text()` 用替换字符表示无效 UTF-8。要读取 `resource()` 改写后的正文，请用 `body()?`。文件和流的快照在调用 `into_response().await?` 前为空。
+
+原生请求构造失败时返回 `Error::Invalid(reason)`，保留首个无效设置。只有严格模式拦截未匹配请求时 `reason.is_stray()` 才为真；已匹配的模拟响应序列耗尽时为假。
+
+匹配 `Error::Connection(error)`，使用 `error.url()` 和 `error.is_timeout()` 检查目标地址及超时状态。连接诊断移除凭据、查询参数和片段，`redact_url()` 还会隐藏路径。外层 `error.is_timeout()` 可同时处理原生请求和 `RequestBuilder` 的超时。
+
+HTTP 状态错误从 `Error::RequestFailed(response)` 迁为 `Error::Status(response)`，也可用 `error.response()` 获取响应。原生请求的状态错误可显示缓冲正文的前 120 个字符，使用 `redact_payload()` 关闭摘要。格式化错误不会读取文件或消耗响应流。
+
+`response.json::<T>()` 解码失败时改为返回 `Error::Decode`。用 `decode.status()` 和 `std::error::Error::source(&decode)` 获取状态码与原始 JSON 错误。原生请求的错误消息默认显示最多 120 个字符的正文摘要。敏感数据使用 `redact_payload()` 隐藏，路径使用 `redact_url()` 隐藏。`InvalidJson` 仅用于编码错误。
+
+导入 `openrust::http::client` 后可直接等待请求：`client::get(url).query([("page", 2)]).await?`。多个请求可复用 `client::base_url(origin).accept_json()`。`PendingRequest` 现指该原生构造器；`Factory::pending_request()` 和 `Http::pending_request()` 的显式类型改为 `RequestBuilder`。
+
+发送期间保留 `let http = client::fake().with("example.test/*", client::sequence().push(503).push(200)).prevent_stray_requests();`。`http.sent()` 包含连接失败的尝试，`http.recorded()` 只包含收到响应的请求。释放模拟器后恢复上一层。`client::Request` 现为只读快照，修改请求的中间件改用 `client::TransportRequest`。
+
+模拟回调接收完整请求以便匹配。`redact_url()` 和 `redact_payload()` 作用于 `sent()` 和 `recorded()` 快照，不改变回调输入。模拟器放行真实流式请求时，录制的响应不包含正文，读取录制副本不会消耗调用方的流。
+
+`client::get` 使用应用容器中的 `Client`。如需独立配置，可复用 `Client::new().user_agent("reports").base_url(origin)`。`before_sending` 在添加默认请求头前执行一次，`after_response` 接收每次响应，包括重试和模拟响应。客户端克隆共享连接，请求级传输配置使用独立连接池。
+
+`body_file(path, mime)` 流式发送文件。使用 `form(fields).attach("report", Attachment::from_path(path))` 上传多部分表单。相对路径按应用根目录解析，重试时可重读文件。附件不能与 JSON 或原始正文混用。`configure_transport` 配置当前请求的 reqwest 客户端，仅访问网络时构建，重试时复用。
+
+`response.url()` 返回重定向后的最终请求地址，模拟响应和错误响应也适用。该地址可能含敏感查询参数。`redact_url()` 将事件和录制记录中的地址限制为站点来源，不改变调用方收到的响应。
+
+导入 `openrust::http::client::Backoff` 和 `openrust::time::ToSpan`，使用 `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` 限制所有尝试与等待的总耗时。429、503 响应可用 `Retry-After` 延长等待。若下次尝试无法在截止前开始，客户端保留最后一次结果。模拟响应不实际等待，但照常扣减预算。
+
 用 `Http::accept_json()?` 或 `Http::pending_request()?` 创建可配置请求。POST、PUT、PATCH 和 DELETE 数据按引用传入，默认编码为 JSON。用 `as_form`、`with_body` 或 `attach` 更换编码。`with_query_parameters` 设置编码后的查询参数，省略时保留 URL 内的查询串。超时使用 `Duration`，响应缓冲可用 `max_response_bytes` 限制。默认连接设置下，同一个应用共享连接池。
 
 使用 `pin_destination(url, addresses)?`，可将请求固定到已验证地址及指定协议、主机和端口。解析只使用提供的地址，Host 和 TLS 仍使用 URL 中的主机名。HTTP 传输层拒绝中间件改换来源或覆盖 Host。固定请求禁用重定向和 Unix socket。调用前由应用按网络策略校验地址。
@@ -83,7 +109,7 @@ let parameters = [
 let response = Http::with_url_parameters(parameters)?
     .retry(2, Duration::ZERO)
     .retry_when_request(|error, next| {
-        if matches!(error, Error::RequestFailed(response) if response.unauthorized()) {
+        if matches!(error, Error::Status(response) if response.unauthorized()) {
             next.headers_mut().insert("x-replay", "ready".parse().expect("valid header"));
             return Ok(true);
         }
@@ -136,7 +162,7 @@ assert!(results["missing"].is_err());
 
 每次向上游发送请求前，`RequestSending` 先于单项请求的 `before_sending` 回调派发。收到最终响应时，`ResponseReceived` 在 `after_response` 之前派发，4xx 和 5xx 也会触发。`ConnectionFailed` 携带实际尝试发送的请求以及类型化的连接或超时错误。重试会重复这一事件序列。被测试拦截的意外请求仅派发 `RequestSending`。
 
-URL 的凭据、路径、查询或片段含有秘密时，调用 `PendingRequest::redact_url()`。HTTP 客户端事件和请求记录只保留目标源站，网络发送和 Fake 匹配仍使用完整请求 URL。敏感的请求和响应数据可另用 `redact_payload()` 处理。Slack 通知渠道会为入站 Webhook 启用 URL 脱敏。
+URL 的凭据、路径、查询或片段含有秘密时，调用 `RequestBuilder::redact_url()`。HTTP 客户端事件和请求记录只保留目标源站，网络发送和 Fake 匹配仍使用完整请求 URL。敏感的请求和响应数据可另用 `redact_payload()` 处理。Slack 通知渠道会为入站 Webhook 启用 URL 脱敏。
 
 运行下例时，在本地服务加入 `GET /redirect`，使它以 302 重定向到 `/missing`。将 `HTTP_CLIENT_EXAMPLE_FAILURE` 设为拒绝连接的本地端点 URL。
 
@@ -152,7 +178,7 @@ let failed = r"OpenRust\Http\Client\Events\ConnectionFailed";
 let events = Event::fake(&[sending, received, failed])?;
 
 assert!(Http::get(&format!("{origin}/redirect")).await?.not_found());
-assert!(matches!(Http::get(&unavailable).await, Err(Error::Connection)));
+assert!(matches!(Http::get(&unavailable).await, Err(Error::Connection(_))));
 let outgoing = events.dispatched(sending);
 assert_eq!(outgoing.len(), 3);
 assert_eq!(outgoing[1].downcast_ref::<RequestSending>().unwrap().request.url.path(), "/missing");
@@ -166,9 +192,9 @@ assert_eq!(failures[0].downcast_ref::<ConnectionFailed>().unwrap().request.url.a
 
 ## 全局中间件与传输耗时 {#global-middleware-and-timing}
 
-在应用 Provider 中使用 `Http::global_middleware` 包裹每一跳出站请求；独立客户端可用 `Factory::global_middleware`。回调接收拥有所有权的请求和续体 `next`，返回 `Box::pin(async move { ... })`；`next.run(request).await` 返回响应或包括超时在内的传输错误。中间件按注册顺序进入、反序返回，重定向和重试都会再次经过。注册作用于随后创建的 PendingRequest，同一 Factory 的克隆共享注册，应用之间隔离。
+在应用 Provider 中使用 `Http::global_middleware` 包裹每一跳出站请求；独立客户端可用 `Factory::global_middleware`。回调接收拥有所有权的请求和续体 `next`，返回 `Box::pin(async move { ... })`；`next.run(request).await` 返回响应或包括超时在内的传输错误。中间件按注册顺序进入、反序返回，重定向和重试都会再次经过。注册作用于随后创建的 RequestBuilder，同一 Factory 的克隆共享注册，应用之间隔离。
 
-`global_request_middleware` 通过 `&mut Request` 修改请求并返回 `Result<()>`；`global_response_middleware` 将 `Response` 映射为 `Result<Response>`。单个 PendingRequest 使用 `with_middleware`、`with_request_middleware`、`with_response_middleware`；现有 `before_sending` 与 `after_response` 仍可使用。
+`global_request_middleware` 通过 `&mut Request` 修改请求并返回 `Result<()>`；`global_response_middleware` 将 `Response` 映射为 `Result<Response>`。单个 RequestBuilder 使用 `with_middleware`、`with_request_middleware`、`with_response_middleware`；现有 `before_sending` 与 `after_response` 仍可使用。
 
 ```rust
 use openrust::http::client::Http;
@@ -189,13 +215,13 @@ Http::global_middleware(|request, next| Box::pin(async move {
 
 客户端跟随带有效 HTTP(S) `Location` 的 3xx 响应。300–303 会清除正文，保留 GET、HEAD 与 OPTIONS，其余方法改为 GET。304–399 保留请求方法，并要求正文可重放。每次跳转都会清除上一次请求的 `Referer` 头。
 
-`sink(path)` 在网络传输中逐块写入文件，响应保留文件句柄，不常驻完整正文；也可将 `std::fs::File` 移交给 `sink(file)`。PendingRequest、Factory 和 Http Facade 均提供入口。路径首次写入时创建或截断；文件资源从当前游标写入，不截断，传输完成后回到开头。成功的空响应也会创建或清空路径文件。每次重试和重定向重新处理目标路径；未收到正文便连接失败时保留旧文件。
+`sink(path)` 在网络传输中逐块写入文件，响应保留文件句柄，不常驻完整正文；也可将 `std::fs::File` 移交给 `sink(file)`。RequestBuilder、Factory 和 Http Facade 均提供入口。路径首次写入时创建或截断；文件资源从当前游标写入，不截断，传输完成后回到开头。成功的空响应也会创建或清空路径文件。每次重试和重定向重新处理目标路径；未收到正文便连接失败时保留旧文件。
 
 `response.resource()?` 返回实现 `Read`、`Write` 和 `Seek` 的资源，与响应克隆共享正文及游标；Rust 资源直接操作共享游标，不模拟 PHP 包装资源的预读缓冲。`body()?` 每次从开头读取完整正文，`json::<T>()?` 同样需要完整正文；调用这两个方法或启用会读取正文的观察器（例如 Telescope）仍会分配正文内存。`close()?` 关闭共享正文，后续读取、写入和定位返回错误。
 
 下载仍受 `max_response_bytes` 及超时限制。写入失败返回 `Error::Sink`；断连、超时、取消或超限保留已经写入的部分文件，不保证原子替换，也不自动删除。fake 请求把原有缓冲正文写入目标，响应继续保留 fake 正文。
 
-`with_user_agent("OpenRust/1.0")` 设置 `User-Agent`，覆盖已有的同名头，并移除首尾 ASCII 空格、制表、换行、回车、NUL 和垂直制表符；Unicode 空格保留。参数为 Rust 字符串，非法头值会在发出请求前返回 `InvalidRequest`。PendingRequest、Factory 和 Http Facade 都提供这个入口。
+`with_user_agent("OpenRust/1.0")` 设置 `User-Agent`，覆盖已有的同名头，并移除首尾 ASCII 空格、制表、换行、回车、NUL 和垂直制表符；Unicode 空格保留。参数为 Rust 字符串，非法头值会在发出请求前返回 `InvalidRequest`。RequestBuilder、Factory 和 Http Facade 都提供这个入口。
 
 ```rust
 let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
@@ -216,6 +242,8 @@ TLS 校验默认开启。`without_verifying()` 仅为当前构建的请求关闭
 
 在待发送请求上调用 `stream()`，用 `into_stream()` 消费成功响应。响应头就绪后请求即返回，读取正文时仍受请求超时和响应字节上限约束。丢弃流会取消尚未读完的传输。
 
+流式响应可用 `chunks()` 读取字节块，`events()` 读取服务器发送事件，或 `into_response().await?` 缓冲完整正文。`timeout` 现限制每次等待下一块数据的时间，不再限制整条流的时长；字节上限仍按完整正文计算。`events()` 跳过注释及末尾不完整的事件，每条事件提供 `name()`、`id()`、`data()` 和 `json::<T>()`。
+
 ```rust
 use futures_util::StreamExt;
 use openrust::http::client::Http;
@@ -231,7 +259,7 @@ while let Some(chunk) = chunks.next().await {
 
 ## 出站 WebSocket 连接 {#outbound-websocket}
 
-调用 `PendingRequest::connect_websocket`，传入 URL 和 `http::client::WebSocketConfig`。HTTP/1.1 握手沿用 HTTP 客户端的鉴权、中间件、目标地址规则和 TLS 设置。客户端验证服务端握手，并禁用重定向与重试。请求超时仅覆盖握手。在 `WebSocketConfig` 中设置消息和帧大小限制，收发时限由应用控制。当前不协商 WebSocket 子协议和扩展。
+调用 `RequestBuilder::connect_websocket`，传入 URL 和 `http::client::WebSocketConfig`。HTTP/1.1 握手沿用 HTTP 客户端的鉴权、中间件、目标地址规则和 TLS 设置。客户端验证服务端握手，并禁用重定向与重试。请求超时仅覆盖握手。在 `WebSocketConfig` 中设置消息和帧大小限制，收发时限由应用控制。当前不协商 WebSocket 子协议和扩展。
 
 ```rust
 use openrust::http::client::{Http, WebSocketConfig};

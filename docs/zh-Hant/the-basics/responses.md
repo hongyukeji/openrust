@@ -261,6 +261,8 @@ use openrust::{http::middleware::CacheHeaders, time::ToSpan};
 route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
 ```
 
+`max_age` 和 `s_maxage` 接受 `ZonedDateTimeArithmetic`。日曆跨度依設定中介層時的 UTC 時間換算，負時長以零計算。條件回應使用進入中介層時的 `If-None-Match` 請求標頭，Inertia 延遲算繪時也遵循此規則。
+
 在需要快取策略的路由上使用 `cache.headers`。選項名稱使用 `snake_case`，以分號分隔。中介層處理成功的 GET 和 HEAD 回應。指定 `etag` 時沿用既有驗證器，或以與框架`xxh128` 相同的 XXH3-128 摘要計算回應本文。串流回應可用 `etag=value` 明確提供驗證器，無須緩衝整個串流。
 
 ```rust
@@ -1043,6 +1045,8 @@ async fn notice() -> EventStream {
 ### 下載動態產生的內容 {#downloads-of-generated-content}
 
 用 `Download::new(name, body)` 傳回已產生的內容，例如 CSV。媒體類型由檔名推斷，也可透過 `content_type` 覆寫。不會失敗的區塊使用 `Download::stream`，可能失敗的串流使用 `Download::try_stream`。遇到第一個來源錯誤時，應用程式會回報該錯誤並中止下載。
+
+原生 `Download`、`File` 和儲存檔案回應在 `Content-Disposition` 中為 ASCII `filename` 加上雙引號。若備用檔名與原名不同，`filename*` 會保留經過百分比編碼的 UTF-8 原名。例如 `Résumé.csv` 對應 `filename="Resume.csv"; filename*=UTF-8''R%C3%A9sum%C3%A9.csv`。讀取時優先使用 `filename*`。
 
 ```rust
 use std::io;

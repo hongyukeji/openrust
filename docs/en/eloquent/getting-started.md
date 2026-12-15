@@ -1035,6 +1035,8 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 Use `fill_and_insert(rows)` on an Eloquent query to apply model defaults, pending query attributes, setters and casts before a bulk insert. The builder generates missing unique IDs and timestamps, preserves explicit timestamps, and bypasses mass-assignment guards and model persistence events. Use `fill_and_insert_or_ignore(rows)` for the driver’s insert-ignore behavior and `fill_and_insert_get_id(row)` for a single generated database ID. `fill_for_insert(rows)` returns the prepared attributes without inserting them.
 
+On a model query, `upsert_values(rows, keys, updates)` accepts `db::IntoRows` and either column names or `db::Values` for updates. Missing timestamps are filled once per batch. On conflict, the incoming update timestamp is copied unless the update explicitly sets it. For `Vec<Attributes>` and an optional list of columns, use `upsert`.
+
 ## Deleting Models
 
 Pass primary keys to a declared model's `destroy` method. It loads matching instances, deletes them one at a time, and returns the number of rows affected by those deletes. Missing rows and observer cancellations contribute zero. A hook or database error stops the batch. Earlier deletes remain unless the caller rolls back an enclosing transaction. For dynamic keys or a manual model, use `<Flight as Model>::destroy(keys)`.

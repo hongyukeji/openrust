@@ -25,6 +25,8 @@ broadcast::private("exports.42")
 
 透過 `event::Dispatcher::current()?.listen(handler)` 註冊非同步型別化監聽函式，監聽函式接收 `Event<T>` 和選用的注入服務或設定區段。監聽器在活動交易提交後執行。使用 `listen_at_dispatch(handler)` 在交易內部執行監聽器。交易外的監聽器依註冊順序執行。
 
+在交易內派發一般型別化事件時，所有即時監聽器成功後，才會登記廣播和其餘監聽器。即使呼叫端捕獲即時監聽器錯誤並提交交易，本次失敗的派發也不會留下待執行的廣播或一般型別化監聽器。提交後先廣播，再執行其餘監聽器。
+
 使用 `#[derive(openrust::event::Event)]` 宣告型別化事件，透過 `.dispatch().await?` 派發事件值。事件型別上的 `#[event(at_dispatch)]` 使同步監聽器在派發時執行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 宣告非同步監聽函式。應用程式事件服務啟動時探索 `app` crate 內的監聽器。其他 crate 可透過應用程式 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口註冊。每個應用程式僅探索同一 crate 一次。
 
 使用 `#[event::listener(queued, queue = "people", tries = 2)]` 宣告非同步函式或固有 `impl` 形式的佇列監聽器。事件型別須實作 `Queueable`。佇列監聽函式接收 `Event<T>`、選用的注入服務或設定區段和 `&Attempt`。`impl` 形式宣告 `async fn handle`，可自訂 `should_queue`、`failed`、`middleware` 和需設定 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 設定派發選項。巨集獨立於事件探索註冊對應的佇列 Worker 處理器。

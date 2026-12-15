@@ -1,8 +1,30 @@
 # 缓存
 
+缓存工厂通过 `definition.name()` 读取存储名称，通过 `definition.config()` 借用类型化配置。例如，替换内置内存驱动时可匹配 `StoreConfig::Memory`。自定义驱动可用 `definition.settings::<Options>()?` 借用注册时传入的运行期参数。
+
+具名仓储使用 `cache::store("redis")?.memo()`。句柄在读取时使用当前作用域，没有活动作用域时直接读取底层存储。克隆类型化锁会保留所有者令牌，副本可以续租或释放锁，但不能重复获取仍持有的锁。调试输出不包含令牌。
+
+自定义缓存工厂返回应用错误时，用 `?` 传播错误会保留 HTTP 状态码和响应头，例如 `503` 和 `Retry-After: 30`。普通后端错误仍按内部错误处理。
+
+`config::cache::Cache::default()` 默认使用内存，应用骨架未指定 `CACHE_STORE` 时使用数据库。用 `cache.add_store("reports", RedisStore::new().connection("reports"))` 注册 Redis 存储，锁连接默认为 `default`。
+
+用 `registrar.cache().add_store("reports", StoreConfig::custom("archive").settings(options))` 注册进程内参数。工厂通过 `definition.settings::<Options>()?` 读取原始 Rust 对象。这类参数不能序列化。需要配置缓存时，改用 `json_settings(options)?` 和 `definition.json_settings::<Options>()?`。
+
+向 `CacheManager::build` 传入 `config::cache::DatabaseStore::new().without_pruning().into()` 可关闭自动清理，默认间隔为一小时。PostgreSQL、MySQL 和 MariaDB 的缓存锁不随业务事务回滚；SQLite 的锁加入同一连接上的事务。
+
+同一请求或任务中，类型化 `cache::memo()?` 会记住命中和未命中。通过同一存储实例的任意类型化仓储写入（包括 `cache::put`）会使对应键的记忆结果失效。清空存储会使该实例的所有记忆结果失效。
+
+使用 `cache::manager()?.store("memory")?` 获取进程内类型化仓储。`MemoryStore` 的克隆共享值和锁，清空缓存值不会释放有效锁。默认存储不变。沿用旧值接口时，若 `name` 是 `String`，请使用 `manager.driver(Some(&name))` 或 `manager.store(Some(name.as_str()))`。
+
+使用 `cache::manager()?.add_store("preview", cache::DiscardStore)` 在运行期注册或替换存储。已取得的仓储仍使用原后端。`store_names()` 按名称排序列出配置和注册的存储，不触发初始化。`default_store_name()?` 返回当前默认名称，`default_store()?` 返回对应的类型化仓储。
+
+通过 `extend` 注册的字符串驱动收到的键和锁名已带存储的 `prefix`，未设置时使用 `cache.prefix`，无需重复添加。共用后端时应使用不同前缀。`flush` 和 `prune` 不接收前缀，清理范围由驱动决定。
+
+`registrar.cache().extend` 接收返回 `cache::Store` 的异步工厂。该接口使用 JSON 字符串交换数据，用 `Duration` 表示有效期。动态分发可使用 `cache::ErasedStore`。已有的 `Value` 驱动或需要二进制值的驱动应导入 `contracts::cache::Store` 并改用 `extend_value` 注册。同步的 `CacheManager::extend` 接口不变。
+
 设置 `CACHE_STORE=discard` 可丢弃写入。读取始终未命中，锁不提供互斥保证。自定义驱动可用 `cache::add_to_integer("visits", "41", 1)` 执行带溢出检查的整数加法。非整数字符串和溢出均返回错误。
 
-通过 `registrar.cache().extend("custom", async |app, definition| { ... })` 注册存储工厂。用 `definition.name()` 读取存储名，使用 `definition.settings::<Settings>()?` 解析配置。首次异步操作时初始化存储，失败后下次操作会重试。
+通过 `registrar.cache().extend("custom", async |app, definition| { ... })` 注册存储工厂。用 `definition.name()` 读取存储名，用 `definition.settings::<Settings>()?` 读取运行期参数。首次异步操作启动初始化。即使该操作超时，后续读写或加锁仍会等待同一次初始化的结果。初始化错误返回后，下一次操作可重试。
 
 首次访问就需要标签时，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也会等待驱动就绪。锁的重试间隔可在首次阻塞等待前设置。
 
@@ -40,6 +62,10 @@ lock.block(2.seconds()).get(|| async {
 ```
 
 `cache::flexible` 在新鲜期内直接返回缓存。超过新鲜期但尚未过期时，先返回缓存并安排后台刷新。两个时限都从上次写入算起。缓存过期后，调用方等待回调计算结果。原有 `Cache::flexible` 门面仍在应用终止阶段刷新。
+
+后台刷新会在回调前后检查底层存储中的值和版本。任一项缺失或发生变化时，刷新任务会放弃写回。`memory`、`array`、`database` 和单机 Redis 驱动将最后一次比较与写入作为原子操作执行。其他驱动（包括 Redis Cluster）在检查与写入之间仍可能发生并发改写。
+
+自定义字符串存储可实现 `Store::replace_pair`。仅在不支持该操作时返回 `Ok(None)`。比较不匹配时返回 `Ok(Some(false))`，刷新任务会停止，不再尝试普通写入。
 
 ```rust
 let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
@@ -424,11 +450,15 @@ pub async fn generate_report() -> CacheResult<&'static str> {
 
 ## 缓存故障切换 {#cache-failover}
 
+字符串存储返回无效 JSON 时不会触发故障切换。类型化仓储的 `has` 仍返回键存在，`get`、`many` 和 `pull` 返回解码错误并保留原值。`remember` 可在回调成功后替换原值。
+
+故障切换仓储保留创建时已解析的成员实例。用 `add_store` 替换成员后，原仓储的读写和锁仍使用旧实例。要启用新成员，调用 `manager.forget_driver(Some("failover"))?` 后重新解析故障切换链。切换前应先完成在旧后端持锁的任务。
+
 设置 `CACHE_STORE=failover` 可将 `failover` 设为默认缓存存储。`config/cache.rs` 中该驱动的 `stores` 列表决定尝试顺序。应用默认先尝试 `database`，再尝试 `array`。需要优先使用 Redis 时，可配置为 `["redis", "database", "array"]`。
 
-每次操作都从第一个存储开始。存储报错时才尝试下一个，缓存未命中或成功返回 `false` 时直接结束。主存储恢复后会再次优先读取它，故障期间写入备用存储的条目此时可能读不到。所有存储均失败时，操作返回最后一个错误。
+存储发生故障后会跳过 10 秒，冷却结束后由首个请求重试。最后一个存储不受冷却限制。缓存未命中、返回 `false` 或值类型错误不会触发切换。所有存储均失败时返回最后一个错误。主存储恢复后，备用存储中的写入可能不可见。
 
-在应用事件分发器中监听 `openrust::cache::events::CacheFailedOver`，可获知新出现的存储故障。事件包含 `store_name` 和 `exception` 错误消息。同一存储连续报错只产生一次事件，经过一次该存储未报错的操作后，再次报错才会重新触发。锁句柄由第一个能创建它的存储提供，后续获取、续期和释放都使用该存储。
+在应用事件分发器中监听 `openrust::cache::events::CacheFailedOver`，可获知新出现的存储故障。事件包含 `store_name` 和 `exception` 错误消息。同一存储连续报错只产生一次事件，经过一次该存储未报错的操作后，再次报错才会重新触发。锁的创建、恢复、续期、释放和清理只使用第一个存储，即使它正在冷却也不会切换。
 
 ```rust
 use openrust::{

@@ -25,6 +25,10 @@ Attach `RequireVerifiedEmail` to a route to check the derived state. A signed-in
 
 ## Typed verification links {#typed-verification-links}
 
+For a signed-in user, duplicate `signature` or `expires` parameters cause a 403 response before the provider writes the verification status. Keep the original signed query string when forwarding the link.
+
+`EmailVerification<U>` uses `auth::id_string(&user.auth_id())` to generate and check the user ID in the link. Strings keep their original text; other IDs use their JSON representation. Resend verification links if a custom user's legacy identifier differs from this value.
+
 Add `EmailVerification<Member>` to handlers in the `web` group. Register the send handler as a throttled POST and the marked handler as a GET with `{id}` and `{hash}`. Implement `From<&Member> for Address` to specify the recipient.
 
 A typed session user that derives `MustVerifyEmail` needs a registered `verify_email` page before HTTP starts. Mark either verification page only when the typed provider has a verifying user. Independent Artisan commands remain available while you finish wiring the pages.

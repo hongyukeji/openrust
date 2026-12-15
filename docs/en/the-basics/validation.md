@@ -1,5 +1,17 @@
 # Validation
 
+Nested maps accept UUID, ULID, IP address, character and boolean keys. After decoding, rules look up entries by canonical key while error paths retain the submitted spelling. Validation reports a collision when different keys decode to the same value. Lists and maps also accept nonzero integer values such as `NonZeroU32`.
+
+Integer map keys use canonical decimal notation: `0`, `1` and signed `-1` are valid, but `01`, `+1` and `-0` are not. Use string keys to preserve leading zeros. In a form, `on` and `true` collide as boolean keys. Nested maps also support `jiff::Timestamp`, civil dates, times, date-times and `jiff::SignedDuration` as keys.
+
+When `counts` has integer keys, the invalid key in `counts[01]` produces an error at `counts.01`. The error path preserves the submitted spelling. Multiple invalid keys can be reported together within the validation error budget.
+
+For example, with `type Counts = BTreeMap<u32, u8>`, submitting `counts[01]=2&counts[3]=300` can report both `counts.01` (invalid key) and `counts.3` (value out of range).
+
+When a form list contains a set, validation errors retain the submitted indices. For example, `groups[9][contacts][5][name]` maps to `groups.9.contacts.5.name` even if the list contains only one group.
+
+When a set field uses `#[transform(uppercase)]` or `#[transform(lowercase)]`, validation applies the transformation to nested text values before looking up the retained set member. Map keys keep their original case. For example, `{"regionCode":"eu"}` becomes `{"regionCode":"EU"}` with uppercase conversion.
+
 ## Validating a constructed value {#validating-a-constructed-value}
 
 Derive `Validate` to validate an already constructed record in a command, an import job, or a service.
@@ -392,6 +404,8 @@ An API client receives 422 and field errors. A browser with a session returns to
 
 To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
 
+When a redirect needs `_form`, it reads the input before flashing any values. A timeout (408) or oversized body (413) stops the redirect without flashing partial data. If every error bag uses `for_form`, the redirect skips this read. Different bags coexist; the last set of messages for the same bag wins.
+
 Use `view("booking.form", ()).with_errors(&errors)` to render messages immediately, without flashing them to the session. Both `View` and `Redirect` accept owned or borrowed errors. An explicit `for_form` takes precedence over `_form`, then the validated form name, then `default`. In MiniJinja, read a named error with `error("email", form="booking")`.
 
 ### Enum and ID fields {#enum-and-id-fields}
@@ -427,6 +441,10 @@ struct StorePost {
 An unrecognized Serde variant name produces the standard enum validation message for the submitted field. A missing required field uses the required message. The response reports the field and omits the rejected value and Serde’s list of variants. Use `#[validate(invalid = "Choose a visibility.")]` to customize the message for a field that cannot be decoded.
 
 ### Nested input objects {#nested-objects}
+
+Nested fields can hold raw JSON as `serde_json::Value` or `serde_json::Map<String, Value>`. When comparing two raw JSON fields, `same` and `different` ignore object key order but preserve array order. For an object, `contains(1)` looks for the number `1` among its values, not the string `"1"` or a key named `"1"`.
+
+List and map values can use `jiff::civil::DateTime`, `jiff::civil::Time`, `jiff::Zoned`, `jiff::SignedDuration`, and `ExactDuration`. Conditional rules compare the first four types, UUIDs, ULIDs, and IP addresses by parsed value. For example, the IPv6 addresses `::1` and `0:0:0:0:0:0:0:1` compare equal. An `ExactDuration` does not match a text condition.
 
 Give each nested object its own `#[openrust::input]` type. The containing input also uses the rules on a nested object, including objects inside lists and maps. Only the outer request type declares submission authorization.
 
@@ -482,6 +500,10 @@ struct UpdateRoles {
 
 Text comparison is case-sensitive. Comparison arguments use the declared member type, so `contains("1")` matches a decoded integer in a `Vec<u64>`. For raw JSON members, the text `"1"` and the number `1` are distinct.
 
+In a `Vec<String>`, `contains(1)` does not match `"1"`. In a `Vec<Decimal>`, `contains("1.00")` matches `1.0`. The same comparisons apply to `doesnt_contain` and to map values, not map keys.
+
+For typed decimals, `confirmed` treats `1.0` and `1.00` as equal, and `distinct` rejects a list containing both. This comparison does not change the decimal places in the decoded input. Within nested objects, set order does not matter, but list order does.
+
 For a set such as `BTreeSet`, `max_items` counts the submitted items, and `min_items` counts the decoded members. `distinct` rejects repetitions that collapse during decoding or a field transform.
 
 ### Custom messages and labels {#custom-messages-and-labels}
@@ -531,6 +553,12 @@ When a text placeholder lets diagnostics continue past a list field, later occur
 ### Text, choices, and digit counts {#typed-text-rules}
 
 Use the text rules directly on a typed input. The digit rules count ASCII digits. Keep a code as `String` when leading zeros matter. `same` and `different` compare decoded values with the referenced field in the same object. In input declarations, `one_of` and `not_one_of` interpret text choices using the field type. For example, `"02"` matches integer `2` and `"on"` matches `true`. String fields compare exact text, preserving leading zeros and letter case. Programmatic `Rule::one_of` and `Rule::not_one_of` compare the supplied JSON values by type and value.
+
+For a `Decimal` field, `one_of("1.00")` accepts `1.0` and `not_one_of("1.00")` rejects it. Conditional rules such as `required_if` use the same decimal comparison.
+
+For a `jiff::Zoned` field, `one_of` and `not_one_of` compare instants, so different time zones can match. Floating-point choices must be finite at the field’s precision. Wrapping a JSON value in `Option`, `Sometimes`, or `Box` preserves scalar matching: `one_of("1")` accepts JSON `true`.
+
+When comparing typed fields with `same` or `different`, a `Decimal` value of `1.00` equals the integer `1`, but not the string `"1.00"`. Two sets can match even when their members arrive in different orders.
 
 ```rust
 #[openrust::input]
@@ -640,6 +668,8 @@ The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to res
 The query string accepts raw square brackets, as in `?filter[status]=active&sort[]=name`. Write brackets in a path or fragment as `%5B` and `%5D`. Validation preserves the submitted string.
 
 Typed lists in query strings and forms accept sparse numeric keys. For example, `items[10]=pen&items[2]=paper` decodes as `["paper", "pen"]`. Use canonical nonnegative integer keys such as `0` and `2`. If the value under `10` fails validation, the error uses the submitted path `items.10`. Map fields retain their keys.
+
+When decoding a sparse list fails, additional diagnostics start at the failing item in numeric key order. Earlier successfully decoded items do not consume the remaining diagnostic budget.
 
 Typed JSON lists also accept objects with these keys. For example, `{"items":{"10":"pen","2":"paper"}}` decodes the list in the same order as the form. A typed map still receives the keys `"10"` and `"2"`.
 
@@ -1451,6 +1481,10 @@ Paths may use the declared input name or the alias actually used in the request.
 Use `field.submitted_value()` for the current field before type conversion. Use `field.input.submitted()` to read the full input by the keys the client submitted, including aliases and uploads. Both read the parsed input after request middleware and input preparation. A form value such as `2` remains a string in this view even when the validation value is a number.
 
 Use `InputValue::as_exact_number` to read a JSON number as an `InputNumber`. Its `as_str()` returns the numeric spelling, including trailing zeros and exponent notation. Read the submitted field when a typed conversion changes the current value. Exhaustive matches on `InputValue` must handle the `Number` variant.
+
+Use `InputValue::get` for one literal object key. `value.get("a.b")` reads the key `a.b`, while `value.get("a").and_then(|a| a.get("b"))` reads a nested member. Missing keys and non-objects return `None`. Objects with uploads or exact numbers retain that metadata. Include `InputValue::Container` in exhaustive matches or use the accessors.
+
+Use `value.at(0)` to read the first array member. `value.array()` and `value.object()` iterate over typed members, retaining uploaded files and exact numbers. `as_array()` and `as_object()` return the JSON views.
 
 ```rust
 use openrust::http::UploadedFile;

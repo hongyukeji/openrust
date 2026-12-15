@@ -683,6 +683,8 @@ async fn show(Bound(product): Bound<Product>) -> String {
 
 ## Redirect routes {#redirect-routes}
 
+For redirect templates without an explicit origin, leading slashes collapse to one after substitution. For example, `//files.example.test/archive` becomes the local path `/files.example.test/archive`. To redirect to another site, use an absolute URL such as `https://files.example.test/archive`.
+
 Call `router.redirect(from, to)` for a 302, `router.permanent_redirect(from, to)` for a 301, or `router.redirect_with_status(from, to, status)` for another supported status.
 
 ```rust

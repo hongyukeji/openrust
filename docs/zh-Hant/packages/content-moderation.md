@@ -1,5 +1,7 @@
 # 內容審核（擴充）
 
+影片查單期間收到新的簽名回呼或 Hive 提示時，如果供應商仍回傳處理中，下一次查單即可進入排程。領取前已有的通知不會重複提前查單。查單失敗後，即使供應商沒有回傳 `Retry-After`，通知也不會縮短本地退避時間。供應商限流和查單次數上限仍然生效。
+
 啟用 `content-moderation` 功能，或在依賴 `openrust-content-moderation` 的應用程式中註冊 `ModerationServiceProvider`。執行 `./artisan vendor:publish --tag=moderation-config` 發布設定範本。在應用程式的 Rust 設定中將 `moderation.drivers.comments.driver` 設為 `review-text`，並透過 `MODERATION_DRIVER=comments` 選擇預設設定。
 
 本套件提供自訂驅動契約、阿里雲、騰訊雲、Sightengine 和 Hive 的具名設定，以及持久化影片審核流程。各供應商小節說明支援的輸入和審核涵蓋範圍。模型、語言與模態的實際涵蓋範圍取決於具名設定關聯的供應商專案及已開通服務。
@@ -74,9 +76,19 @@
 
 如果 Hive 已為該專案啟用 V1 Task Summary 介面，可設定 `video_query_api: "v1-task-summary"`，在 `video_classes` 列出類別，並將 `video_review_score` 設為 0 至 1。該設定的任務可呼叫 `query_video()`。每次最多讀取四頁，每頁 64 幀，並保留類別的最高分和對應時間。畫面取樣或分頁受限時，涵蓋範圍維持部分。 [Hive 查詢介面](https://docs.thehive.ai/reference/get-task-summary)
 
+Hive 提示只有在成功關聯審核記錄後才記為 `completed`。審核已過期或其他提示已先關聯時，Worker 將提示記為 `ignored`，不再提前查單。
+
 各項影片檢查使用獨立專案與憑證。畫面文字將 `video_model_type` 設為 `OCR_MODERATION`，語音設為 `TRANSCRIPTION`，兩者都用 `video_review_severity` 設定 1、2 或 3 級複核門檻。OCR 證據保存對應幀時間，語音證據保存分類嚴重度。正規化結果僅提供類別證據，原始轉錄和比對文字留在供應商回應。 [Hive OCR](https://docs.thehive.ai/reference/ocr-moderation) · [Hive 語音審核](https://docs.thehive.ai/reference/speech-moderation)
 
 Hive 回呼可以透過 Webhook Client 接收查詢提示。將 `HiveLookupHint` 綁定到固定的 Hive 設定修訂，在路由設定 `moderation-hive-hint` 驗章器，將該實例分別註冊為具名 `unverified_hint_receiver` 的策略及 `QueuedWebhookHint` 的處理器。提示佇列和收件資料庫使用同一資料庫，多實例部署使用共用快取執行入口限流。
+
+Hive 在提前查單的資料庫更新陳述式中核對提示截止時間，並行修改審核記錄後的重試也使用同一截止時間。到期後不再調整查單排程。請保持收件與審核資料庫的時鐘同步。
+
+如果查詢在提示寫入前推進了審核版本，Worker 會重新核對任務歸屬，只針對同一審核和檢查記錄補寫一次。補寫不會呼叫 Hive、略過退避或直接決定審核結果。
+
+Worker 提前查詢前會再次核對任務。任務已有清理標記、任務編號在同一 Hive 帳號內不再唯一，或任務與本機審核及檢查記錄不符時，Worker 會忽略提示。提示不能直接變更審核結論。
+
+簽章回呼與 Hive 提示在更新查詢時間時都會複核遠端任務編號。若更新陳述式能看到同帳號的其他同號任務或有效清理標記，就不會提前查詢。
 
 僅在 Hive 專案已開通 `video_query_api = "v1-task-summary"` 查詢時啟用此入口。已登記工作須與固定專案和設定修訂相符，最多提前一次排程查詢。回呼本文不寫入收件資料庫。Worker 用原專案憑據向 Hive 查詢並套用原有涵蓋規則。 [Hive 工作回呼](https://docs.thehive.ai/reference/submit-a-task-asynchronously)
 
@@ -139,6 +151,10 @@ Sightengine 語音分段審核須確認原素材和每個片段各有一條音�
 符合的終態通知會關聯到原審核，並讓原供應商任務到期查詢。`moderation:recover` 派送帶認證的查詢，審核持續使用原有查詢預算、截止時間和必檢涵蓋要求。
 
 ## 延期處理尚未關聯的簽章影片回呼 {#deferred-video-callbacks}
+
+若並行查單先更新了審核版本，回呼 Worker 會核對仍在執行的審核、檢查項目及固定設定，確認歸屬未變後立即重試一次本機排程寫入。若仍有衝突且尚未登記確認請求，則延期 10 秒處理。重試不會直接請求供應商，也不會縮短原有的失敗退避時間。
+
+首次找不到任務時延期 10 秒。條件更新未命中時，Worker 重新比對供應商任務。原任務消失或已有有效清理標記時結束處理；重號或審核、檢查、設定修訂歸屬變更時永久失敗。只有原任務仍在執行且尚未收到確認時才再次延期。
 
 阿里雲、騰訊雲和 Sightengine 的具名處理器均使用 `QueuedWebhookJob::register_with_database_deferred_processing` 註冊，派送器使用相同工作名稱。資料庫佇列須與 `DatabaseWebhookStore` 使用相同連線。啟用 `atomic_database_queue`，使接收記錄與首個處理工作一併提交。透過 `DeferredProcessingPolicy` 設定延期次數和最長等候時間。Worker 可在原供應商工作 ID 儲存前保留已驗章且提早送達的通知。完成關聯後，知道接收記錄 ID 的應用程式可呼叫 `QueuedWebhookJob::wake_deferred` 提前喚醒。Worker 使用延期時儲存的佇列目的地。 [接收記錄與工作一併提交](webhook-client.md#atomic-database-queue) · [Webhook Client 延期處理](webhook-client.md#deferred-processing)
 
@@ -263,6 +279,10 @@ let recommendation = result.decision(&[Modality::Text]);
 呼叫 `VideoReviewService::cancel_group(id)`，在同一交易凍結群組內的全部未結束檢查，其他檢查已失敗時也可執行。已結束檢查保留原有證據。本機交易提交後，服務再嘗試停止已確認的遠端工作，並在對應檢查記錄供應商結果。
 
 用 `ModerationStore::late_video_notices(id)` 檢視目前應用程式和租戶內的遲到結果。送審、認證查詢和驗簽回呼各保留首次觀察，記錄當時的審核狀態和資料庫時間。回呼診斷可參照 Webhook Client 接收記錄。發布繼續使用 `effective_decision`。
+
+送審、查詢、回呼排程、取消與清理均核對讀取時的設定快照。任務或設定被替換後，原取消確認無法釋放目前任務的租約。
+
+查詢結果寫入時必須符合原供應商任務編號。遲到查詢與簽章回呼診斷還會核對原設定快照，替換任務不會繼承舊任務的遲到通知。
 
 ## 定時復原影片審核 {#review-recovery}
 

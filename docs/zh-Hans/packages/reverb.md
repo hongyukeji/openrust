@@ -10,7 +10,15 @@
 
 ## 运行服务
 
-设置 `REVERB_ENABLED=true` 使用默认的内嵌模式。启动应用时会绑定 HTTP 和 Reverb 两个监听器。`REVERB_SERVER_HOST`、`REVERB_SERVER_PORT` 和 `REVERB_SERVER_PATH` 配置 Reverb 监听器。`REVERB_HOST`、`REVERB_PORT` 和 `REVERB_SCHEME` 配置广播驱动的发布目标。本地监听器未配置 TLS 代理时，使用 `REVERB_SCHEME=http`。
+设置 `REVERB_ENABLED=true` 使用默认的内嵌模式。启动应用时会绑定 HTTP 和 Reverb 两个监听器。`REVERB_SERVER_HOST`、`REVERB_SERVER_PORT` 和 `REVERB_SERVER_PATH` 配置 Reverb 监听器。`REVERB_HOST`、`REVERB_PORT` 和 `REVERB_SCHEME` 配置广播驱动的发布目标。本地监听器未配置 TLS时，使用 `REVERB_SCHEME=http`。
+
+内嵌模式和 `reverb:start` 都可直接提供 HTTPS 和 WSS。用 `REVERB_SERVER_TLS_CERT` 指定 PEM 证书链，用 `REVERB_SERVER_TLS_KEY` 指定私钥文件。证书和私钥在同一文件时可省略后者。相对路径以应用根目录为起点。直接向该监听器发布时设 `REVERB_SCHEME=https`。未配置证书时监听器使用 HTTP 和 WS。
+
+用 `REVERB_APP_ALLOWED_ORIGINS` 配置逗号分隔的主机名模式，例如 `example.com,*.example.com`。默认值为 `*`。`REVERB_APP_MAX_CHANNELS_PER_CONNECTION` 默认允许每个连接订阅 1000 个不同频道。超额新订阅返回 `pusher:subscription_error`（4300），退订释放名额。
+
+设置 `REVERB_APP_RATE_LIMITING_ENABLED=true` 限制每个连接收到的文本和二进制 JSON 帧。`REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` 和 `REVERB_APP_RATE_LIMIT_DECAY_SECONDS` 默认均为 60。超限返回错误 4301，设置 `REVERB_APP_RATE_LIMIT_TERMINATE=true` 还会断开连接。
+
+连接静默 `REVERB_APP_PING_INTERVAL` 秒后，服务端发送心跳。再过一个间隔仍无回应时，服务端发送错误 4201 并关闭连接。使用 WebSocket 控制帧的客户端会收到控制帧 Ping。`REVERB_APP_ACTIVITY_TIMEOUT` 在握手时告知客户端。
 
 需要独立进程时，设置 `REVERB_MODE=standalone` 并通过 Artisan 启动：
 
@@ -51,7 +59,13 @@ Redis Pub/Sub 跨节点投递签名的 HTTP 发布和已授权的客户端事件
 
 向 `POST /apps/{id}/events` 或 `POST /apps/{id}/batch_events` 发送签名请求。批量请求的 `batch` 数组按顺序投递，每项包含事件名、频道、JSON 编码的 `data`，以及可选的 `socket_id` 和 `info`。服务端先校验整个批次，再投递事件。两个接口都可返回请求的频道统计。
 
+请求体不是 JSON 对象时返回 HTTP 400。字段校验失败时返回 HTTP 422，JSON 对象以字段名为键、错误消息数组为值。例如 `batch.1.data` 表示第二条事件的 `data`。校验失败时整批都不会发布。
+
 使用签名 GET 请求查询 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。频道列表可用 `filter_by_prefix` 筛选，使用 `info` 选择 `subscription_count`、`user_count` 或 `cache` 等字段。启用 Redis 扩展后，监听器合并各响应节点的统计，并对在线频道用户 ID 去重。
+
+`/apps/{id}/connections` 只统计至少有一个有效订阅的连接，同一连接只计一次。未订阅的连接仍占用连接名额。查询频道成员时，频道不存在返回 HTTP 404，非在线频道返回 HTTP 400，响应体均为 `{}`。
+
+签名 REST 请求的 `auth_timestamp` 与服务器时间相差不得超过 600 秒。发送签名的 `POST /apps/{id}/users/{user}/terminate_connections`，关闭当前应用中以该成员身份订阅在线频道的连接。启用 Redis 扩展时，返回 `{}` 表示指令已发布，不代表所有节点已完成断开。
 
 带有 `cache-`、`private-cache-` 或 `presence-cache-` 前缀的频道，在订阅成功后重放最近一次事件。缓存为空时发送 `pusher:cache_miss`。频道授权仍然适用。遵循 Reverb 的缓存生命周期，各监听器在有本机订阅者时保留缓存，最后一位本机订阅者离开后清除。
 

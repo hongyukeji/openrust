@@ -683,6 +683,8 @@ async fn show(Bound(product): Bound<Product>) -> String {
 
 ## 重新導向路由 {#redirect-routes}
 
+未指定協定與主機的重新導向範本在填入參數後，會將路徑開頭的多個斜線合併為一個。例如，`//files.example.test/archive` 會變成站內路徑 `/files.example.test/archive`。跨站跳轉請使用完整網址，例如 `https://files.example.test/archive`。
+
 使用 `router.redirect(from, to)` 傳回 302，`router.permanent_redirect(from, to)` 傳回 301，或透過 `router.redirect_with_status(from, to, status)` 選擇其他支援的狀態。
 
 ```rust

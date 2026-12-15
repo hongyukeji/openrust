@@ -10,7 +10,15 @@
 
 ## 執行服務
 
-設定 `REVERB_ENABLED=true` 使用預設的內嵌模式。啟動應用程式時會繫結 HTTP 和 Reverb 兩個監聽器。`REVERB_SERVER_HOST`、`REVERB_SERVER_PORT` 與 `REVERB_SERVER_PATH` 設定 Reverb 監聽器。`REVERB_HOST`、`REVERB_PORT` 與 `REVERB_SCHEME` 設定廣播驅動程式的發佈目標。本機監聽器未設定 TLS 代理時，使用 `REVERB_SCHEME=http`。
+設定 `REVERB_ENABLED=true` 使用預設的內嵌模式。啟動應用程式時會繫結 HTTP 和 Reverb 兩個監聽器。`REVERB_SERVER_HOST`、`REVERB_SERVER_PORT` 與 `REVERB_SERVER_PATH` 設定 Reverb 監聽器。`REVERB_HOST`、`REVERB_PORT` 與 `REVERB_SCHEME` 設定廣播驅動程式的發佈目標。本機監聽器未設定 TLS時，使用 `REVERB_SCHEME=http`。
+
+內嵌模式和 `reverb:start` 都可直接提供 HTTPS 和 WSS。用 `REVERB_SERVER_TLS_CERT` 指定 PEM 憑證鏈，用 `REVERB_SERVER_TLS_KEY` 指定私密金鑰檔案。憑證和私密金鑰在同一檔案時可省略後者。相對路徑以應用程式根目錄為起點。直接向該監聽器發佈時設定 `REVERB_SCHEME=https`。未設定憑證時監聽器使用 HTTP 和 WS。
+
+用 `REVERB_APP_ALLOWED_ORIGINS` 設定逗號分隔的主機名稱模式，例如 `example.com,*.example.com`。預設值為 `*`。`REVERB_APP_MAX_CHANNELS_PER_CONNECTION` 預設允許每個連線訂閱 1000 個不同頻道。超額新訂閱傳回 `pusher:subscription_error`（4300），取消訂閱釋放名額。
+
+設定 `REVERB_APP_RATE_LIMITING_ENABLED=true` 限制每個連線收到的文字和二進位 JSON 訊框。`REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` 和 `REVERB_APP_RATE_LIMIT_DECAY_SECONDS` 預設均為 60。超限傳回錯誤 4301，設定 `REVERB_APP_RATE_LIMIT_TERMINATE=true` 還會中斷連線。
+
+連線靜默 `REVERB_APP_PING_INTERVAL` 秒後，伺服器傳送心跳。再過一個間隔仍無回應時，伺服器傳送錯誤 4201 並關閉連線。使用 WebSocket 控制訊框的用戶端會收到控制訊框 Ping。`REVERB_APP_ACTIVITY_TIMEOUT` 在交握時告知用戶端。
 
 需要獨立程序時，設定 `REVERB_MODE=standalone` 並透過 Artisan 啟動：
 
@@ -51,7 +59,13 @@ Redis Pub/Sub 跨節點投遞已簽署的 HTTP 發佈和已授權的用戶端事
 
 向 `POST /apps/{id}/events` 或 `POST /apps/{id}/batch_events` 傳送簽章請求。批次請求的 `batch` 陣列依序投遞，每項包含事件名稱、頻道、JSON 編碼的 `data`，以及選用的 `socket_id` 和 `info`。伺服器先驗證整批資料，再投遞事件。兩個端點都可以回傳所要求的頻道統計。
 
+請求本文不是 JSON 物件時傳回 HTTP 400。欄位驗證失敗時傳回 HTTP 422，JSON 物件以欄位名稱為鍵、錯誤訊息陣列為值。例如 `batch.1.data` 表示第二筆事件的 `data`。驗證失敗時整批都不會發佈。
+
 使用簽章 GET 請求查詢 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。頻道清單可用 `filter_by_prefix` 篩選，透過 `info` 選擇 `subscription_count`、`user_count` 或 `cache` 等欄位。啟用 Redis 擴充後，監聽器合併各回應節點的統計，並移除重複的在線頻道使用者 ID。
+
+`/apps/{id}/connections` 只統計至少有一個有效訂閱的連線，同一連線只計一次。未訂閱的連線仍占用連線名額。查詢頻道成員時，頻道不存在傳回 HTTP 404，非在線頻道傳回 HTTP 400，回應本文均為 `{}`。
+
+簽章 REST 請求的 `auth_timestamp` 與伺服器時間相差不得超過 600 秒。傳送已簽章的 `POST /apps/{id}/users/{user}/terminate_connections`，關閉目前應用程式中以該成員身分訂閱在線頻道的連線。啟用 Redis 擴充時，傳回 `{}` 表示指令已發佈，不代表所有節點已完成中斷。
 
 帶有 `cache-`、`private-cache-` 或 `presence-cache-` 前綴的頻道，在訂閱成功後重播最近一次事件。快取為空時傳送 `pusher:cache_miss`。頻道授權依然適用。遵循 Reverb 的快取生命週期，各監聽器在有本機訂閱者時保留快取，最後一位本機訂閱者離開後清除。
 

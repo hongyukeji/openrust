@@ -71,6 +71,8 @@ Return `bool` or `Option<T>` for a rich value. The function can be asynchronous 
 
 Use `feature::fake(flag, value)` or `feature::fake_using(flag, |scope| ...)` in an application context. A fake overrides the `before` hook and the stored value for that application instance. `feature::load(flag, scopes)` reads the remaining scopes together and keeps the results in the current request or job context. The next context reads the store again.
 
+When concurrent checks first resolve a typed flag, a valid value already written for the same scope wins. If the stored JSON is malformed or no longer matches the flag type, the typed store logs a warning and writes the newly resolved value.
+
 Use `feature::find(name)` to discover a compiled flag and `scope.features().find(name).await?` to include flags declared by the active store. `feature::defined()` lists compiled flags by stored name. `scope.features().all().await?` reads the values for the scope. For a named flag, `is_for::<Scope>()` checks its scope and `is_rich()` identifies flags that accept a rich value. `feature::everyone()` changes or clears stored values across scopes. A scope without a value still uses the flag's resolver.
 
 `openrust::prelude::*` brings `.features()` into scope for user models, `Option<User>`, and `Option<&User>`. When `activate_with` receives JSON for a flag found by name, an invalid value returns HTTP 422 and leaves the stored value intact.

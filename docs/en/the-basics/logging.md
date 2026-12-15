@@ -16,7 +16,7 @@ Trace headers in `OTEL_EXPORTER_OTLP_TRACES_HEADERS` override matching `OTEL_EXP
 
 With the optional `opentelemetry` feature, pass an SDK tracer provider to `builder.with_logging(|logging, _| { logging.tracer_provider(provider); })`. The last registered provider wins. The guard flushes pending spans on `flush()` and shuts the provider down on drop. Do not share this provider with an exporter that must outlive the application. Enabling the feature alone does not start an exporter.
 
-File and standard stream outputs start separate workers on demand. If one queue fills up, other outputs can still receive the event. After `set_default_driver`, subsequent events use the new channel's filters. When changing cached channel settings, call `forget_channel` for that channel and each stack that references it. New dynamic rules track spans created after the change.
+File and standard stream outputs start separate workers on demand. If one queue fills up, other outputs can still receive the event. After `set_default_driver`, subsequent events use the new channel's filters. When changing cached channel settings, call `forget_channel` once for the changed channel. Cached stacks that depend on it, directly or indirectly, are rebuilt on their next use. New dynamic rules track spans created after the change.
 
 At startup, the framework selects independent filters for each output in the default stack. With `LOG_LEVEL=info`, set one output's `level` to `warn,[checkout]=debug` to receive DEBUG events inside checkout spans on that output alone.
 

@@ -4,6 +4,32 @@
 
 Use the application-scoped `Http` facade from `openrust::support::facades` in application handlers. `Http::get(url).await?` returns a response for every HTTP status. Inspect it with `status`, `successful`, or `failed`, and call `throw()` to turn a 4xx or 5xx into an error containing the response. Use `json::<T>()` for typed decoding or `body()?` to read the body as `Bytes` on demand. File read failures return `Error::ResponseBody`.
 
+Call `ensure_successful()` on the pending request or the response to require a 2xx status. Unlike `throw()`, this rejects a redirect that was not followed. Use `error.response()` to inspect the response. `error.is_permanent()` identifies 4xx responses except 408, 409 and 429.
+
+`header(name)` returns `Option<&str>`. Use `header_value(name)` for raw headers. `bytes()` and `text()` expose the original buffer without moving the resource cursor. Invalid UTF-8 is replaced in `text()`. Use `body()?` for edits made through `resource()`. File and stream snapshots are empty until you call `into_response().await?`.
+
+Native requests return `Error::Invalid(reason)` for construction failures and retain the first invalid setting. `reason.is_stray()` is true only when strict fake matching rejects an unmatched request, not when a matched response sequence is empty.
+
+Match `Error::Connection(error)` and inspect `error.url()` and `error.is_timeout()`. Connection diagnostics omit credentials, queries and fragments. `redact_url()` also hides the path. Use the outer `error.is_timeout()` to handle both native requests and the `RequestBuilder` timeout variant.
+
+Match HTTP status failures with `Error::Status(response)` instead of `Error::RequestFailed(response)`, or use `error.response()`. Native status diagnostics may include the first 120 characters of a buffered body. Use `redact_payload()` to omit the preview. Formatting an error never reads a file or consumes a response stream.
+
+`response.json::<T>()` now returns `Error::Decode` for decoding failures. Use `decode.status()` and `std::error::Error::source(&decode)` to inspect the status and JSON error. Native requests include up to 120 characters of the response in the error message. Use `redact_payload()` for sensitive data and `redact_url()` to hide the path. `InvalidJson` is reserved for encoding errors.
+
+Use `openrust::http::client` for awaitable requests: `client::get(url).query([("page", 2)]).await?`. Reuse `client::base_url(origin).accept_json()` for multiple requests. `PendingRequest` now denotes this native builder. Change explicit types for `Factory::pending_request()` and `Http::pending_request()` to `RequestBuilder`.
+
+Keep `let http = client::fake().with("example.test/*", client::sequence().push(503).push(200)).prevent_stray_requests();` alive while sending. `http.sent()` includes connection failures; `http.recorded()` contains only request/response pairs. Dropping the guard restores the previous fake. `client::Request` is the read-only snapshot; middleware that modifies requests uses `client::TransportRequest`.
+
+Fake callbacks receive the full request for matching. `redact_url()` and `redact_payload()` apply to `sent()` and `recorded()` snapshots, not the callback input. For a live stream allowed through the fake, the recorded response omits the body so reading it cannot consume the caller's stream.
+
+`client::get` uses the application's `Client`. For separate settings, reuse `Client::new().user_agent("reports").base_url(origin)`. `before_sending` runs once before default headers are added. `after_response` sees every response, including retries and fakes. Client clones share connections; request-level transport configuration uses a separate pool.
+
+`body_file(path, mime)` streams a file. Use `form(fields).attach("report", Attachment::from_path(path))` for multipart uploads. Relative paths resolve from the application root. Files can be replayed on retry. Do not combine attachments with JSON or a raw body. `configure_transport` configures a request-local reqwest client, built only for network access and reused for retries.
+
+`response.url()` returns the final request URL after redirects, including for fake and error responses. It can contain sensitive query parameters. `redact_url()` limits the URL in events and recordings to the origin without changing the caller's response.
+
+Use `.retry(4, Backoff::exponential(200.milliseconds())).total_timeout(5.seconds())` with `openrust::http::client::Backoff` and `openrust::time::ToSpan` to bound all attempts and waits. A 429 or 503 response may extend the wait with `Retry-After`. If the next attempt cannot start before the deadline, the client keeps the last outcome. Fake responses skip sleeping but consume the same retry budget.
+
 Use `Http::accept_json()?` or `Http::pending_request()?` to start a configurable request. Supply POST, PUT, PATCH, or DELETE data by reference. JSON is the default. Use `as_form`, `with_body`, or `attach` to select another encoding. `with_query_parameters` sets the encoded query. Without it the query in the URL is preserved. Set timeouts with `Duration` and use `max_response_bytes` to limit buffered bytes. An application shares the connection pool for default connection settings.
 
 Use `pin_destination(url, addresses)?` with a previously validated address list to pin one request to a scheme, host and port. It uses only those addresses for DNS, preserves the URL hostname for Host and TLS, and rejects a different origin or a Host override after middleware. The pinned client disables redirects and Unix sockets. Apply your application’s network policy before pinning addresses.
@@ -83,7 +109,7 @@ let parameters = [
 let response = Http::with_url_parameters(parameters)?
     .retry(2, Duration::ZERO)
     .retry_when_request(|error, next| {
-        if matches!(error, Error::RequestFailed(response) if response.unauthorized()) {
+        if matches!(error, Error::Status(response) if response.unauthorized()) {
             next.headers_mut().insert("x-replay", "ready".parse().expect("valid header"));
             return Ok(true);
         }
@@ -136,7 +162,7 @@ Register listeners for `RequestSending`, `ResponseReceived`, and `ConnectionFail
 
 `RequestSending` fires before per-request `before_sending` callbacks on each outgoing hop. `ResponseReceived` has the terminal response and fires before `after_response`, including for HTTP 4xx and 5xx. `ConnectionFailed` has the attempted request and a typed connection or timeout error. Retries repeat the event sequence. A request rejected by stray-request prevention emits only `RequestSending`.
 
-Call `PendingRequest::redact_url()` for URLs with credentials or secrets in the path, query, or fragment. HTTP client events and recorded requests expose only the destination origin. Network delivery and fake matching use the full request URL. Use `redact_payload()` separately for sensitive request and response data. The Slack notification channel enables URL redaction for incoming webhooks.
+Call `RequestBuilder::redact_url()` for URLs with credentials or secrets in the path, query, or fragment. HTTP client events and recorded requests expose only the destination origin. Network delivery and fake matching use the full request URL. Use `redact_payload()` separately for sensitive request and response data. The Slack notification channel enables URL redaction for incoming webhooks.
 
 For this example, add `GET /redirect` to the local service with a 302 redirect to `/missing`. Set `HTTP_CLIENT_EXAMPLE_FAILURE` to a URL at a local endpoint that refuses the connection.
 
@@ -152,7 +178,7 @@ let failed = r"OpenRust\Http\Client\Events\ConnectionFailed";
 let events = Event::fake(&[sending, received, failed])?;
 
 assert!(Http::get(&format!("{origin}/redirect")).await?.not_found());
-assert!(matches!(Http::get(&unavailable).await, Err(Error::Connection)));
+assert!(matches!(Http::get(&unavailable).await, Err(Error::Connection(_))));
 let outgoing = events.dispatched(sending);
 assert_eq!(outgoing.len(), 3);
 assert_eq!(outgoing[1].downcast_ref::<RequestSending>().unwrap().request.url.path(), "/missing");
@@ -189,13 +215,13 @@ Http::global_middleware(|request, next| Box::pin(async move {
 
 The client follows 3xx responses with a valid HTTP(S) `Location`. For 300–303 it drops the body, keeps GET, HEAD, and OPTIONS, and switches other methods to GET. For 304–399 it preserves the method and requires a replayable body. Each redirect clears the previous `Referer` header.
 
-`sink(path)` writes network chunks directly to a file and keeps a file handle in the response instead of buffering the full body. Pass an owned `std::fs::File` with `sink(file)` to write to a file resource. PendingRequest, Factory and the Http Facade provide this method. A path is created or truncated on its first write; a file resource is written from its current position without truncation, then rewound on completion. A successful empty response also creates or truncates a path. Each retry and redirect handles the path again. A connection failure before any body arrives preserves the old file.
+`sink(path)` writes network chunks directly to a file and keeps a file handle in the response instead of buffering the full body. Pass an owned `std::fs::File` with `sink(file)` to write to a file resource. RequestBuilder, Factory and the Http Facade provide this method. A path is created or truncated on its first write; a file resource is written from its current position without truncation, then rewound on completion. A successful empty response also creates or truncates a path. Each retry and redirect handles the path again. A connection failure before any body arrives preserves the old file.
 
 `response.resource()?` implements `Read`, `Write` and `Seek`, sharing the body and cursor with response clones. Rust resources operate directly on that cursor rather than reproducing PHP wrapper read buffering. `body()?` reads the entire body from the start on each call; `json::<T>()?` also needs the complete body. These calls and body-reading observers such as Telescope still allocate body memory. `close()?` closes the shared body; subsequent reads, writes and seeks fail.
 
 Downloads remain subject to `max_response_bytes` and timeouts. Write failures return `Error::Sink`. Disconnects, timeouts, cancellation and limit failures leave bytes already written in the file. Downloads are not atomic replacements and partial files are not deleted automatically. Fakes write their existing buffered body to the target and retain that body in the response.
 
-`with_user_agent("OpenRust/1.0")` sets `User-Agent`, replaces an existing value, and trims leading and trailing ASCII space, tab, newline, carriage return, NUL and vertical tab. Unicode spaces remain unchanged. The argument is a Rust string; invalid header values return `InvalidRequest` before transmission. PendingRequest, Factory and the Http Facade all provide this method.
+`with_user_agent("OpenRust/1.0")` sets `User-Agent`, replaces an existing value, and trims leading and trailing ASCII space, tab, newline, carriage return, NUL and vertical tab. Unicode spaces remain unchanged. The argument is a Rust string; invalid header values return `InvalidRequest` before transmission. RequestBuilder, Factory and the Http Facade all provide this method.
 
 ```rust
 let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
@@ -216,6 +242,8 @@ Use `attach_file(name, path).await?` to add a regular file with its filename, le
 
 Call `stream()` on the pending request and consume the successful response with `into_stream()`. The request returns when the headers are ready. The timeout and configured response byte limit continue to apply while reading the body. Dropping the stream cancels the unread transfer.
 
+Read a streamed response with `chunks()` for bytes, `events()` for server-sent events, or `into_response().await?` to buffer the body. `timeout` now limits each wait for the next chunk, not the entire stream. The byte limit still applies to the whole body. `events()` skips comments and incomplete final events; use `name()`, `id()`, `data()` or `json::<T>()` on each event.
+
 ```rust
 use futures_util::StreamExt;
 use openrust::http::client::Http;
@@ -231,7 +259,7 @@ A live stream can be consumed once. Failed HTTP responses keep their buffered bo
 
 ## Outbound WebSocket connections {#outbound-websocket}
 
-Call `PendingRequest::connect_websocket` with a URL and `http::client::WebSocketConfig`. The HTTP/1.1 handshake uses the HTTP client's authorization, middleware, destination rules and TLS settings. It validates the server's handshake and disables redirects and retries. The request timeout applies to the handshake. Set frame and message limits in `WebSocketConfig` and apply application timeouts while exchanging frames. The client negotiates neither WebSocket subprotocols nor extensions.
+Call `RequestBuilder::connect_websocket` with a URL and `http::client::WebSocketConfig`. The HTTP/1.1 handshake uses the HTTP client's authorization, middleware, destination rules and TLS settings. It validates the server's handshake and disables redirects and retries. The request timeout applies to the handshake. Set frame and message limits in `WebSocketConfig` and apply application timeouts while exchanging frames. The client negotiates neither WebSocket subprotocols nor extensions.
 
 ```rust
 use openrust::http::client::{Http, WebSocketConfig};

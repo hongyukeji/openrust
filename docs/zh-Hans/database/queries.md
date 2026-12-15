@@ -57,7 +57,11 @@ let ids = Db::table("query_scope_items")?
 
 ### 聚合
 
-使用 `count("*")`、`min("column")`、`max("column")`、`sum("column")` 或 `avg("column")`。计数返回无符号整数，其他聚合保留驱动返回的值类型。MySQL 的精确小数以文本返回。空集合求和返回零。
+`count()` 返回无符号整数。`min::<T>`、`max::<T>` 和 `sum::<T>` 将结果解码为 `Option<T>`，`avg` 返回 `Option<f64>`。这四个方法借用构建器，没有非空输入时返回 `None`。分组查询应选择聚合表达式并用 `get` 读取各组。需要原有 `Value` 结果时，改用 `min_untyped`、`max_untyped`、`sum_untyped` 或 `avg_untyped`；仅 `sum_untyped` 将空集的和转换为零。
+
+Eloquent 聚合遵循全局作用域。即使只选择一个字段，`distinct()` 也会保留模型列，因此字段值相同的两个不同模型仍按两行计算。统计非空评分用 `count_column("rating")`。
+
+对没有外层联结的 `db::union` 或 `db::union_all` 做聚合时，可用 `b.id` 等限定列名引用后续分支。构建器按列位置映射到首分支的输出名（含别名），再执行排序和行数限制。
 
 #### 聚合投影 {#aggregate-projections}
 
@@ -130,6 +134,12 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 用 `select` 指定返回列，用 `add_select` 追加列。列名支持 `as` 别名。`distinct()` 去除重复行。语法编译器引用标识符并应用连接的表前缀。用 `select_raw` 或 `Db::raw` 显式传入可信表达式。值单独绑定，标识符从应用预先定义的名称中选择。
 
 在 Query Builder 或 Eloquent 查询上用 `select_expression(expression, alias)` 追加带绑定值的可信表达式，别名按数据库方言引用。
+
+`exists()` 和 `doesnt_exist()` 只借用查询。检查后可以继续用同一构建器计数或读取记录，事务内也一样。原查询的排序和绑定参数保持不变。
+
+`tx.table(...)` 上的类型化 `get`、`first`、`sole`、`find`、`cursor`、`value` 和 `pluck` 使用当前事务。请在提交或回滚前完成读取。事务结束后，延迟执行的读取不会改用连接池。
+
+分块与分页读取也使用当前事务，包括总数查询和列名探测。请在事务结束前读完所需页面。
 
 `timeout(Some(1))` 为 MySQL 只读查询设置一秒服务端时限，支持 `exists()` 和 `UNION`。传入 `None` 恢复服务端默认值。该提示仅在 MySQL 生效。
 
@@ -272,6 +282,8 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ## UNION
 
 调用 `union(&other)?` 去重，或用 `union_all(&other)?` 保留重复行。合并前设置的排序或行数限制作用于第一条查询，合并后设置的作用于合并结果。
+
+`openrust::db::table` 构建查询时不会立即解析默认连接。用 `db::union([left, right])` 去重，或用 `db::union_all([left, right])` 保留重复行。两者都接受表查询或同一模型的查询。空输入在预览或执行时返回错误；原有 `Db` 门面仍在收到空输入时立即返回错误。
 
 ### 组合子查询 {#composing-subqueries}
 
@@ -517,6 +529,10 @@ pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseRes
 
 向量查询使用 PostgreSQL 的 `pgvector` 扩展或 MariaDB 11.7 及以上版本的余弦距离。启用 PostgreSQL 扩展、声明列和索引的方法见[向量列](./migrations.md#vector-columns)。
 
+在类型化 SQL 中直接绑定 `Vector`。无论使用原生驱动还是 SQLx，MariaDB 都会收到按小端顺序打包的 `f32` 分量。向量不能为空，且所有分量必须是有限数。SQLite 和 MySQL 不接受类型化向量参数，包括 `None::<Vector>`。
+
+在 PostgreSQL 上，请将安装 `vector` 扩展的模式加入连接的搜索路径。即使 SQL 没有指定目标列或显式类型转换，`Vector` 和 `None::<Vector>` 也会按 `vector` 类型绑定。
+
 #### 向量表达式 {#vector-expressions}
 
 在 `Values` 中使用 `vector(&[f32])` 写入嵌入。读取时将结果解码为 `Vector`，可空列使用 `Option<Vector>`。在支持向量的驱动上，也可以通过 `database::query!` 绑定 `Vector` 参数。
@@ -725,6 +741,8 @@ pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Valu
 
 `unordered()` 清除已有的排序子句及其绑定。`latest` 追加降序，`oldest` 追加升序。数据表查询接受列名和 SQL 表达式，模型查询还接受声明式模型列。
 
+用 `let direction = input.direction.parse::<openrust::db::Direction>()?;` 解析请求参数，再调用 `.order_by(col("id").order(direction))`。声明式模型列也支持 `.order(direction)`。仅接受 `asc` 和 `desc`，不区分 ASCII 大小写。HTTP 处理器向上传递解析错误时返回 400。
+
 ```rust
 use openrust::database::{query::{Builder, col}, raw};
 
@@ -759,11 +777,21 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 ## 插入语句
 
-`insert` 接收一个或多个 `Record`，批量记录使用相同的列。`insert_or_ignore` 使用驱动原生的忽略行为，并返回影响行数。`insert_using` 接收目标列和选择查询。`insert_get_id` 从同一次执行结果取得主键。
+`insert` 和 `insert_or_ignore` 借用构建器。传入单个 `Values`、数组或 `Vec<Values>` 时，返回影响行数（`u64`）。空批次返回零。每行的列集合必须相同，列顺序可以不同。传入借用的 `Record` 切片时，`insert` 仍返回布尔值。
+
+自定义批次类型可以实现 `db::IntoRows`，在 `into_rows(self)` 中返回 `Vec<Values>`。查询构建器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一种批次类型。
+
+`insert_or_ignore` 使用驱动原生的忽略行为，并返回影响行数。`insert_using` 接收目标列和选择查询。`insert_get_id` 从同一次执行结果取得主键。
+
+`insert_using(["id", "name"], source)` 按值接收来源查询，在目标连接执行 `INSERT ... SELECT`。空列清单表示按表的列顺序插入。目标列不能是通配符、表达式或 JSON 路径。原先传入可变借用来源的调用改用 `insert_using_mut`。`insert_using` 和 `upsert` 均借用目标构建器。
+
+使用 `table("items as i")` 时，插入目标为不带别名的 `items`。`upsert` 更新表达式中的 `col("i.stock")` 引用已有行。调用 `truncate()` 时请直接使用不带别名的表名。
 
 在 MySQL 和 MariaDB 中，`insert_get_id` 将 `i64` 范围内的生成 ID 返回为 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。连接和事务均采用这一规则。
 
 ### 生成的主键与插入行 {#insert-results}
+
+`insert_get_id(values, "id")` 借用构建器，返回 `i64`。SQLite 和 PostgreSQL 返回指定列，MySQL 和 MariaDB 读取本次插入结果的自增 ID。原先传入 `Record` 并读取 `Value` 的调用改用 `insert_get_id_untyped(record)`。
 
 在 PostgreSQL 上使用 `insert_get_id_for(record, "item_key")` 返回指定主键列。其他驱动沿用原生生成 ID 的方式。PostgreSQL 的 `insert_or_ignore` 和 `insert_or_ignore_using` 使用 `ON CONFLICT DO NOTHING`。SQL Server 对这两种忽略冲突写入返回不支持。
 
@@ -849,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## 更新语句
 
-`update` 返回影响行数。`update_or_insert` 先检查记录是否存在，再执行写入。需要在一条 SQL 内处理插入和冲突时使用 `upsert`。`increment` 和 `decrement` 在 SQL 中运算，并可附带更新其他列。
+`update` 返回影响行数。`update_or_insert(attributes, values)` 接收两个 `Values`，从写库查找匹配行。命中时更新全部匹配行，若 `values` 为空则跳过更新。未命中时合并字段插入，同名字段以 `values` 为准。查找和写入不是原子操作，需要单条语句时使用 `upsert`。原先使用 `Record` 并返回布尔值的单行调用改用 `update_or_insert_untyped`。
 
 PostgreSQL 的联结或限额更新和删除通过 `ctid` 子查询选出目标行。
 
@@ -908,6 +936,8 @@ pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> 
         .await
 }
 ```
+
+`update`、`increment`、`decrement`、`delete` 和 `truncate` 借用构建器。`update` 接收非空 `Values` 或 `Record`。可用 `increment("stock", 2)` 增加库存，或用 `decrement("stock", col("reserved"))` 扣除预留量。需要同时更新其他字段时，将三参数调用迁至 `increment_with` 或 `decrement_with`。事务回滚后，无法再执行该事务中创建的待处理写入。
 
 ### SQL Server 联结与限额写入 {#sql-server-bounded-writes}
 
@@ -980,6 +1010,8 @@ SQL Server 执行原生 `TRUNCATE TABLE`，重置标识列起始值。若目标�
 
 在 PostgreSQL 和 MySQL 上，加锁查询的 `count`、`max` 等聚合会将读取行的锁持有到事务结束。PostgreSQL 会拒绝与 `GROUP BY`、`DISTINCT` 或 `HAVING` 同用的行锁。在 PostgreSQL 上需要这些操作时，可先锁定底层数据行，再执行聚合。
 
+用 `skip_locked()` 跳过已锁定的行，或用 `no_wait()` 在锁冲突时立即报错。两者默认使用更新锁。需要共享锁时先调用 `shared_lock()`。SQLite 省略行锁。自定义锁子句不能追加等待策略，联合查询结果不能加行锁。
+
 ### 原生锁定子句 {#native-locking-clauses}
 
 可向 `lock` 传入应用定义的 SQL 子句。MySQL 和 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同时使用 `force_index` 时，自定义锁必须写成 `WITH (...)` 列表。请勿将请求输入拼入子句。
@@ -1034,6 +1066,8 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ```
 
 ## 绑定类别 {#binding-categories}
+
+用 `let sql = query.to_sql_with_bindings()?;` 一次编译并预览表查询或模型查询。`sql.text()` 保留当前连接的占位符，例如 PostgreSQL 的 `$1`。`sql.bindings()` 按占位符顺序返回绑定值。调试输出包含 SQL 和绑定数量，不展开绑定值。`to_sql()` 仍返回字符串。
 
 `get_raw_bindings()` 按顺序返回 `select`、`from`、`join`、`where`、`group_by`、`having`、`order`、`union`、`unionOrder` 九类绑定。`set_bindings(values, kind)` 替换一类，`add_binding(value_or_values, kind)` 追加单值或一组值。类别传 `None` 默认使用 `where`，也可传 `Some("join")`；未知类别返回错误。这些方法通过 `Result` 消费并返回查询构建器。
 

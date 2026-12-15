@@ -683,6 +683,8 @@ async fn show(Bound(product): Bound<Product>) -> String {
 
 ## 重定向路由 {#redirect-routes}
 
+没有指定协议和主机的重定向模板在填入参数后，会把路径开头的多个斜杠合并为一个。例如，`//files.example.test/archive` 会变成站内路径 `/files.example.test/archive`。跨站跳转请使用完整地址，例如 `https://files.example.test/archive`。
+
 使用 `router.redirect(from, to)` 返回 302，`router.permanent_redirect(from, to)` 返回 301，或通过 `router.redirect_with_status(from, to, status)` 选择其他支持的状态。
 
 ```rust

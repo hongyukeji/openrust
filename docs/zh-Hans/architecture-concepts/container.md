@@ -64,6 +64,10 @@ fn main() -> Result<(), BindingResolutionError> {
 
 ## 解析
 
+队列、缓存、搜索和工作流驱动工厂共用应用容器的循环依赖检测。工厂经其他服务依赖自身尚未初始化的驱动时，解析返回错误。独立调用者可等待同一次初始化。工厂失败后可以重试。
+
+驱动在独立的应用作用域内初始化。取消等待不会取消工厂执行。同一轮的等待者共享成功或失败结果，失败后的新调用会重新初始化。
+
 套件 Provider 可调用 `app.register_services(|registrar| { registrar.discover(env!("CARGO_CRATE_NAME")); })`，登记自身 crate 中已编译的工厂、事件监听器、Artisan 命令函数和调度任务。每个应用只登记同一 crate 一次。Seeder 发现由应用 Builder 配置。
 
 使用 `ApplicationBuilder::with_services(|services| { ... })` 在 Provider 与已发现的工厂之后声明类型化实例和工厂。`services.config()` 读取已装配的配置，`services.config().section::<T>()` 返回类型化快照或解析错误，可根据返回值决定注册哪些服务。用 `instance`、`bind`、`singleton` 注册实例或工厂，用对应的 `_as` 方法注册 trait 对象。工厂借用 `&Container` 并返回 boxed Future。同类型按注册顺序覆盖。

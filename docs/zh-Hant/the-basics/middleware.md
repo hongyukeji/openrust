@@ -18,11 +18,24 @@
 
 ## 以非同步函式編寫中介軟體 {#function-middleware}
 
-使用 `#[middleware]` 將函式轉成型別化的中介軟體工廠。在 `&mut Request` 和 `Next` 之前宣告路由擷取項目及服務依賴，在其後宣告設定值。產生的工廠建立中介軟體值，每次請求會複製設定值。函式可傳回 `Response` 或 `Result<Response, HttpError>`。
+按值傳入 `Request` 時，`#[middleware]` 會產生與函式同名的型別。註冊 `pass_through` 時不加括號。`Next` 後的設定參數成為元組欄位。`Request` 前的參數使用 Axum 的 `FromRequestParts<()>` 擷取，失敗時直接回傳拒絕回應，不呼叫下游。回傳值可用 `Response` 或 `openrust::Result<Response>`。
+
+```rust
+use openrust::http::{Next, Request, Response, middleware};
+
+#[middleware]
+async fn pass_through(request: Request, next: Next) -> openrust::Result<Response> {
+    Ok(next.run(request).await)
+}
+```
+
+`make:middleware` 產生 `openrust::http::Middleware` 實作。其 `async fn handle(&self, request: Request, next: Next) -> openrust::Result<Response>` 可以將 `next` 傳給接收 `Next` 的輔助函式。保留借用請求的實作時，匯入 `openrust::contracts::http::Middleware`，將 `Next<'a>` 改為 `openrust::http::BorrowedNext<'a>`。
+
+使用 `#[middleware]` 將函式轉成型別化的中介軟體工廠。在 `&mut Request` 和 `BorrowedNext` 之前宣告路由擷取項目及服務依賴，在其後宣告設定值。產生的工廠建立中介軟體值，每次請求會複製設定值。函式可傳回 `Response` 或 `Result<Response, HttpError>`。
 
 ```rust
 use openrust::{
-    http::{HttpError, Next, Request, Response, StatusCode, abort, middleware},
+    http::{HttpError, BorrowedNext, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router, RoutingError},
 };
 
@@ -35,7 +48,7 @@ struct Article {
 async fn match_parity(
     Params(article): Params<Article>,
     request: &mut Request,
-    next: Next<'_>,
+    next: BorrowedNext<'_>,
     expected: u64,
 ) -> Result<Response, HttpError> {
     if article.id % 2 != expected {
@@ -117,15 +130,16 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 
 在 `with_middleware` 中呼叫 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全域、Web 和 API 堆疊中的相符項目。在 `web` 或 `api` 回呼中呼叫同名方法即可單獨修改一組。替換項目會插入每個堆疊的第一個相符位置，其餘相符項目會被移除。`contains` 和 `remove` 都可透過 Tower 層型別或 `Layer<L>` 比對。若要變更自訂命名群組的內容，請修改其註冊。
 
+`TrimStrings::except` 保留預設密碼欄位例外，並加入指定路徑。對現有實例使用 `trim.extend_exceptions(paths)` 追加例外。裁剪只移除首尾的 Unicode 空白字元和 NUL 字元。
+
 ```rust
 use openrust::{
-    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
     http::MiddlewareConfig,
 };
 
 fn configure(middleware: &mut MiddlewareConfig) {
-    let mut trim = TrimStrings::default();
-    trim.except(["reference"]);
+    let trim = TrimStrings::except(["reference"]);
     middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
 }
 ```
@@ -143,6 +157,10 @@ fn configure(middleware: &mut MiddlewareConfig) {
 multipart 表單須把 `_method` 放在第一個檔案欄位前。未宣告長度或超過全域緩衝額度的 URL 編碼表單，可透過標頭或查詢參數指定覆寫方法。應用程式需要自訂策略時，請使用 `MethodOverride::new`。
 
 ## Tower 層 {#tower-layers}
+
+使用 `MiddlewareGroup::apply_to_router(router)` 在 Axum 比對路由前執行中介層，未命中的請求也會經過該群組。獨立群組請直接傳入實例；未解析的名稱及未初始化的有狀態 API 中介層會在組裝時觸發 panic。原生 Tower 中介層可實作 `openrust::http::Around`，以 `AroundLayer` 包裝，透過 `call_next(next, request).await` 轉送請求。
+
+重用已設定的 Web 或 API 群組時，預設成員和編輯順序都會保留。一般路由在應用程式組裝時解析名稱；獨立路由使用呼叫時已有的設定遞迴展開巢狀群組，遇到循環參照會拒絕組裝。
 
 用 `openrust::http::layer` 包裝服務錯誤型別為 `Infallible` 的 Tower 層，可套用至單一路由、路由群組、資源動作或全域中介層堆疊。在 `with_middleware` 中透過 `prepend` 或 `append` 註冊全域層。全域層也處理路由錯誤回應，GET 和 HEAD 健康探測會略過全域堆疊。Tower 層傳遞原生 HTTP 請求時，處理器會在目前應用和請求作用域內執行。可用 `without_middleware_type` 按層型別排除繼承的路由層。
 

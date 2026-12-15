@@ -57,7 +57,11 @@ let ids = Db::table("query_scope_items")?
 
 ### Aggregates
 
-Use `count("*")`, `min("column")`, `max("column")`, `sum("column")`, or `avg("column")`. A count is an unsigned integer. Other aggregates preserve the driver's value type. MySQL exact decimals are returned as text. An empty sum returns zero.
+`count()` returns an unsigned integer. `min::<T>`, `max::<T>` and `sum::<T>` decode the result as `Option<T>`, and `avg` returns `Option<f64>`. All four borrow the builder and return `None` when no non-null values match. For grouped queries, select aggregate expressions and use `get`. For the previous `Value` results use `min_untyped`, `max_untyped`, `sum_untyped` or `avg_untyped`; only `sum_untyped` substitutes zero for an empty sum.
+
+For Eloquent, these aggregates respect global scopes. `distinct()` includes the model's columns even when you select a single field. Two different models with the same field value still contribute two rows. Use `count_column("rating")` to count non-null ratings.
+
+When aggregating a `db::union` or `db::union_all` without an outer join, a qualified column such as `b.id` can refer to a later branch. The builder matches its position to the first branch's output, including aliases, before applying ordering and limits.
 
 #### Aggregate Projections {#aggregate-projections}
 
@@ -130,6 +134,12 @@ Use `chunk_with(count, callback)`, `chunk_by_id_with(count, callback, column, al
 `select` sets the projection and `add_select` extends it. Columns accept an `as` alias. Use `distinct()` to remove duplicate rows. The dialect quotes identifiers and applies the connection's table prefix. Pass a trusted expression explicitly with `select_raw` or `Db::raw`. Bind values separately and select identifiers from application-defined names.
 
 Use `select_expression(expression, alias)` on Query Builder or an Eloquent query to append a trusted expression with bound values and a dialect-quoted alias.
+
+`exists()` and `doesnt_exist()` borrow the query. You can reuse the same builder for a count or a read, including inside a transaction. The original ordering and its bindings stay intact.
+
+Typed `get`, `first`, `sole`, `find`, `cursor`, `value` and `pluck` reads on `tx.table(...)` use that transaction. Finish reading before committing or rolling back. A deferred read cannot switch to a pooled connection once its transaction has ended.
+
+Chunked reads and pagination also stay in the transaction, including count queries and column discovery. Consume all pages before the transaction ends.
 
 `timeout(Some(1))` sets a one-second server deadline for MySQL read-only queries, including `exists()` and `UNION`. Pass `None` to restore the server default. The hint only applies to MySQL.
 
@@ -272,6 +282,8 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ## Unions
 
 Call `union(&other)?` to remove duplicate rows, or `union_all(&other)?` to keep them. An order or limit applied before the union belongs to the first query. Apply an order or limit after the union to affect the combined result.
+
+`openrust::db::table` builds a query without resolving the default connection immediately. Use `db::union([left, right])` for distinct rows or `db::union_all([left, right])` to keep duplicates. Both accept table queries or queries for the same model. An empty input fails when previewed or executed. The `Db` facade still returns an error immediately for empty input.
 
 ### Composing subqueries {#composing-subqueries}
 
@@ -517,6 +529,10 @@ For text from a search box, use the default mode on MySQL and MariaDB or `websea
 
 Vector queries use cosine distance on PostgreSQL with the `pgvector` extension and on MariaDB 11.7 or later. See [vector columns](./migrations.md#vector-columns) for enabling the PostgreSQL extension and declaring the column and index.
 
+In typed SQL, bind a `Vector` directly. MariaDB receives packed little-endian `f32` components with either the native or SQLx driver. Use a nonempty vector of finite numbers. SQLite and MySQL reject typed vector parameters, including `None::<Vector>`.
+
+On PostgreSQL, include the schema containing the `vector` extension in the connection's search path. Both `Vector` and `None::<Vector>` are bound as `vector` even when the SQL does not specify a target column or cast.
+
 #### Vector expressions {#vector-expressions}
 
 Use `vector(&[f32])` in `Values` to write an embedding. Decode a stored vector into `Vector`, or use `Option<Vector>` for a nullable column. `database::query!` also accepts a `Vector` as a bound parameter on the vector-capable drivers.
@@ -725,6 +741,8 @@ pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Valu
 
 `unordered()` removes existing sort clauses and their bindings. `latest` adds descending order, and `oldest` adds ascending order. Table queries accept names and SQL expressions. Model queries also accept declared model columns.
 
+Parse a request parameter with `let direction = input.direction.parse::<openrust::db::Direction>()?;` and use `.order_by(col("id").order(direction))`. Declared model columns also accept `.order(direction)`. Only `asc` and `desc` are valid, ignoring ASCII case. Propagating the parse error from an HTTP handler returns 400.
+
 ```rust
 use openrust::database::{query::{Builder, col}, raw};
 
@@ -759,11 +777,21 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 ## Insert Statements
 
-`insert` accepts one or more `Record` values. Each record in a batch has the same columns. `insert_or_ignore` returns the driver's affected-row count and uses its native ignore behavior. `insert_using` takes a column list and a select query. `insert_get_id` returns the key from the same execution result.
+`insert` and `insert_or_ignore` borrow the builder. Pass a single `Values`, an array, or a `Vec<Values>` to get the affected row count (`u64`). An empty batch returns zero. Rows must have the same columns, but their order can differ. With a borrowed `Record` slice, `insert` still returns a boolean.
+
+A custom batch type can implement `db::IntoRows` by returning a `Vec<Values>` from `into_rows(self)`. The query builder accepts the same batch type for `insert`, `insert_or_ignore` and `upsert`.
+
+`insert_or_ignore` returns the driver's affected-row count and uses its native ignore behavior. `insert_using` takes a column list and a select query. `insert_get_id` returns the key from the same execution result.
+
+`insert_using(["id", "name"], source)` consumes the source query and executes `INSERT ... SELECT` on the target connection. Pass an empty column list to use table order. Wildcards, expressions and JSON paths are not target column names. Use `insert_using_mut` for the previous mutable source argument. Both `insert_using` and `upsert` borrow the target builder.
+
+For `table("items as i")`, inserts target `items` without the alias. In an `upsert` update expression, `col("i.stock")` refers to the existing row. Use the physical table name without an alias for `truncate()`.
 
 On MySQL and MariaDB, `insert_get_id` returns generated IDs as `Value::Integer` when they fit in `i64`. Larger IDs use `Value::Unsigned`. This applies to both connections and transactions.
 
 ### Generated IDs and inserted rows {#insert-results}
+
+`insert_get_id(values, "id")` borrows the builder and returns an `i64`. SQLite and PostgreSQL return the named column. MySQL and MariaDB use the generated ID from the insert result. For the previous `Record` input and `Value` result, use `insert_get_id_untyped(record)`.
 
 Use `insert_get_id_for(record, "item_key")` to return a named key column on PostgreSQL. Other drivers keep their native generated ID behavior. PostgreSQL also uses `ON CONFLICT DO NOTHING` for `insert_or_ignore` and `insert_or_ignore_using`. SQL Server reports that these ignore operations are unsupported.
 
@@ -849,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## Update Statements
 
-`update` returns the affected row count. `update_or_insert` performs an existence check followed by a write. Use `upsert` when the insert and conflict handling must run in one statement. `increment` and `decrement` perform arithmetic in SQL and can set extra columns.
+`update` returns the affected row count. `update_or_insert(attributes, values)` takes two `Values` and checks the writer for matches. It updates all matching rows unless `values` is empty. If no row matches, it inserts the merged fields, with `values` taking precedence. This is not atomic: use `upsert` for a single statement. For the previous single-row `Record` and boolean contract, use `update_or_insert_untyped`.
 
 PostgreSQL applies joins and limits on updates or deletes by selecting the target rows in a subquery using `ctid`.
 
@@ -908,6 +936,8 @@ pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> 
         .await
 }
 ```
+
+`update`, `increment`, `decrement`, `delete` and `truncate` borrow the builder. Pass a nonempty `Values` or `Record` to `update`. Use `increment("stock", 2)` or `decrement("stock", col("reserved"))` for arithmetic. To update additional fields in the same statement, migrate three-argument calls to `increment_with` or `decrement_with`. A pending write captured in a transaction cannot run after rollback.
 
 ### SQL Server joined and limited writes {#sql-server-bounded-writes}
 
@@ -980,6 +1010,8 @@ Use `lock_for_update` or `shared_lock` inside a transaction. `lock(true)` and `l
 
 On PostgreSQL and MySQL, `count`, `max`, and other aggregates on a locked query keep the lock on the rows they read until the transaction ends. PostgreSQL rejects row locks combined with `GROUP BY`, `DISTINCT`, or `HAVING`. Apply a lock to a query selecting base rows before aggregating when you need those shapes on PostgreSQL.
 
+Use `skip_locked()` to skip locked rows or `no_wait()` to fail immediately on a lock conflict. Both request an update lock by default. Call `shared_lock()` first to keep a shared lock. SQLite omits row locks. Do not apply these policies to custom lock clauses or lock a union result.
+
 ### Native locking clauses {#native-locking-clauses}
 
 Pass an application-defined SQL clause to `lock` for options such as `FOR UPDATE SKIP LOCKED` on MySQL and PostgreSQL or `WITH (UPDLOCK, ROWLOCK, READPAST)` on SQL Server. On SQL Server, a custom lock combined with `force_index` must use a `WITH (...)` list. Never put request input into the clause.
@@ -1034,6 +1066,8 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ```
 
 ## Binding Categories {#binding-categories}
+
+Use `let sql = query.to_sql_with_bindings()?;` to preview a table or model query in one compilation. `sql.text()` contains placeholders such as `$1` on PostgreSQL. `sql.bindings()` returns their values in order. Debug output includes the SQL and binding count, not the bound values. `to_sql()` still returns a string.
 
 `get_raw_bindings()` returns the ordered categories `select`, `from`, `join`, `where`, `group_by`, `having`, `order`, `union`, and `unionOrder`. `set_bindings(values, kind)` replaces a category; `add_binding(value_or_values, kind)` appends to it. Use `None` for the default `where` category or `Some("join")` for an explicit category. Unknown categories return an error. These methods consume and return the builder through `Result`.
 

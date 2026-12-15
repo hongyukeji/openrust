@@ -25,6 +25,10 @@ pub struct Member {
 
 ## 型別化驗證連結 {#typed-verification-links}
 
+已登入使用者開啟含重複 `signature` 或 `expires` 參數的連結時，處理器回傳 403，不會呼叫提供者寫入驗證狀態。轉寄連結時請保留原始簽章查詢字串。
+
+`EmailVerification<U>` 使用 `auth::id_string(&user.auth_id())` 產生並核對連結中的使用者識別碼。字串保留原文，其他識別碼採用 JSON 表示。若自訂使用者的舊認證識別碼與此結果不同，請重新傳送驗證連結。
+
 在 `web` 路由群組的處理器中接收 `EmailVerification<Member>`。將傳送處理器註冊為有速率限制的 POST 路由，將標記的處理器註冊為含有 `{id}` 和 `{hash}` 的 GET 路由。實作 `From<&Member> for Address` 指定收件者。
 
 型別化工作階段使用者派生 `MustVerifyEmail` 後，HTTP 啟動前必須註冊 `verify_email` 頁面。僅為支援電子郵件驗證的型別化工作階段使用者標記驗證頁面。設定頁面期間，獨立 Artisan 命令仍可執行。

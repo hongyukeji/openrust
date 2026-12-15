@@ -1,5 +1,17 @@
 # 验证
 
+嵌套映射可使用 UUID、ULID、IP 地址、字符或布尔值作为键。解码成功后，验证规则按规范化的键查找成员，错误路径保留提交时的拼写。不同键解码为同一个值时，验证会报告键冲突。列表和映射的值也可使用 `NonZeroU32` 等非零整数类型。
+
+整数映射键使用规范十进制写法：可以用 `0`、`1` 和有符号的 `-1`，不能用 `01`、`+1` 或 `-0`。要保留前导零，请使用字符串键。表单的布尔键 `on` 与 `true` 会发生冲突。嵌套映射还支持用 `jiff::Timestamp`、本地日期、时间、日期时间和 `jiff::SignedDuration` 作键。
+
+如果 `counts` 使用整数键，`counts[01]` 的错误路径为 `counts.01`，保留提交时的拼写。在验证错误预算内，一次请求可以同时报告多个非法键。
+
+例如，声明 `type Counts = BTreeMap<u32, u8>` 后，提交 `counts[01]=2&counts[3]=300` 可同时报告 `counts.01`（键不合法）和 `counts.3`（值超出范围）。
+
+表单列表内嵌集合时，验证错误保留提交时的下标。例如，即使列表中只有一个组，`groups[9][contacts][5][name]` 的错误路径仍为 `groups.9.contacts.5.name`。
+
+集合字段声明 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 时，验证器会先转换嵌套的文本值，再查找去重后保留的集合成员。映射键保留原大小写。例如，转大写会将 `{"regionCode":"eu"}` 转为 `{"regionCode":"EU"}`。
+
 ## 验证已构造的值 {#validating-a-constructed-value}
 
 为结构体派生 `Validate`，即可在命令、导入任务或服务中验证已经构造的记录。
@@ -392,6 +404,8 @@ API 客户端收到 422 和字段错误。使用会话的浏览器会回到表�
 
 需要先汇总多条错误时，从 `openrust::validation` 引入 `InvalidInput`，对每个问题调用 `add(field, message)`。有错误时用 `Err(errors.into())` 返回。要跳转到指定位置，可返回 `Redirect::to("/cart").with_errors(errors)`。两种方式都可以用 `errors.for_form("booking")` 指定错误袋。
 
+重定向需要 `_form` 时，会在写入任何闪存数据前读取输入。正文超时（408）或超限（413）会中止重定向，不会留下部分闪存数据。所有错误袋都通过 `for_form` 指定时，跳过这次读取。不同错误袋可以共存，同一错误袋以最后一次写入为准。
+
 用 `view("booking.form", ()).with_errors(&errors)` 直接渲染错误，不写入下一次请求的会话。`View` 和 `Redirect` 都接受错误对象或其引用。表单名依次取显式 `for_form`、已读取的 `_form`、验证类型声明的表单名和 `default`。在 MiniJinja 中用 `error("email", form="booking")` 读取具名错误。
 
 ### 枚举和 ID 字段 {#enum-and-id-fields}
@@ -427,6 +441,10 @@ struct StorePost {
 无法识别的 Serde 枚举成员名使用提交字段的标准枚举验证消息，缺少必填字段使用必填消息。响应报告字段名，不回显被拒绝的值或 Serde 的枚举列表。可用 `#[validate(invalid = "请选择可见性。")]` 自定义字段无法解码时的消息。
 
 ### 嵌套输入对象 {#nested-objects}
+
+嵌套字段可用 `serde_json::Value` 或 `serde_json::Map<String, Value>` 接收原始 JSON。比较两个原始 JSON 字段时，`same` 和 `different` 忽略对象键的顺序，但保留数组顺序。对对象使用 `contains(1)` 时，只查找值中的数字 `1`，不匹配字符串 `"1"` 或名为 `"1"` 的键。
+
+列表和映射的值可以使用 `jiff::civil::DateTime`、`jiff::civil::Time`、`jiff::Zoned`、`jiff::SignedDuration` 和 `ExactDuration`。条件规则按解析后的值比较前四种类型以及 UUID、ULID 和 IP 地址。例如，IPv6 地址 `::1` 与 `0:0:0:0:0:0:0:1` 相等。`ExactDuration` 不匹配文本条件。
 
 为每个嵌套对象定义自己的 `#[openrust::input]` 类型。外层输入也会执行嵌套对象的规则，包括列表和映射中的对象。只有接收请求的外层类型需要声明提交授权。
 
@@ -482,6 +500,10 @@ struct UpdateRoles {
 
 文本比较区分大小写。比较参数按声明的成员类型解析，因此 `contains("1")` 能匹配 `Vec<u64>` 中解码后的整数。原始 JSON 成员仍区分字符串 `"1"` 和数字 `1`。
 
+在 `Vec<String>` 中，`contains(1)` 不匹配 `"1"`。在 `Vec<Decimal>` 中，`contains("1.00")` 能匹配 `1.0`。`doesnt_contain` 使用相同的比较规则。映射只比较值，不比较键。
+
+对于类型化的十进制数，`confirmed` 将 `1.0` 和 `1.00` 视为相等，`distinct` 会拒绝同时包含这两个值的列表。比较不会改变解码后的小数位数。嵌套对象中的集合忽略成员顺序，列表则保留顺序。
+
 对于 `BTreeSet` 等集合，`max_items` 检查原始提交数量，`min_items` 检查解码后的成员数量。`distinct` 会拒绝在解码或字段转换时合并的重复项。
 
 ### 自定义消息和标签 {#custom-messages-and-labels}
@@ -531,6 +553,12 @@ JSON 解码重试时可以跳过已读取的序列前缀。新增错误及恢复
 ### 文本、选项与位数 {#typed-text-rules}
 
 可在类型化输入上直接声明文本规则。位数规则统计 ASCII 数字。需要保留前导零时 使用 `String`。`same` 和 `different` 与所在对象中被引用字段的解码值比较。输入声明中的 `one_of` 和 `not_one_of` 按字段类型解释文本候选。例如 `"02"` 匹配整数 `2`，`"on"` 匹配 `true`。字符串逐字比较，保留前导零并区分大小写。程序化 `Rule::one_of` 和 `Rule::not_one_of` 对传入的 JSON 值按类型和值比较。
+
+对于 `Decimal` 字段，`one_of("1.00")` 接受 `1.0`，`not_one_of("1.00")` 则拒绝它。`required_if` 等条件规则也按十进制数值比较。
+
+对 `jiff::Zoned` 字段，`one_of` 和 `not_one_of` 比较同一时刻，时区可以不同。浮点候选必须在字段精度下为有限值。`Option`、`Sometimes` 或 `Box` 包装的 JSON 值沿用标量匹配，例如 `one_of("1")` 接受 JSON 的 `true`。
+
+用 `same` 或 `different` 比较类型化字段时，`Decimal` 值 `1.00` 等于整数 `1`，但不等于字符串 `"1.00"`。两个集合的成员顺序不同仍可相等。
 
 ```rust
 #[openrust::input]
@@ -640,6 +668,8 @@ struct Appointment {
 查询字符串接受原始方括号，例如 `?filter[status]=active&sort[]=name`。路径和片段中的方括号应写为 `%5B` 和 `%5D`。验证会保留提交的字符串。
 
 查询字符串和表单中的类型化列表接受不连续的数字键。例如，`items[10]=pen&items[2]=paper` 解码为 `["paper", "pen"]`。请使用 `0` 和 `2` 这类规范的非负整数键。如果键 `10` 的值未通过验证，错误使用提交时的路径 `items.10`。映射字段保留其键。
+
+稀疏列表解码失败时，后续诊断按数字键顺序从失败项开始。之前已经成功解码的元素不会再次占用诊断预算。
 
 JSON 中的类型化列表也接受使用这类键的对象。例如，`{"items":{"10":"pen","2":"paper"}}` 按与表单相同的顺序解码列表。类型化映射仍接收 `"10"` 和 `"2"` 两个键。
 
@@ -1451,6 +1481,10 @@ struct RegionalQuery {
 `field.submitted_value()` 读取当前字段类型转换前的值。`field.input.submitted()` 按客户端提交时使用的键读取完整输入，包括别名和上传文件。这两个入口读取的是经过请求中间件和输入准备的解析结果。例如表单提交的 `2` 在该视图中仍为字符串，类型化验证值则可以是数字。
 
 用 `InputValue::as_exact_number` 将 JSON 数值读取为 `InputNumber`，再用 `as_str()` 取得含尾零和指数写法的数字文本。类型转换改变当前值时，可从提交字段读取原值。对 `InputValue` 做穷尽匹配时，需要处理 `Number` 分支。
+
+用 `InputValue::get` 按字面键读取对象。`value.get("a.b")` 读取键 `a.b`，而 `value.get("a").and_then(|a| a.get("b"))` 读取嵌套成员。键不存在或值不是对象时返回 `None`。对象内的上传文件和数字原文会保留。穷举匹配时需增加 `InputValue::Container` 分支，也可以改用访问器。
+
+用 `value.at(0)` 读取数组首项。`value.array()` 和 `value.object()` 遍历类型化成员，保留上传文件和数字原文。`as_array()` 和 `as_object()` 返回 JSON 视图。
 
 ```rust
 use openrust::http::UploadedFile;

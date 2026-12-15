@@ -66,6 +66,8 @@ schedule.exec("node").args(["scripts/report.js"]);
 schedule.shell("node scripts/report.js > storage/logs/report.txt");
 ```
 
+Use a registered command name or an explicit alias with `command()`. Interactive abbreviations are not accepted. You can schedule application commands such as `schedule:probe`, but neither `command()` nor `command_args()` can invoke built-in scheduler commands.
+
 ### Scheduling queued jobs
 
 Pass a typed job to `schedule.job(job)`. Each run serializes the job again and allocates a new job ID. `on_connection` and `on_queue` override the job's routing. Use `job_payload` to schedule a manually constructed payload.
@@ -137,7 +139,11 @@ Nested groups inherit the outer settings. A nested group or individual task can 
 
 ## Preventing overlaps and selecting one server
 
-`without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 24 hours. Import `openrust::time::ToSpan` and call `without_overlapping_for(10.minutes())?` to set a different lease. Standard durations and integer minutes are also accepted. The lease must be positive. `on_one_server()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
+`without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 24 hours. Import `openrust::time::ToSpan` and call `without_overlapping_for(10.minutes())?` to set a different lease. Standard durations and integer minutes are also accepted. The lease must be positive. `on_one_runner()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
+
+`on_one_server()` remains an alias. Use `environments(["production", "staging"])` on a task or a group to restrict where it runs. An empty list allows all environments.
+
+The election and overlap lock keys now include the sub-minute interval. Stop all old runners and let active tasks finish before starting the new runners. Old and new versions use different keys.
 
 All runners must use the same shared cache store and namespace for cross-server locking. Use the application's default shared store or select one with `schedule.use_cache("redis")`.
 
@@ -257,6 +263,10 @@ Use `user("account")` on a task or group to run scheduled Artisan commands and e
 On Windows ARM64, the background child uses the same application executable. File and Redis caches both support releasing the overlap lock after success, a nonzero command exit, or a failed after hook. When the parent exits, callers capturing its stdout and stderr can read EOF while the background task is still running.
 
 ## Events {#events}
+
+Listen for typed events from `openrust::schedule::events` with `Event<ScheduledTaskFailed>` or another lifecycle event. `ScheduledTaskStarting` and `ScheduledTaskSkipped` expose `task`. `ScheduledTaskFinished` exposes `result` after completion hooks and lock release. A failed task then emits `ScheduledTaskFailed` with the same result. A filter or lock acquisition error emits only `ScheduledTaskFailed`. A typed listener error fails the run without stopping other tasks.
+
+The following events use `openrust::console::events`.
 
 Import the scheduling event types from `openrust::console::events`. Register a listener in the application assembly scope. This example assumes a `ScheduleEvents` listener and a `console_error` adapter that converts registration errors to `ConsoleError`.
 

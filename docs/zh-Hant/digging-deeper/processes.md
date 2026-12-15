@@ -33,7 +33,11 @@ assert_eq!(result.output(), b"test");
 
 原生 `ProcessResult` 提供命令列、可選的結束碼、透過 `output()` 和 `error_output()` 讀取的文字，以及透過 `output_bytes()` 和 `error_output_bytes()` 讀取的原始位元組。程序被訊號終止時沒有結束碼。執行失敗時，`ensure_successful()` 傳回包含結果的 `ProcessFailed`。超過執行時限時，可將應用程式錯誤向下轉型為 `ProcessTimedOut`，讀取已擷取的結果、時限及是否為閒置逾時。Factory 和 Facade 消費者使用 `FactoryProcessResult`，保留命令及位元組輸出方法。
 
+只需要最終結果或 `on_output` 回呼時，使用 `run()`，它不會額外快取一份輸出串流。需要自行讀取輸出區塊時，使用 `start()`。
+
 原生 `Process::start()` 傳回 `RunningProcess`。可透過 `chunks()` 一次性取得輸出串流，或用 `wait_until` 消費資料區塊直到符合條件。輸出串流包含剩餘的資料區塊，最終結果仍保留全部擷取的輸出。子程序結束後仍可讀取其程序 ID。
+
+主程序結束後，原生介面最多再讀取 100 毫秒的輸出。背景子程序可以繼續執行，繼承的管道不會讓 `wait()` 無限等待。呼叫 `wait()` 或 `stop()` 時會立即釋放尚未取走的輸出佇列。已透過 `chunks()` 取出的串流、`on_output` 回呼和最終結果的輸出擷取設定不受影響。
 
 ```rust
 use openrust::{process::Process, stream::StreamExt};

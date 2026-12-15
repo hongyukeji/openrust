@@ -16,7 +16,7 @@ OpenTelemetry 在 HTTP 入口延續有效的 W3C 追蹤上下文，並在用戶�
 
 啟用選用的 `opentelemetry` 功能後，使用 `builder.with_logging(|logging, _| { logging.tracer_provider(provider); })` 傳入 SDK 追蹤提供者。最後註冊的提供者生效。日誌守衛在 `flush()` 時送出待匯出的 span，釋放時關閉提供者。不要與需要在應用程式結束後繼續執行的匯出器共用該提供者。僅啟用功能不會啟動匯出。
 
-檔案和標準串流輸出各自按需啟動背景執行緒。一個輸出佇列已滿時，其他輸出仍可接收事件。呼叫 `set_default_driver` 切換預設通道後，後續事件使用新通道的篩選規則。修改已快取的通道設定後，呼叫 `forget_channel` 清除該通道和引用它的堆疊通道。新增的動態規則從新建的 span 開始追蹤。
+檔案和標準串流輸出各自按需啟動背景執行緒。一個輸出佇列已滿時，其他輸出仍可接收事件。呼叫 `set_default_driver` 切換預設通道後，後續事件使用新通道的篩選規則。修改已快取的通道設定後，呼叫 `forget_channel` 清除該通道即可。直接或間接引用它的堆疊通道會在下次使用時自動重建。新增的動態規則從新建的 span 開始追蹤。
 
 啟動時，框架依預設堆疊通道的各輸出獨立篩選。例如設定 `LOG_LEVEL=info`，再將一個輸出的 `level` 設為 `warn,[checkout]=debug`，只有該輸出在 checkout span 內接收 DEBUG 訊息。
 

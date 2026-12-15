@@ -120,39 +120,26 @@ pub fn directory(users: Paginator<String>) -> Page {
 
 ## Live props {#live-props}
 
-Use `inertia::on(&event)` to subscribe to all channels declared by an event, including its runtime broadcast name. To select a channel without constructing an event, implement `BroadcastName` and use `on_channel`. Use the same fixed name when broadcasting the event. For local development, configure the Reverb broadcast connection and run `./artisan reverb:start`. Configure your frontend client to subscribe and request a partial reload when the event arrives.
+`inertia::on(&event)` subscribes to all channels returned by `Broadcast::broadcast_on`, using the runtime event name. Channel errors propagate, and an empty channel list is an error. `on_channel` uses the derived name without constructing an event. Legacy `ShouldBroadcast` events can still implement `BroadcastName` for `on_channel`.
+
+Replace explicit `inertia::on::<OrderUpdated>(&event)` calls with `inertia::on(&event)` so the event determines the error type. For local development, configure the Reverb connection, run `./artisan reverb:start`, and configure the frontend to reload the matching props when the event arrives.
 
 ```rust
 use openrust::{
-    contracts::{broadcasting::ShouldBroadcast, events::Event},
-    broadcasting::BroadcastChannel,
-    http::HttpError,
-    inertia::{self, BroadcastName, Page, props},
+    broadcast::Channel,
+    event::Event,
+    inertia::{self, Page, props},
 };
 
+#[derive(Event)]
+#[event(broadcast(private = "orders", name = "order.updated"))]
 pub struct OrderUpdated;
 
-impl Event for OrderUpdated {
-    fn name(&self) -> &str {
-        Self::NAME
-    }
-}
-
-impl ShouldBroadcast for OrderUpdated {
-    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
-        vec!["orders".into()]
-    }
-}
-
-impl BroadcastName for OrderUpdated {
-    const NAME: &'static str = "OrderUpdated";
-}
-
-pub fn orders() -> Result<Page, HttpError> {
+pub fn orders() -> openrust::Result<Page> {
     Ok(inertia::render("Orders/Show", props! {
         order => inertia::live("shipped", inertia::on(&OrderUpdated)?),
         metrics => inertia::lazy(|| async { 42 })
-            .live(inertia::on_channel::<OrderUpdated>("orders")),
+            .live(inertia::on_channel::<OrderUpdated>(Channel::private("orders")?)),
     }))
 }
 ```

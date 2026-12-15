@@ -66,6 +66,8 @@ schedule.exec("node").args(["scripts/report.js"]);
 schedule.shell("node scripts/report.js > storage/logs/report.txt");
 ```
 
+`command()` 只接受已註冊的完整命令名稱或明確宣告的別名，不能使用互動式縮寫。可以排程應用程式自訂的 `schedule:probe` 等命令，但 `command()` 和 `command_args()` 都不能呼叫內建排程命令。
+
 ### 排程佇列任務
 
 用 `schedule.job(job)` 排程型別化任務。每次執行時重新序列化任務並產生新 ID。用 `on_connection` 和 `on_queue` 覆寫任務路由。手動建立的酬載用 `job_payload` 排程。
@@ -137,7 +139,11 @@ schedule
 
 ## 防止重疊與單機執行
 
-`without_overlapping()` 在執行期間持有快取鎖，任務完成或發生錯誤後釋放。預設租期為 24 小時。匯入 `openrust::time::ToSpan` 後可用 `without_overlapping_for(10.minutes())?` 調整。也支援標準函式庫時長與整數分鐘，租期必須大於零。`on_one_server()` 為每個事件在每分鐘選出一個執行者。回呼或佇列任務啟用互斥前，需要用 `name` 設定穩定且唯一的名稱。
+`without_overlapping()` 在執行期間持有快取鎖，任務完成或發生錯誤後釋放。預設租期為 24 小時。匯入 `openrust::time::ToSpan` 後可用 `without_overlapping_for(10.minutes())?` 調整。也支援標準函式庫時長與整數分鐘，租期必須大於零。`on_one_runner()` 為每個事件在每分鐘選出一個執行者。回呼或佇列任務啟用互斥前，需要用 `name` 設定穩定且唯一的名稱。
+
+`on_one_server()` 仍可作為別名使用。任務和任務群組都可以透過 `environments(["production", "staging"])` 限定執行環境，空清單表示不限制。
+
+選舉鎖和防重疊鎖的鍵現在包含分鐘內的重複間隔。新舊版本的鎖鍵不同，升級時先停止所有舊排程器，等待執行中的任務結束，再啟動新版本。
 
 跨執行個體互斥要求所有執行者使用相同的共用快取儲存及命名空間。可使用應用程式預設的共用儲存，或用 `schedule.use_cache("redis")` 指定。
 
@@ -257,6 +263,10 @@ schedule
 在 Windows ARM64 上，背景子程序使用同一個應用程式執行檔。命令成功、以非零代碼結束或後置鉤子失敗後，檔案快取和 Redis 快取均可釋放重疊鎖。父程序結束後，呼叫端即可從其 stdout 和 stderr 讀到 EOF，背景任務可以繼續執行。
 
 ## 事件 {#events}
+
+透過 `Event<ScheduledTaskFailed>` 等型別監聽 `openrust::schedule::events` 中的排程事件。`ScheduledTaskStarting` 和 `ScheduledTaskSkipped` 提供 `task`。完成掛鉤和解鎖之後，`ScheduledTaskFinished` 提供 `result`，任務失敗時隨後以相同結果派發 `ScheduledTaskFailed`。篩選器或取得鎖定時發生錯誤只派發 `ScheduledTaskFailed`。型別化監聽器發生錯誤會使排程命令失敗，但不會中斷其他任務。
+
+下文介紹 `openrust::console::events` 中的事件。
 
 從 `openrust::console::events` 匯入排程事件型別，並在應用程式組裝作用域註冊監聽器。範例使用自訂的 `ScheduleEvents` 監聽器，以及將註冊錯誤轉為 `ConsoleError` 的 `console_error`。
 

@@ -2,15 +2,23 @@
 
 用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定广播入队的默认连接和队列。普通事件和类型化事件均可分别覆盖这两个值。立即广播不经过队列。默认广播连接无效或广播队列连接不存在时，启动返回 `StartupError::Broadcast`。
 
+原生广播队列任务名为 `broadcast.deliver.v1`。Worker 显示事件类型，匿名广播则显示广播名称。最多尝试三次，两次重试分别等待 1 秒和 5 秒。Reverb 返回 HTTP 4xx 时停止重试，408、409 和 429 除外。
+
+Reverb 每批最多发布到 100 个频道，逐批签名。只有 HTTP 2xx 表示成功。遇到重定向或其他错误时停止发送后续批次。队列重试从第一批重新开始，消费者应能处理重复投递。
+
 ## 广播连接
 
 通过 `BROADCAST_CONNECTION` 选择 `config/broadcasting.rs` 中的连接。默认 `null` 连接丢弃投递。`log` 驱动将频道名、事件名、载荷和来源套接字写入应用日志。
+
+使用类型化配置时，通过 `serde_json::to_value` 序列化 `openrust::config::broadcasting::Broadcasting::from_env(env)`。默认连接 `discard` 与骨架的 `null` 一样丢弃投递。用 `add_connection` 注册 `Reverb::new(app_id, key, secret).endpoint(origin)`。端点只接受 HTTP 或 HTTPS 源地址；超时默认 10 秒，必须为正值。代理带路径时使用 `options`，不要同时设置 `endpoint`。
 
 Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造函数。管理器将所选连接的配置传给该构造函数。驱动实现 `Broadcaster`，负责投递事件并生成授权响应。
 
 ## 频道授权
 
 通过 `Routing::channels` 注册类型化私有频道处理器。框架在 Web 中间件组注册 POST `/broadcasting/auth`，启用请求伪造防护和作用域模型绑定。授权响应使用 `Cache-Control: no-store, private`。现有使用 `Broadcast::channel` 与 `with_broadcasting` 的应用保留 GET 和 POST 授权路由。
+
+Reverb 在调用授权回调前检查 `socket_id`。它由两组非空 ASCII 数字和中间的一个点组成，总长不超过 200 字节。连接 ID 格式错误或私有、在线频道名称为空时返回 400。公开频道和 `private-encrypted-` 频道不允许在此授权，返回 403。请求体读取失败时保留原始 HTTP 状态码。
 
 类型化注册函数接收 `&mut Channels`，可注册 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的异步处理器。仍使用默认认证守卫。
 

@@ -66,6 +66,8 @@ schedule.exec("node").args(["scripts/report.js"]);
 schedule.shell("node scripts/report.js > storage/logs/report.txt");
 ```
 
+`command()` 只接受已注册的完整命令名或显式别名，不能使用交互式缩写。可以调度应用自定义的 `schedule:probe` 等命令，但 `command()` 和 `command_args()` 都不能调用内置调度命令。
+
 ### 调度队列任务
 
 用 `schedule.job(job)` 调度类型化任务。每次执行时重新序列化任务并生成新 ID。用 `on_connection` 和 `on_queue` 覆盖任务路由。手工构造的载荷用 `job_payload` 调度。
@@ -137,7 +139,11 @@ schedule
 
 ## 防止重叠与单机执行
 
-`without_overlapping()` 在执行期间持有缓存锁，任务完成或报错后释放。默认租期为 24 小时。导入 `openrust::time::ToSpan` 后可用 `without_overlapping_for(10.minutes())?` 调整。也支持标准库时长和整数分钟，租期必须大于零。`on_one_server()` 为每个事件在每分钟选出一个执行者。回调或队列任务启用互斥前，需要用 `name` 设置稳定且唯一的名称。
+`without_overlapping()` 在执行期间持有缓存锁，任务完成或报错后释放。默认租期为 24 小时。导入 `openrust::time::ToSpan` 后可用 `without_overlapping_for(10.minutes())?` 调整。也支持标准库时长和整数分钟，租期必须大于零。`on_one_runner()` 为每个事件在每分钟选出一个执行者。回调或队列任务启用互斥前，需要用 `name` 设置稳定且唯一的名称。
+
+`on_one_server()` 仍可作为别名使用。任务和任务组都可以通过 `environments(["production", "staging"])` 限定运行环境，空列表表示不限制。
+
+选举锁和防重叠锁的键现在包含分钟内的重复间隔。新旧版本的锁键不同，升级时先停止所有旧调度器，等待在途任务结束，再启动新版本。
 
 跨实例互斥要求所有执行者使用同一共享缓存存储及命名空间。可以使用应用默认的共享存储，或用 `schedule.use_cache("redis")` 指定。
 
@@ -257,6 +263,10 @@ schedule
 在 Windows ARM64 上，后台子进程使用同一个应用可执行文件。命令成功、非零退出或后置钩子失败后，文件缓存和 Redis 缓存均可释放重叠锁。父进程退出后，调用方即可从其 stdout 和 stderr 读到 EOF，后台任务可以继续执行。
 
 ## 事件 {#events}
+
+通过 `Event<ScheduledTaskFailed>` 等类型监听 `openrust::schedule::events` 中的调度事件。`ScheduledTaskStarting` 和 `ScheduledTaskSkipped` 提供 `task`。完成钩子和解锁之后，`ScheduledTaskFinished` 提供 `result`，任务失败时随后以相同结果派发 `ScheduledTaskFailed`。过滤器或申请锁报错只派发 `ScheduledTaskFailed`。类型化监听器报错会使调度命令失败，但不会中断其他任务。
+
+下文介绍 `openrust::console::events` 中的事件。
 
 从 `openrust::console::events` 导入调度事件类型，并在应用装配作用域注册监听器。示例使用自定义的 `ScheduleEvents` 监听器和将注册错误转为 `ConsoleError` 的 `console_error`。
 

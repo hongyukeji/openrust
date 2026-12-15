@@ -1,5 +1,15 @@
 # 密码重置
 
+在处理器中注入 `openrust::auth::Passwords<User>`，用户类型须与 `web` 会话守卫一致。默认 Eloquent 提供器在重置时从主库读取用户。自定义类型化提供器的登录字段不是邮箱时须实现 `find_by_email`。
+
+为含 `{token}` 的 GET 页面标记 `#[auth::page(reset_password)]` 后调用 `send_reset_link(email)`。骨架已为 `openrust::mail::Address` 实现 `From<&User>`。通过 `send_reset_link_with(email, send)` 自行投递时，不要求标记页面或转换邮件地址。
+
+默认缓存须支持锁。未知邮箱和 60 秒内的重复请求均返回成功但不投递。`validate(email, token)` 不消耗链接，`reset(email, token, &password)` 在写入密码前消耗令牌。请求带会话时，其他会话的清理安排在保存后执行。
+
+支持主动清理的会话驱动仅删除用户和旧凭据指纹均匹配的其他会话。缺少指纹或同时登录其他守卫的会话会保留。不能仅靠主动清理保证所有驱动上的旧会话失效。
+
+`openrust::auth::ResetPasswordEmail` 携带重置链接和令牌，默认邮件视图显示 60 分钟有效期。可用 `resources/views/vendor/auth/reset-password.blade.html` 覆盖视图，使用 `$url` 和 `$minutes`。单独发送邮件不会签发或验证令牌。
+
 ## 请求密码重置链接
 
 注册接收重置请求和渲染表单的路由。给表单处理器加上 `#[auth::page(reset_password)]`，并在路由中声明 `{token}`。链接的查询字符串包含邮箱地址。应用也可以沿用命名路由 `password.reset`。密码代理通过配置的提供器查找用户，用户通过 `Authenticatable` 提供 `CanResetPassword` 能力。

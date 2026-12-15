@@ -261,6 +261,8 @@ use openrust::{http::middleware::CacheHeaders, time::ToSpan};
 route.middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
 ```
 
+`max_age` and `s_maxage` accept `ZonedDateTimeArithmetic`. Calendar spans are evaluated from the current UTC time when configuring the middleware. Negative ages become zero. Conditional responses use the `If-None-Match` headers received by the middleware, including when Inertia renders the page later.
+
 Apply `cache.headers` to the routes that need a cache policy. Separate directives with semicolons and write option names in `snake_case`. The middleware applies to successful GET and HEAD responses. With `etag`, it reuses an existing validator or hashes the available response body with XXH3-128, the same digest the framework uses for `xxh128`. Use `etag=value` to provide a validator for a stream without buffering it.
 
 ```rust
@@ -1043,6 +1045,8 @@ async fn notice() -> EventStream {
 ### Downloads of Generated Content {#downloads-of-generated-content}
 
 Return `Download::new(name, body)` for generated contents such as a CSV. The filename supplies the media type unless you override it with `content_type`. Use `Download::stream` for infallible chunks and `Download::try_stream` for a stream that may fail. The application reports the first source error and ends the download with a transport error.
+
+Native `Download`, `File` and storage file responses quote the ASCII `filename` in `Content-Disposition`. When the fallback differs from the original, `filename*` carries the percent-encoded UTF-8 name. For example, `Résumé.csv` produces `filename="Resume.csv"; filename*=UTF-8''R%C3%A9sum%C3%A9.csv`. Prefer `filename*` when reading the name.
 
 ```rust
 use std::io;

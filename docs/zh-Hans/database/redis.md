@@ -1,5 +1,9 @@
 # Redis
 
+在应用作用域中调用 `openrust::redis::manager()`，或将 `config::redis::Redis` 传给 `RedisManager::new(&settings)`。`default_connection()` 和 `connection("reports")` 返回类型化连接，配置错误在解析对应名称时返回。配置仓库和底层连接调用请迁移到 `RedisManager::from_repository(repository)`、`raw_connection(Some("reports"))` 和 `purge_raw(None)`。
+
+类型化连接和集群节点的 URL 不能为空。类型化管理器可使用 `client`、`options` 和 `clusters` 作为连接名。导出到 `database.redis` 或通过 Facade 注册时，这些名称仍为保留字段。
+
 ## 配置
 
 在 `config/database.rs` 的 `database.redis` 下定义连接。应用提供 `default` 和 `cache` 连接。通过 `REDIS_HOST`、`REDIS_PORT`、`REDIS_USERNAME` 和 `REDIS_PASSWORD` 配置地址及凭据。两个连接默认共用 `REDIS_DB` 指定的逻辑库，未设置时使用库 0。可用 `REDIS_CACHE_DB` 为缓存数据指定独立的逻辑库。执行 `cache:clear redis` 会清空缓存逻辑库的所有键，包括同库的其他用途键。
@@ -105,7 +109,11 @@ let remaining = redis::ttl("reports/latest").await?;
 
 单机订阅断线后最多用 30 秒恢复原频道或模式订阅。重试间隔从 100 毫秒开始倍增，最长为 5 秒。Redis 不会补发断线期间的消息。恢复失败时，消息流结束。
 
+单机共享连接超过 5 秒未收到回复，再次使用前会先发 `PING`。连接断开时，`GET` 等指定读命令可重试一次。单条命令被 `READONLY` 明确拒绝后，可换新连接重试一次。超时或写入后丢失回复不会触发重放。管道和事务不会自动重放。
+
 命令连接中断后，连接管理器会为后续请求重连。结果未确认的命令可能返回错误，应用应只重试可安全重复的操作。连接重试次数与延时上下限通过 `REDIS_MAX_RETRIES`、`REDIS_BACKOFF_BASE` 和 `REDIS_BACKOFF_CAP` 配置。
+
+开启 `redis` 目标的调试日志后，每条命令或每个管道记录一次，耗时包含内部重试。日志包含连接名、命令、命令数量、耗时毫秒数，失败时附规范化错误码，不记录命令参数和服务端错误原文。
 
 ## Redis 缓存
 
@@ -117,4 +125,4 @@ let remaining = redis::ttl("reports/latest").await?;
 
 ## 连接重建与扩展
 
-`RedisManager::purge(name)` 移除具名连接缓存；下次解析会创建新连接，已持有的 `Arc<Connection>` 仍可使用。`extend(client, creator)` 注册实际连接工厂，接收 Manager、连接名和配置；返回现有 Connection 类型，支持原有连接事件。未知 client 不会自动冒充默认驱动。
+`RedisManager::purge(name)` 清除连接缓存，已有句柄仍可使用。`extend(client, creator)` 注册的工厂接收连接配置和键前缀，可解析其他具名连接。同一管理器内出现循环依赖时返回 `RedisError::InvalidConfiguration`。初始化期间替换配置，旧结果不会写入新缓存。未知客户端不会回退到默认驱动。

@@ -70,7 +70,11 @@ File and disk sources default to the file name. S3 uses the object’s content t
 
 Use `Attachment::from_uploaded_file(&file)` with an uploaded file returned by the HTTP request. It uses the client’s basename and the detected MIME type, falling back to the declared MIME type when detection is unavailable. Uploaded bytes travel with queued mail. Use `Attachment::from_cloud_storage(path)?` to select the disk configured by `filesystems.cloud`. It defaults to `s3`.
 
-Use `Attachment::from_url(url)?` for an absolute HTTP or HTTPS URL. The mailer downloads the attachment when sending, including in a queue worker. The URL path supplies the default filename and the response can supply the MIME type. To rename a download or override its type, use `r#as` and `with_mime`.
+`mail::Attachment::from_url(url)` returns an attachment directly. Rendering and queueing validate the URL. The older `mail::mailables::Attachment::from_url(url)?` validates immediately. Both `Message::attach` and `Message::embed` accept paths, uploads, URLs and in-memory files. Iterate over `email.attachments()` and use `content_id()` to identify inline images.
+
+`Email::attachments()` and the Resend request preserve the order of `Message::attach` and `Message::embed` calls. MIME groups inline images with the HTML body.
+
+Use `mail::Attachment::from_url(url)` with an absolute HTTPS URL without credentials. Downloads do not follow redirects. `Message::attach` accepts bytes wrapped in an attachment or a deferred source. Relative paths start at the application root. `Attachment::from_upload(file).await?` reads the upload immediately. Resend downloads URL attachments itself using the `path` field. For a complete MIME message use `email.to_mime().await?`. Files read locally, including downloaded files and inline images, share a 25 MiB limit per email. Use `Email::attachment_sources()` to inspect deferred sources before delivery.
 
 ### Inline attachments {#inline-attachments}
 
@@ -153,6 +157,44 @@ Queued mail stores the customizer name and JSON data. The worker application reg
 ## Configuration
 
 Register an asynchronous transport with `registrar.mail().extend("custom", async |app, definition| { ... })`. Driver names are case-insensitive. Use `definition.name()` and `definition.settings::<Settings>()?` to read a named mailer's settings. The factory runs on first send. A failed initialization is retried on the next send.
+
+Register runtime options with `registrar.mail().add_mailer("reports", MailerConfig::custom("custom").settings(options))` using `openrust::config::mail::MailerConfig`. The factory borrows the original options and can inspect `definition.config()` when replacing a built-in transport. For settings loaded from JSON, use `definition.json_settings::<Settings>()?`. Register runtime objects again when each Worker starts.
+
+Use `registrar.mail().configure(config)` with `openrust::config::mail::Mail::from_env(env)` to replace the mailer list, default mailer, sender, queue and logo before resolving mailers. Markdown options are preserved. `MAIL_FROM_NAME` defaults to `APP_NAME`. Templates can read `MAIL_LOGO_URL` as `mail_logo`. Construct a named mailbox with `Address::new(email).with_name(name)`. MIME and API delivery use the ASCII form of international domain names.
+
+`mail::to(["a@example.com", "b@example.com"]).cc(&copies).mailer("reports")` adds recipients in order and selects a mailer for delivery or queueing. You can also start with `mail::mailer("reports")`. `Recipients` accepts individual addresses, arrays, vectors and borrowed slices of addressable values. `&Authenticated<User>` works when `&User` converts into `Address`.
+
+Build a mailable with `Message::new().subject("Report").text("Ready").attach(Attachment::from_bytes("data", "report.txt"))`. For custom transports, change the parameter of `Transport::send` from `&Message` to `&Email`: `Email` is the composed message passed to the transport.
+
+`Email::id()` identifies a delivery. Resend uses it as the idempotency key, including when a Worker retries the same queued payload. `SentMessage::id()` returns the provider receipt ID, if available. Custom transports can inspect `to()`, `cc()`, `bcc()`, `html()` and `text()`. `has_to`, `has_cc` and `has_bcc` match either Unicode or ASCII domain names.
+
+`mail::render(message)?` synchronously returns an `Email` without sending it or loading asynchronous attachment sources. No recipient is required. Returning the email from a route serves HTML, then falls back to plain text or empty HTML. Without recipients, `formatted()` returns an empty byte vector. Use `email.to_mime().await?` to export the preview with its headers and attachments even when it has no recipients. Sending still requires a recipient.
+
+`#[derive(openrust::mail::Mailable)]` infers the subject `Order Shipped` and view `mail.order-shipped` for `OrderShipped`. Override them with `#[mail(subject = "Order {id}", view = "mail.order", text = "mail.order-text")]`. Mark address fields with `#[mail(to)]`, `cc`, `bcc` or `reply_to`. Fields marked `#[mail(attach)]` are excluded from view data. A derived email can be returned directly from a route. Handwritten mailables can implement only `build()`. Existing implementations of `envelope()` and `content()` use the default builder.
+
+```rust
+use openrust::mail::{Mailable, Message};
+
+struct OrderShipped { id: u64 }
+
+impl Mailable for OrderShipped {
+    fn build(&self) -> openrust::Result<Message> {
+        Ok(Message::new()
+            .subject(format!("Order {}", self.id))
+            .text("Your order has shipped."))
+    }
+}
+```
+
+A transport returns `SentMessage::new(id)` or `SentMessage::default()` when no provider ID is available. `mail::send` returns that receipt. The borrowed facade and `MessageSent` event use `DeliveredMessage`, with the composed email in `message` and the receipt in `receipt`.
+
+`Message::tag("type", "receipt")` adds a name and value for Resend and SES. Each must contain 1 to 256 ASCII letters, digits, underscores or hyphens. `Message::with` stores a serializable `TransportOption` for `Email::option::<T>()?`, including queued delivery. Use `resend::Topic::new(id)` or `resend::Template::new(id).variable("name", name)`. A Resend template replaces the body and cannot be combined with HTML or text.
+
+`Message::new().view(view)` renders HTML and a second version with `mail_text` enabled for plain text conversion. An explicit `text()` overrides the generated text in either call order. `html()` and `text()` also accept separate views. Mail views receive application and local data without request shares, session, validation errors or old input.
+
+Use `mail::send(message).await?` for immediate delivery or `mail::to(address).queue(message).on_connection("redis").on_queue("emails").await?` for queued delivery. Neither runs until awaited. Queue dispatch waits for the current transaction to commit. The facade still accepts a borrowed mailable via `Mail::to(address)?.send(&message).await?`.
+
+`mail::to(address).send_background(message)?` renders the template and checks recipients before returning. Delivery starts after commit and is discarded on rollback. Shutdown waits for admitted tasks. Asynchronous attachment and transport failures go to the exception handler. This is not a durable queue.
 
 Set `MAIL_QUEUE_CONNECTION` and `MAIL_QUEUE` to route queued mail by default. Explicit connection and queue choices override their respective defaults. Startup rejects unknown transports, missing queue connections and empty or cyclic composite mailers with `StartupError::Mail`.
 
@@ -265,7 +307,7 @@ let content = Content {
 };
 ```
 
-The theme applies to the HTML version of this Markdown message, including when a worker delivers it. If the override is absent or empty, the mailer uses the application's Markdown theme. The worker resolves the stylesheet from the application's views and theme directories.
+The theme applies to the HTML version of this Markdown message, including when a worker delivers it. If the override is absent or empty, the mailer uses the application's Markdown theme. The application resolves the stylesheet before queueing.
 
 ### Markdown extensions and secured encoding {#markdown-extensions-and-encoding}
 
@@ -275,7 +317,9 @@ Set `mail.markdown.secured_encoding` to `true` to render strings passed through 
 
 ## Queueing mail
 
-Return queue options from `Mailable::queue_options` to make `send` enqueue delivery. Use `send_now` for immediate delivery. `PendingMail::queue` accepts connection, queue, delay and an optional transaction. Enable `after_commit` to defer dispatch until commit. The worker composes named views from the queued definition in the worker application, then sends the message. Use `./artisan queue:work --stop-when-empty` to process queued mail.
+Return queue options from `Mailable::queue_options` to make `send` enqueue delivery. Use `send_now` for immediate delivery. `PendingMail::queue` accepts connection, queue, delay and an optional transaction. Enable `after_commit` to defer dispatch until commit. The application renders named views before queueing and encrypts the mail snapshot with the application key. The worker decrypts it and resolves external attachments. Keep previous keys available until outstanding jobs finish. `Email::decrypt` reads the encrypted `email` field without fetching external files. Use `./artisan queue:work --stop-when-empty` to process queued mail.
+
+Queued mail and mail notifications default to three attempts, with delays of 10 and 60 seconds. For HTTP mail APIs and attachment downloads, a 4xx response ends retries except for 408, 409 and 429. Exceeding the combined attachment size limit also ends retries.
 
 Set a relative delay with `DispatchOptions::default().delay(10.minutes())` using `openrust::time::ToSpan`. The same builder accepts an absolute `Timestamp` or `Moment`.
 
@@ -330,6 +374,18 @@ receipt
 ```
 
 ### Testing mailable sending {#testing-mailable-sending}
+
+Keep the guard returned by `mail::fake()` alive to capture native deliveries by type. Dropping it restores the previous recorder. Queued mail appears only after the transaction commits.
+
+```rust
+use openrust::mail;
+
+let sent = mail::fake();
+mail::to("buyer@example.com").queue(OrderShipped { id: 42 }).on_queue("orders").await?;
+sent.assert_queued_where::<OrderShipped>(|email| {
+    email.mailable().id == 42 && email.queue() == "orders"
+});
+```
 
 Install `Mail::fake()` within the test application to inspect mail without contacting a transport or pushing a queue job. Assertions distinguish immediate mail from queued mail. Use `Mailable::kind()` to select records, and use a matching assertion to inspect the envelope or queue options.
 

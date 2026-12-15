@@ -1,5 +1,9 @@
 # Redis
 
+在應用程式作用域中呼叫 `openrust::redis::manager()`，或將 `config::redis::Redis` 傳給 `RedisManager::new(&settings)`。`default_connection()` 和 `connection("reports")` 回傳型別化連線，設定錯誤在解析對應名稱時回傳。設定儲存庫和底層連線呼叫請遷移至 `RedisManager::from_repository(repository)`、`raw_connection(Some("reports"))` 和 `purge_raw(None)`。
+
+型別化連線和叢集節點的 URL 不得為空。型別化管理器可使用 `client`、`options` 和 `clusters` 作為連線名稱。匯出至 `database.redis` 或透過 Facade 註冊時，這些名稱仍為保留欄位。
+
 ## 設定
 
 在 `config/database.rs` 的 `database.redis` 下定義連線。應用程式提供 `default` 和 `cache` 連線。透過 `REDIS_HOST`、`REDIS_PORT`、`REDIS_USERNAME` 和 `REDIS_PASSWORD` 設定端點及憑證。兩個連線預設共用 `REDIS_DB` 指定的邏輯資料庫，未設定時使用資料庫 0。可用 `REDIS_CACHE_DB` 為快取資料指定獨立的邏輯資料庫。執行 `cache:clear redis` 會清空快取邏輯資料庫的所有鍵，包括同庫的其他用途鍵。
@@ -105,7 +109,11 @@ let remaining = redis::ttl("reports/latest").await?;
 
 單機訂閱斷線後最多用 30 秒恢復原頻道或模式訂閱。重試間隔從 100 毫秒開始倍增，最長為 5 秒。Redis 不會補發斷線期間的訊息。恢復失敗時，訊息串流結束。
 
+單機共用連線超過 5 秒未收到回覆，再次使用前會先發送 `PING`。連線中斷時，`GET` 等指定讀取指令可重試一次。單一指令遭 `READONLY` 明確拒絕後，可更換連線重試一次。逾時或寫入後遺失回覆不會觸發重播。管線和交易不會自動重播。
+
 命令連線中斷後，連線管理器會為後續請求重新連線。結果尚未確認的命令可能回傳錯誤，應用程式應只重試可安全重複的操作。連線重試次數與延遲上下限透過 `REDIS_MAX_RETRIES`、`REDIS_BACKOFF_BASE` 和 `REDIS_BACKOFF_CAP` 設定。
+
+啟用 `redis` 目標的偵錯記錄後，每條指令或每個管線記錄一次，耗時包含內部重試。記錄包含連線名稱、指令、指令數量、耗時毫秒數，失敗時附標準化錯誤碼，不記錄指令參數和伺服器錯誤原文。
 
 ## Redis 快取
 
@@ -117,4 +125,4 @@ let remaining = redis::ttl("reports/latest").await?;
 
 ## 連線重建與擴充
 
-`RedisManager::purge(name)` 移除具名連線快取；下次解析建立新連線，已持有的 `Arc<Connection>` 仍可使用。`extend(client, creator)` 註冊實際連線工廠，接收 Manager、連線名與設定；回傳既有 Connection 型別並支援原有連線事件。未知 client 不會自動冒充預設驅動。
+`RedisManager::purge(name)` 清除連線快取，現有控制代碼仍可使用。`extend(client, creator)` 註冊的工廠接收連線設定和鍵前綴，可解析其他具名連線。同一管理器內出現循環相依時回傳 `RedisError::InvalidConfiguration`。初始化期間替換設定，舊結果不會寫入新快取。未知用戶端不會回退至預設驅動。

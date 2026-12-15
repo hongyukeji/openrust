@@ -1035,6 +1035,8 @@ pub async fn count_visit_quietly<M: Model>(model: &mut M) -> DatabaseResult<u64>
 
 在 Eloquent 查询上使用 `fill_and_insert(rows)`，批量插入前会应用模型默认值、查询预设属性、修改器和转换。构造器补齐缺失的唯一标识和时间戳，保留显式时间戳，并绕过批量赋值保护和模型持久化事件。`fill_and_insert_or_ignore(rows)` 使用驱动的忽略插入语义，`fill_and_insert_get_id(row)` 返回单条记录由数据库生成的 ID。`fill_for_insert(rows)` 仅返回准备好的属性。
 
+模型查询的 `upsert_values(rows, keys, updates)` 接收 `db::IntoRows`，更新项可以是列名列表或 `db::Values`。同一批次使用同一时刻补齐缺失的时间戳。冲突时默认复制传入的更新时间，显式更新赋值优先。原 `Vec<Attributes>` 配合可选更新列的调用改用 `upsert`。
+
 ## 删除模型
 
 将主键传给声明式模型的 `destroy` 方法会加载匹配实例，逐条执行删除，并返回实际影响的行数。缺失记录和观察者取消的删除计为零。钩子或数据库错误会停止本次批量操作，已删除的记录由调用方的外层事务决定是否回滚。动态主键或手写模型可使用 `<Flight as Model>::destroy(keys)`。

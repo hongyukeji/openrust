@@ -2,7 +2,11 @@
 
 `config/search.rs` 呼叫 `openrust::config::search::Search::from_env(env)?`，只讀取所選引擎的環境設定。Meilisearch 可指定現有嵌入器，也可指定嵌入來源及模型，兩種方式不能同時使用。`openAi` 來源還需要 API 金鑰。設定衝突會中止載入。
 
-對於已註冊的驅動程式，在呼叫 `search.into_value()` 前設定 `search.engine = EngineConfig::custom("catalog").settings(options)?.into()`。設定必須可序列化，讓設定快取和 Worker 讀取相同的值。
+對於已註冊的驅動程式，在呼叫 `search.into_value()?` 前設定 `search.engine = EngineConfig::custom("catalog").json_settings(options)?.into()`。設定必須可序列化，讓設定快取和 Worker 讀取相同的值。
+
+行程內的 Rust 參數在每個應用中透過 `services.search().define_engine(EngineConfig::custom("catalog").settings(options))` 註冊。工廠透過 `definition.config()` 查看設定，透過 `definition.settings::<Options>()?` 借用原物件。參數缺失或型別不符時回傳錯誤。這些物件不能寫入設定快取。
+
+需要同時指定引擎與全部搜尋選項時，在首次使用前將 `config::search::Search` 傳給 `services.search().configure(search)`。它會同時替換索引前綴、佇列開關和防抖視窗。每個 Worker 啟動時都需要註冊行程內參數。
 
 模型觀察器、佇列同步和可擴充集合搜尋請見可選的 [Scout 擴充](../packages/scout.md)。
 
@@ -205,7 +209,7 @@ Typesense 接受模型宣告了嵌入維度的應用程式向量。其他模型�
 
 ### 同步模型寫入 {#synchronize-model-writes}
 
-實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。
+實作 `openrust::search::Engine`，在 `with_services` 中用 `services.search().extend(...)` 註冊驅動程式工廠，再透過 `SEARCH_ENGINE` 選擇已註冊的名稱。工廠透過 `EngineDefinition::json_settings` 讀取 `search.engines.<name>` 下的應用程式設定，並在首次同步或搜尋時初始化。
 
 ### 語意與混合搜尋 {#semantic-and-hybrid-search}
 
@@ -219,6 +223,8 @@ let matches = Post::search("green travel")
 僅依向量排名時使用 `semantic()`。向 Meilisearch 匯入向量文件前，先執行 `search:index Post`。自訂引擎從搜尋的 `Ranking` 讀取查詢向量，並從寫入文件的 `embedding` 欄位讀取文件向量。嵌入輸入為空時，寫入文件省略該欄位，引擎更新文件時應清除原有向量。模型由引擎產生嵌入時，`Ranking` 中的向量為空，引擎仍會收到搜尋詞。
 
 使用 `SEARCH_ENGINE=database` 時，新增與宣告維度相符且允許空值的 `embedding` 向量欄位。資料庫使用啟用 pgvector 的 PostgreSQL，或支援向量的 MariaDB。執行 `search:import Post` 為既有記錄產生向量。模型寫入在交易提交後同步向量，`SEARCH_QUEUE=true` 將工作交給佇列工作程序。輸入為空會清除向量欄位。語意搜尋的最低餘弦相似度預設為 `0.4`。混合搜尋從兩種排名各取最多 1,000 筆候選，合併後最多傳回 1,000 筆結果。
+
+資料庫混合搜尋的 `keys()` 直接讀取融合排名。`paginate()` 和 `paginate_with()` 預設以排名長度為總數，只載入當前頁的模型。`simple_paginate()` 最多額外載入一個模型來判斷是否有下一頁。
 
 模型寫入會在資料庫交易提交後自動同步。驅動程式收到 `Searchable::indexed` 允許的最新資料列，並刪除已經超出範圍的主鍵。`needs_reindex` 決定更新是否觸發同步。具備索引範圍或自訂搜尋文件的模型預設檢查每次更新，其他模型檢查主鍵與已標記欄位。自動同步失敗會在資料庫寫入後回報，手動同步的錯誤會傳回呼叫端。
 
@@ -234,9 +240,11 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 
 設定 `SEARCH_QUEUE=true` 可將同步任務送到應用程式的預設佇列。Worker 執行時透過 `indexed` 重新讀取目前的資料列，遇到驅動程式錯誤會重試。同一索引、資料庫連線和主鍵連續發生自動寫入時，後續任務會取代先前仍在等候的任務。應用程式設定 `search.debounce_for` 與 `search.max_wait` 可按秒設定靜默區間和最長等候時間，預設分別為 5 秒和 60 秒。不同主機上的 Worker 需要共用快取才能協調這些任務。明確呼叫 `search::sync` 時，每批最多派發 500 個主鍵，且無須等候靜默區間。
 
+去重記錄保留時間取五分鐘、靜默期的十倍、最長等待時間加靜默期三者中的最大值。最新工作開始執行時只清除等待計時，不縮短記錄保留期。
+
 佇列同步使用實際解析的預設佇列連線。同步連線不寫入防抖快取。佇列替身在交易提交後記錄符合條件的工作，不取代快取中既有的待執行工作。手動派發失敗時，原工作保留其防抖等待期間。
 
-需要更短的靜默視窗時，在呼叫 `search.into_value()` 前設定 `search.debounce_for = std::time::Duration::from_millis(250).into()`。`debounce_for` 和 `max_wait` 在派送時均保留不足一秒的部分。實際執行時間取決於佇列驅動的時間精度和 Worker 輪詢間隔。
+需要更短的靜默視窗時，在呼叫 `search.into_value()?` 前設定 `search.debounce_for = std::time::Duration::from_millis(250).into()`。`debounce_for` 和 `max_wait` 在派送時均保留不足一秒的部分。實際執行時間取決於佇列驅動的時間精度和 Worker 輪詢間隔。
 
 手動同步與匯入不等待靜默視窗。在非同步佇列中，只有帶前綴的索引名稱、資料庫連線和主鍵清單（含順序）均相同，新任務才會取代仍在等待的任務。交易內的派送會等到提交後執行。
 

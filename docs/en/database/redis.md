@@ -1,5 +1,9 @@
 # Redis
 
+Use `openrust::redis::manager()` in an application scope or `RedisManager::new(&settings)` with `config::redis::Redis`. `default_connection()` and `connection("reports")` return typed handles. Invalid definitions fail on lookup. For repository configuration and low-level connections, migrate to `RedisManager::from_repository(repository)`, `raw_connection(Some("reports"))` and `purge_raw(None)`.
+
+Typed connection URLs and cluster seeds must not be blank. A typed manager treats `client`, `options` and `clusters` as ordinary connection names. These names remain reserved when exporting to `database.redis` or registering through the Facade.
+
 ## Configuration
 
 Define connections under `database.redis` in `config/database.rs`. The application provides a `default` connection and a `cache` connection. Configure the host, port and credentials through `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME` and `REDIS_PASSWORD`. Both connections use the logical database selected by `REDIS_DB`, which defaults to 0. Set `REDIS_CACHE_DB` to select a separate database for cache data. Clearing the Redis cache with `cache:clear redis` removes all keys in the cache database, including keys shared with other uses.
@@ -105,7 +109,11 @@ Use `command` for raw Redis commands. To prefix a raw key argument, build it wit
 
 A standalone subscription retries for up to 30 seconds after a disconnect, restoring its channels or patterns. Retry delays start at 100 ms and double up to 5 seconds. Redis does not replay missed messages. If recovery fails, the stream ends.
 
+Standalone shared connections send `PING` before use after more than five seconds without a reply. A dropped connection allows one retry for selected reads such as `GET`. A `READONLY` rejection allows one retry of the single command on a new connection. Timeouts and lost write replies do not trigger replay. Pipelines and transactions are never replayed.
+
 A lost command connection reconnects for subsequent requests. A command with an uncertain outcome can return an error. Only retry operations that your application can safely repeat. The reconnect budget and delay bounds come from `REDIS_MAX_RETRIES`, `REDIS_BACKOFF_BASE` and `REDIS_BACKOFF_CAP`.
+
+Enable the `redis` debug target to log each command or pipeline once, including any internal retries in its duration. Records contain the connection name, command, command count, elapsed milliseconds and a normalized error code on failure. Command arguments and server error messages are omitted.
 
 ## Redis Cache
 
@@ -117,4 +125,4 @@ Lock-only clearing supports a dedicated standalone database or a dedicated clust
 
 ## Rebuilding and extending connections
 
-`RedisManager::purge(name)` removes the cached named connection. Resolution creates a new connection while existing `Arc<Connection>` handles remain usable. `extend(client, creator)` registers a real connection factory receiving the manager, name, and configuration, returning the existing connection type with its event support. Unknown client names do not silently select the default driver.
+`RedisManager::purge(name)` evicts the cached connection without invalidating existing handles. `extend(client, creator)` registers a factory taking the connection settings and key prefix. The factory can resolve another named connection. Circular dependencies within the manager return `RedisError::InvalidConfiguration`. Replacing a definition during initialization prevents the old result from entering the new cache. Unknown clients do not fall back to the default driver.

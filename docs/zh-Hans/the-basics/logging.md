@@ -16,7 +16,7 @@ OpenTelemetry 在 HTTP 入口延续有效的 W3C 追踪上下文，并在客户�
 
 启用可选的 `opentelemetry` 功能后，使用 `builder.with_logging(|logging, _| { logging.tracer_provider(provider); })` 传入 SDK 追踪提供器。最后注册的提供器生效。日志守卫在 `flush()` 时刷新待导出的 span，释放时关闭提供器。不要与需要在应用退出后继续运行的导出器共用该提供器。仅启用功能不会启动导出。
 
-文件和标准流输出各自按需启动后台线程。一个输出队列满时，其他输出仍可接收事件。调用 `set_default_driver` 切换默认通道后，后续事件使用新通道的过滤规则。修改已缓存的通道配置后，调用 `forget_channel` 清除该通道和引用它的堆叠通道。新增的动态规则从新建的 span 开始跟踪。
+文件和标准流输出各自按需启动后台线程。一个输出队列满时，其他输出仍可接收事件。调用 `set_default_driver` 切换默认通道后，后续事件使用新通道的过滤规则。修改已缓存的通道配置后，调用 `forget_channel` 清除该通道即可。直接或间接引用它的堆叠通道会在下次使用时自动重建。新增的动态规则从新建的 span 开始跟踪。
 
 启动时，框架按默认堆叠通道的各输出独立过滤。例如设置 `LOG_LEVEL=info`，再将一个输出的 `level` 设为 `warn,[checkout]=debug`，只有该输出在 checkout span 内接收 DEBUG 消息。
 

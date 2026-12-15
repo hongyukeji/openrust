@@ -57,7 +57,11 @@ let ids = Db::table("query_scope_items")?
 
 ### 彙總
 
-使用 `count("*")`、`min("column")`、`max("column")`、`sum("column")` 或 `avg("column")`。計數傳回無號整數，其他彙總保留驅動程式傳回的值型別。MySQL 的精確小數以文字傳回。空集合加總傳回零。
+`count()` 傳回無號整數。`min::<T>`、`max::<T>` 和 `sum::<T>` 將結果解碼為 `Option<T>`，`avg` 傳回 `Option<f64>`。這四個方法借用建構器，沒有非空輸入時傳回 `None`。分組查詢應選取彙總運算式並用 `get` 讀取各組。需要原有 `Value` 結果時，改用 `min_untyped`、`max_untyped`、`sum_untyped` 或 `avg_untyped`；只有 `sum_untyped` 會將空集合的總和轉為零。
+
+Eloquent 彙總遵循全域作用域。即使只選取一個欄位，`distinct()` 也會保留模型欄位，因此欄位值相同的兩個不同模型仍按兩列計算。統計非空評分請用 `count_column("rating")`。
+
+對沒有外層聯結的 `db::union` 或 `db::union_all` 做彙總時，可用 `b.id` 等限定欄名參照後續分支。建構器按欄位位置對應至首分支的輸出名稱（含別名），再執行排序與筆數限制。
 
 #### 彙總投影 {#aggregate-projections}
 
@@ -130,6 +134,12 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 用 `select` 指定傳回欄位，用 `add_select` 附加欄位。欄名支援 `as` 別名。`distinct()` 去除重複資料列。語法編譯器引用識別字並套用連線的資料表前綴。用 `select_raw` 或 `Db::raw` 明確傳入受信任的運算式。值個別繫結，識別字從應用程式預先定義的名稱中選擇。
 
 在 Query Builder 或 Eloquent 查詢上用 `select_expression(expression, alias)` 附加帶繫結值的受信任運算式，別名依資料庫方言引用。
+
+`exists()` 和 `doesnt_exist()` 只借用查詢。檢查後可繼續使用同一個建構器計數或讀取記錄，交易內也一樣。原查詢的排序和繫結參數保持不變。
+
+`tx.table(...)` 上的型別化 `get`、`first`、`sole`、`find`、`cursor`、`value` 和 `pluck` 使用目前交易。請在提交或回復前完成讀取。交易結束後，延遲執行的讀取不會改用連線池。
+
+分批與分頁讀取也使用目前交易，包括總數查詢和欄位名稱探測。請在交易結束前讀完所需頁面。
 
 `timeout(Some(1))` 為 MySQL 唯讀查詢設定一秒伺服器時限，支援 `exists()` 和 `UNION`。傳入 `None` 恢復伺服器預設值。此提示僅在 MySQL 生效。
 
@@ -272,6 +282,8 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ## UNION
 
 呼叫 `union(&other)?` 去除重複資料列，或用 `union_all(&other)?` 保留重複資料列。合併前設定的排序或資料列數限制套用到第一個查詢，合併後設定的套用到合併結果。
+
+`openrust::db::table` 建立查詢時不會立即解析預設連線。用 `db::union([left, right])` 去除重複資料列，或用 `db::union_all([left, right])` 保留重複資料列。兩者都接受資料表查詢或同一模型的查詢。空輸入在預覽或執行時傳回錯誤；原有 `Db` 門面仍在收到空輸入時立即傳回錯誤。
 
 ### 組合子查詢 {#composing-subqueries}
 
@@ -517,6 +529,10 @@ pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseRes
 
 向量查詢使用 PostgreSQL 的 `pgvector` 擴充功能或 MariaDB 11.7 及以上版本的餘弦距離。啟用 PostgreSQL 擴充功能、宣告欄位和索引的方法見[向量欄位](./migrations.md#vector-columns)。
 
+在型別化 SQL 中直接繫結 `Vector`。無論使用原生驅動程式或 SQLx，MariaDB 都會收到以小端序封裝的 `f32` 分量。向量不可為空，且所有分量必須是有限數。SQLite 和 MySQL 不接受型別化向量參數，包括 `None::<Vector>`。
+
+在 PostgreSQL 上，請將安裝 `vector` 擴充套件的結構描述加入連線的搜尋路徑。即使 SQL 沒有指定目標欄位或明確的型別轉換，`Vector` 和 `None::<Vector>` 也會以 `vector` 型別繫結。
+
 #### 向量運算式 {#vector-expressions}
 
 在 `Values` 中使用 `vector(&[f32])` 寫入嵌入。讀取時將結果解碼為 `Vector`，可為空的欄位使用 `Option<Vector>`。在支援向量的驅動上，也可以透過 `database::query!` 繫結 `Vector` 參數。
@@ -725,6 +741,8 @@ pub async fn ordered_matches(connection: &Connection) -> DatabaseResult<Vec<Valu
 
 `unordered()` 清除既有的排序子句及其繫結。`latest` 加入遞減排序，`oldest` 加入遞增排序。資料表查詢接受欄位名稱和 SQL 運算式，模型查詢也接受宣告式模型欄位。
 
+用 `let direction = input.direction.parse::<openrust::db::Direction>()?;` 解析請求參數，再呼叫 `.order_by(col("id").order(direction))`。宣告式模型欄位也支援 `.order(direction)`。僅接受 `asc` 和 `desc`，不區分 ASCII 大小寫。HTTP 處理器向上傳遞解析錯誤時回傳 400。
+
 ```rust
 use openrust::database::{query::{Builder, col}, raw};
 
@@ -759,11 +777,21 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 ## 插入陳述式
 
-`insert` 接受一個或多個 `Record`，批次資料使用相同的欄位。`insert_or_ignore` 使用驅動程式原生的忽略行為，並傳回受影響的資料列數。`insert_using` 接受目標欄位與選擇查詢。`insert_get_id` 從同一次執行結果取得主鍵。
+`insert` 和 `insert_or_ignore` 借用建構器。傳入單一 `Values`、陣列或 `Vec<Values>` 時，傳回受影響的資料列數（`u64`）。空批次傳回零。每筆資料的欄位集合必須相同，順序可以不同。傳入借用的 `Record` 切片時，`insert` 仍傳回布林值。
+
+自訂批次型別可以實作 `db::IntoRows`，在 `into_rows(self)` 中傳回 `Vec<Values>`。查詢建構器的 `insert`、`insert_or_ignore` 和 `upsert` 都接受同一種批次型別。
+
+`insert_or_ignore` 使用驅動程式原生的忽略行為，並傳回受影響的資料列數。`insert_using` 接受目標欄位與選擇查詢。`insert_get_id` 從同一次執行結果取得主鍵。
+
+`insert_using(["id", "name"], source)` 按值接收來源查詢，在目標連線執行 `INSERT ... SELECT`。空欄位清單表示按資料表的欄位順序新增。目標欄位不能是萬用字元、運算式或 JSON 路徑。原先傳入可變借用來源的呼叫改用 `insert_using_mut`。`insert_using` 和 `upsert` 均借用目標建構器。
+
+使用 `table("items as i")` 時，新增資料的目標是不帶別名的 `items`。`upsert` 更新運算式中的 `col("i.stock")` 參照既有資料列。呼叫 `truncate()` 時請直接使用不帶別名的資料表名稱。
 
 在 MySQL 和 MariaDB 中，`insert_get_id` 將 `i64` 範圍內產生的 ID 傳回為 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。連線和交易皆採用此規則。
 
 ### 產生的主索引鍵與插入資料列 {#insert-results}
+
+`insert_get_id(values, "id")` 借用建構器，傳回 `i64`。SQLite 和 PostgreSQL 傳回指定欄位，MySQL 和 MariaDB 讀取本次插入結果的自動遞增 ID。原先傳入 `Record` 並讀取 `Value` 的呼叫改用 `insert_get_id_untyped(record)`。
 
 在 PostgreSQL 上使用 `insert_get_id_for(record, "item_key")` 傳回指定主索引鍵欄位。其他驅動沿用原生產生 ID 的方式。PostgreSQL 的 `insert_or_ignore` 與 `insert_or_ignore_using` 使用 `ON CONFLICT DO NOTHING`。SQL Server 對這兩種忽略衝突寫入傳回不支援。
 
@@ -849,7 +877,7 @@ pub async fn import_stock(connection: &Connection, code: &str, stock: i64) -> Da
 
 ## 更新陳述式
 
-`update` 傳回受影響的資料列數。`update_or_insert` 先檢查資料是否存在，再執行寫入。需要在一條 SQL 內處理插入與衝突時使用 `upsert`。`increment` 和 `decrement` 在 SQL 中運算，並可一併更新其他欄位。
+`update` 傳回受影響的資料列數。`update_or_insert(attributes, values)` 接受兩個 `Values`，從寫入端查找符合條件的資料列。命中時更新全部符合的資料列，若 `values` 為空則略過更新。未命中時合併欄位新增資料，同名欄位以 `values` 為準。查找和寫入不是原子操作，需要單一陳述式時使用 `upsert`。原先使用 `Record` 並傳回布林值的單筆呼叫改用 `update_or_insert_untyped`。
 
 PostgreSQL 的聯結或限額更新和刪除透過 `ctid` 子查詢選出目標列。
 
@@ -908,6 +936,8 @@ pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> 
         .await
 }
 ```
+
+`update`、`increment`、`decrement`、`delete` 和 `truncate` 借用建構器。`update` 接受非空的 `Values` 或 `Record`。可用 `increment("stock", 2)` 增加庫存，或用 `decrement("stock", col("reserved"))` 扣除預留量。需要同時更新其他欄位時，將三參數呼叫遷至 `increment_with` 或 `decrement_with`。交易回滾後，無法再執行該交易中建立的待處理寫入。
 
 ### SQL Server 聯結與限額寫入 {#sql-server-bounded-writes}
 
@@ -980,6 +1010,8 @@ SQL Server 執行原生 `TRUNCATE TABLE`，重設識別欄位的起始值。若�
 
 在 PostgreSQL 和 MySQL 上，鎖定查詢的 `count`、`max` 等彙總會將讀取資料列的鎖保留到交易結束。PostgreSQL 會拒絕與 `GROUP BY`、`DISTINCT` 或 `HAVING` 一同使用的資料列鎖。在 PostgreSQL 上需要這些操作時，可先鎖定底層資料列，再執行彙總。
 
+用 `skip_locked()` 跳過已鎖定的資料列，或用 `no_wait()` 在鎖定衝突時立即回報錯誤。兩者預設使用更新鎖。需要共用鎖時先呼叫 `shared_lock()`。SQLite 省略資料列鎖。自訂鎖定子句不能附加等待策略，聯合查詢結果不能加上資料列鎖。
+
 ### 原生鎖定子句 {#native-locking-clauses}
 
 可將應用程式定義的 SQL 子句傳給 `lock`。MySQL 與 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同時使用 `force_index` 時，自訂鎖必須寫成 `WITH (...)` 清單。請勿將請求輸入拼入子句。
@@ -1034,6 +1066,8 @@ pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 ```
 
 ## 綁定類別 {#binding-categories}
+
+用 `let sql = query.to_sql_with_bindings()?;` 一次編譯並預覽資料表查詢或模型查詢。`sql.text()` 保留目前連線的預留位置，例如 PostgreSQL 的 `$1`。`sql.bindings()` 依預留位置順序傳回綁定值。偵錯輸出包含 SQL 和綁定數量，不展開綁定值。`to_sql()` 仍傳回字串。
 
 `get_raw_bindings()` 依序傳回 `select`、`from`、`join`、`where`、`group_by`、`having`、`order`、`union`、`unionOrder` 九類綁定。`set_bindings(values, kind)` 取代一類，`add_binding(value_or_values, kind)` 附加單值或一組值。類別傳入 `None` 預設使用 `where`，也可傳入 `Some("join")`；未知類別傳回錯誤。這些方法透過 `Result` 消費並傳回查詢建構器。
 

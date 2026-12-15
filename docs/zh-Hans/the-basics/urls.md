@@ -1,5 +1,11 @@
 # URL 生成
 
+按处理器生成 URL 时，通配符参数中的空路径段会保留。例如，给 `/files/{*path}` 传入 `docs//user guide/`，生成的路径为 `/files/docs//user%20guide/`，包括末尾的斜杠。
+
+按处理器生成 URL 时，未填入占位符的具名参数按原顺序进入查询串，保留重复键和空值。例如，两个 `tag` 的值分别为 `Some("a b+c")` 和 `None` 时，查询串为 `?tag=a+b%2Bc&tag=`。签名链接也先按此规则编码再签名。
+
+按处理器生成 URL 时，可以传入任意 `RouteParam` 的引用，包括可选值和自定义标量。声明式模型可直接传 `&post`。如果手写类型只实现了 `UrlRoutable`，请将 `&post` 改为 `openrust::url::model(&post)`，保留目标占位符（如 `{post:slug}`）指定的字段。
+
 ## 命名路由 URL
 
 通过 `Url::route` 传入路由名称与有序参数。传 `true` 返回绝对 URL，传 `false` 返回路径。`RouteParameter` 支持命名参数和位置参数。替换路由占位符后剩余的参数会进入查询串。
@@ -38,7 +44,7 @@ let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports
 
 用 `Url::signed_route` 生成长期链接，或用 `Url::temporary_signed_route` 和 `SystemTime` 设置到期时间。为目标路由挂载与签名模式对应的 `signed` 或 `signed:relative` 中间件。篡改或过期的链接返回 HTTP 403。签名按配置原样使用 `APP_KEY`，轮换时可以通过 `APP_PREVIOUS_KEYS` 保留旧链接。
 
-按处理器生成签名链接时，使用 `url::signed_route` 或 `url::temporary_signed_route`。临时签名接受绝对时刻 `SystemTime`，也可传入从应用时钟起算的 `Duration`。签名覆盖绝对来源和查询字符串。`signature` 与 `expires` 为保留参数名。
+按处理器生成签名链接时，使用 `url::signed_route` 或 `url::temporary_signed_route`。临时链接接受可转换为 `Moment` 的值，包括 `SystemTime`、`Duration` 和导入 `openrust::time::ToSpan` 后的 `30.minutes()`。签名覆盖绝对来源、路径和查询串。`signature` 与 `expires` 是保留参数名。到期时间在路径填充后追加到查询串。
 
 ```rust
 use std::time::Duration;
