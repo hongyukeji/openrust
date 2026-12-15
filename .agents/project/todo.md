@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 LR-03：框架 SQLite 初始化和依赖迁移已验，继续 MySQL/PostgreSQL 初始化检查、连接池和独立安装实测。可选钱包扩展的 SQLx SQLite 依赖另行处理。
+
 P0 LR-03：SQLite 类型化查询、行解码和服务器错误转换已迁移。继续处理 foundation/console/init_command.rs 连接检查、测试及 Cargo 的 SQLx SQLite 依赖。
 
 P0 LR-03：已移除 SQLite SQLx 连接池及切换配置；继续移除 SQLx SQLite 类型、解码、错误转换和依赖，另验 MySQL、PostgreSQL 连接池迁移。

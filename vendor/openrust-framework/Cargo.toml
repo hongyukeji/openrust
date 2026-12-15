@@ -128,7 +128,7 @@ serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order",
 serde_path_to_error = "0.1"
 serde_urlencoded = "0.7"
 shlex = "2.0.1"
-sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "mysql", "postgres", "sqlite-bundled", "tls-rustls-aws-lc-rs", "time", "json", "bigdecimal", "uuid", "ipnet"] }
+sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "mysql", "postgres", "tls-rustls-aws-lc-rs", "time", "json", "bigdecimal", "uuid", "ipnet"] }
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "cache", "column_decltype"] }
 mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "aws-lc-rs"] }
 sqlx-core = { version = "=0.9.0", default-features = false }

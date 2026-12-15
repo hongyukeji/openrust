@@ -10,7 +10,7 @@ The application reads `config/database.rs`. The default connection is `sqlite`. 
 
 The application bundles SQLite 3.54.1. Writable SQLite files use WAL by default. SQLite connections use `synchronous=NORMAL`, a 5-second busy timeout, and foreign key enforcement by default. A URL can set `journal_mode`, `synchronous`, `busy_timeout` in milliseconds, `foreign_keys`, and `statement_cache_capacity`. For example, `sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` allows SQLite to create the file and wait up to 1.5 seconds on a lock. These URL options override the corresponding connection settings. Use `mode=ro` to open an existing file read-only.
 
-SQLite uses `rusqlite` for all managed queries, transactions and migrations.
+SQLite uses `rusqlite` for all managed queries, transactions and migrations. When using SQLite without a database URL, `artisan init` creates missing parent directories and opens or creates the configured file before updating application settings. An explicit `DATABASE_URL` follows the URL opening mode.
 
 For programmatic SQLite configuration, import `ConnectionConfig` and `SqliteOptions` from `openrust::config::database`. Convert the result to `openrust::config::Value` and place it under `database.connections`. Relative filenames resolve from the application root. `SqliteOptions::new()` selects a private in-memory database. Call `create_if_missing(true)` to let the connection create a file and `read_only(true)` to open a file for reads.
 

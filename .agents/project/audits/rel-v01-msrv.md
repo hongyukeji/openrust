@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+LR-03（76d9373f7 后）：Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0` 追加 `-p openrust-framework --test sqlite_time_compatibility --test database_pool_health --test testing_sqlite_slots -- --skip mysql --skip postgres` 通过 12 项；追加 `-p openrust --no-default-features --test init` 通过 22 项（target/tmp/rel-p0-init-native-{4,7}.log）。校正空闲池配置、NULL 解码与未编入 Reverb 时的启动错误断言。覆盖原生时间、空闲回收、隔离恢复、真实 Artisan 预检和失败保护，未验 Reverb 启用、独立安装成功全流程。三语内容检查通过。
+
+首次构建触发硬停线，确认 PID 15772 已退出后由守卫持锁清理，31.985 GB（29.79 GiB）至 64.187 GB（59.78 GiB），净释放 32.201 GB。冷构建编入 rusqlite，无 sqlx-sqlite；可选钱包扩展仍依赖后者，保留工作区补丁和锁文件。
+
 LR-03（aac197d07 后）：原生 SQLite/MySQL 位置参数不再使用 sqlx::Sqlite，移除 SQLx SQLite 行、命令结果与错误转换。Windows x64 守卫 rel-p0-1990，Rust 1.99.0，Docker PostgreSQL 18、MySQL 8.4 与 SQLite，`cargo +1.99.0 test -p openrust-framework --test database_query_template --test database_raw_expression --test database_pool_health --test database_sql --locked --config profile.dev.debug=0 -- sqlite compiled_select_captures sql_models_ postgres_template_numbering mysql_template_preserves raw_templates_compose postgres_raw_keeps initialization managed_query_failures` 通过 37 项（含独立 SQLx 池测试），见 target/tmp/rel-p0-sqlstr-7.log。修复语句缓存类型约束及查询位置包装后的错误断言。覆盖模型保存、事务、模板、真实 HTTP 和 Artisan；SQL Server 仅验不支持模板的错误路径。
 
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`：追加 `--test database_sql --test database_pool_health --test database_seeding -- sqlite` 通过 24 项（含 1 项独立 SQLx 池测试，其他覆盖 HTTP、Artisan、事务、游标和池寿命）；追加 `--test testing_refresh_database --test testing_sqlite_slots -- --skip mysql --skip postgres` 通过 22 项。首次编译修复测试事务枚举引用，Windows 删除测试目录前显式关闭保留连接后通过。见 target/tmp/rel-p0-sqlitepool-{2,4}.log。三语内容、rustfmt 和差异检查通过。旧 value::sqlite 未使用警告随类型化解码清理。

@@ -647,6 +647,11 @@ fn decode_time(text: &str) -> Option<Time> {
 }
 
 impl QueryDecode for PrimitiveDateTime {
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        let local = OffsetDateTime::decode_sqlite_value(value)?;
+        Ok(Self::new(local.date(), local.time()))
+    }
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let text = String::decode_query_value(value)?;
         decode_datetime(&text).ok_or_else(invalid::<Self>)
@@ -654,6 +659,32 @@ impl QueryDecode for PrimitiveDateTime {
 }
 
 impl QueryDecode for OffsetDateTime {
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        if let Value::Integer(seconds) = value {
+            return Self::from_unix_timestamp(seconds).map_err(|_| invalid::<Self>());
+        }
+        let text = String::decode_query_value(value)?;
+        let (day, clock) = text.split_once(['T', ' ']).ok_or_else(invalid::<Self>)?;
+        let date = Date::decode_query_value(day.into())?;
+        let (clock, offset) = if let Some(index) = clock.find(['+', '-']) {
+            let (clock, zone) = clock.split_at(index);
+            let offset = UtcOffset::parse(
+                zone,
+                time::macros::format_description!("[offset_hour sign:mandatory]:[offset_minute]"),
+            )
+            .map_err(|_| invalid::<Self>())?;
+            (clock, offset)
+        } else {
+            (clock.strip_suffix('Z').unwrap_or(clock), UtcOffset::UTC)
+        };
+        let time = decode_time(clock)
+            .or_else(|| {
+                Time::parse(clock, time::macros::format_description!("[hour]:[minute]")).ok()
+            })
+            .ok_or_else(invalid::<Self>)?;
+        Ok(date.with_time(time).assume_offset(offset))
+    }
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let text = String::decode_query_value(value)?;
         if let Ok(timestamp) = Self::parse(&text, &time::format_description::well_known::Rfc3339) {

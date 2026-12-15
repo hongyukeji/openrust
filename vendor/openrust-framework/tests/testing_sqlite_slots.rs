@@ -177,19 +177,15 @@ async fn reuses_slots_and_rebuilds_when_a_snapshot_or_migration_build_changes() 
     assert_eq!(seed_calls(root.path()), 1);
 
     {
-        use sqlx::{Connection as _, sqlite::SqliteConnectOptions};
-
-        let options = SqliteConnectOptions::new().filename(&first);
-        let mut raw = sqlx::SqliteConnection::connect_with(&options)
-            .await
-            .unwrap();
-        sqlx::raw_sql(
+        let raw = rusqlite::Connection::open_with_flags(
+            &first,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )
+        .unwrap();
+        raw.execute_batch(
             "DELETE FROM __test_database_refresh; INSERT INTO slot_items (id) VALUES (99);",
         )
-        .execute(&mut raw)
-        .await
         .unwrap();
-        raw.close().await.unwrap();
     }
     assert_eq!(
         observe_slot(root.path(), MIGRATIONS, Some("initial")).await,

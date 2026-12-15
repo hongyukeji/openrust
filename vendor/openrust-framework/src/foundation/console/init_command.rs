@@ -1287,13 +1287,20 @@ async fn verify_connections(
                 {
                     fs::create_dir_all(parent).map_err(|_| ())?;
                 }
-                let opts = sqlx::sqlite::SqliteConnectOptions::new()
-                    .filename(path)
-                    .create_if_missing(true);
-                let c = sqlx::SqliteConnection::connect_with(&opts)
-                    .await
+                let connection = crate::database::connectors::ConnectionFactory
+                    .make(
+                        "sqlite",
+                        serde_json::json!({
+                            "driver": "sqlite",
+                            "database": filename,
+                            "create_if_missing": true
+                        }),
+                        root,
+                    )
                     .map_err(|_| ())?;
-                c.close().await.map_err(|_| ())?;
+                let result = connection.scalar("SELECT 1", &[]).await;
+                connection.close().await;
+                result.map_err(|_| ())?;
             }
         }
         Ok::<_, ()>(selected_database)

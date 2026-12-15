@@ -107,6 +107,25 @@ fn init_connection_failure_preserves_existing_configuration() {
 }
 
 #[test]
+fn init_sqlite_probe_preserves_source_when_database_is_a_directory() {
+    let root = project();
+    let original = "APP_ENV=local\nDB_CONNECTION=sqlite\nDB_DATABASE=database/nested/blocked.sqlite\nAPP_KEY=01234567890123456789012345678901\n";
+    fs::write(root.path().join(".env"), original).unwrap();
+    fs::create_dir_all(root.path().join("database/nested/blocked.sqlite")).unwrap();
+    let result = run(
+        root.path(),
+        &["init", "--no-interaction", "--without-migration"],
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
+    assert_eq!(
+        fs::read_to_string(root.path().join(".env")).unwrap(),
+        original
+    );
+    assert!(!root.path().join("routes/api.rs").exists());
+}
+
+#[test]
 fn init_checks_the_process_database_url_before_mutating_source() {
     let root = project();
     let original = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_URL=sqlite:legacy.sqlite\n";
@@ -307,9 +326,16 @@ fn init_requires_reverb_selection_for_active_reverb_configuration() {
         fs::write(root.path().join(".env"), &original).unwrap();
         let result = run(root.path(), &["init", "--dry-run", "--extensions=api"]);
         assert!(!result.status.success());
+        // 未编入驱动时，应用启动会先于 init 校验默认广播连接。
+        let expected = if !cfg!(feature = "reverb") && setting == "BROADCAST_CONNECTION=reverb" {
+            "Unknown broadcast driver 'reverb'"
+        } else {
+            "Reverb is configured but was not selected"
+        };
         assert!(
+            String::from_utf8_lossy(&result.stderr).contains(expected),
+            "{setting}: {}",
             String::from_utf8_lossy(&result.stderr)
-                .contains("Reverb is configured but was not selected")
         );
         assert_eq!(
             fs::read_to_string(root.path().join(".env")).unwrap(),

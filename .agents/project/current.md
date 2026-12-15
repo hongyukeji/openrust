@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：76d9373f7 已推送。框架已撤下 sqlite-bundled，Artisan 本地 SQLite 检查使用框架连接工厂；12 项框架、22 项无默认扩展应用测试通过。继续检查其余初始化驱动与全新安装，见 [验收记录](audits/rel-v01-msrv.md)。
+
 LR-03：aac197d07 已推送。SQLite 类型化查询和行解码已移除 SQLx SQLite 类型，三库 37 项通过。后续处理 Artisan 初始化数据库检查与 sqlite-bundled 依赖，见 [实测](audits/rel-v01-msrv.md)。
 
 LR-03：2d96e4655 已推送。SQLite 已统一原生池，Windows x64 Rust 1.99 回归 24 + 22 项通过。下一批清理 typed_query、value 与 server_error 的 SQLx SQLite 残留，见 [验收记录](audits/rel-v01-msrv.md)。
