@@ -211,24 +211,28 @@ async fn refuses_production_and_never_migrates_an_existing_database() {
     let root = tempfile::tempdir().unwrap();
     let existing = root.path().join("existing.sqlite");
     std::fs::write(&existing, b"existing database contents").unwrap();
-    for (builder, diagnostic) in [
-        (
-            configure(root.path()).with_env("APP_ENV", "production"),
-            "仅用于测试环境",
-        ),
-        (
-            configure(root.path()).with_migrations(SECONDARY),
-            "只允许默认的 SQLite 内存数据库",
-        ),
-    ] {
-        let mut app = builder.refresh_database().create();
-        let error = app.boot().await.unwrap_err();
-        assert!(error.to_string().contains(diagnostic), "{error}");
-        assert_eq!(
-            std::fs::read(&existing).unwrap(),
-            b"existing database contents"
-        );
-    }
+    let production = configure(root.path())
+        .with_env("APP_ENV", "production")
+        .refresh_database()
+        .try_create();
+    assert!(matches!(
+        production,
+        Err(openrust::foundation::BootstrapError::RefreshDatabase(name)) if name == "production"
+    ));
+
+    let mut app = configure(root.path())
+        .with_migrations(SECONDARY)
+        .refresh_database()
+        .create();
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        error.to_string().contains("只允许默认的 SQLite 内存数据库"),
+        "{error}"
+    );
+    assert_eq!(
+        std::fs::read(&existing).unwrap(),
+        b"existing database contents"
+    );
 }
 
 #[tokio::test]
@@ -903,15 +907,17 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
     .await;
     assert!(!schema_exists(&db, &owned).await);
     assert_eq!(original_catalog().await.unwrap().unwrap(), existing);
-    let mut production = configure(root.path())
+    let production = configure(root.path())
         .with_config(mysql_source)
         .with_env("APP_ENV", "production")
         .refresh_database()
-        .create();
-    let error = production.boot().await.unwrap_err();
-    assert!(error.to_string().contains("仅用于测试环境"));
-    let config = production.config().unwrap();
-    assert!(config.get("database.connections.mysql.url") == Some(Value::String(url)));
+        .try_create();
+    assert!(matches!(
+        production,
+        Err(openrust::foundation::BootstrapError::RefreshDatabase(name)) if name == "production"
+    ));
+    assert!(!schema_exists(&db, &owned).await);
+    assert_eq!(original_catalog().await.unwrap().unwrap(), existing);
 }
 
 #[tokio::test]
