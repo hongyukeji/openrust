@@ -30,6 +30,7 @@
     }
   },
   "dependencies": {
+    "magic-string": "1.4.5",
     "tinyglobby": "^0.2.15",
     "openrust-inertia-core": "3.8.0"
   },

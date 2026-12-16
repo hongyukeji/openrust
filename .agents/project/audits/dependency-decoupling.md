@@ -1,5 +1,15 @@
 # 上游品牌依赖脱钩验收
 
+## 2026-12-17 交付检查与 Vite 复验
+
+在 macOS、Node 24.20.0 上，从 `112e6e6c1` 的独立源码副本叠加本次修改，通过 `tests/build_guard.py` 执行。下列结果更新了此前 Vite 源映射警告和生成项目的验收状态。
+
+- `dep-review-check` 运行 `python3 -B tests/delivery_dependencies_test.py`，验证 `.npmrc` 缺失或配置被覆盖、派生包缺少清单、许可、来源、运行入口或导出类型时均会失败。`tests/delivery_dependencies.py` 检查四个派生包的本地坐标、版本、来源记录、`npm pack --dry-run --ignore-scripts --json` 实际文件及通行密钥资源。摘要只校验格式，未重新下载上游包。
+- `dep-review-default` 在未安装 Inertia 依赖的骨架运行 `npm ci --offline`、`npm run types:check`、`npm run build`、`node tests/vite_delivery.mjs`，49 份清单及锁文件通过。实测 IPv4、IPv6、两种通配监听、显式 origin、热文件清理及视图刷新。
+- `decouple-install` 运行 `cargo run --locked --quiet -- artisan install:init --extensions=inertia --no-interaction`，SQLite 三项迁移与应用重编译完成。设置 `INERTIA_HOME=true` 启动生成的应用，`GET /` 返回含构建资源的 HTML 200，带 `X-Inertia: true` 缺版本时返回 409，补上 `public/build/manifest.json` 的 MD5 作为 `X-Inertia-Version` 后返回 Welcome JSON 200。
+- `dep-generated-web` 在默认功能已加入 `inertia` 的项目上运行根目录和 `resources/js` 的 `npm ci --offline`、`npm --prefix resources/js ls --all`、`npm run types:inertia`、`npm run build:ssr`、`node tests/vite_delivery.mjs --inertia` 及交付检查。49 份清单及锁文件、开发与生产 Welcome 渲染均通过。构建没有 `SOURCEMAP_BROKEN`，生成的 `serverHead` 映射到 `resources/js/app.tsx` 的原始行列。
+- `dep-review-web` 使用 Chrome 及隔离工具目录复跑 `tests/local_passkeys.mjs`、`tests/local_precognition.mjs`、`tests/reverb_documented_client.mjs` 通过。`dep-review-doc` 运行 `node docs/tests/check_content.mjs`，三语各 117 章、119 个文件通过。范围限于默认和 Inertia 骨架以及上述浏览器夹具，未复跑跨平台完整安装、实体密钥或外部服务矩阵。
+
 ## 2026-12-17 交付依赖复核
 
 main 已包含 7d79199cd。实现批次为 Vite c163772b2、Inertia 6bc09217b、Fortify 3311ce4b5、Cargo 工作区排除纯 npm 包 9e5c8bfcf、Reverb a3963df8d。以下命令由 tests/build_guard.py 的 deps17 或 deps17-web 工作流执行。

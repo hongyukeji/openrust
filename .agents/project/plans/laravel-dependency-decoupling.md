@@ -2,7 +2,7 @@
 
 2026-12-17 已按下列基线完成四项替换。当前状态及保留的测试例外见[专项验收](../audits/dependency-decoupling.md)。以下清单描述改造前的依赖。
 
-OpenRust 是独立开源项目，以固定版 Laravel Rust 的实现和行为为参考。构建、安装和交付使用 OpenRust 本地实现或中性依赖。当前以 `e19dcc43a` 的清单核查为起点。本计划记录决策及后续验收，现存依赖尚待处理。长期规则见[品牌表述](../conventions.md#品牌表述)。
+OpenRust 是独立开源项目，以固定版 Laravel Rust 的实现和行为为参考。构建、安装和交付使用 OpenRust 本地实现或中性依赖。改造基线为 `e19dcc43a`。长期规则见[品牌表述](../conventions.md#品牌表述)。
 
 ## 本地派生要求
 

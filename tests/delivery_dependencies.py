@@ -1,6 +1,7 @@
 """检查源码或生成项目中的交付清单、实际依赖与浏览器产物。"""
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -9,6 +10,62 @@ from urllib.parse import unquote
 
 
 FORBIDDEN = re.compile(r"(?<![\w-])(?:@laravel/|laravel[-_])", re.I)
+DERIVED = {
+    "openrust-inertia-core": "@inertiajs/core",
+    "openrust-inertia-react": "@inertiajs/react",
+    "openrust-inertia-vite": "@inertiajs/vite",
+    "openrust-precognition-client": "laravel-precognition",
+}
+
+
+def entries(value):
+    if isinstance(value, str):
+        yield value.removeprefix("./")
+    else:
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from entries(item)
+
+
+def frontend(root):
+    js = root / "resources/js"
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeError("检查前端交付文件需要 npm")
+    config = js / ".npmrc"
+    if not re.search(r"(?m)^\s*install-links\s*=\s*true\s*$", config.read_text(encoding="utf8")) or \
+            subprocess.check_output([npm, "config", "get", "install-links"], cwd=js, encoding="utf8").strip() != "true":
+        raise ValueError(f"{config} 需要启用 install-links=true")
+    app = json.loads((js / "package.json").read_text(encoding="utf8"))
+    deps = app["dependencies"] | app["devDependencies"]
+    locked = json.loads((js / "package-lock.json").read_text(encoding="utf8"))["packages"]
+    for name, upstream in DERIVED.items():
+        directory = root / "vendor" / name
+        pkg = json.loads((directory / "package.json").read_text(encoding="utf8"))
+        spec = f"file:../../vendor/{name}"
+        entry = locked.get(f"node_modules/{name}", {})
+        if (deps.get(name) != spec or entry.get("resolved") != spec or pkg["name"] != name
+                or entry.get("version") != pkg["version"]):
+            raise ValueError(f"{name} 本地依赖与锁文件不匹配")
+        notice = (directory / "NOTICE.md").read_text(encoding="utf8")
+        if (f"{upstream} {pkg['version']} (MIT)" not in notice
+                or not re.search(r"https://github.com/[^\s]+/tree/[a-f0-9]{40}\b", notice)
+                or not re.search(r"(?m)^sha512-[A-Za-z0-9+/]{86}==$", notice)):
+            raise ValueError(f"{directory}/NOTICE.md 缺少来源、固定提交或完整性摘要")
+        packed, = json.loads(subprocess.check_output(
+            [npm, "pack", "--dry-run", "--ignore-scripts", "--json"], cwd=directory, encoding="utf8"))
+        files = {file["path"] for file in packed["files"] if file["size"]}
+        required = {"NOTICE.md", pkg["main"], pkg["types"], *entries(pkg["exports"])}
+        if missing := required - files:
+            raise ValueError(f"{directory} 分发包缺少 {sorted(missing)}")
+        if not any("Copyright" in (directory / file).read_text(encoding="utf8")
+                   for file in files & {"LICENSE", "LICENSE.md"}):
+            raise ValueError(f"{directory} 分发包缺少 LICENSE 或版权声明")
+    for relative in ("openrust-passkeys-client/package.json", "openrust-passkeys-client/package-lock.json",
+                     "openrust-passkeys-client/index.js", "openrust-fortify/stubs/starter/passkeys.js",
+                     "openrust-fortify/stubs/starter/passkeys.NOTICE"):
+        path = root / "vendor" / relative
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"缺少通行密钥交付文件 {path}")
 
 
 def check(source, value):
@@ -47,6 +104,7 @@ def manifest(path):
 
 
 def verify(root):
+    frontend(root)
     manifests = [root / "Cargo.toml", root / "Cargo.lock"]
     manifests.extend((root / "vendor").glob("openrust-*/Cargo.toml"))
     for directory in [root, root / "resources/js", root / "docs", *(root / "vendor").glob("openrust-*")]:

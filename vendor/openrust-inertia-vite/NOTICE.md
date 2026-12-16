@@ -1,5 +1,7 @@
 @inertiajs/vite 3.8.0 (MIT)
 
+本地变更使用 magic-string 在原始坐标上插入页面解析器与 SSR 启动代码，并生成转换映射。升级时复验入口映射和 SSR 渲染。
+
 https://github.com/inertiajs/inertia/tree/0e8cc0c3638036c95ae2fd402b38a84108556079
 
 https://registry.npmjs.org/@inertiajs/vite/-/vite-3.8.0.tgz

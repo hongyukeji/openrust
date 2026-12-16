@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { SourceMap } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'vite';
 
@@ -16,6 +17,26 @@ for (const item of Object.values(manifest)) {
     }
 }
 assert.ok(!existsSync('public/hot'));
+if (!inertia) {
+    for (const [host, expected, origin] of [
+        ['127.0.0.1', '127.0.0.1'], ['::1', '[::1]'], ['0.0.0.0', 'localhost'],
+        ['::', 'localhost'], ['0.0.0.0', null, 'https://assets.example.test'],
+    ]) {
+        const server = await createServer({
+            server: { host, port: 0, origin },
+            optimizeDeps: { noDiscovery: true },
+        });
+        try {
+            await server.listen();
+            const address = server.httpServer.address();
+            assert.equal(address.address, host);
+            assert.equal(readFileSync('public/hot', 'utf8'), origin ?? `http://${expected}:${address.port}`);
+        } finally {
+            await server.close();
+        }
+        assert.ok(!existsSync('public/hot'));
+    }
+}
 const dev = await createServer({
     configFile: inertia ? 'resources/js/vite.config.ts' : 'vite.config.ts',
     server: { port: 0 },
@@ -62,6 +83,13 @@ try {
 }
 assert.ok(!existsSync('public/hot'));
 if (inertia) {
+    const generated = readFileSync('bootstrap/ssr/app.js', 'utf8').split('\n');
+    const line = generated.findIndex(text => text.includes('serverHead: true'));
+    assert.ok(line >= 0);
+    const map = new SourceMap(JSON.parse(readFileSync('bootstrap/ssr/app.js.map', 'utf8')));
+    const source = map.findEntry(line, generated[line].indexOf('serverHead'));
+    assert.ok(source.originalSource.endsWith(entry));
+    assert.ok(readFileSync(entry, 'utf8').split('\n')[source.originalLine].slice(source.originalColumn).startsWith('serverHead'));
     const renderer = spawn(process.execPath, ['bootstrap/ssr/app.js'], { stdio: 'inherit' });
     const exit = once(renderer, 'exit');
     try {

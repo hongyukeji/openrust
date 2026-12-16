@@ -2,6 +2,8 @@
 
 Blade and Inertia share the local Vite configuration in `vite.server.ts`. It writes `public/hot` when the server starts, reloads views under `resources/views`, and writes the production manifest to `public/build/manifest.json`.
 
+Set the listening address with `server.host` or `--host`. When listening on `0.0.0.0` or `::`, the hot file uses `localhost` by default. For access from another machine, set `server.origin` to the URL the browser can reach, including the port if needed. When copying the project for Inertia, include `resources/js/.npmrc` and the local npm packages under `vendor/` so `npm --prefix resources/js ci` uses the locked installation layout.
+
 OpenRust resolves JavaScript/CSS entry manifests and generates development or production resource tags through `openrust::support::facades::Vite`. The underlying service is `openrust::foundation::Vite`; no extra installation command is needed. A frontend project still installs and runs Vite itself. Font configuration through `@fonts` remains available in [Blade Templates](blade.md).
 
 ## Blade entry points {#available-entry-points}

@@ -2,6 +2,7 @@
 import { existsSync as existsSync2 } from "node:fs";
 import { dirname, resolve as resolve3 } from "node:path";
 import { glob } from "tinyglobby";
+import MagicString from "magic-string";
 
 // src/frameworks/react.ts
 var config = {
@@ -293,14 +294,7 @@ function extractBoolean(node) {
 }
 
 // src/pagesTransform.ts
-function transformPageResolution(code, frameworks2) {
-  if (!code.includes("InertiaApp")) {
-    return null;
-  }
-  const parsed = ParsedCode.from(code);
-  if (!parsed) {
-    return null;
-  }
+function transformPageResolution(output, parsed, frameworks2) {
   const framework = parsed.detectFramework(frameworks2);
   if (!framework) {
     return null;
@@ -308,20 +302,16 @@ function transformPageResolution(code, frameworks2) {
   const extensions = framework.config.extensions;
   const extractDefault = framework.config.extractDefault ?? true;
   if (parsed.pagesProperty) {
-    const result = replacePages(code, parsed.pagesProperty, extensions, extractDefault);
-    return result ? { code: result.code, pageGlobs: result.globs } : null;
+    return replacePages(output, parsed.pagesProperty, extensions, extractDefault);
   }
   if (parsed.callWithoutResolver) {
-    const defaultGlobs = buildDefaultGlobs(extensions);
-    return {
-      code: injectResolver(code, parsed.callWithoutResolver, extensions, extractDefault),
-      pageGlobs: defaultGlobs
-    };
+    injectResolver(output, parsed.callWithoutResolver, extensions, extractDefault);
+    return buildDefaultGlobs(extensions);
   }
   return null;
 }
-function replacePages(code, property, defaultExtensions, extractDefault) {
-  const config4 = extractPagesConfig(property.value, code);
+function replacePages(output, property, defaultExtensions, extractDefault) {
+  const config4 = extractPagesConfig(property.value, output.original);
   if (!config4) {
     return null;
   }
@@ -329,21 +319,18 @@ function replacePages(code, property, defaultExtensions, extractDefault) {
   const eager = !(config4.lazy ?? true);
   const directories = config4.directory ? [config4.directory.replace(/\/$/, "")] : ["./pages", "./Pages"];
   const resolver = buildResolver(directories, extensions, extractDefault, eager, config4.transform);
-  const globs = directories.map((d) => buildGlob(d, extensions));
-  return {
-    code: code.slice(0, property.start) + resolver + code.slice(property.end),
-    globs
-  };
+  output.overwrite(property.start, property.end, resolver);
+  return directories.map((d) => buildGlob(d, extensions));
 }
-function injectResolver(code, call, extensions, extractDefault) {
+function injectResolver(output, call, extensions, extractDefault) {
   const resolver = buildDefaultResolver(extensions, extractDefault);
   if (!call.options) {
-    return code.slice(0, call.callEnd - 1) + `{ ${resolver} })` + code.slice(call.callEnd);
+    return output.appendLeft(call.callEnd - 1, `{ ${resolver} }`);
   }
   if (call.options.isEmpty) {
-    return code.slice(0, call.options.start) + `{ ${resolver} }` + code.slice(call.options.end);
+    return output.overwrite(call.options.start, call.options.end, `{ ${resolver} }`);
   }
-  return code.slice(0, call.options.start + 1) + ` ${resolver},` + code.slice(call.options.start + 1);
+  output.appendLeft(call.options.start + 1, ` ${resolver},`);
 }
 function extractPagesConfig(node, code) {
   const str = extractString(node);
@@ -588,15 +575,8 @@ function formatSSROptions(options) {
   const entries = Object.entries(options).filter(([, v]) => v !== void 0);
   return entries.length > 0 ? `, ${JSON.stringify(Object.fromEntries(entries))}` : "";
 }
-function findInertiaAppExport(code) {
-  const parsed = ParsedCode.from(code);
-  return !!(parsed?.inertiaStatement || parsed?.createServerStatement);
-}
-function wrapWithServerBootstrap(code, options, frameworks2) {
-  const parsed = ParsedCode.from(code);
-  if (!parsed) {
-    return null;
-  }
+function wrapWithServerBootstrap(output, parsed, options, frameworks2) {
+  const code = output.original;
   if (parsed.inertiaStatement) {
     const framework = parsed.detectFramework(frameworks2);
     if (!framework?.config.ssr) {
@@ -605,21 +585,27 @@ function wrapWithServerBootstrap(code, options, frameworks2) {
     const { statement, call } = parsed.inertiaStatement;
     const configureCall = code.slice(call.start, call.end);
     const ssrCode = framework.config.ssr(configureCall, formatSSROptions(options)).trim();
-    return code.slice(0, statement.start) + ssrCode + code.slice(statement.end);
+    // 保留调用本身的坐标，页面解析器也在同一份原文上编辑。
+    const offset = ssrCode.indexOf(configureCall);
+    if (offset < 0) return output.overwrite(statement.start, statement.end, ssrCode);
+    output.remove(statement.start, call.start);
+    output.remove(call.end, statement.end);
+    output.prependRight(call.start, ssrCode.slice(0, offset));
+    output.appendLeft(call.end, ssrCode.slice(offset + configureCall.length));
+    return;
   }
   if (parsed.createServerStatement) {
     const statement = parsed.createServerStatement;
     const args = statement.expression.arguments;
-    const callback = code.slice(args[0].start, args[0].end);
     const trailingArgs = code.slice(args[0].end, args[args.length - 1].end);
-    const replacement = `const renderPage = ${callback}
+    output.overwrite(statement.start, args[0].start, `const renderPage = `);
+    output.overwrite(args[0].end, statement.end, `
 
 if (import.meta.env.PROD) {
   createServer(renderPage${trailingArgs})
 }
 
-export default renderPage`;
-    return code.slice(0, statement.start) + replacement + code.slice(statement.end);
+export default renderPage`);
   }
   return null;
 }
@@ -672,23 +658,26 @@ function inertia(options = {}) {
       if (!/\.[jt]sx?$/.test(id)) {
         return null;
       }
-      let result = code;
-      if (!ssrDisabled && options2?.ssr && findInertiaAppExport(result)) {
-        result = wrapWithServerBootstrap(
-          result,
+      const serverBuild = !ssrDisabled && options2?.ssr;
+      if (!serverBuild && !code.includes("InertiaApp")) return null;
+      const parsed = ParsedCode.from(code);
+      if (!parsed) return null;
+      const output = new MagicString(code);
+      if (serverBuild) {
+        wrapWithServerBootstrap(
+          output, parsed,
           { port: ssr.port, host: ssr.host, cluster: ssr.cluster, formatErrors: ssr.formatErrors },
           frameworks2
-        ) ?? result;
+        );
       }
-      const pageTransform = transformPageResolution(result, frameworks2);
-      if (pageTransform) {
-        if (devServer && pageTransform.pageGlobs.length > 0) {
-          warmupPageFiles(devServer, id, pageTransform.pageGlobs).catch(() => {
-          });
-        }
-        return pageTransform.code;
+      const pageGlobs = transformPageResolution(output, parsed, frameworks2);
+      if (devServer && pageGlobs?.length) {
+        warmupPageFiles(devServer, id, pageGlobs).catch(() => {});
       }
-      return result !== code ? result : null;
+      return output.hasChanged() ? {
+        code: output.toString(),
+        map: output.generateMap({ source: id, includeContent: true, hires: true })
+      } : null;
     },
     configureServer(server) {
       devServer = server;

@@ -2,6 +2,8 @@
 
 Blade 和 Inertia 共用 `vite.server.ts` 中的本機 Vite 設定。開發伺服器啟動時寫入 `public/hot`，修改 `resources/views` 下的檢視會重新載入頁面。正式環境建置清單位於 `public/build/manifest.json`。
 
+用 `server.host` 或 `--host` 指定監聽位址。監聽 `0.0.0.0` 或 `::` 時，熱檔案預設寫入 `localhost`。從其他裝置存取時，將 `server.origin` 設為瀏覽器可存取的完整網址，視需要包含連接埠。複製 Inertia 專案時請保留 `resources/js/.npmrc` 和 `vendor/` 下的本機 npm 套件，讓 `npm --prefix resources/js ci` 依鎖定檔的目錄結構安裝。
+
 OpenRust 透過 `openrust::support::facades::Vite` 解析 JavaScript／CSS 入口清單，產生開發或正式資源標籤。底層服務為 `openrust::foundation::Vite`，無需額外安裝命令；前端專案仍需自行安裝和啟動 Vite。既有 `@fonts` 字型設定見 [Blade 範本](blade.md)。
 
 ## Blade 入口 {#available-entry-points}
