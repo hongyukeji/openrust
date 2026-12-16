@@ -4,13 +4,12 @@ This local package derives from `inertia-laravel-rust-macros` 0.1.0. The upstrea
 
 Visit [inertiajs.com](https://inertiajs.com/) to learn more.
 
-## Code of Conduct
+## Maintenance and security
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-Please review [our security policy](https://github.com/inertiajs/inertia-laravel-rust/security/policy) on how to report security vulnerabilities.
+For this fork, use the [project repository](https://github.com/hongyukeji/openrust).
+Check its [Security tab](https://github.com/hongyukeji/openrust/security) for private
+reporting options. Do not post sensitive details in public issues. The
+[upstream repository](https://github.com/inertiajs/inertia-laravel-rust) maintains the original packages.
 
 ## License
 

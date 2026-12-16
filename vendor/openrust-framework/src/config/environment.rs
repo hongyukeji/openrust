@@ -66,6 +66,26 @@ impl Environment {
         self.values.keys().map(String::as_str)
     }
 
+    /// 与固定上游的托管环境开关共用布尔语义。非法值不能开启默认代理信任。
+    pub(crate) fn managed_cloud(&self) -> Result<bool, ConfigError> {
+        let Some(raw) = self.get_utf8(super::CLOUD_ENV)? else {
+            return Ok(false);
+        };
+        let value = ['"', '\'']
+            .into_iter()
+            .find_map(|quote| raw.strip_prefix(quote)?.strip_suffix(quote))
+            .unwrap_or(raw);
+        match value.to_ascii_lowercase().as_str() {
+            "1" | "true" | "on" | "yes" | "(true)" => Ok(true),
+            "0" | "false" | "off" | "no" | "(false)" | "" | "null" | "(null)" | "empty"
+            | "(empty)" => Ok(false),
+            _ => Err(ConfigError::InvalidType {
+                key: super::CLOUD_ENV.to_owned(),
+                expected: "a boolean",
+            }),
+        }
+    }
+
     pub fn get_utf8(&self, key: &str) -> Result<Option<&str>, ConfigError> {
         self.values
             .get(key)

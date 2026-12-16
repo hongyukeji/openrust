@@ -215,6 +215,8 @@ fn typed_database_environment_validates_before_changing_the_default_connection()
 
 #[test]
 fn typed_database_normalizes_only_cloud_url_credentials() {
+    let invalid = [("LARAVEL_CLOUD", "unknown")].into_iter().collect();
+    assert!(Database::from_env(&invalid).is_err());
     for scheme in ["postgres", "postgresql", "mysql", "mariadb", "sqlsrv"] {
         let input = format!("{scheme}://new+user:a%2Bb+c@localhost/db+name?app=tag+name");
         let expected = if scheme == "sqlsrv" {
@@ -222,7 +224,17 @@ fn typed_database_normalizes_only_cloud_url_credentials() {
         } else {
             format!("{scheme}://new%20user:a%2Bb%20c@localhost/db+name?app=tag+name")
         };
-        for (enabled, expected) in [("true", expected.as_str()), ("false", input.as_str())] {
+        for (enabled, expected) in ["1", "true", "YES", "On", "(true)", "TRUE", "'1'", "\"yes\""]
+            .into_iter()
+            .map(|flag| (flag, expected.as_str()))
+            .chain(
+                [
+                    "0", "false", "NO", "Off", "(false)", "", "NULL", "(null)", "empty", "(empty)",
+                ]
+                .into_iter()
+                .map(|flag| (flag, input.as_str())),
+            )
+        {
             let environment = [
                 ("LARAVEL_CLOUD", enabled),
                 ("DATABASE_URL", input.as_str()),

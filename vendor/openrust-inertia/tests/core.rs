@@ -828,7 +828,7 @@ async fn props_take_variables_by_name_beside_named_and_quoted_pairs() {
 
 #[tokio::test]
 async fn conditional_props_are_only_sent_when_their_condition_holds() {
-    let (role, team, props) = ("editor", Some("Laravel"), vec![1, 2]);
+    let (role, team, props) = ("editor", Some("Engineering"), vec![1, 2]);
     let page = props! {
         if role == "admin" {
             stats => 1,
@@ -844,7 +844,7 @@ async fn conditional_props_are_only_sent_when_their_condition_holds() {
     let page = resolve(visit(&[]).render("Users", page)).await;
 
     assert_eq!(page.props["drafts"], json!(2));
-    assert_eq!(page.props["team"], json!("Laravel"));
+    assert_eq!(page.props["team"], json!("Engineering"));
     assert_eq!(page.props["auth"]["role"], json!("editor"));
     for missing in ["stats", "upgrade"] {
         assert!(page.props.get(missing).is_none(), "{missing}: {:?}", page.props);

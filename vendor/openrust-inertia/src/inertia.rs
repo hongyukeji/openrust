@@ -194,7 +194,7 @@ impl Inertia {
     /// the session, for the next page render. Adapters call this with the
     /// response's status once the handler and any page render have finished.
     ///
-    /// Like Laravel's session flash, what an earlier request left for a page
+    /// What an earlier request left for a page
     /// lasts this one request: unless this request rendered a page, it's
     /// dropped. A redirect keeps the flash data for the page it leads to.
     pub async fn commit(&self, status: StatusCode) {

@@ -284,6 +284,8 @@ MySQL 和 MariaDB 的 `TIME` 可以表示時長。負值和達到或超過 24 �
 
 Laravel Cloud 設定 `LARAVEL_CLOUD=true` 時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。
 
+HTTP 與資料庫共用此開關。值不區分大小寫。`1`、`true`、`(true)`、`yes`、`on` 啟用，未設定、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 關閉。其他值會導致設定錯誤。僅在受信任的平台代理後啟用此開關，避免用戶端偽造轉送資訊。
+
 #### 連線池逾時和工作階段初始化 {#database-pool-timeouts-and-initialization}
 
 SQLite、PostgreSQL、MySQL 和 MariaDB 可透過 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 設定時長，例如 `Duration::from_millis(250)`。取得逾時涵蓋等待連線和建立工作階段。將 `idle_timeout` 或 `max_lifetime` 欄位設為 `None` 可關閉對應限制。

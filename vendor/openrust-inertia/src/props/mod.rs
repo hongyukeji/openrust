@@ -202,7 +202,7 @@ impl<T: Serialize> IntoProps for T {
 /// their condition holds:
 ///
 /// ```
-/// # let (is_admin, team) = (true, Some("Laravel"));
+/// # let (is_admin, team) = (true, Some("Engineering"));
 /// let props = inertia::props! {
 ///     if is_admin {
 ///         stats => inertia::defer(async || 42),

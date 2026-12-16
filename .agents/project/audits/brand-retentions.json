@@ -1,0 +1,733 @@
+[
+  {
+    "reason": "内部固定基线、导航版本和项目指引链接，保留可追溯的对照入口。",
+    "files": {
+      ".agents/skills/developing-openrust-framework/SKILL.md": [
+        {
+          "line": "description: 修改 OpenRust 核心、宏、容器、启动次序或审计 Laravel Rust 公开 API 差异时使用。"
+        },
+        {
+          "line": "1. 在[固定基线](../../project/plans/laravel-rebuild-baseline.md)区分骨架调用点、框架定义与后续修复。对照[验收标准](../../project/conventions.md#对齐审计与缺口闭环)，逐个类型列出上游示例、本仓公开路径、当前调用方及差异。"
+        }
+      ],
+      "AGENTS.md": [
+        {
+          "line": "- 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、旧版实现和本仓相邻代码。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。"
+        }
+      ],
+      "docs/en/README.md": [
+        {
+          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
+        }
+      ],
+      "docs/zh-Hans/README.md": [
+        {
+          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
+        }
+      ],
+      "docs/zh-Hant/README.md": [
+        {
+          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
+        }
+      ],
+      "vendor/openrust-framework/README.md": [
+        {
+          "line": "框架 Cargo 包名为 `openrust-framework`，库导入名为 `openrust`。根应用通过同一个可执行文件进入 HTTP 或 Artisan。框架以固定 框架 版本为行为基线，应用装配参考固定 运行时 版本。 [上游基线](../../.agents/project/plans/laravel-rebuild-baseline.md) · [启动架构](../../.agents/project/architecture.md)"
+        },
+        {
+          "line": "[交付计划与依赖](../../.agents/project/plan.md) · [框架 文档对照](../../.agents/project/plans/laravel-docs-delivery-map.md)"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "固定上游消费者的 Cargo 入口、模块路径、原始示例字段和随附许可，按原样复跑。",
+    "files": {
+      "Cargo.toml": [
+        {
+          "line": "name = \"laravel_rust\""
+        },
+        {
+          "line": "path = \"tests/laravel_rust/mod.rs\""
+        }
+      ],
+      "tests/laravel_rust/LICENSE.md": [
+        {
+          "path": true
+        },
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "tests/laravel_rust/app.rs": [
+        {
+          "path": true
+        }
+      ],
+      "tests/laravel_rust/mod.rs": [
+        {
+          "path": true
+        },
+        {
+          "line": "//! Laravel Rust v0.3.0，骨架 fbfe53349。app、routes、welcome 仅替换包名与模块路径。"
+        },
+        {
+          "line": "assert_eq!(json[\"props\"][\"laravelVersion\"], openrust::VERSION);"
+        },
+        {
+          "line": "assert_eq!(json[\"laravel\"], openrust::VERSION);"
+        }
+      ],
+      "tests/laravel_rust/routes/api.rs": [
+        {
+          "path": true
+        },
+        {
+          "line": "Json(json!({ \"laravel\": openrust::VERSION }))"
+        }
+      ],
+      "tests/laravel_rust/routes/channels.rs": [
+        {
+          "path": true
+        }
+      ],
+      "tests/laravel_rust/routes/web.rs": [
+        {
+          "path": true
+        }
+      ],
+      "tests/laravel_rust/welcome.rs": [
+        {
+          "path": true
+        },
+        {
+          "line": "inertia::render(\"Welcome\", props! { laravelVersion => openrust::VERSION })"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "随源码分发的许可、版权和第三方声明，保留原文、来源和许可文件路径。",
+    "files": {
+      "THIRD_PARTY_NOTICES.md": [
+        {
+          "line": "Zend Framework rules used by the Laravel MessageSelector, as attributed by Laravel:"
+        },
+        {
+          "line": "`vendor/openrust-framework/` are adapted from Laravel Framework v13.40.0"
+        },
+        {
+          "line": "deserializer, and `vendor/openrust-framework/src/str.rs` adapts the native string helpers from Laravel Rust Framework v0.1.3"
+        },
+        {
+          "line": "Copyright (c) Laravel Holdings Inc.",
+          "count": 3
+        },
+        {
+          "line": "Copyright (c) 2013-2026 Laravel Lang Team"
+        },
+        {
+          "line": "Derived from `inertia-laravel-rust` 0.1.1 and `inertia-laravel-rust-macros` 0.1.0 respectively. The license below is included in each package."
+        }
+      ],
+      "vendor/openrust-fortify/stubs/starter/passkeys.NOTICE": [
+        {
+          "line": "@laravel/passkeys 0.4.1"
+        },
+        {
+          "line": "Source: https://github.com/laravel/passkeys/tree/c4ee7572993aadb40c630dedc349fe74cca0c89f"
+        },
+        {
+          "line": "Package metadata: MIT; author Laravel."
+        }
+      ],
+      "vendor/openrust-framework/licenses/head-metadata.txt": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-framework/src/console/markup/LICENSE-UPSTREAM.md": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-framework/src/localization/stubs/NOTICE": [
+        {
+          "line": "Copyright (c) 2013-2026 Laravel Lang Team"
+        }
+      ],
+      "vendor/openrust-framework/src/mail/text.rs": [
+        {
+          "line": "// Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-framework/src/routing/LICENSE.laravel-redirect": [
+        {
+          "path": true
+        },
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-framework/src/workflow/LICENSE-UPSTREAM.md": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-inertia-macros/LICENSE.md": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-inertia/LICENSE.md": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ],
+      "vendor/openrust-localization-database/README.md": [
+        {
+          "line": "The schema and loading behavior follow `spatie/laravel-translation-loader` 2.8.3 (MIT). Upstream copyright and license are preserved in `LICENSE.spatie.md`. Locale fallback stays in OpenRust's localizer; missing tables fail an explicit reload."
+        }
+      ],
+      "vendor/openrust-routing-macros/LICENSE.sql-template": [
+        {
+          "line": "Copyright (c) Laravel Holdings Inc."
+        }
+      ]
+    }
+  },
+  {
+    "reason": "托管平台实际提供的环境变量及对应的外部行为说明和测试输入。",
+    "files": {
+      "docs/en/database/getting-started.md": [
+        {
+          "line": "When Laravel Cloud sets `LARAVEL_CLOUD=true`, the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential."
+        }
+      ],
+      "docs/en/the-basics/requests.md": [
+        {
+          "line": "On Laravel Cloud (`LARAVEL_CLOUD=1`), the defaults trust the directly connected load balancer and accept domains routed to the application. If a trusted proxy provides a forwarded host, that host must match `app.url` or one of its subdomains. An empty `X-Forwarded-Host` is treated as absent. Explicit host and proxy policies take precedence over their respective defaults."
+        }
+      ],
+      "docs/zh-Hans/database/getting-started.md": [
+        {
+          "line": "Laravel Cloud 设置 `LARAVEL_CLOUD=true` 时，类型化配置将 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 凭据中直接写出的 `+` 解释为空格。凭据中的加号用 `%2B` 表示。"
+        }
+      ],
+      "docs/zh-Hans/the-basics/requests.md": [
+        {
+          "line": "在 Laravel Cloud（`LARAVEL_CLOUD=1`）上，默认信任直连的负载均衡器，并接受平台路由到应用的域名。可信代理提供转发主机名时，该主机须匹配 `app.url` 或其子域。空的 `X-Forwarded-Host` 视为未提供。显式主机和代理策略分别优先于各自的默认策略。"
+        }
+      ],
+      "docs/zh-Hant/database/getting-started.md": [
+        {
+          "line": "Laravel Cloud 設定 `LARAVEL_CLOUD=true` 時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。"
+        }
+      ],
+      "docs/zh-Hant/the-basics/requests.md": [
+        {
+          "line": "在 Laravel Cloud（`LARAVEL_CLOUD=1`）上，預設信任直接連線的負載平衡器，並接受平台路由至應用程式的網域。可信代理提供轉送主機名稱時，該主機須符合 `app.url` 或其子網域。空的 `X-Forwarded-Host` 視為未提供。明確設定的主機和代理原則各自優先於預設原則。"
+        }
+      ],
+      "tests/trusted_proxies.rs": [
+        {
+          "line": ".replace_env([(\"LARAVEL_CLOUD\", flag)].into_iter().collect())"
+        },
+        {
+          "line": ".replace_env([(\"LARAVEL_CLOUD\", \"1\")].into_iter().collect())",
+          "count": 2
+        }
+      ],
+      "vendor/openrust-framework/src/config/mod.rs": [
+        {
+          "line": "pub(crate) const CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
+        }
+      ],
+      "vendor/openrust-framework/tests/config_section_replacement.rs": [
+        {
+          "line": "let invalid = [(\"LARAVEL_CLOUD\", \"unknown\")].into_iter().collect();"
+        },
+        {
+          "line": "(\"LARAVEL_CLOUD\", enabled),"
+        },
+        {
+          "line": "format!(\"LARAVEL_CLOUD={cloud}\\nDATABASE_URL={url}{suffix}\\n\"),"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "真实前端包坐标、安装地址、导入、消费者和对应文档断言。",
+    "files": {
+      "docs/en/packages/fortify.md": [
+        {
+          "line": "The Passkeys API works with the `@laravel/passkeys` 0.4.1 client. `fortify:install` publishes the `passkeys` table migration, adds `PasskeyAuthenticatable` to the default User, and registers `Passkeys::use_user_model::<User>()` in the generated provider. Keep `passkeys` in `fortify.features`, rebuild and migrate. Custom User models implement `openrust_fortify::passkeys::PasskeyAuthenticatable` and require explicit registration in their application provider."
+        },
+        {
+          "line": "import { Passkeys } from '@laravel/passkeys';"
+        }
+      ],
+      "docs/en/packages/precognition.md": [
+        {
+          "line": "Use the official `laravel-precognition` core helper `2.0.0` with the configured OpenRust routes:"
+        },
+        {
+          "line": "import { client } from 'laravel-precognition';"
+        }
+      ],
+      "docs/en/packages/reverb.md": [
+        {
+          "line": "Install `laravel-echo` and `pusher-js`. This example connects to a local non-TLS Reverb listener. Set `wsPath` to the configured server path when using a path prefix."
+        },
+        {
+          "line": "import Echo from \"laravel-echo\""
+        }
+      ],
+      "docs/tests/check_fortify.mjs": [
+        {
+          "line": "for(const term of ['Fortify 1.43.0','fortify:install','FortifyResourcesServiceProvider','fortify-options.two-factor-authentication','RateLimiter::for_async','update_from_request','current_password:web','Password::default()','password.reset','/two-factor-challenge','/reset-password','/email/verify/{id}/{hash}','confirmed-password-status','@laravel/passkeys','0.4.1','PasskeyAuthenticatable','Passkeys::use_user_model','/user/passkeys/options','/passkeys/login/options','/passkeys/confirm','PASSKEYS_USER_HANDLE_SECRET','Passkeys::authorize_login_using','AAGUID','Passkeys::use_passkey_model','PasskeyRecord','PasskeyRelation','PasskeysResourcesServiceProvider','passkeys-config','passkeys-migrations','authenticator_icon_light']) assert(article.includes(term),`${lang}: missing ${term}`);"
+        }
+      ],
+      "docs/zh-Hans/packages/fortify.md": [
+        {
+          "line": "Passkeys API 配合 `@laravel/passkeys` 0.4.1 客户端使用。`fortify:install` 发布 `passkeys` 表迁移，为默认 User 添加 `PasskeyAuthenticatable`，并在生成 Provider 中注册 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新构建并执行迁移。自定义 User 实现 `openrust_fortify::passkeys::PasskeyAuthenticatable`，并在应用 Provider 中显式注册。"
+        },
+        {
+          "line": "import { Passkeys } from '@laravel/passkeys';"
+        }
+      ],
+      "docs/zh-Hans/packages/precognition.md": [
+        {
+          "line": "使用官方 `laravel-precognition` 核心 helper `2.0.0` 调用配置好的 OpenRust 路由："
+        },
+        {
+          "line": "import { client } from 'laravel-precognition';"
+        }
+      ],
+      "docs/zh-Hans/packages/reverb.md": [
+        {
+          "line": "安装 `laravel-echo` 和 `pusher-js`。以下示例连接本地未启用 TLS 的 Reverb 监听器。配置路径前缀时，将 `wsPath` 设为服务端路径。"
+        },
+        {
+          "line": "import Echo from \"laravel-echo\""
+        }
+      ],
+      "docs/zh-Hant/packages/fortify.md": [
+        {
+          "line": "Passkeys API 搭配 `@laravel/passkeys` 0.4.1 用戶端使用。`fortify:install` 發佈 `passkeys` 資料表遷移，為預設 User 加入 `PasskeyAuthenticatable`，並在產生的 Provider 註冊 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新建置並執行遷移。自訂 User 實作 `openrust_fortify::passkeys::PasskeyAuthenticatable`，並在應用 Provider 明確註冊。"
+        },
+        {
+          "line": "import { Passkeys } from '@laravel/passkeys';"
+        }
+      ],
+      "docs/zh-Hant/packages/precognition.md": [
+        {
+          "line": "使用官方 `laravel-precognition` 核心 helper `2.0.0` 呼叫設定好的 OpenRust 路由："
+        },
+        {
+          "line": "import { client } from 'laravel-precognition';"
+        }
+      ],
+      "docs/zh-Hant/packages/reverb.md": [
+        {
+          "line": "安裝 `laravel-echo` 與 `pusher-js`。下列範例連線到本機未啟用 TLS 的 Reverb 監聽器。設定路徑前綴時，請將 `wsPath` 設為伺服器路徑。"
+        },
+        {
+          "line": "import Echo from \"laravel-echo\""
+        }
+      ],
+      "package-lock.json": [
+        {
+          "line": "\"laravel-vite-plugin\": \"3.2.0\","
+        },
+        {
+          "line": "\"node_modules/laravel-vite-plugin\": {"
+        },
+        {
+          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-vite-plugin/-/laravel-vite-plugin-3.2.0.tgz\","
+        }
+      ],
+      "package.json": [
+        {
+          "line": "\"laravel-vite-plugin\": \"3.2.0\","
+        }
+      ],
+      "resources/js/package-lock.json": [
+        {
+          "line": "\"laravel-vite-plugin\": \"3.2.0\","
+        },
+        {
+          "line": "\"laravel-precognition\": \"^2.1.0\"",
+          "count": 2
+        },
+        {
+          "line": "\"node_modules/laravel-precognition\": {"
+        },
+        {
+          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-precognition/-/laravel-precognition-2.1.1.tgz\","
+        },
+        {
+          "line": "\"node_modules/laravel-vite-plugin\": {"
+        },
+        {
+          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-vite-plugin/-/laravel-vite-plugin-3.2.0.tgz\","
+        }
+      ],
+      "resources/js/package.json": [
+        {
+          "line": "\"laravel-vite-plugin\": \"3.2.0\""
+        }
+      ],
+      "resources/js/vite.config.ts": [
+        {
+          "line": "import assetPlugin from 'laravel-vite-plugin';"
+        }
+      ],
+      "tests/precognition_browser.mjs": [
+        {
+          "line": "const pkg = JSON.parse(await readFile(`${root}/node_modules/laravel-precognition/package.json`, 'utf8'));"
+        },
+        {
+          "line": "const bundle = await build({stdin:{contents:'import {client, createValidator} from \"laravel-precognition\"; window.precognition = {client, createValidator};', resolveDir:root},bundle:true,write:false,format:'iife',platform:'browser'});"
+        }
+      ],
+      "tests/reverb_echo.mjs": [
+        {
+          "line": "await page.addScriptTag({ path: join(modules, \"laravel-echo/dist/echo.iife.js\") });"
+        }
+      ],
+      "vendor/openrust-framework/tests/fixtures/precognition/frontend-package-lock.json": [
+        {
+          "line": "\"laravel-precognition\": \"^2.0.0\","
+        },
+        {
+          "line": "\"node_modules/laravel-precognition\": {"
+        },
+        {
+          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-precognition/-/laravel-precognition-2.0.0.tgz\","
+        }
+      ],
+      "vendor/openrust-framework/tests/fixtures/precognition/frontend-package.json": [
+        {
+          "line": "\"laravel-precognition\": \"^2.0.0\","
+        }
+      ],
+      "vite.config.ts": [
+        {
+          "line": "import assetPlugin from 'laravel-vite-plugin';"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "固定参照的测试来源、行为对照和搜索样本，保留原始测试依据。",
+    "files": {
+      "tests/support/webhooks/app.rs": [
+        {
+          "line": "// SQS 的 Job 队列为完整 URL，与 Laravel 的 SqsJob 一致。"
+        }
+      ],
+      "vendor/openrust-framework/tests/fixtures/vite/README.md": [
+        {
+          "line": "- 行为源：Framework v13.40.0，提交 `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 [Vite.php](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Vite.php)。"
+        }
+      ],
+      "vendor/openrust-framework/tests/reference/json-schema.json": [
+        {
+          "line": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\","
+        }
+      ],
+      "vendor/openrust-framework/tests/reference/test-response.json": [
+        {
+          "line": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\","
+        }
+      ],
+      "vendor/openrust-framework/tests/reference/validation-lifecycle.json": [
+        {
+          "line": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\","
+        }
+      ],
+      "vendor/openrust-framework/tests/reference/validation-scalars.json": [
+        {
+          "line": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\","
+        }
+      ],
+      "vendor/openrust-framework/tests/search.rs": [
+        {
+          "line": "row(\"OpenRust framework\", \"laravel search foundation\"),"
+        }
+      ],
+      "vendor/openrust-framework/tests/unit/contextual.rs": [
+        {
+          "line": "assert_eq!(tagged.len(), 1); // Laravel fixes count at creation, even before the first len call."
+        }
+      ],
+      "vendor/openrust-framework/tests/unit/extensions.rs": [
+        {
+          "line": "assert_eq!(*c.make::<u32>().unwrap(), 1); // Laravel returns its original local object."
+        }
+      ]
+    }
+  },
+  {
+    "reason": "源文件的上游实现出处、版本、许可引用及第三方适配说明。",
+    "files": {
+      "vendor/openrust-framework/src/cache/memory.rs": [
+        {
+          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/cache/string_store.rs": [
+        {
+          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/console/markup/mod.rs": [
+        {
+          "line": "//! 对齐 Laravel Rust 7837d40d8 的控制台标记语法，许可见本目录。"
+        }
+      ],
+      "vendor/openrust-framework/src/console/progress.rs": [
+        {
+          "line": "// 改编自 Laravel Rust 7837d40d8 console/progress.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/console/progress/update.rs": [
+        {
+          "line": "// 改编自 Laravel Rust 7837d40d8 console/progress/update.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/console/unix.rs": [
+        {
+          "line": "// 订阅计数改编自 Laravel Rust 7837d40d8 console/signals.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/database/server_error.rs": [
+        {
+          "line": "// 错误码与代理返回的固定消息对应 Laravel Rust e67594d1 db/driver/error.rs。"
+        }
+      ],
+      "vendor/openrust-framework/src/database/typed_query/template/json.rs": [
+        {
+          "line": "// JSON 集合元素的约束参考 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
+        }
+      ],
+      "vendor/openrust-framework/src/database/typed_query/template/row/sqlite_temporal.rs": [
+        {
+          "line": "// 改编自 Laravel Rust Framework 7837d40d8 db/neutral/temporal.rs，见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/foundation/observability/sql_sanitize.rs": [
+        {
+          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../../workflow/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/foundation/observability/sql_target.rs": [
+        {
+          "line": "//! 基于 Laravel Rust fd92a5b7，许可证见 ../../workflow/LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/http/client/fake.rs": [
+        {
+          "line": "// 基于固定 Laravel Rust v0.1.3 的 HTTP 模拟器，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/http/client/native.rs": [
+        {
+          "line": "// 原生请求构造及参数转换基于 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/http/client/request.rs": [
+        {
+          "line": "// 基于固定 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/http/client/stream.rs": [
+        {
+          "line": "// 事件解析源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/http/download.rs": [
+        {
+          "line": "// 原生响应沿用固定 Laravel Rust Framework v0.1.3 的文件名编码，见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/mail/text.rs": [
+        {
+          "line": "// Laravel Rust 7837d40d8: notifications/src/mail/text.rs + core/src/html.rs"
+        }
+      ],
+      "vendor/openrust-framework/src/mail/typed_fake.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notification/dispatch.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notification/fake.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/check.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/interaction.rs": [
+        {
+          "line": "// 源自 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/message.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/route.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/text.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/notifications/slack/typed_blocks.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/queue/queueable.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/queue/typed_middleware.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/routing/redirect_target.rs": [
+        {
+          "line": "//! 模板解析及检查基于 Laravel Rust v0.1.3 的 routing/redirect.rs。"
+        },
+        {
+          "line": "//! 上游版权和 MIT 许可见同目录的 LICENSE.laravel-redirect。"
+        }
+      ],
+      "vendor/openrust-framework/src/testing/workflow.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/workflow/drivers/lazy.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/workflow/store.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-framework/src/workflow/store/memory.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/database_binding.rs": [
+        {
+          "line": "// JSON 派生的独立序列化／反序列化约束参考固定 Laravel Rust。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/database_row.rs": [
+        {
+          "line": "// 行映射派生移植自 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/mailable.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/notification.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/queueable.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/slack_markdown.rs": [
+        {
+          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+        }
+      ],
+      "vendor/openrust-routing-macros/src/sql_template.rs": [
+        {
+          "line": "// SQL 模板解析与展开移植自 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
+        }
+      ],
+      "vendor/sqlx-sqlite/README.openrust.md": [
+        {
+          "line": "Source: published sqlx-sqlite 0.9.0, under MIT OR Apache-2.0. The local manifest pins libsqlite3-sys to 0.40.0 (SQLite 3.54.1). This incorporates the RUSTSEC-2026-0459 fix and shares the native SQLite library required by the fixed Laravel Rust baseline's rusqlite 0.43.0. Recheck this dependency constraint and the time compatibility patch when upgrading SQLx. Both upstream licenses are retained."
+        }
+      ]
+    }
+  },
+  {
+    "reason": "外部参考夹具中的字段、序列化标记与异常类名，改写会改变对照对象。",
+    "files": {
+      "vendor/openrust-framework/tests/console_error_style.rs": [
+        {
+          "line": "let mut info = json!({\"new_line_aware\":aware,\"is_laravel_style\":false,\"failure\":false});",
+          "count": 2
+        }
+      ],
+      "vendor/openrust-pennant/tests/fixtures/scopes.json": [
+        {
+          "line": "\"serialized\": \"__laravel_null\""
+        },
+        {
+          "line": "\"global\": \"__laravel_global\""
+        }
+      ],
+      "vendor/openrust-socialite/tests/fixtures/oauth1.json": [
+        {
+          "line": "\"error\": \"Laravel\\\\Socialite\\\\One\\\\MissingVerifierException\","
+        },
+        {
+          "line": "\"error\": \"Laravel\\\\Socialite\\\\One\\\\MissingTemporaryCredentialsException\","
+        }
+      ]
+    }
+  },
+  {
+    "reason": "本地派生包保留原始包名、仓库和来源说明，与本地维护地址区分。",
+    "files": {
+      "vendor/openrust-inertia-macros/README.md": [
+        {
+          "line": "This local package derives from `inertia-laravel-rust-macros` 0.1.0. The upstream source and license links below describe that origin. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
+        },
+        {
+          "line": "[upstream repository](https://github.com/inertiajs/inertia-laravel-rust) maintains the original packages."
+        }
+      ],
+      "vendor/openrust-inertia/README.md": [
+        {
+          "line": "This local package derives from `inertia-laravel-rust` 0.1.1. The upstream source and license links below describe that origin. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
+        },
+        {
+          "line": "[upstream repository](https://github.com/inertiajs/inertia-laravel-rust) maintains the original packages."
+        }
+      ]
+    }
+  }
+]

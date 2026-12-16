@@ -89,7 +89,7 @@ impl crate::contracts::http::Middleware for TrustHosts {
 
 #[derive(Clone)]
 enum Source {
-    ApplicationUrl { laravel_cloud: bool },
+    ApplicationUrl { managed_cloud: bool },
     Patterns(Arc<[Regex]>),
     Resolver(Arc<Resolver>),
 }
@@ -102,9 +102,9 @@ pub(crate) struct TrustedHosts {
 }
 
 impl TrustedHosts {
-    pub(crate) fn application_url(laravel_cloud: bool) -> Self {
+    pub(crate) fn application_url(managed_cloud: bool) -> Self {
         Self {
-            source: Source::ApplicationUrl { laravel_cloud },
+            source: Source::ApplicationUrl { managed_cloud },
             allow_subdomains: true,
             application_pattern: None,
         }
@@ -154,7 +154,7 @@ impl TrustedHosts {
             patterns,
             application_pattern: self.application_pattern.clone(),
             default_policy: match self.source {
-                Source::ApplicationUrl { laravel_cloud } => Some(laravel_cloud),
+                Source::ApplicationUrl { managed_cloud } => Some(managed_cloud),
                 _ => None,
             },
         })
@@ -170,8 +170,8 @@ pub(crate) struct HostSnapshot {
 impl HostSnapshot {
     pub(crate) fn check_request(&self, request: &Request) -> Result<(), HttpError> {
         let effective_host = request.proxy.uri.as_ref().and_then(http::Uri::host);
-        if let Some(laravel_cloud) = self.default_policy {
-            if laravel_cloud {
+        if let Some(managed_cloud) = self.default_policy {
+            if managed_cloud {
                 if !request.proxy.forwarded_host {
                     return Ok(());
                 }

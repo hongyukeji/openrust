@@ -1,13 +1,13 @@
 import inertia from '@inertiajs/vite';
 import react from '@vitejs/plugin-react';
-import laravel from 'laravel-vite-plugin';
+import assetPlugin from 'laravel-vite-plugin';
 import { defineConfig } from 'vite';
 import { server } from '../../vite.server';
 
 export default defineConfig({
     server,
     plugins: [
-        laravel({
+        assetPlugin({
             input: 'resources/js/app.tsx',
             refresh: ['resources/views/**'],
             detectTls: false,

@@ -324,11 +324,11 @@ impl AssertablePage {
     /// [`etc`](Self::etc) to allow the others.
     ///
     /// ```
-    /// # let page = inertia::testing::AssertablePage::from_body(r#"{"component":"Users/Show","props":{"user":{"name":"Taylor","email":"taylor@example.com","team":{"name":"Laravel"}}},"url":"/","version":"1"}"#);
+    /// # let page = inertia::testing::AssertablePage::from_body(r#"{"component":"Users/Show","props":{"user":{"name":"Taylor","email":"taylor@example.com","team":{"name":"Engineering"}}},"url":"/","version":"1"}"#);
     /// page.scope("user", |user| {
     ///     user.equals("name", "Taylor")
     ///         .has("email")
-    ///         .scope("team", |team| team.equals("name", "Laravel"))
+    ///         .scope("team", |team| team.equals("name", "Engineering"))
     /// });
     /// ```
     ///

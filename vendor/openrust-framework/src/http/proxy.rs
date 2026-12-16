@@ -96,7 +96,7 @@ impl ProxyPolicy {
 
     pub(crate) fn from_config(
         config: &dyn Repository,
-        laravel_cloud: bool,
+        managed_cloud: bool,
     ) -> Result<Self, ConfigError> {
         let values = config.get("trustedproxy.proxies");
         let invalid = || {
@@ -106,7 +106,7 @@ impl ProxyPolicy {
             )
         };
         let addresses: Vec<_> = match &values {
-            None | Some(Value::Null) if laravel_cloud => {
+            None | Some(Value::Null) if managed_cloud => {
                 return Self::new(&["*"], TrustedProxyHeaders::DEFAULT);
             }
             None | Some(Value::Null) => return Ok(Self::default()),

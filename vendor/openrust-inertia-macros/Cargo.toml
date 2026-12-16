@@ -23,10 +23,10 @@ autotests = false
 autobenches = false
 description = "The procedural macros of `openrust-inertia`, re-exported by it"
 homepage = "https://inertiajs.com"
-documentation = "https://docs.rs/inertia-laravel-rust"
+documentation = "https://github.com/hongyukeji/openrust/blob/master/docs/en/getting-started/frontend.md#inertia-pages"
 readme = "README.md"
 license = "MIT"
-repository = "https://github.com/inertiajs/inertia-laravel-rust"
+repository = "https://github.com/hongyukeji/openrust"
 
 [lib]
 name = "openrust_inertia_macros"

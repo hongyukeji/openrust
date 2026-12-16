@@ -24,7 +24,7 @@ autotests = false
 autobenches = false
 description = "The Inertia.js server-side protocol for Rust, with a framework-agnostic core and an Axum adapter"
 homepage = "https://inertiajs.com"
-documentation = "https://docs.rs/inertia-laravel-rust"
+documentation = "https://github.com/hongyukeji/openrust/blob/master/docs/en/getting-started/frontend.md#inertia-pages"
 readme = "README.md"
 keywords = [
     "inertia",
@@ -38,7 +38,7 @@ categories = [
     "web-programming::http-server",
 ]
 license = "MIT"
-repository = "https://github.com/inertiajs/inertia-laravel-rust"
+repository = "https://github.com/hongyukeji/openrust"
 
 [package.metadata.docs.rs]
 all-features = true

@@ -284,6 +284,8 @@ A custom application can return `Database` from a `#[openrust::config::section(k
 
 When Laravel Cloud sets `LARAVEL_CLOUD=true`, the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential.
 
+HTTP and database configuration share this flag. Values are case-insensitive. Use `1`, `true`, `(true)`, `yes` or `on` to enable it. An unset or empty value, `0`, `false`, `(false)`, `no`, `off`, `null`, `(null)`, `empty` or `(empty)` disables it. Other values cause a configuration error. Enable it only behind a trusted platform proxy to prevent spoofed forwarding headers.
+
 #### Pool Timeouts and Session Initialization {#database-pool-timeouts-and-initialization}
 
 For SQLite, PostgreSQL, MySQL, and MariaDB, set `acquire_timeout`, `idle_timeout`, and `max_lifetime` on a `ConnectionConfig` using durations such as `Duration::from_millis(250)`. The acquire timeout covers both checkout and opening a session. Set `idle_timeout` or `max_lifetime` to `None` to disable that limit.

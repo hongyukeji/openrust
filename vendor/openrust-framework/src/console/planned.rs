@@ -19,7 +19,7 @@ impl Application {
     }
 }
 
-// Laravel PHP 兼容命令及 Symfony Console 的补全入口。
+// 预留命令及 Symfony Console 的补全入口。
 const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("cache:clear", "Clear application cache entries"),
     ("cache:forget", "Delete one cache entry by key"),
@@ -115,7 +115,7 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("view:clear", "Remove compiled views"),
 ];
 
-// 固定 Laravel PHP 基线的公开别名。
+// 与命令清单共用的公开别名。
 const ALIASES: &[(&str, &str)] = &[
     ("make:cache-table", "cache:table"),
     ("make:config", "config:make"),

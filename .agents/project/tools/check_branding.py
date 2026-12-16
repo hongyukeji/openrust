@@ -1,4 +1,5 @@
 """检查正式文件中的来源品牌，仅允许已逐项裁决的运行／分发标识。"""
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -6,13 +7,6 @@ import subprocess
 
 root = Path(__file__).resolve().parents[3]
 audits = root / '.agents/project/audits'
-records = (
-    json.loads((audits / filename).read_text(encoding='utf-8'))['retained']
-    for filename in ('branding-2026-11-23.json', 'brand-neutrality-2026-11-23.json',
-                     'brand-retentions-2026-11-28.json', 'brand-retentions-2026-12-13.json')
-)
-allowed = {(entry['file'].removeprefix('./'), ' '.join(entry['text'].split()))
-           for record in records for entry in record}
 brands = re.compile('laravel', re.I)
 retired_names = re.compile(
     r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
@@ -30,29 +24,84 @@ retired_names = re.compile(
     r'|\blaravel(?:-queue-overlap|:sqs-payloads):|\bset_laravel_session\b',
     re.I,
 )
-paths = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root).decode().split('\0')
-errors = []
-count = 0
-for name in sorted(set(paths)):
-    if not name or name.startswith('.agents/project/'):
-        continue
-    path = root / name
-    if not path.is_file():
-        continue
-    if brands.search(name):
-        errors.append(f'{name}：正式文件名带有来源品牌')
-    try:
-        text = path.read_text(encoding='utf-8')
-    except UnicodeError:
-        continue
-    for number, line in enumerate(text.splitlines(), 1):
-        if retired_names.search(line):
-            errors.append(f'{name}:{number}：已替换的项目标识重新出现')
-        if not brands.search(line):
+
+def normalize(line):
+    return ' '.join(line.split())
+
+
+def approvals(groups):
+    """只按文件和完整内容登记，次数有上限，路径与内容分别裁决。"""
+    allowed = Counter()
+    for group in groups:
+        if not group['reason'].strip():
+            raise ValueError('保留理由不能为空')
+        for name, entries in group['files'].items():
+            if (Path(name).is_absolute() or '..' in Path(name).parts
+                    or name.startswith('.agents/project/') or not entries):
+                raise ValueError(f'无效的正式文件登记：{name}')
+            for entry in entries:
+                line = normalize(entry['line']) if 'line' in entry else None
+                if line is None and entry != {'path': True}:
+                    raise ValueError(f'无效的文件名登记：{name}')
+                count = entry.get('count', 1)
+                key = (name, line)
+                value = name if line is None else line
+                if (key in allowed or type(count) is not int or count < 1
+                        or not brands.search(value) or retired_names.search(value)):
+                    raise ValueError(f'重复、过期或无效的品牌登记：{name} {value}')
+                allowed[key] = count
+    return allowed
+
+
+def check(base, paths, groups):
+    remaining = approvals(groups)
+    errors = []
+    filenames = lines = 0
+
+    def consume(name, line, message):
+        key = (name, line)
+        if remaining[key]:
+            remaining[key] -= 1
+        else:
+            errors.append(message)
+
+    for name in sorted(set(paths)):
+        if not name or name.startswith('.agents/project/'):
             continue
-        if (name, ' '.join(line.split())) not in allowed:
-            errors.append(f'{name}:{number}：未裁决的来源品牌表述')
-        count += 1
-if errors:
-    raise SystemExit('\n'.join(errors))
-print(f'正式文件名称及内容检查通过；{count}处必要运行／分发标识已有逐项说明。')
+        path = base / name
+        if not path.is_file() and not path.is_symlink():
+            continue
+        if retired_names.search(name):
+            errors.append(f'{name}：文件名包含已替换的项目标识')
+        if brands.search(name):
+            filenames += 1
+            consume(name, None, f'{name}：未裁决的来源品牌文件名')
+        try:
+            text = str(path.readlink()) if path.is_symlink() else path.read_text(encoding='utf-8')
+        except UnicodeError:
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if retired_names.search(line):
+                errors.append(f'{name}:{number}：已替换的项目标识重新出现')
+            if brands.search(line):
+                lines += 1
+                consume(name, normalize(line), f'{name}:{number}：未裁决或超出登记次数的来源品牌表述')
+    for (name, line), count in remaining.items():
+        if count:
+            errors.append(f'{name}：登记多出 {count} 处，请复核并更新清单：{line or "文件名"}')
+    return errors, filenames, lines
+
+
+def main():
+    groups = json.loads((audits / 'brand-retentions.json').read_text(encoding='utf-8'))
+    paths = subprocess.check_output(
+        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root,
+    ).decode().split('\0')
+    errors, filenames, lines = check(root, paths, groups)
+    if errors:
+        raise SystemExit('\n'.join(errors))
+    print(f'正式文件检查通过，已逐项核对 {filenames} 个文件名和 {lines} 行来源、许可及外部契约。')
+
+
+if __name__ == '__main__':
+    main()

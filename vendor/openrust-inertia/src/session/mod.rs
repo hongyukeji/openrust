@@ -101,8 +101,7 @@ impl Handoff {
         }
     }
 
-    /// Drop what earlier requests left for a page this request didn't render, since, as with
-    /// Laravel's session flash, it lasts one request. A redirect keeps the flash data for the page
+    /// Drop flash data after one request if no page was rendered. A redirect keeps the flash data for the page
     /// it leads to. History flags wait for the next page.
     pub(crate) async fn expire(session: &SharedSession, redirect: bool) {
         let keys: &[&str] = if redirect {

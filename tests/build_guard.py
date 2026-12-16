@@ -25,7 +25,7 @@ else:
 
 
 STOP_BYTES = 31_250_000 * 1024
-TEST_LOCK = '.openrust-test-artifacts.lock'
+TEST_LOCK = '.test-artifacts.lock'
 CARGO_LOCKS = ('.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock')
 
 

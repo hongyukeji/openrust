@@ -320,6 +320,38 @@ async fn defaults_to_the_configured_public_host_in_production() {
 }
 
 #[tokio::test]
+async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls() {
+    for (flag, ip) in [
+        ("YES", "203.0.113.26"),
+        ("on", "203.0.113.26"),
+        ("(true)", "203.0.113.26"),
+        ("true", "203.0.113.26"),
+        ("false", "127.0.0.1"),
+        ("0", "127.0.0.1"),
+        ("Off", "127.0.0.1"),
+        ("no", "127.0.0.1"),
+        ("", "127.0.0.1"),
+    ] {
+        let (address, server) = start_with(|builder| {
+            builder
+                .replace_env([("LARAVEL_CLOUD", flag)].into_iter().collect())
+                .with_config(public_host_config)
+        })
+        .await;
+        let response = request_with_host(
+            address,
+            "/probe",
+            "example.test",
+            "X-Forwarded-For: 203.0.113.26\r\n",
+            200,
+        )
+        .await;
+        assert_eq!(response["ips"], json!([ip]), "{flag}");
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() {
     let (address, server) = start_with(|builder| {
         builder

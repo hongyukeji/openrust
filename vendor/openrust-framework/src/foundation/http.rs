@@ -312,16 +312,13 @@ impl Kernel {
                 let config = self.application.config()?;
                 self.body_timeout = BodyTimeout::from_config(config.as_ref())?;
                 let container = self.application.container();
-                let laravel_cloud = matches!(
-                    container
-                        .make::<crate::config::Environment>()?
-                        .get(crate::config::CLOUD_ENV),
-                    Some("1" | "true")
-                );
+                let managed_cloud = container
+                    .make::<crate::config::Environment>()?
+                    .managed_cloud()?;
                 if self.middleware.trusted_proxies.is_none() {
                     self.middleware.trusted_proxies = Some(crate::http::ProxyPolicy::from_config(
                         config.as_ref(),
-                        laravel_cloud,
+                        managed_cloud,
                     )?);
                 }
                 let environment = container.get::<str>("env")?;
@@ -331,7 +328,7 @@ impl Kernel {
                     self.middleware
                         .trusted_hosts
                         .get_or_insert_with(|| {
-                            crate::http::TrustedHosts::application_url(laravel_cloud)
+                            crate::http::TrustedHosts::application_url(managed_cloud)
                         })
                         .configure(config.as_ref())?;
                 }

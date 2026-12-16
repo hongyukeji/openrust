@@ -148,7 +148,7 @@ async fn reloads_fail_when_the_reloaded_page_differs() {
     );
 }
 
-const POSTS: &str = r#"{"component":"Posts/Index","props":{"posts":[{"id":1,"title":"Hello","author":{"name":"Taylor","email":"taylor@example.com"}},{"id":2,"title":"World","author":{"name":"Abigail","email":"abigail@example.com"}}],"tags":["rust","laravel"],"total":2},"url":"/posts","version":"1","flash":{"toast":{"message":"Saved!"}}}"#;
+const POSTS: &str = r#"{"component":"Posts/Index","props":{"posts":[{"id":1,"title":"Hello","author":{"name":"Taylor","email":"taylor@example.com"}},{"id":2,"title":"World","author":{"name":"Abigail","email":"abigail@example.com"}}],"tags":["rust","web"],"total":2},"url":"/posts","version":"1","flash":{"toast":{"message":"Saved!"}}}"#;
 
 /// The message of the assertion's failure on the posts page.
 fn posts_failure(assertion: impl FnOnce(&AssertablePage)) -> String {
@@ -228,7 +228,7 @@ fn props_can_be_checked_by_type_and_closure() {
         posts_failure(|page| {
             page.contains("tags", "php");
         }),
-        "expected Inertia prop `tags` to contain \"php\"\n\n[\n  \"rust\",\n  \"laravel\"\n]"
+        "expected Inertia prop `tags` to contain \"php\"\n\n[\n  \"rust\",\n  \"web\"\n]"
     );
     assert!(
         posts_failure(|page| {

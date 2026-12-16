@@ -40,7 +40,7 @@ In a color terminal, the quote appears in bold and the attribution in gray. Redi
 
 On Windows, use `artisan.bat`. The compiled application accepts the same commands through `main artisan`.
 
-Listing and help exit with status 0. An unknown command exits with status 1. An invalid option or a missing required argument exits with status 2. A `Planned` entry has help and exits with status 1 when invoked. Some retained entries follow Laravel PHP command names. An enabled extension can replace a placeholder or add its own commands to the list.
+Listing and help exit with status 0. An unknown command exits with status 1. An invalid option or a missing required argument exits with status 2. A `Planned` entry has help and exits with status 1 when invoked. An enabled extension can replace a placeholder or add its own commands to the list.
 
 Artisan discovers functions marked with `#[command]` in compiled application modules. The generator updates each relevant `mod.rs`. Declare hand-written modules with `mod`.
 

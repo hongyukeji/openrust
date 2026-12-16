@@ -2,7 +2,7 @@
 
 [Overview](index.md)
 
-OpenRust provides an application skeleton and framework source code, both primarily aligned with Laravel Rust. Laravel PHP serves as a supplementary reference where Laravel Rust lacks an equivalent feature or leaves behavior undefined. [Laravel Rust](https://laravel.com/rust/docs) · [Laravel PHP](https://laravel.com/docs)
+OpenRust includes a Rust application skeleton and framework source. Start with Blade pages and HTTP APIs, and enable Inertia when needed.
 
 <!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->
 

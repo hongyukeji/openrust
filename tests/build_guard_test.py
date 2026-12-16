@@ -36,6 +36,16 @@ class BuildGuardTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_scratch_lock_excludes_another_workflow_and_survives_reuse(self):
+        parent = self.profile.parent
+        with self.project.test_scratch(parent) as scratch:
+            marker = scratch / '.test-artifacts.lock'
+            identity = marker.stat()
+            with self.assertRaises(OSError), self.project.test_scratch(parent):
+                self.fail('不能重复占用同一个验收目录')
+        with self.project.test_scratch(parent):
+            self.assertTrue(os.path.samestat(identity, marker.stat()))
+
     def command(self, text):
         return [sys.executable, '-B', '-c', text]
 

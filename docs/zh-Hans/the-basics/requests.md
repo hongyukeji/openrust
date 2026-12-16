@@ -536,6 +536,8 @@ use openrust::http::TrustedProxyHeaders;
 启用 `subdomains` 可同时信任 `app.url` 的主机及其子域。用 `trust_hosts_with` 可在每次请求时异步获取模式。环境名恰好为 `local` 或 `testing` 时跳过 Host 校验。
 
 在 Laravel Cloud（`LARAVEL_CLOUD=1`）上，默认信任直连的负载均衡器，并接受平台路由到应用的域名。可信代理提供转发主机名时，该主机须匹配 `app.url` 或其子域。空的 `X-Forwarded-Host` 视为未提供。显式主机和代理策略分别优先于各自的默认策略。
+
+HTTP 与数据库共用此开关。值不区分大小写。`1`、`true`、`(true)`、`yes`、`on` 启用，未设置、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 关闭。其他值会导致配置错误。仅在受信任的平台代理后启用此开关，避免客户端伪造转发信息。
 ## 请求元数据
 
 `ajax()` 检查 `X-Requested-With: XMLHttpRequest`，`pjax()` 检查 `X-PJAX`。`prefetch()` 识别 `X-Moz`、`Purpose` 和 `Sec-Purpose` 中不区分大小写的 `prefetch`，也识别 `Sec-Purpose: prefetch;prerender`。预取请求不会覆盖 Session 上一页地址和路由。`user_agent()` 返回可选请求头值。`fingerprint()` 要求已匹配路由，按方法、域名、URI 和客户端 IP 生成摘要。通过 `user(guard).await` 使用指定 Guard 解析当前用户。

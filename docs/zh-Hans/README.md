@@ -2,7 +2,7 @@
 
 [概览](index.md)
 
-OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel Rust。Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的部分。 [Laravel Rust](https://laravel.com/rust/docs) · [Laravel PHP](https://laravel.com/docs)
+OpenRust 提供 Rust 应用骨架和框架源码，默认支持 Blade 页面和 HTTP API，可按需启用 Inertia。
 
 <!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->
 
