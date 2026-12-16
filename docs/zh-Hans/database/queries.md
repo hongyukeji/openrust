@@ -125,7 +125,7 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 }
 ```
 
-表查询和模型查询的类型化流在轮询时报告数据库或解码错误，随后结束。支持 SQLite、PostgreSQL、MySQL 和 MariaDB 的 SQLx 驱动。丢弃流会停止后续查询。
+表查询和模型查询的类型化流在轮询时报告数据库或解码错误，随后结束。SQLite、PostgreSQL、MySQL 和 MariaDB 的原生驱动均支持流式查询。丢弃流会停止后续查询。
 
 使用异步回调时，可调用 `chunk_with(count, callback)`、`chunk_by_id_with(count, callback, column, alias)` 或 `chunk_by_id_desc`。回调页码从 1 开始，返回 `Ok(false)` 会停止。`each` 和 `each_by_id` 逐行处理。`lazy`、`lazy_by_id_column` 和 `lazy_by_id_desc` 流式返回普通行或装配后的模型。`chunk_map` 异步映射各行并返回一个集合。
 
@@ -529,7 +529,7 @@ pub async fn ranked_articles(connection: &Connection, term: &str) -> DatabaseRes
 
 向量查询使用 PostgreSQL 的 `pgvector` 扩展或 MariaDB 11.7 及以上版本的余弦距离。启用 PostgreSQL 扩展、声明列和索引的方法见[向量列](./migrations.md#vector-columns)。
 
-在类型化 SQL 中直接绑定 `Vector`。无论使用原生驱动还是 SQLx，MariaDB 都会收到按小端顺序打包的 `f32` 分量。向量不能为空，且所有分量必须是有限数。SQLite 和 MySQL 不接受类型化向量参数，包括 `None::<Vector>`。
+在类型化 SQL 中直接绑定 `Vector`。MariaDB 原生驱动按小端顺序打包并发送 `f32` 分量。向量不能为空，且所有分量必须是有限数。SQLite 和 MySQL 不接受类型化向量参数，包括 `None::<Vector>`。
 
 在 PostgreSQL 上，请将安装 `vector` 扩展的模式加入连接的搜索路径。即使 SQL 没有指定目标列或显式类型转换，`Vector` 和 `None::<Vector>` 也会按 `vector` 类型绑定。
 

@@ -125,7 +125,7 @@ pub async fn process_reports(db: &Connection) -> DatabaseResult<()> {
 }
 ```
 
-On table and model queries, the typed streams report database and decoding errors when polled and then end. They use the SQLx drivers for SQLite, PostgreSQL, MySQL, and MariaDB. Drop the stream to stop fetching.
+On table and model queries, the typed streams report database and decoding errors when polled and then end. The native SQLite, PostgreSQL, MySQL, and MariaDB drivers support streaming. Drop the stream to stop fetching.
 
 Use `chunk_with(count, callback)`, `chunk_by_id_with(count, callback, column, alias)`, or `chunk_by_id_desc` for async callbacks. The page number starts at 1, and `Ok(false)` stops processing. `each` and `each_by_id` visit individual rows. `lazy`, `lazy_by_id_column`, and `lazy_by_id_desc` stream ordinary rows or hydrated models. `chunk_map` maps rows asynchronously into one collection.
 
@@ -529,7 +529,7 @@ For text from a search box, use the default mode on MySQL and MariaDB or `websea
 
 Vector queries use cosine distance on PostgreSQL with the `pgvector` extension and on MariaDB 11.7 or later. See [vector columns](./migrations.md#vector-columns) for enabling the PostgreSQL extension and declaring the column and index.
 
-In typed SQL, bind a `Vector` directly. MariaDB receives packed little-endian `f32` components with either the native or SQLx driver. Use a nonempty vector of finite numbers. SQLite and MySQL reject typed vector parameters, including `None::<Vector>`.
+In typed SQL, bind a `Vector` directly. The native MariaDB driver sends packed little-endian `f32` components. Use a nonempty vector of finite numbers. SQLite and MySQL reject typed vector parameters, including `None::<Vector>`.
 
 On PostgreSQL, include the schema containing the `vector` extension in the connection's search path. Both `Vector` and `None::<Vector>` are bound as `vector` even when the SQL does not specify a target column or cast.
 
