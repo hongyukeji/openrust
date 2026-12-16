@@ -153,14 +153,7 @@ fn assert_seed_calls(root: &Path, count: usize) {
 #[tokio::test]
 async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
     let Some(url) = postgres_url() else { return };
-    let separator = if url.contains('?') { '&' } else { '?' };
-    for native in [false, true] {
-        let url = format!("{url}{separator}native_driver={native}");
-        Box::pin(exercise_postgres_test_transaction(&url, native)).await;
-    }
-}
-
-async fn exercise_postgres_test_transaction(url: &str, native: bool) {
+    let url = url.as_str();
     let root = tempfile::tempdir().unwrap();
     let database = Box::pin(__with_application(
         fixture(root.path(), url, MIGRATIONS).create().unwrap(),
@@ -176,7 +169,7 @@ async fn exercise_postgres_test_transaction(url: &str, native: bool) {
                 };
 
                 let db = connection(&app);
-                assert_eq!(db.uses_native_driver(), native);
+                assert!(db.uses_native_driver());
                 const TYPED: &str = "SELECT * FROM slot_items";
                 const ORDINARY: &str = "SELECT * FROM slot_items ORDER BY id";
                 assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);

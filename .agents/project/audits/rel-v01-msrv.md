@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 68209882d，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test testing_mysql_slots --test testing_postgres_slots -- --test-threads=1`。独占 Docker MySQL 8.4 强制 TLS、PostgreSQL 18，TEST_MYSQL_URL、TEST_POSTGRES_URL 和两项 REQUIRE 开关。原生槽位 MySQL 5/5、PostgreSQL 6/6，零过滤零忽略，包括 HTTP、进程强杀回滚、并发占用、身份变更、基线重建及 PostgreSQL 失效计划与游标恢复。日志 target/tmp/rel-p0-slots-682.log。测试中的独立观察连接仍用 SQLx。
+
 基于已推送 44b9dfe5c，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_migrations --test database_sql -- --include-ignored artisan_mysql_creation unix_socket_requires mysql_socket_driver`。Docker MySQL 8.4 强制安全传输，Artisan 建库与 Windows 拒绝套接字 2/2 通过，日志 target/tmp/rel-p0-sock-44b9.log。Unix 专用 mysql_socket_driver 未命中，待 Unix 实机验证。三语内容、rustfmt、git diff --check 通过。
 
 LR-03 迁移影响（44b9dfe5c）：MySQL/MariaDB 普通连接取消 Unix 套接字的 SQLx 回退，建库统一原生。套接字需 Unix UTF-8 路径、显式 ssl_mode=disabled 和原生驱动；需要 TLS 时改用 TCP。显式 SQLx TCP 业务查询另行迁移。

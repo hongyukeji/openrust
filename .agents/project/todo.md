@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：原生 MySQL 与 PostgreSQL 槽位复用、故障恢复已验。普通应用配置 DB_MYSQL_NATIVE_DRIVER 和显式 SQLx TCP 连接尚未移除。
+
 P0 / LR-03：MySQL 建库及套接字 SQLx 回退已移除。待 Unix 实测原生套接字、无效 TLS 组合及 TCP TLS 回归，继续清理显式 SQLx TCP 连接。
 
 P0 / LR-03：MySQL 受管测试库原生连接、进程中断恢复已验；待完成普通应用 SQLx 清理和 Unix 套接字回归。

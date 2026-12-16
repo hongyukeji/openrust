@@ -1,5 +1,7 @@
 # 当前交接
 
+两库测试槽位夹具已移除过时的 SQLx 开关，11 项全量通过，见 [账本](audits/rel-v01-msrv.md)。普通 TCP 应用配置与独立观察端仍待迁移。
+
 MySQL 建库不再回退 SQLx，套接字连接仅允许原生驱动和明确关闭 TLS；TCP 强制 TLS 与 Windows 套接字拒绝已验，见 [账本](audits/rel-v01-msrv.md)。待 Unix 实测及普通 TCP SQLx 清理。
 
 MySQL 受管测试库的管理、恢复、应用连接已改用 mysql_async，实库 8 项见 [账本](audits/rel-v01-msrv.md)。继续普通应用 SQLx 路径及跨平台验收。
