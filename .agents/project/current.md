@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-12 的 Windows x64 完整预设独立归档已核对 11 个随附许可和声明文件，并从解包目录通过 MySQL、Redis 和双副本冒烟。P0-10 的 Windows 服务管理器验收需具备服务注册权限的管理员会话。见[扩展发行许可账本](audits/extension-release-licenses.md#windows-x64-完整预设锁定依赖)。
+
 P0-10 的 Windows x64 完整预设独立 Release 已通过 MySQL、Redis 与双副本冒烟。已在三语部署指南补充完整预设的启动密钥和通行密钥来源要求。继续 Windows 服务管理器、无工具链主机、ARM64 与最终快照。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-10 的 Buildx 两架构 Dockerfile 检查停在 Docker Hub 匿名令牌连接超时。本机 IPv4 定向请求也超时。待构建器恢复基础镜像访问后复跑，Windows 完整预设制品构建继续推进。见[Docker 账本](audits/08-04/docker.md)。

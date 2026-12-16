@@ -2,6 +2,8 @@
 
 ## Windows x64 完整预设锁定依赖
 
+完整预设的 Windows x64 独立制品打包后逐文件核对 50 个归档条目，包含根许可、Rust 标准库版权报告及 Webhook 双包随附声明，共 11 个许可和声明文件。ZIP SHA256 为 `6895f009c4db3d32bfcec234ec5a1d96d55f2cfcdd33b4a06e9653c36bee6bce`。守卫 `rel-win-full-unpack` 使用解包内容在隔离 MySQL 8.4.13 和 Redis 8 上复跑迁移、双副本共享会话、头像清理 Worker 和双因素验收，退出 0。归档与日志位于 `target/tmp/rel-win-full-fea/`。
+
 2026-12-17，基于 `fea962455` 源码与已验收安装器的生成内容，冻结完整预设清单。Cargo.toml SHA256 为 `96FC5E2167CEC92D3C346D97F50BB8B96972038E37296BB3AD4CCCC551F315F3`，Cargo.lock SHA256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。使用 Rust 1.99.0 经守卫 `rel-win-full-graph` 执行 `cargo tree --locked --offline --target x86_64-pc-windows-msvc --edges normal,build --features standalone`，记录 836 个唯一依赖图节点，均声明许可。反向图确认 `sqlx 0.9.0` 由 EVM 钱包靓号扩展引入，锁定图中存在 `sqlx-core` 和 `sqlx-sqlite`。日志 `target/tmp/rel-win-full-fea/dependencies.log`。完整制品的许可随附继续验收。
 
 ## Windows x64 默认独立部署归档
