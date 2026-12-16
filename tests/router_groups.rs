@@ -541,26 +541,49 @@ impl Middleware for DisconnectSession {
 
 #[tokio::test]
 async fn disconnected_http_request_leaves_file_session_writable() {
+    verify_disconnected_http_session("file").await;
+}
+
+#[tokio::test]
+async fn disconnected_http_request_leaves_database_session_writable() {
+    verify_disconnected_http_session("database").await;
+}
+
+async fn verify_disconnected_http_session(driver: &'static str) {
     use openrust::contracts::foundation::Application as _;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use tokio::time::{Duration, timeout};
 
     let sandbox = TestApp::create(|builder| builder).unwrap();
+    let root = sandbox.app().base_path();
+    if driver == "database" {
+        std::fs::File::create_new(root.join("disconnect.sqlite")).unwrap();
+    }
     let entered = Arc::new(tokio::sync::Notify::new());
     let dropped = Arc::new(tokio::sync::Notify::new());
     let middleware = Arc::new(DisconnectSession {
         entered: entered.clone(),
         dropped: dropped.clone(),
     });
-    let application = openrust::Application::configure_at(sandbox.app().base_path().to_owned())
-        .with_config(|_, _| {
+    let mut application = openrust::Application::configure_at(root.to_owned())
+        .with_env("DISCONNECT_SESSION_DRIVER", driver)
+        .with_config(|root, env| {
             Ok([
                 (
                     "app".into(),
                     json!({"env":"testing", "key":"a".repeat(32), "locale":"en"}),
                 ),
-                ("session".into(), json!({"driver":"file"})),
+                (
+                    "session".into(),
+                    json!({"driver":env.get_utf8("DISCONNECT_SESSION_DRIVER")?}),
+                ),
+                (
+                    "database".into(),
+                    json!({"default":"sqlite","connections":{"sqlite":{
+                        "driver":"sqlite","database":root.join("disconnect.sqlite")
+                    }}}),
+                ),
             ]
             .into())
         })
@@ -573,6 +596,22 @@ async fn disconnected_http_request_leaves_file_session_writable() {
             })
         }))
         .create();
+    if driver == "database" {
+        application.boot().await.unwrap();
+        let manager = application
+            .make::<openrust::database::DatabaseManager>()
+            .await
+            .unwrap();
+        manager
+            .connection(None)
+            .unwrap()
+            .statement(
+                "CREATE TABLE sessions (id VARCHAR(40) PRIMARY KEY, user_id INTEGER, ip_address VARCHAR(45), user_agent TEXT, payload TEXT NOT NULL, last_activity BIGINT NOT NULL)",
+                &[],
+            )
+            .await
+            .unwrap();
+    }
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {

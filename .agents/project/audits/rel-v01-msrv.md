@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，`acb0bb260` 加本批回归，守卫 `rel-v01-linux-router-groups` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust --test router_groups`，10 项通过。新增 SQLite 数据库会话使用隔离文件及会话表，复用真实 TCP 断连流程。服务端释放断开的请求，原 Cookie 在随后请求中读到先前持久值，写入的新值也能在下一请求读回。日志 `target/tmp/rel-v01-linux-tools/router-disconnect.log`。Redis 会话仍待复验。
+
 2026-12-17，`8f6edb0b9` 加本批回归，WSL2 Ubuntu 24.04，Rust 1.99.0 与锁定依赖。守卫 `rel-v01-linux-router-groups` 运行 `cargo test --locked -p openrust --test router_groups`，9 项通过。新增用例由真实 TCP 客户端发起请求，等中间件借用文件会话并写入后断开连接。服务端确认请求已释放，使用原 Cookie 的新请求读到原持久值，再写入并由下一次请求读回。数据库和 Redis 会话驱动的连接中断复验仍待补齐。日志 `target/tmp/rel-v01-linux-tools/router-disconnect.log`。
 
 2026-12-17，`756552949` 加本批回归，WSL2 Ubuntu 24.04、Rust 1.99.0、锁定依赖。经守卫 `rel-v01-linux-router-groups` 运行 `cargo test --locked -p openrust --test router_groups`，8 项通过。中间件主动取消正在借用请求的 `Request::with_container` future，验证旧上下文失效，同一请求重新借用后仍能写入会话，最终响应保存原数据与取消后的写入。此次使用应用 HTTP 测试入口和数组会话驱动，真实连接断开和其他会话驱动复验仍待补齐。日志 `target/tmp/rel-v01-linux-tools/router-groups.log`。
