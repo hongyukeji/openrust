@@ -10,4 +10,4 @@ See [HTTP Tests](../testing/http-tests.md) for the available APIs and commands.
 
 ## Scope {#scope}
 
-There is no built-in installer for Dusk. Configure any external tools separately.
+Point your browser test suite at the running application’s base URL.

@@ -10,4 +10,4 @@ See [Installation](../getting-started/installation.md) for the available APIs an
 
 ## Scope {#scope}
 
-There is no built-in installer for Valet. Configure any external tools separately.
+For local HTTPS, configure TLS on your reverse proxy and forward requests to the application listener.

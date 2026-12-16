@@ -10,4 +10,4 @@
 
 ## 範圍 {#scope}
 
-目前沒有內建的 Pint 安裝命令。需要外部工具時，請另行設定。
+執行 `cargo fmt` 格式化 Rust 原始碼，執行 `cargo clippy` 檢查。

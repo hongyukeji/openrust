@@ -52,7 +52,10 @@ class BrandingTest(unittest.TestCase):
         for phrase in ('框架Composer', '固定 上游 Faker', '固定 助手', '固定 輔助工具',
                        'other the framework App methods', '按 行为', '與 的 JSON', 'Like storage driver,',
                        '没有框架 AI agent 运行时', '沒有框架 AI agent 執行環境',
-                       'does not include a framework AI agent runtime'):
+                       'does not include a framework AI agent runtime',
+                       'There is no built-in installer for Valet. Configure any external tools separately.',
+                       '当前没有内置的 Valet 安装命令。需要外部工具时，请单独配置。',
+                       '目前沒有內建的 Valet 安裝命令。需要外部工具時，請另行設定。'):
             with self.subTest(phrase=phrase):
                 path.write_text(phrase, encoding='utf-8')
                 self.assertTrue(check(self.base, [name], [])[0])
@@ -67,6 +70,20 @@ class BrandingTest(unittest.TestCase):
                 path.write_text('row("open_rust framework")', encoding='utf-8')
                 self.assertTrue(check(self.base, [name], [])[0])
                 path.write_text('APP_NAME=OpenRust\nuse openrust::db;\nrow("Orchid cookbook")', encoding='utf-8')
+                self.assertEqual(check(self.base, [name], [])[0], [])
+
+    def test_mail_sample_subjects_in_rust_and_smtp_fixture(self):
+        for name, source in (
+            ('tests/smtp_acceptance.py', 'assert "OpenRust receipt" in message["Subject"]'),
+            ('vendor/pkg/tests/mail.rs', 'let subject = format!("OpenRust payment ({locale})");'),
+        ):
+            with self.subTest(name=name):
+                path = self.base / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(source, encoding='utf-8')
+                self.assertEqual(len(check(self.base, [name], [])[0]), 1)
+                path.write_text(source.replace('OpenRust receipt', 'Order receipt')
+                                    .replace('OpenRust payment', 'Payment confirmation'), encoding='utf-8')
                 self.assertEqual(check(self.base, [name], [])[0], [])
 
     def test_retired_identifiers_are_always_rejected(self):

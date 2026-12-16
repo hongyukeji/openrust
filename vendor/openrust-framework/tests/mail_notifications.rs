@@ -251,7 +251,7 @@ struct Receipt;
 impl Mailable for Receipt {
     fn envelope(&self) -> MailResult<Envelope> {
         Ok(Envelope {
-            subject: "OpenRust receipt".into(),
+            subject: "Order receipt".into(),
             tags: vec!["receipt".into()],
             metadata: [("order-id".into(), "R123".into())].into(),
             ..Default::default()
@@ -534,7 +534,7 @@ impl Notice for Payment {
         Ok(Some(MailDelivery::Message(Box::new(
             MailMessage::new()
                 .subject(format!(
-                    "OpenRust payment ({})",
+                    "Payment confirmation ({})",
                     Lang::get_locale().unwrap()
                 ))
                 .line("Payment received")
@@ -1921,7 +1921,7 @@ async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     assert_eq!(fields["Tags.member.2.Value"], "R123");
     assert!(fields.values().any(|value| value == "blind@example.test"));
     let mime = String::from_utf8(STANDARD.decode(&fields["RawMessage.Data"]).unwrap()).unwrap();
-    assert!(mime.contains("OpenRust receipt") && !mime.contains("blind@example.test"));
+    assert!(mime.contains("Order receipt") && !mime.contains("blind@example.test"));
     let (_, headers, resend) = &requests[2];
     assert_eq!(headers["authorization"], "Bearer test-resend");
     let resend: Json = serde_json::from_str(resend).unwrap();
@@ -2112,7 +2112,7 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
             .any(|line| line == "From: OpenRust <sender@example.test>"),
         "{mime}"
     );
-    assert!(mime.contains("OpenRust receipt") && !mime.contains("blind@example.test"));
+    assert!(mime.contains("Order receipt") && !mime.contains("blind@example.test"));
     let (path, headers, raw) = &requests[1];
     let raw = std::str::from_utf8(raw).unwrap();
     assert_eq!(path, "/v3/mg.example.test/messages.mime");
@@ -2268,7 +2268,7 @@ fi
             assert!(!mime.contains("blind@example.test"));
             std::fs::remove_file(&transcript).unwrap();
         }
-        assert!(delivered.contains("OpenRust receipt"));
+        assert!(delivered.contains("Order receipt"));
     }
 }
 
@@ -3446,7 +3446,7 @@ async fn mail_composes_views_mime_headers_and_keeps_application_capture_isolated
                 let mime =
                     String::from_utf8(sent.expect("邮件未被取消").message.formatted()).unwrap();
                 for value in [
-                    "OpenRust receipt",
+                    "Order receipt",
                     "plain receipt",
                     "&lt;Sam&gt;",
                     "multipart/alternative",
@@ -3517,7 +3517,7 @@ async fn database_notification_is_polymorphic_localized_and_cancellable() {
             let sent = Mail::mailer(None).unwrap().sent().unwrap();
             assert!(
                 String::from_utf8_lossy(&sent[0].message.formatted())
-                    .contains("OpenRust payment (fr)")
+                    .contains("Payment confirmation (fr)")
             );
             assert_eq!(Lang::get_locale().unwrap(), "en");
             Event::listen(
@@ -3644,7 +3644,7 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["Subject"] == "OpenRust payment (fr)")
+            .find(|row| row["Subject"] == "Payment confirmation (fr)")
             .expect("queued notification delivered to Mailpit");
         let id = payment["ID"].as_str().unwrap();
         let message: Json = reqwest::get(format!("{api}/message/{id}"))
@@ -5380,7 +5380,7 @@ async fn smtp_security_keeps_quoted_recipients_and_ignores_blank_extensions() {
         "{transcript}"
     );
     assert!(!transcript.contains("RCPT TO:<d@example.test>"));
-    assert!(transcript.contains("Subject: OpenRust receipt"));
+    assert!(transcript.contains("Subject: Order receipt"));
 }
 
 #[tokio::test]
@@ -5780,14 +5780,14 @@ async fn real_artisan_worker_preserves_bcp47_mail_and_notification_locales() {
             .iter()
             .find(|row| row["html"] == format!("<p>{title}</p>"))
             .unwrap();
-        assert_eq!(mail["subject"], "OpenRust receipt");
+        assert_eq!(mail["subject"], "Order receipt");
         // 邮件的临时语言只包围 compose；传输阶段已恢复任务默认语言。
         assert_eq!(mail["locale"], "en", "{locale}");
     }
     for (locale, _) in translated_titles {
         let notice = records
             .iter()
-            .find(|row| row["subject"] == format!("OpenRust payment ({locale})"))
+            .find(|row| row["subject"] == format!("Payment confirmation ({locale})"))
             .unwrap();
         assert_eq!(notice["locale"], locale);
         assert!(

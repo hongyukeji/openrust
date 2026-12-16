@@ -10,4 +10,4 @@ See [Artisan Console](../digging-deeper/artisan.md) for the available APIs and c
 
 ## Scope {#scope}
 
-There is no built-in installer for Prompts. Configure any external tools separately.
+Build interactive commands with the input, confirmation, choice and secret input methods in the Artisan guide.

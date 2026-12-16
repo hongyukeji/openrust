@@ -10,4 +10,4 @@ See [Request Lifecycle](../architecture-concepts/lifecycle.md) for the available
 
 ## Scope {#scope}
 
-There is no built-in installer for Octane. Configure any external tools separately.
+Run the application binary as the HTTP service and configure its listen address for the deployment.

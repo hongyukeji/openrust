@@ -61,3 +61,12 @@
 - 文档站在 `docs/` 运行 `npm ci`、`npm run build`、`node tests/check_browser.mjs` 和 `node tests/check_scope.mjs`。3 项脚本测试、每语 117 个导航章节和 119 份 Markdown 通过。Chromium 在根路径与 `/docs/` 完成三语桌面及移动检查，逐页渲染导航，每语 21 页支持说明，每种挂载核对 6699 个章节锚点链接。仍有原有的前端分块大小提示。
 - `cargo test --locked -p openrust-framework --test strings --test console_error_style` 分别通过 9 项和 7 项，另有 7 个由父测试调度的驱动入口标记为忽略。通过 `tests/mysql_acceptance.py` 隔离 MySQL 8.4.13，将 `TEST_SEARCH_MYSQL_URL` 指向夹具并设置 `REQUIRE_SEARCH_MYSQL=1`，执行框架 `search` 的 `mysql_indexes_queries_pages_updates_and_deletes_searchable_rows` 精确测试通过。未使用用户库，未扩展到其他数据库或 Windows。
 - `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。首次检查后追加字符串样本复验期间触及 32 GB 停线，构建守卫持锁回收 29,046,677,504 字节后，从隔离源码重跑格式、上述 Rust 测试及全仓严格 Clippy。未运行整个工作区的全部测试。
+
+## 第五轮托管平台说明、集成指引与邮件样本
+
+基线 `4a895d010`，在 macOS、Rust 1.100.0 的隔离源码快照中经构建守卫验收。三语共 42 页调整托管平台、部署及集成文案。数据库章节通过原有链接引用托管平台变量，继续说明凭据中 `+` 和 `%2B` 的处理。十二个集成章节按各自用途给出操作说明。三语标题、锚点和链接目标保持原样。
+
+- 品牌检查及 16 项回归通过，保留清单从 93 行减至 90 行，品牌文件名仍为 0。新增规则识别重复的通用安装提示和测试中的邮件品牌主题。运行时回退值、版权、许可、来源和外部契约保持原样。
+- 邮件 Rust 测试和 SMTP 验收共修改 12 处主题及对应断言。框架 `mail_notifications` 测试报告 32 项通过、3 项标为忽略，未配置部分外部服务分支。使用构建得到的测试程序执行 `tests/smtp_acceptance.py`，隔离 Mailpit 通过 12 个 SMTP 场景。STARTTLS 和 SMTPS 的原始收件主题均为 `Order receipt`，认证、证书和收件人拒绝路径通过。未发送外部邮件。
+- `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。未运行全仓全部测试，也未连接真实托管平台。
+- `npm run build`、`node tests/check_browser.mjs` 和 `node tests/check_scope.mjs` 通过。根路径与 `/docs/` 均验证三语桌面和移动视图，每种挂载核对 6699 个章节锚点链接。逐语确认渲染后的数据库链接可跳转到包含 `LARAVEL_CLOUD=1` 的请求章节。构建保留原有分块大小提示。

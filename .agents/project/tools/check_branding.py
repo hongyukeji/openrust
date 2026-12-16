@@ -15,13 +15,17 @@ brands = re.compile(
 )
 # 只禁止已复核过的样本文本，保留真实包名、应用名称及公开协议。
 sample_name = re.compile(
-    r"""["']open[ ._-]*rust\s+(?:framework|cookbook|example|demo|sample|http)["']""", re.I,
+    r"""["']open[ ._-]*rust\s+(?:(?:framework|cookbook|example|demo|sample|http)["']"""
+    r"""|receipt\b|payment\b)""",
+    re.I,
 )
 stale_copy = re.compile(
     r'框架[A-Za-z]|固定\s+(?:助手|輔助工具)|[一-鿿]\s+上游 Faker'
     r'|(?:按 行为|依 行為|沿用 顺序|沿用 順序|和 的 JSON|與 的 JSON|框架 未)'
     r'|(?:other|complete|fixed|base|Spatie’s)\s+the framework\b'
     r'|Like storage driver,|as in primitive resolver\b|rebinds it, following order\b'
+    r'|^There is no built-in installer for .+\. Configure any external tools separately\.$'
+    r'|^(?:当前没有内置的 .+ 安装命令。需要外部工具时，请单独配置。|目前沒有內建的 .+ 安裝命令。需要外部工具時，請另行設定。)$'
     r'|OpenRust (?:不提供此(?:集成|整合)的安[装裝]命令|does not provide an installation command for this integration)'
     r'|(?:没有框架 AI agent 运行时|沒有框架 AI agent 執行環境|does not include a framework AI agent runtime)',
     re.I,

@@ -10,4 +10,4 @@ See [Frontend](../getting-started/frontend.md) for the available APIs and comman
 
 ## Scope {#scope}
 
-There is no built-in installer for Mix. Configure any external tools separately.
+With a custom bundler, place public build output under the configured public directory.

@@ -10,4 +10,4 @@ See [Routing](../the-basics/routing.md) for the available APIs and commands.
 
 ## Scope {#scope}
 
-There is no built-in installer for Folio. Configure any external tools separately.
+Register each page route explicitly, then render the corresponding Blade view from its handler.

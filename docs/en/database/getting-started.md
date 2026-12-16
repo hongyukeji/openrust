@@ -282,7 +282,7 @@ Set `DB_READ_HOSTS` to a comma-separated list of addresses or complete URLs, and
 
 A custom application can return `Database` from a `#[openrust::config::section(key = "database")]` function. Add named connections using `add_connection`. `Database::from_env` reads the default name from `DB_CONNECTION` and uses `postgres` when the variable is absent. Call `apply_env` after adding connections so `DATABASE_URL`, `DB_MAX_CONNECTIONS` and `DB_STICKY` can override settings on the default connection.
 
-When [managed hosting mode](../the-basics/requests.md#configuring-trusted-hosts) is enabled (`LARAVEL_CLOUD=true`), the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential.
+When [managed hosting mode](../the-basics/requests.md#configuring-trusted-hosts) is enabled, the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential.
 
 HTTP and database configuration share this flag. Values are case-insensitive. Use `1`, `true`, `(true)`, `yes` or `on` to enable it. An unset or empty value, `0`, `false`, `(false)`, `no`, `off`, `null`, `(null)`, `empty` or `(empty)` disables it. Other values cause a configuration error. Enable it only behind a trusted platform proxy to prevent spoofed forwarding headers.
 

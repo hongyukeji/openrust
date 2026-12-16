@@ -282,7 +282,7 @@ MySQL 和 MariaDB 的 `TIME` 可以表示时长。负值和达到或超过 24 �
 
 应用可在 `#[openrust::config::section(key = "database")]` 函数中返回 `Database`，并通过 `add_connection` 添加具名连接。`Database::from_env` 从 `DB_CONNECTION` 读取默认连接名，变量缺失时使用 `postgres`。添加连接后调用 `apply_env`，即可用 `DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY` 覆盖默认连接中的对应设置。
 
-启用[托管平台模式](../the-basics/requests.md#configuring-trusted-hosts)（`LARAVEL_CLOUD=true`）时，类型化配置将 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 凭据中直接写出的 `+` 解释为空格。凭据中的加号用 `%2B` 表示。
+启用[托管平台模式](../the-basics/requests.md#configuring-trusted-hosts)时，类型化配置将 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 凭据中直接写出的 `+` 解释为空格。凭据中的加号用 `%2B` 表示。
 
 HTTP 与数据库共用此开关。值不区分大小写。`1`、`true`、`(true)`、`yes`、`on` 启用，未设置、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 关闭。其他值会导致配置错误。仅在受信任的平台代理后启用此开关，避免客户端伪造转发信息。
 

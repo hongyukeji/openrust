@@ -128,7 +128,7 @@ def main():
                     assert after["total"] == count + (not rejection), (label, after)
                     if not rejection:
                         message = after["messages"][0]
-                        assert "OpenRust receipt" in message["Subject"], message
+                        assert "Order receipt" in message["Subject"], message
                         with urlopen(f"http://127.0.0.1:{http}/api/v1/message/{message['ID']}/raw", timeout=3) as raw:
                             mime = raw.read()
                         assert b"recipient@example.test" in mime and b"fixture-secret" not in mime

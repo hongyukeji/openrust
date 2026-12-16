@@ -10,4 +10,4 @@ See [Processes](../digging-deeper/processes.md) for the available APIs and comma
 
 ## Scope {#scope}
 
-There is no built-in installer for Envoy. Configure any external tools separately.
+Run remote deployment scripts with your deployment tooling. Use the process API for commands invoked by the application.

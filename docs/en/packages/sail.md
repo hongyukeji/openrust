@@ -10,4 +10,4 @@ See [Deployment](../getting-started/deployment.md) for the available APIs and co
 
 ## Scope {#scope}
 
-There is no built-in installer for Sail. Configure any external tools separately.
+Use the documented Compose files for container deployment and configure persistent volumes for the services you enable.

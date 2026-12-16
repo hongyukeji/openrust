@@ -10,4 +10,4 @@ See [Contribution Guide](../prologue/contributions.md) for the available APIs an
 
 ## Scope {#scope}
 
-There is no built-in installer for Pint. Configure any external tools separately.
+Run `cargo fmt` to format Rust source and `cargo clippy` to check it.

@@ -10,4 +10,4 @@ See [Database](getting-started.md) for the available APIs and commands.
 
 ## Scope {#scope}
 
-There is no built-in installer for MongoDB. Configure any external tools separately.
+If your application uses MongoDB, integrate a MongoDB client in the application’s data access layer.

@@ -10,4 +10,4 @@ See [Installation](../getting-started/installation.md) for the available APIs an
 
 ## Scope {#scope}
 
-There is no built-in installer for Homestead. Configure any external tools separately.
+If you develop in a VM, install the Rust toolchain and application dependencies inside that VM.

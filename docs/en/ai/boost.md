@@ -10,4 +10,4 @@ See [Directory Structure](../getting-started/structure.md) for the available API
 
 ## Scope {#scope}
 
-There is no built-in installer for Boost. Configure any external tools separately.
+Configure editor or CLI assistants in their own settings. Keep project instructions in the repository.
