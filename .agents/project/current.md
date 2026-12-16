@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：PostgreSQL 多写端双向 TLS 验收已包含拒连对照，独立包及 Unix 领取期间关停待验。
+
 LR-03：Windows 原生 MySQL、PostgreSQL 双向 TLS 建库与快照通过。修正 PostgreSQL 建库测试重复关闭缓存，增加服务端实证。继续独立包、Unix 关停及多端点验证。
 
 LR-03：27eff64c1 已推送，Windows 最低工具链补验 SQLite、Redis Worker 和三主节点 Redis 限流通过，专用容器和网络已回收。Unix 领取期间关停仍需原生验证。

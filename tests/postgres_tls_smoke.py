@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -75,8 +76,12 @@ def verify(stage, container, password, client_bin):
     execute("psql", "-U", "fixture", "-v", "ON_ERROR_STOP=1", "-c", "DROP TABLE snapshot_archive_probe")
     env.update(TEST_POSTGRES_TYPED_SNAPSHOT_ARCHIVE=str(archive), REQUIRE_POSTGRES_TYPED_SNAPSHOT="1",
                PATH=str(client_bin.resolve(strict=True)) + os.pathsep + env["PATH"])
-    subprocess.run([*cargo, "postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls"],
-                   check=True, env=env)
+    # 占用回环端口但不监听，避免拒连端点被其他进程抢占。
+    with socket.socket() as refused:
+        refused.bind(("127.0.0.1", 0))
+        env["TEST_POSTGRES_TYPED_REFUSED_PORT"] = str(refused.getsockname()[1])
+        subprocess.run([*cargo, "postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls"],
+                       check=True, env=env)
 
 
 if __name__ == "__main__":

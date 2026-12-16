@@ -1495,6 +1495,21 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
             "{command}"
         );
     };
+    if std::env::var_os("TEST_POSTGRES_TYPED_REFUSED_PORT").is_some() {
+        assert_eq!(
+            create()
+                .handle_command(&[
+                    "schema:dump".into(),
+                    "--database=unavailable".into(),
+                    "--without-migration-data".into(),
+                    "--path=database/schema/unavailable.sql".into(),
+                ])
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(!root.0.join("database/schema/unavailable.sql").exists());
+    }
     run("migrate:install").await;
     let mut app = create();
     app.boot().await.unwrap();
@@ -1623,15 +1638,6 @@ fn postgres_typed_options_config(
     no_identity.ssl_client_cert = None;
     let wrong_name = options.clone().host("localhost");
     let snapshot = ConnectionConfig::postgres(options.clone().options("-c statement_timeout=1300"));
-    let snapshot = if let Ok(refused) = std::env::var("TEST_POSTGRES_TYPED_REFUSED_PORT") {
-        let host = url.host_str().unwrap();
-        snapshot.write(Endpoint::hosts([
-            format!("{host}:{refused}"),
-            format!("{host}:{}", url.port().unwrap()),
-        ]))
-    } else {
-        snapshot
-    };
     let mut connections = json!({
         "native": config(options.clone(), true),
         "no_key": config(no_key, true),
@@ -1639,10 +1645,20 @@ fn postgres_typed_options_config(
         "wrong_name": config(wrong_name, true),
         "plain": config(options.clone().ssl_mode(SslMode::Disable), true),
         "allow": config(options.clone().ssl_mode(SslMode::Allow), true),
-        "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
+        "snapshot": &snapshot,
         "create_native": config(options.clone().options("-c statement_timeout=1300").statement_cache_capacity(8).database("typed_creation_native"), true),
         "create_uncached": config(options.clone().options("-c statement_timeout=1300").statement_cache_capacity(0).database("typed_creation_uncached"), true),
     });
+    if let Ok(refused) = std::env::var("TEST_POSTGRES_TYPED_REFUSED_PORT") {
+        let host = url.host_str().unwrap();
+        let invalid = format!("{host}:{refused}");
+        connections["unavailable"] =
+            json!(snapshot.clone().write(Endpoint::hosts([invalid.clone()])));
+        connections["snapshot"] = json!(snapshot.write(Endpoint::hosts([
+            invalid,
+            format!("{host}:{}", url.port().unwrap()),
+        ])));
+    }
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
         let options = PostgresOptions::new()
             .host("127.0.0.1")
