@@ -479,15 +479,9 @@ fn artisan_publishes_consumable_catalogs_without_replacing_bcp47_resources() {
 }
 
 #[test]
-fn artisan_discovers_one_hourly_inspire_task() {
+fn artisan_does_not_schedule_inspire_by_default() {
     let output = artisan(&["schedule:list", "--json"]);
     assert!(output.status.success());
     let tasks: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
-    let quotes: Vec<_> = tasks
-        .iter()
-        .filter(|task| task["description"] == "inspire")
-        .collect();
-    assert_eq!(quotes.len(), 1);
-    assert_eq!(quotes[0]["expression"], "0 * * * *");
-    assert!(quotes[0]["command"].as_str().unwrap().ends_with(" inspire"));
+    assert!(tasks.iter().all(|task| task["description"] != "inspire"));
 }

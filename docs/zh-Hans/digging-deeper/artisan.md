@@ -44,7 +44,7 @@ Windows 上使用 `artisan.bat`。编译后的应用通过 `main artisan` 接收
 
 Artisan 自动发现应用已编译模块中标有 `#[command]` 的函数。生成器会更新各级 `mod.rs`。手写命令文件时，请用 `mod` 声明模块。
 
-示例命令 `app/console/commands/inspire.rs` 通过 `Inject<Inspiring>` 获取引语。运行 `./artisan inspire` 查看输出。应用骨架在 `app/console/mod.rs` 中将该命令登记为每小时运行一次。
+示例命令 `app/console/commands/inspire.rs` 通过 `Inject<Inspiring>` 获取引语。运行 `./artisan inspire` 查看输出。该命令的调度默认关闭。如需每小时执行一次，取消 `app/console/mod.rs` 中示例的注释。
 应用骨架在 `app/console/mod.rs` 中将该命令登记为每小时运行一次。
 
 `Application::handle_command` 调用 Console Kernel 的 `handle` 和 `terminate`。Kernel 完成引导后加载延迟 Provider，再登记命令清单、框架内置命令和应用命令，最后分派。

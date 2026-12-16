@@ -91,3 +91,10 @@
 - API 与调用方核查覆盖命令属性、`Inject<Inspiring>`、`#[schedule::tasks]` 与 `Schedule`，以及 HTTP 代理和有效主机检查。没有将现有项目目录、安装器、其他代理配置 API 或全仓上游差异列为本批完成。
 - macOS、Rust 1.100.0。构建守卫隔离源码实测 `console`（9）、`feature`（15）、`trusted_proxies`（12）、`config_section_replacement`（6），共 42 项通过。实际 Artisan 命令验证只有一条每小时任务，强制 ANSI 时引语仍为一行无样式文本。HTTP 覆盖非法托管值在构造阶段报错、有效主机及代理优先级。用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 建立独立 MySQL 8.4.13 与 PostgreSQL 18.7 夹具，设置 `REQUIRE_DATABASE_CLOUD=1` 并使用带唯一临时凭据的 `TEST_DATABASE_CLOUD_URL`，实测 `typed_database_cloud_url_authenticates_over_http` 两种数据库均通过。未连接真实托管平台。
 - 格式、全仓严格 Clippy、品牌检查及 16 项脚本回归通过。三语文档构建及桌面、移动浏览器通过，根路径与 `/docs/` 每处核对 6699 个章节锚点链接。新增固定上游配置键后保留 91 行来源与契约内容，品牌文件名仍为 0。
+
+## 第八轮按截图恢复默认调度设置
+
+按用户指定的应用骨架，`inspire` 用 `console.line` 直接输出引语。调度函数保留 `schedule` 参数和已注释的每小时示例，默认不登记该任务。只调整命令说明和默认调度设置，同步三语说明和回归。引语集合、第三方许可、托管环境、主机和代理规则保持原样。
+
+在 `7cc966113` 的隔离快照实测应用集成测试 15 项通过。真实 Artisan 进程在启用和关闭 ANSI 时均只输出一行引语，默认调度清单不包含 `inspire`。截图版的品牌检查与三语文档内容检查通过。
+Rust 格式检查和全仓严格 Clippy 在同一截图版本通过。
