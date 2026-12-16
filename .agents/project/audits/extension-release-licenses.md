@@ -1,5 +1,9 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## Windows x64 默认独立部署归档
+
+2026-12-17，在 Windows x64 以 Rust 1.99.0 构建的 `c4d72d5f0` 默认独立制品上预验发行归档。打包采用同一提交中的运行资源、`.env.example`、`LICENSE` 与 `THIRD_PARTY_NOTICES.md`，以及构建工具链的 `COPYRIGHT-library.html`。归档解包后逐字节核对三个许可文件和可执行文件，确认归档内无运行时 `.env`。归档 SHA256 为 `e229197f2b642c90e5411f900442d70fa35a6354648f4ad636795d92352468ef`。在空工作目录通过解包后的二进制运行密钥生成和三份 SQLite 迁移，健康检查与欢迎页均返回 200。完整预设和正式候选的许可随附继续验收。
+
 ## 五个目标的锁定依赖图
 
 在源码 `f236bb1ef78f5b743eb11d6edba1620aac1a46f6` 上，用 Rust 1.94.0、cargo-deny 0.20.2 和同一份 `Cargo.lock` 核对扩展组合。关闭默认特性，启用 `webhook-client,webhook-server,translate,pay,localization-database,content-moderation,reverb,cashier,new-relic`。存储、短信与 Lang Loader 的基础能力随框架进入依赖图。

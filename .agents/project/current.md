@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-12 补验 Windows x64 默认独立部署归档。解包后核对许可、标准库版权报告与二进制原件，从空工作目录直接实跑密钥生成、SQLite 迁移、健康检查与欢迎页。见[扩展发行许可账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+
 P0-10 的 Windows x64 Docker Desktop 后端预检通过。隔离 Compose 实测三种后端健康、原生客户端查询和资源清理。默认独立制品的 PE 导入表已核实 Visual C++ 运行库依赖。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-10 的默认 Windows x64 独立制品已补验两个真实控制台的 Ctrl+C 关停和原目录重启，两次退出码为 0。完整预设 Release 首次构建触及 32 GB 停线，守卫完成清理并以较低并发重试。见[最低工具链账本](audits/rel-v01-msrv.md)。
