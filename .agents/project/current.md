@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-04 的 PostgreSQL 18.7 已补验 WSL2 独立 Worker 领取时 SIGTERM。默认应用在同一平台通过 SQLite、Artisan、数据库 Worker、数据库缓存与真实 HTTP 冒烟。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 WSL2 Rust 1.99.0 通过 MySQL Unix 套接字受管库的创建、HTTP、Artisan 和自动清理。刷新保护测试已同步至同步构造时的错误契约。P0-04 的 SQLite 与 MySQL 独立 Worker 已通过 SIGTERM 领取验收，继续 PostgreSQL、Redis、多节点及最终制品。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-03 的默认应用已在 WSL2 以 Rust 1.99.0 编译并通过 Unix 套接字运行 Artisan，实测空库拒绝、授权建库、迁移重跑和快照恢复。三语迁移和查询文档已同步原生驱动行为，站点构建和 Edge 浏览器验收通过。见[最低工具链账本](audits/rel-v01-msrv.md)。

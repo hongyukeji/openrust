@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+同日，WSL2 Ubuntu 24.04，Rust 1.99.0，锁定依赖。守卫 `rel-v01-linux-postgres-worker` 通过 `tests/postgres_acceptance.py` 启动隔离 Docker PostgreSQL 18.7，运行 `artisan_worker_finishes_a_postgres_claim_during_shutdown`，定向 1 项通过。守卫 `rel-v01-linux-app-smoke` 使用 `4a5e456f9` 构建的默认应用执行 `tests/release_app_smoke.py`，SQLite 迁移重跑、Artisan、数据库 Worker 重启与缓存清理通过。实际 HTTP 的 `/up` 和首页返回 200，未知 API GET 与 POST 返回 JSON 404。日志 `target/tmp/rel-v01-linux-tools/{worker-postgres,app-smoke}.log`。应用使用开发构建。
+
 2026-12-17，`7416398a5` 加本批测试修正，WSL2 Ubuntu 24.04、Rust 1.99.0、锁定依赖、框架默认 feature。守卫 `rel-v01-linux-managed-socket` 指向禁用 TCP 和 TLS 的隔离 MySQL 8.4.13，`testing_refresh_database::automatic_refresh_creates_and_removes_its_own_mysql_schema` 通过。验证独立建库、种子数据、HTTP 查询、Artisan 迁移状态、退出删库和源库目录状态。首次运行的生产环境断言仍期待启动阶段拒绝，已同步为 `try_create` 的类型化错误。SQLite 文件保护用例也通过。日志 `target/tmp/rel-v01-linux-tools/managed-socket-retry.log`。
 
 同一平台和工具链通过 `queue_worker` 的 `artisan_worker_finishes_a_database_claim_during_shutdown` 与 `artisan_worker_finishes_a_mysql_claim_during_shutdown`。独立 Artisan Worker 在领取期间收到 SIGTERM，释放测试门闩后完成已领取任务，正常退出，下一项保留在队列中且预留计数为零。MySQL 实例仅通过 Unix 套接字连接。日志 `target/tmp/rel-v01-linux-tools/{worker-sqlite,worker-mysql}.log`。Redis、PostgreSQL、多节点和最终制品仍待 Unix 验收。
