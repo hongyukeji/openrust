@@ -97,6 +97,24 @@ def verify_avatar(client, first, second, password):
     assert avatar not in html.unescape(request(client, first, "/user/profile", 200)[1])
 
 
+def verify_two_factor(client, first, second, password):
+    _, profile = request(client, first, "/user/profile", 200)
+    token = csrf(profile)
+    two_factor = "/user/two-factor-authentication"
+    codes = "/user/two-factor-recovery-codes"
+    request(client, first, "/user/confirm-password", 201, data={"password": password}, csrf=token)
+    request(client, first, two_factor, 200, data={}, csrf=token)
+    request(client, second, codes, 423, method="GET")
+    request(client, second, "/user/confirm-password", 201, data={"password": password}, csrf=token)
+    _, body = request(client, second, codes, 200, method="GET")
+    recovery = json.loads(body)["data"]["recovery_codes"]
+    assert len(recovery) == len(set(recovery)) == 8
+    request(client, second, two_factor, 200, method="DELETE", data={}, csrf=token)
+    request(client, first, "/user/confirm-password", 201, data={"password": password}, csrf=token)
+    _, body = request(client, first, codes, 200, method="GET")
+    assert json.loads(body)["data"] == []
+
+
 def csrf(body):
     matched = re.search(r'name="_token"\s+value="([^"]+)"', body)
     assert matched, "页面缺少 CSRF 字段"
@@ -307,6 +325,13 @@ def main():
         cli("queue:work", "redis", f"--queue=openrust:init:{token}", "--once", changes={"APP_PORT": second.rsplit(":", 1)[1]})
         cli("init:verify", "check", token)
         verify_avatar(opener, first, second, account["password"])
+        _, profile = request(opener, first, "/user/profile", 200)
+        request(opener, first, "/user/two-factor-authentication", 404, data={}, csrf=csrf(profile))
+
+    enabled = env | {"USER_TWO_FACTOR": "true"}
+    with replica(root, executable, enabled, port(), "factor-first") as first, \
+            replica(root, executable, enabled, port(), "factor-second") as second:
+        verify_two_factor(opener, first, second, account["password"])
 
     # 不存在的 Cargo 模拟构建工具失败。已安装的文件与用户定制仍可复用。
     extra = "\n// Preserve existing application customization.\n"
