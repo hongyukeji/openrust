@@ -1,5 +1,9 @@
 # Artisan 完整初始化验收
 
+## 2026-12-17 · Windows x64 完整安装预检
+
+基于远端快照 `735aeb67d`，通过构建守卫 `rel-v01-e19` 在隔离源码用 Rust 1.99.0 执行 `cargo build --locked --config profile.dev.debug=0 -p openrust --bin main`，默认应用构建通过。用独占 MySQL 8.4 和 Redis 8 运行 `tests/init_full_acceptance.py`，命令发现、帮助、预览、非法驱动、生产确认、缺少数据库和数据库拒连检查已走过。Redis 拒连预检尚未返回时，构建守卫在可用空间 31,998,881,792 字节处停止验收并持锁清理，释放 29,530,243,072 字节。应用未生成 `.env`，完整预设尚未写入。日志为 `target/tmp/rel-full-735/init-full-commands.log` 与 `target/tmp/build-guard-events.jsonl`。专用容器已停止。下一次使用清理后的构建目录和空库，从干净快照连续复跑。
+
 
 ## 2026-12-16 · 官方扩展管理本地回归
 
