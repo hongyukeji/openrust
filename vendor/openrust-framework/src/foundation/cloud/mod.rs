@@ -105,7 +105,10 @@ impl CloudManager {
             .ok_or_else(|| BindingResolutionError::FacadeNotSet.into())
     }
     pub fn hosted(&self) -> CloudResult<bool> {
-        Ok(self.owner()?.make::<Environment>()?.get("MANAGED_CLOUD") == Some("1"))
+        self.owner()?
+            .make::<Environment>()?
+            .managed_cloud()
+            .map_err(CloudError::callback)
     }
     pub fn uses_managed_queues(&self) -> CloudResult<bool> {
         Ok(self

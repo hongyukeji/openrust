@@ -116,3 +116,21 @@ Rust 格式检查和全仓严格 Clippy 在同一截图版本通过。
 - 经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 启动 MySQL 8.4.13、PostgreSQL 18.7 临时实例，使用独立库和包含空格及加号的凭据。保留进程中的旧变量并要求实库测试，`typed_database_cloud_url_authenticates_over_http` 在两库均通过。只开启主变量时认证成功，显式关闭和缺省时均拒绝该 URL 中未经转换的凭据。每库覆盖默认及显式原生驱动。未访问用户数据库或真实托管平台。
 - 三语文档站构建、品牌检查及 16 项脚本回归通过。品牌保留清单删除七条已失效裁决，现余 84 行、0 个文件名。旧变量的文档和源码命中仅存在于项目历史验收记录。文档构建仍有原有分块大小提示。
 - `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。
+
+## 托管门面布尔解析与品牌样例复核
+
+以 `e19dcc43a` 为基线。固定 Laravel Rust v0.3.0 的启动配置使用布尔字段，数据库也读取布尔值。本项目按已裁决的 `MANAGED_CLOUD` 配置名，将 `Cloud::hosted()` 接入 `Environment::managed_cloud()`。门面继续读取应用环境快照，后台 Provider 随同一布尔结果装配。队列驱动的独立判断和 `CloudResult<bool>` 保持原样，解析错误保留原始来源。启动仍只读取现行变量。
+
+三语文件读取、HTTP 客户端、Blade、视图共享变量和属性转换示例改用职责明确的演示值。测试专用 MIME、证书主题和双因素发行方同步调整用例和对应断言。真实供应商包坐标、固定上游夹具、许可和品牌裁决清单保持原样。
+
+| 默认值 | 核对结果 |
+| --- | --- |
+| 应用与骨架 | `.env.example` 保留 `APP_NAME=OpenRust`，未配置的根应用名称来自 Cargo 包名。Blade 和 Inertia 首页使用 `app.name`，缺失时保留原品牌回退。 |
+| GitHub Socialite | 出站 User-Agent 使用非空 `app.name`，空值或缺失时沿用 `OpenRust`。保留网络请求的现有行为。 |
+| 邮件与通知 | 发件人名称按 `MAIL_FROM_NAME`、`APP_NAME`、`OpenRust` 解析，默认地址仍为 `hello@example.com`。模板、通知署名保留各自的 `app.name` 回退。 |
+| 健康页与日志 | HTML 健康页保留应用名和原回退，JSON 继续只输出状态。OpenTelemetry 默认服务名也保留应用名和原回退，照常用于已有监控。 |
+
+- macOS 隔离源码用 `sqs,grpc,redis` 运行 12 个定向测试目标，共 111 项通过。托管门面与启动配置逐项对照 `1`、`true`、`on`、`YES`、`(true)`、`0`、`off`、空值和未设置，实测队列连接按同一结果装配。另验 Artisan 配置缓存、真实 HTTP 代理与健康页、GitHub 头部、邮件附件、Fortify 双因素和 gRPC 双向 TLS。4 个辅助入口带跳过标记，其中独立 SMTP 夹具未在本批运行。见 `target/tmp/cloud-hosted-neutral/rust.log`。
+- 品牌检查与 16 项脚本回归通过，仍是 84 行来源及契约登记、0 个来源品牌文件名。三语文档站构建成功，核对 18 个生成页面。见 `target/tmp/cloud-hosted-neutral/branding-tests.log`、`target/tmp/cloud-hosted-docs/docs.log`。
+- 隔离 Redis 8 三主节点通过 `sh tests/redis_cluster_tls.sh` 的两轮真实访问，覆盖不受信证书拒绝、可信证书及重定向，临时容器已回收。见 `target/tmp/cloud-hosted-neutral/redis-tls.log`。
+- Rust 1.100.0 的全仓格式检查和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 均通过。首轮定向测试通过后，Clippy 阶段触及 32 GB 停线，构建守卫释放 57.12 GB，清理后在同一源码快照重跑全仓检查成功。见 `target/tmp/cloud-hosted-neutral/workspace-final.log`。

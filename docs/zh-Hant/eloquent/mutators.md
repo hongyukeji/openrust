@@ -475,7 +475,7 @@ use openrust::{
 };
 
 fn update_body(model: &mut impl Model) -> DatabaseResult<()> {
-    model.set_value_object("body", Some(HtmlString::new("<strong>OpenRust</strong>")))?;
+    model.set_value_object("body", Some(HtmlString::new("<strong>Featured</strong>")))?;
     Ok(())
 }
 ```

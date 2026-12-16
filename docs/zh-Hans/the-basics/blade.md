@@ -515,7 +515,7 @@ fn configure_components(factory: &Factory, external: &Path) -> ViewResult<()> {
 用 `@extendsFirst` 选择第一个可用布局。两个继承指令都可显式传入视图数据。用 `@append` 追加区段或用 `@overwrite` 覆盖区段。`@stop` 与 `@endsection` 都可结束区段。
 
 ```html
-@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'OpenRust'])
+@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'Example Site'])
 ```
 
 ## 表单 {#forms}

@@ -221,10 +221,10 @@ The client follows 3xx responses with a valid HTTP(S) `Location`. For 300–303 
 
 Downloads remain subject to `max_response_bytes` and timeouts. Write failures return `Error::Sink`. Disconnects, timeouts, cancellation and limit failures leave bytes already written in the file. Downloads are not atomic replacements and partial files are not deleted automatically. Fakes write their existing buffered body to the target and retain that body in the response.
 
-`with_user_agent("OpenRust/1.0")` sets `User-Agent`, replaces an existing value, and trims leading and trailing ASCII space, tab, newline, carriage return, NUL and vertical tab. Unicode spaces remain unchanged. The argument is a Rust string; invalid header values return `InvalidRequest` before transmission. RequestBuilder, Factory and the Http Facade all provide this method.
+`with_user_agent("CatalogClient/1.0")` sets `User-Agent`, replaces an existing value, and trims leading and trailing ASCII space, tab, newline, carriage return, NUL and vertical tab. Unicode spaces remain unchanged. The argument is a Rust string; invalid header values return `InvalidRequest` before transmission. RequestBuilder, Factory and the Http Facade all provide this method.
 
 ```rust
-let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
+let response = Http::with_user_agent("CatalogClient/1.0")?.get(url).await?;
 let response = Http::without_verifying()?.get(test_https_url).await?;
 ```
 

@@ -515,7 +515,7 @@ Use `@hasSection` or `@sectionMissing`, closed with `@endif`, to test section co
 Use `@extendsFirst` to select the first available layout. Both inheritance directives accept a map of explicit view data. Use `@append` or `@overwrite` to change how the current section is stored. `@stop` closes a section like `@endsection`.
 
 ```html
-@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'OpenRust'])
+@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'Example Site'])
 ```
 
 ## Forms {#forms}

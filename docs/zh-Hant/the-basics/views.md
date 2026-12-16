@@ -122,7 +122,7 @@ builder.with_views(|views, config| {
 use openrust::{support::facades::View, view::ViewResult};
 
 fn configure_views() -> ViewResult<()> {
-    View::share("site", "OpenRust")?;
+    View::share("site", "Example Site")?;
     View::composer("dashboard", |view| {
         view.data_mut().insert("title".into(), "Dashboard".into());
         Ok(())

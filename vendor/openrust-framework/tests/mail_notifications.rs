@@ -322,7 +322,7 @@ impl Mailable for AttachmentReceipt {
             Attachment::from_storage("exports/default.csv"),
             Attachment::from_storage_disk("archive", "data.bin")
                 .r#as("archive-record.bin")
-                .with_mime("application/x-openrust"),
+                .with_mime("application/x-attachment-fixture"),
             Attachment::from_cloud_storage("nested/object.bin")?,
             Attachment::from_data(vec![0, 255, 1], "generated.bin"),
             RemoteReport(Config::string("fixture.attachment_url").unwrap()).to_mail_attachment()?,
@@ -5015,7 +5015,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
                             "archive",
                             "data.bin",
                             Some("archive-record.bin"),
-                            Some("application/x-openrust"),
+                            Some("application/x-attachment-fixture"),
                         );
                     assert!(
                         !receipt
@@ -5177,7 +5177,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
             "object.bin",
             "generated.bin",
             "receipt.txt",
-            "application/x-openrust",
+            "application/x-attachment-fixture",
             "application/x-object-fixture",
             "application/octet-stream",
             "invoice 42.bin",
