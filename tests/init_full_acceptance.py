@@ -299,9 +299,9 @@ def main():
         refused = str(unavailable.getsockname()[1])
         url = urllib.parse.urlsplit(database_url)
         reject({"DB_URL": f"{url.scheme}://fixture@127.0.0.1:{refused}/fixture"},
-               "Database connection check failed")
+               "数据库连接预检失败")
         reject({"REDIS_HOST": "127.0.0.1", "REDIS_PORT": refused},
-               "Redis connection check failed")
+               "Redis 连接预检失败")
     if args.preflight_only:
         assert console.read_text() == original_console
         print("PASS: install:full 预检及失败隔离")

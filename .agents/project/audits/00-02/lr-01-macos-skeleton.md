@@ -1,5 +1,20 @@
 # LR-01 P2 macOS 默认骨架验收
 
+
+## 2026-12-16 · 主分支开发规范复核
+
+基于 `897e882a7`，使用 macOS arm64、Rust 1.100.0 及项目内隔离源码。全仓扫描应用正式源码和 `vendor/openrust-*/src`，核对按 feature 分支、内嵌测试、安装命令、扩展装配和公开入口。
+
+- 归位 44 个测试文件，覆盖 36 个模块和 8 处散落测试。私有行为仍通过原模块的 `#[cfg(test)]` 入口访问。扫描应用源码未发现按 Cargo feature 分支，在项目自有 crate 生产源码中未发现剩余内嵌 `#[test]` 或 `#[tokio::test]`。
+- 九个受影响 crate 的默认单元测试通过 120 项，框架已有 1 项忽略。另复跑默认应用 `cargo test --locked -p openrust --test init --test application_skeleton` 通过 26 项。三语文档命令门禁、内容检查及构建通过。
+- 安装器的数据库、Redis 与 SMTP 预检使用简体中文说明，保留错误来源，输出不含数据库 URL 或凭据。更新测试中的原有英文提示断言。
+- 隔离 PostgreSQL `tests/postgres_tls_smoke.py --toolchain stable` 通过 2 项，覆盖四种模式的实际 TLS 状态及双向认证。隔离 MySQL `tests/mysql_tls_smoke.py --toolchain stable` 通过 1 项，覆盖服务端身份、CA-only 和错误 CA。专项在普通运行中标记忽略，显式运行时缺少连接即失败。未复验 MySQL 双向认证或两库快照恢复。
+- 普通依赖树通过 55 组解析及 5 组反向检查，涉及默认、单独扩展、Fortify／AI 与图片驱动组合及全部特性组合。依赖解析结果单独记录。
+- 最终源码的全仓格式检查和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。启用 Redis 的 Reverb 补验 1 项通过。
+- `tests/init_full_acceptance.py` 使用隔离 MySQL 8.4.13 和 Redis 8，通过预检拒连与凭据保护、重编译、单机注册登录、双副本共享会话、Worker 强杀恢复、迁移互斥、调度去重、失败恢复及幂等重跑。安装后关闭全部默认功能仍可编译。过程中守卫触及磁盘停线，停掉自有构建与检查进程，持锁清理约 43.4 GB 构建产物后重新验收。
+- RustRover 2026.2.4 使用独立快照和索引完成全仓检查，本批修改的 Rust 文件无错误级诊断。其余 Rust 路径 26 条，包括框架宏与 Rust 类型或值的命名空间误报 8 条，第三方 rav1e 推导提示 2 条、crypto-glue 签名类型提示 7 条、SQLx SQLite 格式化 SQL 的 IDE 解析提示 9 条。本轮未更改公开 API 或第三方源码来规避这些提示。未复验 Linux 与原生 Windows。
+- 尚未收口的公开契约见 [LR-01 待办](../../todo.md#p0-lr-01-骨架和可选能力)。固定 Laravel Rust v0.3.0 在同步构建阶段执行注册回调，OpenRust 仍需从异步 Provider 获取最终配置，并通过可跨线程的 Application 消费回调。SMS 仍通过框架 feature 接入，拆包要同时迁移通道消息、投递状态、安装发现和 Worker 注册。两项未记为验收通过。
+
 ## 2026-12-16 · v0.3.0 启动契约复核
 
 应用取 fbfe53349 的 src/app.rs、routes 和 welcome，框架取 e67594d1f 的 src/foundation/mod.rs、crates/http/src/routing/files.rs、router.rs、table.rs。消费者命令为 `cargo test --locked -p openrust --features inertia --lib --test laravel_rust`。应用库 6 项和独立消费者 1 项通过。

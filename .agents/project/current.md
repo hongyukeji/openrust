@@ -2,7 +2,7 @@
 
 安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。
 
-LR-01 基于 `3dbc52fc9`，见 [P0 清单](todo.md#p0-lr-01-骨架和可选能力)、[骨架验收](audits/00-02/lr-01-macos-skeleton.md)和[完整安装](audits/00-03/init-full.md)。普通依赖 55 组及 43 项完整安装已验，安装后关闭默认功能已通过，默认及 Inertia 复跑 135、138 项。保留异步 Provider 读配置回归，继续核对启动回调的线程约束与执行时序。
+LR-01 已交付的骨架与按需编译改动基于 `897e882a7`，见 [P0 清单](todo.md#p0-lr-01-骨架和可选能力)及[骨架验收](audits/00-02/lr-01-macos-skeleton.md)。后续收口仍包括启动回调对齐及 SMS 的包边界。启动回调当前随应用进入异步注册，改造须核对 Provider 提供的最终配置及启动失败路径。SMS 已按 feature 隔离，拆包需迁移通知通道、Worker 注册及安装发现，并保留框架队列和缓存独立选驱动。
 
 LR-03：已从交付树移除废弃 SQLx MySQL 和 PostgreSQL 源码，钱包仍使用 SQLx SQLite。三库类型化查询已复验。继续 Unix 套接字和 Worker 领取期间关停实测。
 

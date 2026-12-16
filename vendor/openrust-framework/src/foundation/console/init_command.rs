@@ -1215,13 +1215,16 @@ async fn verify_connections(
     full: bool,
 ) -> Result<Option<String>, ConsoleError> {
     let root = app.base_path();
+    let connection_failed = "数据库连接预检失败，请检查 DB_* 配置、账号权限和服务端 TLS 要求";
     let query = async {
         // 使用待写入的配置验证写端点，不能沿用启动时的缓存或读副本。
         let environment = env
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        let repository = app.load_repository(&environment, None).map_err(|_| ())?;
+        let repository = app.load_repository(&environment, None).map_err(|source| {
+            InstallPreflightError::into_console("无法加载安装预检配置", source)
+        })?;
         let has_url = ["DATABASE_URL", "DB_URL", "DB_WRITE_URL"]
             .iter()
             .any(|key| {
@@ -1233,18 +1236,24 @@ async fn verify_connections(
             if filename != ":memory:"
                 && let Some(parent) = root.join(filename).parent()
             {
-                fs::create_dir_all(parent).map_err(|_| ())?;
+                fs::create_dir_all(parent).map_err(|source| {
+                    InstallPreflightError::into_console("无法创建 SQLite 数据库目录", source)
+                })?;
             }
             use crate::contracts::config::Repository as _;
             repository
                 .set("database.connections.sqlite.create_if_missing", true.into())
-                .map_err(|_| ())?;
+                .map_err(|source| {
+                    InstallPreflightError::into_console("无法配置 SQLite 建库", source)
+                })?;
         }
         let manager = crate::database::DatabaseManager::new(std::sync::Arc::new(repository), root);
-        let connection = manager.connection(None).map_err(|_| ())?;
+        let connection = manager
+            .connection(None)
+            .map_err(|source| InstallPreflightError::into_console(connection_failed, source))?;
         connection.use_write_connection_when_reading(true);
         if full && connection.get_driver_name() != "mysql" {
-            return Err(());
+            return Err(ConsoleError::new("完整安装需要 MySQL 写连接"));
         }
         let sql = if full {
             "SELECT DATABASE()"
@@ -1253,13 +1262,19 @@ async fn verify_connections(
         };
         let result = connection.scalar(sql, &[]).await;
         connection.close().await;
-        match (full, result.map_err(|_| ())?) {
+        match (
+            full,
+            result
+                .map_err(|source| InstallPreflightError::into_console(connection_failed, source))?,
+        ) {
             (true, crate::database::Value::Text(name)) if !name.is_empty() => Ok(Some(name)),
-            (true, _) => Err(()),
+            (true, _) => Err(ConsoleError::new("MySQL 连接未选择数据库")),
             (false, _) => Ok(None),
         }
     };
-    let database = tokio::time::timeout(std::time::Duration::from_secs(10),query).await.map_err(|_| ConsoleError::new("Database connection timed out; check DB_* and retry."))?.map_err(|()| ConsoleError::new("Database connection check failed; verify DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD and server TLS requirements."))?;
+    let database = tokio::time::timeout(std::time::Duration::from_secs(10), query)
+        .await
+        .map_err(|source| InstallPreflightError::into_console("数据库连接预检超时", source))??;
     if value(env, "MAIL_MAILER", "log") == "smtp" {
         let optional = |name: &str| {
             env.get(name)
@@ -1269,11 +1284,29 @@ async fn verify_connections(
         };
         let port = value(env, "MAIL_PORT", "2525")
             .parse::<u16>()
-            .map_err(|_| ConsoleError::new("Invalid MAIL_PORT."))?;
-        let settings = serde_json::json!({"scheme":optional("MAIL_SCHEME"),"url":optional("MAIL_URL"),"host":value(env,"MAIL_HOST","127.0.0.1"),"port":port,"username":optional("MAIL_USERNAME"),"password":optional("MAIL_PASSWORD"),"timeout":10,"local_domain":optional("MAIL_EHLO_DOMAIN")});
-        tokio::time::timeout(std::time::Duration::from_secs(15),crate::mail::transport::SmtpTransport::verify(settings)).await
-            .map_err(|_| ConsoleError::new("SMTP verification timed out."))?
-            .map_err(|_| ConsoleError::new("SMTP verification failed; check MAIL_HOST, MAIL_PORT, MAIL_SCHEME and credentials. No test email was sent."))?;
+            .map_err(|_| ConsoleError::new("MAIL_PORT 必须是有效的端口号"))?;
+        let settings = serde_json::json!({
+            "scheme": optional("MAIL_SCHEME"),
+            "url": optional("MAIL_URL"),
+            "host": value(env, "MAIL_HOST", "127.0.0.1"),
+            "port": port,
+            "username": optional("MAIL_USERNAME"),
+            "password": optional("MAIL_PASSWORD"),
+            "timeout": 10,
+            "local_domain": optional("MAIL_EHLO_DOMAIN"),
+        });
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            crate::mail::transport::SmtpTransport::verify(settings),
+        )
+        .await
+        .map_err(|source| InstallPreflightError::into_console("SMTP 连接预检超时", source))?
+        .map_err(|source| {
+            InstallPreflightError::into_console(
+                "SMTP 连接预检失败，请检查 MAIL_HOST、MAIL_PORT、MAIL_SCHEME 和凭据。未发送测试邮件",
+                source,
+            )
+        })?;
     }
     if uses_redis(env) {
         #[cfg(feature = "redis")]
@@ -1329,12 +1362,42 @@ async fn verify_connections(
             drop(input);
             if !child.wait().await.is_ok_and(|status| status.success()) {
                 return Err(ConsoleError::new(
-                    "Redis connection check failed; verify REDIS_* and retry.",
+                    "Redis 连接预检失败，请检查 REDIS_* 配置后重试",
                 ));
             }
         }
     }
     Ok(database)
+}
+
+#[derive(Debug)]
+struct InstallPreflightError {
+    message: &'static str,
+    source: Box<dyn std::error::Error + Send + Sync>,
+}
+
+impl InstallPreflightError {
+    fn into_console(
+        message: &'static str,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> ConsoleError {
+        ConsoleError::from_source(Self {
+            message,
+            source: Box::new(source),
+        })
+    }
+}
+
+impl std::fmt::Display for InstallPreflightError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.message)
+    }
+}
+
+impl std::error::Error for InstallPreflightError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.source.as_ref())
+    }
 }
 
 #[cfg(feature = "redis")]
@@ -1344,13 +1407,13 @@ pub(super) async fn verify_redis(
 ) -> Result<(), ConsoleError> {
     let port = value(env, "REDIS_PORT", "6379")
         .parse::<u16>()
-        .map_err(|_| ConsoleError::new("Invalid REDIS_PORT."))?;
+        .map_err(|_| ConsoleError::new("REDIS_PORT 必须是有效的端口号"))?;
     let db = value(env, "REDIS_DB", "0")
         .parse::<i64>()
-        .map_err(|_| ConsoleError::new("Invalid REDIS_DB."))?;
+        .map_err(|_| ConsoleError::new("REDIS_DB 必须是有效的数据库编号"))?;
     let cache_db = value(env, "REDIS_CACHE_DB", value(env, "REDIS_DB", "0"))
         .parse::<i64>()
-        .map_err(|_| ConsoleError::new("Invalid REDIS_CACHE_DB."))?;
+        .map_err(|_| ConsoleError::new("REDIS_CACHE_DB 必须是有效的缓存数据库编号"))?;
     let optional = |name: &str| {
         env.get(name)
             .filter(|s| !matches!(s.to_ascii_lowercase().as_str(), "null" | "(null)"))
@@ -1384,7 +1447,12 @@ pub(super) async fn verify_redis(
         );
     }
     for name in names {
-        let connection=manager.raw_connection(Some(name)).map_err(|_| ConsoleError::new("Unsupported Redis connection configuration; check selected connection names and REDIS_* settings."))?;
+        let connection = manager.raw_connection(Some(name)).map_err(|source| {
+            InstallPreflightError::into_console(
+                "Redis 连接配置无效，请检查连接名称和 REDIS_* 配置",
+                source,
+            )
+        })?;
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
             connection.command("PING", &[]).await?;
             if full {
@@ -1393,9 +1461,12 @@ pub(super) async fn verify_redis(
             Ok::<(), crate::redis::RedisError>(())
         })
         .await
-        .map_err(|_| ConsoleError::new("Redis connection timed out."))?
-        .map_err(|_| {
-            ConsoleError::new("Redis connection check failed; verify REDIS_* and retry.")
+        .map_err(|source| InstallPreflightError::into_console("Redis 连接预检超时", source))?
+        .map_err(|source| {
+            InstallPreflightError::into_console(
+                "Redis 连接预检失败，请检查 REDIS_* 配置后重试",
+                source,
+            )
         })?;
     }
     Ok(())
@@ -1466,9 +1537,19 @@ async fn install_resources(
         .application()
         .make::<super::installation::ExtensionInstallers>()
         .await
-        .map_err(|error| ConsoleError::new(error.to_string()))?;
-    // Resolve every required service before publishing any package resources.
-    let services = extensions.services().into_iter().map(|name| registry.get(name).ok_or_else(|| ConsoleError::new(format!("The {name} installer is unavailable. Enable the corresponding application feature and package discovery, then retry install:init.")))).collect::<Result<Vec<_>, _>>()?;
+        .map_err(ConsoleError::from_source)?;
+    // 发布文件前先确认所有扩展安装器均已注册。
+    let services = extensions
+        .services()
+        .into_iter()
+        .map(|name| {
+            registry.get(name).ok_or_else(|| {
+                ConsoleError::new(format!(
+                    "扩展 {name} 的安装器未注册。请启用对应的 Cargo feature 和包发现后重试"
+                ))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     for service in services {
         service(
             installation,

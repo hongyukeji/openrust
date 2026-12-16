@@ -332,21 +332,9 @@ async fn collect_metrics(
     Ok(combined)
 }
 
-#[tokio::test]
-async fn incomplete_metrics_are_not_returned_as_cluster_totals() {
-    use futures_util::stream;
-
-    let snapshot = || Metrics {
-        connections: 2,
-        ..Metrics::default()
-    };
-    let partial = stream::iter([Ok(snapshot())]);
-    assert!(collect_metrics(partial, 2).await.is_err());
-    let invalid = stream::iter([Ok(snapshot()), Err(redis_error())]);
-    assert!(collect_metrics(invalid, 2).await.is_err());
-    let complete = stream::iter([Ok(snapshot()), Ok(snapshot())]);
-    assert_eq!(collect_metrics(complete, 2).await.unwrap().connections, 4);
-}
+#[cfg(test)]
+#[path = "../../../tests/unit/protocols/pusher/scaling/standalone.rs"]
+mod unit_tests;
 
 fn redis_error() -> io::Error {
     io::Error::other("Reverb could not reach the Redis scaling channel.")

@@ -671,10 +671,16 @@ async fn postgres_tls_modes_preserve_typed_policy() {
     assert!(!error.to_string().contains("private-missing-ca"));
     assert_eq!("allow".parse::<SslMode>().unwrap(), SslMode::Allow);
     assert_eq!(SslMode::Allow.as_str(), "allow");
+}
 
-    let Ok(raw) = std::env::var("TEST_POSTGRES_DUAL_TLS_URL") else {
-        return;
-    };
+#[tokio::test]
+#[ignore = "需要允许 TLS 和明文连接的隔离 PostgreSQL，使用 tests/postgres_tls_smoke.py"]
+async fn postgres_tls_modes_select_transport_on_live_server() {
+    use openrust::config::database::{ConnectionConfig, PostgresOptions};
+
+    let root = Root::new();
+    let raw = std::env::var("TEST_POSTGRES_DUAL_TLS_URL")
+        .expect("请用 tests/postgres_tls_smoke.py 提供隔离 PostgreSQL 连接");
     let url = url::Url::parse(&raw).unwrap();
     for (mode, encrypted) in [
         ("allow", false),
@@ -4006,11 +4012,11 @@ async fn mysql_supports_named_bindings_in_prepared_procedures() {
 }
 
 #[tokio::test]
+#[ignore = "需要隔离 MySQL 的 TLS 证书夹具，使用 tests/mysql_tls_smoke.py"]
 async fn mysql_tls_distinguishes_ca_and_server_identity() {
-    let Ok(url) = std::env::var("TEST_MYSQL_TLS_URL") else {
-        return;
-    };
-    // The fixture presents a certificate with an IP SAN for 127.0.0.1 only.
+    let url = std::env::var("TEST_MYSQL_TLS_URL")
+        .expect("请用 tests/mysql_tls_smoke.py 提供隔离 MySQL 连接");
+    // 夹具的证书仅将 127.0.0.1 列为有效身份。
     let root = Root::new();
     let connect = |url: &str| {
         manager(

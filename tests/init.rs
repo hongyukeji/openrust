@@ -98,7 +98,7 @@ fn init_connection_failure_preserves_existing_configuration() {
     fs::write(root.path().join(".env"), original).unwrap();
     let result = run(root.path(), &["install:init", "--no-interaction"]);
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("数据库连接预检失败"));
     assert_eq!(
         fs::read_to_string(root.path().join(".env")).unwrap(),
         original
@@ -117,7 +117,7 @@ fn init_sqlite_probe_preserves_source_when_database_is_a_directory() {
         &["install:init", "--no-interaction", "--without-migration"],
     );
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("数据库连接预检失败"));
     assert_eq!(
         fs::read_to_string(root.path().join(".env")).unwrap(),
         original
@@ -154,7 +154,7 @@ fn init_checks_the_configured_writer_before_redis_and_source_changes() {
         );
         assert!(!root.path().join("routes/api.rs").exists());
     };
-    let redis = "Redis connection check failed";
+    let redis = "Redis 连接预检失败";
     probe(
         &[
             ("DB_CONNECTION", "sqlite"),
@@ -191,7 +191,7 @@ fn init_checks_the_configured_writer_before_redis_and_source_changes() {
                 ("DB_URL", &url),
                 ("DB_WRITE_URL", unavailable),
             ],
-            "Database connection",
+            "数据库连接预检失败",
         );
     }
 }
@@ -213,7 +213,7 @@ fn init_checks_the_process_database_url_before_mutating_source() {
         .output()
         .unwrap();
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("数据库连接预检失败"));
     assert_eq!(
         fs::read_to_string(root.path().join(".env")).unwrap(),
         original
