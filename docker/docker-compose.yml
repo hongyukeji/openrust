@@ -1,4 +1,4 @@
-name: openrust
+name: ${APP_NAME:-openrust}
 
 services:
   app:
