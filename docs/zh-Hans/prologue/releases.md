@@ -10,7 +10,7 @@
 
 修改包版本后需要重新构建；使用配置缓存的应用还需重新生成缓存，以刷新默认的 `app.version`。显式设置的 `APP_VERSION` 仍由应用自行管理。
 
-仓库默认应用也继承此版本。业务应用可以单独声明自己的 `[package].version`；`app.version` 默认取该应用的 Cargo 包版本，也可由 `APP_VERSION` 覆盖。`App::version()` 和 Artisan `--version` 返回框架包版本。第三方 vendor 包保留上游版本。文档的 `master`／`v0.x` 菜单表示源码分支，不是应用版本。
+仓库默认应用也继承此版本。业务应用可以单独声明自己的 `[package].version`；`app.version` 默认取该应用的 Cargo 包版本，也可由 `APP_VERSION` 覆盖。`App::version()` 和 Artisan `--version` 返回框架包版本。第三方 vendor 包保留上游版本。文档导航中的 `master` 链接指向主分支源码。
 
 各包目前声明 `publish = false`，统一版本不会自动启用注册表发布。源码安装保留 workspace 清单；Cargo 生成的 `.crate` 归档会把继承元数据解析为自身清单中的值。单独复制成员目录不会包含其 workspace 元数据。容器镜像标签仍通过 `APP_IMAGE_VERSION` 配置，见[部署指南](../getting-started/deployment.md)。
 

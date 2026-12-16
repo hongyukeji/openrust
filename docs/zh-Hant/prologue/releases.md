@@ -10,7 +10,7 @@
 
 修改套件版本後需要重新建置；使用設定快取的應用程式還需重新產生快取，以更新預設的 `app.version`。明確設定的 `APP_VERSION` 仍由應用程式自行管理。
 
-儲存庫預設應用程式也繼承此版本。業務應用程式可以單獨宣告自己的 `[package].version`；`app.version` 預設取該應用程式的 Cargo 套件版本，也可由 `APP_VERSION` 覆寫。`App::version()` 和 Artisan `--version` 傳回框架套件版本。第三方 vendor 套件保留上游版本。文件的 `master`／`v0.x` 選單表示原始碼分支，並非應用程式版本。
+儲存庫預設應用程式也繼承此版本。業務應用程式可以單獨宣告自己的 `[package].version`；`app.version` 預設取該應用程式的 Cargo 套件版本，也可由 `APP_VERSION` 覆寫。`App::version()` 和 Artisan `--version` 傳回框架套件版本。第三方 vendor 套件保留上游版本。文件導覽中的 `master` 連結指向主分支原始碼。
 
 各套件目前宣告 `publish = false`，統一版本不會自動啟用註冊表發布。原始碼安裝保留 workspace 清單；Cargo 產生的 `.crate` 封存會將繼承中繼資料解析為自身清單中的值。單獨複製成員目錄不會包含其 workspace 中繼資料。容器映像標籤仍透過 `APP_IMAGE_VERSION` 設定，見[部署指南](../getting-started/deployment.md)。
 

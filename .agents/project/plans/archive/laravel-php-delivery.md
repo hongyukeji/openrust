@@ -12,7 +12,7 @@
 
 ## 每批怎样闭合
 
-1. 先核对该单元的固定上游章节、源码与测试，再检查 `openrust-v0.x` 的对应实现。记录 Rust 适配、公开契约及需要拆分的差异。
+1. 先核对该单元的固定上游章节、源码与测试，再检查 `master` 的对应实现和测试。记录 Rust 适配、公开契约及需要拆分的差异。
 2. 完成代码与必要的回归。用表中入口验收成功和失败行为，并按[项目规范](../../conventions.md#验收清单)运行 Rust 检查。
 3. 同一批更新表中对应的英文、简体和繁体正文。实际运行文档里的示例和命令，检查三语导航、链接和站点构建。
 4. 在对应单元账本记录源码基线、文件范围、实际命令、环境和结果，[项目进度](../../progress.md)保留近期结果及入口。整单元闭合状态见[核心功能闭合对账](../../audits/core-closure-ledger.md)，本轮资源阈值与授权见[当前交接](../../current.md)。
@@ -21,9 +21,9 @@
 
 第一代必须交付 API 交互及下列 API 相关扩展，不能因其属于扩展包而整体后置；其余范围待确认的生态入口继续放在[逐页对照表](../laravel-docs-delivery-map.md)。每页先确认移植、Rust 对应方案或文档说明，再为选中的实现登记独立验收单元。Browser Tests 每批可用实际浏览器验证，Dusk 包的范围单独确认。
 
-## 旧版复用参考
+## 主线复用参考
 
-仍有效的复用路径见[现行计划](../../plan.md#旧版复用参考)。
+仍有效的复用路径见[现行计划](../../plan.md#主线复用参考)。
 
 ## 00 最小启动基线
 
@@ -236,7 +236,7 @@ API 基础文件与接线默认预置；`install:api` 按需安装认证，缺�
 
 Passport 固定 [v13.10.0](https://github.com/laravel/passport/tree/f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7)，SHA `f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7`。已核对该提交 composer.json 的 Illuminate `^13.0` 约束，覆盖当前框架 13.40.0；文档仍以既有固定 13.x 快照的 [passport.md](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/passport.md) 为准。协议参考 League oauth2-server 9.4.1（旧版既有基线），不称它是新安装 Composer 自动解析的锁定结果。
 
-已只读核对同级旧版 `6d1a81924` 的 `vendor/openrust-passport/`：可提取客户端读取、PKCE、scope、授权码／刷新、RSA 签名、事务记录、资源验证及测试；其 README 明确端点自动注册、客户端保存、完整 Guard 和端到端授权未闭合。必须适配当前 Provider、容器、SQLx 数据库和 Request 契约，不能整体复制旧版 SeaORM／Figment 接线后称完成。旧版只有四类 OAuth 迁移，固定 Passport 还包含 `oauth_device_codes`，必须补齐。
+当时已只读核对旧版 `6d1a81924` 的 `vendor/openrust-passport/`：可提取客户端读取、PKCE、scope、授权码／刷新、RSA 签名、事务记录、资源验证及测试；其 README 明确端点自动注册、客户端保存、完整 Guard 和端到端授权未闭合。必须适配当前 Provider、容器、SQLx 数据库和 Request 契约，不能整体复制旧版 SeaORM／Figment 接线后称完成。旧版只有四类 OAuth 迁移，固定 Passport 还包含 `oauth_device_codes`，必须补齐。
 
 固定 [PassportServiceProvider](https://github.com/laravel/passport/blob/f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7/src/PassportServiceProvider.php)、[Passport](https://github.com/laravel/passport/blob/f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7/src/Passport.php) 和 [路由](https://github.com/laravel/passport/blob/f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7/routes/web.php) 显示：授权码、刷新、客户端凭据为默认服务器授权；设备授权开关默认 true，且要求设备路由存在；个人令牌使用专用服务器绑定。Password 和 Implicit 默认 false，只有显式启用才接入。不能因补功能擅自改变这些默认开关。
 

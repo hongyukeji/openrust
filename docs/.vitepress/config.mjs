@@ -9,7 +9,6 @@ const apiExport = loadApi(process.env.DOCS_API_DIR, fileURLToPath(new URL("../..
 
 const publication = {
     current: "master",
-    versions: [{ name: "v0.x", file: "README.md" }],
     rustdoc: apiExport ? "/api/index.html" : null,
 };
 
@@ -93,13 +92,7 @@ function localeConfig(language) {
             sidebar,
             nav: [{
                 text: publication.current,
-                items: [
-                    { text: publication.current, link: `/${prefix}/` },
-                    ...publication.versions.map(({ name, file }) => ({
-                        text: name,
-                        link: `https://github.com/hongyukeji/openrust/blob/${encodeURIComponent(name)}/${file}`,
-                    })),
-                ],
+                link: `https://github.com/hongyukeji/openrust/tree/${publication.current}`,
             }],
             outline: { label: text.outline, level: [2, 4] },
             sidebarMenuLabel: text.menu,

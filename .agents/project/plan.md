@@ -4,18 +4,18 @@
 
 [旧分批交付归档](plans/archive/laravel-php-delivery.md)保留 **00–08、T、Sanctum、Passport 和第一代 API** 原编号、前置依赖与验收入口。按原编号查询实际结果，见[核心闭合账本](audits/core-closure-ledger.md)和[PHP 文档对照](plans/laravel-docs-delivery-map.md)。
 
-## 旧版复用参考
+## 主线复用参考
 
-以下核对结果仅作参考，来源为同级 `openrust-v0.x` 工作树的 `6d1a81924`。排程和验收以当前交付单元、固定 Laravel 基线及[旧版实现复用规范](conventions.md#旧版实现复用)为准。
+按[主线实现复用规范](conventions.md#主线实现复用)从以下入口核对 `master` 的实现与回归用例。
 
-| 范围 | 可参考的旧版实现与用例 |
+| 范围 | 主线入口与核对重点 |
 | --- | --- |
-| [T-03 测试数据库](plans/archive/laravel-php-delivery.md#unit-t-03) | 优先核对 `vendor/openrust-framework/src/testing/database/` 的 `ownership.rs`、`marker.rs`、`lease.rs`、`owned_pool.rs` 和归属回归。可按当前连接层提取归属标记、独占租约、关闭连接池后清理及忙库保护。并行隔离和失败清理走当前夹具重验，`RefreshDatabase` 的事务生命周期按固定 Laravel 契约核对。 |
+| [T-03 测试数据库](plans/archive/laravel-php-delivery.md#unit-t-03) | 从 `vendor/openrust-framework/src/testing/` 的 `database.rs`、`test_slot_lease.rs` 和 `refresh_database.rs` 核对独占租约、并行隔离、失败清理和事务生命周期。 |
 | [04-05 验证](plans/archive/laravel-php-delivery.md#unit-04-05) 与 [04-07 限流](plans/archive/laravel-php-delivery.md#unit-04-07) | 主线已有通配路径、空值边界、上传 MIME、固定窗口及 Redis 并发场景的复用记录。剩余的 FormRequest 注入、数据库规则边界和认证模型属性限流可按当前接口继续。见[验证验收](audits/04-05/README.md)和[限流验收](audits/04-07/README.md)。 |
-| [02 数据库](plans/archive/laravel-php-delivery.md#02-数据库与通用集合) | 旧版 Schema、SQLite 表重建和迁移锁可提供失败用例。抽查未找到可直接补齐 PostgreSQL 独立直连、向量查询或其他驱动 Schema 快照的完整实现。 |
-| Passport 与 Fortify 扩展 | 旧版 `vendor/openrust-passport/` 的授权码、PKCE、令牌轮换、事务仓储和资源令牌验证，以及 `vendor/openrust-framework/src/auth/fortify/` 的登录和认证挑战，可在对应扩展开工时逐项核对。OIDC 与双应用 SSO 仍按各自范围验收。 |
+| [02 数据库](plans/archive/laravel-php-delivery.md#02-数据库与通用集合) | 结合 `vendor/openrust-framework/src/database/` 和 `vendor/openrust-framework/tests/` 核对 Schema、SQLite 表重建和迁移锁的失败路径。 |
+| Passport 与 Fortify 扩展 | 分别核对 `vendor/openrust-passport/` 和 `vendor/openrust-fortify/` 下的源码与测试，覆盖授权码、PKCE、令牌轮换、登录和认证挑战。OIDC 与双应用 SSO 按各自范围验收。 |
 
-采用这些线索时，可在该单元的验收记录中补上旧版提交、对应路径、实际提取范围和当前验证结果，方便下一轮接续。
+采用这些线索时，可在该单元的验收记录中记录主线提交、对应路径、实际提取范围和当前验证结果，方便下一轮接续。
 
 ## 多平台二进制打包工作流（暂缓）
 
