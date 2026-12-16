@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+默认 Windows x64 独立制品 `0B311F1685F3CEE7FFAD8F1FC0868270A660A777C548BF6E4C2950C74886C9BF` 经守卫 `rel-win-default-native-console` 补验真实控制台。复制到隔离应用根，使用空工作目录和 System32 PATH。应用在两个独立 Windows 控制台先后启动，每次 `/up` 返回 200，发出 Ctrl+C 后退出码均为 0，第二次复用原数据库和端口。测试进程在派生子进程前清除继承的 Ctrl+C 忽略标志，信号复用 `tests/artisan_dev_windows.py` 的发送入口。日志 `target/tmp/rel-win-full-fea/default-native-console-retry/native-{1,2}.log`。Windows 服务管理器仍待验收。
+
 2026-12-17，Windows x64 MSVC，源码 `c4d72d5f0b29d325a1feb3f030d5f71edbdd3ab8`，Cargo.lock SHA256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。守卫 `rel-win-x64-c4d72` 执行 `cargo +1.99.0 build --locked --release --features standalone --bin main`，12m16s 完成。main.exe SHA256 `0B311F1685F3CEE7FFAD8F1FC0868270A660A777C548BF6E4C2950C74886C9BF`。守卫 `rel-win-x64-smoke` 执行 `tests/release_app_smoke.py --standalone <main.exe>`。程序从空工作目录运行，通过可执行文件所在目录加载配置和资源。子进程 PATH 仅含 Windows System32。生产环境密钥生成、SQLite 空库迁移及重跑、Artisan、数据库 Worker 重启、缓存清理、首页与健康路由 200、未知 API GET 与 POST 的 JSON 404 均通过。日志 `target/tmp/{rel-win-x64-c4d72,rel-win-x64-smoke}.log`。独立无工具链主机、服务管理器、ARM64 和最终候选仍待验收。
 
 2026-12-17，`4324bfb5c` 加本批回归，WSL2 Ubuntu 24.04，Rust 1.99.0。守卫 `rel-v01-linux-worker-multi` 通过 `cargo test --locked -p openrust-framework --features redis --test queue_worker` 构建定向验收目标。SQLite、Unix 套接字 MySQL 8.4.13、隔离 Docker PostgreSQL 18.7 和 Redis 8 各通过 1 项。先让独立 Artisan Worker 在领取后暂停并发送 SIGTERM，第二个进程在第一个仍暂停时完成另一项。放行第一个进程后，它完成原任务并退出。新启动的进程完成剩余任务。检查三个 UUID 各成功删除一次、每个任务尝试一次、最终队列与预留计数均为零。跨主机与最终 Release 仍待验收。
