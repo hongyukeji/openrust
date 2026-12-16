@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，基于 `e19dcc43a` 的隔离快照加本批两处 Rust 修复，Cargo.lock SHA256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。Windows x64，`RUSTUP_TOOLCHAIN=1.99.0`，构建守卫 `rel-v01-e19`。默认应用 `cargo check --locked --config profile.dev.debug=0 -p openrust --all-targets` 初次因本地化邮件测试的 Send 类型求解触及默认递归限制失败。测试采用与应用相同的上限，并修正 PostgreSQL 客户端路径导入的 Unix 条件后复验通过。相同参数运行 `cargo test --test localization_resources`，4 项通过，覆盖 18 种语言的资源、校验、通知邮件及语言恢复。完整预设、稳定版严格 Clippy 与平台 Release 仍待验证。
+
 c82b43e0d + 本批，移除不在锁文件和补丁表内的 vendor/sqlx-mysql、vendor/sqlx-postgres，历史证据固定到删除前提交。Windows x64 rel-p0-1990，cargo +1.99.0 tree --locked --workspace --all-features --invert sqlx 仅经 openrust-evm-wallet-vanity 引入。REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1 和 TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向专用 Docker MySQL 8.4、PostgreSQL 18，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_typed_query -- --test-threads=1：7 通过、1 独立进程夹具忽略。覆盖 SQLite 事务与 sticky、MySQL 二进制、PostgreSQL 数组与游标。未覆盖 Unix。
 
 00763c50a + 本批测试，Windows x64 复用上轮 Rust 1.99 安装应用，新 MySQL 8.4 TLS 库 artisan migrate 44 项，Redis 8。独立运行 tests/init_full_acceptance.py 的 verify_two_factor 通过：临时账号绑定 TOTP，新 Cookie 会话凭密码获得挑战，副本二提交无效格式返回 422，副本一资料 JSON 401。下一时间窗有效口令返回 200，副本一资料页 200；随后停用并确认恢复码为空。本批未重跑其余安装步骤。

@@ -1,4 +1,6 @@
 //! 正式资源必须逐语言精确加载，不能靠英语回退掩盖缺项。
+#![recursion_limit = "256"]
+
 use openrust::{
     contracts::validation::{Factory as _, Validator as _},
     localization::{FileLoader, Localizer},
