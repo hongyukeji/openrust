@@ -11,7 +11,13 @@ publish = false
 
 [workspace]
 members = ["vendor/openrust-*", "vendor/imgalifier-avif", "vendor/mysql_async"]
-exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-core", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/tokio-postgres"]
+exclude = [
+    "vendor/reqwest", "vendor/pcre2", "vendor/sqlx-core", "vendor/crypto-glue",
+    "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/tokio-postgres",
+    "vendor/openrust-inertia-core", "vendor/openrust-inertia-react",
+    "vendor/openrust-inertia-vite", "vendor/openrust-precognition-client",
+    "vendor/openrust-passkeys-client",
+]
 default-members = ["."]
 resolver = "3"
 
