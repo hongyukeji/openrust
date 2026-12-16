@@ -479,7 +479,7 @@ fn sample_provider() -> DatabaseResult<String> {
 }
 ```
 
-用 `unique_with_reset(reset).format(name, arguments)` 取得不重複的結果。與 上游 Faker 一樣，去重歷史依呼叫時的拼寫區分。`code` 與 `Code` 可解析到同一個 formatter，各自保留歷史。更換參數或提供器會沿用同一拼寫的歷史。結果保留 Rust 型別，整數 `7` 與文字 `"7"` 可分別回傳。依名稱呼叫與型別化呼叫各有獨立歷史，`unique_with_reset(true)` 會清除目前產生器的兩類歷史。透過既有的 `optional` 與 `valid` 閉包呼叫 `format`，可提供預設值或驗證條件。`optional` 決定回傳預設值時會跳過 formatter 查找。
+用 `unique_with_reset(reset).format(name, arguments)` 取得不重複的結果。與上游 Faker 一樣，去重歷史依呼叫時的拼寫區分。`code` 與 `Code` 可解析到同一個 formatter，各自保留歷史。更換參數或提供器會沿用同一拼寫的歷史。結果保留 Rust 型別，整數 `7` 與文字 `"7"` 可分別回傳。依名稱呼叫與型別化呼叫各有獨立歷史，`unique_with_reset(true)` 會清除目前產生器的兩類歷史。透過既有的 `optional` 與 `valid` 閉包呼叫 `format`，可提供預設值或驗證條件。`optional` 決定回傳預設值時會跳過 formatter 查找。
 
 ```rust
 use openrust::database::{
@@ -509,7 +509,7 @@ fn sample_named_modifiers() -> DatabaseResult<(Value, Option<Value>, Value)> {
 
 將位置參數傳給 `format` 或 `get_formatter` 回傳的回呼。產生器的 `number_between`、`random_digit`、`random_digit_not`、`randomDigitNotZero`、`random_number` 和 `random_float` 優先於提供器。`boolean`、`latitude`、`longitude`、`random_digit_not_null`、`random_letter`、`random_ascii`、`numerify`、`lexify`、`bothify`、`asciify` 和 `regexify` 是提供器預設值。
 
-省略參數時沿用 上游 Faker 預設值。明確傳入 `Value::Null` 時保留該 formatter 對空值的行為。例如 `number_between(7, null)` 從零至七取樣，`numerify(null)` 回傳空值。次數和機率百分比用整數，嚴格模式用布林值，浮點上下界用數值，模式用文字。Rust 驗證這些型別，並拒絕有參數的 formatter 收到多餘參數。
+省略參數時沿用上游 Faker 預設值。明確傳入 `Value::Null` 時保留該 formatter 對空值的行為。例如 `number_between(7, null)` 從零至七取樣，`numerify(null)` 回傳空值。次數和機率百分比用整數，嚴格模式用布林值，浮點上下界用數值，模式用文字。Rust 驗證這些型別，並拒絕有參數的 formatter 收到多餘參數。
 
 ```rust
 use openrust::database::{DatabaseResult, Value, eloquent::factories::Faker};
@@ -635,7 +635,7 @@ fn sample_named_collections() -> DatabaseResult<(Value, Value)> {
 
 ### 語言、國家和貨幣樣本 {#locale-and-code-samples}
 
-用 `language_code()`、`country_code()`、`country_iso_alpha3()`、`currency_code()` 和 `emoji()` 從固定上游 Faker 目錄產生測試值。`random_locale()` 抽取 `en-GB`、`zh-Hant` 等語言地區識別碼，對應上游 Faker 的 `locale()` 產生器。OpenRust 既有的 `locale()` 讀取目前產生器的設定。樣本目錄包含歷史識別碼。六個產生器均支援 `unique`。 這些目錄也可透過 `format` 依名稱呼叫。名稱 `locale` 取樣測試識別碼，`faker.locale()` 則讀取產生器的設定。
+用 `language_code()`、`country_code()`、`country_iso_alpha3()`、`currency_code()` 和 `emoji()` 從固定上游 Faker 目錄產生測試值。`random_locale()` 抽取 `en-GB`、`zh-Hant` 等語言地區識別碼，對應上游 Faker 的 `locale()` 產生器。現有的 `locale()` 讀取目前產生器的設定。樣本目錄包含歷史識別碼。六個產生器均支援 `unique`。 這些目錄也可透過 `format` 依名稱呼叫。名稱 `locale` 取樣測試識別碼，`faker.locale()` 則讀取產生器的設定。
 
 透過 `format` 呼叫 `toLower` 和 `toUpper`，依 Unicode 規則轉換 UTF-8 文字的大小寫。省略參數會回傳空字串。
 
@@ -666,7 +666,7 @@ fn named_miscellaneous_samples() -> DatabaseResult<impl IntoIterator<Item = Valu
 
 ### 電子郵件和密碼樣本 {#email-and-password-samples}
 
-用 `email()?` 產生一般電子郵件地址，或用 `company_email()?` 產生使用隨機網域的地址。簡體中文的一般電子郵件使用該地區的免費信箱清單。`safe_email()` 使用保留的範例網域，`free_email()` 使用地區信箱服務網域。只需網域時用 `safe_email_domain()` 或 `free_email_domain()`。使用者名稱使用地區姓名或詞庫並轉寫為 ASCII。若無可用字元，OpenRust 產生一個 ASCII 字母，保留既有使用者名稱及電子郵件方法的直接回傳型別。`password(min, max)?` 使用從 `!` 到 `~` 的可列印 ASCII 字元，長度含兩端，接受反向邊界，預設值為 6 和 20。以上產生器均支援 `unique`。
+用 `email()?` 產生一般電子郵件地址，或用 `company_email()?` 產生使用隨機網域的地址。簡體中文的一般電子郵件使用該地區的免費信箱清單。`safe_email()` 使用保留的範例網域，`free_email()` 使用地區信箱服務網域。只需網域時用 `safe_email_domain()` 或 `free_email_domain()`。使用者名稱使用地區姓名或詞庫並轉寫為 ASCII。若無可用字元，產生器會產生一個 ASCII 字母，保留既有使用者名稱及電子郵件方法的直接回傳型別。`password(min, max)?` 使用從 `!` 到 `~` 的可列印 ASCII 字元，長度含兩端，接受反向邊界，預設值為 6 和 20。以上產生器均支援 `unique`。
 
 ### 地區 URL 範本 {#regional-url-templates}
 
@@ -694,7 +694,7 @@ fn regional_email_sample() -> DatabaseResult<String> {
 
 ### 地區使用者名稱 {#regional-usernames}
 
-`user_name()` 在沙烏地阿拉伯、約旦、埃及、伊朗、韓國和日本使用固定 上游 Faker 羅馬字姓名詞表。立陶宛範本從相同性別群組取名字與姓氏。簡體中文使用固定 Lorem 詞表和含底線的範本。`safe_email()` 和 `free_email()` 共用此產生器作為信箱本地部分。通用路徑使用 Rust 音譯，音譯後只剩分隔符時產生一個字母，保留使用者名稱與信箱的無錯誤簽名。
+`user_name()` 在沙烏地阿拉伯、約旦、埃及、伊朗、韓國和日本使用指定版本的 Faker 羅馬字姓名詞表。立陶宛範本從相同性別群組取名字與姓氏。簡體中文使用固定 Lorem 詞表和含底線的範本。`safe_email()` 和 `free_email()` 共用此產生器作為信箱本地部分。通用路徑使用 Rust 音譯，音譯後只剩分隔符時產生一個字母，保留使用者名稱與信箱的無錯誤簽名。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -717,7 +717,7 @@ fn ascii_name_sample() -> DatabaseResult<(&'static str, &'static str)> {
 
 ### 電話號碼和 IMEI 樣本 {#phone-and-imei-samples}
 
-用 `phone_number()` 產生固定 上游 Faker 地區 Provider 的顯示號碼。地區沒有 PhoneNumber Provider 時使用美國顯示範本。孟加拉使用孟加拉數字，越南依所選區碼決定用戶號碼長度。巴西也提供僅含數字的 `phone_number_cleared()`，支援 `unique()`。 `e164_phone_number()` 使用固定的國際號碼範本及地區覆寫，回傳以加號開頭的數字字串。`imei()` 回傳 15 位數字，含 Luhn 檢查碼。三個方法均支援 `unique`。
+用 `phone_number()` 產生指定版本的 Faker 地區 Provider 的顯示號碼。地區沒有 PhoneNumber Provider 時使用美國顯示範本。孟加拉使用孟加拉數字，越南依所選區碼決定用戶號碼長度。巴西也提供僅含數字的 `phone_number_cleared()`，支援 `unique()`。 `e164_phone_number()` 使用固定的國際號碼範本及地區覆寫，回傳以加號開頭的數字字串。`imei()` 回傳 15 位數字，含 Luhn 檢查碼。三個方法均支援 `unique`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -812,7 +812,7 @@ fn catalog_codes() -> DatabaseResult<(String, String)> {
 
 `uuid()` 現在產生 UUID v4。需要原來的版本 3 範例時使用 `uuid3()`。`ulid()` 使用應用程式時鐘的毫秒時間戳記和 80 位隨機數。重現 ULID 時要同時固定時鐘和種子。三者皆支援 `unique_with_reset(false)`。
 
-`mime_type()` 從固定 上游 Faker 目錄選擇 MIME 類型。`file_extension()` 先選 MIME 群組，再回傳不含點的副檔名。兩個方法與版本 3 的 `uuid3()` 都支援 `unique`。`file(source_directory, target_directory, full_path)` 從既有目錄的頂層選取可讀檔案，再複製到另一個既有目錄，產生的檔名保留來源副檔名。Rust 使用明確路徑，失敗時回傳 I/O 錯誤。
+`mime_type()` 從指定版本的 Faker 目錄選擇 MIME 類型。`file_extension()` 先選 MIME 群組，再回傳不含點的副檔名。兩個方法與版本 3 的 `uuid3()` 都支援 `unique`。`file(source_directory, target_directory, full_path)` 從既有目錄的頂層選取可讀檔案，再複製到另一個既有目錄，產生的檔名保留來源副檔名。Rust 使用明確路徑，失敗時回傳 I/O 錯誤。
 
 ```rust
 use std::{io, path::{Path, PathBuf}};
@@ -839,7 +839,7 @@ fn copy_named_sample(source: &str, target: &str) -> DatabaseResult<Value> {
 `format("imageUrl", arguments)` 依序接收寬、高、類別、隨機文字開關、指定文字、灰階開關和格式。`get_formats` 與 `get_format_constants` 回傳 JSON。下載使用 `format_async("image", arguments).await`，參數依序為目錄、寬、高、類別、是否回傳完整路徑、隨機文字開關、指定文字、灰階開關和格式。遠端請求失敗回傳空值，本機 I/O 失敗回傳錯誤。
 
 
-用 `image_url(&ImageOptions)` 產生 上游 Faker 預留圖片 URL。預設是 640 × 480 的 PNG，隨機產生文字和背景，也支援 JPG 和 JPEG。`image(directory, full_path, options).await` 下載圖片，省略目錄時使用系統暫存目錄。HTTP 請求失敗或回應中斷時回傳空路徑，無效選項與本機寫入失敗會回傳 I/O 錯誤。
+用 `image_url(&ImageOptions)` 產生上游 Faker 預留圖片 URL。預設是 640 × 480 的 PNG，隨機產生文字和背景，也支援 JPG 和 JPEG。`image(directory, full_path, options).await` 下載圖片，省略目錄時使用系統暫存目錄。HTTP 請求失敗或回應中斷時回傳空路徑，無效選項與本機寫入失敗會回傳 I/O 錯誤。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::{ImageOptions, fake}};
@@ -876,13 +876,13 @@ fn sample_named_identity_and_image() -> DatabaseResult<(Value, Value)> {
 ```
 
 
-使用 `en-US` 的 `ssn()`、`en-GB` 的 `nino()`，以及 `zh-TW` 或 `zh-Hant` 的 `personal_identity_number(gender)` 產生測試資料。美國與英國編號沿用固定 上游 Faker 的範圍和前綴規則。臺灣編號會計算檢查碼，性別可傳入 `Some("male")`、`Some("female")` 或 `None` 隨機產生。三個方法都支援 `unique`，遇到未支援的語言會回傳錯誤。
+使用 `en-US` 的 `ssn()`、`en-GB` 的 `nino()`，以及 `zh-TW` 或 `zh-Hant` 的 `personal_identity_number(gender)` 產生測試資料。美國與英國編號沿用指定版本 Faker 的範圍和前綴規則。臺灣編號會計算檢查碼，性別可傳入 `Some("male")`、`Some("female")` 或 `None` 隨機產生。三個方法都支援 `unique`，遇到未支援的語言會回傳錯誤。
 
-`ssn()` 也支援 `th-TH`、`de-AT` 與 `is-IS`。泰語使用與美式英語相同的 上游 Faker 格式。奧地利和冰島格式從最近 100 年內取樣日期並計算檢查碼。使用 `de-AT` 時，可呼叫 `ssn_with_birthdate(Some(date))` 傳入 `jiff::civil::Date`，或用 `None` 取樣日期。兩個 SSN 方法共用 `unique` 歷史。
+`ssn()` 也支援 `th-TH`、`de-AT` 與 `is-IS`。泰語使用與美式英語相同的上游 Faker 格式。奧地利和冰島格式從最近 100 年內取樣日期並計算檢查碼。使用 `de-AT` 時，可呼叫 `ssn_with_birthdate(Some(date))` 傳入 `jiff::civil::Date`，或用 `None` 取樣日期。兩個 SSN 方法共用 `unique` 歷史。
 
 `personal_identity_number(gender)` 也支援 `lt-LT`、`lv-LV`、`fi-FI`、`nb-NO`、`sv-SE` 和 `pl-PL`。前五種可透過 `personal_identity_number_with_birthdate(birthdate, gender)` 指定出生日期。立陶宛可用 `personal_identity_number_with_serial(birthdate, gender, serial)` 指定序號前綴。波蘭採用身分證格式。固定版挪威 provider 的末兩位隨機產生。
 
-使用 `pl-PL` 時，`pesel(birthdate, sex)` 產生 11 位 PESEL。可傳入 1800 至 2299 年的 `jiff::civil::Date`，或傳入 `None` 取樣出生日期。`Some("F")` 使用偶數性別位，`Some("M")` 和 `None` 沿用 上游 Faker 的奇數性別位。`taxpayer_identification_number()` 產生 10 位 NIP。兩個方法都計算檢查碼並支援 `unique`。
+使用 `pl-PL` 時，`pesel(birthdate, sex)` 產生 11 位 PESEL。可傳入 1800 至 2299 年的 `jiff::civil::Date`，或傳入 `None` 取樣出生日期。`Some("F")` 使用偶數性別位，`Some("M")` 和 `None` 沿用上游 Faker 的奇數性別位。`taxpayer_identification_number()` 產生 10 位 NIP。兩個方法都計算檢查碼並支援 `unique`。
 
 使用 `pt-BR` 時，可使用 `cpf(formatted)`、`rg(formatted)` 和 `cnpj(formatted)`。傳入 `None` 使用預設標點，傳入 `Some(false)` 只傳回數字。RG 沿用固定的聖保羅 provider，檢查碼為數字。CNPJ 使用分支號 `0001`。三個方法都支援 `unique`。
 
@@ -904,9 +904,9 @@ fn sample_named_identity_and_image() -> DatabaseResult<(Value, Value)> {
 
 `zh-Hant` 的 `taiwan_vat()` 傳回八位臺灣稅號樣本，型別為整數。現有 `vat(...)` 在此地區傳回相同格式的數字字串，不加國家前綴。`el-GR` 的 `doy()` 從 21 個稅務機關抽樣，`object()` 從 19 種營業項目抽樣。每個方法都支援 `unique`。
 
-`en-US`、`fr-FR`、`it-IT` 和 `pl-PL` 的 `company()` 採用 上游 Faker 公司名稱範本，`company_suffix()` 從對應的後綴清單抽樣。波蘭公司名稱也使用固定版上游的波蘭姓氏與機構前綴，另外三個地區使用固定 Person 姓氏詞表。沒有固定公司範本的地區沿用 fake-rs 的公司資料與回退規則。兩個方法都支援 `unique`。
+`en-US`、`fr-FR`、`it-IT` 和 `pl-PL` 的 `company()` 採用上游 Faker 公司名稱範本，`company_suffix()` 從對應的後綴清單抽樣。波蘭公司名稱也使用固定版上游的波蘭姓氏與機構前綴，另外三個地區使用固定 Person 姓氏詞表。沒有固定公司範本的地區沿用 fake-rs 的公司資料與回退規則。兩個方法都支援 `unique`。
 
-`zh-Hans`、`zh-Hant`、`ja-JP` 和 `ko-KR` 的 `company()` 使用對應的 上游 Faker 範本。這四個地區及 `pl-PL` 可用 `company_prefix()` 抽樣機構前綴。用 `zh-Hant` 的 `company_modifier()` 或 `company_en_suffix()` 抽樣名稱修飾詞或英文後綴。這三個方法對不支援的地區傳回錯誤，並支援 `unique`。日本公司名稱使用固定日本姓氏詞表，`company_suffix()` 傳回繼承的 `Ltd`，公司名稱範本使用前綴。
+`zh-Hans`、`zh-Hant`、`ja-JP` 和 `ko-KR` 的 `company()` 使用對應的上游 Faker 範本。這四個地區及 `pl-PL` 可用 `company_prefix()` 抽樣機構前綴。用 `zh-Hant` 的 `company_modifier()` 或 `company_en_suffix()` 抽樣名稱修飾詞或英文後綴。這三個方法對不支援的地區傳回錯誤，並支援 `unique`。日本公司名稱使用固定日本姓氏詞表，`company_suffix()` 傳回繼承的 `Ltd`，公司名稱範本使用前綴。
 
 `ar-EG`、`ar-JO` 和 `ar-SA` 的公司名稱使用固定上游的阿拉伯語前綴、地區姓氏與後綴。埃及範本也會使用城市名稱。產生器保留後綴詞表中的空格。三個地區的 `company_prefix()` 和 `company_suffix()` 都支援 `unique`。
 
@@ -1057,7 +1057,7 @@ fn job_title_sample() -> DatabaseResult<String> {
 
 用 `biased_number_between(min, max, function)?` 在包含端點的整數範圍內取樣。傳入 `None` 分別採用預設下限 0、上限 100 與平方根曲線。自訂曲線接收 [0, 1) 內的數並傳回 0 至 1 的機率。範圍反向、機率無效或取樣耗盡時回傳錯誤。此方法支援 `unique`。 透過名稱呼叫 `biased_number_between` 時可傳入下限、上限與選用字串 `"sqrt"`。自訂曲線透過型別化方法接收 Rust 閉包。
 
-用 `optional(weight, default, generate)?` 依機率呼叫具型別的產生閉包，或傳回選用的預設值。預設權重為 0.5，大於 1 時依 上游 Faker 的百分比規則解讀。用 `valid(predicate, max_retries, generate)?` 重試直到符合述詞，預設重試上限為 10,000。兩者都會傳遞產生錯誤。用 `unique_with_retries(reset, max_retries)` 設定共用去重歷史的控制代碼可嘗試的次數。
+用 `optional(weight, default, generate)?` 依機率呼叫具型別的產生閉包，或傳回選用的預設值。預設權重為 0.5，大於 1 時依上游 Faker 的百分比規則解讀。用 `valid(predicate, max_retries, generate)?` 重試直到符合述詞，預設重試上限為 10,000。兩者都會傳遞產生錯誤。用 `unique_with_retries(reset, max_retries)` 設定共用去重歷史的控制代碼可嘗試的次數。
 
 連續抽到十個重複值後，`unique_with_reset(false)` 會為下一個姓名、使用者名稱、電子郵件地址、單字、短識別碼、公司名稱、電話號碼或網址樣本加上編號。例如單字從尾端加 `2` 開始，電子郵件地址在 `@` 前加 `.2`。`unique_with_retries` 遵守明確指定的重試上限，不加編號。
 
@@ -1078,7 +1078,7 @@ fn modified_samples() -> DatabaseResult<(Option<i64>, i64)> {
 
 ### 語料文字 {#corpus-text-samples}
 
-用 `real_text(max_nb_chars, index_size)?` 或 `real_text_between(min_nb_chars, max_nb_chars, index_size)?` 從固定 上游 Faker 語料以加權 Markov 鏈產生文字。各參數可傳入 `None`，採用預設最大長度 200、最小長度 160 或上下文長度 2。上下文長度支援 1 至 5。 `real_text_between` 的 Unicode 字元數大於最小值，且不超過最大值。簡體中文等缺少上游語料的語言會回退至英語。繁體中文與日語以字元取樣。波斯語 `real_text` 沿用上游的位元組長度。該語料沒有以大寫開頭的詞，`real_text_between` 會回傳重試耗盡錯誤。兩個方法都支援 `unique`。
+用 `real_text(max_nb_chars, index_size)?` 或 `real_text_between(min_nb_chars, max_nb_chars, index_size)?` 從指定版本的 Faker 語料以加權 Markov 鏈產生文字。各參數可傳入 `None`，採用預設最大長度 200、最小長度 160 或上下文長度 2。上下文長度支援 1 至 5。 `real_text_between` 的 Unicode 字元數大於最小值，且不超過最大值。簡體中文等缺少上游語料的語言會回退至英語。繁體中文與日語以字元取樣。波斯語 `real_text` 沿用上游的位元組長度。該語料沒有以大寫開頭的詞，`real_text_between` 會回傳重試耗盡錯誤。兩個方法都支援 `unique`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1116,7 +1116,7 @@ fn blood_samples() -> DatabaseResult<(&'static str, &'static str, String)> {
 
 ### 色彩樣本 {#color-samples}
 
-用 `hex_color()` 產生六位 RGB 十六進位色碼。 `safe_hex_color()` 沿用固定 上游 Faker 的範圍 `#000000` 至 `#00ffff`，每一對十六進位數字相同。 `rgb_color()` 與 `hsl_color()` 傳回逗號分隔值，對應的 `AsArray` 方法傳回三個整數。 `rgb_css_color()` 與 `rgba_css_color()` 產生 CSS 字串。 `safe_color_name()` 與 `color_name()` 依解析後的語言選用 上游 Faker 詞表，缺少對應詞表時使用預設詞表。十個方法都支援 `unique`。
+用 `hex_color()` 產生六位 RGB 十六進位色碼。 `safe_hex_color()` 沿用指定版本 Faker 的範圍 `#000000` 至 `#00ffff`，每一對十六進位數字相同。 `rgb_color()` 與 `hsl_color()` 傳回逗號分隔值，對應的 `AsArray` 方法傳回三個整數。 `rgb_css_color()` 與 `rgba_css_color()` 產生 CSS 字串。 `safe_color_name()` 與 `color_name()` 依解析後的語言選用上游 Faker 詞表，缺少對應詞表時使用預設詞表。十個方法都支援 `unique`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1146,7 +1146,7 @@ fn named_color_samples() -> DatabaseResult<impl IntoIterator<Item = Value>> {
 
 ### 瀏覽器 User-Agent {#browser-user-agent-samples}
 
-用 `user_agent()?` 隨機產生瀏覽器樣本，也可用 `firefox()?`、`chrome()`、`internet_explorer()`、`opera()`、`safari()` 或 `msedge()` 指定格式。樣本沿用固定 上游 Faker 的瀏覽器版本與平台識別字串。Firefox 依應用程式時區取樣 Gecko 日期。用 `mac_processor()`、`linux_processor()`、`windows_platform_token()`、`mac_platform_token()`、`linux_platform_token()` 和 `ios_mobile_token()` 單獨產生識別字串。以上格式化方法都支援 `unique`。
+用 `user_agent()?` 隨機產生瀏覽器樣本，也可用 `firefox()?`、`chrome()`、`internet_explorer()`、`opera()`、`safari()` 或 `msedge()` 指定格式。樣本沿用指定版本 Faker 的瀏覽器版本與平台識別字串。Firefox 依應用程式時區取樣 Gecko 日期。用 `mac_processor()`、`linux_processor()`、`windows_platform_token()`、`mac_platform_token()`、`linux_platform_token()` 和 `ios_mobile_token()` 單獨產生識別字串。以上格式化方法都支援 `unique`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1159,7 +1159,7 @@ fn browser_samples() -> DatabaseResult<(String, String)> {
 
 ### 銀行識別碼 {#bank-identifier-samples}
 
-用 `iban(country_code, prefix, length)` 產生帶模 97 檢查碼的 IBAN 範例。傳入 `None` 隨機選擇國家，或指定兩字母代碼。已收錄國家使用固定 上游 Faker 格式，未收錄代碼使用指定長度的數字帳號，預設 24 位。前綴取代帳號開頭並保留前導零。Rust 接受由 ASCII 大寫字母和數字組成的前綴，帳號部分最長 30 個字元。`swift_bic_number()` 產生 8 或 11 個字元的範例，兩者都支援 `unique`。
+用 `iban(country_code, prefix, length)` 產生帶模 97 檢查碼的 IBAN 範例。傳入 `None` 隨機選擇國家，或指定兩字母代碼。已收錄國家使用指定版本的 Faker 格式，未收錄代碼使用指定長度的數字帳號，預設 24 位。前綴取代帳號開頭並保留前導零。Rust 接受由 ASCII 大寫字母和數字組成的前綴，帳號部分最長 30 個字元。`swift_bic_number()` 產生 8 或 11 個字元的範例，兩者都支援 `unique`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1250,7 +1250,7 @@ fn sample_named_regional() -> DatabaseResult<(Value, Value)> {
 ```
 
 
-用 `street_address()` 產生街道行，或用 `address()` 產生完整地址樣本。美國、法國、簡體中文和繁體中文使用各自的上游 Faker 排列規則。美國英語、簡體中文和繁體中文使用固定 上游 Faker 的城市、街道範本和地址詞表。其他地區仍可能使用 fake-rs 元件。個別欄位可用 `building_number()`、`secondary_address()`、`postcode()`、`state()` 和 `state_abbr()`。`title(Some("male"))` 和 `title(Some("female"))` 指定稱謂組，`title(None)` 在兩組中隨機選取，也可直接呼叫 `title_male()` 和 `title_female()`。這些方法均支援 `unique`。
+用 `street_address()` 產生街道行，或用 `address()` 產生完整地址樣本。美國、法國、簡體中文和繁體中文使用各自的上游 Faker 排列規則。美國英語、簡體中文和繁體中文使用指定版本 Faker 的城市、街道範本和地址詞表。其他地區仍可能使用 fake-rs 元件。個別欄位可用 `building_number()`、`secondary_address()`、`postcode()`、`state()` 和 `state_abbr()`。`title(Some("male"))` 和 `title(Some("female"))` 指定稱謂組，`title(None)` 在兩組中隨機選取，也可直接呼叫 `title_male()` 和 `title_female()`。這些方法均支援 `unique`。
 
 簡體中文可用 `area()` 抽取區名，繁體中文可用 `street()` 抽取街道詞幹。臺灣城市樣本先抽取縣市，再從該縣市的區鄉鎮詞表取樣。兩個入口皆支援 `unique`。
 
@@ -1316,7 +1316,7 @@ fn ugandan_address_sample() -> DatabaseResult<(String, &'static str)> {
 }
 ```
 
-新加坡英語沿用以姓氏組成的街名，並使用當地街道後綴與六位郵遞區號。完整地址可使用門牌號碼，也可使用棟號和單元列。固定版 上游 Faker 的 `floor_number()` 與 `apartment_number()` 傳回原始範本字串，完整地址也保留這些字串。地區方法支援 `unique()`。
+新加坡英語沿用以姓氏組成的街名，並使用當地街道後綴與六位郵遞區號。完整地址可使用門牌號碼，也可使用棟號和單元列。固定版上游 Faker 的 `floor_number()` 與 `apartment_number()` 傳回原始範本字串，完整地址也保留這些字串。地區方法支援 `unique()`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1394,7 +1394,7 @@ fn thai_address_sample() -> DatabaseResult<(String, &'static str)> {
 }
 ```
 
-印尼語地址在門牌號碼前加 `No.`，五位郵遞區號首位非零，末尾使用州名簡稱。馬來語地址的城鎮、郵遞區號和州名取自同一地區。可用 `postcode_with_state("perlis")` 按 上游 Faker 的州鍵產生郵遞區號。`postcode()` 隨機選擇地區，郵遞區號保留前導零。馬來語大樓和社區方法支援 `unique()`。
+印尼語地址在門牌號碼前加 `No.`，五位郵遞區號首位非零，末尾使用州名簡稱。馬來語地址的城鎮、郵遞區號和州名取自同一地區。可用 `postcode_with_state("perlis")` 按上游 Faker 的州鍵產生郵遞區號。`postcode()` 隨機選擇地區，郵遞區號保留前導零。馬來語大樓和社區方法支援 `unique()`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1536,7 +1536,7 @@ fn portuguese_address_samples() -> DatabaseResult<impl IntoIterator<Item = Strin
 }
 ```
 
-義大利地址包含五位郵遞區號及省級欄位。省名和縮寫依照 上游 Faker 的行為獨立抽樣。瑞士義大利語地址使用四位郵遞區號、固定城市詞表，門牌號碼可以帶小寫字母。`canton()` 回傳州縮寫和義大利語州名組成的元組。
+義大利地址包含五位郵遞區號及省級欄位。省名和縮寫依照上游 Faker 的行為獨立抽樣。瑞士義大利語地址使用四位郵遞區號、固定城市詞表，門牌號碼可以帶小寫字母。`canton()` 回傳州縮寫和義大利語州名組成的元組。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1566,7 +1566,7 @@ fn romanian_address_samples() -> DatabaseResult<impl IntoIterator<Item = String>
 }
 ```
 
-克羅埃西亞地址自當地詞表抽取街名和城市，使用五位郵遞區號，也可透過 `street()` 單獨抽取街名。斯洛維尼亞郵遞區號為四位，末位固定為零。斯洛維尼亞完整地址保留 上游 Faker 中兩處字面的 `\n` 分隔符。
+克羅埃西亞地址自當地詞表抽取街名和城市，使用五位郵遞區號，也可透過 `street()` 單獨抽取街名。斯洛維尼亞郵遞區號為四位，末位固定為零。斯洛維尼亞完整地址保留上游 Faker 中兩處字面的 `\n` 分隔符。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1611,7 +1611,7 @@ fn serbian_montenegrin_address_samples() -> DatabaseResult<impl IntoIterator<Ite
 }
 ```
 
-匈牙利地址以四位郵遞區號開頭，按權重抽取首都、大城市及小城市模板。可用 `capital()`、`big_city()` 或 `smaller_city()` 指定城市類別。地區缺少 上游 Faker Address 提供器時，`address()` 使用美國地址配置和地址詞表。地址中的人名仍採用指定地區現有的 Person 提供器。
+匈牙利地址以四位郵遞區號開頭，按權重抽取首都、大城市及小城市模板。可用 `capital()`、`big_city()` 或 `smaller_city()` 指定城市類別。地區缺少上游 Faker Address 提供器時，`address()` 使用美國地址配置和地址詞表。地址中的人名仍採用指定地區現有的 Person 提供器。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1626,7 +1626,7 @@ fn hungarian_and_fallback_address_samples() -> DatabaseResult<impl IntoIterator<
 }
 ```
 
-OpenRust 已驗證固定 上游 Faker 版本的全部 71 個本地 Address 提供器。地址樣本遵循當地格式和詞表。Rust 和 PHP 使用獨立的亂數序列，因此相同種子可能產生不同的樣本值。
+地址產生器支援指定版本 Faker 的全部 71 個本地 Address 提供器。地址樣本遵循當地格式和詞表。Rust 和 PHP 使用獨立的亂數序列，因此相同種子可能產生不同的樣本值。
 
 ### 依性別產生名字 {#given-names-by-gender}
 
@@ -1904,7 +1904,7 @@ fn czech_birth_number() -> DatabaseResult<String> {
 
 ### 法國 NIR 和義大利稅號樣本 {#french-nir-and-italian-tax-id-samples}
 
-在 `fr-FR` 或 `fr-CH` 中使用 `nir(gender, formatted)`。用 `Some("male")` 或 `Some("female")` 選擇首位，或用 `None` 隨機選擇。NIR 使用法國省級行政區代碼和模 97 校驗位。緊湊格式有 15 個字元，含空格格式按 1–2–2–2–3–3–2 分組。在 `it-IT` 或 `it-CH` 中使用 `tax_id()` 產生 上游 Faker 的 16 位大寫稅號樣本。兩個介面皆支援 `unique()`。
+在 `fr-FR` 或 `fr-CH` 中使用 `nir(gender, formatted)`。用 `Some("male")` 或 `Some("female")` 選擇首位，或用 `None` 隨機選擇。NIR 使用法國省級行政區代碼和模 97 校驗位。緊湊格式有 15 個字元，含空格格式按 1–2–2–2–3–3–2 分組。在 `it-IT` 或 `it-CH` 中使用 `tax_id()` 產生上游 Faker 的 16 位大寫稅號樣本。兩個介面皆支援 `unique()`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1977,7 +1977,7 @@ fn baltic_driver_licence() -> DatabaseResult<String> {
 
 ### 馬來西亞車牌 {#malaysian-registration-plates}
 
-使用 `ms-MY` 的 `jpj_number_plate()` 產生馬來西亞車牌。帶權重的前綴、特殊前綴的大小寫及可為空的字母均沿用固定版 上游 Faker。也可個別呼叫 `peninsular_prefix()`、`sarawak_prefix()`、`sabah_prefix()`、`special_prefix()`、`valid_alphabet()` 和 `number_sequence()`。這些方法均支援 `unique()`。
+使用 `ms-MY` 的 `jpj_number_plate()` 產生馬來西亞車牌。帶權重的前綴、特殊前綴的大小寫及可為空的字母均沿用固定版上游 Faker。也可個別呼叫 `peninsular_prefix()`、`sarawak_prefix()`、`sabah_prefix()`、`special_prefix()`、`valid_alphabet()` 和 `number_sequence()`。這些方法均支援 `unique()`。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1989,7 +1989,7 @@ fn malaysian_plate_sample() -> DatabaseResult<String> {
 
 ### 波蘭車牌 {#polish-registration-plates}
 
-使用 `pl-PL` 的 `license_plate()` 產生一般波蘭車牌。`license_plate_with_options(special, voivodeships, counties)` 可依省和縣名篩選。啟用特殊車牌後，可在省級篩選中指定 `army` 或 `services` 產生軍用或機構車牌。篩選沒有符合項目時，從該級可用項目中抽取。OpenRust 依地區選擇提供器，上游 Faker 需顯式註冊波蘭 LicensePlate 提供器。兩個 Rust 方法共用 `unique()` 歷史。
+使用 `pl-PL` 的 `license_plate()` 產生一般波蘭車牌。`license_plate_with_options(special, voivodeships, counties)` 可依省和縣名篩選。啟用特殊車牌後，可在省級篩選中指定 `army` 或 `services` 產生軍用或機構車牌。篩選沒有符合項目時，從該級可用項目中抽取。產生器依地區選擇提供器，上游 Faker 需顯式註冊波蘭 LicensePlate 提供器。兩個 Rust 方法共用 `unique()` 歷史。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};

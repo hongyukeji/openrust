@@ -40,7 +40,7 @@ Run `./artisan ai:models deepseek` to list models, or add `--json` to distinguis
 
 Run `./artisan ai:select-model --save --default` to choose a model and save its connection as the application default. Artisan uses the current default or suggests the only configured connection with credentials. To select a specific connection, supply its name. Use `--model=your-model-id` to enter a model manually and `--no-interaction` to run without prompts. Saving uses the application’s selected environment file. If the configuration is cached, rebuild it after saving.
 
-With DeepSeek Chat Completions in thinking mode, use automatic tool selection. OpenRust keeps the upstream reasoning field with the tool step and sends it back when continuing that call. For strict JSON Schema output on DeepSeek, add a named connection with `driver: "openai"` and `url: "https://api.deepseek.com/v1"` to use the Responses API. It can use the same `DEEPSEEK_API_KEY` environment variable. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/api/create-response/)
+With DeepSeek Chat Completions in thinking mode, use automatic tool selection. The SDK keeps the upstream reasoning field with the tool step and sends it back when continuing that call. For strict JSON Schema output on DeepSeek, add a named connection with `driver: "openai"` and `url: "https://api.deepseek.com/v1"` to use the Responses API. It can use the same `DEEPSEEK_API_KEY` environment variable. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/api/create-response/)
 
 AI command help follows the application locale. Run `./artisan help ai:select-model` or `./artisan ai:prompt --help` to see localized descriptions. Override a package description in `lang/vendor/ai/<locale>/console.json` under `commands.<command>.description`, or set a command-specific argument description under `commands.<command>.arguments.<argument>`.
 
@@ -298,7 +298,7 @@ Creation and rotation return the bearer token once. The database stores its SHA-
 
 Publish an OpenAI protocol model with `"endpoints": ["responses", "responses/compact"]`. Send its public alias and the full inline conversation as `input` to `POST /v1/responses/compact`. Codex can use `/backend-api/codex/responses/compact`. Enable `unversioned_paths` for `/responses/compact`.
 
-Keep the full returned `output` array and use it as the next Responses input, followed by any new messages. OpenRust wraps each encrypted compaction item for the gateway Key, public model, and upstream connection that produced it. Keep the item intact. Set the same application encryption key across gateway processes that can handle the next request.
+Keep the full returned `output` array and use it as the next Responses input, followed by any new messages. The gateway wraps each encrypted compaction item for the gateway Key, public model, and upstream connection that produced it. Keep the item intact. Set the same application encryption key across gateway processes that can handle the next request.
 
 Compaction is synchronous and records upstream-reported usage. Use the inline context for this route. Requests requiring upstream stored response IDs, background execution, or shared upstream resource references are rejected.
 
@@ -991,7 +991,7 @@ The default description and the `task` field help are translated when the tool s
 
 ### MCP client tools {#mcp-tools}
 
-Use a connected `rmcp` client to discover the tools your application wants to expose. Pass its peer and the selected definition to `McpTool::new`. The application manages the MCP connection, authentication, and transport. The model sees the tool name with a `mcp_tools_` prefix, and OpenRust sends the original name and arguments to MCP. When an input schema cannot be represented, the model sees an empty parameter object. The MCP server still receives the arguments supplied by the model.
+Use a connected `rmcp` client to discover the tools your application wants to expose. Pass its peer and the selected definition to `McpTool::new`. The application manages the MCP connection, authentication, and transport. The model sees the tool name with a `mcp_tools_` prefix, and the SDK sends the original name and arguments to MCP. When an input schema cannot be represented, the model sees an empty parameter object. The MCP server still receives the arguments supplied by the model.
 
 ```rust
 use std::sync::Arc;
@@ -1011,7 +1011,7 @@ To expose an application-owned MCP server tool directly to an Agent, pass its de
 
 Use `Skill::from_directory` to open a directory with `SKILL.md`. YAML metadata supplies the skill name and description, and the Markdown body supplies the instructions. Use `Skill::new` to define a skill in Rust and add any inline resources to its `files`.
 
-Use `with_skills` for an anonymous Agent or implement `Agent::skills` for a named Agent. Sources can be a `Skill`, a directory of skill folders, or a resolver. A resolver runs when a real call prepares its tools. When the Agent also registers a `LoadSkill`, OpenRust merges its declared skills into that tool.
+Use `with_skills` for an anonymous Agent or implement `Agent::skills` for a named Agent. Sources can be a `Skill`, a directory of skill folders, or a resolver. A resolver runs when a real call prepares its tools. When the Agent also registers a `LoadSkill`, the SDK merges its declared skills into that tool.
 
 The model calls `load_skill` with `name` to read the instructions and file list. Add a relative `path` to read a bundled UTF-8 file up to 256 KiB. The tool's prompts use the application locale.
 
@@ -1218,7 +1218,7 @@ To publish a Bedrock model through the gateway, add `chat/completions` to its `e
 
 This endpoint supports text and client-side function tools. Send `tools` with optional `tool_choice`, then return each function result as a `tool` message with the original `tool_call_id`. Keep the tool definitions in the follow-up request. Parallel results are grouped into one Bedrock message. If `parallel_tool_calls` is false, the gateway rejects an upstream reply that requests multiple calls. Streamed tool calls are delivered after Bedrock sends complete arguments and final usage.
 
-When a completed Bedrock turn contains signed reasoning, Chat Completions adds `reasoning_replay` to the assistant message or to one SSE delta. Keep that field on the reconstructed assistant message and send the preceding messages unchanged, followed by the tool result or a new user message. The OpenRust SDK handles the field automatically for tool runs. Replay uses the same gateway Key, published model and Bedrock connection. Explicit Bearer or SigV4 credentials retain their existing scope. With the AWS default credential chain, the gateway confirms the caller through STS `GetCallerIdentity`. When AWS refreshes temporary credentials for the same IAM role, the conversation can continue across role sessions. The encrypted state is valid for one hour and can be read by workers that share the application key.
+When a completed Bedrock turn contains signed reasoning, Chat Completions adds `reasoning_replay` to the assistant message or to one SSE delta. Keep that field on the reconstructed assistant message and send the preceding messages unchanged, followed by the tool result or a new user message. The SDK handles the field automatically for tool runs. Replay uses the same gateway Key, published model and Bedrock connection. Explicit Bearer or SigV4 credentials retain their existing scope. With the AWS default credential chain, the gateway confirms the caller through STS `GetCallerIdentity`. When AWS refreshes temporary credentials for the same IAM role, the conversation can continue across role sessions. The encrypted state is valid for one hour and can be read by workers that share the application key.
 
 With Responses, set `store` to `false` and send the previous input and output items in order, followed by a new user message or a `function_call_output` item. Retain the returned `reasoning.encrypted_content` exactly as received. Both JSON and SSE carry the reasoning item. You can also request it with `include: ["reasoning.encrypted_content"]`.
 

@@ -8,7 +8,24 @@ import subprocess
 
 root = Path(__file__).resolve().parents[3]
 audits = root / '.agents/project/audits'
-brands = re.compile('laravel', re.I)
+brands = re.compile(
+    r'(?:l[\s._-]*a|g[\s._-]*o)[\s._-]*r[\s._-]*a[\s._-]*v[\s._-]*e[\s._-]*l'
+    r'|\b(?:larvel|laravle|l[4@]ravel)\b|拉拉[维維威][爾尔]',
+    re.I,
+)
+# 只禁止已复核过的样本文本，保留真实包名、应用名称及公开协议。
+sample_name = re.compile(
+    r"""["']open[ ._-]*rust\s+(?:framework|cookbook|example|demo|sample|http)["']""", re.I,
+)
+stale_copy = re.compile(
+    r'框架[A-Za-z]|固定\s+(?:助手|輔助工具)|[一-鿿]\s+上游 Faker'
+    r'|(?:按 行为|依 行為|沿用 顺序|沿用 順序|和 的 JSON|與 的 JSON|框架 未)'
+    r'|(?:other|complete|fixed|base|Spatie’s)\s+the framework\b'
+    r'|Like storage driver,|as in primitive resolver\b|rebinds it, following order\b'
+    r'|OpenRust (?:不提供此(?:集成|整合)的安[装裝]命令|does not provide an installation command for this integration)'
+    r'|(?:没有框架 AI agent 运行时|沒有框架 AI agent 執行環境|does not include a framework AI agent runtime)',
+    re.I,
+)
 retired_names = re.compile(
     r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
     r'|\bopenrust_(?:reasoning_replay|token|providers|locale_guard|acceptance|wipe|direct_probe|missing_ledger_replica|(?:query|named|nonexistent)_rowsets|query_no_rows)\b'
@@ -81,7 +98,13 @@ def check(base, paths, groups):
             text = str(path.readlink()) if path.is_symlink() else path.read_text(encoding='utf-8')
         except UnicodeError:
             continue
+        document = name.startswith('docs/') and name.endswith('.md')
+        sample = document or any(part in ('tests', 'stubs', 'templates') for part in Path(name).parts)
         for number, line in enumerate(text.splitlines(), 1):
+            if document and stale_copy.search(line):
+                errors.append(f'{name}:{number}：文档存在机械替换或过期的支持说明')
+            if sample and sample_name.search(line):
+                errors.append(f'{name}:{number}：请使用中性的示例名称')
             if retired_names.search(line):
                 errors.append(f'{name}:{number}：已替换的项目标识重新出现')
             if brands.search(line):

@@ -47,7 +47,7 @@ Publish the configuration when you need compiled application overrides:
 
 Add `mod passport;` to `config/mod.rs`, and `("passport".to_owned(), passport::load(env)?),` to its configuration entries, then rebuild. This is the Rust equivalent of loading the published PHP configuration file. The published loader and package defaults share the same implementation. `config:cache` retains the resulting values; clear the cache before loading changed environment values.
 
-`PASSPORT_CONNECTION` chooses a named connection for all five migration definitions; null uses the application's default connection. Their ledger stays on the connection selected by the migration command, following the framework. The migrations use the owning application's configuration explicitly, so concurrent applications cannot exchange connection names.
+`PASSPORT_CONNECTION` chooses a named connection for all five migration definitions; null uses the application's default connection. Their ledger stays on the connection selected by the migration command. The migrations use the owning application's configuration explicitly, so concurrent applications cannot exchange connection names.
 
 Resolve `Passport` during provider boot to choose a custom key directory before the key services are first resolved:
 

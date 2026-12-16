@@ -40,7 +40,7 @@ SDK 的服務 Provider 會載入套件內的預設設定。需要自訂時，執
 
 執行 `./artisan ai:select-model --save --default` 選擇模型，並將該連線設為應用程式預設。Artisan 使用目前的預設連線，或在只有一家設定了憑證時直接提示該連線的模型。也可以指定連線名稱。手填模型使用 `--model=your-model-id`，自動化情境可加上 `--no-interaction`。儲存會寫入應用程式實際載入的環境檔。使用設定快取時，儲存後重新產生快取。
 
-使用 DeepSeek Chat Completions 的思考模式時，採用自動工具選擇。OpenRust 將上游推理欄位保留在工具步驟中，續接同一次呼叫時回傳。需要 DeepSeek 嚴格 JSON Schema 輸出時，可新增一個具名連線，使用 `driver: "openai"` 和 `url: "https://api.deepseek.com/v1"` 接入 Responses API，沿用 `DEEPSEEK_API_KEY` 環境變數。 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/zh-cn/api/create-response/)
+使用 DeepSeek Chat Completions 的思考模式時，採用自動工具選擇。SDK 將上游推理欄位保留在工具步驟中，續接同一次呼叫時回傳。需要 DeepSeek 嚴格 JSON Schema 輸出時，可新增一個具名連線，使用 `driver: "openai"` 和 `url: "https://api.deepseek.com/v1"` 接入 Responses API，沿用 `DEEPSEEK_API_KEY` 環境變數。 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/zh-cn/api/create-response/)
 
 AI 命令說明使用應用程式目前的語言。執行 `./artisan help ai:select-model` 或 `./artisan ai:prompt --help` 可查看本地化說明。可在 `lang/vendor/ai/<locale>/console.json` 中透過 `commands.<命令>.description` 覆寫命令說明，透過 `commands.<命令>.arguments.<參數>` 覆寫個別命令的參數說明。
 
@@ -298,7 +298,7 @@ Schedule::configure(|schedule| {
 
 發佈 OpenAI 協定模型時設定 `"endpoints": ["responses", "responses/compact"]`。向 `POST /v1/responses/compact` 傳送公開模型名稱和完整的內嵌會話 `input`。Codex 可使用 `/backend-api/codex/responses/compact`，啟用 `unversioned_paths` 後也可使用 `/responses/compact`。
 
-保留回應的完整 `output` 陣列，作為下次 Responses 請求的輸入，並在後面附加新訊息。OpenRust 將加密壓縮項目綁定至簽發當時的閘道 Key、公開模型和上游連線。請完整保留壓縮項目，負責後續請求的閘道處理程序須設定相同的應用程式加密金鑰。
+保留回應的完整 `output` 陣列，作為下次 Responses 請求的輸入，並在後面附加新訊息。閘道將加密壓縮項目綁定至簽發當時的閘道 Key、公開模型和上游連線。請完整保留壓縮項目，負責後續請求的閘道處理程序須設定相同的應用程式加密金鑰。
 
 壓縮同步回傳並記錄上游回報的用量。該路由使用內嵌上下文，拒絕上游儲存的回應 ID、背景呼叫和共用上游資源參照。
 
@@ -991,7 +991,7 @@ let response = agent("Search the policy documents before answering.")
 
 ### MCP 用戶端工具 {#mcp-tools}
 
-應用程式透過已連線的 `rmcp` 用戶端選擇要提供給 Agent 的工具，再將連線對端和工具定義傳給 `McpTool::new`。MCP 的連線、驗證與傳輸由應用程式管理。模型看到帶有 `mcp_tools_` 前綴的工具名稱，OpenRust 呼叫 MCP 時會送出原本的名稱與參數。參數 Schema 無法表示時，模型會看到空參數物件，MCP 服務仍會收到模型實際提供的參數。
+應用程式透過已連線的 `rmcp` 用戶端選擇要提供給 Agent 的工具，再將連線對端和工具定義傳給 `McpTool::new`。MCP 的連線、驗證與傳輸由應用程式管理。模型看到帶有 `mcp_tools_` 前綴的工具名稱，SDK 呼叫 MCP 時會送出原本的名稱與參數。參數 Schema 無法表示時，模型會看到空參數物件，MCP 服務仍會收到模型實際提供的參數。
 
 ```rust
 use std::sync::Arc;
@@ -1011,7 +1011,7 @@ let assistant = agent("").with_tools(vec![Arc::new(tool)]);
 
 用 `Skill::from_directory` 開啟含有 `SKILL.md` 的目錄。YAML 中繼資料宣告技能名稱與說明，Markdown 正文提供操作指引。也可用 `Skill::new` 在 Rust 中定義技能，透過 `files` 提供內嵌資源。
 
-匿名 Agent 可用 `with_skills` 宣告技能，具名 Agent 可實作 `Agent::skills`。來源可為 `Skill`、包含多個技能的目錄或解析函式。實際呼叫準備工具時執行解析函式。Agent 同時註冊了 `LoadSkill` 時，OpenRust 會把宣告的技能合併至該工具。
+匿名 Agent 可用 `with_skills` 宣告技能，具名 Agent 可實作 `Agent::skills`。來源可為 `Skill`、包含多個技能的目錄或解析函式。實際呼叫準備工具時執行解析函式。Agent 同時註冊了 `LoadSkill` 時，SDK 會把宣告的技能合併至該工具。
 
 模型呼叫 `load_skill` 時，傳入 `name` 讀取操作指引和檔案清單，另傳相對 `path` 讀取不超過 256 KiB 的 UTF-8 配套檔案。工具提示使用應用程式目前的語言。
 
@@ -1218,7 +1218,7 @@ Cohere 讀取原生浮點向量和計費輸入 Token，Jina 使用 `retrieval.pa
 
 此入口支援文字和用戶端函式工具。提交 `tools` 與選用的 `tool_choice`，下一輪保留工具定義，並用帶原始 `tool_call_id` 的 `tool` 訊息送回每個結果。平行結果會合併為一則 Bedrock 訊息。若 `parallel_tool_calls` 為 `false`，閘道會拒絕上游一次傳回多個呼叫的回應。串流工具呼叫在 Bedrock 送出完整參數及最終用量後交付。
 
-Bedrock 已完成的回合含簽名推理時，Chat Completions 會在助理訊息或一筆 SSE 增量裡傳回 `reasoning_replay`。下一輪將該欄位保留在重建的助理訊息中，原樣提交先前訊息，再附加工具結果或新的使用者訊息。OpenRust SDK 在工具執行中自動處理該欄位。重播使用相同的閘道 Key、公開模型和 Bedrock 連線。明確設定的 Bearer 或 SigV4 憑證沿用原有繫結。使用 AWS 預設憑證鏈時，閘道透過 STS `GetCallerIdentity` 核對呼叫者。同一 IAM 角色更新臨時憑證並切換角色工作階段後，可以繼續原交談。加密狀態有效期一小時，可由共用應用程式密鑰的程序恢復。
+Bedrock 已完成的回合含簽名推理時，Chat Completions 會在助理訊息或一筆 SSE 增量裡傳回 `reasoning_replay`。下一輪將該欄位保留在重建的助理訊息中，原樣提交先前訊息，再附加工具結果或新的使用者訊息。SDK 在工具執行中自動處理該欄位。重播使用相同的閘道 Key、公開模型和 Bedrock 連線。明確設定的 Bearer 或 SigV4 憑證沿用原有繫結。使用 AWS 預設憑證鏈時，閘道透過 STS `GetCallerIdentity` 核對呼叫者。同一 IAM 角色更新臨時憑證並切換角色工作階段後，可以繼續原交談。加密狀態有效期一小時，可由共用應用程式密鑰的程序恢復。
 
 使用 Responses 時，設定 `store: false`，依序提交原始輸入和上一回合的全部輸出項目，再附加新的使用者訊息或 `function_call_output`。原樣保留推理項目中的 `reasoning.encrypted_content`。一般 JSON 和 SSE 均傳回該推理項目，也可透過 `include: ["reasoning.encrypted_content"]` 明確請求。
 

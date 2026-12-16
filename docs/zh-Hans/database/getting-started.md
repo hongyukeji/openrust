@@ -52,7 +52,7 @@ MariaDB 方言支持 JSON 列更新和从 JSON 生成列。`uuid()` 在 10.7 之
 
 ### SQL Server {#sql-server}
 
-设置 `DB_CONNECTION=sqlsrv`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。连接 URL 使用 `sqlsrv://`。OpenRust 使用 Rust TDS 客户端，要求 TLS 并校验服务端证书。使用私有 CA 时，将 `DB_SSL_CA` 指向签发证书，并使用服务端证书覆盖的主机名或地址。
+设置 `DB_CONNECTION=sqlsrv`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。连接 URL 使用 `sqlsrv://`。数据库驱动使用 Rust TDS 客户端，要求 TLS 并校验服务端证书。使用私有 CA 时，将 `DB_SSL_CA` 指向签发证书，并使用服务端证书覆盖的主机名或地址。
 
 实测安装使用 SQL Server 2017 或 2022 上已创建的数据库。在启动 HTTP 和数据库队列 Worker 前执行 `artisan migrate --force`。实测构建见[发布矩阵](../prologue/releases.md)。
 
@@ -228,7 +228,7 @@ let marker = named.value::<String>("marker").await?;
 
 #### 直连别名 {#direct-connection-alias}
 
-对 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 会让读写操作都使用该连接的写端点。将 `mysql` 替换为实际连接名。查询日志和事件记录为 `QueryRole::Direct`。框架 未配置独立直连端点时也回退到写端点。
+对 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 会让读写操作都使用该连接的写端点。将 `mysql` 替换为实际连接名。查询日志和事件记录为 `QueryRole::Direct`。未配置独立直连端点时也回退到写端点。
 
 PostgreSQL 的 `direct` 配置非空时，`Db::connection(Some("pgsql::direct"))` 选择独立端点。按需设置 `DB_DIRECT_HOST`、`DB_DIRECT_PORT`、`DB_DIRECT_USERNAME`、`DB_DIRECT_PASSWORD` 和 `DB_DIRECT_SSLMODE`。具名连接的 `direct` 选项继承其基础配置。迁移和账本操作默认走该端点。显式的 `::read`、`::write`、`::direct` 后缀按调用方指定的角色执行。
 
@@ -475,7 +475,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 单次事务使用 `connection.transaction(async |tx| { ... })`，最多尝试三次使用 `connection.transaction_with_attempts(3, async |tx| { ... })`。同一连接上的查询和模型共享事务。不可重复的副作用应放在重试回调之外。原有装箱回调迁移到 `connection.transaction_boxed(callback, attempts)`。`Db::transaction` 门面仍接收两个参数。
 
-MariaDB 启用 InnoDB 快照隔离时，`first_or_create` 或 `update_or_create` 的锁定回读遇到快照之后提交的记录，可能返回错误 `1020`。MariaDB 会回滚整个事务。有剩余尝试次数时，OpenRust 会开启新的外层事务并重跑回调。仅配置一次尝试时会返回原始数据库错误。
+MariaDB 启用 InnoDB 快照隔离时，`first_or_create` 或 `update_or_create` 的锁定回读遇到快照之后提交的记录，可能返回错误 `1020`。MariaDB 会回滚整个事务。有剩余尝试次数时，数据库驱动会开启新的外层事务并重跑回调。仅配置一次尝试时会返回原始数据库错误。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -747,7 +747,7 @@ pub async fn answer(connection: &mut dyn ConnectionInterface) -> DatabaseResult<
 
 ### SQL Server 自动回滚 {#sql-server-automatic-rollback}
 
-SQL Server 在语句失败时可能自动撤销整条事务。事务回调返回该错误时，OpenRust 会先检查服务端事务状态。服务端已回滚时，回调返回原始语句错误，事务句柄关闭。剩余事务无法回滚到保存点时，OpenRust 会回滚整条事务。确认回滚后，执行相应的 `after_roll_back()` 回调。
+SQL Server 在语句失败时可能自动撤销整条事务。事务回调返回该错误时，数据库驱动会先检查服务端事务状态。服务端已回滚时，回调返回原始语句错误，事务句柄关闭。剩余事务无法回滚到保存点时，数据库驱动会回滚整条事务。确认回滚后，执行相应的 `after_roll_back()` 回调。
 
 ### 事务事件 {#transaction-events}
 

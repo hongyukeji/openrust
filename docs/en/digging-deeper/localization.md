@@ -51,7 +51,7 @@ Service failures propagate at the step where they occur: configuration is writte
 
 Language identifiers use BCP 47 throughout configuration, APIs, resources, documentation URLs, HTML and HTTP. `set_locale("zh-CN")` keeps `zh-CN`; `is_locale("ZH-cn")` is true and `is_locale("zh-Hans")` is false. Normalization preserves script, region, variants and supported extensions; choosing a translation resource is a separate operation. Old underscore input returns an error.
 
-The `App` facade currently exposes these locale methods; other the framework App methods are not exposed through this facade. Templates use the translation helpers below. `Lang::with_locale` provides a temporary localizer-only locale scope without changing application locale configuration.
+The `App` facade currently exposes these locale methods; other `App` methods are not exposed through this facade. Templates use the translation helpers below. `Lang::with_locale` provides a temporary localizer-only locale scope without changing application locale configuration.
 
 ### Browser Language {#welcome-page-language}
 
@@ -310,7 +310,7 @@ pub fn register_translations(directory: PathBuf) -> TranslationResult<()> {
 
 #### Runtime JSON Messages {#runtime-json-messages}
 
-`Lang::add_json_lines` adds literal JSON messages to the application localizer. It first loads the locale’s existing JSON catalog, replaces matching keys and keeps other entries. Full sentences retain punctuation and placeholders. Use this OpenRust runtime helper for compiled message defaults or explicit overrides; grouped keys continue to use `add_lines`. Applications can supply native passkey error translations in their normal `lang/<locale>.json` files. The user kit only fills missing defaults.
+`Lang::add_json_lines` adds literal JSON messages to the application localizer. It first loads the locale’s existing JSON catalog, replaces matching keys and keeps other entries. Full sentences retain punctuation and placeholders. Use this runtime helper for compiled message defaults or explicit overrides; grouped keys continue to use `add_lines`. Applications can supply native passkey error translations in their normal `lang/<locale>.json` files. The user kit only fills missing defaults.
 
 ```rust
 use openrust::{support::facades::Lang, localization::{Line, TranslationResult}};
@@ -372,7 +372,7 @@ pub async fn create_translations(connection: &Connection) -> DatabaseResult<()> 
 }
 ```
 
-The schema follows Spatie’s the framework Translation Loader: one row per group/key; `text` is a JSON object such as `{"en":"Hello :name","fr":"Bonjour :name"}`. Use canonical locale keys (`en-US`, `zh-Hans`). A missing or null locale leaves the file value available. Translation values must be strings; empty strings are valid. Group `*` stores literal keys, including dots. Other groups expand dotted keys such as `nested.title` or `items.0`. Package namespaces use only the file source, matching Spatie. Duplicate or overlapping keys, invalid JSON, empty key segments, and keys deeper than 128 segments fail the load.
+The schema follows Spatie’s Translation Loader: one row per group/key; `text` is a JSON object such as `{"en":"Hello :name","fr":"Bonjour :name"}`. Use canonical locale keys (`en-US`, `zh-Hans`). A missing or null locale leaves the file value available. Translation values must be strings; empty strings are valid. Group `*` stores literal keys, including dots. Other groups expand dotted keys such as `nested.title` or `items.0`. Package namespaces use only the file source, matching Spatie. Duplicate or overlapping keys, invalid JSON, empty key segments, and keys deeper than 128 segments fail the load.
 
 Call this function inside an asynchronous application scope, such as a provider's `boot`, after migrations are available:
 

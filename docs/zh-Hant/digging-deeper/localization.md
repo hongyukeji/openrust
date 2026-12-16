@@ -53,7 +53,7 @@ fn greeting(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 設定、API、資源、文件 URL、HTML 與 HTTP 統一使用 BCP 47。`set_locale("zh-CN")` 後仍為 `zh-CN`；`is_locale("ZH-cn")` 為真，`is_locale("zh-Hans")` 為假。正規化保留文字體系、地區、變體及支援的擴充，資源選擇另行處理。舊底線輸入會明確報錯。
 
-`App` Facade 目前提供上述語言方法；其他框架App 方法尚未透過此 Facade 提供。範本繼續使用下文的翻譯助手。`Lang::with_locale` 僅用於暫時的譯器語言作用域，不修改應用程式語言設定。
+`App` Facade 目前提供上述語言方法；其他 `App` 方法尚未透過此 Facade 提供。範本繼續使用下文的翻譯助手。`Lang::with_locale` 僅用於暫時的譯器語言作用域，不修改應用程式語言設定。
 
 ### 瀏覽器語言 {#welcome-page-language}
 
@@ -312,7 +312,7 @@ pub fn register_translations(directory: PathBuf) -> TranslationResult<()> {
 
 #### 執行期 JSON 譯文 {#runtime-json-messages}
 
-`Lang::add_json_lines` 向目前應用程式本地化服務加入 JSON 原句譯文。先載入該語言既有的 JSON 目錄，再取代同名鍵並保留其他項目；完整句子的標點與參數按字面保留。這個 OpenRust 執行期輔助入口適用於編譯內建的預設譯文或明確覆寫，分組路徑繼續使用 `add_lines`。應用程式可以在一般 `lang/<語言>.json` 中覆寫原生通行金鑰錯誤原句，使用者套件只補上缺少的預設譯文。
+`Lang::add_json_lines` 向目前應用程式本地化服務加入 JSON 原句譯文。先載入該語言既有的 JSON 目錄，再取代同名鍵並保留其他項目；完整句子的標點與參數按字面保留。這個執行期輔助函式適用於編譯內建的預設譯文或明確覆寫，分組路徑繼續使用 `add_lines`。應用程式可以在一般 `lang/<語言>.json` 中覆寫原生通行金鑰錯誤原句，使用者套件只補上缺少的預設譯文。
 
 ```rust
 use openrust::{support::facades::Lang, localization::{Line, TranslationResult}};
@@ -374,7 +374,7 @@ pub async fn create_translations(connection: &Connection) -> DatabaseResult<()> 
 }
 ```
 
-資料表結構沿用 Spatie框架Translation Loader：每個群組與鍵儲存一列，`text` 是語言到字串的 JSON 物件，例如 `{"en":"Hello :name","fr":"Bonjour :name"}`。語言鍵使用標準識別碼（`en-US`、`zh-Hans`）。缺少或為 null 的語言保留檔案值；翻譯值必須為字串，空字串也是有效覆寫。群組 `*` 儲存字面鍵並保留句點，其他群組展開 `nested.title`、`items.0` 等點分鍵。套件命名空間與 Spatie 一樣僅使用檔案來源。重複鍵、父子鍵衝突、無效 JSON、鍵中空段及超過 128 層的鍵會使載入失敗。
+資料表結構沿用 Spatie Translation Loader：每個群組與鍵儲存一列，`text` 是語言到字串的 JSON 物件，例如 `{"en":"Hello :name","fr":"Bonjour :name"}`。語言鍵使用標準識別碼（`en-US`、`zh-Hans`）。缺少或為 null 的語言保留檔案值；翻譯值必須為字串，空字串也是有效覆寫。群組 `*` 儲存字面鍵並保留句點，其他群組展開 `nested.title`、`items.0` 等點分鍵。套件命名空間與 Spatie 一樣僅使用檔案來源。重複鍵、父子鍵衝突、無效 JSON、鍵中空段及超過 128 層的鍵會使載入失敗。
 
 在非同步應用程式作用域中呼叫以下函式，例如遷移就緒後由 Provider 的 `boot` 載入：
 

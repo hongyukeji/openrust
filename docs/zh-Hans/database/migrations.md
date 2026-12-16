@@ -310,7 +310,7 @@ async fn create_users() -> DatabaseResult<()> {
 }
 ```
 
-多语言复用现有 `__()` 和 的 JSON 翻译文件。例如在 `lang/zh-Hans/schema.json` 中配置：
+多语言复用现有 `__()` 和分组 JSON 翻译文件。例如在 `lang/zh-Hans/schema.json` 中配置：
 
 ```json
 {
@@ -330,7 +330,7 @@ async fn create_users() -> DatabaseResult<()> {
 
 PostgreSQL、MySQL 和 MariaDB 会保存这些注释；当前 SQLite、SQL Server 实现不保存。每个数据库对象仅保存一条注释，其语言在迁移执行时确定。修改应用语言或已经执行过的建表迁移，不会自动更新数据库注释。更新表注释使用新迁移中的 `table.comment(...)`。通过 Schema 修改字段时，给出完整字段定义并调用 `.comment(...).change()`；PostgreSQL 仅更新元数据时，可以通过现有 `MigrationContext::statement` 执行可信的 `COMMENT ON COLUMN` 语句，无须另设 Schema API。
 
-初始应用迁移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。任务迁移统一创建和回滚 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。应用专属迁移使用正常时间戳命名。Rust 以 `.rs` 文件、注册的迁移类型、异步执行和 `Result` 对应 PHP 匿名类及异常。已有数据库若使用拆分的队列迁移，须先备份并校准迁移记录，再使用合并迁移；仅重命名源码文件不能完成升级。
+应用骨架包含三个初始迁移：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。任务迁移统一创建和回滚 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。应用专属迁移使用正常时间戳命名。Rust 以 `.rs` 文件、注册的迁移类型、异步执行和 `Result` 对应 PHP 匿名类及异常。已有数据库若使用拆分的队列迁移，须先备份并校准迁移记录，再使用合并迁移；仅重命名源码文件不能完成升级。
 
 ### 临时表 {#temporary-tables}
 
@@ -980,7 +980,7 @@ fn change_region_code(table: &mut Blueprint) {
 
 #### 替换 MySQL 主键 {#replacing-a-mysql-primary-key}
 
-在同一个 MySQL 改表回调中紧接着调用 `drop_primary()` 和 `primary(...)`，OpenRust 会生成一条 ALTER TABLE。自增列必须是某个可用索引的首列，例如下例的复合主键。存储引擎支持时，可在新主键声明上指定 `inplace()` 或 `lock("none")`。
+在同一个 MySQL 改表回调中紧接着调用 `drop_primary()` 和 `primary(...)`，结构构建器会生成一条 ALTER TABLE。自增列必须是某个可用索引的首列，例如下例的复合主键。存储引擎支持时，可在新主键声明上指定 `inplace()` 或 `lock("none")`。
 
 ```rust
 use openrust::database::schema::Blueprint;
@@ -993,7 +993,7 @@ fn replace_import_key(table: &mut Blueprint) {
 
 #### 同时新增自增列和主键 {#adding-an-auto-increment-column-and-a-primary-key}
 
-在已有 MySQL 表的同一个改表回调中，声明新自增列，随后紧接着声明包含它的主键。OpenRust 会生成一条 ALTER TABLE。自增列没有其他支撑索引时，应放在主键首位。若已有主键，在声明新列前紧接着调用 `drop_primary()`。
+在已有 MySQL 表的同一个改表回调中，声明新自增列，随后紧接着声明包含它的主键。结构构建器会生成一条 ALTER TABLE。自增列没有其他支撑索引时，应放在主键首位。若已有主键，在声明新列前紧接着调用 `drop_primary()`。
 
 ```rust
 use openrust::database::schema::Blueprint;

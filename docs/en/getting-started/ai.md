@@ -2,14 +2,12 @@
 
 ## Support status {#support-status}
 
-**Not provided.** OpenRust does not include a framework AI agent runtime or an installer for AI services. Integrate an external AI service through your application code.
-
-This chapter states the supported integration boundary; the navigation entry does not install an additional package.
+To enable AI in your application, add `ai` to the `default` list under `[features]` in `Cargo.toml`, keeping existing entries. Rebuild the application to use the `Agent` trait and the `agent()` helper.
 
 ## Available entry points {#available-entry-points}
 
-See [Contribution Guide](../prologue/contributions.md) for the native interfaces and usage. When integrating a separate library or service, implement the application adapter and validate its lifecycle, errors and credentials against that service's contract.
+See the [AI SDK](../ai/ai-sdk.md) to configure a provider and send your first prompt.
 
 ## Scope {#scope}
 
-OpenRust does not provide an installation command for this integration. Use the native interfaces and commands documented for this integration.
+Configure coding assistants in your editor or CLI separately. Enabling the SDK does not install development tools.

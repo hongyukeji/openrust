@@ -47,7 +47,7 @@ cargo build
 
 在 `config/mod.rs` 增加 `mod passport;`，並在設定項目增加 `("passport".to_owned(), passport::load(env)?),`，然後重新建置。這對應 PHP 載入發布設定的機制。發布的載入器與套件預設值使用同一份實作。`config:cache` 保存解析後的值；載入新環境變數前先清除設定快取。
 
-`PASSPORT_CONNECTION` 為五個遷移定義選擇具名連線；null 使用應用程式預設連線。遷移帳本仍放在遷移命令選定的連線，維持 職責。遷移明確讀取所屬應用程式設定，並行應用程式不會交換連線名稱。
+`PASSPORT_CONNECTION` 為五個遷移定義選擇具名連線；null 使用應用程式預設連線。遷移帳本仍放在遷移命令選定的連線。遷移明確讀取所屬應用程式設定，並行應用程式不會交換連線名稱。
 
 在 Provider boot 期間解析 `Passport`，於首次解析金鑰服務前設定目錄：
 

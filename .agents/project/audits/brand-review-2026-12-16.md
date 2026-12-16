@@ -50,3 +50,14 @@
 - 品牌扫描与 12 项检查脚本回归通过。三语文档站 `npm run build` 通过，仍有已有的大分块提示。浏览器脚本 `check_fortify.mjs` 首次因预期 11 个章节失败，基线三语正文均已有 14 个章节。改为严格核对 14 个章节及 Passkeys 和三个事务章节的顺序与锚点，保留原有内容、链接和页面错误检查。与 `check_precognition.mjs` 一起通过三语及 `/`、`/docs/` 两种部署路径。另核对 README 的 12 个链接、三语渲染后的客户端导入、版本、托管变量及跨页锚点。
 - `cargo test --locked -p openrust --test trusted_proxies` 通过 11 项。框架 `config_section_replacement` 的 URL 解析和 SQLite HTTP／Artisan 测试通过。复用首轮 MySQL 8.4 与 PostgreSQL 18 独立夹具，强制执行 `typed_database_cloud_url_authenticates_over_http`，两种数据库均通过。未使用真实云平台或用户数据库。
 - `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。受并行构建的磁盘压力影响，仅本轮 Rust 测试与 Clippy 使用 `CARGO_INCREMENTAL=0`。
+
+## 第四轮支持说明、示例和检查规则
+
+基线 `4e2ec6ef5`，macOS、Rust 1.100.0。用构建守卫在独占源码快照中验证，排除并行的安装管理与队列修改。未修改运行时代码。核对改动的 102 个三语 Markdown 文件，标题与围栏代码块保持不变。
+
+- P0 修正每语 14 页的通用安装提示。区分编程助手、可选 AI SDK 和已连接客户端上的 MCP 工具，说明启动回调配置准备与异步服务启动的先后。修正分组翻译、缓存首项写入、迁移、Faker 等残句。三语的 SDK、MCP 和配置说明依据现有源码核对，未调用付费服务。
+- P1 两份 Inertia README 将来源链接并入原包名，保留版本、许可证、仓库与安全报告入口。控制台测试共用结果初始化，保留上游字段及原始对照数据。MySQL 搜索与字符串转换样本同步替换输入及期望值，保持搜索、排序、分页、更新、删除及字符边界断言。
+- P2 运行 `python3 -B .agents/project/tools/test_check_branding.py` 通过 15 项。来源变体同时检查路径和正文，文档与样本规则按用途检查已识别的过时声明及机械替换，不能自动判定所有语义。首次扫描进一步发现缓存助手残句和字符串样本，修正后隔离快照与工作区均为 0 个来源品牌路径、93 行登记内容，原许可校验保持启用。
+- 文档站在 `docs/` 运行 `npm ci`、`npm run build`、`node tests/check_browser.mjs` 和 `node tests/check_scope.mjs`。3 项脚本测试、每语 117 个导航章节和 119 份 Markdown 通过。Chromium 在根路径与 `/docs/` 完成三语桌面及移动检查，逐页渲染导航，每语 21 页支持说明，每种挂载核对 6699 个章节锚点链接。仍有原有的前端分块大小提示。
+- `cargo test --locked -p openrust-framework --test strings --test console_error_style` 分别通过 9 项和 7 项，另有 7 个由父测试调度的驱动入口标记为忽略。通过 `tests/mysql_acceptance.py` 隔离 MySQL 8.4.13，将 `TEST_SEARCH_MYSQL_URL` 指向夹具并设置 `REQUIRE_SEARCH_MYSQL=1`，执行框架 `search` 的 `mysql_indexes_queries_pages_updates_and_deletes_searchable_rows` 精确测试通过。未使用用户库，未扩展到其他数据库或 Windows。
+- `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。首次检查后追加字符串样本复验期间触及 32 GB 停线，构建守卫持锁回收 29,046,677,504 字节后，从隔离源码重跑格式、上述 Rust 测试及全仓严格 Clippy。未运行整个工作区的全部测试。

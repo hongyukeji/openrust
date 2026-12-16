@@ -2,14 +2,12 @@
 
 ## 支援狀態 {#support-status}
 
-**目前原始碼未提供。** 尚未提供 MCP 伺服器／用戶端傳輸、工具探索或 MCP 認證層。
-
-本章保留框架導航路徑供對照；存在導航入口不代表已經安裝相應套件，也不承諾對應 PHP API 相容。
+啟用選用的 `ai` 功能後，Agent 可透過已連線的 `rmcp` 用戶端呼叫工具。
 
 ## 可用入口 {#available-entry-points}
 
-原生介面及用法見 [Routing](../the-basics/routing.md)。整合其他函式庫或服務時，應用程式需實作配接層，並按該服務的契約驗證生命週期、錯誤與憑證處理。
+將連線對端和選定的工具定義傳給 `McpTool::new`，詳見 [MCP 用戶端工具](ai-sdk.md#mcp-tools)。
 
 ## 範圍 {#scope}
 
-OpenRust 不提供此整合的安裝命令。不要因存在此導航入口就將框架Composer 或 Artisan 命令照搬至 OpenRust。
+應用程式負責連線、驗證與工具探索。配接器不會啟動 MCP 伺服器。

@@ -150,7 +150,7 @@ Engine 契约要求显式提供视图根目录，用于限定文件读取范围�
 
 ## 优化视图
 
-Blade 模板在首次使用时编译。源文件变化后，OpenRust 会在 `view.compiled` 中重新生成编译产物，默认目录为 `storage/framework/views`。可以通过 Artisan 预编译视图或清理编译产物。
+Blade 模板在首次使用时编译。源文件变化后，Blade 编译器会在 `view.compiled` 中重新生成编译产物，默认目录为 `storage/framework/views`。可以通过 Artisan 预编译视图或清理编译产物。
 
 ```sh
 ./artisan view:cache

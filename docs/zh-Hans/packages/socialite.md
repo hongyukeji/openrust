@@ -159,7 +159,7 @@ X／Twitter OAuth2 在跳转和回调默认启用 PKCE，因此即使 `stateless
 
 Google 按固定驱动将长度大于 100 字节且恰有两个句点的 token 识别为 JWT。它读取固定 Google JWKS 端点，通过采用 AWS-LC 的 `jsonwebtoken` 11.1.0 校验密钥算法和签名，要求 issuer 严格等于 `https://accounts.google.com`，audience 为与 client ID 相同的单一字符串。存在的 `exp`／`nbf` 与 `iat` 回退按固定 PHP NumericDate 行为验证。JWT 验证失败不会退回 Bearer UserInfo。此 Socialite 路径按上游接受缺少 `exp`、数字日期字符串与 null 日期，不执行 Discovery、不要求 nonce，也不是完整 OIDC RP；完整 RP 校验使用 [OIDC 包](oidc.md)。Google raw 数据还补入 `id`、`verified_email`、`link`，并映射 `avatar_original`。
 
-Facebook Limited Login 从未验证的 token header 检测非 null 的 `kid`，随后要求所选 Facebook JWKS 密钥的 RS256 签名、严格的 `https://www.facebook.com` issuer、单一 client audience 与匹配 nonce。在 `user_from_token(token).await?` 或回调 `user()` 前调用 `provider.with_nonce(expected)`；未显式指定时，从 `with` 参数的标量 `nonce` 读取期待值。显式 `with_nonce` 优先，nonce 必须来自应用保存的授权尝试。`with_nonce` 只设置期待值，不自动生成、存储或添加授权 nonce。签名／声明／nonce 失败不会退回 Graph。请求选项与 `last_token()` 留在当前 provider，保留的 token 使用 zeroize 清理。此行为对应固定 Socialite Limited Login（日期可选），不替代 完整的 [OIDC RP 协议](oidc.md)。
+Facebook Limited Login 从未验证的 token header 检测非 null 的 `kid`，随后要求所选 Facebook JWKS 密钥的 RS256 签名、严格的 `https://www.facebook.com` issuer、单一 client audience 与匹配 nonce。在 `user_from_token(token).await?` 或回调 `user()` 前调用 `provider.with_nonce(expected)`；未显式指定时，从 `with` 参数的标量 `nonce` 读取期待值。显式 `with_nonce` 优先，nonce 必须来自应用保存的授权尝试。`with_nonce` 只设置期待值，不自动生成、存储或添加授权 nonce。签名／声明／nonce 失败不会退回 Graph。请求选项与 `last_token()` 留在当前 provider，保留的 token 使用 zeroize 清理。此行为对应固定 Socialite Limited Login（日期可选），不替代完整的 [OIDC RP 协议](oidc.md)。
 
 ### 登录已绑定的本地账户
 

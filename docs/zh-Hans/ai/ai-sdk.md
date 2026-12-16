@@ -40,7 +40,7 @@ SDK 的服务 Provider 会加载包内默认配置。需要自定义时，运行
 
 运行 `./artisan ai:select-model --save --default` 选择模型，并将该连接设为应用默认。Artisan 使用当前默认连接，或在只有一家配置了凭证时直接提示该连接的模型。也可指定连接名。手填模型用 `--model=your-model-id`，自动化场景可加 `--no-interaction`。保存写入应用实际加载的环境文件。使用配置缓存时，保存后重新生成缓存。
 
-用 DeepSeek Chat Completions 的思考模式时，使用自动工具选择。OpenRust 将上游推理字段保留在工具步骤中，续接同一次调用时回传。需要 DeepSeek 严格 JSON Schema 输出时，可增加一个具名连接，使用 `driver: "openai"` 和 `url: "https://api.deepseek.com/v1"` 接入 Responses API，继续使用 `DEEPSEEK_API_KEY` 环境变量。 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/zh-cn/api/create-response/)
+用 DeepSeek Chat Completions 的思考模式时，使用自动工具选择。SDK 将上游推理字段保留在工具步骤中，续接同一次调用时回传。需要 DeepSeek 严格 JSON Schema 输出时，可增加一个具名连接，使用 `driver: "openai"` 和 `url: "https://api.deepseek.com/v1"` 接入 Responses API，继续使用 `DEEPSEEK_API_KEY` 环境变量。 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/) · [DeepSeek Responses API](https://api-docs.deepseek.com/zh-cn/api/create-response/)
 
 AI 命令帮助使用应用当前语言。运行 `./artisan help ai:select-model` 或 `./artisan ai:prompt --help` 可查看本地化说明。可在 `lang/vendor/ai/<locale>/console.json` 中通过 `commands.<命令>.description` 覆写命令说明，通过 `commands.<命令>.arguments.<参数>` 覆写单个命令的参数说明。
 
@@ -298,7 +298,7 @@ Schedule::configure(|schedule| {
 
 发布 OpenAI 协议模型时配置 `"endpoints": ["responses", "responses/compact"]`。向 `POST /v1/responses/compact` 发送公开模型名和完整的内联会话 `input`。Codex 可使用 `/backend-api/codex/responses/compact`，开启 `unversioned_paths` 后也可使用 `/responses/compact`。
 
-保留响应的完整 `output` 数组，用作下一次 Responses 请求的输入，并在后面追加新消息。OpenRust 将加密压缩项绑定到签发时的网关 Key、公开模型和上游连接。请完整保留压缩项，负责后续请求的网关进程须配置相同的应用加密密钥。
+保留响应的完整 `output` 数组，用作下一次 Responses 请求的输入，并在后面追加新消息。网关将加密压缩项绑定到签发时的网关 Key、公开模型和上游连接。请完整保留压缩项，负责后续请求的网关进程须配置相同的应用加密密钥。
 
 压缩同步返回并记录上游报告的用量。该路由使用内联上下文，拒绝上游存储的响应 ID、后台调用和共享上游资源引用。
 
@@ -991,7 +991,7 @@ let response = agent("Search the policy documents before answering.")
 
 ### MCP 客户端工具 {#mcp-tools}
 
-应用通过已连接的 `rmcp` 客户端选择要提供给 Agent 的工具，再把连接对端和工具定义传给 `McpTool::new`。MCP 的连接、鉴权和传输由应用管理。模型看到带 `mcp_tools_` 前缀的工具名，OpenRust 调用 MCP 时发送原始名称和参数。参数 Schema 无法表示时，模型会看到空参数对象，MCP 服务仍会收到模型实际提供的参数。
+应用通过已连接的 `rmcp` 客户端选择要提供给 Agent 的工具，再把连接对端和工具定义传给 `McpTool::new`。MCP 的连接、鉴权和传输由应用管理。模型看到带 `mcp_tools_` 前缀的工具名，SDK 调用 MCP 时发送原始名称和参数。参数 Schema 无法表示时，模型会看到空参数对象，MCP 服务仍会收到模型实际提供的参数。
 
 ```rust
 use std::sync::Arc;
@@ -1011,7 +1011,7 @@ let assistant = agent("").with_tools(vec![Arc::new(tool)]);
 
 用 `Skill::from_directory` 打开包含 `SKILL.md` 的目录。YAML 元数据声明技能名称和描述，Markdown 正文提供说明。也可用 `Skill::new` 在 Rust 中定义技能，通过 `files` 提供内联资源。
 
-匿名 Agent 可用 `with_skills` 声明技能，具名 Agent 可实现 `Agent::skills`。来源可为 `Skill`、包含多个技能的目录或解析函数。实际调用准备工具时执行解析函数。Agent 同时注册了 `LoadSkill` 时，OpenRust 会把声明的技能合并到该工具。
+匿名 Agent 可用 `with_skills` 声明技能，具名 Agent 可实现 `Agent::skills`。来源可为 `Skill`、包含多个技能的目录或解析函数。实际调用准备工具时执行解析函数。Agent 同时注册了 `LoadSkill` 时，SDK 会把声明的技能合并到该工具。
 
 模型调用 `load_skill` 时，传 `name` 读取说明和文件清单，另传相对 `path` 读取不超过 256 KiB 的 UTF-8 配套文件。工具提示使用应用当前语言。
 
@@ -1218,7 +1218,7 @@ Cohere 读取原生浮点向量和计费输入 Token，Jina 使用 `retrieval.pa
 
 此入口支持文本和客户端函数工具。提交 `tools` 与可选的 `tool_choice`，下一轮保留工具定义，并用带原始 `tool_call_id` 的 `tool` 消息回送每个结果。并行结果会合并为一条 Bedrock 消息。若 `parallel_tool_calls` 为 `false`，网关会拒绝上游一次返回多个调用的响应。流式工具调用在 Bedrock 发出完整参数和最终用量后交付。
 
-Bedrock 的已完成轮次含签名推理时，Chat Completions 会在助手消息或一条 SSE 增量里返回 `reasoning_replay`。续轮将该字段保留在重建的助手消息中，原样提交此前消息，再追加工具结果或新的用户消息。OpenRust SDK 在工具运行中自动处理该字段。回放使用同一网关 Key、公开模型和 Bedrock 连接。显式 Bearer 或 SigV4 凭证沿用原有绑定。使用 AWS 默认凭证链时，网关通过 STS `GetCallerIdentity` 核对调用者。同一 IAM 角色刷新临时凭证并切换角色会话后，可以继续原会话。加密状态有效期一小时，可由共享应用密钥的进程恢复。
+Bedrock 的已完成轮次含签名推理时，Chat Completions 会在助手消息或一条 SSE 增量里返回 `reasoning_replay`。续轮将该字段保留在重建的助手消息中，原样提交此前消息，再追加工具结果或新的用户消息。SDK 在工具运行中自动处理该字段。回放使用同一网关 Key、公开模型和 Bedrock 连接。显式 Bearer 或 SigV4 凭证沿用原有绑定。使用 AWS 默认凭证链时，网关通过 STS `GetCallerIdentity` 核对调用者。同一 IAM 角色刷新临时凭证并切换角色会话后，可以继续原会话。加密状态有效期一小时，可由共享应用密钥的进程恢复。
 
 使用 Responses 时，设置 `store: false`，按顺序提交原始输入和上轮的全部输出项，再追加新的用户消息或 `function_call_output`。原样保留推理项中的 `reasoning.encrypted_content`。普通 JSON 和 SSE 均返回该推理项，也可通过 `include: ["reasoning.encrypted_content"]` 明确请求。
 

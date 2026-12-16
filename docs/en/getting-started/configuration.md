@@ -2,7 +2,7 @@
 
 The application name and version default to the application package’s `name` and `version` in `Cargo.toml`, embedded at compile time. Set `APP_NAME` or `APP_VERSION` in `.env` to override them. The skeleton sets `APP_NAME=OpenRust` in `.env.example`. You can set your own application name in `.env`.
 
-Copy `.env.example` to `.env` in the application root to customize local settings. `APP_HOST` and `APP_PORT` configure the HTTP listener and default to `127.0.0.1:8000`. The template follows local development defaults. The application loads the sections in `config/` into one repository. Use `application.config()?.get("app.url")` to read the effective value. Application, authentication, database and Redis, cache, session, logging, mail, queue, filesystems, broadcasting, CORS, concurrency, hashing, images, services, Reverb, gRPC, and view settings each have a dedicated section. Loading settings performs no external connections.
+Copy `.env.example` to `.env` in the application root to customize local settings. `APP_HOST` and `APP_PORT` configure the HTTP listener and default to `127.0.0.1:8000`. The application loads the sections in `config/` into one repository. Use `application.config()?.get("app.url")` to read the effective value. Application, authentication, database and Redis, cache, session, logging, mail, queue, filesystems, broadcasting, CORS, concurrency, hashing, images, services, Reverb, gRPC, and view settings each have a dedicated section. Loading settings performs no external connections.
 
 An explicit `APP_URL` takes precedence for `app.url`. When it is unset, a specific `APP_HOST` and `APP_PORT` produce a URL such as `http://example.test:8080` or `http://[2001:db8::1]:8080`. An unset host, a loopback address such as `127.0.0.1` or `::1`, or a wildcard listener such as `0.0.0.0` or `::` uses `http://localhost:{port}`. The environment template sets `APP_URL="http://${APP_HOST}:${APP_PORT}"`, which expands to `http://127.0.0.1:8000` with its default settings.
 
@@ -25,7 +25,7 @@ let current_framework_version = App::version()?;
 
 ## Current configuration repository
 
-Configuration becomes available during boot, before providers register. As in LoadConfiguration, boot binds a new repository before evaluating the configuration loader, then fills that repository. `create()` does not preload an empty configuration service. `Application::config()` returns `Result<Arc<dyn Repository>, BindingResolutionError>` by resolving the current `config` service each time; access before boot or after an incompatible replacement returns an error.
+When startup callbacks are registered, `create()` and `try_create()` prepare configuration before invoking them. The asynchronous boot phase binds the repository before registering and starting services. `Application::config()` resolves the current `config` service on each call and returns `Result<Arc<dyn Repository>, BindingResolutionError>`. Resolution fails if the binding is missing or has an incompatible type.
 
 Inside an application scope, import `openrust::support::facades::Config` and call `Config::get("app.name")?`. The facade resolves the same application repository on each call. It returns `None` for a missing key and `Some(Value::Null)` for an explicit null. Calling it outside an application scope or before the repository is registered returns a binding error.
 
@@ -337,7 +337,7 @@ After boot, use `app.make::<openrust::config::Environment>().await?` to read the
 
 Precedence is a nonempty override other than `0`, then `APP_STORAGE_PATH` from the application environment snapshot, then the application's `storage` directory. An explicitly present empty environment value is retained. Setter values stay relative when supplied as relative paths. Joining appends the native separator and strips leading native separators from the subpath; it preserves duplicate separators and `..`. There is no default Rust argument, so pass `""` for the root.
 
-The constructor initializes `path.storage`; a later environment-file value changes the getter without automatically rewriting that binding. Calling `use_storage_path` explicitly rebinds it, following order. Rebinding errors return `Result` after updating path state.
+The constructor initializes `path.storage`; a later environment-file value changes the getter without automatically rewriting that binding. Calling `use_storage_path` explicitly rebinds it. Rebinding errors return `Result` after updating path state.
 
 Logging, file sessions, file cache data and locks, compiled views, and default local/public disks use the storage root when configuration loads. `FILESYSTEM_LOCAL_ROOT`, `FILESYSTEM_PUBLIC_ROOT`, and `VIEW_COMPILED_PATH` retain their own overrides; the public URL and mount order are unchanged. `storage:link` targets the configured public disk. Set an absolute `APP_STORAGE_PATH` before startup, or call `use_storage_path` before configuration loads.
 

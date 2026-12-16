@@ -113,7 +113,7 @@ MEMCACHED_PORT=11211
 
 用 `DYNAMODB_CACHE_TABLE` 指定表名，用 `AWS_DEFAULT_REGION` 指定区域。可以设置 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和可选的 `AWS_SESSION_TOKEN`，也可以使用 AWS SDK 凭据链。DynamoDB Local 等自定义端点使用 `DYNAMODB_ENDPOINT`。
 
-`config/cache.rs` 中的 `attributes` 支持自定义 `key`、`value` 和 `expiration` 字段名。分区键和 TTL 配置需要与表一致。OpenRust 使用 JSON、字节和 DynamoDB 原生数字存储缓存值。`forever` 和省略 TTL 的原子 `add` 将过期时间设为五年后。
+`config/cache.rs` 中的 `attributes` 支持自定义 `key`、`value` 和 `expiration` 字段名。分区键和 TTL 配置需要与表一致。缓存存储使用 JSON、字节和 DynamoDB 原生数字存储缓存值。`forever` 和省略 TTL 的原子 `add` 将过期时间设为五年后。
 
 该驱动支持校验所有者的锁。省略锁租期或设为零时使用 24 小时。缓存标签和整表清空不可用。可通过 `./artisan cache:forget <key> dynamodb` 删除单个条目。
 
@@ -127,7 +127,7 @@ CACHE_STORAGE_DISK=local
 CACHE_STORAGE_PATH=framework/cache/items
 ```
 
-本地磁盘与 S3 共享同一缓存接口。过期或无法读取的记录视为未命中，后续写入可覆盖过期文件，清理也可删除它们。与 磁盘驱动相同，读改写操作没有跨进程原子性。该驱动不提供锁和标签。
+本地磁盘与 S3 共享同一缓存接口。过期或无法读取的记录视为未命中，后续写入可覆盖过期文件，清理也可删除它们。读改写操作没有跨进程原子性。该驱动不提供锁和标签。
 
 `./artisan cache:clear storage` 会清理该缓存目录中所有前缀的文件。缓存路径为空时会清理所选磁盘中的文件。磁盘还保存普通文件时，请指定专用缓存目录。
 
@@ -266,7 +266,7 @@ pub async fn report() -> CacheResult<Option<Value>> {
 
 `cache!()` 或 `openrust::support::cache()` 获取当前应用的缓存管理器。调用 `.store(None)?` 取得默认仓库。`cache!(key).await?` 返回 `Option<Value>`，`cache!(key, default).await?` 支持默认值。
 
-写入形式接受至少一组键值和 `Option<Ttl>`。与固定 助手一样，它只写入第一项。需要写入全部条目时使用 `Cache::put_many`。
+写入形式接受至少一组键值和 `Option<Ttl>`。该函数只写入第一项。需要写入全部条目时使用 `Cache::put_many`。
 
 ```rust
 use openrust::{cache, cache::{CacheResult, Ttl, Value}};
@@ -436,7 +436,7 @@ pub async fn generate_report() -> CacheResult<&'static str> {
 ./artisan cache:clear redis --tags=reports,daily
 ```
 
-清锁命令会清除所选锁存储中的所有锁，包括同一后端中其他前缀的锁。数组和文件存储分别保存锁与普通条目。数据库需要独立锁表。Redis 会清空整个专用锁库。同一 Redis 实例应使用不同的逻辑库编号。不同入口配置相同库编号时，OpenRust 会先核对 Redis 实例标识，连接需要允许 `INFO SERVER`。
+清锁命令会清除所选锁存储中的所有锁，包括同一后端中其他前缀的锁。数组和文件存储分别保存锁与普通条目。数据库需要独立锁表。Redis 会清空整个专用锁库。同一 Redis 实例应使用不同的逻辑库编号。不同入口配置相同库编号时，缓存存储会先核对 Redis 实例标识，连接需要允许 `INFO SERVER`。
 
 仅清锁支持独立 Redis 逻辑库或独立 Redis Cluster。Redis 会清空整个锁后端。缓存连接与锁连接须指向不同的逻辑库或集群。涉及集群时，需要允许 `CLUSTER INFO`、`CLUSTER NODES`，直连的一侧还需允许 `INFO CLUSTER`，以便框架在清理前识别指向同一集群的别名。 [Redis 集群配置](../database/redis.md)
 

@@ -52,7 +52,7 @@ MariaDB 方言支援 JSON 欄位更新與由 JSON 產生欄位。`uuid()` 在 10
 
 ### SQL Server {#sql-server}
 
-設定 `DB_CONNECTION=sqlsrv`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。連線 URL 使用 `sqlsrv://`。OpenRust 使用 Rust TDS 用戶端，需要 TLS 並驗證伺服器憑證。使用私有 CA 時，將 `DB_SSL_CA` 指向簽發憑證，並使用伺服器憑證涵蓋的主機名稱或位址。
+設定 `DB_CONNECTION=sqlsrv`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。連線 URL 使用 `sqlsrv://`。資料庫驅動程式使用 Rust TDS 用戶端，需要 TLS 並驗證伺服器憑證。使用私有 CA 時，將 `DB_SSL_CA` 指向簽發憑證，並使用伺服器憑證涵蓋的主機名稱或位址。
 
 實測安裝使用 SQL Server 2017 或 2022 上已建立的資料庫。啟動 HTTP 和資料庫佇列 Worker 前執行 `artisan migrate --force`。實測建置請參閱[發佈矩陣](../prologue/releases.md)。
 
@@ -228,7 +228,7 @@ let marker = named.value::<String>("marker").await?;
 
 #### 直連別名 {#direct-connection-alias}
 
-對 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 會讓讀寫操作都使用該連線的寫入端點。將 `mysql` 換成實際連線名稱。查詢記錄和事件會以 `QueryRole::Direct` 標示。框架 未設定獨立直連端點時也會回退到寫入端點。
+對 MySQL 和 SQLite，`Db::connection(Some("mysql::direct"))` 會讓讀寫操作都使用該連線的寫入端點。將 `mysql` 換成實際連線名稱。查詢記錄和事件會以 `QueryRole::Direct` 標示。未設定獨立直連端點時也會回退到寫入端點。
 
 PostgreSQL 的 `direct` 設定非空時，`Db::connection(Some("pgsql::direct"))` 會選擇獨立端點。依需要設定 `DB_DIRECT_HOST`、`DB_DIRECT_PORT`、`DB_DIRECT_USERNAME`、`DB_DIRECT_PASSWORD` 與 `DB_DIRECT_SSLMODE`。具名連線的 `direct` 選項繼承其基礎設定。遷移和帳本操作預設使用該端點。明確指定 `::read`、`::write`、`::direct` 後綴時，依呼叫端指定的角色執行。
 
@@ -475,7 +475,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 單次交易使用 `connection.transaction(async |tx| { ... })`，最多嘗試三次使用 `connection.transaction_with_attempts(3, async |tx| { ... })`。同一連線上的查詢和模型共用交易。不可重複的副作用應放在重試回呼之外。原有裝箱回呼改用 `connection.transaction_boxed(callback, attempts)`。`Db::transaction` 門面仍接收兩個參數。
 
-MariaDB 啟用 InnoDB 快照隔離時，`first_or_create` 或 `update_or_create` 的鎖定讀取遇到快照之後提交的紀錄，可能傳回錯誤 `1020`。MariaDB 會復原整筆交易。仍有嘗試次數時，OpenRust 會開啟新的外層交易並重跑回呼。只設定一次嘗試時會傳回原始資料庫錯誤。
+MariaDB 啟用 InnoDB 快照隔離時，`first_or_create` 或 `update_or_create` 的鎖定讀取遇到快照之後提交的紀錄，可能傳回錯誤 `1020`。MariaDB 會復原整筆交易。仍有嘗試次數時，資料庫驅動程式會開啟新的外層交易並重跑回呼。只設定一次嘗試時會傳回原始資料庫錯誤。
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -747,7 +747,7 @@ pub async fn answer(connection: &mut dyn ConnectionInterface) -> DatabaseResult<
 
 ### SQL Server 自動回滾 {#sql-server-automatic-rollback}
 
-SQL Server 在陳述式失敗時可能自動回滾整筆交易。交易回呼傳回該錯誤時，OpenRust 會先檢查伺服器端交易狀態。伺服器已回滾時，回呼會傳回原始陳述式錯誤並關閉交易控制代碼。若剩餘交易無法回滾至儲存點，OpenRust 會回滾整筆交易。確認回滾後，執行對應的 `after_roll_back()` 回呼。
+SQL Server 在陳述式失敗時可能自動回滾整筆交易。交易回呼傳回該錯誤時，資料庫驅動程式會先檢查伺服器端交易狀態。伺服器已回滾時，回呼會傳回原始陳述式錯誤並關閉交易控制代碼。若剩餘交易無法回滾至儲存點，資料庫驅動程式會回滾整筆交易。確認回滾後，執行對應的 `after_roll_back()` 回呼。
 
 ### 交易事件 {#transaction-events}
 

@@ -958,7 +958,7 @@ source.addEventListener('update', (event) => {
 
 透過 `Response::stream_json` 和 `StreamedJson::object` 將資料列串流放進 JSON 物件。`StreamedJson::items` 在每列到達時序列化。固定值使用 `StreamedJson::value`，巢狀陣列使用 `StreamedJson::array`。使用 `StreamedJson::entries` 可將鍵值對逐項寫入 JSON 物件。
 
-串流 JSON 與 JSON 事件資料沿用 預設字串跳脫。SSE JSON 保留無須跳脫的非 ASCII 文字。
+串流 JSON 與 JSON 事件資料沿用預設字串跳脫。SSE JSON 保留無須跳脫的非 ASCII 文字。
 
 ```rust
 use futures_util::stream;

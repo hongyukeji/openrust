@@ -2,14 +2,12 @@
 
 ## 支援狀態 {#support-status}
 
-**未提供。** OpenRust 沒有框架 AI agent 執行環境或 AI 服務安裝器。應用程式可透過自身程式碼整合外部 AI 服務。
-
-本章保留框架導航路徑供對照；存在導航入口不代表已經安裝相應套件，也不承諾對應 PHP API 相容。
+在應用程式的 `Cargo.toml` 中，將 `ai` 加入 `[features]` 下的 `default` 清單，保留既有項目。重新編譯後即可使用 `Agent` 介面和 `agent()` 輔助函式。
 
 ## 可用入口 {#available-entry-points}
 
-原生介面及用法見 [Contribution Guide](../prologue/contributions.md)。整合其他函式庫或服務時，應用程式需實作配接層，並按該服務的契約驗證生命週期、錯誤與憑證處理。
+參閱 [AI SDK](../ai/ai-sdk.md)，設定供應商並送出第一則提示。
 
 ## 範圍 {#scope}
 
-OpenRust 不提供此整合的安裝命令。不要因存在此導航入口就將框架Composer 或 Artisan 命令照搬至 OpenRust。
+編輯器或命令列中的程式設計助手需要另行設定。啟用 SDK 不會安裝開發工具。

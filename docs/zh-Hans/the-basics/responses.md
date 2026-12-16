@@ -958,7 +958,7 @@ source.addEventListener('update', (event) => {
 
 通过 `Response::stream_json` 和 `StreamedJson::object` 将数据行流放进 JSON 对象。`StreamedJson::items` 在每行到达时序列化。固定值使用 `StreamedJson::value`，嵌套数组使用 `StreamedJson::array`。使用 `StreamedJson::entries` 可将键值对逐项写入 JSON 对象。
 
-流式 JSON 与 JSON 事件载荷沿用 默认字符串转义。SSE JSON 保留无需转义的非 ASCII 文本。
+流式 JSON 与 JSON 事件载荷沿用默认字符串转义。SSE JSON 保留无需转义的非 ASCII 文本。
 
 ```rust
 use futures_util::stream;

@@ -438,7 +438,7 @@ pub async fn approved_subject_comments<M: Model>(
 
 ### 查询所有多态目标类型
 
-使用异步方法 `where_has_morph_all`、`where_doesnt_have_morph_all` 和 `has_morph_count_all` 对应 通配查询。它们先从模型表读取不同的多态别名，当前查询的筛选条件和作用域不参与这次读取。需要在关系上注册存储的别名。查询缺失目标时，`where_doesnt_have_morph_all` 也匹配类型为空的记录。
+使用异步方法 `where_has_morph_all`、`where_doesnt_have_morph_all` 和 `has_morph_count_all` 对应通配查询。它们先从模型表读取不同的多态别名，当前查询的筛选条件和作用域不参与这次读取。需要在关系上注册存储的别名。查询缺失目标时，`where_doesnt_have_morph_all` 也匹配类型为空的记录。
 
 ```rust
 use openrust::database::{
@@ -1028,7 +1028,7 @@ pub async fn add_post_details(authors: &mut Collection<Author>) -> DatabaseResul
 
 在每一级模型的 `named_relations()` 中登记对应关系，再将 `posts.comments` 这样的路径传给 `with_paths`。同一次调用中，共用前缀的路径复用父级查询。已有模型或集合可用 `load_paths`。未知或格式错误的路径返回错误。
 
-在模型或集合上调用 `load_missing_paths(&["posts.comments"])`，可沿已登记路径补齐缺失关系。已加载结果会保留，包括空结果。缺失的后代按批加载，多态目标按类型分组，根模型序列化时可读到新增结果。需要给共享的相关模型补齐后代时，OpenRust 会在关系缓存中安装新快照，之前持有的 `Arc` 仍指向旧快照。
+在模型或集合上调用 `load_missing_paths(&["posts.comments"])`，可沿已登记路径补齐缺失关系。已加载结果会保留，包括空结果。缺失的后代按批加载，多态目标按类型分组，根模型序列化时可读到新增结果。需要给共享的相关模型补齐后代时，ORM 会在关系缓存中安装新快照，之前持有的 `Arc` 仍指向旧快照。
 
 末级缺失关系需要筛选时，使用 `load_missing_path_with`。闭包接收分组查询条件和末级关系的表限定名，可与该路径的列选择一起使用。已加载的结果会保留，包括空结果。多态路径的闭包需使用每个可达目标都具备的列。
 
@@ -1047,7 +1047,7 @@ pub async fn fill_selected_comments<M: Model>(
 }
 ```
 
-一次配置多条路径时，将多个 `MissingRelation` 条目传给 `load_missing_paths_with`。各条目可设置各自的谓词，多条路径共用的父关系只批量加载一次。重复路径按 顺序将后声明、先声明的谓词依次应用于同一条件组。
+一次配置多条路径时，将多个 `MissingRelation` 条目传给 `load_missing_paths_with`。各条目可设置各自的谓词，多条路径共用的父关系只批量加载一次。路径重复时，在同一条件组中先应用后声明的谓词，再应用先声明的谓词。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::{Collection, MissingRelation, Model}};
@@ -2189,7 +2189,7 @@ async fn find_related_batch<P: Model, R: Model>(
 }
 ```
 
-要求每个请求主键都存在时，用 `find_many_or_fail(parent, keys)`。如果有键缺失，可以用 `find_many_or(parent, keys, fallback)` 提供返回集合的异步回调。OpenRust 逐个核对主键，重复的 Pivot 行不会掩盖缺失的键。查询错误直接传播给调用方。
+要求每个请求主键都存在时，用 `find_many_or_fail(parent, keys)`。如果有键缺失，可以用 `find_many_or(parent, keys, fallback)` 提供返回集合的异步回调。ORM 逐个核对主键，重复的 Pivot 行不会掩盖缺失的键。查询错误直接传播给调用方。
 
 ```rust
 use openrust::database::{
@@ -2333,7 +2333,7 @@ fn touches() -> openrust::database::eloquent::Touches<Self> {
 }
 ```
 
-OpenRust 使用带类型的关系描述符传递时间戳。OpenRust 在查询和写入时都保留全局作用域，因此租户作用域可以阻止越界更新。
+ORM 使用带类型的关系描述符传递时间戳。ORM 在查询和写入时都保留全局作用域，因此租户作用域可以阻止越界更新。
 
 所属模型是多态关系时，通过 `Touches::morph_to` 传入加载关系时使用的描述符。框架根据已持久化的类型选择已注册模型，再用已持久化的 ID 匹配该模型的所属键。类型或 ID 为空时跳过。未注册的别名会返回错误，需要让子模型写入和时间戳更新一并回滚时，请使用 `save_in_transaction`。
 

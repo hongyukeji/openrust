@@ -565,7 +565,7 @@ if let Some(route) = request.current_route() {
 
 在 `config/cors.rs` 中設定路徑、來源、方法和請求標頭。全域 `HandleCors` 中介軟體對路徑相符且帶有 `Access-Control-Request-Method` 的 `OPTIONS` 請求回傳空本文 HTTP 200。來源遭拒時，回應省略 `Access-Control-Allow-Origin`。預檢回應仍依設定處理允許的方法與請求標頭。CORS 策略也適用於路由回應，包括 404。
 
-未設定 `CORS_PATHS` 時，`cors.paths` 沿用 預設路徑 `api/*` 和 `sanctum/csrf-cookie`。API 路由前綴與 CORS 路徑各自設定。若 API 掛載到 `/v1`，可設定 `CORS_PATHS=v1/*,sanctum/csrf-cookie` 為這些路徑啟用 CORS。設定 `CORS_PATHS=*` 可涵蓋所有路徑，設定 `CORS_PATHS=` 可停用 CORS。跨來源憑證預設關閉。路徑映射可按主機覆寫路徑，用數字字串鍵表示共用路徑。`allowed_origins_patterns` 使用 Rust 正規表示式引擎支援的模式。HTTP 核心在啟動時載入並驗證策略。 明確設定來源允許清單時，即使只有一個項目，請求的 `Origin` 也必須相符。帶憑證的回應只公開明確列出的回應標頭。
+未設定 `CORS_PATHS` 時，`cors.paths` 沿用預設路徑 `api/*` 和 `sanctum/csrf-cookie`。API 路由前綴與 CORS 路徑各自設定。若 API 掛載到 `/v1`，可設定 `CORS_PATHS=v1/*,sanctum/csrf-cookie` 為這些路徑啟用 CORS。設定 `CORS_PATHS=*` 可涵蓋所有路徑，設定 `CORS_PATHS=` 可停用 CORS。跨來源憑證預設關閉。路徑映射可按主機覆寫路徑，用數字字串鍵表示共用路徑。`allowed_origins_patterns` 使用 Rust 正規表示式引擎支援的模式。HTTP 核心在啟動時載入並驗證策略。 明確設定來源允許清單時，即使只有一個項目，請求的 `Origin` 也必須相符。帶憑證的回應只公開明確列出的回應標頭。
 
 在 `with_middleware` 中呼叫 `middleware.skip_cors_when(|request| request.is("api/internal/*"));`，可在目前的應用程式中依請求略過 CORS。任一回呼傳回 `true` 時，`HandleCors` 將請求交給後續中介軟體並保留既有回應標頭。預檢 `OPTIONS` 同樣適用。
 

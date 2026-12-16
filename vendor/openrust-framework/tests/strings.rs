@@ -169,7 +169,7 @@ fn string_boundaries_use_utf8_scalars_and_preserve_original_slices() {
     assert_eq!(Str::length("e\u{301}🙂"), 3);
     assert!(!Str::contains(subject, &[""], true));
     assert!(Str::contains(subject, &["É🙂"], true));
-    assert_eq!(Str::of("  OpenRust:中  ").trim().after(":").length(), 1);
+    assert_eq!(Str::of("  BlueBird:中  ").trim().after(":").length(), 1);
 }
 
 #[test]
@@ -187,8 +187,8 @@ fn string_transformations_cover_empty_unicode_and_negative_boundaries() {
     assert_eq!(Str::words("  这是   中文 🙂 ", 2, "…"), "  这是   中文…");
     assert_eq!(Str::words("短文本 ", 2, "…"), "短文本 ");
     assert_eq!(Str::studly("CBOR-payload", true), "CborPayload");
-    assert_eq!(Str::camel("open_rust framework"), "openRustFramework");
-    assert_eq!(Str::snake("OpenRust HTTP", "_"), "open_rust_h_t_t_p");
+    assert_eq!(Str::camel("blue_bird guide"), "blueBirdGuide");
+    assert_eq!(Str::snake("BlueBird HTTP", "_"), "blue_bird_h_t_t_p");
     assert_eq!(
         Str::from_base64(&Str::to_base64([0, 0xff, 0x80])).unwrap(),
         [0, 0xff, 0x80]

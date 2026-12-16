@@ -50,7 +50,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 服務工廠的綁定失敗若由明確的 `HttpError` 引起，HTTP 渲染會使用該錯誤的狀態和回應標頭。其他工廠錯誤可透過依錯誤型別註冊的例外渲染器對應到應用程式回應。
 
-用 `#[openrust::config::section(key = "api")]` 標記同步函式，可取代設定儲存庫的整個設定段。函式可接收 `&Environment`，並回傳可序列化型別的 `Result<T, ConfigError>`。OpenRust 在應用程式的 `with_config` 載入後、Provider 註冊前執行取代。使用設定快取啟動時，會讀取已儲存的設定。
+用 `#[openrust::config::section(key = "api")]` 標記同步函式，可取代設定儲存庫的整個設定段。函式可接收 `&Environment`，並回傳可序列化型別的 `Result<T, ConfigError>`。框架在應用程式的 `with_config` 載入後、Provider 註冊前執行取代。使用設定快取啟動時，會讀取已儲存的設定。
 
 衍生 `openrust::errors::Status` 並加入 `#[status(503)]`，可為錯誤宣告 HTTP 狀態碼。列舉可宣告預設狀態，並在個別變體上覆寫。預設 HTTP 渲染器會讀取內部錯誤的狀態宣告，包括服務工廠傳回的錯誤。
 
@@ -275,7 +275,7 @@ fn main() {
 
 回呼在新綁定或快取提交後執行，錯誤和 panic 向呼叫方傳播，不回復已提交狀態，失敗事件中後續監聽器不再執行。同服務遞迴通知在巢狀變更提交後傳回循環錯誤。因此綁定登記方法傳回 `Result`，應透過 `?` 傳播錯誤；`instance` 和 `instance_named` 成功時傳回傳入的 `Arc`。
 
-`refresh::<T, _, _>(key, target, setter)` 對應 目標物件/方法重新整理，接收明確的 `Arc` 目標與 setter，替代 PHP 方法名稱字串。登記傳回目前服務，不立即呼叫 setter，後續重綁定才呼叫。回呼使用明確回傳契約，在登錄表鎖外執行，保持應用及作用域隔離。門面 swap 先更新門面快取，再綁定容器；監聽器失敗時兩邊的新值都保留。
+`refresh::<T, _, _>(key, target, setter)` 對應目標物件/方法重新整理，接收明確的 `Arc` 目標與 setter，替代 PHP 方法名稱字串。登記傳回目前服務，不立即呼叫 setter，後續重綁定才呼叫。回呼使用明確回傳契約，在登錄表鎖外執行，保持應用及作用域隔離。門面 swap 先更新門面快取，再綁定容器；監聽器失敗時兩邊的新值都保留。
 
 ```rust
 use std::sync::{Arc, Mutex};
@@ -508,7 +508,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 原始值的 `$name` 情境可提供 `Vec<Arc<T>>` 或 `Vec<ParameterValue>`。例如 `needs_named::<Vec<Arc<String>>>("$names").give_config("app.names", None)` 讀取目前設定陣列；框架啟用 Serde 的 `rc` 特性支援這些型別化清單。共用項目無需實作 Clone，異質載體保留 null 並逐項驗證。所有權表示有參數包裝與參考計數成本。
 
-原始值情境閉包在建構情境內直接執行，對應 原始值解析器；保留建構參數快照，不為 `$name` 增加服務事件、快取或解析歷史。閉包內的普通相依服務仍按容器機制解析，非同步閉包可在相同情境等待初始化。
+原始值情境閉包在建構情境內直接執行；保留建構參數快照，不為 `$name` 增加服務事件、快取或解析歷史。閉包內的普通相依服務仍按容器機制解析，非同步閉包可在相同情境等待初始化。
 
 類別可變參數遇到缺少綁定或相依服務的原始值無法解析錯誤時，將整個參數退回空清單，包括已部分解析的服務陣列。業務失敗、型別錯誤、相依/別名環、非同步解析要求、Provider 失敗與生命週期關閉仍傳播；原始值可變參數的錯誤亦傳播。取消時在原情境釋放部分項目，共用服務與應用主動保留的值仍按原所有權存活。
 
@@ -590,7 +590,7 @@ async fn main() {
 
 `bind_method` 替代原方法本體，並跳過原參數注入與驗證。`has_method_binding` 檢查替代綁定，`call_method_binding` 直接執行它，不額外建立類別情境。靜態重載為 `bind_static_method`、`call_static_method_binding`。`StaticCall::qualified` 對應 `Class::method` 字串，不查詢方法綁定；`StaticCall::array` 對應類別陣列呼叫，會查詢綁定。錯誤的接收者形式或回傳型別回傳型別化錯誤。
 
-實際可呼叫的物件或靜態方法，只在邏輯建構堆疊尚無該類別時加入類別情境。`Class@method` 按框架BoundMethod.callClass 保留父情境；相依仍建立自己的正常建構情境。逐次非同步 poll 與取消時恢復情境，確保並行與多應用隔離。Application 入口同時建立該應用的 Facade 情境。進行中的呼叫保留選定綁定、原始參數與接收者，直到完成或取消。
+實際可呼叫的物件或靜態方法，只在邏輯建構堆疊尚無該類別時加入類別情境。`Class@method` 保留父情境；相依仍建立自己的正常建構情境。逐次非同步 poll 與取消時恢復情境，確保並行與多應用隔離。Application 入口同時建立該應用的 Facade 情境。進行中的呼叫保留選定綁定、原始參數與接收者，直到完成或取消。
 
 編譯型別 `C` 替代 PHP 類名反射；Rust trait 別名與具體類別間不自動投影方法。介接器以 `Result<R, BindingResolutionError>` 傳播注入錯誤，`R` 本身可為業務 Result。為支援非同步借用，儲存回呼及呼叫分派 Future 使用 Box。
 
@@ -687,7 +687,7 @@ Rust 使用型別化定義與擁有所有權的 ServiceKey 替代動態 PHP 陣�
 
 `resolve_environment_using(Some(Arc::new(callback)))` 安裝基礎容器環境解析回呼，`None` 清除。無回呼時，`current_environment_is(query)` 回傳 `Ok(EnvironmentResult::Boolean(false))`。基礎容器不解析環境檔案、不比對萬用字元，也不重新解釋空參數，而是原樣轉交 `EnvironmentQuery::Name` 或 `Names`，保留陣列順序、重複項與空字串。同步回呼借用查詢字串，不複製參數。
 
-回呼可回傳 `EnvironmentResult::Boolean` 或 `String`，保留 PHP 支援的兩種結果形狀；`Result` 將回呼例外作為容器錯誤傳播。`bool::from(result)` 或 `bool::from(&result)` 按 PHP 真值轉換，false、空字串及字串 "0" 為假。範例刻意採用明確自訂策略：空陣列回傳名稱，並不代表框架Application 預設環境比對規則。
+回呼可回傳 `EnvironmentResult::Boolean` 或 `String`，保留 PHP 支援的兩種結果形狀；`Result` 將回呼例外作為容器錯誤傳播。`bool::from(result)` 或 `bool::from(&result)` 按 PHP 真值轉換，false、空字串及字串 "0" 為假。範例刻意採用明確自訂策略：空陣列回傳名稱，並不代表 `Application` 預設環境比對規則。
 
 ```rust
 use openrust::{
@@ -1030,7 +1030,7 @@ fn main() {
 - `Config::<T>::new(key)` 讀取目前應用程式的設定。`with_default(value)` 只在鍵缺少時生效，明確空值依參數的空值規則處理。設定值須可反序列化為宣告的 Rust 型別。
 - `Give::<T>::new(key)` 選擇具體服務或已宣告的 trait 檢視。`with_parameters` 為該服務單獨傳入建構參數。實作需要非同步初始化時，請使用非同步解析。
 - `Tag::<T>::new(tag)` 注入 `TaggedServices<T>`。迭代時才解析項目，保留登記順序和重複項目。向 `iter` 或 `collect_async` 傳入原容器，即可在目前作用域解析。
-- OpenRust 的 `CurrentResolving` 屬性將 `currently_resolving()` 的結果作為型別化 `ServiceKey` 注入。建構及方法內容以外會回傳空值。
+- `CurrentResolving` 屬性將 `currently_resolving()` 的結果作為型別化 `ServiceKey` 注入。建構及方法內容以外會回傳空值。
 
 ```rust
 use openrust::{

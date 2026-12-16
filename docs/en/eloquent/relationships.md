@@ -1028,7 +1028,7 @@ Use `load_missing_named` on a collection when you supply an explicit cache name 
 
 Register each segment in the corresponding model’s `named_relations()`. Pass paths such as `posts.comments` to `with_paths`. Shared prefixes in one call are loaded together, so sibling paths reuse the same parent query. Use `load_paths` on an existing model or collection. Unknown or malformed paths return an error.
 
-Use `load_missing_paths(&["posts.comments"])` on a model or collection to fill gaps along registered paths. Already-loaded relations, including empty results, keep their values. Missing descendants are loaded in batches, including separate groups for polymorphic targets, and are visible in the root model’s serialization. When adding descendants to a shared related model, OpenRust installs a new snapshot in the loaded relationship. A previously held `Arc` continues to refer to the earlier snapshot.
+Use `load_missing_paths(&["posts.comments"])` on a model or collection to fill gaps along registered paths. Already-loaded relations, including empty results, keep their values. Missing descendants are loaded in batches, including separate groups for polymorphic targets, and are visible in the root model’s serialization. When adding descendants to a shared related model, the ORM installs a new snapshot in the loaded relationship. A previously held `Arc` continues to refer to the earlier snapshot.
 
 Use `load_missing_path_with` when a missing terminal relationship needs a predicate. The closure receives the grouped query conditions and the terminal table qualifier. It can be combined with column selection on that path. Loaded results, including empty ones, are preserved. For a polymorphic path the closure must use columns available for each target it can reach.
 
@@ -2187,7 +2187,7 @@ async fn find_related_batch<P: Model, R: Model>(
 }
 ```
 
-Use `find_many_or_fail(parent, keys)` when every requested primary key is required. Use `find_many_or(parent, keys, fallback)` to supply an async fallback returning a collection when any key is missing. OpenRust checks coverage by primary key, so repeated Pivot rows cannot hide a missing key. Query errors propagate to the caller.
+Use `find_many_or_fail(parent, keys)` when every requested primary key is required. Use `find_many_or(parent, keys, fallback)` to supply an async fallback returning a collection when any key is missing. The ORM checks coverage by primary key, so repeated Pivot rows cannot hide a missing key. Query errors propagate to the caller.
 
 ```rust
 use openrust::database::{
@@ -2331,7 +2331,7 @@ fn touches() -> openrust::database::eloquent::Touches<Self> {
 }
 ```
 
-OpenRust uses typed relation descriptors for timestamp propagation. OpenRust keeps them on both the owner lookup and the write, so a tenant scope can prevent an out-of-scope update.
+The ORM uses typed relation descriptors for timestamp propagation. The ORM keeps them on both the owner lookup and the write, so a tenant scope can prevent an out-of-scope update.
 
 For a polymorphic owner, use `Touches::morph_to` with the same descriptor used to load the relationship. The persisted type selects the registered model, and the persisted ID is matched against that model’s owner key. Null type or ID values are skipped. An unregistered alias returns an error, so use `save_in_transaction` if the child write and the touch must roll back together.
 

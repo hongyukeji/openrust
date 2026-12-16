@@ -4,12 +4,10 @@
 
 **当前源码未提供。** 尚未提供 Envoy 任务文件解析器或远程部署命令。原生进程与并发服务可执行应用自己的命令，不是 Envoy 任务运行时。
 
-本章保留框架导航路径供对照；存在导航入口不代表已经安装相应包，也不承诺对应 PHP API 兼容。
-
 ## 可用入口 {#available-entry-points}
 
-原生接口及用法见 [Processes](../digging-deeper/processes.md)。集成其他库或服务时，应用需实现适配层，并按该服务的契约验证生命周期、错误与凭据处理。
+现有接口与用法见 [Processes](../digging-deeper/processes.md)。
 
 ## 范围 {#scope}
 
-OpenRust 不提供此集成的安装命令。不要因存在此导航入口就将框架Composer 或 Artisan 命令照搬到 OpenRust。
+当前没有内置的 Envoy 安装命令。需要外部工具时，请单独配置。

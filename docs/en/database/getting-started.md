@@ -475,7 +475,7 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 Use `connection.transaction(async |tx| { ... })` for one attempt or `connection.transaction_with_attempts(3, async |tx| { ... })` for up to three. Queries and models on the same connection join the transaction. Keep non-repeatable side effects outside retryable callbacks. Migrate existing boxed callbacks to `connection.transaction_boxed(callback, attempts)`. The `Db::transaction` facade still accepts two arguments.
 
-MariaDB with InnoDB snapshot isolation can return error `1020` when the locking read in `first_or_create` or `update_or_create` encounters a row committed after the transaction's snapshot. MariaDB rolls back the whole transaction. With attempts remaining, OpenRust starts a new outer transaction and reruns the callback. A single attempt returns the original database error.
+MariaDB with InnoDB snapshot isolation can return error `1020` when the locking read in `first_or_create` or `update_or_create` encounters a row committed after the transaction's snapshot. MariaDB rolls back the whole transaction. With attempts remaining, the database driver starts a new outer transaction and reruns the callback. A single attempt returns the original database error.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
@@ -747,7 +747,7 @@ pub async fn answer(connection: &mut dyn ConnectionInterface) -> DatabaseResult<
 
 ### SQL Server Automatic Transaction Rollback {#sql-server-automatic-rollback}
 
-SQL Server can roll back an entire transaction when a statement fails. When a transaction callback returns that error, OpenRust checks the server’s transaction state before it issues a rollback. If the server already rolled back, the callback returns the original statement error and the transaction handle closes. If the remaining transaction cannot roll back to a savepoint, OpenRust rolls back the whole transaction. On a confirmed rollback, applicable `after_roll_back()` callbacks run.
+SQL Server can roll back an entire transaction when a statement fails. When a transaction callback returns that error, the database driver checks the server’s transaction state before it issues a rollback. If the server already rolled back, the callback returns the original statement error and the transaction handle closes. If the remaining transaction cannot roll back to a savepoint, the database driver rolls back the whole transaction. On a confirmed rollback, applicable `after_roll_back()` callbacks run.
 
 ### Transaction Events {#transaction-events}
 

@@ -941,7 +941,7 @@ pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> 
 
 ### SQL Server joined and limited writes {#sql-server-bounded-writes}
 
-Update and delete operations with joins target the table or its alias using `FROM`. For writes without joins, a positive limit uses `TOP`. With an order, SQL Server selects the target rows using an ordered `TOP` subquery. As in the framework, joined writes and writes with a positive offset apply no limit. A zero limit also omits `TOP`.
+Update and delete operations with joins target the table or its alias using `FROM`. For writes without joins, a positive limit uses `TOP`. With an order, SQL Server selects the target rows using an ordered `TOP` subquery. Joined writes and writes with a positive offset apply no limit. A zero limit also omits `TOP`.
 
 ```rust
 use std::collections::BTreeMap;

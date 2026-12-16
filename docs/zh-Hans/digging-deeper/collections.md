@@ -670,7 +670,7 @@ fn main() -> Result<(), CollectionError> {
 }
 ```
 
-用 `get_caching_iterator_with_full_cache()` 启用 完整缓存行为。条目值需要支持克隆，每个键保留最近返回的值。`get_cache()` 提供已返回的条目。要在多次遍历间复用同一来源，请用 `remember()`。
+用 `get_caching_iterator_with_full_cache()` 启用完整缓存行为。条目值需要支持克隆，每个键保留最近返回的值。`get_cache()` 提供已返回的条目。要在多次遍历间复用同一来源，请用 `remember()`。
 
 旧名称 `contains_one_item()` 和 `contains_many_items()` 分别调用 `has_sole()` 和 `has_many()`。要检查是否恰有一项符合条件，使用 `has_sole_where()`。
 

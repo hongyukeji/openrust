@@ -402,8 +402,7 @@
     "files": {
       "vendor/openrust-framework/tests/console_error_style.rs": [
         {
-          "line": "let mut info = json!({\"new_line_aware\":aware,\"is_laravel_style\":false,\"failure\":false});",
-          "count": 2
+          "line": "json!({\"new_line_aware\":aware,\"is_laravel_style\":false,\"failure\":false})"
         }
       ],
       "vendor/openrust-pennant/tests/fixtures/scopes.json": [
@@ -429,18 +428,12 @@
     "files": {
       "vendor/openrust-inertia-macros/README.md": [
         {
-          "line": "This local package derives from `inertia-laravel-rust-macros` 0.1.0. The upstream source and license links below describe that origin. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
-        },
-        {
-          "line": "[upstream repository](https://github.com/inertiajs/inertia-laravel-rust) maintains the original packages."
+          "line": "This package derives from [`inertia-laravel-rust-macros`](https://github.com/inertiajs/inertia-laravel-rust) 0.1.0. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
         }
       ],
       "vendor/openrust-inertia/README.md": [
         {
-          "line": "This local package derives from `inertia-laravel-rust` 0.1.1. The upstream source and license links below describe that origin. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
-        },
-        {
-          "line": "[upstream repository](https://github.com/inertiajs/inertia-laravel-rust) maintains the original packages."
+          "line": "This package derives from [`inertia-laravel-rust`](https://github.com/inertiajs/inertia-laravel-rust) 0.1.1. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
         }
       ]
     }

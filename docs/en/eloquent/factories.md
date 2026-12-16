@@ -635,7 +635,7 @@ fn sample_named_collections() -> DatabaseResult<(Value, Value)> {
 
 ### Locale, Country and Currency Samples {#locale-and-code-samples}
 
-Use `language_code()`, `country_code()`, `country_iso_alpha3()`, `currency_code()`, and `emoji()` for fixture values from the pinned upstream Faker catalog. `random_locale()` samples a locale identifier such as `en-GB` or `zh-Hant`. It corresponds to upstream Faker’s `locale()` formatter. OpenRust’s existing `locale()` reads the configured generator locale. The sample catalog includes historical identifiers. All six formatters support `unique`. Call these catalogs by name with `format`. The name `locale` samples fixture data and `faker.locale()` reads the configured generator locale.
+Use `language_code()`, `country_code()`, `country_iso_alpha3()`, `currency_code()`, and `emoji()` for fixture values from the pinned Faker catalog. `random_locale()` samples a locale identifier such as `en-GB` or `zh-Hant`. It corresponds to upstream Faker’s `locale()` formatter. The existing `locale()` reads the configured generator locale. The sample catalog includes historical identifiers. All six formatters support `unique`. Call these catalogs by name with `format`. The name `locale` samples fixture data and `faker.locale()` reads the configured generator locale.
 
 Use `toLower` and `toUpper` through `format` to convert UTF-8 text with Unicode case rules. An omitted argument yields an empty string.
 
@@ -666,7 +666,7 @@ Use `domain_word()?` to transliterate a generated surname to lowercase ASCII, an
 
 ### Email and Password Samples {#email-and-password-samples}
 
-Use `email()?` for a general address or `company_email()?` for an address on a generated domain. The simplified Chinese locale uses its free-provider list for general email. `safe_email()` uses reserved example domains and `free_email()` uses localized provider domains. Use `safe_email_domain()` and `free_email_domain()` to sample only the domain. Usernames use localized names or words with ASCII transliteration. If the result contains no usable characters, OpenRust generates an ASCII letter to preserve the infallible username and email methods. `password(min, max)?` generates printable ASCII from `!` through `~` with inclusive bounds in either order. The defaults are 6 and 20. These formatters support `unique`.
+Use `email()?` for a general address or `company_email()?` for an address on a generated domain. The simplified Chinese locale uses its free-provider list for general email. `safe_email()` uses reserved example domains and `free_email()` uses localized provider domains. Use `safe_email_domain()` and `free_email_domain()` to sample only the domain. Usernames use localized names or words with ASCII transliteration. If the result contains no usable characters, the generator produces an ASCII letter to preserve the infallible username and email methods. `password(min, max)?` generates printable ASCII from `!` through `~` with inclusive bounds in either order. The defaults are 6 and 20. These formatters support `unique`.
 
 ### Regional URL Templates {#regional-url-templates}
 
@@ -717,7 +717,7 @@ fn ascii_name_sample() -> DatabaseResult<(&'static str, &'static str)> {
 
 ### Phone and IMEI Samples {#phone-and-imei-samples}
 
-Use `phone_number()` for display numbers from the pinned upstream Faker regional providers. Where a locale has no PhoneNumber provider, it uses the US display templates. Bangladesh uses Bangla digits, while Vietnamese subscriber length follows the selected area code. Brazil also provides `phone_number_cleared()` for digits-only numbers and supports `unique()`. `e164_phone_number()` uses the pinned international templates and available regional overrides. It returns a plus sign followed by digits for test data. `imei()` returns 15 digits, including the Luhn check digit. All three support `unique`.
+Use `phone_number()` for display numbers from the pinned Faker regional providers. Where a locale has no PhoneNumber provider, it uses the US display templates. Bangladesh uses Bangla digits, while Vietnamese subscriber length follows the selected area code. Brazil also provides `phone_number_cleared()` for digits-only numbers and supports `unique()`. `e164_phone_number()` uses the pinned international templates and available regional overrides. It returns a plus sign followed by digits for test data. `imei()` returns 15 digits, including the Luhn check digit. All three support `unique`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -812,7 +812,7 @@ fn catalog_codes() -> DatabaseResult<(String, String)> {
 
 `uuid()` now generates UUID v4. Use `uuid3()` for the previous version 3 samples. `ulid()` combines the application clock in milliseconds with 80 random bits. To reproduce a ULID, fix both the clock and the seed. All three support `unique_with_reset(false)`.
 
-`mime_type()` samples a MIME type from the fixed upstream Faker catalog. `file_extension()` samples a MIME group and returns one of its extensions without a dot. Both support `unique`, as does the version 3 `uuid3()` formatter. `file(source_directory, target_directory, full_path)` copies a readable file from the top level of an existing directory to another existing directory. Its generated name retains the source extension. Rust uses explicit paths and returns an I/O error if copying fails.
+`mime_type()` samples a MIME type from the pinned Faker catalog. `file_extension()` samples a MIME group and returns one of its extensions without a dot. Both support `unique`, as does the version 3 `uuid3()` formatter. `file(source_directory, target_directory, full_path)` copies a readable file from the top level of an existing directory to another existing directory. Its generated name retains the source extension. Rust uses explicit paths and returns an I/O error if copying fails.
 
 ```rust
 use std::{io, path::{Path, PathBuf}};
@@ -876,7 +876,7 @@ fn sample_named_identity_and_image() -> DatabaseResult<(Value, Value)> {
 ```
 
 
-Use `ssn()` with `en-US`, `nino()` with `en-GB`, and `personal_identity_number(gender)` with `zh-TW` or `zh-Hant`. The US and British methods use the fixed upstream Faker ranges and prefix rules. The Taiwanese method computes the check digit and accepts `Some("male")`, `Some("female")`, or `None` for a random gender code. These methods generate test data, return an error for unsupported locales, and support `unique`.
+Use `ssn()` with `en-US`, `nino()` with `en-GB`, and `personal_identity_number(gender)` with `zh-TW` or `zh-Hant`. The US and British methods use the pinned Faker ranges and prefix rules. The Taiwanese method computes the check digit and accepts `Some("male")`, `Some("female")`, or `None` for a random gender code. These methods generate test data, return an error for unsupported locales, and support `unique`.
 
 The `ssn()` formatter also supports `th-TH`, `de-AT`, and `is-IS`. Thai uses the same upstream Faker format as US English. Austria and Iceland generate a date within the past 100 years and calculate the check digit. With `de-AT`, use `ssn_with_birthdate(Some(date))` to pass a `jiff::civil::Date`, or `None` to sample a date. Both SSN methods share the `unique` history.
 
@@ -1078,7 +1078,7 @@ fn modified_samples() -> DatabaseResult<(Option<i64>, i64)> {
 
 ### Corpus-Based Text {#corpus-text-samples}
 
-Use `real_text(max_nb_chars, index_size)?` or `real_text_between(min_nb_chars, max_nb_chars, index_size)?` to generate text from the fixed upstream Faker corpus with a weighted Markov chain. Use `None` for the default maximum of 200, minimum of 160, or context size of two, respectively. The context size accepts one through five. For `real_text_between`, the output has more than the minimum and at most the maximum number of Unicode characters. Unsupported locales, including Simplified Chinese, use the upstream English fallback. Traditional Chinese and Japanese sample by character. Persian `real_text` uses the upstream byte limit. Its `real_text_between` returns a retry error because the corpus has no uppercase starting words. Both methods support `unique`.
+Use `real_text(max_nb_chars, index_size)?` or `real_text_between(min_nb_chars, max_nb_chars, index_size)?` to generate text from the pinned Faker corpus with a weighted Markov chain. Use `None` for the default maximum of 200, minimum of 160, or context size of two, respectively. The context size accepts one through five. For `real_text_between`, the output has more than the minimum and at most the maximum number of Unicode characters. Unsupported locales, including Simplified Chinese, use the upstream English fallback. Traditional Chinese and Japanese sample by character. Persian `real_text` uses the upstream byte limit. Its `real_text_between` returns a retry error because the corpus has no uppercase starting words. Both methods support `unique`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1116,7 +1116,7 @@ fn blood_samples() -> DatabaseResult<(&'static str, &'static str, String)> {
 
 ### Color Samples {#color-samples}
 
-Use `hex_color()` for six-digit RGB hex, or `safe_hex_color()` for the fixed upstream Faker range `#000000` through `#00ffff` with paired hex digits. `rgb_color()` and `hsl_color()` return comma-separated values, and their `AsArray` variants return three integers. `rgb_css_color()` and `rgba_css_color()` produce CSS strings. `safe_color_name()` and `color_name()` use the upstream Faker catalog for the resolved locale when available and fall back to the default catalog. All ten formatters support `unique`.
+Use `hex_color()` for six-digit RGB hex, or `safe_hex_color()` for the pinned Faker range `#000000` through `#00ffff` with paired hex digits. `rgb_color()` and `hsl_color()` return comma-separated values, and their `AsArray` variants return three integers. `rgb_css_color()` and `rgba_css_color()` produce CSS strings. `safe_color_name()` and `color_name()` use the upstream Faker catalog for the resolved locale when available and fall back to the default catalog. All ten formatters support `unique`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1146,7 +1146,7 @@ fn named_color_samples() -> DatabaseResult<impl IntoIterator<Item = Value>> {
 
 ### Browser User Agents {#browser-user-agent-samples}
 
-Use `user_agent()?` for a random browser sample. Select a specific format with `firefox()?`, `chrome()`, `internet_explorer()`, `opera()`, `safari()` or `msedge()`. The samples use the fixed upstream Faker browser versions and platform tokens. Firefox samples a Gecko date in the application time zone. Use `mac_processor()`, `linux_processor()`, `windows_platform_token()`, `mac_platform_token()`, `linux_platform_token()` and `ios_mobile_token()` for individual tokens. All formatters support `unique`.
+Use `user_agent()?` for a random browser sample. Select a specific format with `firefox()?`, `chrome()`, `internet_explorer()`, `opera()`, `safari()` or `msedge()`. The samples use the pinned Faker browser versions and platform tokens. Firefox samples a Gecko date in the application time zone. Use `mac_processor()`, `linux_processor()`, `windows_platform_token()`, `mac_platform_token()`, `linux_platform_token()` and `ios_mobile_token()` for individual tokens. All formatters support `unique`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1159,7 +1159,7 @@ fn browser_samples() -> DatabaseResult<(String, String)> {
 
 ### Bank Identifiers {#bank-identifier-samples}
 
-Use `iban(country_code, prefix, length)` for IBAN samples with a modulo 97 checksum. Pass `None` for a random country or supply a two-letter code. Known countries use the fixed upstream Faker layouts. An unlisted code uses a numeric account body with the requested length, defaulting to 24 digits. The prefix replaces the beginning of that body and preserves leading zeros. Rust accepts uppercase ASCII letters and digits in the prefix and caps the account body at 30 characters. `swift_bic_number()` returns an 8- or 11-character sample. Both methods support `unique`.
+Use `iban(country_code, prefix, length)` for IBAN samples with a modulo 97 checksum. Pass `None` for a random country or supply a two-letter code. Known countries use the pinned Faker layouts. An unlisted code uses a numeric account body with the requested length, defaulting to 24 digits. The prefix replaces the beginning of that body and preserves leading zeros. Rust accepts uppercase ASCII letters and digits in the prefix and caps the account body at 30 characters. `swift_bic_number()` returns an 8- or 11-character sample. Both methods support `unique`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1250,7 +1250,7 @@ fn sample_named_regional() -> DatabaseResult<(Value, Value)> {
 ```
 
 
-Use `street_address()` for a street line and `address()` for a complete address sample. The US, French, simplified Chinese and traditional Chinese forms follow their respective upstream Faker layouts. US English, Simplified Chinese, and Traditional Chinese use the pinned upstream Faker city and street templates and address catalogs. Other locales may still use fake-rs components. Use `building_number()`, `secondary_address()`, `postcode()`, `state()`, and `state_abbr()` for individual fields. `title(Some("male"))` and `title(Some("female"))` select an honorific group. Use `title(None)` to sample either group. `title_male()` and `title_female()` select directly. These methods support `unique`.
+Use `street_address()` for a street line and `address()` for a complete address sample. The US, French, simplified Chinese and traditional Chinese forms follow their respective upstream Faker layouts. US English, Simplified Chinese, and Traditional Chinese use the pinned Faker city and street templates and address catalogs. Other locales may still use fake-rs components. Use `building_number()`, `secondary_address()`, `postcode()`, `state()`, and `state_abbr()` for individual fields. `title(Some("male"))` and `title(Some("female"))` select an honorific group. Use `title(None)` to sample either group. `title_male()` and `title_female()` select directly. These methods support `unique`.
 
 Use `area()` with Simplified Chinese to sample a district, and `street()` with Traditional Chinese to sample the street stem. Taiwanese city samples combine a county or municipality with one of its own districts. Both direct formatters support `unique`.
 
@@ -1316,7 +1316,7 @@ fn ugandan_address_sample() -> DatabaseResult<(String, &'static str)> {
 }
 ```
 
-Singapore English uses inherited surname-based street names, local street suffixes, and six-digit postcodes. Full addresses use a street number or a block number and unit line. The pinned upstream Faker provider returns literal patterns from `floor_number()` and `apartment_number()`, including in the full address. The regional formatters support `unique()`.
+Singapore English uses inherited surname-based street names, local street suffixes, and six-digit postcodes. Full addresses use a street number or a block number and unit line. The pinned Faker provider returns literal patterns from `floor_number()` and `apartment_number()`, including in the full address. The regional formatters support `unique()`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1626,7 +1626,7 @@ fn hungarian_and_fallback_address_samples() -> DatabaseResult<impl IntoIterator<
 }
 ```
 
-OpenRust exercises all 71 local Address providers from the pinned upstream Faker version. Address samples follow the local format and catalogs. Rust and PHP use independent random streams, so the same seed can produce different sample values.
+Address generation uses the 71 local Address providers from the pinned Faker version. Address samples follow the local format and catalogs. Rust and PHP use independent random streams, so the same seed can produce different sample values.
 
 ### Given Names by Gender {#given-names-by-gender}
 
@@ -1977,7 +1977,7 @@ fn baltic_driver_licence() -> DatabaseResult<String> {
 
 ### Malaysian registration plates {#malaysian-registration-plates}
 
-Use `jpj_number_plate()` with `ms-MY` to sample Malaysian registration plates. The weighted prefix catalogs, mixed-case special prefixes, and optional empty letters follow the pinned upstream Faker provider. The provider also exposes `peninsular_prefix()`, `sarawak_prefix()`, `sabah_prefix()`, `special_prefix()`, `valid_alphabet()`, and `number_sequence()`. All support `unique()`.
+Use `jpj_number_plate()` with `ms-MY` to sample Malaysian registration plates. The weighted prefix catalogs, mixed-case special prefixes, and optional empty letters follow the pinned Faker provider. The provider also exposes `peninsular_prefix()`, `sarawak_prefix()`, `sabah_prefix()`, `special_prefix()`, `valid_alphabet()`, and `number_sequence()`. All support `unique()`.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};
@@ -1989,7 +1989,7 @@ fn malaysian_plate_sample() -> DatabaseResult<String> {
 
 ### Polish registration plates {#polish-registration-plates}
 
-Use `license_plate()` with `pl-PL` for ordinary Polish plates. `license_plate_with_options(special, voivodeships, counties)` also accepts province and county names. When you enable special plates, include `army` or `services` in the province filter to select military or agency plates. A filter that matches no available name falls back to the available choices at that level. OpenRust selects the provider by locale. upstream Faker requires registering the Polish LicensePlate provider explicitly. Both Rust methods share the same `unique()` history.
+Use `license_plate()` with `pl-PL` for ordinary Polish plates. `license_plate_with_options(special, voivodeships, counties)` also accepts province and county names. When you enable special plates, include `army` or `services` in the province filter to select military or agency plates. A filter that matches no available name falls back to the available choices at that level. The generator selects the provider by locale. Upstream Faker requires registering the Polish LicensePlate provider explicitly. Both Rust methods share the same `unique()` history.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::factories::fake};

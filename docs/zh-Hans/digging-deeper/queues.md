@@ -256,7 +256,7 @@ Redis 将正延迟和任务预约的截止时间向上取整到毫秒。零延�
 
 设置 `QUEUE_CONNECTION=beanstalkd`，并配置 `BEANSTALKD_QUEUE_HOST`、`BEANSTALKD_QUEUE_PORT`（默认 11300）、`BEANSTALKD_QUEUE` 和 `BEANSTALKD_QUEUE_RETRY_AFTER`。运行 `./artisan queue:work beanstalkd --queue=default`。每个队列映射到一个 tube，服务端管理任务延迟和预约到期。Worker 超时应短于预约有效期。可用连接配置的 `block_for` 启用阻塞预约。
 
-确认和释放由持有预约的 TCP 会话执行。任务链分两次操作发布下一项和确认当前任务，两步之间崩溃可能重复发布后继任务。固定 Beanstalkd 驱动同样未提供 `queue:clear`。
+确认和释放由持有预约的 TCP 会话执行。任务链分两次操作发布下一项和确认当前任务，两步之间崩溃可能重复发布后继任务。参考版本的 Beanstalkd 驱动同样未提供 `queue:clear`。
 
 跨队列连接时，来源 Worker 按后继任务的连接、队列和延迟配置直接派发，再确认当前任务。目标派发和来源确认可以独立失败，任务处理器应保持幂等。
 

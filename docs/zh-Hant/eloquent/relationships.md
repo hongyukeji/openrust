@@ -438,7 +438,7 @@ pub async fn approved_subject_comments<M: Model>(
 
 ### 查詢所有多型目標型別
 
-使用非同步方法 `where_has_morph_all`、`where_doesnt_have_morph_all` 和 `has_morph_count_all` 對應 萬用字元查詢。這些方法先從模型表讀取不同的多型別名，目前查詢的篩選條件和作用域不參與這次讀取。請在關聯上註冊已儲存的別名。查詢缺少目標的記錄時，`where_doesnt_have_morph_all` 也會比對型別為空的記錄。
+使用非同步方法 `where_has_morph_all`、`where_doesnt_have_morph_all` 和 `has_morph_count_all` 對應萬用字元查詢。這些方法先從模型表讀取不同的多型別名，目前查詢的篩選條件和作用域不參與這次讀取。請在關聯上註冊已儲存的別名。查詢缺少目標的記錄時，`where_doesnt_have_morph_all` 也會比對型別為空的記錄。
 
 ```rust
 use openrust::database::{
@@ -1028,7 +1028,7 @@ pub async fn add_post_details(authors: &mut Collection<Author>) -> DatabaseResul
 
 在每一級模型的 `named_relations()` 中登錄對應關聯，再將 `posts.comments` 這類路徑傳給 `with_paths`。同一次呼叫中，共用前綴的路徑重用父級查詢。既有模型或集合可用 `load_paths`。未知或格式錯誤的路徑會回傳錯誤。
 
-在模型或集合上呼叫 `load_missing_paths(&["posts.comments"])`，可沿已登錄路徑補齊缺少的關聯。已載入結果會保留，包括空結果。缺少的後代會批次載入，多型目標依型別分組，根模型序列化時可讀到新增結果。需要補齊共用關聯模型的後代時，OpenRust 會在關聯快取中安裝新快照，先前持有的 `Arc` 仍指向舊快照。
+在模型或集合上呼叫 `load_missing_paths(&["posts.comments"])`，可沿已登錄路徑補齊缺少的關聯。已載入結果會保留，包括空結果。缺少的後代會批次載入，多型目標依型別分組，根模型序列化時可讀到新增結果。需要補齊共用關聯模型的後代時，ORM 會在關聯快取中安裝新快照，先前持有的 `Arc` 仍指向舊快照。
 
 末級缺少的關聯需要篩選時，請使用 `load_missing_path_with`。閉包接收分組查詢條件和末級關聯的資料表限定名稱，可搭配該路徑的欄位選擇。已載入的結果會保留，包括空結果。多型路徑的閉包須使用每個可達目標皆具備的欄位。
 
@@ -1047,7 +1047,7 @@ pub async fn fill_selected_comments<M: Model>(
 }
 ```
 
-一次設定多條路徑時，將多個 `MissingRelation` 項目傳給 `load_missing_paths_with`。各項目可設定各自的謂詞，多條路徑共用的父關聯只批次載入一次。重複路徑依 順序將後宣告、先宣告的謂詞依序套用至同一條件群組。
+一次設定多條路徑時，將多個 `MissingRelation` 項目傳給 `load_missing_paths_with`。各項目可設定各自的謂詞，多條路徑共用的父關聯只批次載入一次。路徑重複時，在同一條件群組中先套用後宣告的謂詞，再套用先宣告的謂詞。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::{Collection, MissingRelation, Model}};
@@ -2189,7 +2189,7 @@ async fn find_related_batch<P: Model, R: Model>(
 }
 ```
 
-要求每個請求主鍵都存在時，用 `find_many_or_fail(parent, keys)`。若有鍵缺少，可以用 `find_many_or(parent, keys, fallback)` 提供傳回集合的非同步回呼。OpenRust 逐一核對主鍵，重複的 Pivot 列不會掩蓋缺少的鍵。查詢錯誤會直接傳回呼叫端。
+要求每個請求主鍵都存在時，用 `find_many_or_fail(parent, keys)`。若有鍵缺少，可以用 `find_many_or(parent, keys, fallback)` 提供傳回集合的非同步回呼。ORM 逐一核對主鍵，重複的 Pivot 列不會掩蓋缺少的鍵。查詢錯誤會直接傳回呼叫端。
 
 ```rust
 use openrust::database::{
@@ -2333,7 +2333,7 @@ fn touches() -> openrust::database::eloquent::Touches<Self> {
 }
 ```
 
-OpenRust 使用帶型別的關聯描述符傳遞時間戳記。OpenRust 在查詢和寫入時都保留全域作用域，因此租戶作用域可以阻止越界更新。
+ORM 使用帶型別的關聯描述符傳遞時間戳記。ORM 在查詢和寫入時都保留全域作用域，因此租戶作用域可以阻止越界更新。
 
 所屬模型是多型關聯時，透過 `Touches::morph_to` 傳入載入關聯時使用的描述符。框架根據已持久化的型別選擇已註冊模型，再用已持久化的 ID 比對該模型的所屬鍵。型別或 ID 為空時略過。未註冊的別名會回傳錯誤，需要讓子模型寫入和時間戳記更新一併回復時，請使用 `save_in_transaction`。
 

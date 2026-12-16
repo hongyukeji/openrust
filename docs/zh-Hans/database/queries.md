@@ -941,7 +941,7 @@ pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> 
 
 ### SQL Server 联结与限额写入 {#sql-server-bounded-writes}
 
-联结更新和删除使用 `FROM` 指定目标表或其别名。无联结时，正数限额使用 `TOP`。有排序时，SQL Server 通过带排序的 `TOP` 子查询确定目标行。按 行为，带联结或正数偏移的写入会忽略限额，限额为零也会省略 `TOP`。
+联结更新和删除使用 `FROM` 指定目标表或其别名。无联结时，正数限额使用 `TOP`。有排序时，SQL Server 通过带排序的 `TOP` 子查询确定目标行。带联结或正数偏移的写入会忽略限额，限额为零也会省略 `TOP`。
 
 ```rust
 use std::collections::BTreeMap;

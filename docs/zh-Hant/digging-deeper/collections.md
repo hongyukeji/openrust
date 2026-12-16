@@ -670,7 +670,7 @@ fn main() -> Result<(), CollectionError> {
 }
 ```
 
-用 `get_caching_iterator_with_full_cache()` 啟用 完整快取行為。項目值需要能複製，每個鍵保留最近回傳的值。`get_cache()` 提供已回傳的項目。需要跨多次走訪重用同一來源時，請用 `remember()`。
+用 `get_caching_iterator_with_full_cache()` 啟用完整快取行為。項目值需要能複製，每個鍵保留最近回傳的值。`get_cache()` 提供已回傳的項目。需要跨多次走訪重用同一來源時，請用 `remember()`。
 
 舊名稱 `contains_one_item()` 和 `contains_many_items()` 分別呼叫 `has_sole()` 和 `has_many()`。若要檢查是否恰有一項符合條件，請使用 `has_sole_where()`。
 

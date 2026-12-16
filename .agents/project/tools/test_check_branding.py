@@ -38,6 +38,37 @@ class BrandingTest(unittest.TestCase):
     def test_new_file_requires_its_own_decision(self):
         self.assertTrue(self.scan(self.notice, 'other.lARaVel'))
 
+    def test_source_variants_in_content_and_paths(self):
+        for word in ('LaRa-Vel', 'lara_vel', 'L.a.r.a.v.e.l', 'Go Ravel', '拉拉維爾', 'Laravle'):
+            with self.subTest(word=word):
+                self.assertTrue(self.scan(self.notice + '\n' + word))
+                self.assertTrue(self.scan(self.notice, word))
+                (self.base / word).unlink()
+
+    def test_documentation_rejects_stale_copy(self):
+        name = 'docs/guide.md'
+        path = self.base / name
+        path.parent.mkdir()
+        for phrase in ('框架Composer', '固定 上游 Faker', '固定 助手', '固定 輔助工具',
+                       'other the framework App methods', '按 行为', '與 的 JSON', 'Like storage driver,',
+                       '没有框架 AI agent 运行时', '沒有框架 AI agent 執行環境',
+                       'does not include a framework AI agent runtime'):
+            with self.subTest(phrase=phrase):
+                path.write_text(phrase, encoding='utf-8')
+                self.assertTrue(check(self.base, [name], [])[0])
+        path.write_text('框架使用上游 Faker 词表。Use the framework API.', encoding='utf-8')
+        self.assertEqual(check(self.base, [name], [])[0], [])
+
+    def test_samples_and_real_identity(self):
+        for name in ('tests/search.rs', 'vendor/pkg/stubs/view.stub', 'docs/example.md'):
+            with self.subTest(name=name):
+                path = self.base / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('row("open_rust framework")', encoding='utf-8')
+                self.assertTrue(check(self.base, [name], [])[0])
+                path.write_text('APP_NAME=OpenRust\nuse openrust::db;\nrow("Orchid cookbook")', encoding='utf-8')
+                self.assertEqual(check(self.base, [name], [])[0], [])
+
     def test_retired_identifiers_are_always_rejected(self):
         self.assertTrue(self.scan(self.notice + '\nopenrust-test-artifacts'))
         self.assertTrue(self.scan(self.notice, 'openrust-test-fixture'))

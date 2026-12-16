@@ -256,7 +256,7 @@ Configure `failover.connections` in priority order. Publication tries the next c
 
 Set `QUEUE_CONNECTION=beanstalkd` and configure `BEANSTALKD_QUEUE_HOST`, `BEANSTALKD_QUEUE_PORT` (default 11300), `BEANSTALKD_QUEUE` and `BEANSTALKD_QUEUE_RETRY_AFTER`. Run `./artisan queue:work beanstalkd --queue=default`. A queue maps to a tube. The server manages delayed jobs and reservation expiry. Keep the worker timeout below the reservation lifetime. Use the connection’s `block_for` setting to allow blocking reservations.
 
-Reservation settlement uses the TCP session that owns the job. Chain handoff publishes the successor and acknowledges the current job in two operations. A crash between those operations can duplicate a successor. The fixed the framework Beanstalkd driver also leaves `queue:clear` unavailable.
+Reservation settlement uses the TCP session that owns the job. Chain handoff publishes the successor and acknowledges the current job in two operations. A crash between those operations can duplicate a successor. The Beanstalkd driver in the reference version also leaves `queue:clear` unavailable.
 
 Across queue connections, the source worker dispatches the successor directly using its connection, queue, and delay settings, then acknowledges the current job. Publication and source acknowledgment can fail independently. Keep job handlers idempotent.
 

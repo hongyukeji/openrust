@@ -4,7 +4,7 @@
 
 應用程式與 Worker 都需啟用 `sms`。關閉時骨架略過簡訊設定，框架不註冊傳送驅動程式與簡訊任務處理器。佇列和快取分別選擇驅動程式，單機使用資料庫佇列與檔案快取即可，無需 Redis 或簡訊專用資料表。
 
-`SMS_SENDER` 優先於 `SMS_DRIVER`，均未設定時使用 `log`。啟動時檢查預設設定、驅動程式註冊和佇列設定，不聯絡簡訊供應商。設定無效時回傳 簡訊 Provider 錯誤。
+`SMS_SENDER` 優先於 `SMS_DRIVER`，均未設定時使用 `log`。啟動時檢查預設設定、驅動程式註冊和佇列設定，不聯絡簡訊供應商。設定無效時回傳簡訊 Provider 錯誤。
 
 透過原生 `openrust_sms::sms` 模組使用應用的預設或具名簡訊設定傳送訊息。收件號碼須帶 `+` 和國家代碼，傳送時會移除空格、連字號、點和括號。
 
@@ -45,11 +45,11 @@ fake.assert_sent_where(|message| message.to() == "+15555550123");
 
 統一簡訊 API 使用與[檔案儲存](filesystem.md)相同的具名驅動程式設計。`Storage::disk` 依名稱選擇由已註冊驅動程式支援的磁碟，`Sms::driver` 同樣依名稱選擇由已註冊供應商驅動程式支援的簡訊設定。多個設定可共用同一個驅動程式，並各自指定參數。
 
-應用在 `sms` 設定區段 中提供預設的 `log` 設定。自訂設定載入器替換簡訊設定時，必須提供 `default` 及 `drivers` 下對應的具名設定；缺少設定會回傳錯誤。
+應用在 `sms` 設定區段中提供預設的 `log` 設定。自訂設定載入器替換簡訊設定時，必須提供 `default` 及 `drivers` 下對應的具名設定；缺少設定會回傳錯誤。
 
 ## 驅動程式生命週期 {#sms-driver-lifecycle}
 
-`SmsManager` 沿用 具名驅動程式模式。同一應用程式首次解析設定時建立驅動程式，後續呼叫重用該驅動程式及對應範本設定；不同設定、不同應用程式各自獨立。呼叫 `default_driver` 或預設傳送方法時讀取目前預設設定名稱。
+`SmsManager` 沿用具名驅動程式模式。同一應用程式首次解析設定時建立驅動程式，後續呼叫重用該驅動程式及對應範本設定；不同設定、不同應用程式各自獨立。呼叫 `default_driver` 或預設傳送方法時讀取目前預設設定名稱。
 
 更新設定或註冊替換工廠後，清除已解析驅動程式，再重新取得：
 
@@ -188,7 +188,7 @@ SMS_TENCENT_SDK_APP_ID=your-app-id
 SMS_TENCENT_SIGN_NAME="Your Brand"
 ```
 
-將以下欄位加入 `sms` 設定區段 的 `drivers.tencent`，並將 `id` 換成通過審核的範本 ID。
+將以下欄位加入 `sms` 設定區段的 `drivers.tencent`，並將 `id` 換成通過審核的範本 ID。
 
 ```rust
 "templates": {
@@ -222,7 +222,7 @@ SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
 SMS_TWILIO_FROM=+12025550100
 ```
 
-將以下欄位加入 `sms` 設定區段 的 `drivers.twilio`，並將範例 ID 換成你的 Twilio Content SID。
+將以下欄位加入 `sms` 設定區段的 `drivers.twilio`，並將範例 ID 換成你的 Twilio Content SID。
 
 ```rust
 "templates": {
@@ -242,7 +242,7 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage 傳送純文字
 
-設定 `SMS_SENDER=vonage` 並填寫 Vonage 憑證及傳送身分。每個具名設定在 `sms` 設定區段 中獨立設定 `api_key`、`api_secret`、`from` 和可選的 `endpoint`。驅動自動選擇 Unicode 編碼。需要業務追蹤識別碼或送達回執位址時，在設定中指定 `client_reference` 和 `status_callback`。
+設定 `SMS_SENDER=vonage` 並填寫 Vonage 憑證及傳送身分。每個具名設定在 `sms` 設定區段中獨立設定 `api_key`、`api_secret`、`from` 和可選的 `endpoint`。驅動自動選擇 Unicode 編碼。需要業務追蹤識別碼或送達回執位址時，在設定中指定 `client_reference` 和 `status_callback`。
 
 ```dotenv
 SMS_SENDER=vonage
@@ -373,7 +373,7 @@ fn failure(message: &'static str) -> NotificationError {
 }
 ```
 
-在 `sms` 設定區段 的 `drivers` 中增加具名設定，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。金鑰由環境設定提供。依名稱發送：
+在 `sms` 設定區段的 `drivers` 中增加具名設定，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。金鑰由環境設定提供。依名稱發送：
 
 ```rust
 use openrust_sms::{Sms, SmsMessage};

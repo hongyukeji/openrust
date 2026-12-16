@@ -38,7 +38,7 @@ pub(crate) const fn entries() -> &'static [MigrationEntry] {
 
 對 PostgreSQL 執行 `./artisan schema:dump --database=pgsql`，由 `pg_dump` 匯出 SQL 定義及遷移帳本。還原 SQL 檔案使用 `psql`，還原 PostgreSQL 封存檔使用 `pg_restore`。自訂傾印路徑使用 `.sql` 副檔名，並將對應的用戶端加入 PATH。設定直連端點時，工具使用該端點，預設檔名取設定中的連線名稱。 PostgreSQL 原生驅動程式與 SQLx 均支援快照匯出與還原。
 
-對 SQLite 執行 `./artisan schema:dump --database=sqlite`。快照儲存資料表、索引、檢視表、觸發器、虛擬表及遷移帳本，排除業務資料列、SQLite 內部表和虛擬表影子表。影子表由 SQLite 在還原時重建。OpenRust 使用內建 SQLite 連線匯出與還原，支援還原至記憶體資料庫。還原由框架開啟交易，自訂快照指令碼應由框架統一控制交易。
+對 SQLite 執行 `./artisan schema:dump --database=sqlite`。快照儲存資料表、索引、檢視表、觸發器、虛擬表及遷移帳本，排除業務資料列、SQLite 內部表和虛擬表影子表。影子表由 SQLite 在還原時重建。結構建構器使用內建 SQLite 連線匯出與還原，支援還原至記憶體資料庫。還原由框架開啟交易，自訂快照指令碼應由框架統一控制交易。
 
 ```sh
 ./artisan schema:dump --database=mysql
@@ -310,7 +310,7 @@ async fn create_users() -> DatabaseResult<()> {
 }
 ```
 
-多語言沿用現有 `__()` 與 的 JSON 翻譯檔案。例如在 `lang/zh-Hans/schema.json` 中設定：
+多語言沿用現有 `__()` 與分組 JSON 翻譯檔案。例如在 `lang/zh-Hans/schema.json` 中設定：
 
 ```json
 {
@@ -330,7 +330,7 @@ async fn create_users() -> DatabaseResult<()> {
 
 PostgreSQL、MySQL 與 MariaDB 會儲存這些註解；目前 SQLite、SQL Server 實作不儲存。每個資料庫物件僅儲存一條註解，其語言於遷移執行時決定。修改應用程式語言或已執行的建表遷移，不會自動更新資料庫註解。更新資料表註解使用新遷移中的 `table.comment(...)`。透過 Schema 修改欄位時，提供完整欄位定義並呼叫 `.comment(...).change()`；PostgreSQL 僅更新中繼資料時，可透過現有 `MigrationContext::statement` 執行可信的 `COMMENT ON COLUMN` 陳述式，無須另設 Schema API。
 
-初始應用程式遷移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。工作遷移統一建立與回復 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。應用程式專屬遷移使用正常時間戳記命名。Rust 以 `.rs` 檔案、註冊的遷移型別、非同步執行和 `Result` 對應 PHP 匿名類別及例外。既有資料庫若使用拆分的佇列遷移，須先備份並校準遷移記錄，再使用合併遷移；僅重新命名原始碼檔案無法完成升級。
+應用程式骨架包含三個初始遷移：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。工作遷移統一建立與回復 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。應用程式專屬遷移使用正常時間戳記命名。Rust 以 `.rs` 檔案、註冊的遷移型別、非同步執行和 `Result` 對應 PHP 匿名類別及例外。既有資料庫若使用拆分的佇列遷移，須先備份並校準遷移記錄，再使用合併遷移；僅重新命名原始碼檔案無法完成升級。
 
 ### 暫存資料表 {#temporary-tables}
 
@@ -980,7 +980,7 @@ fn change_region_code(table: &mut Blueprint) {
 
 #### 替換 MySQL 主鍵 {#replacing-a-mysql-primary-key}
 
-在同一個 MySQL 資料表變更回呼中依序緊接呼叫 `drop_primary()` 和 `primary(...)`，OpenRust 會產生一條 ALTER TABLE。自動遞增欄位須為某個可用索引的第一欄，例如下例的複合主鍵。儲存引擎支援時，可在新主鍵宣告中指定 `inplace()` 或 `lock("none")`。
+在同一個 MySQL 資料表變更回呼中依序緊接呼叫 `drop_primary()` 和 `primary(...)`，結構建構器會產生一條 ALTER TABLE。自動遞增欄位須為某個可用索引的第一欄，例如下例的複合主鍵。儲存引擎支援時，可在新主鍵宣告中指定 `inplace()` 或 `lock("none")`。
 
 ```rust
 use openrust::database::schema::Blueprint;
@@ -993,7 +993,7 @@ fn replace_import_key(table: &mut Blueprint) {
 
 #### 同時新增自動遞增欄位及主鍵 {#adding-an-auto-increment-column-and-a-primary-key}
 
-在既有 MySQL 資料表的同一個變更回呼中，宣告新的自動遞增欄位後，緊接著宣告包含該欄位的主鍵。OpenRust 會產生一條 ALTER TABLE。自動遞增欄位缺少其他支援索引時，應放在主鍵的第一欄。若已有主鍵，請在宣告新欄位前緊接呼叫 `drop_primary()`。
+在既有 MySQL 資料表的同一個變更回呼中，宣告新的自動遞增欄位後，緊接著宣告包含該欄位的主鍵。結構建構器會產生一條 ALTER TABLE。自動遞增欄位缺少其他支援索引時，應放在主鍵的第一欄。若已有主鍵，請在宣告新欄位前緊接呼叫 `drop_primary()`。
 
 ```rust
 use openrust::database::schema::Blueprint;

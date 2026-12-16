@@ -47,7 +47,7 @@ cargo build
 
 在 `config/mod.rs` 中增加 `mod passport;`，并在配置条目中增加 `("passport".to_owned(), passport::load(env)?),`，随后重新构建。这对应 PHP 载入发布配置的机制。发布的加载器与包默认值使用同一份实现。`config:cache` 保存解析后的值；加载新的环境变量前先清理配置缓存。
 
-`PASSPORT_CONNECTION` 为五个迁移定义选择命名连接；null 使用应用默认连接。迁移账本仍放在迁移命令选定的连接，保持框架职责。迁移显式读取所属应用配置，并发应用不会串用连接名。
+`PASSPORT_CONNECTION` 为五个迁移定义选择命名连接；null 使用应用默认连接。迁移账本仍放在迁移命令选定的连接。迁移显式读取所属应用配置，并发应用不会串用连接名。
 
 在 Provider boot 期间解析 `Passport`，在首次解析密钥服务前设置目录：
 

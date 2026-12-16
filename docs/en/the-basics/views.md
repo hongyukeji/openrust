@@ -150,7 +150,7 @@ The Engine contract takes an explicit view root for file access. Rendering throu
 
 ## Optimizing Views
 
-Blade templates compile on first use. When the source changes, OpenRust regenerates the compiled artifact in `view.compiled`, which defaults to `storage/framework/views`. To precompile views or clear the generated artifacts, run:
+Blade templates compile on first use. When the source changes, the Blade compiler regenerates the compiled artifact in `view.compiled`, which defaults to `storage/framework/views`. To precompile views or clear the generated artifacts, run:
 
 ```sh
 ./artisan view:cache

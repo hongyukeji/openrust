@@ -4,12 +4,10 @@
 
 **当前源码未提供。** 尚未提供 Valet DNS／TLS 守护进程、站点 parking 集成或 valet 命令。使用原生应用监听器或自行配置反向代理。
 
-本章保留框架导航路径供对照；存在导航入口不代表已经安装相应包，也不承诺对应 PHP API 兼容。
-
 ## 可用入口 {#available-entry-points}
 
-原生接口及用法见 [Installation](../getting-started/installation.md)。集成其他库或服务时，应用需实现适配层，并按该服务的契约验证生命周期、错误与凭据处理。
+现有接口与用法见 [Installation](../getting-started/installation.md)。
 
 ## 范围 {#scope}
 
-OpenRust 不提供此集成的安装命令。不要因存在此导航入口就将框架Composer 或 Artisan 命令照搬到 OpenRust。
+当前没有内置的 Valet 安装命令。需要外部工具时，请单独配置。

@@ -310,7 +310,7 @@ async fn create_users() -> DatabaseResult<()> {
 }
 ```
 
-For localization, reuse `__()` and framework grouped translations in JSON files. For example, put the following entries in `lang/zh-Hans/schema.json`:
+For localization, reuse `__()` and grouped JSON translation files. For example, put the following entries in `lang/zh-Hans/schema.json`:
 
 ```json
 {
@@ -330,7 +330,7 @@ The callback returns `DatabaseResult<()>` so translation errors can propagate wi
 
 PostgreSQL, MySQL, and MariaDB store these comments. The current SQLite and SQL Server implementations do not store them. Each database object stores one comment, selected when the migration runs. Changing application locale or editing an executed create migration does not rewrite existing comments. Use a new migration with `table.comment(...)` for table comments. To modify a column through Schema, provide its complete definition with `.comment(...).change()`. For a PostgreSQL metadata-only update, use `MigrationContext::statement` with a trusted `COMMENT ON COLUMN` statement; this does not require a new schema API.
 
-The initial application migrations follow the framework: `0001_01_01_000000_create_users_table`, `0001_01_01_000001_create_cache_table`, and `0001_01_01_000002_create_jobs_table`. The jobs migration creates and rolls back `jobs`, `job_batches`, `job_batch_jobs`, and `failed_jobs` together. Application-specific migrations use normal timestamped names. Rust uses `.rs` files, registered migration types, asynchronous execution and `Result` in place of PHP’s anonymous classes and exceptions. Existing databases created with separate queue migrations must have their migration history reconciled after backup before using the combined migration; renaming source files alone is insufficient.
+The starter includes three migrations: `0001_01_01_000000_create_users_table`, `0001_01_01_000001_create_cache_table`, and `0001_01_01_000002_create_jobs_table`. The jobs migration creates and rolls back `jobs`, `job_batches`, `job_batch_jobs`, and `failed_jobs` together. Application-specific migrations use normal timestamped names. Rust uses `.rs` files, registered migration types, asynchronous execution and `Result` in place of PHP’s anonymous classes and exceptions. Existing databases created with separate queue migrations must have their migration history reconciled after backup before using the combined migration; renaming source files alone is insufficient.
 
 ### Temporary Tables {#temporary-tables}
 
@@ -980,7 +980,7 @@ fn change_region_code(table: &mut Blueprint) {
 
 #### Replacing a MySQL Primary Key {#replacing-a-mysql-primary-key}
 
-Call `drop_primary()` immediately before `primary(...)` in the same MySQL table callback. OpenRust emits one ALTER TABLE statement. Keep an auto-increment column first in a suitable index, such as the new primary key in this example. Add index options such as `inplace()` or `lock("none")` to the replacement declaration when the engine supports them.
+Call `drop_primary()` immediately before `primary(...)` in the same MySQL table callback. The schema builder emits one ALTER TABLE statement. Keep an auto-increment column first in a suitable index, such as the new primary key in this example. Add index options such as `inplace()` or `lock("none")` to the replacement declaration when the engine supports them.
 
 ```rust
 use openrust::database::schema::Blueprint;
@@ -993,7 +993,7 @@ fn replace_import_key(table: &mut Blueprint) {
 
 #### Adding an Auto-Increment Column and a Primary Key {#adding-an-auto-increment-column-and-a-primary-key}
 
-On an existing MySQL table, declare the new auto-increment column immediately before its primary key in the same callback. OpenRust emits one ALTER TABLE statement. Keep the auto-increment column first in the primary key when it has no other supporting index. To replace an existing primary key, call `drop_primary()` immediately before the column declaration.
+On an existing MySQL table, declare the new auto-increment column immediately before its primary key in the same callback. The schema builder emits one ALTER TABLE statement. Keep the auto-increment column first in the primary key when it has no other supporting index. To replace an existing primary key, call `drop_primary()` immediately before the column declaration.
 
 ```rust
 use openrust::database::schema::Blueprint;

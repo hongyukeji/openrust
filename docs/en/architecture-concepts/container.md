@@ -50,7 +50,7 @@ An async service factory can take `&openrust::container::Container` to resolve d
 
 If a service factory returns a binding failure caused by an explicit `HttpError`, HTTP rendering uses that error's response status and headers. Register a typed exception renderer to map other factory errors to application-specific responses.
 
-Use `#[openrust::config::section(key = "api")]` on a synchronous function to replace an entire repository section. The function can take `&Environment` and returns `Result<T, ConfigError>` for a serializable `T`. In OpenRust, the replacement runs after the application's `with_config` loader and before providers register. Cached boots read the saved configuration.
+Use `#[openrust::config::section(key = "api")]` on a synchronous function to replace an entire repository section. The function can take `&Environment` and returns `Result<T, ConfigError>` for a serializable `T`. The replacement runs after the application's `with_config` loader and before providers register. Cached boots read the saved configuration.
 
 Derive `openrust::errors::Status` and add `#[status(503)]` to declare an HTTP status for an error. An enum can declare a default status and override it on individual variants. The default HTTP renderer uses the declaration for internal errors, including errors raised by service factories.
 
@@ -508,7 +508,7 @@ Tagged or computed collection factories use the existing typed collection contra
 
 For primitives, bind `$name` to `Vec<Arc<T>>` or `Vec<ParameterValue>`. For example, `needs_named::<Vec<Arc<String>>>("$names").give_config("app.names", None)` reads the current configuration array. The framework enables Serde's `rc` feature for these typed lists. Shared item references support values without `Clone`; heterogeneous carriers preserve null and are checked individually. These ownership representations add argument wrappers and reference counting.
 
-Primitive contextual closures execute inline in the constructor context, as in primitive resolver. They keep the constructor's parameter snapshot and do not create an additional service event/cache/history for `$name`. Normal dependency lookups inside the closure still follow ordinary container behavior. Async primitive closures can await initialization in that same context.
+Primitive contextual closures execute inline in the constructor context. They keep the constructor's parameter snapshot and do not create an additional service event/cache/history for `$name`. Normal dependency lookups inside the closure still follow ordinary container behavior. Async primitive closures can await initialization in that same context.
 
 A class variadic catches missing bindings and unresolved primitive dependency errors and returns an empty list for the whole argument, including a partially resolved service array. Business failures, type mismatches, dependency/alias cycles, async-required errors, provider failures and closed lifecycles propagate. Primitive variadic errors also propagate. Cancellation releases partial values under the originating context. Shared services and any values explicitly retained by application code keep their usual ownership.
 
@@ -590,7 +590,7 @@ async fn main() {
 
 `bind_method` replaces the declared body and skips its parameter injection and validation. `has_method_binding` checks the override; `call_method_binding` invokes it directly without adding a class context. Static adapters use `bind_static_method` and `call_static_method_binding`. `StaticCall::qualified` corresponds to a `Class::method` string and ignores method bindings, while `StaticCall::array` corresponds to a class-array callable and consults them. Invalid receiver forms or result contracts return typed errors.
 
-An actual callable object or static method establishes a class context only if that class is absent from the logical build stack. `Class@method` retains the parent context, as in the framework BoundMethod.callClass. Dependencies still enter their own normal construction contexts. Contexts are restored on every async poll and cancellation; separate applications and concurrent calls remain isolated. Application entry methods also establish the application Facade context. Running calls keep their selected override, original parameter ownership and receiver alive until completion or cancellation.
+An actual callable object or static method establishes a class context only if that class is absent from the logical build stack. `Class@method` retains the parent context. Dependencies still enter their own normal construction contexts. Contexts are restored on every async poll and cancellation; separate applications and concurrent calls remain isolated. Application entry methods also establish the application Facade context. Running calls keep their selected override, original parameter ownership and receiver alive until completion or cancellation.
 
 The compiled type `C` replaces PHP class-name reflection; Rust trait aliases and concrete classes do not gain automatic method projection. Callback adapters return `Result<R, BindingResolutionError>` for injection failures; `R` may itself be a domain result. Stored callbacks and the callable dispatch future are boxed to support asynchronous borrowing.
 
@@ -677,7 +677,7 @@ async fn main() {
 }
 ```
 
-`flush()` clears bindings, aliases and reverse aliases, explicit/shared/scoped instances, scoped registration and resolution history. It preserves contextual rules, tags, decorators, resolution/rebinding callbacks, method declarations/bindings and compiled class metadata, as in the base the framework Container. It also detaches caches from every active lifecycle of this container without closing those lifecycles. User values are released after the state change and outside registry/cache locks, allowing destructor reentry. Scoped cache values retire with neutral Facade, parameter and class contexts, both during flush and normal lifecycle closure. A destructor panic leaves the directory cleared and does not poison its lock.
+`flush()` clears bindings, aliases and reverse aliases, explicit/shared/scoped instances, scoped registration and resolution history. It preserves contextual rules, tags, decorators, resolution/rebinding callbacks, method declarations/bindings and compiled class metadata, as in the base container. It also detaches caches from every active lifecycle of this container without closing those lifecycles. User values are released after the state change and outside registry/cache locks, allowing destructor reentry. Scoped cache values retire with neutral Facade, parameter and class contexts, both during flush and normal lifecycle closure. A destructor panic leaves the directory cleared and does not poison its lock.
 
 Existing values held by application code and original factory snapshots remain usable. Already admitted constructions may finish with their old values, but cannot repopulate a removed/replaced binding or its history. This base-container operation does not reboot Application providers or clear independent Facade caches. Application teardown has its own lifecycle responsibility.
 
@@ -687,7 +687,7 @@ Rust uses typed definitions and owned ServiceKeys instead of a dynamically typed
 
 `resolve_environment_using(Some(Arc::new(callback)))` installs the base container's environment resolver; `None` clears it. Without a resolver, `current_environment_is(query)` returns `Ok(EnvironmentResult::Boolean(false))`. The base container does not parse environment files, match wildcards or reinterpret empty arguments. It forwards `EnvironmentQuery::Name` or `Names` exactly, preserving array order, duplicates and empty strings. Query strings are borrowed for the synchronous callback rather than copied.
 
-The resolver may return `EnvironmentResult::Boolean` or `String`, exactly preserving the supported PHP result shapes. `Result` propagates callback exceptions as container errors. `bool::from(result)` or `bool::from(&result)` applies PHP truthiness: only false, the empty string and the string "0" are false. The example deliberately defines an explicit custom policy that returns a name for an empty array; it does not describe the framework Application's default environment matcher.
+The resolver may return `EnvironmentResult::Boolean` or `String`, exactly preserving the supported PHP result shapes. `Result` propagates callback exceptions as container errors. `bool::from(result)` or `bool::from(&result)` applies PHP truthiness: only false, the empty string and the string "0" are false. The example deliberately defines an explicit custom policy that returns a name for an empty array; it does not describe the application’s default environment matcher.
 
 ```rust
 use openrust::{
@@ -1030,7 +1030,7 @@ For `Bind` and `BindWhen`, the internal lookup of the concrete implementation sk
 - `Config::<T>::new(key)` reads the current application's configuration. `with_default(value)` applies when the key is missing. An explicit null follows the parameter's normal null handling. Values must deserialize to the declared Rust type.
 - `Give::<T>::new(key)` selects a concrete service or a declared trait view. `with_parameters` passes a separate set of constructor arguments to that service. Use asynchronous resolution for implementations that need it.
 - `Tag::<T>::new(tag)` injects `TaggedServices<T>`. It resolves entries lazily and preserves registration order and duplicates. Supply the original container to `iter` or `collect_async` to resolve in the active lifecycle.
-- OpenRust's `CurrentResolving` attribute exposes `currently_resolving()` as a typed `ServiceKey`. It supplies null outside a constructor or method context.
+- The `CurrentResolving` attribute exposes `currently_resolving()` as a typed `ServiceKey`. It supplies null outside a constructor or method context.
 
 ```rust
 use openrust::{

@@ -256,7 +256,7 @@ Redis 將正延遲和工作保留的截止時間向上取整至毫秒。零延�
 
 設定 `QUEUE_CONNECTION=beanstalkd`，並設定 `BEANSTALKD_QUEUE_HOST`、`BEANSTALKD_QUEUE_PORT`（預設 11300）、`BEANSTALKD_QUEUE` 和 `BEANSTALKD_QUEUE_RETRY_AFTER`。執行 `./artisan queue:work beanstalkd --queue=default`。每個佇列對應一個 tube，由伺服器管理工作延遲與預約到期。Worker 逾時應短於預約有效期。可用連線設定的 `block_for` 啟用阻塞預約。
 
-確認和釋放由持有預約的 TCP 工作階段執行。工作鏈分兩次操作發佈下一項和確認目前工作，兩步之間當機可能重複發佈後繼工作。固定 Beanstalkd 驅動程式同樣未提供 `queue:clear`。
+確認和釋放由持有預約的 TCP 工作階段執行。工作鏈分兩次操作發佈下一項和確認目前工作，兩步之間當機可能重複發佈後繼工作。參考版本的 Beanstalkd 驅動程式同樣未提供 `queue:clear`。
 
 跨佇列連線時，來源 Worker 按後繼工作的連線、佇列和延遲設定直接派送，再確認目前工作。目的端派送和來源確認可以獨立失敗，工作處理常式應保持冪等。
 

@@ -50,7 +50,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 服务工厂的绑定失败若由显式 `HttpError` 引起，HTTP 渲染会使用该错误的状态和响应头。其他工厂错误可通过按错误类型注册的异常渲染器映射到应用响应。
 
-用 `#[openrust::config::section(key = "api")]` 标记同步函数，可替换配置仓库的整个配置段。函数可接收 `&Environment`，并返回可序列化类型的 `Result<T, ConfigError>`。OpenRust 在应用的 `with_config` 加载后、Provider 注册前执行替换。使用配置缓存启动时读取已保存的配置。
+用 `#[openrust::config::section(key = "api")]` 标记同步函数，可替换配置仓库的整个配置段。函数可接收 `&Environment`，并返回可序列化类型的 `Result<T, ConfigError>`。框架在应用的 `with_config` 加载后、Provider 注册前执行替换。使用配置缓存启动时读取已保存的配置。
 
 派生 `openrust::errors::Status` 并添加 `#[status(503)]`，可为错误声明 HTTP 状态码。枚举可声明默认状态，并在具体变体上覆盖。默认 HTTP 渲染器会读取内部错误的状态声明，包括服务工厂返回的错误。
 
@@ -275,7 +275,7 @@ fn main() {
 
 回调在新绑定或缓存提交后执行，错误和 panic 向调用方传播，不回滚已提交状态，失败事件中后续监听器不再执行。同服务递归通知在嵌套变更提交后返回循环错误。因此绑定登记方法返回 `Result`，应通过 `?` 传播错误；`instance` 和 `instance_named` 成功时返回传入的 `Arc`。
 
-`refresh::<T, _, _>(key, target, setter)` 对应 目标对象/方法刷新，接收明确的 `Arc` 目标与 setter，替代 PHP 方法名字符串。登记返回当前服务，不立即调用 setter，后续重绑定才调用。回调使用显式返回契约，在注册表锁外执行，保持应用及作用域隔离。门面 swap 先更新门面缓存，再绑定容器；监听器失败时两边的新值都保留。
+`refresh::<T, _, _>(key, target, setter)` 对应目标对象/方法刷新，接收明确的 `Arc` 目标与 setter，替代 PHP 方法名字符串。登记返回当前服务，不立即调用 setter，后续重绑定才调用。回调使用显式返回契约，在注册表锁外执行，保持应用及作用域隔离。门面 swap 先更新门面缓存，再绑定容器；监听器失败时两边的新值都保留。
 
 ```rust
 use std::sync::{Arc, Mutex};
@@ -508,7 +508,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 原始值的 `$name` 上下文可提供 `Vec<Arc<T>>` 或 `Vec<ParameterValue>`。例如 `needs_named::<Vec<Arc<String>>>("$names").give_config("app.names", None)` 读取当前配置数组；框架启用 Serde 的 `rc` 特性支持这些类型化列表。共享条目无需实现 Clone，异构载体保留 null 并逐项校验。所有权表示有参数包装与引用计数开销。
 
-原始值上下文闭包在构造上下文内直接执行，对应 原始值解析器；保留构造参数快照，不为 `$name` 增加服务事件、缓存或解析历史。闭包内的普通依赖仍按容器机制解析，异步闭包可在相同上下文等待初始化。
+原始值上下文闭包在构造上下文内直接执行；保留构造参数快照，不为 `$name` 增加服务事件、缓存或解析历史。闭包内的普通依赖仍按容器机制解析，异步闭包可在相同上下文等待初始化。
 
 类变参遇到缺少绑定或依赖中的原始值不可解析错误时，将整个参数回退为空列表，包括已经部分解析的服务数组。业务失败、类型错误、依赖/别名环、异步解析要求、Provider 失败和生命周期关闭仍传播；原始值变参的错误也传播。取消在原上下文释放部分条目，共享服务和应用主动保留的值仍按原所有权存活。
 
@@ -590,7 +590,7 @@ async fn main() {
 
 `bind_method` 替代原方法体，并跳过原参数注入与校验。`has_method_binding` 检查替代绑定，`call_method_binding` 直接执行它，不额外建立类上下文。静态重载为 `bind_static_method`、`call_static_method_binding`。`StaticCall::qualified` 对应 `Class::method` 字符串，不查询方法绑定；`StaticCall::array` 对应类数组调用，会查询绑定。错误的接收者形式或返回类型返回类型化错误。
 
-实际可调用的对象或静态方法，只在逻辑构造栈尚无该类时添加类上下文。`Class@method` 按框架BoundMethod.callClass 保留父上下文；依赖仍建立自己的正常构造上下文。逐次异步 poll 和取消时恢复上下文，保证并发与多应用隔离。Application 入口同时建立该应用的 Facade 上下文。进行中的调用保留选定绑定、原始参数与接收者，直到完成或取消。
+实际可调用的对象或静态方法，只在逻辑构造栈尚无该类时添加类上下文。`Class@method` 保留父上下文；依赖仍建立自己的正常构造上下文。逐次异步 poll 和取消时恢复上下文，保证并发与多应用隔离。Application 入口同时建立该应用的 Facade 上下文。进行中的调用保留选定绑定、原始参数与接收者，直到完成或取消。
 
 编译类型 `C` 替代 PHP 类名反射；Rust trait 别名与具体类之间不自动投影方法。适配器以 `Result<R, BindingResolutionError>` 传播注入错误，`R` 本身可为业务 Result。为支持异步借用，存储回调和调用分派 Future 使用 Box。
 
@@ -687,7 +687,7 @@ Rust 使用类型化定义和拥有所有权的 ServiceKey 替代动态 PHP 数�
 
 `resolve_environment_using(Some(Arc::new(callback)))` 安装基础容器环境解析回调，`None` 清除。无回调时，`current_environment_is(query)` 返回 `Ok(EnvironmentResult::Boolean(false))`。基础容器不解析环境文件、不匹配通配符，也不重新解释空参数，而是原样转交 `EnvironmentQuery::Name` 或 `Names`，保留数组顺序、重复项与空字符串。同步回调借用查询字符串，不复制参数。
 
-回调可返回 `EnvironmentResult::Boolean` 或 `String`，保留 PHP 支持的两种结果形状；`Result` 将回调异常作为容器错误传播。`bool::from(result)` 或 `bool::from(&result)` 按 PHP 真值转换，false、空字符串和字符串 "0" 为假。示例刻意采用显式自定义策略：空数组返回名称，并不代表框架Application 默认环境匹配规则。
+回调可返回 `EnvironmentResult::Boolean` 或 `String`，保留 PHP 支持的两种结果形状；`Result` 将回调异常作为容器错误传播。`bool::from(result)` 或 `bool::from(&result)` 按 PHP 真值转换，false、空字符串和字符串 "0" 为假。示例刻意采用显式自定义策略：空数组返回名称，并不代表 `Application` 默认环境匹配规则。
 
 ```rust
 use openrust::{
@@ -1030,7 +1030,7 @@ fn main() {
 - `Config::<T>::new(key)` 读取当前应用配置。`with_default(value)` 只在键缺失时生效，显式空值按参数的空值规则处理。配置值须可反序列化为声明的 Rust 类型。
 - `Give::<T>::new(key)` 选择具体服务或已声明的 trait 视图。`with_parameters` 为该服务单独传入构造参数。实现依赖异步初始化时使用异步解析。
 - `Tag::<T>::new(tag)` 注入 `TaggedServices<T>`。迭代时才解析条目，保留登记顺序和重复项。向 `iter` 或 `collect_async` 传入原容器，即可在当前作用域解析。
-- OpenRust 的 `CurrentResolving` 属性将 `currently_resolving()` 的结果作为类型化 `ServiceKey` 注入。构造和方法上下文之外返回空值。
+- `CurrentResolving` 属性将 `currently_resolving()` 的结果作为类型化 `ServiceKey` 注入。构造和方法上下文之外返回空值。
 
 ```rust
 use openrust::{

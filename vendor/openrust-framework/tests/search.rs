@@ -1080,8 +1080,8 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     };
     db.table(table)
         .insert(&[
-            row("OpenRust framework", "full text search foundation"),
-            row("OpenRust cookbook", "image tutorial"),
+            row("Orchid framework", "full text search foundation"),
+            row("Orchid cookbook", "image tutorial"),
             row("Organic gardening", "plant guide"),
         ])
         .await
@@ -1089,7 +1089,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
 
     let page = db
         .table(table)
-        .where_full_text(&["title", "body"], "openrust")
+        .where_full_text(&["title", "body"], "orchid")
         .order_by_column("id", "asc")
         .paginate_with(PageOptions {
             per_page: Some(1),
@@ -1101,10 +1101,10 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(page.total(), 2);
     assert_eq!(
         page.items()[0].get("title"),
-        Some(&Value::from("OpenRust cookbook"))
+        Some(&Value::from("Orchid cookbook"))
     );
     let mut model_query = Article::query_on(&db);
-    model_query.where_full_text(&["title", "body"], "openrust");
+    model_query.where_full_text(&["title", "body"], "orchid");
     let article = model_query
         .order_by_column("id", "asc")
         .first()
@@ -1113,15 +1113,15 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         .unwrap();
     assert_eq!(
         article.get_attribute("title"),
-        Some(&Value::from("OpenRust framework"))
+        Some(&Value::from("Orchid framework"))
     );
 
     db.table(table)
-        .r#where("title", "=", "OpenRust cookbook")
+        .r#where("title", "=", "Orchid cookbook")
         .update(BTreeMap::from([("slug".into(), "oxide-guide".into())]))
         .await
         .unwrap();
-    let page = Article::search_on(&db, "openrust")
+    let page = Article::search_on(&db, "orchid")
         .r#where("id", ">", 1)
         .order_by("id")
         .paginate(1)
@@ -1130,9 +1130,9 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(page.total(), 1);
     assert_eq!(
         page.items()[0].get_attribute("title"),
-        Some(&Value::from("OpenRust cookbook"))
+        Some(&Value::from("Orchid cookbook"))
     );
-    let simple = Article::search_on(&db, "openrust")
+    let simple = Article::search_on(&db, "orchid")
         .order_by("id")
         .simple_paginate(1)
         .page(2)
@@ -1140,10 +1140,10 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         .unwrap();
     assert_eq!(
         simple.items()[0].get_attribute("title"),
-        Some(&Value::from("OpenRust cookbook"))
+        Some(&Value::from("Orchid cookbook"))
     );
     assert!(!simple.has_more_pages());
-    let limited = Article::search_on(&db, "openrust").order_by("id").limit(1);
+    let limited = Article::search_on(&db, "orchid").order_by("id").limit(1);
     assert_eq!(limited.keys().await.unwrap(), [1]);
     assert_eq!(limited.get().await.unwrap().len(), 1);
     assert_eq!(
@@ -1153,7 +1153,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
             .unwrap()
             .unwrap()
             .get_attribute("title"),
-        Some(&Value::from("OpenRust framework"))
+        Some(&Value::from("Orchid framework"))
     );
     assert_eq!(limited.paginate(1).page(2).await.unwrap().total(), 2);
     assert_eq!(
@@ -1164,7 +1164,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         .table(table)
         .where_full_text_with(
             &["title", "body"],
-            "+openrust -cookbook",
+            "+orchid -cookbook",
             FullTextOptions::Boolean,
         )
         .get_rows()
@@ -1173,13 +1173,13 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(boolean.len(), 1);
     assert_eq!(
         boolean[0].get("title"),
-        Some(&Value::from("OpenRust framework"))
+        Some(&Value::from("Orchid framework"))
     );
     assert!(
         !db.table(table)
             .where_full_text_with(
                 &["title", "body"],
-                "openrust",
+                "orchid",
                 FullTextOptions::QueryExpansion
             )
             .get_rows()
@@ -1214,7 +1214,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
                 let result = transaction
                     .table(table)
                     .r#where("title", "=", "Organic gardening")
-                    .update(BTreeMap::from([("body".into(), "openrust example".into())]))
+                    .update(BTreeMap::from([("body".into(), "orchid example".into())]))
                     .await;
                 if attempt == 0 {
                     release.lock().unwrap().take().unwrap().send(()).unwrap();
@@ -1231,7 +1231,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(
         db.table(table)
-            .where_full_text(&["title", "body"], "openrust")
+            .where_full_text(&["title", "body"], "orchid")
             .get_rows()
             .await
             .unwrap()
@@ -1239,13 +1239,13 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
         3
     );
     db.table(table)
-        .r#where("title", "=", "OpenRust cookbook")
+        .r#where("title", "=", "Orchid cookbook")
         .delete()
         .await
         .unwrap();
     assert_eq!(
         db.table(table)
-            .where_full_text(&["title", "body"], "openrust")
+            .where_full_text(&["title", "body"], "orchid")
             .get_rows()
             .await
             .unwrap()

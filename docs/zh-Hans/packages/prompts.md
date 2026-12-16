@@ -2,14 +2,12 @@
 
 ## 支持状态 {#support-status}
 
-**部分原生支持。** 原生控制台输入、确认、选项与秘密输入见 Artisan。尚未提供完整框架Prompts 移植或独立 Prompts 包。
-
-本章保留框架导航路径供对照；存在导航入口不代表已经安装相应包，也不承诺对应 PHP API 兼容。
+**部分原生支持。** 原生控制台输入、确认、选项与秘密输入见 Artisan。尚未提供完整的 Prompts 移植或独立 Prompts 包。
 
 ## 可用入口 {#available-entry-points}
 
-原生接口及用法见 [Artisan Console](../digging-deeper/artisan.md)。集成其他库或服务时，应用需实现适配层，并按该服务的契约验证生命周期、错误与凭据处理。
+现有接口与用法见 [Artisan Console](../digging-deeper/artisan.md)。
 
 ## 范围 {#scope}
 
-OpenRust 不提供此集成的安装命令。不要因存在此导航入口就将框架Composer 或 Artisan 命令照搬到 OpenRust。
+当前没有内置的 Prompts 安装命令。需要外部工具时，请单独配置。

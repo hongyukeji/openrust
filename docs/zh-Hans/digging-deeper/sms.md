@@ -45,11 +45,11 @@ fake.assert_sent_where(|message| message.to() == "+15555550123");
 
 统一短信 API 使用与[文件存储](filesystem.md)相同的具名驱动设计。`Storage::disk` 按名称选择由已注册驱动支持的磁盘，`Sms::driver` 同样按名称选择由已注册供应商驱动支持的短信配置。多个配置可以复用同一驱动，并分别设置参数。
 
-应用在 `sms` 配置段 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。
+应用在 `sms` 配置段中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。
 
 ## 驱动生命周期 {#sms-driver-lifecycle}
 
-`SmsManager` 沿用 具名驱动模式。同一应用首次解析配置时创建驱动，后续调用复用该驱动及对应模板设置；不同配置、不同应用各自独立。调用 `default_driver` 或默认发送方法时读取当前默认配置名。
+`SmsManager` 沿用具名驱动模式。同一应用首次解析配置时创建驱动，后续调用复用该驱动及对应模板设置；不同配置、不同应用各自独立。调用 `default_driver` 或默认发送方法时读取当前默认配置名。
 
 更新配置或注册替换工厂后，清除已解析驱动，再重新获取：
 
@@ -188,7 +188,7 @@ SMS_TENCENT_SDK_APP_ID=your-app-id
 SMS_TENCENT_SIGN_NAME="Your Brand"
 ```
 
-把下面的字段加到 `sms` 配置段 的 `drivers.tencent`，将 `id` 换成审核通过的模板 ID。
+把下面的字段加到 `sms` 配置段的 `drivers.tencent`，将 `id` 换成审核通过的模板 ID。
 
 ```rust
 "templates": {
@@ -222,7 +222,7 @@ SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
 SMS_TWILIO_FROM=+12025550100
 ```
 
-把下面的字段加到 `sms` 配置段 的 `drivers.twilio`，将示例 ID 换成你的 Twilio Content SID。
+把下面的字段加到 `sms` 配置段的 `drivers.twilio`，将示例 ID 换成你的 Twilio Content SID。
 
 ```rust
 "templates": {
@@ -242,7 +242,7 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage 发送纯文本
 
-设置 `SMS_SENDER=vonage` 并填写 Vonage 凭据及发送身份。每个具名配置在 `sms` 配置段 中独立设置 `api_key`、`api_secret`、`from` 和可选的 `endpoint`。驱动自动选择 Unicode 编码。需要业务跟踪标识或送达回执地址时，在配置中设置 `client_reference` 和 `status_callback`。
+设置 `SMS_SENDER=vonage` 并填写 Vonage 凭据及发送身份。每个具名配置在 `sms` 配置段中独立设置 `api_key`、`api_secret`、`from` 和可选的 `endpoint`。驱动自动选择 Unicode 编码。需要业务跟踪标识或送达回执地址时，在配置中设置 `client_reference` 和 `status_callback`。
 
 ```dotenv
 SMS_SENDER=vonage
@@ -373,7 +373,7 @@ fn failure(message: &'static str) -> NotificationError {
 }
 ```
 
-在 `sms` 配置段 的 `drivers` 中增加具名配置，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。密钥由环境配置提供。按名称发送：
+在 `sms` 配置段的 `drivers` 中增加具名配置，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。密钥由环境配置提供。按名称发送：
 
 ```rust
 use openrust_sms::{Sms, SmsMessage};

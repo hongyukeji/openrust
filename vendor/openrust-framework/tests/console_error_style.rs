@@ -24,12 +24,16 @@ scene_style!(OutputStyle, |s: &OutputStyle<'_>| json!([
     s.new_line_written()
 ]));
 scene_style!(ConsoleStyle, |_: &ConsoleStyle<'_>| Value::Null);
+fn error_info(aware: bool) -> Value {
+    json!({"new_line_aware":aware,"is_laravel_style":false,"failure":false})
+}
+
 fn scene<S: SceneStyle>(original: &mut S, c: &Value) -> Value {
     original.title("Main").unwrap();
     original.write("tail", false).unwrap();
     let mut error = original.error_style();
     let aware = error.as_output().as_new_line_aware().is_some();
-    let mut info = json!({"new_line_aware":aware,"is_laravel_style":false,"failure":false});
+    let mut info = error_info(aware);
     match c["variant"].as_u64().unwrap() {
         1 => {
             error.set_verbosity(OutputVerbosity::Verbose);
@@ -65,7 +69,7 @@ async fn async_scene<S: SceneStyle>(original: &mut S, c: &Value) -> Value {
     original.write("tail", false).unwrap();
     let mut error = original.error_style();
     let aware = error.as_output().as_new_line_aware().is_some();
-    let mut info = json!({"new_line_aware":aware,"is_laravel_style":false,"failure":false});
+    let mut info = error_info(aware);
     error.text("Error text").unwrap();
     error.error("Failure").unwrap();
     error.new_line(2).unwrap();

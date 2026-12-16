@@ -150,7 +150,7 @@ Engine 契約要求明確提供檢視根目錄，用以限定檔案讀取範圍�
 
 ## 最佳化視圖
 
-Blade 範本在首次使用時編譯。來源檔案變更後，OpenRust 會在 `view.compiled` 重新產生編譯成品，預設目錄為 `storage/framework/views`。可以使用 Artisan 預先編譯視圖或清除編譯成品。
+Blade 範本在首次使用時編譯。來源檔案變更後，Blade 編譯器會在 `view.compiled` 重新產生編譯成品，預設目錄為 `storage/framework/views`。可以使用 Artisan 預先編譯視圖或清除編譯成品。
 
 ```sh
 ./artisan view:cache

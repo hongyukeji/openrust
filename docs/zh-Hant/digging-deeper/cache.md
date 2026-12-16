@@ -113,7 +113,7 @@ MEMCACHED_PORT=11211
 
 用 `DYNAMODB_CACHE_TABLE` 指定表名，以 `AWS_DEFAULT_REGION` 指定區域。可以設定 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和選用的 `AWS_SESSION_TOKEN`，也可使用 AWS SDK 憑證鏈。DynamoDB Local 等自訂端點使用 `DYNAMODB_ENDPOINT`。
 
-`config/cache.rs` 中的 `attributes` 支援自訂 `key`、`value` 和 `expiration` 欄位名稱。分割區索引鍵和 TTL 設定需要與資料表一致。OpenRust 使用 JSON、位元組和 DynamoDB 原生數值儲存快取值。`forever` 與省略 TTL 的原子 `add` 會將到期時間設在五年後。
+`config/cache.rs` 中的 `attributes` 支援自訂 `key`、`value` 和 `expiration` 欄位名稱。分割區索引鍵和 TTL 設定需要與資料表一致。快取儲存區使用 JSON、位元組和 DynamoDB 原生數值儲存快取值。`forever` 與省略 TTL 的原子 `add` 會將到期時間設在五年後。
 
 此驅動程式支援驗證擁有者的鎖定。省略租期或設定為零時使用 24 小時。快取標籤和整表清除不可用。可透過 `./artisan cache:forget <key> dynamodb` 刪除單一項目。
 
@@ -127,7 +127,7 @@ CACHE_STORAGE_DISK=local
 CACHE_STORAGE_PATH=framework/cache/items
 ```
 
-本機磁碟與 S3 共用相同的快取介面。到期或無法讀取的記錄視為未命中，後續寫入可以覆蓋到期檔案，清除也可刪除這些檔案。和 磁碟驅動程式相同，讀取後修改並寫回的操作沒有跨程序原子性。此驅動程式沒有鎖與標籤。
+本機磁碟與 S3 共用相同的快取介面。到期或無法讀取的記錄視為未命中，後續寫入可以覆蓋到期檔案，清除也可刪除這些檔案。讀取後修改並寫回的操作沒有跨程序原子性。此驅動程式沒有鎖與標籤。
 
 `./artisan cache:clear storage` 會清除快取目錄中所有前綴的檔案。快取路徑為空時，會清除所選磁碟內的檔案。磁碟同時保存一般檔案時，請使用專用快取目錄。
 
@@ -266,7 +266,7 @@ pub async fn report() -> CacheResult<Option<Value>> {
 
 `cache!()` 或 `openrust::support::cache()` 取得目前應用程式的快取管理員。呼叫 `.store(None)?` 取得預設儲存庫。`cache!(key).await?` 回傳 `Option<Value>`，`cache!(key, default).await?` 支援預設值。
 
-寫入形式接受至少一組鍵值和 `Option<Ttl>`。與固定 輔助工具一致，它只寫入第一項。需要寫入全部項目時使用 `Cache::put_many`。
+寫入形式接受至少一組鍵值和 `Option<Ttl>`。此函式只寫入第一項。需要寫入全部項目時使用 `Cache::put_many`。
 
 ```rust
 use openrust::{cache, cache::{CacheResult, Ttl, Value}};
@@ -436,7 +436,7 @@ pub async fn generate_report() -> CacheResult<&'static str> {
 ./artisan cache:clear redis --tags=reports,daily
 ```
 
-清鎖命令會清除所選鎖儲存內的所有鎖，包括共用相同後端的其他前綴。陣列和檔案儲存分別保存鎖與一般項目。資料庫需要獨立的鎖資料表。Redis 會清空整個專用鎖資料庫。同一 Redis 執行個體應使用不同的邏輯資料庫編號。不同入口設定相同編號時，OpenRust 會先核對 Redis 執行個體識別碼，連線需允許 `INFO SERVER`。
+清鎖命令會清除所選鎖儲存內的所有鎖，包括共用相同後端的其他前綴。陣列和檔案儲存分別保存鎖與一般項目。資料庫需要獨立的鎖資料表。Redis 會清空整個專用鎖資料庫。同一 Redis 執行個體應使用不同的邏輯資料庫編號。不同入口設定相同編號時，快取儲存區會先核對 Redis 執行個體識別碼，連線需允許 `INFO SERVER`。
 
 僅清除鎖支援獨立的 Redis 邏輯資料庫或獨立的 Redis Cluster。Redis 會清空整個鎖後端。快取連線與鎖連線須指向不同的邏輯資料庫或叢集。涉及叢集時，需允許 `CLUSTER INFO`、`CLUSTER NODES`，直連的一端另需允許 `INFO CLUSTER`，以便框架在清除前辨識指向同一叢集的別名。 [Redis 叢集設定](../database/redis.md)
 

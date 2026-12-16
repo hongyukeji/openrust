@@ -127,7 +127,7 @@ CACHE_STORAGE_DISK=local
 CACHE_STORAGE_PATH=framework/cache/items
 ```
 
-Local and S3 disks use the same cache API. Expired or unreadable records are cache misses. Expired files can be overwritten by a later write or removed by a clear. Like storage driver, read-modify-write operations do not provide cross-process atomicity. This driver has no cache locks or tags.
+Local and S3 disks use the same cache API. Expired or unreadable records are cache misses. Expired files can be overwritten by a later write or removed by a clear. Read-modify-write operations do not provide cross-process atomicity. This driver has no cache locks or tags.
 
 `./artisan cache:clear storage` clears all cache-directory files across cache prefixes. An empty cache path clears files across the selected disk. Use a dedicated cache directory on a disk shared with ordinary files.
 
@@ -266,7 +266,7 @@ On Redis, `flush_stale().await?` forwards to the selected tags and removes stale
 
 `cache!()` or `openrust::support::cache()` resolves the current application's manager. Use `.store(None)?` on it to get the default repository. `cache!(key).await?` reads a value as `Option<Value>`, and `cache!(key, default).await?` supplies a default.
 
-The write form accepts a nonempty set of key/value pairs and an `Option<Ttl>`. Like the fixed the framework helper, it writes the first entry. Use `Cache::put_many` to write all entries.
+The write form accepts a nonempty set of key/value pairs and an `Option<Ttl>`. Only the first entry is written. Use `Cache::put_many` to write all entries.
 
 ```rust
 use openrust::{cache, cache::{CacheResult, Ttl, Value}};
@@ -436,9 +436,9 @@ Use `Cache::flush_locks().await?` for the default store, or `Cache::store(Some("
 ./artisan cache:clear redis --tags=reports,daily
 ```
 
-The lock command clears all locks in the selected lock store, including locks from other prefixes that share that backend. Array and file stores keep lock records separate from value records. Database stores require a separate lock table. Redis clears the entire dedicated lock database. Use a different database number on a shared Redis server. For different addresses with the same database number, OpenRust checks the Redis server IDs before clearing. The connection must permit `INFO SERVER` in that case.
+The lock command clears all locks in the selected lock store, including locks from other prefixes that share that backend. Array and file stores keep lock records separate from value records. Database stores require a separate lock table. Redis clears the entire dedicated lock database. Use a different database number on a shared Redis server. For different addresses with the same database number, the cache store checks the Redis server IDs before clearing. The connection must permit `INFO SERVER` in that case.
 
-Lock-only clearing supports a dedicated standalone database or a dedicated cluster. Redis flushes the entire lock backend. The cache and lock connections must point to different databases or clusters. When a cluster is involved, allow `CLUSTER INFO`, `CLUSTER NODES`, and `INFO CLUSTER` on a standalone peer so OpenRust can detect aliases before clearing. [Redis cluster setup](../database/redis.md)
+Lock-only clearing supports a dedicated standalone database or a dedicated cluster. Redis flushes the entire lock backend. The cache and lock connections must point to different databases or clusters. When a cluster is involved, allow `CLUSTER INFO`, `CLUSTER NODES`, and `INFO CLUSTER` on a standalone peer so the cache store can detect aliases before clearing. [Redis cluster setup](../database/redis.md)
 
 `--tags` clears matching tagged values. Combining nonempty `--tags` with `--locks` fails.
 
