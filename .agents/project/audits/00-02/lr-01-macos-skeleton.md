@@ -6,6 +6,8 @@
 
 Windows x64，`e19dcc43a` 隔离快照叠加 Windows 编译修复及本批 Rust 文件，Rust 1.99.0，守卫 `rel-v01-e19`，`cargo test --locked --config profile.dev.debug=0 -p openrust --test local_startup_callbacks --test deferred_lifecycle` 共 21 项通过。验证混合注册顺序、回调读最终配置、工厂首次解析才构造、真实 HTTP 与 Artisan、失败及并发加载。最终候选及完整预设复验继续由 REL-V01 跟踪。
 
+已推送快照 `a6b83d8ef` 在 Windows x64 使用 Rust 1.99.0 及同一守卫运行 `cargo test --locked --config profile.dev.debug=0 -p openrust --test configuration_cache --test local_startup_callbacks`，5 项通过。真实 Artisan 与 HTTP 共用缓存快照，覆盖更新、显式环境和缓存路径、损坏缓存错误，以及延迟 Provider 的启动配置顺序与按需构造。
+
 
 ## 2026-12-16 · LR-01-E 同步配置与应用启动回调
 
