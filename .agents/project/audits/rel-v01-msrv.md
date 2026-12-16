@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 0286c8e9d，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_testing --test testing_refresh_database -- --test-threads=1 managed_mysql mysql_recovers_a_fixture automatic_mysql automatic_refresh_creates_and_removes_its_own_mysql mysql_test_transaction_shares compiled_artisan_seeding_uses`，REQUIRE_MYSQL=1 与 TEST_MYSQL_URL。恢复误删的 owns_admin 后，Docker MySQL 8.4.13 强制安全传输，8/8 通过：旧配置拒绝、并发隔离、进程强杀恢复、HTTP 与 Artisan 事务、保存点、失败清理及基线。结束时两个 test_db_ 库均无会话锁及活动连接，随独占容器回收。日志 target/tmp/rel-p0-my-owner-0286-2.log。三语内容、rustfmt、git diff --check 通过；未验 Unix 套接字。
+
+LR-03 迁移影响（0286c8e9d）：受管 MySQL 测试库、refresh_database 及恢复回执仅使用 mysql_async。移除 native_driver=false，原生不支持的套接字配置改用 TCP；普通应用连接另行迁移。
+
 基于已推送 2c3369f0e，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test testing_refresh_database -- automatic_refresh_isolates_postgres automatic_postgres_`，Docker PostgreSQL 18，TEST_POSTGRES_URL、REQUIRE_POSTGRES=1。3/3 通过：启动拒绝 SQLx，HTTP /records、migrate:status 及重连时驱动、库名、所有权标记校验，基线播种失败清理。psql 复核 test_db_ 前缀库为 0。日志 target/tmp/rel-p0-pg-owner-2c33-2.log。三语内容、rustfmt、git diff --check 通过。独立 SQLx 观察连接仍在测试中使用。
 
 LR-03 迁移影响（2c3369f0e）：PostgreSQL 自动测试库统一使用 tokio-postgres，refresh_database 配置及受管库重连禁止 native_driver=false，使用方删除此设置。非受管直连 SQLx 路径另行迁移。

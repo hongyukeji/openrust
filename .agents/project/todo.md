@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 / LR-03：MySQL 受管测试库原生连接、进程中断恢复已验；待完成普通应用 SQLx 清理和 Unix 套接字回归。
+
 P0 / LR-03：PostgreSQL 受管测试库仅用原生连接，已验拒绝旧配置、重连与失败回收。继续清理非受管 SQLx 连接和 MySQL 测试库路径。
 
 P0 / LR-03：原生 PostgreSQL 和 MySQL 缺库确认通过 Artisan 内核实测，Windows 终端按键已覆盖 MySQL 拒绝与确认建库。

@@ -148,7 +148,7 @@ async fn populate(
 
 用 `TestApp::mysql` 在专用 MySQL 测试服务器上分配独立库。在 Builder 中注册迁移和 Seeder，再通过 Artisan 执行。账号需要创建及删除测试库、创建归属标记例程，以及读取 `performance_schema` 中服务活动表的权限。
 
-MySQL 测试库的准备和应用查询默认使用原生 TCP 驱动。在管理 URL 中加入 `native_driver=false` 即可使用 SQLx。使用 `TestApp::recover_mysql` 回收测试库时，传入相同的驱动选项。
+受管 MySQL 测试库的创建、应用查询和 `TestApp::recover_mysql` 回收均使用 `mysql_async`。请从管理 URL 和连接配置中移除 `native_driver=false`。可使用 TCP，或在 Unix 上指定 UTF-8 套接字路径并设置 `ssl_mode=disabled`。
 
 ```rust
 use openrust::testing::TestApp;

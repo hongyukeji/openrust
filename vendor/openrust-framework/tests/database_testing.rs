@@ -363,7 +363,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
                     (
                         "database".into(),
                         json!({
-                            "default": "mysql", "connections": {"mysql": {"url": url, "native_driver": false}},
+                            "default": "mysql", "connections": {"mysql": {"url": url}},
                         }),
                     ),
                 ]
@@ -518,14 +518,19 @@ fn write_item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
-fn mysql_fixture_admin_url(url: &str) -> Result<url::Url, url::ParseError> {
-    let mut url = url::Url::parse(url)?;
-    if let Ok(native_driver) = std::env::var("DB_MYSQL_NATIVE_DRIVER") {
-        url.query_pairs_mut()
-            .append_pair("native_driver", &native_driver);
-    }
-    Ok(url)
+#[tokio::test]
+async fn managed_mysql_rejects_sqlx_before_allocation() {
+    let result = TestApp::mysql(
+        "mysql://localhost:1/source?native_driver=false",
+        |builder| builder,
+    )
+    .await;
+    let Err(error) = result else {
+        panic!("受管测试库不应允许 SQLx");
+    };
+    assert!(error.to_string().contains("native_driver"), "{error}");
 }
+
 #[tokio::test]
 async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
 -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -533,7 +538,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
-    let admin_url = mysql_fixture_admin_url(&url)?;
+    let admin_url = url::Url::parse(&url)?;
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
     let mut server = MySqlConnection::connect(&url).await?;
@@ -552,9 +557,8 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     second.assert_database_count("items", 0).await?;
     let first_db = first.database().await?;
     let second_db = second.database().await?;
-    let native_driver = std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() != Ok("false");
-    assert_eq!(first_db.uses_native_driver(), native_driver);
-    assert_eq!(second_db.uses_native_driver(), native_driver);
+    assert!(first_db.uses_native_driver());
+    assert!(second_db.uses_native_driver());
     let first_name = first_db.get_database_name().to_owned();
     let second_name = second_db.get_database_name().to_owned();
     assert_ne!(first_name, second_name);
@@ -610,7 +614,7 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
-    let admin_url = mysql_fixture_admin_url(&url)?;
+    let admin_url = url::Url::parse(&url)?;
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
     const CHILD_DIRECTORY: &str = "TEST_MYSQL_RECOVERY_CHILD";

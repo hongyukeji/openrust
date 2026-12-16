@@ -20,7 +20,7 @@ use super::super::{
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
-    test_mysql::{MySqlTestConnectOptions, MySqlTestOwner, TestPool as MySqlTestPool},
+    test_mysql::{MySqlTestConnectOptions, MySqlTestOwner},
     test_owners::ServerTestOwner,
     test_postgres::PostgresTestOwner,
 };
@@ -1244,32 +1244,33 @@ fn mysql(
             );
             if let Some(owner) = mysql_test_owner {
                 pool = pool.with_test_owner(owner);
-                owner.attach(MySqlTestPool::Native(pool.clone()));
+                owner.attach(pool.clone());
             }
             pools.push(pool);
         }
         return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
     }
+    if mysql_test_owner.is_some() {
+        return Err(invalid(if config.boolean("native_driver", true)? {
+            "unix_socket"
+        } else {
+            "native_driver"
+        }));
+    }
     let options = mysql_sqlx_options(config, root, &options)?;
     let pools = hosts
         .into_iter()
         .map(|host| {
-            let verify_owner = mysql_test_owner.cloned();
-            let active_owner = mysql_test_owner.cloned();
             let init_sql = init_sql.clone();
-            let pool = MySqlPoolOptions::new()
+            MySqlPoolOptions::new()
                 .max_connections(max)
                 .acquire_timeout(timeout)
                 .idle_timeout(lifetime.idle_timeout)
                 .max_lifetime(lifetime.max_lifetime)
                 .test_before_acquire(false)
                 .after_connect(move |connection, _| {
-                    let owner = verify_owner.clone();
                     let statements = init_sql.clone();
                     Box::pin(async move {
-                        if let Some(owner) = owner {
-                            owner.verify_pool(connection).await?;
-                        }
                         sqlx::query("SET SESSION sql_mode = ?")
                             .bind(mode)
                             .execute(&mut *connection)
@@ -1282,20 +1283,10 @@ fn mysql(
                         Ok(())
                     })
                 })
-                .before_acquire(move |connection, _| {
-                    let active = active_owner.as_ref().is_none_or(|owner| owner.active());
-                    Box::pin(async move {
-                        if !active {
-                            return Ok(false);
-                        }
-                        ping_sqlx_connection::<sqlx::MySql>(connection).await
-                    })
+                .before_acquire(|connection, _| {
+                    Box::pin(ping_sqlx_connection::<sqlx::MySql>(connection))
                 })
-                .connect_lazy_with(options.clone().host(host));
-            if let Some(owner) = mysql_test_owner {
-                owner.attach(MySqlTestPool::Sqlx(pool.clone()));
-            }
-            pool
+                .connect_lazy_with(options.clone().host(host))
         })
         .collect();
     Ok((database.to_owned(), Pool::Mysql(pools)))
@@ -1462,6 +1453,9 @@ pub(in crate::database) fn mysql_test_url_options(
     root: &Path,
 ) -> DatabaseResult<MySqlTestConnectOptions> {
     let mut config = configuration_url_parser::parse(Value::String(url.into()))?;
+    if config.get("driver").and_then(Value::as_str) != Some("mysql") {
+        return Err(invalid("driver"));
+    }
     for (alias, option) in [("sslmode", "ssl_mode"), ("sslca", "ssl_ca")] {
         if let Some(value) = config.remove(alias) {
             config.entry(option.to_owned()).or_insert(value);
@@ -1478,25 +1472,20 @@ fn mysql_test_options(
     root: &Path,
     options: super::super::mysql_native::Endpoint,
 ) -> DatabaseResult<MySqlTestConnectOptions> {
-    if config.boolean("native_driver", true)?
-        && super::super::mysql_native::supports_native(&options)
-    {
-        let credentials = mysql_credentials(config, root)?;
-        let mysql = super::super::mysql_native::connect_options(&options, &credentials)
-            .db_name(options.database.as_deref())
-            .stmt_cache_size(mysql_statement_cache_capacity(
-                config,
-                mysql_async::DEFAULT_STMT_CACHE_SIZE as u64,
-            )?);
-        Ok(MySqlTestConnectOptions::Native(
-            mysql.into(),
-            options.ssl_mode,
-        ))
-    } else {
-        Ok(MySqlTestConnectOptions::Sqlx(Box::new(mysql_sqlx_options(
-            config, root, &options,
-        )?)))
+    if !config.boolean("native_driver", true)? {
+        return Err(invalid("native_driver"));
     }
+    if !super::super::mysql_native::supports_native(&options) {
+        return Err(invalid("unix_socket"));
+    }
+    let credentials = mysql_credentials(config, root)?;
+    let mysql = super::super::mysql_native::connect_options(&options, &credentials)
+        .db_name(options.database.as_deref())
+        .stmt_cache_size(mysql_statement_cache_capacity(
+            config,
+            mysql_async::DEFAULT_STMT_CACHE_SIZE as u64,
+        )?);
+    Ok(MySqlTestConnectOptions(mysql.into(), options.ssl_mode))
 }
 
 fn mysql_statement_cache_capacity(config: &Options, default: u64) -> DatabaseResult<usize> {

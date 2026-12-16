@@ -10,10 +10,8 @@ use std::{
     time::Duration,
 };
 
+use super::mysql_native::Pool as TestPool;
 use mysql_async::prelude::Queryable as _;
-use sqlx::{
-    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
-};
 
 use receipt::{Receipt, valid_hex};
 
@@ -28,69 +26,36 @@ const ROUTINE_MARKER: &str = "SELECT ROUTINE_COMMENT FROM information_schema.ROU
 const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
 
 #[derive(Clone)]
-pub(crate) enum MySqlTestConnectOptions {
-    Sqlx(Box<MySqlConnectOptions>),
-    Native(mysql_async::Opts, crate::config::database::SslMode),
-}
+pub(crate) struct MySqlTestConnectOptions(
+    pub mysql_async::Opts,
+    pub crate::config::database::SslMode,
+);
 
-enum AdminSession {
-    Sqlx(MySqlConnection),
-    Native(mysql_async::Conn),
-}
+struct AdminSession(mysql_async::Conn);
 
 impl AdminSession {
-    async fn first<R>(&mut self, sql: &str, values: &[&str]) -> DatabaseResult<Option<R>>
-    where
-        R: for<'row> sqlx::FromRow<'row, sqlx::mysql::MySqlRow>
-            + mysql_async::prelude::FromRow
-            + Send
-            + Unpin,
-    {
-        match self {
-            Self::Sqlx(connection) => {
-                let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-                for value in values {
-                    query = query.bind(*value);
-                }
-                query
-                    .fetch_optional(connection)
-                    .await
-                    .map_err(DatabaseError::driver("query test database"))
-            }
-            Self::Native(connection) => {
-                let values = mysql_async::Params::Positional(
-                    values.iter().map(|value| (*value).into()).collect(),
-                );
-                connection
-                    .exec_first::<mysql_async::Row, _, _>(sql, values)
-                    .await
-                    .map_err(mysql_admin_error)?
-                    .map(mysql_async::from_row_opt)
-                    .transpose()
-                    .map_err(|_| DatabaseError::InvalidQuery("无法读取 MySQL 测试库管理结果"))
-            }
-        }
+    async fn first<R: mysql_async::prelude::FromRow>(
+        &mut self,
+        sql: &str,
+        values: &[&str],
+    ) -> DatabaseResult<Option<R>> {
+        let values =
+            mysql_async::Params::Positional(values.iter().map(|value| (*value).into()).collect());
+        self.0
+            .exec_first::<mysql_async::Row, _, _>(sql, values)
+            .await
+            .map_err(mysql_admin_error)?
+            .map(mysql_async::from_row_opt)
+            .transpose()
+            .map_err(|_| DatabaseError::InvalidQuery("无法读取 MySQL 测试库管理结果"))
     }
 
     async fn execute(&mut self, sql: &str) -> DatabaseResult<()> {
-        match self {
-            Self::Sqlx(connection) => sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-                .execute(connection)
-                .await
-                .map(|_| ())
-                .map_err(DatabaseError::driver("execute test database statement")),
-            Self::Native(connection) => connection.query_drop(sql).await.map_err(mysql_admin_error),
-        }
+        self.0.query_drop(sql).await.map_err(mysql_admin_error)
     }
 
     async fn close(self) -> DatabaseResult<()> {
-        match self {
-            Self::Sqlx(connection) => connection
-                .close()
-                .await
-                .map_err(DatabaseError::driver("close test database")),
-            Self::Native(connection) => connection.disconnect().await.map_err(mysql_admin_error),
-        }
+        self.0.disconnect().await.map_err(mysql_admin_error)
     }
 }
 
@@ -100,27 +65,6 @@ fn mysql_admin_error(source: mysql_async::Error) -> DatabaseError {
         server: super::ServerError::from_mysql(&source),
         source,
         query: None,
-    }
-}
-
-pub(super) enum TestPool {
-    Sqlx(MySqlPool),
-    Native(mysql_native::Pool),
-}
-
-impl TestPool {
-    fn retire(&self) {
-        match self {
-            Self::Sqlx(pool) => drop(pool.close()),
-            Self::Native(pool) => pool.retire(),
-        }
-    }
-
-    async fn close(&self) {
-        match self {
-            Self::Sqlx(pool) => pool.close().await,
-            Self::Native(pool) => pool.wait_closed().await,
-        }
     }
 }
 
@@ -167,42 +111,9 @@ impl MySqlTestOwner {
         pools
     }
 
-    async fn owns(&self, connection: &mut MySqlConnection) -> Result<bool, sqlx::Error> {
-        let marker: Option<String> = sqlx::query_scalar(ROUTINE_MARKER)
-            .bind(&self.name)
-            .bind(MARKER)
-            .fetch_optional(connection)
-            .await?;
-        Ok(marker.as_deref() == Some(&self.token))
-    }
-
     async fn owns_admin(&self, admin: &mut AdminSession) -> DatabaseResult<bool> {
         let marker: Option<(String,)> = admin.first(ROUTINE_MARKER, &[&self.name, MARKER]).await?;
         Ok(marker.as_ref().map(|(marker,)| marker.as_str()) == Some(&self.token))
-    }
-
-    pub(crate) async fn verify_pool(
-        &self,
-        connection: &mut MySqlConnection,
-    ) -> Result<(), sqlx::Error> {
-        let rejected = || sqlx::Error::Protocol("test MySQL schema verification failed".into());
-        if !self.active() {
-            return Err(rejected());
-        }
-        let identity: (String, Option<String>, Option<u64>) = sqlx::query_as(POOL_IDENTITY)
-            .bind(&self.name)
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(|_| rejected())?;
-        if identity.0 != self.server
-            || identity.1.as_deref() != Some(&self.name)
-            || identity.2 != Some(self.session)
-            || !self.owns(connection).await.map_err(|_| rejected())?
-            || !self.active()
-        {
-            return Err(rejected());
-        }
-        Ok(())
     }
 
     pub(super) async fn verify_native(
@@ -441,24 +352,14 @@ impl MySqlTestIdentity {
 }
 
 async fn connect_options(options: &MySqlTestConnectOptions) -> io::Result<AdminSession> {
-    tokio::time::timeout(SESSION_TIMEOUT, async {
-        match options {
-            MySqlTestConnectOptions::Sqlx(options) => options
-                .connect()
-                .await
-                .map(AdminSession::Sqlx)
-                .map_err(DatabaseError::driver("connect test database")),
-            MySqlTestConnectOptions::Native(options, ssl_mode) => {
-                mysql_native::connect(options.clone(), *ssl_mode)
-                    .await
-                    .map(AdminSession::Native)
-                    .map_err(mysql_admin_error)
-            }
-        }
-    })
+    tokio::time::timeout(
+        SESSION_TIMEOUT,
+        mysql_native::connect(options.0.clone(), options.1),
+    )
     .await
     .ok()
     .and_then(Result::ok)
+    .map(AdminSession)
     .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))
 }
 
@@ -474,31 +375,9 @@ async fn select_recorded_schema(admin: &mut AdminSession, name: &str) -> io::Res
 }
 
 async fn connect(admin_url: &str) -> io::Result<AdminSession> {
-    let url = url::Url::parse(admin_url)
-        .ok()
-        .filter(|url| url.scheme() == "mysql")
-        .ok_or_else(|| io::Error::other("expected a MySQL test server URL"))?;
-    let native_driver = url
-        .query_pairs()
-        .filter(|(key, _)| key == "native_driver")
-        .last()
-        .map(|(_, value)| value);
-    match native_driver.as_deref() {
-        None | Some("true") => {
-            let root = std::env::current_dir()?;
-            let options = super::connectors::mysql_test_url_options(admin_url, &root)
-                .map_err(io::Error::other)?;
-            return connect_options(&options).await;
-        }
-        Some("false") => {}
-        _ => return Err(io::Error::other("invalid database option native_driver")),
-    }
-    tokio::time::timeout(SESSION_TIMEOUT, MySqlConnection::connect(admin_url))
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .map(AdminSession::Sqlx)
-        .ok_or_else(|| io::Error::other("could not connect to the MySQL test server"))
+    let options = super::connectors::mysql_test_url_options(admin_url, &std::env::current_dir()?)
+        .map_err(io::Error::other)?;
+    connect_options(&options).await
 }
 
 async fn identity(admin: &mut AdminSession, name: &str) -> io::Result<(String, u64)> {
@@ -529,7 +408,7 @@ async fn try_lease(admin: &mut AdminSession, name: &str) -> io::Result<bool> {
 async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
     tokio::time::timeout(
         CLOSE_TIMEOUT,
-        futures_util::future::join_all(pools.iter().map(TestPool::close)),
+        futures_util::future::join_all(pools.iter().map(TestPool::wait_closed)),
     )
     .await
     .map_err(|_| failure(name, "application pools are still busy"))?;
