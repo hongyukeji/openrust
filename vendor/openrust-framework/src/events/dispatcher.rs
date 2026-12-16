@@ -685,7 +685,8 @@ impl Dispatcher {
             fake.record(event);
             return Ok(Vec::new());
         }
-        self.broadcast(event.as_ref(), context).await?;
+        // 普通事件也会经过此处，避免广播和队列分支撑大每次派发的栈帧。
+        Box::pin(self.broadcast(event.as_ref(), context)).await?;
         let name = event.name();
         let interfaces = event.interfaces();
         let state = self.pushed_events()?;
@@ -727,10 +728,13 @@ impl Dispatcher {
                         delay: queued.options.delay.map(crate::queue::Delay::For),
                         after_commit: queued.options.after_commit,
                     };
-                    self.queue()?
-                        .dispatch(payload, options, context.active_transaction())
-                        .await
-                        .map_err(EventError::Queue)?;
+                    Box::pin(self.queue()?.dispatch(
+                        payload,
+                        options,
+                        context.active_transaction(),
+                    ))
+                    .await
+                    .map_err(EventError::Queue)?;
                     None
                 }
                 ListenerSource::Instance(listener) => {

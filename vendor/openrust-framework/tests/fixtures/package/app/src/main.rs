@@ -4,7 +4,7 @@ use openrust::{
     config::{ConfigError, Environment, Value},
     contracts::foundation::Application as _,
     foundation::{Application, run_application},
-    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Request, Response},
     routing::RoutingError,
     support::{ServiceProvider, facades::Route},
 };
@@ -77,7 +77,7 @@ fn health() -> Result<(), RoutingError> {
 }
 
 fn ready(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { Ok(Response::new(StatusCode::OK, "ready".into())) })
+    Box::pin(async { Ok(Response::new("ready")) })
 }
 
 fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {

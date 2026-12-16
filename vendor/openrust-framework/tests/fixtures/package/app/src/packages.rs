@@ -16,10 +16,10 @@ mod tests {
     #[test]
     fn discovered_alias_and_manifest_refer_to_the_same_package() {
         fn provider<T: openrust::support::ServiceProvider>() {}
-        provider::<super::package_aliases::OpenRustProbe>();
+        provider::<super::package_aliases::PackageProbe>();
         let packages = super::manifest().packages();
         assert_eq!(packages.len(), 1);
         assert_eq!(packages[0].name, "package-probe");
-        assert_eq!(packages[0].aliases, &[("OpenRustProbe", "ProbeProvider")]);
+        assert_eq!(packages[0].aliases, &[("PackageProbe", "ProbeProvider")]);
     }
 }

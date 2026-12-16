@@ -4,8 +4,8 @@ use openrust::{
     console::Application as Artisan,
     contracts::{console::Kernel as _, foundation::Application as _},
     foundation::{Application, console::Kernel},
-    testing::TestApp,
     localization::Localizer,
+    testing::TestApp,
     view::Factory,
 };
 use package_probe::ProbeProvider;
@@ -15,11 +15,19 @@ async fn boot_keeps_package_services_and_commands_in_their_application() {
     let release = TestApp::create(|builder| builder).unwrap();
     let root = release.root().to_owned();
     let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
-    let first = Application::configure(root.clone())
+    let host = || {
+        Application::configure(root.clone()).with_config(|_, _| {
+            Ok(std::collections::BTreeMap::from([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]))
+        })
+    };
+    let first = host()
         .with_providers(vec![Box::new(ProbeProvider(resources))])
         .create()
         .unwrap();
-    let second = Application::configure(root).create().unwrap();
+    let second = host().create().unwrap();
     let mut first = Kernel::new(first, Artisan::new());
     let mut second = Kernel::new(second, Artisan::new());
     let (first_result, second_result) = tokio::join!(first.bootstrap(), second.bootstrap());

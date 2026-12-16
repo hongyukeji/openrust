@@ -2,12 +2,13 @@
 name = "package-probe"
 version = "0.0.0"
 edition = "2024"
+rust-version = "1.99"
 publish = false
 
 [package.metadata.openrust.discovery]
 version = 1
 providers = true
-aliases = { OpenRustProbe = "ProbeProvider" }
+aliases = { PackageProbe = "ProbeProvider" }
 
 [dependencies]
 openrust = { package = "openrust-framework", path = "../../../.." }

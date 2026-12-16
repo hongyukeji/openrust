@@ -172,7 +172,7 @@ impl Handler {
                 Err(error) => self.render_callback_failure(request, error).await,
             };
         }
-        self.render_http_unmapped_response(request, error).await
+        Box::pin(self.render_http_unmapped_response(request, error)).await
     }
 
     async fn render_http_unmapped_response(
@@ -195,13 +195,13 @@ impl Handler {
         };
         let custom = match custom {
             Ok(custom) => custom,
-            Err(error) => return self.render_callback_failure(request, error).await,
+            Err(error) => return Box::pin(self.render_callback_failure(request, error)).await,
         };
         let response = match custom {
             Some(response) => response,
-            None => self.render_http_fallback(request, error, config).await,
+            None => Box::pin(self.render_http_fallback(request, error, config)).await,
         };
-        self.finish_render(request, &exception, response).await
+        Box::pin(self.finish_render(request, &exception, response)).await
     }
 
     async fn render_http_fallback(

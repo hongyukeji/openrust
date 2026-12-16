@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 独立宿主：Windows 默认主线程栈下修复 MySQL 8.4 强制 TLS 迁移退出 3221225725，并验证回滚。默认关闭、显式启用、包发现、发布与 SQLite 已验。
+
 P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连、Redis 集群限流、Windows MySQL 与 PostgreSQL 类型化双向 TLS 建库及快照、PostgreSQL 混合拒连写端已验。补验 Unix 领取期间关停、独立包。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
 
 LR-03：URL 和读写、直连端点覆盖已拒绝旧驱动选项，顶层结构化连接配置、SQLx 租约和类型化查询仍待迁移。

@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于 b774ee931，Windows x64 Rust 1.99.0，守卫 rel-p0-1990，独立 tests/fixtures/package 工作区按 README 从主锁离线解析，--locked --config profile.dev.debug=0。默认无扩展、--features package 两版宿主，verify.py 在空 PATH 下实测 HTTP、Artisan、资源覆盖和发布、损坏与过期缓存、SQLite 迁移回滚通过；--workspace --features package-probe-app/package 的服务隔离和别名测试通过。修复事件派发和 404 渲染在默认主线程栈溢出，未调大栈。日志 target/tmp/rel-p0-1990/package-b774/{local6,tests7}.log。另加 PROBE_MYSQL_URL 时独立 MySQL 8.4 强制 TLS migrate --force 退出 3221225725（verify6.log），未建表，P0 未闭合。该夹具不代替安装器全新安装。
+
 基于已推送 131eaf3aa，Windows x64，Rust 1.99.0 --locked，Docker PostgreSQL 18。python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin 两项通过（target/tmp/rel-p0-postgres-131-1.log）。保持未监听回环端口直至验收结束；仅该写端时 Artisan schema:dump 返回 1 且无残留文件，混合拒连端与双向 TLS 正常端时迁移、导出、清库、SQL 和归档恢复通过。候选随机排序，未断言每次均先访问故障端。
 
 基于已推送 3ebc5ca20，Windows x64，rel-p0-1990，Rust 1.99.0 --locked，database_sql 默认 feature。守卫内运行 tests/mysql_tls_smoke.py --client-bin target/tmp/rel-p0-client/mysql-8.4.8-winx64/bin 和 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin。Docker MySQL 8.4 双向 TLS 通过；PostgreSQL 18 首轮 migrate:install 报 database connect failed，底层原因未确认。测试移除快照专用 400ms 连接限制，改用默认值；原建库两组缓存均为零，现分别设 8、0 并查 pg_prepared_statements 验证。重建隔离实例连续两轮各 2 项通过，覆盖双向 TLS、建库、缺身份拒绝导出、SQL 和 PostgreSQL 归档恢复。日志 target/tmp/rel-p0-mysql-3eb-1.log、rel-p0-postgres-3eb-{1,2,3}.log。未覆盖多端点拒连及 Unix 套接字。

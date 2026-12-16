@@ -99,13 +99,15 @@ def check_sqlite(binary, root, env):
 
 
 def main():
+    if len(sys.argv) < 3:
+        raise SystemExit("请同时提供启用扩展和默认关闭扩展的宿主程序")
     binary = Path(sys.argv[1]).resolve()
     excluded = [Path(argument).resolve() for argument in sys.argv[2:]]
     fixture = Path(__file__).resolve().parent
     env = os.environ.copy()
     mysql_url = env.pop("PROBE_MYSQL_URL", None)
     env.pop("PROBE_RESOURCES", None)
-    with tempfile.TemporaryDirectory(prefix="openrust-package-") as directory:
+    with tempfile.TemporaryDirectory(prefix="package-probe-") as directory:
         release = Path(directory)
         assets = release / "resources-from-package"
         shutil.copytree(fixture / "package/resources", assets)
@@ -137,7 +139,7 @@ def main():
         assert [p["name"] for p in expected] == ["package-probe"]
         assert expected[0]["library"] == "probe_extension"
         assert expected[0]["version"] == tomllib.loads((fixture / "package/Cargo.toml").read_text())["package"]["version"]
-        assert expected[0]["aliases"] == [["OpenRustProbe", "ProbeProvider"]]
+        assert expected[0]["aliases"] == [["PackageProbe", "ProbeProvider"]]
         cache.write_text("broken cache")
         check_http(binary, root, installed, True)
         assert "App title" in artisan(binary, root, installed, "package:probe")
