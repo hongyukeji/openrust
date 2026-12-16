@@ -359,8 +359,11 @@ fn initialize<'a>(
             );
             let kit = include_str!("../../stubs/starter/api-routes.rs");
             let basic = include_str!("../../stubs/starter/api-base-routes.rs");
+            let sanctum = include_str!(
+                "../../../openrust-framework/src/foundation/console/stubs/api-sanctum-routes.stub"
+            );
             let normalized = previous.replace("\r\n", "\n");
-            if [stock, basic]
+            if [stock, basic, sanctum]
                 .into_iter()
                 .any(|template| normalized == template.replace("\r\n", "\n"))
             {

@@ -2,6 +2,8 @@
 
 ## 2026-12-17 · Windows x64 完整安装预检
 
+基于 `19ea3ac70` 的隔离源码复核资源发布失败。框架安装 API 时生成的 Sanctum 路由同时包含公开信息端点和 `/user`，Fortify 原先仅识别两者各自独立的模板。框架生成器和 Fortify 现在共用该 Sanctum 模板。Windows x64、Rust 1.99.0、守卫 `rel-v01-e19` 执行 `cargo test --locked --config profile.dev.debug=0 -p openrust-fortify --test install`，16 项通过，包括通过 `install:resources` 升级该路由及现有源码保护测试。空库完整安装与重跑仍待复验。
+
 干净快照 `4d36df10c` 使用 Rust 1.99.0、`--locked`、独占 MySQL 8.4 和 Redis 8 运行完整验收。Redis 预检通过，写入 Redis 配置后旧二进制执行 `config:clear` 因缺少 Redis 队列驱动而启动失败。本批在写入环境文件时生成缺失的应用密钥，并复用配置缓存清理逻辑。叠加修复后复跑，确认写入有效格式的 `APP_KEY`，选定扩展完成首次编译并进入资源发布。Fortify 随后拒绝替换其判定为已定制的 `routes` 函数，完整安装及迁移待继续验证。日志位于 `target/tmp/rel-full-735/init-full-commands.log`。
 
 干净的 `064ac3f7d` 快照复现 Redis 预检的 Cargo 无法替换正在执行的 `main.exe`（Windows 错误 5）。Redis 预检现与安装后重编译复用 Windows 独立目标目录选择。隔离快照叠加本批两份源码后，在 Windows x64 使用 Rust 1.99.0、`--locked`、构建守卫 `rel-v01-e19`、独占 MySQL 8.4 和 Redis 8 完成默认应用构建及 `tests/init_full_acceptance.py --preflight-only`，全部预检和拒绝路径通过。完整预设安装与重跑待复验。

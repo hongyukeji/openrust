@@ -663,17 +663,9 @@ fn install_unlocked(
 
 fn stock_api_with_auth(source: &str, passport: bool) -> Option<String> {
     const BASE: &str = include_str!("stubs/api-base-routes.stub");
-    let insertion = |guard| {
-        BASE.replace(
-            "\n}\n",
-            &format!(
-                "\n    openrust::foundation::starter::authenticated_user(route, \"/user\", \"{guard}\");\n}}\n"
-            ),
-        )
-    };
-    let sanctum_routes = insertion("auth:sanctum");
-    let passport_routes = insertion("auth:api");
-    let matches_stock = [BASE, &sanctum_routes, &passport_routes]
+    let sanctum_routes = include_str!("stubs/api-sanctum-routes.stub");
+    let passport_routes = sanctum_routes.replace("\"auth:sanctum\"", "\"auth:api\"");
+    let matches_stock = [BASE, sanctum_routes, &passport_routes]
         .into_iter()
         .any(|stock| {
             stock
@@ -689,7 +681,7 @@ fn stock_api_with_auth(source: &str, passport: bool) -> Option<String> {
         .then_some(if passport {
             passport_routes
         } else {
-            sanctum_routes
+            sanctum_routes.to_owned()
         })
         .map(|updated| {
             if source.contains("\r\n") {
