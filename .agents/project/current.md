@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows Rust 1.99 默认源码全新构建及跨目录运行已验。release_app_smoke.py 已隔离 APP_BASE_PATH；后续区分安装器、init:full 与默认 SQLite 源码启动，继续 Unix Worker 关停。
+
 Windows 独立包 MySQL 迁移栈溢出已修复，强制 TLS 迁移回滚及双宿主 verify.py 通过。握手取消和超时后套接字回收与池名额复用已验。继续安装器全新应用与 Unix Worker 关停。
 
 LR-03：PostgreSQL 多写端双向 TLS 验收已包含拒连对照，独立包及 Unix 领取期间关停待验。

@@ -81,7 +81,8 @@ def verify_worker_restart(executable, base, env, db, artisan):
 def verify(executable, root, base, fresh=False):
     keep = {"SYSTEMROOT", "PATH", "WINDIR", "COMSPEC", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
-    env.update(TMPDIR=str(base), TEMP=str(base), TMP=str(base))
+    # 复用已编译的程序时，不能让 Artisan 写入编译时的源码目录。
+    env.update(APP_BASE_PATH=str(base.resolve()), TMPDIR=str(base), TEMP=str(base), TMP=str(base))
     if fresh:
         shutil.copyfile(base / ".env.example", base / ".env")
         db = base / "database/database.sqlite"
