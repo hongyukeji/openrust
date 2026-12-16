@@ -3,12 +3,6 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use sqlx::{
-    Column as _, Row as _,
-    mysql::MySqlRow,
-    postgres::{PgRow, PgTypeKind, PgValueFormat, PgValueRef},
-};
-
 use super::{
     ColumnIndex, DatabaseError, DatabaseResult, QueryDecode, typed_query::template::DriverRow,
 };
@@ -89,7 +83,9 @@ impl PartialEq for RawJson {
     }
 }
 
-pub(super) fn enum_text(value: impl serde::Serialize) -> Result<String, sqlx::error::BoxDynError> {
+pub(super) fn enum_text(
+    value: impl serde::Serialize,
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     match serde_json::to_value(value)? {
         serde_json::Value::String(text) => Ok(text),
         _ => Err("Enum 需要序列化为字符串，其他表示请使用 database::Json".into()),
@@ -98,9 +94,13 @@ pub(super) fn enum_text(value: impl serde::Serialize) -> Result<String, sqlx::er
 
 #[doc(hidden)]
 pub fn __enum_value(value: impl serde::Serialize) -> DatabaseResult<Value> {
-    enum_text(value).map(Value::Text).map_err(|error| {
-        DatabaseError::driver("encode enum query value")(sqlx::Error::Encode(error))
-    })
+    enum_text(value)
+        .map(Value::Text)
+        .map_err(|error| DatabaseError::Encode {
+            operation: "encode enum query value",
+            source: error,
+            query: None,
+        })
 }
 
 /// 为派生转换保留依赖借用生命周期的约束，允许无 `Value` 转换的内层类型继续派生 `Newtype`。
@@ -550,7 +550,7 @@ pub(super) fn postgres_text(
     is_enum: bool,
     binary: bool,
     bytes: &[u8],
-) -> Result<String, sqlx::error::BoxDynError> {
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     use tokio_postgres::types::Type;
 
     let ty = oid.and_then(Type::from_oid);
@@ -588,7 +588,7 @@ pub(super) fn postgres_text(
 pub(super) fn postgres_temporal(
     kind: &str,
     raw: &[u8],
-) -> Result<String, sqlx::error::BoxDynError> {
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     let epoch = time::Date::from_calendar_date(2000, time::Month::January, 1)?;
     let invalid = "PostgreSQL 时间值超出支持的有限范围";
     if kind == "DATE" {
@@ -622,97 +622,9 @@ pub(super) fn postgres_temporal(
     }
 }
 
-pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
-    if matches!(kind, "DATE" | "TIME" | "TIMESTAMP" | "TIMESTAMPTZ") {
-        let raw = row
-            .try_get_raw(index)
-            .map_err(DatabaseError::driver("decode"))?;
-        if raw.format() == PgValueFormat::Binary {
-            return raw
-                .as_bytes()
-                .and_then(|bytes| postgres_temporal(kind, bytes))
-                .map(Value::Text)
-                .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)));
-        }
-    }
-    if kind == "vector" {
-        let raw = row
-            .try_get_raw(index)
-            .map_err(DatabaseError::driver("decode"))?;
-        return postgres_vector(raw)
-            .map(Value::Text)
-            .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)));
-    }
-    let value = match kind {
-        "TEXT[]" | "VARCHAR[]" => row
-            .try_get::<Vec<Option<String>>, _>(index)
-            .map(|items| Value::Json(items.into())),
-        "BOOL" => row.try_get::<bool, _>(index).map(Value::Bool),
-        "INT2" => row
-            .try_get::<i16, _>(index)
-            .map(|value| Value::Integer(i64::from(value))),
-        "INT4" => row
-            .try_get::<i32, _>(index)
-            .map(|value| Value::Integer(i64::from(value))),
-        "INT8" => row.try_get::<i64, _>(index).map(Value::Integer),
-        // SQLx 会在零系数时丢掉 NUMERIC 的小数位，统一读取原始字段。
-        "NUMERIC" => row.try_get_raw(index).and_then(|raw| {
-            super::postgres_native::postgres_numeric_text(raw)
-                .map(Value::Text)
-                .map_err(sqlx::Error::Decode)
-        }),
-        "FLOAT4" => row
-            .try_get::<f32, _>(index)
-            .map(|value| Value::Real(f64::from(value))),
-        "FLOAT8" => row.try_get::<f64, _>(index).map(Value::Real),
-        "BYTEA" => row.try_get::<Vec<u8>, _>(index).map(Value::Bytes),
-        "UUID" => row
-            .try_get::<uuid::Uuid, _>(index)
-            .map(|uuid| Value::Text(uuid.to_string())),
-        "TSVECTOR" | "tsvector" => row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes),
-        "JSON" | "JSONB" => row
-            .try_get::<sqlx::types::Json<serde_json::Value>, _>(index)
-            .map(|value| Value::Json(value.0)),
-        "TIMESTAMP" => row
-            .try_get::<time::PrimitiveDateTime, _>(index)
-            .map(|value| Value::Text(timestamp_text(value))),
-        "TIMESTAMPTZ" => row.try_get::<time::OffsetDateTime, _>(index).map(|value| {
-            Value::Text(format!(
-                "{}T{}+00:00",
-                value.date(),
-                time_text(value.time())
-            ))
-        }),
-        "DATE" => row
-            .try_get::<time::Date, _>(index)
-            .map(|value| Value::Text(value.to_string())),
-        "TIME" => row
-            .try_get::<time::Time, _>(index)
-            .map(|value| Value::Text(time_text(value))),
-        _ if row
-            .try_get_raw(index)
-            .is_ok_and(|raw| raw.format() == PgValueFormat::Text) =>
-        {
-            // Simple queries do not perform a separate lookup for extension and custom types.
-            row.try_get_unchecked::<String, _>(index).map(Value::Text)
-        }
-        _ if matches!(row.columns()[index].type_info().kind(), PgTypeKind::Enum(_)) => {
-            // PostgreSQL 原生枚举的二进制结果也是 UTF-8 标签。
-            row.try_get_unchecked::<String, _>(index).map(Value::Text)
-        }
-        _ => row.try_get::<String, _>(index).map(Value::Text),
-    };
-    value.map_err(DatabaseError::driver("decode"))
-}
-
-fn postgres_vector(raw: PgValueRef<'_>) -> Result<String, sqlx::error::BoxDynError> {
-    if raw.format() == PgValueFormat::Text {
-        return Ok(raw.as_str()?.to_owned());
-    }
-    postgres_vector_binary(raw.as_bytes()?)
-}
-
-pub(super) fn postgres_vector_binary(raw: &[u8]) -> Result<String, sqlx::error::BoxDynError> {
+pub(super) fn postgres_vector_binary(
+    raw: &[u8],
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
     // pgvector sends a big-endian dimension and reserved field, then float32 values.
     let (header, body) = raw.split_at_checked(4).ok_or("missing vector header")?;
     let dimensions = usize::from(u16::from_be_bytes([header[0], header[1]]));
@@ -728,48 +640,6 @@ pub(super) fn postgres_vector_binary(raw: &[u8]) -> Result<String, sqlx::error::
     Ok(serde_json::to_string(&values)?)
 }
 
-pub(super) fn mysql_value(row: &MySqlRow, index: usize, kind: &str) -> DatabaseResult<Value> {
-    let value = match kind {
-        "BOOLEAN" => row.try_get_unchecked::<bool, _>(index).map(Value::Bool),
-        "TINYINT" | "SMALLINT" | "MEDIUMINT" | "INT" | "BIGINT" => {
-            row.try_get_unchecked::<i64, _>(index).map(Value::Integer)
-        }
-        "TINYINT UNSIGNED" | "SMALLINT UNSIGNED" | "MEDIUMINT UNSIGNED" | "INT UNSIGNED"
-        | "BIGINT UNSIGNED" | "BIT" | "YEAR" => {
-            row.try_get_unchecked::<u64, _>(index).map(Value::Unsigned)
-        }
-        "FLOAT" => row
-            .try_get_unchecked::<f32, _>(index)
-            .map(|value| Value::Real(f64::from(value))),
-        "DOUBLE" => row.try_get_unchecked::<f64, _>(index).map(Value::Real),
-        "DECIMAL" | "CHAR" | "VARCHAR" | "TINYTEXT" | "TEXT" | "MEDIUMTEXT" | "LONGTEXT"
-        | "ENUM" | "SET" => row.try_get_unchecked::<String, _>(index).map(Value::Text),
-        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "GEOMETRY" => {
-            // MySQL 的 JSON_UNQUOTE 投影带 BINARY 标志，排序规则仍可指明文本。
-            if <String as sqlx::Type<sqlx::MySql>>::compatible(row.columns()[index].type_info()) {
-                row.try_get_unchecked::<String, _>(index).map(Value::Text)
-            } else {
-                row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes)
-            }
-        }
-        "JSON" => row
-            .try_get_unchecked::<sqlx::types::Json<serde_json::Value>, _>(index)
-            .map(|value| Value::Json(value.0)),
-        "DATE" => row
-            .try_get_unchecked::<time::Date, _>(index)
-            .map(|value| Value::Text(value.to_string())),
-        "DATETIME" | "TIMESTAMP" => row
-            .try_get_unchecked::<time::PrimitiveDateTime, _>(index)
-            .map(|value| Value::Text(timestamp_text(value))),
-        "TIME" => row
-            .try_get_unchecked::<sqlx::mysql::types::MySqlTime, _>(index)
-            .map(|value| Value::Text(value.to_string())),
-        _ => return Err(DatabaseError::UnsupportedColumnType(kind.to_owned())),
-    };
-    value.map_err(DatabaseError::driver("decode"))
-}
-
-// Keep SQL result text stable across native driver representations.
 pub(super) fn timestamp_text(value: time::PrimitiveDateTime) -> String {
     format!("{} {}", value.date(), time_text(value.time()))
 }

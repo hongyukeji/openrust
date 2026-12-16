@@ -253,8 +253,10 @@ impl AggregateProjection {
 pub(super) fn encode(value: impl Serialize) -> DatabaseResult<Value> {
     use serde_json::Value as Json;
 
-    let json = serde_json::to_value(value).map_err(|error| {
-        DatabaseError::driver("序列化关系聚合结果")(sqlx::Error::Decode(error.into()))
+    let json = serde_json::to_value(value).map_err(|error| DatabaseError::Decode {
+        operation: "序列化关系聚合结果",
+        source: error.into(),
+        query: None,
     })?;
     Ok(match json {
         Json::Null => Value::Null,

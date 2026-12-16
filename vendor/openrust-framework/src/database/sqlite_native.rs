@@ -90,7 +90,7 @@ impl Session {
                     job(&mut connection, &state);
                 }
             })
-            .map_err(|source| DatabaseError::driver("connect")(source.into()))?;
+            .map_err(DatabaseError::io("connect"))?;
         let interrupt = opened.await.map_err(|_| worker_closed())??;
         Ok(Self {
             jobs,

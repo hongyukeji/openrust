@@ -38,6 +38,8 @@ MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询
 
 MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。请从连接配置、URL 和 `read`、`write`、`direct` 覆盖项移除 `native_driver=false`。框架会在创建连接池前拒绝该选项。
 
+框架运行时不再依赖 SQLx。通过 `Row` 读取结果，使用 `DatabaseError::as_server_error()` 获取服务端诊断。断连检测器不再识别外部 SQLx 错误。
+
 导出和恢复 Schema 快照要求使用原生写连接。MySQL 和 MariaDB 跨连接子查询的两端都要使用原生驱动，且服务器端点必须匹配。
 
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空 `unix_socket`。

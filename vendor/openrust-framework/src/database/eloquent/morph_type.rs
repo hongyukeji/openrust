@@ -163,10 +163,10 @@ impl<'de, E: Morph> Deserialize<'de> for MorphType<E> {
 impl<E: Morph> QueryDecode for MorphType<E> {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let name = String::decode_query_value(value)?;
-        Self::parse(&name).ok_or_else(|| {
-            DatabaseError::driver("解码多态类型列")(sqlx::Error::Decode(
-                Self::unknown(&name).into(),
-            ))
+        Self::parse(&name).ok_or_else(|| DatabaseError::Decode {
+            operation: "解码多态类型列",
+            source: Self::unknown(&name).into(),
+            query: None,
         })
     }
 }

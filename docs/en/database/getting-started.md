@@ -38,6 +38,8 @@ MySQL and MariaDB use `mysql_async` by default for framework queries, transactio
 
 MySQL and MariaDB use `mysql_async`; PostgreSQL uses `tokio-postgres`. Remove `native_driver=false` from connection settings, URLs and `read`, `write` or `direct` overrides. The framework rejects this option before creating a pool.
 
+The framework no longer depends on SQLx at runtime. Read results through `Row` and inspect `DatabaseError::as_server_error()` for server diagnostics. The connection loss detector no longer classifies external SQLx errors.
+
 Schema dumps and restores require native writers. For MySQL and MariaDB subqueries across connections, use native drivers on both connections with matching server endpoints.
 
 On other platforms, a nonempty `unix_socket` is invalid for MySQL, MariaDB and PostgreSQL.

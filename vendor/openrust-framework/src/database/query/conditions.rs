@@ -2010,10 +2010,10 @@ impl Predicate {
                 sql.push_str(&grammar.json_contains(selector, value, bindings)?);
             }
             Self::JsonExpressionContains(column, value) => {
-                let value = value.as_ref().map_err(|error| {
-                    DatabaseError::driver("JSON containment")(sqlx::Error::Encode(Box::new(
-                        Arc::clone(error),
-                    )))
+                let value = value.as_ref().map_err(|error| DatabaseError::Encode {
+                    operation: "JSON containment",
+                    source: Box::new(Arc::clone(error)),
+                    query: None,
                 })?;
                 sql.push_str(&grammar.json_expression_contains(
                     column.json_selector()?,

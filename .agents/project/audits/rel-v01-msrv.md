@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 4a1ca7fcc，Windows x64 rel-p0-1990，cargo +1.99.0 build --locked --config profile.dev.debug=0 -p openrust-framework --lib 通过；cargo +1.99.0 tree --locked -p openrust-framework --edges normal,build --prefix none 仅见三库原生驱动，不含 SQLx。相同工具链和锁文件 test，database_sql、database_query_template、database_typed_cursor_observation、database_typed_query 串行定向 25 项通过。SQLite、MySQL 8.4 TLS、PostgreSQL 18，覆盖 HTTP / Artisan 事务游标、可空参数、数组、二进制结果、断连与缓存失效。日志 target/tmp/rel-p0-row-{build,tree,test}-4a1.log。三语内容、rustfmt --check、git diff --check 通过。范围限框架默认生产依赖；测试和扩展依赖另验。
+
+LR-03 迁移影响（4a1ca7fcc）：框架运行时移除 SQLx 行和驱动错误识别，使用原生行、DatabaseError 和 ServerError；外部 SQLx 错误不再由框架检测断连。测试管理连接暂留开发依赖。
+
 基于已推送 28df448b0，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework，database_sql、database_query_template、database_typed_cursor_observation、database_typed_query 定向 25 项。SQLite、MySQL 8.4 强制 TLS、PostgreSQL 18，覆盖 HTTP / Artisan 事务游标、提前释放、重试、类型化数组与二进制、模板缓存失效和可空参数。首轮端点切换连接失败一次，串行发现零行更新错误切写库与旧 SQLite 错误断言，修复后串行和并行各 25 项通过。日志 target/tmp/rel-p0-physical-28df{,-2,-3,-4}.log。三语内容、rustfmt --check、git diff --check 通过；首次切换失败未稳定复现。行解码及错误适配仍有 SQLx 引用。
 
 LR-03 迁移影响（28df448b0）：移除不可构造的 SQLx 物理租约、事务控制和类型化查询执行分支。框架消费者沿用 Query、Row、QueryResult、ResultSet，使用原生驱动和中立绑定；SQLx 专用查询结果转换不再提供。

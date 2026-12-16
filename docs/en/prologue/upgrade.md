@@ -62,6 +62,8 @@ For pooled PostgreSQL connections, `native_driver=true` no longer enables named 
 
 MySQL and MariaDB use `mysql_async`; PostgreSQL uses `tokio-postgres`. Remove `native_driver=false` from connection settings, URLs and `read`, `write` or `direct` overrides. The framework rejects this option before creating a pool.
 
+The framework no longer depends on SQLx at runtime. Read results through `Row` and inspect `DatabaseError::as_server_error()` for server diagnostics. The connection loss detector no longer classifies external SQLx errors.
+
 A typed `update()` or `delete()` that affects zero rows does not switch later reads to the writer or clear an earlier sticky write. Use the framework’s `QueryResult` directly instead of converting SQLx driver results.
 
 Schema dumps and restores require native writers. For MySQL and MariaDB subqueries across connections, use native drivers on both connections with matching server endpoints.

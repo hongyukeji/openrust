@@ -149,8 +149,6 @@ pub(super) fn error_code(mut source: &(dyn std::error::Error + 'static)) -> Opti
             source.downcast_ref::<rusqlite::Error>()
         {
             Some(error.extended_code.to_string())
-        } else if let Some(sqlx::Error::Database(error)) = source.downcast_ref::<sqlx::Error>() {
-            error.code().map(|code| code.into_owned())
         } else {
             None
         };

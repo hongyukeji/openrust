@@ -63,9 +63,11 @@ impl<R: Model, J: JoinRow> JoinedCollection<R, J> {
                 let mut object = row.model.to_array()?;
                 object.remove(self.accessor);
                 let join = serde_json::to_value(&row.join).map_err(|error| {
-                    crate::database::DatabaseError::driver("序列化中间表记录")(
-                        sqlx::Error::Decode(error.into()),
-                    )
+                    crate::database::DatabaseError::Decode {
+                        operation: "序列化中间表记录",
+                        source: error.into(),
+                        query: None,
+                    }
                 })?;
                 object.insert("join".into(), join);
                 Ok(serde_json::Value::Object(object))

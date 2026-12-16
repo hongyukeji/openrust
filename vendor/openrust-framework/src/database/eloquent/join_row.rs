@@ -228,9 +228,11 @@ impl<J: JoinRow> JoinValues<J> {
 
     pub(super) fn attributes(self) -> DatabaseResult<Attributes> {
         match self.error {
-            Some(error) => Err(DatabaseError::driver("转换中间表列值")(
-                sqlx::Error::Encode(Box::new(error)),
-            )),
+            Some(error) => Err(DatabaseError::Encode {
+                operation: "转换中间表列值",
+                source: Box::new(error),
+                query: None,
+            }),
             None => Ok(self.attributes),
         }
     }

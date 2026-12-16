@@ -19,9 +19,6 @@ impl Detector for LostConnectionDetector {
                             .is_some_and(super::ServerError::is_lost_connection)
                 })
                 || error
-                    .downcast_ref::<sqlx::Error>()
-                    .is_some_and(sql_connection_lost)
-                || error
                     .downcast_ref::<::redis::RedisError>()
                     .is_some_and(::redis::RedisError::is_connection_dropped)
                 || error
@@ -56,21 +53,6 @@ fn io_connection_lost(error: &std::io::Error) -> bool {
             | ErrorKind::TimedOut
             | ErrorKind::UnexpectedEof
     )
-}
-
-fn sql_connection_lost(error: &sqlx::Error) -> bool {
-    match error {
-        sqlx::Error::Io(error) => io_connection_lost(error),
-        sqlx::Error::Database(error) => {
-            error
-                .code()
-                .is_some_and(|code| postgres_connection_lost(&code))
-                || error
-                    .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                    .is_some_and(|error| matches!(error.number(), 1053 | 1927 | 2006 | 2013))
-        }
-        _ => false,
-    }
 }
 
 fn postgres_connection_lost(code: &str) -> bool {

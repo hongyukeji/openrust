@@ -897,18 +897,6 @@ impl Numeric {
     }
 }
 
-pub(super) fn postgres_numeric_text(
-    raw: sqlx::postgres::PgValueRef<'_>,
-) -> Result<String, Box<dyn Error + Send + Sync>> {
-    let value = match raw.format() {
-        sqlx::postgres::PgValueFormat::Binary => {
-            Numeric::from_sql(&Type::NUMERIC, raw.as_bytes()?)?
-        }
-        sqlx::postgres::PgValueFormat::Text => Numeric(raw.as_str()?.parse()?),
-    };
-    Ok(value.into_text())
-}
-
 impl<'a> FromSql<'a> for Numeric {
     fn accepts(ty: &Type) -> bool {
         *ty == Type::NUMERIC || matches!(ty.kind(), Kind::Domain(base) if Self::accepts(base))

@@ -4,7 +4,7 @@ use std::{
     fmt::{self, Write as _},
 };
 
-use sqlx::Either;
+use either::Either;
 
 use super::{
     DatabaseError, DatabaseResult, Value,

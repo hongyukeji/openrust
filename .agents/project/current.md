@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：框架默认生产依赖树无 SQLx，三库 25 项通过。后续迁移 database_testing、testing_refresh_database、测试槽位和 queue_worker 的 SQLx 测试消费者，核对其他包与工作区补丁。
+
 LR-03：移除旧物理租约、SQLx 事务游标和类型化查询执行分支，修复零行更新和删除的 sticky 路由。Windows 三库定向 25 项通过；后续查 DriverRow、value、错误转换及依赖。
 
 LR-03：MySQL 和 PostgreSQL 普通 SQLx 池已删除，Rust 1.99 实测 14 项通过。继续移除 PhysicalConnection 旧变体、Lease、查询和事务中的 SQLx 分支，见 audits/rel-v01-msrv.md。

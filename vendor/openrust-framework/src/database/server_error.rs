@@ -105,26 +105,6 @@ impl ServerError {
             source.to_string(),
         ))
     }
-
-    pub(super) fn from_driver(source: &sqlx::Error) -> Option<Box<Self>> {
-        let e = source.as_database_error()?;
-        if let Some(pg) = e.try_downcast_ref::<sqlx::postgres::PgDatabaseError>() {
-            return Some(Self::postgres(
-                pg.code(),
-                pg.message(),
-                pg.constraint(),
-                pg.routine(),
-            ));
-        }
-        if let Some(my) = e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>() {
-            return Some(Self::mysql(
-                my.number(),
-                my.code().unwrap_or_default(),
-                my.message(),
-            ));
-        }
-        None
-    }
 }
 
 // 错误码与代理返回的固定消息对应 Laravel Rust e67594d1 db/driver/error.rs。

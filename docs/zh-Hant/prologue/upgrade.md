@@ -62,6 +62,8 @@ PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具�
 
 MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。請從連線設定、URL 和 `read`、`write`、`direct` 覆寫項目移除 `native_driver=false`。框架會在建立連線池前拒絕該選項。
 
+框架執行時不再依賴 SQLx。透過 `Row` 讀取結果，使用 `DatabaseError::as_server_error()` 取得伺服器診斷。斷線偵測器不再辨識外部 SQLx 錯誤。
+
 型別化查詢的 `update()` 或 `delete()` 影響零列時，不會讓後續讀取切換到寫入端，也不會清除先前寫入的黏著狀態。請直接使用框架的 `QueryResult`，不再轉換 SQLx 驅動程式結果。
 
 匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。

@@ -522,35 +522,11 @@ impl DatabaseError {
         }
     }
 
-    fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
-        move |source| match source {
-            sqlx::Error::PoolClosed => Self::Pool {
-                operation,
-                reason: PoolError::Closed,
-                query: None,
-            },
-            sqlx::Error::PoolTimedOut => Self::pool_timeout(operation),
-            sqlx::Error::Encode(source) => Self::Encode {
-                operation,
-                source,
-                query: None,
-            },
-            sqlx::Error::Decode(source) => Self::Decode {
-                operation,
-                source,
-                query: None,
-            },
-            sqlx::Error::Io(source) => Self::Io {
-                operation,
-                source,
-                query: None,
-            },
-            source => Self::Driver {
-                server: ServerError::from_driver(&source),
-                operation,
-                source: Box::new(source),
-                query: None,
-            },
+    fn io(operation: &'static str) -> impl FnOnce(std::io::Error) -> Self {
+        move |source| Self::Io {
+            operation,
+            source,
+            query: None,
         }
     }
 

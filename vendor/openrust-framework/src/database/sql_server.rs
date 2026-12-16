@@ -79,10 +79,10 @@ impl Pool {
                 None => {
                     let socket = TcpStream::connect(self.0.config.get_addr())
                         .await
-                        .map_err(|source| DatabaseError::driver("connect")(source.into()))?;
+                        .map_err(DatabaseError::io("connect"))?;
                     socket
                         .set_nodelay(true)
-                        .map_err(|source| DatabaseError::driver("connect")(source.into()))?;
+                        .map_err(DatabaseError::io("connect"))?;
                     Client::connect(self.0.config.clone(), socket.compat_write())
                         .await
                         .map_err(|source| error("connect", source))?
@@ -427,9 +427,7 @@ fn decode(row: tiberius::Row) -> DatabaseResult<Row> {
 
 fn error(operation: &'static str, source: Error) -> DatabaseError {
     if let Error::Io { kind, message } = source {
-        return DatabaseError::driver(operation)(sqlx::Error::Io(std::io::Error::new(
-            kind, message,
-        )));
+        return DatabaseError::io(operation)(std::io::Error::new(kind, message));
     }
     DatabaseError::SqlServer {
         operation,
