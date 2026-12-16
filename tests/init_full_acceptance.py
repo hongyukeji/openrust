@@ -73,7 +73,7 @@ def request(client, origin, path, status, *, data=None, csrf=None, method=None, 
         return response.url, body
 
 
-def verify_avatar(client, first, second, password):
+def verify_avatar(client, first, second, password, root, cli):
     _, profile = request(client, first, "/user/profile", 200)
     token = csrf(profile)
     photo = "/user/profile-photo"
@@ -95,6 +95,11 @@ def verify_avatar(client, first, second, password):
     cleanup = json.loads(body)["meta"]["cleanup"]
     assert cleanup["status"] == "pending" and cleanup["receipt"]
     assert avatar not in html.unescape(request(client, first, "/user/profile", 200)[1])
+    stored = root / "storage/app/public" / avatar.removeprefix("/storage/")
+    assert stored.read_bytes() == png
+    cli("queue:work", "database", "--queue=user-resources", "--once")
+    assert not stored.exists(), "头像清理任务未删除原文件"
+    request(client, second, avatar, 404)
 
 
 def verify_two_factor(client, first, second, password):
@@ -324,7 +329,7 @@ def main():
         cli("init:verify", "enqueue", token, changes={"APP_PORT": str(web_port)})
         cli("queue:work", "redis", f"--queue=openrust:init:{token}", "--once", changes={"APP_PORT": second.rsplit(":", 1)[1]})
         cli("init:verify", "check", token)
-        verify_avatar(opener, first, second, account["password"])
+        verify_avatar(opener, first, second, account["password"], root, cli)
         _, profile = request(opener, first, "/user/profile", 200)
         request(opener, first, "/user/two-factor-authentication", 404, data={}, csrf=csrf(profile))
 

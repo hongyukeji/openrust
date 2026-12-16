@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-16，ece14febe + 本批测试，Cargo.lock SHA256 04828BD5D276875ABE9CF6377A5B94E039F1B2EBEFF6BE09886EFF3FE23D1C49，Windows x64 Rust 1.99.0 --locked dev debug=0，守卫 rel-p0-1990，MySQL 8.4 TLS + Redis 8。干净快照 tests/init_full_acceptance.py 连续退出 0：空库 init:full、双副本会话、头像、双因素开关和恢复码、跨进程消费、强杀恢复、迁移互斥、调度去重、重跑保持定制。头像删除 202 后文件仍在，queue:work database --queue=user-resources --once 执行清理后原文件消失，第二副本 GET 404。日志 target/tmp/ifdad/{bootstrapEce,init-full-commands}.log。非最终 Release 快照。
+
 5820a137f 后 Windows 安装应用双副本实测：默认 USER_TWO_FACTOR=false，POST 404 符合配置。显式 true 时独立执行 tests/init_full_acceptance.py 的 verify_two_factor，启用成功，跨副本读恢复码先返回 423，重新确认密码后获得 8 个不同恢复码，停用后返回空数组，MySQL 核对 secret、recovery_codes 两列均 NULL。未覆盖动态口令挑战和从空库连续执行。
 
 93db47c3c + Windows 头像修复，Rust 1.99.0 --locked，rel-p0-1990。空库 init:full 后用双 HTTP 副本复现公开本地盘逐文件 Public 导致 500，改为继承已验证公开盘权限。重编安装应用后独立运行 tests/init_full_acceptance.py 的头像检查：伪造图片 422、未确认 423、确认后上传 200、第二副本资料页和 PNG 字节一致、删除 202 返回 pending 凭据且第一副本资料移除头像。未证明异步物理删除；双因素 POST /user/two-factor-authentication 返回 404，待定位。
