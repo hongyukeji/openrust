@@ -180,20 +180,22 @@ fn artisan_raw_help_keeps_full_localized_text_without_ansi() {
 }
 
 #[test]
-fn artisan_inspire_prints_an_attributed_quote() {
-    let output = artisan(&["inspire"]);
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert!(!output.stdout.contains(&0x1b));
-    let output = String::from_utf8(output.stdout).unwrap();
-    let mut lines = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty());
-    let quote = lines.next().unwrap();
-    assert!(quote.starts_with('“') && quote.ends_with('”'));
-    assert!(lines.next().unwrap().starts_with("— "));
-    assert!(lines.next().is_none());
+fn artisan_inspire_prints_one_unstyled_quote() {
+    for flag in ["--ansi", "--no-ansi"] {
+        let output = artisan(&["inspire", flag]);
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        let lines = String::from_utf8(output.stdout).unwrap();
+        let quotes = openrust::foundation::Inspiring::default();
+        assert!(!lines.contains('\x1b'));
+        assert!(lines.ends_with('\n'));
+        assert!(
+            quotes
+                .quotes()
+                .iter()
+                .any(|quote| lines == format!("{quote}\n"))
+        );
+    }
 
     let help = artisan(&["help", "inspire"]);
     assert!(help.status.success());
@@ -202,22 +204,6 @@ fn artisan_inspire_prints_an_attributed_quote() {
             .unwrap()
             .contains("Display an inspiring quote")
     );
-}
-
-#[test]
-fn artisan_inspire_honors_ansi_output_flags() {
-    let styled = artisan(&["inspire", "--ansi"]);
-    assert!(styled.status.success());
-    let styled = String::from_utf8(styled.stdout).unwrap();
-    assert!(styled.contains("\x1b[1m“ "));
-    assert!(styled.contains(" ”\x1b[22m"));
-    assert!(styled.contains("\x1b[90m— "));
-    assert!(styled.ends_with("\x1b[39m\x1b[33m\n\x1b[39m\n"));
-
-    let plain = artisan(&["--no-ansi", "inspire"]);
-    assert!(plain.status.success());
-    assert!(!plain.stdout.contains(&0x1b));
-    assert!(plain.stdout.ends_with(b"\n\n"));
 }
 
 #[test]

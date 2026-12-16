@@ -140,17 +140,17 @@
     "files": {
       "docs/en/the-basics/requests.md": [
         {
-          "line": "In managed hosting mode (`LARAVEL_CLOUD=1` on Laravel Cloud), the defaults trust the directly connected load balancer and accept domains routed to the application. If a trusted proxy provides a forwarded host, that host must match `app.url` or one of its subdomains. An empty `X-Forwarded-Host` is treated as absent. Explicit host and proxy policies take precedence over their respective defaults."
+          "line": "With `LARAVEL_CLOUD=1`, the application trusts its directly connected load balancer by default. In production, the effective host must still match `app.url` or a subdomain unless you configure a different host policy. Explicit proxy settings take precedence."
         }
       ],
       "docs/zh-Hans/the-basics/requests.md": [
         {
-          "line": "启用托管平台模式（Laravel Cloud 上的 `LARAVEL_CLOUD=1`）后，默认信任直连的负载均衡器，并接受平台路由到应用的域名。可信代理提供转发主机名时，该主机须匹配 `app.url` 或其子域。空的 `X-Forwarded-Host` 视为未提供。显式主机和代理策略分别优先于各自的默认策略。"
+          "line": "设置 `LARAVEL_CLOUD=1` 后，应用默认信任直接连接的负载均衡器。生产环境仍会核对有效主机是否匹配 `app.url` 或其子域名，除非另行配置主机策略。显式代理设置优先。"
         }
       ],
       "docs/zh-Hant/the-basics/requests.md": [
         {
-          "line": "啟用託管平台模式（Laravel Cloud 上的 `LARAVEL_CLOUD=1`）後，預設信任直接連線的負載平衡器，並接受平台路由至應用程式的網域。可信代理提供轉送主機名稱時，該主機須符合 `app.url` 或其子網域。空的 `X-Forwarded-Host` 視為未提供。明確設定的主機和代理原則各自優先於預設原則。"
+          "line": "設定 `LARAVEL_CLOUD=1` 後，應用程式預設信任直接連線的負載平衡器。正式環境仍會檢查有效主機是否符合 `app.url` 或其子網域，除非另行設定主機原則。明確設定的代理原則優先。"
         }
       ],
       "tests/trusted_proxies.rs": [
@@ -161,6 +161,9 @@
       "vendor/openrust-framework/src/config/mod.rs": [
         {
           "line": "pub(crate) const CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
+        },
+        {
+          "line": "pub(crate) const CLOUD_CONFIG: &str = \"app.laravel_cloud\";"
         }
       ],
       "vendor/openrust-framework/tests/config_section_replacement.rs": [

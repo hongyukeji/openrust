@@ -44,7 +44,7 @@ Listing and help exit with status 0. An unknown command exits with status 1. An 
 
 Artisan discovers functions marked with `#[command]` in compiled application modules. The generator updates each relevant `mod.rs`. Declare hand-written modules with `mod`.
 
-The example in `app/console/commands/inspire.rs` receives `Inject<Inspiring>`. Run `./artisan inspire` to print a quote. Its schedule is off by default. Uncomment the example in `app/console/mod.rs` to run it hourly.
+The example in `app/console/commands/inspire.rs` receives `Inject<Inspiring>`. Run `./artisan inspire` to print a quote. The skeleton schedules this command hourly in `app/console/mod.rs`.
 
 `Application::handle_command` calls the Console Kernel’s `handle` and `terminate` methods. After boot, the kernel loads deferred providers and registers the command catalog, built-in commands and application commands before dispatch.
 

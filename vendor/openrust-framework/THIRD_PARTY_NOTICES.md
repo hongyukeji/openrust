@@ -17,6 +17,7 @@
 | [`src/database/server_error.rs`](src/database/server_error.rs) | `e67594d1` | 错误码与代理返回的固定消息对应上游 db/driver/error.rs | [MIT](LICENSE-UPSTREAM.md) |
 | [`src/database/typed_query/template/json.rs`](src/database/typed_query/template/json.rs) | `7837d40d8` | JSON 集合元素的约束参考上游 | [MIT](LICENSE-UPSTREAM.md) |
 | [`src/database/typed_query/template/row/sqlite_temporal.rs`](src/database/typed_query/template/row/sqlite_temporal.rs) | `7837d40d8` | 改编自上游 db/neutral/temporal.rs | [MIT](LICENSE-UPSTREAM.md) |
+| [`src/foundation/inspiring.rs`](src/foundation/inspiring.rs) | `e67594d1` | 默认引语集合与随机选择 | [MIT](LICENSE-UPSTREAM.md) |
 | [`src/foundation/observability/sql_sanitize.rs`](src/foundation/observability/sql_sanitize.rs) | `7837d40d8` | SQL 跨度内容清理 | [MIT](LICENSE-UPSTREAM.md) |
 | [`src/foundation/observability/sql_target.rs`](src/foundation/observability/sql_target.rs) | `fd92a5b7` | SQL 跨度操作与表名提取 | [MIT](LICENSE-UPSTREAM.md) |
 | [`src/http/client/fake.rs`](src/http/client/fake.rs) | `7837d40d8` | 基于上游的 HTTP 模拟器 | [MIT](LICENSE-UPSTREAM.md) |

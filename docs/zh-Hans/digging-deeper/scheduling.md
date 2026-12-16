@@ -6,14 +6,14 @@
 
 在 `app/console/mod.rs` 等参与编译的应用模块中，用 `#[schedule::tasks]` 定义调度任务。应用骨架会自动发现这些函数。定义需要读取已装配的应用配置时，将 `&dyn openrust::contracts::config::Repository` 作为第二个参数。
 
-`inspire` 的调度默认关闭。可手动运行 `./artisan inspire` 查看引语。如需每小时运行一次，取消 `app/console/mod.rs` 中示例的注释。用 `./artisan schedule:list --json` 核对清单，每分钟运行 `./artisan schedule:run` 执行到期任务。
+应用骨架默认每小时执行一次 `inspire`。也可手动运行 `./artisan inspire` 查看引语。用 `./artisan schedule:list --json` 核对清单，每分钟运行 `./artisan schedule:run` 执行到期任务。
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
-    // schedule.command("inspire").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 

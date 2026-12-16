@@ -535,7 +535,7 @@ use openrust::http::TrustedProxyHeaders;
 
 啟用 `subdomains` 可同時信任 `app.url` 的主機及其子網域。用 `trust_hosts_with` 可在每次請求時非同步取得模式。環境名稱恰好為 `local` 或 `testing` 時會略過 Host 驗證。
 
-啟用託管平台模式（Laravel Cloud 上的 `LARAVEL_CLOUD=1`）後，預設信任直接連線的負載平衡器，並接受平台路由至應用程式的網域。可信代理提供轉送主機名稱時，該主機須符合 `app.url` 或其子網域。空的 `X-Forwarded-Host` 視為未提供。明確設定的主機和代理原則各自優先於預設原則。
+設定 `LARAVEL_CLOUD=1` 後，應用程式預設信任直接連線的負載平衡器。正式環境仍會檢查有效主機是否符合 `app.url` 或其子網域，除非另行設定主機原則。明確設定的代理原則優先。
 
 HTTP 與資料庫共用此開關。值不區分大小寫。`1`、`true`、`(true)`、`yes`、`on` 啟用，未設定、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 關閉。其他值會導致設定錯誤。僅在受信任的平台代理後啟用此開關，避免用戶端偽造轉送資訊。
 

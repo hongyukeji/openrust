@@ -81,3 +81,13 @@
 - 实测基线 `81f2088bf`，macOS、Rust 1.100.0。邮件测试 33 项通过，3 个夹具入口标记忽略。Mailpit 隔离验收 14 个场景通过，核对实际收件中的应用名、`MAIL_FROM_NAME` 和邮件显式发件人，以及认证、证书和拒收路径。内置 GitHub 经回环 HTTP 完成授权回调，确认已配置名称、空串和缺键时用户资料及邮箱请求实际发送的标识。Socialite 的 8 项 GitHub 回归通过。未向外部邮箱或 GitHub 生产 API 发请求。
 - 品牌检查的 16 项回归通过，仍保留 90 行。三语文档构建、桌面及移动浏览和全导航检查通过，根路径与 `/docs/` 各核对 6699 个章节锚点链接。
 - `cargo fmt --all --check` 与 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。严格检查发现测试的多余借用，修正后复跑内置 GitHub 用例通过。磁盘停线中断的严格检查在守卫完成清理后从隔离源码重跑通过。
+
+## 第七轮固定版纠偏
+
+基于 `fa48483ff`，核对固定骨架 `fbfe53349` 与固定框架 `e67594d1f`。只处理本对话涉及的控制台和托管环境偏差，邮件保留第六轮已验收的上游做法。
+
+- 固定骨架的 [inspire 命令](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/src/console/inspire.rs) 是注入 `Inspiring` 的无返回值异步函数，输出一行原始引语。[调度定义](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/src/console/mod.rs) 默认每小时运行。恢复命令签名、输出和默认调度，保持工程现有的 `app/console/commands` 目录及注册机制。框架 `Inspiring` 使用固定版引语集合和随机索引实现，保留历史 PHP 来源许可及新增的固定版来源引用。
+- 固定框架在[配置装配](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs)阶段解析平台开关，代理装配使用已解析的 `app.laravel_cloud`，未显式指定代理时才信任直连负载均衡器。[默认主机校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/hosts.rs) 独立于该开关。将原有环境布尔解析提前到配置装配，HTTP 读取配置值，删去托管模式允许未匹配直接主机名的分支。保留显式主机与代理策略、默认连接凭据的已有解析及配置缓存机制。新增用于对齐的配置键纳入品牌保留清单。
+- API 与调用方核查覆盖命令属性、`Inject<Inspiring>`、`#[schedule::tasks]` 与 `Schedule`，以及 HTTP 代理和有效主机检查。没有将现有项目目录、安装器、其他代理配置 API 或全仓上游差异列为本批完成。
+- macOS、Rust 1.100.0。构建守卫隔离源码实测 `console`（9）、`feature`（15）、`trusted_proxies`（12）、`config_section_replacement`（6），共 42 项通过。实际 Artisan 命令验证只有一条每小时任务，强制 ANSI 时引语仍为一行无样式文本。HTTP 覆盖非法托管值在构造阶段报错、有效主机及代理优先级。用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 建立独立 MySQL 8.4.13 与 PostgreSQL 18.7 夹具，设置 `REQUIRE_DATABASE_CLOUD=1` 并使用带唯一临时凭据的 `TEST_DATABASE_CLOUD_URL`，实测 `typed_database_cloud_url_authenticates_over_http` 两种数据库均通过。未连接真实托管平台。
+- 格式、全仓严格 Clippy、品牌检查及 16 项脚本回归通过。三语文档构建及桌面、移动浏览器通过，根路径与 `/docs/` 每处核对 6699 个章节锚点链接。新增固定上游配置键后保留 91 行来源与契约内容，品牌文件名仍为 0。

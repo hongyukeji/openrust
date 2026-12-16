@@ -1,6 +1,9 @@
 use std::{collections::BTreeMap, path::Path};
 
-use crate::config::{ConfigError, Environment, Repository, Value};
+use crate::{
+    config::{CLOUD_CONFIG, ConfigError, Environment, Repository, Value},
+    contracts::config::Repository as _,
+};
 
 pub(crate) type ConfigLoader =
     fn(&Path, &Environment) -> Result<BTreeMap<String, Value>, ConfigError>;
@@ -14,6 +17,7 @@ impl LoadConfiguration {
         env: &Environment,
         load: ConfigLoader,
     ) -> Result<Repository, ConfigError> {
+        let cloud = env.managed_cloud()?;
         let values = load(base_path, env)?;
         #[cfg(feature = "sanctum")]
         let values = crate::sanctum::with_default_configuration(values, env)?;
@@ -29,6 +33,10 @@ impl LoadConfiguration {
             }
             values
         };
-        Ok(Repository::new(values))
+        let repository = Repository::new(values);
+        if repository.get(CLOUD_CONFIG).is_none() {
+            repository.set(CLOUD_CONFIG, Value::Bool(cloud))?;
+        }
+        Ok(repository)
     }
 }

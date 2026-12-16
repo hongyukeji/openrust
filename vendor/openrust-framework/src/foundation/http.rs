@@ -312,9 +312,10 @@ impl Kernel {
                 let config = self.application.config()?;
                 self.body_timeout = BodyTimeout::from_config(config.as_ref())?;
                 let container = self.application.container();
-                let managed_cloud = container
-                    .make::<crate::config::Environment>()?
-                    .managed_cloud()?;
+                let managed_cloud = config
+                    .get(crate::config::CLOUD_CONFIG)
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false);
                 if self.middleware.trusted_proxies.is_none() {
                     self.middleware.trusted_proxies = Some(crate::http::ProxyPolicy::from_config(
                         config.as_ref(),
@@ -327,9 +328,7 @@ impl Kernel {
                 } else {
                     self.middleware
                         .trusted_hosts
-                        .get_or_insert_with(|| {
-                            crate::http::TrustedHosts::application_url(managed_cloud)
-                        })
+                        .get_or_insert_with(crate::http::TrustedHosts::application_url)
                         .configure(config.as_ref())?;
                 }
                 self.middleware.configure_web(config.as_ref())?;

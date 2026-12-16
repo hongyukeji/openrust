@@ -89,7 +89,7 @@ impl crate::contracts::http::Middleware for TrustHosts {
 
 #[derive(Clone)]
 enum Source {
-    ApplicationUrl { managed_cloud: bool },
+    ApplicationUrl,
     Patterns(Arc<[Regex]>),
     Resolver(Arc<Resolver>),
 }
@@ -102,9 +102,9 @@ pub(crate) struct TrustedHosts {
 }
 
 impl TrustedHosts {
-    pub(crate) fn application_url(managed_cloud: bool) -> Self {
+    pub(crate) fn application_url() -> Self {
         Self {
-            source: Source::ApplicationUrl { managed_cloud },
+            source: Source::ApplicationUrl,
             allow_subdomains: true,
             application_pattern: None,
         }
@@ -143,7 +143,7 @@ impl TrustedHosts {
 
     pub(crate) async fn snapshot(&self) -> Result<HostSnapshot, HttpError> {
         let patterns = match &self.source {
-            Source::ApplicationUrl { .. } => Arc::from([]),
+            Source::ApplicationUrl => Arc::from([]),
             Source::Patterns(patterns) => patterns.clone(),
             Source::Resolver(resolver) => {
                 let names = resolver().await?;
@@ -153,10 +153,7 @@ impl TrustedHosts {
         Ok(HostSnapshot {
             patterns,
             application_pattern: self.application_pattern.clone(),
-            default_policy: match self.source {
-                Source::ApplicationUrl { managed_cloud } => Some(managed_cloud),
-                _ => None,
-            },
+            default_policy: matches!(self.source, Source::ApplicationUrl),
         })
     }
 }
@@ -164,22 +161,13 @@ impl TrustedHosts {
 pub(crate) struct HostSnapshot {
     patterns: Arc<[Regex]>,
     application_pattern: Option<Regex>,
-    default_policy: Option<bool>,
+    default_policy: bool,
 }
 
 impl HostSnapshot {
     pub(crate) fn check_request(&self, request: &Request) -> Result<(), HttpError> {
         let effective_host = request.proxy.uri.as_ref().and_then(http::Uri::host);
-        if let Some(managed_cloud) = self.default_policy {
-            if managed_cloud {
-                if !request.proxy.forwarded_host {
-                    return Ok(());
-                }
-                let host = effective_host
-                    .filter(|_| self.application_pattern.is_some())
-                    .ok_or(HttpError::InvalidRequest)?;
-                return self.check(host);
-            }
+        if self.default_policy {
             if let Some(host) = effective_host {
                 return self.check(host);
             }

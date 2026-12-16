@@ -6,14 +6,14 @@ Call `task::Ticks::validate()` before installing a group of process-local ticks 
 
 Define scheduled tasks with `#[schedule::tasks]` in a compiled application module such as `app/console/mod.rs`. The application skeleton discovers these functions automatically. If a function needs the resolved application configuration, add a second parameter of type `&dyn openrust::contracts::config::Repository`.
 
-The `inspire` schedule is off by default. Run `./artisan inspire` to print a quote on demand. To run it hourly, uncomment the example in `app/console/mod.rs`. Check the result with `./artisan schedule:list --json`. Run `./artisan schedule:run` every minute to execute due tasks.
+The skeleton schedules `inspire` hourly. Run `./artisan inspire` to print a quote on demand. Check registered tasks with `./artisan schedule:list --json`. Run `./artisan schedule:run` every minute to execute due tasks.
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
-    // schedule.command("inspire").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 

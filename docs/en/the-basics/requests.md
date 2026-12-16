@@ -533,7 +533,7 @@ By default, requests must use the host in `app.url` or one of its subdomains whe
 
 With `subdomains` enabled, the hostname in `app.url` and its subdomains are also trusted. Use `trust_hosts_with` to resolve patterns asynchronously for each request. Host checks are skipped in the exact `local` and `testing` environments.
 
-In managed hosting mode (`LARAVEL_CLOUD=1` on Laravel Cloud), the defaults trust the directly connected load balancer and accept domains routed to the application. If a trusted proxy provides a forwarded host, that host must match `app.url` or one of its subdomains. An empty `X-Forwarded-Host` is treated as absent. Explicit host and proxy policies take precedence over their respective defaults.
+With `LARAVEL_CLOUD=1`, the application trusts its directly connected load balancer by default. In production, the effective host must still match `app.url` or a subdomain unless you configure a different host policy. Explicit proxy settings take precedence.
 
 HTTP and database configuration share this flag. Values are case-insensitive. Use `1`, `true`, `(true)`, `yes` or `on` to enable it. An unset or empty value, `0`, `false`, `(false)`, `no`, `off`, `null`, `(null)`, `empty` or `(empty)` disables it. Other values cause a configuration error. Enable it only behind a trusted platform proxy to prevent spoofed forwarding headers.
 

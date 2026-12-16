@@ -354,20 +354,20 @@ async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls()
 }
 
 #[tokio::test]
-async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() {
+async fn cloud_applies_the_same_default_host_policy_to_direct_and_forwarded_hosts() {
     let (address, server) = start_with(|builder| {
         builder
             .replace_env([(CLOUD_ENV, "1")].into_iter().collect())
             .with_config(public_host_config)
     })
     .await;
-    request_with_host(address, "/probe", "preview.test", "", 200).await;
+    request_with_host(address, "/probe", "preview.test", "", 400).await;
     request_with_host(
         address,
         "/probe",
         "preview.test",
         "X-Forwarded-Host:\r\n",
-        200,
+        400,
     )
     .await;
     let response = request(
@@ -381,6 +381,16 @@ async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() 
     assert_eq!(response["ips"], json!(["203.0.113.26"]));
     request(address, "/probe", "X-Forwarded-Host: outside.test\r\n", 400).await;
     server.abort();
+}
+
+#[test]
+fn invalid_cloud_setting_fails_during_application_configuration() {
+    let result = Application::configure_at(std::env::temp_dir())
+        .replace_env([(CLOUD_ENV, "invalid")].into_iter().collect())
+        .with_config(public_host_config)
+        .try_create();
+    let error = result.err().expect("非法环境值应在创建应用时失败");
+    assert!(error.to_string().contains(CLOUD_ENV), "{error}");
 }
 
 #[tokio::test]

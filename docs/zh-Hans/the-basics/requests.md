@@ -535,7 +535,7 @@ use openrust::http::TrustedProxyHeaders;
 
 启用 `subdomains` 可同时信任 `app.url` 的主机及其子域。用 `trust_hosts_with` 可在每次请求时异步获取模式。环境名恰好为 `local` 或 `testing` 时跳过 Host 校验。
 
-启用托管平台模式（Laravel Cloud 上的 `LARAVEL_CLOUD=1`）后，默认信任直连的负载均衡器，并接受平台路由到应用的域名。可信代理提供转发主机名时，该主机须匹配 `app.url` 或其子域。空的 `X-Forwarded-Host` 视为未提供。显式主机和代理策略分别优先于各自的默认策略。
+设置 `LARAVEL_CLOUD=1` 后，应用默认信任直接连接的负载均衡器。生产环境仍会核对有效主机是否匹配 `app.url` 或其子域名，除非另行配置主机策略。显式代理设置优先。
 
 HTTP 与数据库共用此开关。值不区分大小写。`1`、`true`、`(true)`、`yes`、`on` 启用，未设置、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 关闭。其他值会导致配置错误。仅在受信任的平台代理后启用此开关，避免客户端伪造转发信息。
 

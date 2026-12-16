@@ -6,14 +6,14 @@
 
 在 `app/console/mod.rs` 等參與編譯的應用程式模組中，用 `#[schedule::tasks]` 定義排程任務。應用程式骨架會自動探索這些函式。定義需要讀取已組裝的應用程式設定時，將 `&dyn openrust::contracts::config::Repository` 作為第二個參數。
 
-`inspire` 的排程預設關閉。可手動執行 `./artisan inspire` 查看引語。如需每小時執行一次，取消 `app/console/mod.rs` 中範例的註解。用 `./artisan schedule:list --json` 核對清單，每分鐘執行 `./artisan schedule:run` 處理到期任務。
+應用程式骨架預設每小時執行一次 `inspire`。也可手動執行 `./artisan inspire` 查看引語。用 `./artisan schedule:list --json` 核對清單，每分鐘執行 `./artisan schedule:run` 處理到期任務。
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn schedule(#[allow(unused_variables)] schedule: &mut Schedule) {
-    // schedule.command("inspire").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 
