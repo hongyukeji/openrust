@@ -342,13 +342,20 @@ fn change<M: HasApiTokens + TwoFactorAuthenticatable + Clone>(
                 })
             })
             .await?;
+            // Windows 本地文件继承公开磁盘权限，不支持逐文件指定 Public。
+            let inherit = cfg!(windows)
+                && settings
+                    .as_ref()
+                    .and_then(|v| v.get("driver"))
+                    .and_then(serde_json::Value::as_str)
+                    == Some("local");
             let result = tokio::time::timeout(
                 Duration::from_secs(120),
                 disk.put_with_options(
                     &resource.path,
                     file.get(),
                     WriteOptions {
-                        visibility: Some(Visibility::Public),
+                        visibility: (!inherit).then_some(Visibility::Public),
                     },
                 ),
             )

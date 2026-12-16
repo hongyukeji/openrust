@@ -1,5 +1,6 @@
 """验收真正的 init:full、单机访问和两个应用副本。服务由外部夹具提供。"""
 import argparse
+import base64
 import html
 import http.cookiejar
 import json
@@ -54,22 +55,46 @@ def replica(root, executable, env, bind, label):
                     raise
 
 
-def request(client, origin, path, status, *, data=None, csrf=None):
-    headers = {"Accept": "application/json" if data is not None else "text/html"}
+def request(client, origin, path, status, *, data=None, csrf=None, method=None, content_type="application/json"):
+    headers = {"Accept": "application/json" if data is not None or method else "text/html"}
     if csrf:
         headers["X-CSRF-TOKEN"] = csrf
     if data is not None:
-        headers["Content-Type"] = "application/json"
-    payload = None if data is None else json.dumps(data).encode()
-    command = urllib.request.Request(origin + path, data=payload, headers=headers)
+        headers["Content-Type"] = content_type
+    payload = data if data is None or isinstance(data, bytes) else json.dumps(data).encode()
+    command = urllib.request.Request(origin + path, data=payload, headers=headers, method=method)
     try:
         response = client.open(command, timeout=8)
     except urllib.error.HTTPError as error:
         response = error
     with response:
         body = response.read().decode()
-        assert response.status == status, (path, response.status, body[:350])
+        assert response.status == status, (path, response.status, status)
         return response.url, body
+
+
+def verify_avatar(client, first, second, password):
+    _, profile = request(client, first, "/user/profile", 200)
+    token = csrf(profile)
+    photo = "/user/profile-photo"
+    boundary = uuid.uuid4().hex
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+    for image, status in [(b"invalid", 422), (png, 423), (png, 200)]:
+        if status == 200:
+            request(client, first, "/user/confirm-password", 201, data={"password": password}, csrf=token)
+        payload = (f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="avatar.png"\r\n'
+                   'Content-Type: image/png\r\n\r\n').encode() + image + f"\r\n--{boundary}--\r\n".encode()
+        _, body = request(client, first, photo, status, data=payload, csrf=token,
+                          content_type=f"multipart/form-data; boundary={boundary}")
+    avatar = urllib.parse.urlsplit(json.loads(body)["data"]["avatar_url"]).path
+    assert avatar.startswith("/storage/profile-photos/")
+    assert second + avatar in html.unescape(request(client, second, "/user/profile", 200)[1])
+    with client.open(second + avatar, timeout=8) as response:
+        assert response.read() == png
+    _, body = request(client, second, photo, 202, method="DELETE", data={}, csrf=token)
+    cleanup = json.loads(body)["meta"]["cleanup"]
+    assert cleanup["status"] == "pending" and cleanup["receipt"]
+    assert avatar not in html.unescape(request(client, first, "/user/profile", 200)[1])
 
 
 def csrf(body):
@@ -281,6 +306,7 @@ def main():
         cli("init:verify", "enqueue", token, changes={"APP_PORT": str(web_port)})
         cli("queue:work", "redis", f"--queue=openrust:init:{token}", "--once", changes={"APP_PORT": second.rsplit(":", 1)[1]})
         cli("init:verify", "check", token)
+        verify_avatar(opener, first, second, account["password"])
 
     # 不存在的 Cargo 模拟构建工具失败。已安装的文件与用户定制仍可复用。
     extra = "\n// Preserve existing application customization.\n"

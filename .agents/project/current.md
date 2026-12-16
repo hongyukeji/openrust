@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows 头像公开盘写入和跨副本读取已验。继续核对 init:full 双因素启用 404、头像清理 Worker 和完整连跑。
+
 37913a646 后已修复完整安装注册失败；Windows 干净安装至双副本及故障恢复分段通过，详见 audits/rel-v01-msrv.md。下一步在最终快照从头连跑，另验头像及双因素实际读写。
 
 Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/init_full_acceptance.py 全流程。
