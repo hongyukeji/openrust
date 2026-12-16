@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，同一 Windows x64 完整预设独立归档经守卫 `rel-win-full-password`，使用隔离 MySQL 8.4.13 和 Redis 8 补验 P0-05。一个账号在独立 Cookie 容器中登录两次，其中一个会话通过副本一修改密码，返回 200。修改前建立的另一会话随后从副本二读取资料返回 401。副本二拒绝旧密码并返回 422，使用新密码登录后可从副本一读取该账号资料。双账号隔离、头像清理和双因素场景同时通过。日志 `target/tmp/rel-win-full-fea/smoke-password.log`。
+
 2026-12-17，Windows x64 完整预设独立归档经守卫 `rel-win-full-isolation` 使用隔离 MySQL 8.4.13、Redis 8 和两个实际应用进程，补验 P0-05 的用户会话隔离。两个独立 Cookie 容器分别注册账号，交换应用副本后资料页仍只显示对应账号的邮箱。第二个账号在副本一注销，随后从副本二获取资料返回 401，第一个账号仍可在副本一读取自己的资料。头像清理和双因素回归同时通过。日志 `target/tmp/rel-win-full-fea/smoke-isolation.log`。
 
 2026-12-17，Windows x64 MSVC 以 Rust 1.99.0 从 `fea962455` 源码及已验收安装器生成的正式配置构建完整预设。移除验收专用命令，保留安装器生成的迁移和资源。使用锁定依赖、`--release --features standalone --bin main --jobs 2`，用时 73m15s。main.exe SHA256 为 `9D7C59E4F52D6F78FAA951352D010EC8AB1BC01DA415BDDA8443B40F594AF74A`。隔离 MySQL 8.4.13 与 Redis 8 上，按部署要求配置 `APP_KEY` 和本机 `APP_URL=http://localhost`，通过 MySQL 迁移与幂等重跑、双副本 Redis 会话、注册与登录、头像异步删除和双因素恢复码及挑战。首两轮分别在空密钥和不适用的通行密钥来源处阻断，配置修正后复验退出 0。日志 `target/tmp/rel-win-full-fea/{build-retry,smoke-configured}.log`。Windows 服务管理器、无工具链主机、ARM64 和最终快照继续验收。
