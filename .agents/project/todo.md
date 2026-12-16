@@ -1,6 +1,6 @@
 # 项目待办
 
-P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL 断连恢复已验。补验 Redis、独立包、类型化 TLS 建库与快照。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
+P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连和 Redis 集群限流已验。补验 Unix 领取期间关停、独立包、类型化 TLS 建库与快照。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
 
 LR-03：URL 和读写、直连端点覆盖已拒绝旧驱动选项，顶层结构化连接配置、SQLx 租约和类型化查询仍待迁移。
 

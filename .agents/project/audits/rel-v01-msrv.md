@@ -1,5 +1,10 @@
 # REL-V01 最低工具链
 
+源码 27eff64c16ff23a331beca94145c71ca58ed5598（已推送），Cargo.lock SHA256 04828bd5d276875abe9cf6377a5b94e039f1b2ebeff6be09886eff3fe23d1c49，Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test queue_worker，默认 feature。
+
+- REQUIRE_QUEUE_REDIS=1，Docker Redis 8.12.0 单机与 SQLite：artisan_worker_{redis,database}_retries_failures_and_hydrates_context 两项通过（81.39s）。HTTP 派发、真实 Artisan 子进程、预约失效、重试及上下文恢复；代理中断 BLPOP，验证上报、默认 lost_connection 零任务退出及覆盖后继续处理一个任务。日志 target/tmp/rel-p0-redis-27e.log。
+- REQUIRE_REDIS_CLUSTER=1，独立三主节点覆盖 16384 槽，artisan_worker_rate_limits_use_real_redis_cluster 通过（1.56s，target/tmp/rel-p0-cluster-27e.log）。仅验集群限流，不代替故障切换、Unix 领取期间关停或 Release 验收。
+
 基于已推送 6a4d82f68，Windows x64，rel-p0-1990，Docker MySQL 8.4 强制 TLS，REQUIRE_WORKER_MYSQL=1。cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test queue_worker -- artisan_worker_mysql_retries_failures_and_hydrates_context --exact 通过（81.93s，target/tmp/rel-p0-worker-6a4-4.log）。真实 Artisan 子进程两次 KILL CONNECTION，各报告一次原生错误；默认退出后新 Worker 排空，覆盖策略继续消费。普通重试不重复上报，主动释放为 released。框架 cargo tree --locked 普通、构建及开发依赖均无 SQLx。三语内容检查通过；Redis、独立包运行另验。
 
 基于已推送 65f192236，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_testing --test testing_refresh_database -- --test-threads=1。MySQL 8.4 强制 TLS、PostgreSQL 18 独占实例和 SQLite，16 + 24 项全过。迁移管理会话后修复默认线程栈溢出、SQLite 文件占用和重复播种污染，实测 HTTP、Artisan、保存点、异常回收与原库隔离。未调大线程栈。最终日志 target/tmp/rel-p0-manage-65f1-7.log。
