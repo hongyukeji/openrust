@@ -1,5 +1,7 @@
 # 当前交接
 
+骨架已移除 MySQL 驱动环境开关，三库 Artisan 迁移账本通过，见 [最低工具链账本](audits/rel-v01-msrv.md)。下一步处理框架具名连接及 URL 的 SQLx 入口。
+
 两库测试槽位夹具已移除过时的 SQLx 开关，11 项全量通过，见 [账本](audits/rel-v01-msrv.md)。普通 TCP 应用配置与独立观察端仍待迁移。
 
 MySQL 建库不再回退 SQLx，套接字连接仅允许原生驱动和明确关闭 TLS；TCP 强制 TLS 与 Windows 套接字拒绝已验，见 [账本](audits/rel-v01-msrv.md)。待 Unix 实测及普通 TCP SQLx 清理。

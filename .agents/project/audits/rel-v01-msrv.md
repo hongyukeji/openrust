@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 e3436c9bb，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust --test configuration --test migrations -- --test-threads=1 application_database_ artisan_migrations_use_a_real sqlite_artisan_creates_only`，MySQL 8.4 强制 TLS 配 TEST_MYSQL_URL 与 REQUIRE_MYSQL=1，配置 2 项、SQLite 2 项、MySQL 1 项。首轮 PostgreSQL 未配置提前返回，不计入；独占 PostgreSQL 18 配 TEST_POSTGRES_URL 与 REQUIRE_POSTGRES=1 复跑 artisan_migrations_use_a_real_postgres 通过。共 6 项，日志 target/tmp/rel-p0-cfg-{,pg-}e343.log。MariaDB 仅验连接工厂选择，未连接服务器。三语内容、rustfmt、git diff --check 通过。
+
+LR-03 迁移影响（e3436c9bb）：应用骨架移除 DB_MYSQL_NATIVE_DRIVER，MySQL/MariaDB 默认遵循原生驱动；移除迁移夹具中无效的 DB_SQLITE_NATIVE_DRIVER。框架级显式 native_driver=false TCP 入口另行清理。
+
 基于已推送 68209882d，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test testing_mysql_slots --test testing_postgres_slots -- --test-threads=1`。独占 Docker MySQL 8.4 强制 TLS、PostgreSQL 18，TEST_MYSQL_URL、TEST_POSTGRES_URL 和两项 REQUIRE 开关。原生槽位 MySQL 5/5、PostgreSQL 6/6，零过滤零忽略，包括 HTTP、进程强杀回滚、并发占用、身份变更、基线重建及 PostgreSQL 失效计划与游标恢复。日志 target/tmp/rel-p0-slots-682.log。测试中的独立观察连接仍用 SQLx。
 
 基于已推送 44b9dfe5c，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_migrations --test database_sql -- --include-ignored artisan_mysql_creation unix_socket_requires mysql_socket_driver`。Docker MySQL 8.4 强制安全传输，Artisan 建库与 Windows 拒绝套接字 2/2 通过，日志 target/tmp/rel-p0-sock-44b9.log。Unix 专用 mysql_socket_driver 未命中，待 Unix 实机验证。三语内容、rustfmt、git diff --check 通过。

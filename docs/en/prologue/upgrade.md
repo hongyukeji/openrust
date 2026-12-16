@@ -62,6 +62,8 @@ For pooled PostgreSQL connections, `native_driver=true` no longer enables named 
 
 Remove `emulate_prepares` from PostgreSQL connection settings and URLs. The value `true` is rejected. Use the native driver with `statement_cache_capacity=0` for unnamed statements with bound parameters. With `pooled=true`, remove `native_driver=false` or the connection configuration will be rejected.
 
+Remove `DB_MYSQL_NATIVE_DRIVER` from the application environment. MySQL and MariaDB now use the native driver by default.
+
 MySQL / MariaDB: On Unix, socket connections require the native driver, a UTF-8 path and explicit `ssl_mode=disabled`. Use TCP for TLS.
 
 SQLite uses `rusqlite` exclusively. Remove `DB_SQLITE_NATIVE_DRIVER` and the SQLite `native_driver` setting from connection options and URLs. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)

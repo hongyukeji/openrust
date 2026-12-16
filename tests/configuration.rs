@@ -13,6 +13,29 @@ mod app;
 #[path = "../config/mod.rs"]
 mod config;
 
+#[tokio::test]
+async fn application_database_defaults_use_native_mysql_connections() {
+    use openrust::{config::Repository, database::DatabaseManager};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for driver in ["mysql", "mariadb"] {
+        let env = [
+            ("DB_CONNECTION", driver),
+            ("DB_MYSQL_NATIVE_DRIVER", "false"),
+        ]
+        .into_iter()
+        .collect();
+        let values = config::load(root, &env).unwrap();
+        assert!(
+            values["database"]["connections"][driver]
+                .get("native_driver")
+                .is_none()
+        );
+        let manager = DatabaseManager::new(std::sync::Arc::new(Repository::new(values)), root);
+        assert!(manager.connection(None).unwrap().uses_native_driver());
+    }
+}
+
 #[test]
 fn application_database_environment_configures_only_the_default_connection() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

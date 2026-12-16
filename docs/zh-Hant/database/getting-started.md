@@ -34,7 +34,7 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 
 MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。應用程式的 MySQL 連線預設要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
 
-MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢、交易和遷移。應用程式連線可用 `DB_MYSQL_NATIVE_DRIVER=false` 切換至 SQLx，也可在具名連線或其 URL 中設定 `native_driver=false`。Unix 通訊端連線必須使用原生驅動程式、UTF-8 路徑並明確設定 `ssl_mode=disabled`。需要 TLS 時請使用 TCP。
+MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢、交易和遷移。Unix 通訊端連線必須使用原生驅動程式、UTF-8 路徑並明確設定 `ssl_mode=disabled`。需要 TLS 時請使用 TCP。
 
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空的 `unix_socket`。
 
