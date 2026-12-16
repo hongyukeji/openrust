@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 init:full：Windows 预览及五项失败隔离已验；继续完整安装、自检、故障恢复与幂等重跑。
+
 P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握手中途取消和超时、默认关闭、显式启用、包发现、发布与 SQLite 已验。默认源码全新构建、初始化、Worker 重启及 HTTP 已验；安装器及 init:full 另验。
 
 P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连、Redis 集群限流、Windows MySQL 与 PostgreSQL 类型化双向 TLS 建库及快照、PostgreSQL 混合拒连写端已验。补验 Unix 领取期间关停。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。

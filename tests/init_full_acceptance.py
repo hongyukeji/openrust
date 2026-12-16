@@ -1,4 +1,5 @@
 """验收真正的 init:full、单机访问和两个应用副本。服务由外部夹具提供。"""
+import argparse
 import html
 import http.cookiejar
 import json
@@ -10,6 +11,7 @@ import subprocess
 import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from contextlib import ExitStack, contextmanager
@@ -119,6 +121,9 @@ def verify_coordination(root, executable, env, cli):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--preflight-only", action="store_true", help="仅验证预检与失败时的源码隔离")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     assert root.parent.parent.parent.name == "target", "请从项目 target/tmp 的隔离源码运行"
     target = Path(os.environ["CARGO_TARGET_DIR"])
@@ -138,7 +143,7 @@ def main():
                CACHE_PREFIX=signature + ":cache:", USER_EMAIL_VERIFICATION="false", MAIL_MAILER="log",
                SMS_DRIVER="log", APP_DISABLED_RUNNERS="queue,schedule,reverb,grpc", REVERB_ENABLED="false",
                BCRYPT_ROUNDS="4")
-    for key in ["APP_KEY", "APP_CONFIG_CACHE", "APP_PACKAGES_CACHE", "APP_ROUTES_CACHE", "APP_EVENTS_CACHE", "DB_CONNECTION", "CACHE_STORE", "SESSION_DRIVER", "QUEUE_CONNECTION", "REDIS_URL"]:
+    for key in ["APP_KEY", "APP_CONFIG_CACHE", "APP_PACKAGES_CACHE", "APP_ROUTES_CACHE", "APP_EVENTS_CACHE", "DATABASE_URL", "DB_CONNECTION", "CACHE_STORE", "SESSION_DRIVER", "QUEUE_CONNECTION", "REDIS_URL"]:
         env.pop(key, None)
 
     env.pop("TRANSLATE_DRIVER", None)
@@ -150,8 +155,9 @@ def main():
     original_console = console.read_text()
     register = "pub(crate) fn register() -> Result<(), ConsoleError> {\n"
     assert original_console.count(register) == 1
-    console.write_text(original_console.replace(register, register + "    init_full_acceptance_commands()?;\n", 1)
-                       + '\ninclude!("../tests/support/init_full_console.rs");\n')
+    if not args.preflight_only:
+        console.write_text(original_console.replace(register, register + "    init_full_acceptance_commands()?;\n", 1)
+                           + '\ninclude!("../tests/support/init_full_console.rs");\n')
 
     # 安装器及其子进程遇到任何 Docker/Compose 调用都失败，夹具自身从进程外准备服务。
     if os.name != "nt":
@@ -183,18 +189,37 @@ def main():
 
     manifest = root / "Cargo.toml"
     before = manifest.read_bytes()
+    protected = [root / "bootstrap/app.rs", *sorted((root / "routes").glob("*.rs"))]
+    originals = {path: path.read_bytes() for path in protected}
     assert "init:full" in cli("list")
     assert "--dry-run" in cli("init:full", "--help")
     plan = cli("init:full", "--dry-run")
     assert "user-web" in plan and "webhook-server" in plan and "database=mysql" in plan
     assert "localization-database" in plan and "translate" in plan
     assert "dry run" in plan.lower() and not env_file.exists() and before == manifest.read_bytes()
-    cli("init:full", status=None, changes={"DB_CONNECTION": "pgsql"})
-    cli("init:full", status=None, changes={"APP_ENV": "production"})
-    cli("init:full", status=None, changes={"DB_URL": "", "DB_DATABASE": "", "DB_USERNAME": ""})
-    unavailable_port = str(port())
-    cli("init:full", status=None, changes={"REDIS_PORT": unavailable_port})
-    assert not env_file.exists() and before == manifest.read_bytes()
+    assert all(path.read_bytes() == content for path, content in originals.items())
+
+    def reject(changes, expected):
+        result = cli("init:full", status=1, changes=changes)
+        assert expected in result, result
+        assert not env_file.exists() and before == manifest.read_bytes()
+        assert all(path.read_bytes() == content for path, content in originals.items())
+
+    reject({"DB_CONNECTION": "pgsql"}, "DB_CONNECTION 应为 mysql")
+    reject({"APP_ENV": "production"}, "production migrations require confirmation")
+    reject({"DB_URL": "", "DB_DATABASE": "", "DB_USERNAME": ""}, "请提供现有 MySQL 库")
+    with socket.socket() as unavailable:
+        unavailable.bind(("127.0.0.1", 0))
+        refused = str(unavailable.getsockname()[1])
+        url = urllib.parse.urlsplit(database_url)
+        reject({"DB_URL": f"{url.scheme}://fixture@127.0.0.1:{refused}/fixture"},
+               "Database connection check failed")
+        reject({"REDIS_HOST": "127.0.0.1", "REDIS_PORT": refused},
+               "Redis connection check failed")
+    if args.preflight_only:
+        assert console.read_text() == original_console
+        print("PASS: init:full 预检及失败隔离")
+        return
 
     assert "完整初始化通过" in cli("init:full", source_entry=True)
     if os.name == "nt":

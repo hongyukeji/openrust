@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64，隔离源码 3d2dfe779 加本批验收脚本，沿用 36cb7c1b0 的 Rust 1.99.0 --locked 默认应用（两提交之间仅验收脚本与账本变更）。rel-p0-1990 守卫下运行 target/tmp/if3d/app/tests/init_full_acceptance.py --preflight-only，独立 Docker MySQL 8.4 强制 TLS 与 Redis 8。实际 Artisan 预览通过，驱动冲突、生产环境未授权、缺少 MySQL 配置、MySQL 和 Redis 拒连均返回 1 且匹配对应错误；未生成 .env，清单、bootstrap/app.rs 及已有路由不变。日志 target/tmp/if3d/init-full-commands.log。未执行完整安装与多副本恢复。
+
 Windows x64，源码 36cb7c1b00eb620f06cbc61142b9a0360de4fdef，Cargo.lock SHA256 04828bd5d276875abe9cf6377a5b94e039f1b2ebeff6be09886eff3fe23d1c49。rel-p0-1990 守卫，干净索引导出 target/tmp/new36，cargo +1.99.0 build --locked --config profile.dev.debug=0 --manifest-path target/tmp/new36/Cargo.toml 通过。根应用 features=[]，框架仍按骨架启用 inertia。首次跨目录复用程序写入了临时编译目录的 .env，验收脚本改用 APP_BASE_PATH 指向隔离运行目录。release_app_smoke.py 的 export_snapshot + verify(fresh=True) 以及已有程序入口均通过：生成密钥、inspire、路由、无效命令、两次 SQLite migrate 后三条记录、暂停和重启 Worker、清缓存、空队列退出、调度、GET / 与 /up 200、GET/POST /api/unknown JSON 404。日志 target/tmp/new36-{build,2-smoke,reuse}.log。仅默认源码安装，不覆盖 init:full、独立安装器或最终 Release。
 
 基于已推送 88d6079db，Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_sql -- mysql_handshake_cancellation_releases_socket_and_pool_slot refused_database_connections_report_the_endpoint_before_pool_timeout --exact 两项通过（target/tmp/rel-p0-handshake-88d.log）。通过公开查询接口连接不发送问候包的 TCP 监听端，单连接池依次主动取消、超时、再次取消。每次对端均读到 EOF，超时确认为 PoolError::TimedOut；另验拒连错误与凭据脱敏。不代替 TLS 建连成功路径。

@@ -1,5 +1,7 @@
 # 当前交接
 
+init:full 预检已验，新增 --preflight-only。完整安装需使用干净快照和独立 MySQL、Redis，去掉该开关，核对重编译、登录、队列及多副本恢复。专用预检容器已回收。
+
 Windows Rust 1.99 默认源码全新构建及跨目录运行已验。release_app_smoke.py 已隔离 APP_BASE_PATH；后续区分安装器、init:full 与默认 SQLite 源码启动，继续 Unix Worker 关停。
 
 Windows 独立包 MySQL 迁移栈溢出已修复，强制 TLS 迁移回滚及双宿主 verify.py 通过。握手取消和超时后套接字回收与池名额复用已验。继续安装器全新应用与 Unix Worker 关停。
