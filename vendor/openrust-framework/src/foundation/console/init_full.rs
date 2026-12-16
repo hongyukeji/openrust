@@ -76,10 +76,7 @@ pub(super) fn process_overrides(
         let Some(key) = key.to_str() else { continue };
         if !matches!(
             key,
-            "DATABASE_URL"
-                | "MYSQL_ATTR_SSL_CA"
-                | crate::config::CLOUD_ENV
-                | crate::config::PLATFORM_CLOUD_ENV
+            "DATABASE_URL" | "MYSQL_ATTR_SSL_CA" | crate::config::CLOUD_ENV
         ) && ![
             "APP_",
             "API_",

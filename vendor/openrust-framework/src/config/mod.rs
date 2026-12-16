@@ -84,7 +84,6 @@ pub type Config = dyn crate::contracts::config::Repository;
 pub use serde_json::Value;
 
 pub(crate) const CLOUD_ENV: &str = "MANAGED_CLOUD";
-pub(crate) const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
 pub(crate) const CLOUD_CONFIG: &str = "app.managed_cloud";
 
 impl EnvironmentFile {

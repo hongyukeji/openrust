@@ -7,7 +7,6 @@ use std::{
 };
 
 const CLOUD_ENV: &str = "MANAGED_CLOUD";
-const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
 
 struct AppRoot(PathBuf);
 
@@ -34,8 +33,7 @@ impl AppRoot {
             .env_remove("APP_ENV")
             .env_remove("APP_NAME")
             .env_remove("APP_CONFIG_CACHE")
-            .env_remove(CLOUD_ENV)
-            .env_remove(PLATFORM_CLOUD_ENV);
+            .env_remove(CLOUD_ENV);
         if let Some(path) = override_path {
             command.env("APP_CONFIG_CACHE", path);
         }
@@ -104,16 +102,19 @@ fn artisan_caches_the_managed_cloud_setting_with_explicit_opt_out() {
         serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap()
     };
 
-    fs::write(&dotenv, format!("{PLATFORM_CLOUD_ENV}=1\n")).unwrap();
+    fs::write(&dotenv, format!("{CLOUD_ENV}=1\n")).unwrap();
     success(root.run(&["config:cache"], None));
     assert_eq!(read()["app"]["managed_cloud"], true);
 
-    fs::write(&dotenv, format!("{CLOUD_ENV}=0\n{PLATFORM_CLOUD_ENV}=1\n")).unwrap();
+    fs::write(&dotenv, format!("{CLOUD_ENV}=0\n")).unwrap();
     let show = || success(root.run(&["config:show", "app.managed_cloud"], None));
     assert_eq!(show().trim(), "app.managed_cloud  true");
     success(root.run(&["config:cache"], None));
     assert_eq!(read()["app"]["managed_cloud"], false);
     assert_eq!(show().trim(), "app.managed_cloud  false");
+    fs::remove_file(&dotenv).unwrap();
+    success(root.run(&["config:cache"], None));
+    assert_eq!(read()["app"]["managed_cloud"], false);
 }
 
 #[test]

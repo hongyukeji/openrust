@@ -136,46 +136,6 @@
     }
   },
   {
-    "reason": "托管平台实际提供的环境变量及对应的外部行为说明和测试输入。",
-    "files": {
-      "docs/en/the-basics/requests.md": [
-        {
-          "line": "Set `MANAGED_CLOUD=1` to trust the directly connected load balancer by default. If `MANAGED_CLOUD` is unset, the application reads the platform-provided `LARAVEL_CLOUD` variable. Setting `MANAGED_CLOUD=0` disables managed hosting mode even when the platform variable is enabled. The resolved setting is stored as `app.managed_cloud`. Rebuild the configuration cache after changing the setting and restart long-running processes. In production, the effective host must still match `app.url` or a subdomain unless you configure a different host policy. Explicit proxy settings take precedence."
-        }
-      ],
-      "docs/zh-Hans/the-basics/requests.md": [
-        {
-          "line": "设置 `MANAGED_CLOUD=1` 后，应用默认信任直接连接的负载均衡器。仅当 `MANAGED_CLOUD` 未设置时，才读取平台注入的 `LARAVEL_CLOUD`。即使平台变量已开启，显式设置 `MANAGED_CLOUD=0` 也会关闭托管平台模式。解析结果保存为 `app.managed_cloud`。修改后请重建配置缓存并重启常驻进程。生产环境仍会核对有效主机是否匹配 `app.url` 或其子域名，除非另行配置主机策略。显式代理设置优先。"
-        }
-      ],
-      "docs/zh-Hant/the-basics/requests.md": [
-        {
-          "line": "設定 `MANAGED_CLOUD=1` 後，應用程式預設信任直接連線的負載平衡器。只有在 `MANAGED_CLOUD` 未設定時，才讀取平台注入的 `LARAVEL_CLOUD`。即使平台變數已啟用，明確設定 `MANAGED_CLOUD=0` 也會關閉託管平台模式。解析結果儲存為 `app.managed_cloud`。修改後請重建設定快取並重新啟動常駐程序。正式環境仍會檢查有效主機是否符合 `app.url` 或其子網域，除非另行設定主機原則。明確設定的代理原則優先。"
-        }
-      ],
-      "tests/trusted_proxies.rs": [
-        {
-          "line": "const PLATFORM_CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
-        }
-      ],
-      "vendor/openrust-framework/src/config/mod.rs": [
-        {
-          "line": "pub(crate) const PLATFORM_CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
-        }
-      ],
-      "vendor/openrust-framework/tests/config_section_replacement.rs": [
-        {
-          "line": "const PLATFORM_CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
-        }
-      ],
-      "tests/config_cache.rs": [
-        {
-          "line": "const PLATFORM_CLOUD_ENV: &str = \"LARAVEL_CLOUD\";"
-        }
-      ]
-    }
-  },
-  {
     "reason": "真实前端包坐标、安装地址、导入、消费者和对应文档断言。",
     "files": {
       "docs/en/packages/fortify.md": [

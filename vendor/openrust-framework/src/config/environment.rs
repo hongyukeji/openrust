@@ -68,12 +68,8 @@ impl Environment {
 
     /// 与固定上游的托管环境开关共用布尔语义。非法值不能开启默认代理信任。
     pub(crate) fn managed_cloud(&self) -> Result<bool, ConfigError> {
-        let (key, raw) = match self.get_utf8(super::CLOUD_ENV)? {
-            Some(value) => (super::CLOUD_ENV, value),
-            None => match self.get_utf8(super::PLATFORM_CLOUD_ENV)? {
-                Some(value) => (super::PLATFORM_CLOUD_ENV, value),
-                None => return Ok(false),
-            },
+        let Some(raw) = self.get_utf8(super::CLOUD_ENV)? else {
+            return Ok(false);
         };
         let value = ['"', '\'']
             .into_iter()
@@ -84,7 +80,7 @@ impl Environment {
             "0" | "false" | "off" | "no" | "(false)" | "" | "null" | "(null)" | "empty"
             | "(empty)" => Ok(false),
             _ => Err(ConfigError::InvalidType {
-                key: key.to_owned(),
+                key: super::CLOUD_ENV.to_owned(),
                 expected: "a boolean",
             }),
         }

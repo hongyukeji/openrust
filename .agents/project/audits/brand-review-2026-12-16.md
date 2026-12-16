@@ -107,3 +107,12 @@ Rust 格式检查和全仓严格 Clippy 在同一截图版本通过。
 - 经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 启动 MySQL 8.4.13、PostgreSQL 18.7 独立实例。设置 `REQUIRE_DATABASE_CLOUD=1` 和临时凭据 URL，分别执行 `typed_database_cloud_url_authenticates_over_http`，默认和原生驱动均覆盖显式启用、显式关闭、平台变量回退及两者均未设置。启用时用含空格及加号的夹具凭据连接成功，关闭时该 URL 的凭据被拒绝。未访问用户数据库或真实托管平台。
 - 三语文档站构建通过。各语种检查 117 个导航章节及 119 份 Markdown，保留已有的分块大小提示。品牌检查通过，品牌文件名为 0，正文保留 91 行，16 项检查脚本回归通过。
 - 格式检查及全仓 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过，格式修正后复跑上述 22 项 Rust 测试及严格 Clippy 均通过。
+
+## 退役托管平台变量回退
+
+以 `29acc7eac` 为基线。按用户指定，托管平台模式只解析 `MANAGED_CLOUD`，未设置或显式为 `0` 时关闭。保留 `app.managed_cloud`、原布尔解析及缓存流程。固定 Laravel Rust v0.3.0 的平台变量契约与此前的回退行为记录在前文。完整安装预检同步移除旧变量，三语文档改用现行配置。
+
+- macOS、Rust 1.100.0，使用隔离源码和构建守卫。以 `LARAVEL_CLOUD=1` 作为外部进程输入运行 `cargo test --locked -p openrust -p openrust-framework --test trusted_proxies --test config_cache --test config_section_replacement`。代理 12 项、配置缓存 4 项、框架配置 6 项通过。独立的真实 Artisan 和 HTTP 进程覆盖主变量未设置、`1`、`0` 三种情况，缓存值依次为 false、true、false。请求带不匹配的转发主机时，分别返回 200、400、200。
+- 经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 启动 MySQL 8.4.13、PostgreSQL 18.7 临时实例，使用独立库和包含空格及加号的凭据。保留进程中的旧变量并要求实库测试，`typed_database_cloud_url_authenticates_over_http` 在两库均通过。只开启主变量时认证成功，显式关闭和缺省时均拒绝该 URL 中未经转换的凭据。每库覆盖默认及显式原生驱动。未访问用户数据库或真实托管平台。
+- 三语文档站构建、品牌检查及 16 项脚本回归通过。品牌保留清单删除七条已失效裁决，现余 84 行、0 个文件名。旧变量的文档和源码命中仅存在于项目历史验收记录。文档构建仍有原有分块大小提示。
+- `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。

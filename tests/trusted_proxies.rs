@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 const CLOUD_ENV: &str = "MANAGED_CLOUD";
-const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
 
 fn proxy_info(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
@@ -324,29 +323,22 @@ async fn defaults_to_the_configured_public_host_in_production() {
 
 #[tokio::test]
 async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls() {
-    for (flag, platform, ip) in [
-        (Some("YES"), None, "203.0.113.26"),
-        (Some("on"), None, "203.0.113.26"),
-        (Some("(true)"), None, "203.0.113.26"),
-        (Some("1"), Some("0"), "203.0.113.26"),
-        (Some("0"), Some("1"), "127.0.0.1"),
-        (Some("0"), Some("invalid"), "127.0.0.1"),
-        (Some("false"), None, "127.0.0.1"),
-        (Some("Off"), None, "127.0.0.1"),
-        (Some("no"), None, "127.0.0.1"),
-        (Some(""), Some("1"), "127.0.0.1"),
-        (None, Some("true"), "203.0.113.26"),
-        (None, Some("0"), "127.0.0.1"),
-        (None, None, "127.0.0.1"),
+    for (flag, ip) in [
+        (Some("YES"), "203.0.113.26"),
+        (Some("on"), "203.0.113.26"),
+        (Some("(true)"), "203.0.113.26"),
+        (Some("true"), "203.0.113.26"),
+        (Some("1"), "203.0.113.26"),
+        (Some("0"), "127.0.0.1"),
+        (Some("false"), "127.0.0.1"),
+        (Some("Off"), "127.0.0.1"),
+        (Some("no"), "127.0.0.1"),
+        (Some(""), "127.0.0.1"),
+        (None, "127.0.0.1"),
     ] {
         let (address, server) = start_with(|builder| {
-            let environment = flag
-                .map(|flag| (CLOUD_ENV, flag))
-                .into_iter()
-                .chain(platform.map(|flag| (PLATFORM_CLOUD_ENV, flag)))
-                .collect();
             builder
-                .replace_env(environment)
+                .replace_env(flag.map(|flag| (CLOUD_ENV, flag)).into_iter().collect())
                 .with_config(public_host_config)
         })
         .await;
@@ -358,7 +350,7 @@ async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls()
             200,
         )
         .await;
-        assert_eq!(response["ips"], json!([ip]), "{flag:?}, {platform:?}");
+        assert_eq!(response["ips"], json!([ip]), "{flag:?}");
         server.abort();
     }
 }
@@ -396,11 +388,7 @@ async fn cloud_applies_the_same_default_host_policy_to_direct_and_forwarded_host
 #[test]
 fn invalid_cloud_setting_fails_during_application_configuration() {
     let result = Application::configure_at(std::env::temp_dir())
-        .replace_env(
-            [(CLOUD_ENV, "invalid"), (PLATFORM_CLOUD_ENV, "1")]
-                .into_iter()
-                .collect(),
-        )
+        .replace_env([(CLOUD_ENV, "invalid")].into_iter().collect())
         .with_config(public_host_config)
         .try_create();
     let error = result.err().expect("非法环境值应在创建应用时失败");

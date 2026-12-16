@@ -533,7 +533,7 @@ By default, requests must use the host in `app.url` or one of its subdomains whe
 
 With `subdomains` enabled, the hostname in `app.url` and its subdomains are also trusted. Use `trust_hosts_with` to resolve patterns asynchronously for each request. Host checks are skipped in the exact `local` and `testing` environments.
 
-Set `MANAGED_CLOUD=1` to trust the directly connected load balancer by default. If `MANAGED_CLOUD` is unset, the application reads the platform-provided `LARAVEL_CLOUD` variable. Setting `MANAGED_CLOUD=0` disables managed hosting mode even when the platform variable is enabled. The resolved setting is stored as `app.managed_cloud`. Rebuild the configuration cache after changing the setting and restart long-running processes. In production, the effective host must still match `app.url` or a subdomain unless you configure a different host policy. Explicit proxy settings take precedence.
+Set `MANAGED_CLOUD=1` to trust the directly connected load balancer by default. The mode is disabled when `MANAGED_CLOUD` is unset or set to `0`. The resolved setting is stored as `app.managed_cloud`. Rebuild the configuration cache after changing the setting and restart long-running processes. In production, the effective host must still match `app.url` or a subdomain unless you configure a different host policy. Explicit proxy settings take precedence.
 
 HTTP and database configuration share this flag. Values are case-insensitive. Use `1`, `true`, `(true)`, `yes` or `on` to enable it. An unset or empty value, `0`, `false`, `(false)`, `no`, `off`, `null`, `(null)`, `empty` or `(empty)` disables it. Other values cause a configuration error. Enable it only behind a trusted platform proxy to prevent spoofed forwarding headers.
 

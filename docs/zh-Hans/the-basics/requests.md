@@ -535,7 +535,7 @@ use openrust::http::TrustedProxyHeaders;
 
 启用 `subdomains` 可同时信任 `app.url` 的主机及其子域。用 `trust_hosts_with` 可在每次请求时异步获取模式。环境名恰好为 `local` 或 `testing` 时跳过 Host 校验。
 
-设置 `MANAGED_CLOUD=1` 后，应用默认信任直接连接的负载均衡器。仅当 `MANAGED_CLOUD` 未设置时，才读取平台注入的 `LARAVEL_CLOUD`。即使平台变量已开启，显式设置 `MANAGED_CLOUD=0` 也会关闭托管平台模式。解析结果保存为 `app.managed_cloud`。修改后请重建配置缓存并重启常驻进程。生产环境仍会核对有效主机是否匹配 `app.url` 或其子域名，除非另行配置主机策略。显式代理设置优先。
+设置 `MANAGED_CLOUD=1` 后，应用默认信任直接连接的负载均衡器。`MANAGED_CLOUD` 未设置或设为 `0` 时，托管平台模式关闭。解析结果保存为 `app.managed_cloud`。修改后请重建配置缓存并重启常驻进程。生产环境仍会核对有效主机是否匹配 `app.url` 或其子域名，除非另行配置主机策略。显式代理设置优先。
 
 HTTP 与数据库共用此开关。值不区分大小写。`1`、`true`、`(true)`、`yes`、`on` 启用，未设置、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 关闭。其他值会导致配置错误。仅在受信任的平台代理后启用此开关，避免客户端伪造转发信息。
 
