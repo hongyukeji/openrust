@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，Windows x64 MSVC 以 Rust 1.99.0 从 `fea962455` 源码及已验收安装器生成的正式配置构建完整预设。移除验收专用命令，保留安装器生成的迁移和资源。使用锁定依赖、`--release --features standalone --bin main --jobs 2`，用时 73m15s。main.exe SHA256 为 `9D7C59E4F52D6F78FAA951352D010EC8AB1BC01DA415BDDA8443B40F594AF74A`。隔离 MySQL 8.4.13 与 Redis 8 上，按部署要求配置 `APP_KEY` 和本机 `APP_URL=http://localhost`，通过 MySQL 迁移与幂等重跑、双副本 Redis 会话、注册与登录、头像异步删除和双因素恢复码及挑战。首两轮分别在空密钥和不适用的通行密钥来源处阻断，配置修正后复验退出 0。日志 `target/tmp/rel-win-full-fea/{build-retry,smoke-configured}.log`。Windows 服务管理器、无工具链主机、ARM64 和最终快照继续验收。
+
 2026-12-17，基于 `762368c24`，Windows x64 Docker Desktop Linux 容器模式、Compose v5.8.1、Buildx v0.39.0。守卫 `rel-win-compose` 在隔离目录运行主线 Compose，使用测试项目名、独立容器名和 tmpfs，省去宿主端口映射。执行 `docker compose config --quiet` 与 `up -d --wait postgres mysql redis`，PostgreSQL 18、MySQL 8.4、Redis 8 均达到 healthy。原生客户端返回 `1`、`1` 和 `PONG`，`down -v --remove-orphans` 成功且按项目标签核对容器和卷均已移除。Buildx 的 `desktop-linux` 节点为 running，本次范围为后端服务。默认 x64 制品的 PE 导入表确认包含 `VCRUNTIME140.dll`，与部署文档中的运行库要求一致。日志 `target/tmp/rel-win-full-fea/compose-preflight.log`。应用镜像构建和目标平台仍按候选矩阵继续。
 
 默认 Windows x64 独立制品 `0B311F1685F3CEE7FFAD8F1FC0868270A660A777C548BF6E4C2950C74886C9BF` 经守卫 `rel-win-default-native-console` 补验真实控制台。复制到隔离应用根，使用空工作目录和 System32 PATH。应用在两个独立 Windows 控制台先后启动，每次 `/up` 返回 200，发出 Ctrl+C 后退出码均为 0，第二次复用原数据库和端口。测试进程在派生子进程前清除继承的 Ctrl+C 忽略标志，信号复用 `tests/artisan_dev_windows.py` 的发送入口。日志 `target/tmp/rel-win-full-fea/default-native-console-retry/native-{1,2}.log`。Windows 服务管理器仍待验收。

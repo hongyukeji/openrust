@@ -41,6 +41,8 @@ For a new application, supply MySQL and Redis connection settings and run `./art
 
 Use the resulting application for a single instance or for multiple replicas. All processes in a deployment must share MySQL, Redis, the Redis key prefixes and `APP_KEY`. Configure shared storage for files that replicas must access. Coordinate migrations and scheduling when rolling out replicas, and configure load balancing and TLS at the deployment layer.
 
+When deploying the full preset, supply the `APP_KEY` created during installation before running any Artisan command on the deployed application. For a new deployment, provision a key for the configured cipher in your secret store before the first migration. With the default AES-256 cipher, use `base64:` followed by the Base64 encoding of 32 cryptographically random bytes. Set `APP_URL` to the public HTTPS origin and configure a matching relying party ID when passkeys are enabled. For local acceptance, HTTP on `localhost` is supported.
+
 ## Start HTTP and Artisan
 
 Start the application with the following command after preparing the environment and running any required migrations. HTTP and Artisan can run without pre-generated caches.

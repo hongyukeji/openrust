@@ -41,6 +41,8 @@ cp "$(rustc +1.99.0 --print sysroot)/share/doc/rust/COPYRIGHT-library.html" rele
 
 單機和多副本使用同一份應用程式產物。同一部署的各個程序共用 MySQL、Redis、Redis 鍵前綴和 `APP_KEY`。需要跨副本存取的檔案使用共用儲存空間。發行多個副本時應協調遷移和排程，由部署層設定負載平衡與 TLS。
 
+部署完整預設時，在製品上執行任何 Artisan 命令前，先設定安裝時產生的 `APP_KEY`。全新部署應在首次遷移前透過金鑰管理服務設定符合所選加密演算法的金鑰。預設 AES-256 演算法使用 `base64:` 前綴和 32 位元組密碼學安全隨機資料的 Base64 編碼。啟用通行金鑰時，將 `APP_URL` 設定為公開 HTTPS 來源，並設定對應的依賴方識別碼。可在本機驗收中使用 `localhost` 的 HTTP 來源。
+
 ## 啟動 HTTP 與 Artisan
 
 準備好執行環境並完成必要的遷移後，直接啟動應用程式。HTTP 和 Artisan 都可以在沒有預先產生的快取時執行。

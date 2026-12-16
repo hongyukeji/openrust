@@ -18,7 +18,7 @@
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 和 Windows x64 完整安装已验，Windows 交互首装和重跑已验，最终候选及适用升级路径待验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | 已有定向结果，未冻结最终快照 | [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | 预检已做，缺原生主机运行证据 | [REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight) |
-| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | x64 默认独立 Release 冒烟通过，完整预设与最终矩阵待验 | [平台记录](audits/extension-parity.md) · [工具链](audits/rel-v01-msrv.md) |
+| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | x64 默认与完整预设独立 Release 冒烟通过，服务管理器、无工具链主机、ARM64 与最终矩阵待验 | [平台记录](audits/extension-parity.md) · [工具链](audits/rel-v01-msrv.md) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | 导航及部分构建已验，缺最终消费者复验 | [导航账本](audits/laravel-rust-navigation.md) · [文档指南](guides/documentation.md) |
 | P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 待前置验收及授权 | [许可记录](audits/extension-release-licenses.md) · [发布条件](#平台与发布条件) |
 
