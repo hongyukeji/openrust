@@ -34,7 +34,7 @@ async fn test_app_route_cache_fixture() -> Result<(), Box<dyn Error + Send + Syn
     use openrust::{foundation::configuration::Routing, support::facades::Route, view::view};
 
     let mut fixture = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/probe", || view("welcome", ()))?;
             Ok(())
         }))
@@ -121,7 +121,7 @@ async fn selects_local_testing_environment_on_http_and_artisan_first_boot()
 
     let configure = |builder: ApplicationBuilder| {
         builder
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/fixture", probe)?;
                 Ok(())
             }))
@@ -203,7 +203,7 @@ async fn dispatches_http_and_captures_artisan_output_without_leaking_state()
     let mut fixture = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().web(routes).commands(commands))
+            .with_route_files(Routing::default().web(routes).commands(commands))
     })?;
     fixture
         .get("/fixture")
@@ -273,19 +273,25 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
     let mut test = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
-                Ok([(
-                    "database".into(),
-                    serde_json::json!({
-                        "migrations": {"update_date_on_publish": true}
-                    }),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"public_path":"frontend/dist"}),
+                    ),
+                    (
+                        "database".into(),
+                        serde_json::json!({
+                            "migrations": {"update_date_on_publish": true}
+                        }),
+                    ),
+                ]
                 .into())
             })
             .with_providers(vec![Box::new(Package::<1>), Box::new(Package::<2>)])
     })?;
     let root = test.root().to_owned();
     let config = root.join("config/fixture.rs");
-    let stylesheet = root.join("public/fixture.css");
+    let stylesheet = root.join("frontend/dist/fixture.css");
     let migrations = root.join("database/migrations");
 
     test.artisan(["vendor:publish", "--no-interaction"])
@@ -341,6 +347,7 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
         .await
         .assert_successful();
     assert_eq!(fs::read(&stylesheet)?, b"stylesheet");
+    assert!(!root.join("public/fixture.css").exists());
     let published = fs::read_dir(&migrations)?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<Result<Vec<_>, _>>()?;
@@ -783,7 +790,7 @@ async fn package_manifest_rebuilds_clears_and_uses_linked_providers()
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
             .with_packages(PackageManifest::new(ENTRIES))
-            .with_routing(Routing::default())
+            .with_route_files(Routing::default())
     })?;
     let cache = app
         .root()
@@ -814,7 +821,7 @@ async fn package_manifest_rebuilds_clears_and_uses_linked_providers()
     let mut excluded = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default())
+            .with_route_files(Routing::default())
     })?;
     excluded
         .get("/discovered")
@@ -864,7 +871,7 @@ async fn relative_test_requests_use_configured_origin_and_preserve_absolute_addr
                     )]
                     .into())
                 })
-                .with_routing(Routing::default().api_prefix("").api(|| {
+                .with_route_files(Routing::default().api_prefix("").api(|| {
                     Route::get("/probe", probe)?;
                     Route::get("/sub/probe", probe)?;
                     Ok(())

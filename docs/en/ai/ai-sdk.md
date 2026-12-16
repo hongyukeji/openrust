@@ -1,5 +1,7 @@
 # AI SDK
 
+`ai` and `ai-gateway` can handle image requests using format and dimension metadata alone. Add `image` for local resizing or `avif` for AVIF encoding and decoding. For Amazon Bedrock, enable `bedrock` (includes `ai`), for example with `cargo run --features ai-gateway,bedrock`. With Bedrock disabled, the SDK skips its driver and default connection configuration. `install:full` includes all these features. Supply credentials only for services you use.
+
 ## Support status {#support-status}
 
 The optional `ai` feature provides `Ai`, `AiManager`, `Agent`, and a text fake. Use OpenAI Responses, OpenAI-compatible Chat Completions, Anthropic Messages, or Gemini GenerateContent for text and streaming. Agents can save text conversations in the application database.

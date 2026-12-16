@@ -178,17 +178,17 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
             ]
             .into())
         })
-        .with_routing(Routing::default().web(|router: &mut Router| {
-            router.post("/login", login)?;
+        .with_route_files(Routing::default().web(|router: &mut Router| {
+            router.post("/login", login);
             router.post("/logout", |auth: Auth<User>| async move {
                 auth.logout().await?;
                 Ok::<_, HttpError>(Json(true))
-            })?;
-            router.post("/password", update_password)?;
-            router.get("/account", identity)?.middleware_name("auth");
-            router.post("/legacy/login", legacy_login)?;
+            });
+            router.post("/password", update_password);
+            router.get("/account", identity).middleware_name("auth");
+            router.post("/legacy/login", legacy_login);
             router
-                .get("/legacy/account", identity)?
+                .get("/legacy/account", identity)
                 .middleware_name("auth:legacy");
             Ok(())
         }))
@@ -897,10 +897,9 @@ async fn config_cache_reboot_registers_the_compiled_provider_again() {
         serde_json::to_vec(&test.app().config().unwrap().all()).unwrap(),
     )
     .unwrap();
-    let mut app = configure(Application::configure(test.root().to_path_buf()))
+    let mut app = configure(Application::configure_at(test.root().to_path_buf()))
         .with_config(|_, _| panic!("应通过已有缓存读取应用配置"))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(app.configuration_is_cached());
     let provider = app

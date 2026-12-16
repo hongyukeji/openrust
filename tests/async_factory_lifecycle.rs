@@ -291,7 +291,7 @@ fn application(
     pause: Option<Arc<Control>>,
 ) -> Application {
     let (label, client_counts) = (name.to_owned(), counts.clone());
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(WorkerProvider {
@@ -305,12 +305,11 @@ fn application(
             })),
         ])
         .with_artisan_commands(commands)
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .create()
-        .unwrap();
+        .create();
     if let Some(control) = pause {
         app.container().instance(control).unwrap();
     }
@@ -445,7 +444,7 @@ async fn application_make_binds_its_own_facades_without_inventing_a_request_scop
 async fn cancelling_a_live_factory_restores_its_application_during_cleanup() {
     let root = Root::new();
     let control = Arc::new(Control::default());
-    let mut other = Application::configure(root.0.clone()).create().unwrap();
+    let mut other = Application::configure_at(root.0.clone()).create();
     other.boot().await.unwrap();
     let owned = control.clone();
     other

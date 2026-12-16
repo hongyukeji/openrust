@@ -116,12 +116,12 @@ async fn store(Valid(input): Valid<Settings>) -> Result<Json<Preferences>, HttpE
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/preferences", store)?;
-    router.post("/stored-preferences", persist)?;
+    router.post("/preferences", store);
+    router.post("/stored-preferences", persist);
     router.get(
         "/preferences",
         |Query(input): Query<PreferencesQuery>| async move { Json(input.preferences) },
-    )?;
+    );
     Ok(())
 }
 
@@ -133,7 +133,7 @@ async fn validated_json_uses_the_canonical_serde_value_over_http() {
                 ("app".into(), json!({"locale":"en","debug":true})),
                 ("database".into(), json!({"default":"main","connections":{"main":{"driver":"sqlite","database":":memory:"}}})),
             ].into()))
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap();
     let mut kernel = app.http_kernel();

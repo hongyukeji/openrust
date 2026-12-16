@@ -33,9 +33,9 @@ async fn override_header() -> Response {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/request-id", show)?;
-    router.get("/request-id/instance", instance)?;
-    router.get("/request-id/override", override_header)?;
+    router.get("/request-id", show);
+    router.get("/request-id/instance", instance);
+    router.get("/request-id/override", override_header);
     Ok(())
 }
 
@@ -53,7 +53,7 @@ async fn request_id_is_shared_by_the_kernel_extractor_response_and_logger() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(routes).health("/up"))
+            .with_route_files(Routing::default().web(routes).health("/up"))
     })
     .unwrap();
     let supplied = "Proxy.1:Valid-A_B";

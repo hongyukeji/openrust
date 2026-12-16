@@ -50,21 +50,19 @@ fn fixture() -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 let middleware = inertia::middleware(Pages);
                 router
-                    .get("/checkout", outgoing)?
+                    .get("/checkout", outgoing)
                     .middleware(middleware.clone());
                 router
-                    .put("/checkout", complete)?
+                    .put("/checkout", complete)
                     .middleware(middleware.clone());
-                router
-                    .get("/complete", page)?
-                    .middleware(middleware.clone());
+                router.get("/complete", page).middleware(middleware.clone());
                 router
                     .get("/bad-flash", || {
                         inertia::flash("bad", BadData).map(|_| "unexpected")
-                    })?
+                    })
                     .middleware(middleware.clone());
                 router
                     .get("/response-flash", || {
@@ -74,14 +72,14 @@ fn fixture() -> TestApp {
                                 http::HeaderValue::from_static("/response-notice#top"),
                             )
                             .with("response.notice", "saved")
-                    })?
+                    })
                     .middleware(middleware);
                 router.get("/response-notice", || {
                     use openrust::support::facades::Session;
                     Session::get("response.notice")
                         .map(|value| openrust::http::Json(json!({ "notice": value })))
-                })?;
-                router.get("/no-middleware", outgoing)?;
+                });
+                router.get("/no-middleware", outgoing);
                 Ok(())
             }))
     })

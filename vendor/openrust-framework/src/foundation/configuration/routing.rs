@@ -15,13 +15,13 @@ type CustomRoutes = fn(&Application) -> Result<Router, RoutingError>;
 type RouteRegistration =
     Box<dyn FnOnce(&mut Router, &Application) -> Result<(), RoutingError> + Send>;
 pub(in crate::foundation) type CommandRoutes = fn() -> Result<(), ConsoleError>;
-#[derive(Clone, Copy)]
+type ChannelRegistration = Box<dyn FnOnce(&mut crate::broadcast::Channels) + Send>;
 pub(super) enum ChannelRoutes {
     Legacy(fn() -> BroadcastResult<()>),
-    Typed(fn(&mut crate::broadcast::Channels)),
+    Typed(ChannelRegistration),
 }
 pub(in crate::foundation) type RoutingConfigurator =
-    Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
+    Box<dyn FnOnce(&crate::config::Config) -> Routing + Send>;
 
 /// 适配显式 Router 回调及已有的无参路由文件。
 #[doc(hidden)]
@@ -38,12 +38,12 @@ where
     }
 }
 
-impl<F> RouteFileRegistration<(Router,)> for F
+impl<F, R: RouteFileResult> RouteFileRegistration<(Router, R)> for F
 where
-    F: FnOnce(&mut Router) -> Result<(), RoutingError> + Send + 'static,
+    F: FnOnce(&mut Router) -> R + Send + 'static,
 {
     fn register(self, router: &mut Router, _: &Application) -> Result<(), RoutingError> {
-        self(router)
+        self(router).into_route_result()
     }
 }
 
@@ -61,7 +61,7 @@ pub struct Routing {
 
 /// 扩展在注册阶段按声明顺序追加路由文件。
 #[derive(Default)]
-pub struct PackageRouting(Routing);
+pub struct PackageRouting(pub(super) Routing);
 
 #[doc(hidden)]
 pub trait RouteFileResult {
@@ -122,6 +122,19 @@ impl PackageRouting {
 
     pub fn api_prefix(&mut self, prefix: &str) -> &mut Self {
         self.0.api_prefix = Some(prefix.to_owned());
+        self
+    }
+
+    pub fn channels(
+        &mut self,
+        register: impl FnOnce(&mut crate::broadcast::Channels) + Send + 'static,
+    ) -> &mut Self {
+        self.0.channels = Some(ChannelRoutes::Typed(Box::new(register)));
+        self
+    }
+
+    pub fn commands(&mut self, register: CommandRoutes) -> &mut Self {
+        self.0.command_routes = Some(register);
         self
     }
 
@@ -190,8 +203,11 @@ impl Routing {
     }
 
     /// Enables broadcast authentication and loads the application's channel rules.
-    pub fn channels(self, register: fn(&mut crate::broadcast::Channels)) -> Self {
-        self.channel_routes(ChannelRoutes::Typed(register))
+    pub fn channels(
+        self,
+        register: impl FnOnce(&mut crate::broadcast::Channels) + Send + 'static,
+    ) -> Self {
+        self.channel_routes(ChannelRoutes::Typed(Box::new(register)))
     }
 
     pub(super) fn channel_routes(mut self, register: ChannelRoutes) -> Self {
@@ -253,8 +269,8 @@ impl Routing {
             router.group_with(
                 RouteGroup::for_route_file(Group::Api).prefix(api_prefix),
                 |router| {
-                    router.fallback(|| async { Err::<(), _>(crate::http::HttpError::NotFound) })?;
-                    Ok(())
+                    router.fallback(|| async { Err::<(), _>(crate::http::HttpError::NotFound) });
+                    Ok::<(), RoutingError>(())
                 },
             )?;
         }

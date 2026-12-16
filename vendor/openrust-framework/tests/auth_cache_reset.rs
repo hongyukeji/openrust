@@ -115,7 +115,7 @@ async fn application(counter: Arc<AtomicUsize>) -> TestApp {
       ("app".into(),json!({"key":"a".repeat(32),"url":"http://localhost","debug":true,"locale":"en","fallback_locale":"en"})),
       ("session".into(),json!({"driver":"array","cookie":"auth_cache_test","lottery":[0,100]})),
       ("auth".into(),json!({"defaults":{"guard":"first"},"guards":{"first":{"driver":"header"},"second":{"driver":"header"}}})),
-    ].into())).with_routing(Routing::default().web(routes))).unwrap();
+    ].into())).with_route_files(Routing::default().web(routes))).unwrap();
     app.boot().await.unwrap();
     let manager = app.app().make::<AuthManager>().await.unwrap();
     manager.via_request("header", move |request| {

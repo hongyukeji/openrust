@@ -126,16 +126,15 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
     ))))
 }
 fn application(name: &'static str, fail: bool, stats: Arc<Stats>) -> Application {
-    Application::configure(std::env::current_dir().unwrap())
+    Application::configure_at(std::env::current_dir().unwrap())
         .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(Provider { name, fail, stats })])
         .with_artisan_commands(commands)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .with_routing(Routing::default().web(web))
+        .with_route_files(Routing::default().web(web))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,

@@ -66,7 +66,7 @@ Default candidates are discovered once at HTTP startup from framework and applic
 Use [`app.supported_locales`](#available-locales) to restrict or order languages and enable non-file sources through configuration. To override that list in code, use `with_middleware` in `bootstrap/app.rs`:
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.set_locale(&["en", "fr", "de"]).expect("Valid locale tags");
 })
 ```
@@ -208,7 +208,7 @@ For a custom negotiation header, use the existing `APP_LOCALE_HEADER=X-Locale`; 
 Use `locale_using` to configure a synchronous callback on the current application's middleware instance. For example, prefer an explicit request header and continue with URL selection, the protected preference Cookie and header negotiation when it is absent:
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.locale_using(|request| {
         Ok(request.try_header("X-Locale")?.map(str::to_owned))
     });
@@ -242,7 +242,7 @@ pub fn register() -> Result<(), RoutingError> {
             .and_then(|value| value.as_str().map(str::to_owned)))
     });
     Route::group(RouteGroup::new().middleware(Arc::new(locale)), |router| {
-        router.get("/account", || Response::from("Account"))?;
+        router.get("/account", || Response::from("Account"));
         Ok(())
     })
 }

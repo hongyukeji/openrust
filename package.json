@@ -7,21 +7,15 @@
         "dev:queue": "nodemon --exec \"cargo run --locked --quiet -- artisan queue:work\"",
         "dev:vite": "vp dev",
         "build": "vp build",
-        "build:ssr": "vp build && vp build --ssr",
+        "build:ssr": "npm run build:inertia && vp build --config resources/js/vite.config.ts --ssr",
         "ssr": "node bootstrap/ssr/app.js",
-        "types:check": "tsc --noEmit"
-    },
-    "dependencies": {
-        "@inertiajs/react": "3.8.0",
-        "react": "19.3.0",
-        "react-dom": "19.3.0"
+        "types:check": "tsc --noEmit",
+        "dev:inertia": "vp dev --config resources/js/vite.config.ts",
+        "build:inertia": "vp build --config resources/js/vite.config.ts",
+        "types:inertia": "tsc -p resources/js"
     },
     "devDependencies": {
-        "@inertiajs/vite": "3.8.0",
         "@types/node": "22.20.5",
-        "@types/react": "19.3.0",
-        "@types/react-dom": "19.3.0",
-        "@vitejs/plugin-react": "6.1.1",
         "concurrently": "10.0.6",
         "laravel-vite-plugin": "3.2.0",
         "nodemon": "3.1.11",

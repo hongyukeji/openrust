@@ -19,14 +19,15 @@ fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 }
 fn routes() -> Result<(), RoutingError> {
     Route::group(openrust::routing::RouteGroup::new(), |router| {
-        router.get("/view", render)?;
-        router.get("/items/{id}", render)?.name("items.show");
+        router.get("/view", render);
+        router.get("/items/{id}", render).name("items.show");
         Ok(())
     })
 }
 async fn run(source: &str) -> (u16, String) {
     let mut fixture =
-        TestApp::create(|builder| builder.with_routing(Routing::default().web(routes))).unwrap();
+        TestApp::create(|builder| builder.with_route_files(Routing::default().web(routes)))
+            .unwrap();
     let target = fixture.root().join("resources/views/links.blade.html");
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, source).unwrap();

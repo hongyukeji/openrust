@@ -1,3 +1,5 @@
+#[cfg(feature = "grpc")]
+use crate::grpc;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -26,13 +28,13 @@ use crate::{
         },
         bootstrap::ConfigLoader,
     },
-    grpc,
     support::ServiceProvider,
 };
 
 /// Collects the configuration used to create an application.
 pub struct ApplicationBuilder {
     base_path: PathBuf,
+    source_root: Option<&'static str>,
     environment: EnvironmentOptions,
     lifecycle: [Vec<LifecycleCallback>; 4],
     schedule_configurators: Vec<super::super::application::ScheduleConfigurator>,
@@ -53,6 +55,7 @@ pub struct ApplicationBuilder {
     commands: CommandRegistrar,
     command_types: Vec<crate::foundation::console::command_types::CommandType>,
     service_crates: Vec<&'static str>,
+    #[cfg(feature = "grpc")]
     grpc: Option<grpc::Registrar>,
     exceptions: Option<Exceptions>,
     runners: Option<RunnerRegistrar>,
@@ -80,6 +83,7 @@ impl ApplicationBuilder {
     pub(crate) fn new(base_path: PathBuf) -> Self {
         Self {
             base_path,
+            source_root: None,
             environment: EnvironmentOptions::default(),
             lifecycle: Default::default(),
             schedule_configurators: Vec::new(),
@@ -100,10 +104,17 @@ impl ApplicationBuilder {
             commands: Box::new(|_, _| Ok(())),
             command_types: Vec::new(),
             service_crates: Vec::new(),
+            #[cfg(feature = "grpc")]
             grpc: None,
             exceptions: None,
             runners: None,
         }
+    }
+
+    /// 源码运行时使用项目根目录，独立部署时使用可执行文件目录。
+    pub fn with_source_root(mut self, root: &'static str) -> Self {
+        self.source_root = Some(root);
+        self
     }
 
     /// 使用显式环境快照读取配置。
@@ -114,6 +125,7 @@ impl ApplicationBuilder {
 
     /// 以指定目录为应用根，读取测试环境并填充本地测试默认值。
     pub fn for_testing(mut self, base_path: impl AsRef<Path>) -> Self {
+        self.source_root = None;
         self.base_path = base_path.as_ref().to_owned();
         self.environment.source = EnvironmentSource::Testing;
         self
@@ -177,7 +189,7 @@ impl ApplicationBuilder {
 
     pub fn registered(
         mut self,
-        callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
+        callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + 'static,
     ) -> Self {
         self.lifecycle[0].push(LifecycleCallback::Sync(Box::new(callback)));
         self
@@ -186,7 +198,7 @@ impl ApplicationBuilder {
     /// 按编译期用户提供器配置应用的会话认证。
     pub fn with_auth(
         self,
-        configure: impl FnOnce(&mut crate::auth::AuthConfig, &dyn Repository) + Send + Sync + 'static,
+        configure: impl FnOnce(&mut crate::auth::AuthConfig, &crate::config::Config) + Send + 'static,
     ) -> Self {
         self.registered(move |app| {
             let repository = app.configuration_repository()?;
@@ -477,19 +489,29 @@ impl ApplicationBuilder {
         self
     }
 
-    pub fn with_routing(mut self, routing: Routing) -> Self {
-        self.routing = Some(routing);
-        self.routing_configurator = None;
+    pub fn with_routing(
+        mut self,
+        configure: impl FnOnce(&mut crate::routing::Routing, &crate::config::Config) + Send + 'static,
+    ) -> Self {
+        let files = self.routing.take();
+        let previous = self.routing_configurator.take();
+        self.routing_configurator = Some(Box::new(move |config| {
+            let mut routing = super::PackageRouting(
+                previous
+                    .map(|build| build(config))
+                    .or(files)
+                    .unwrap_or_default(),
+            );
+            configure(&mut routing, config);
+            routing.0
+        }));
         self
     }
 
-    /// 在服务提供者启动后，根据应用配置声明路由。
-    pub fn with_routing_config(
-        mut self,
-        configure: impl FnOnce(&dyn crate::contracts::config::Repository) -> Routing + Send + 'static,
-    ) -> Self {
-        self.routing = None;
-        self.routing_configurator = Some(Box::new(configure));
+    /// 使用宿主预先构建的路由文件集合。
+    pub fn with_route_files(mut self, routing: Routing) -> Self {
+        self.routing = Some(routing);
+        self.routing_configurator = None;
         self
     }
 
@@ -502,7 +524,13 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 按声明顺序应用安装器生成的可选扩展。
+    pub fn with_extension(self, configure: impl FnOnce(Self) -> Self) -> Self {
+        configure(self)
+    }
+
     /// Registers gRPC services during application boot.
+    #[cfg(feature = "grpc")]
     pub fn with_grpc(mut self, register: grpc::Registrar) -> Self {
         self.grpc = Some(register);
         self
@@ -511,7 +539,7 @@ impl ApplicationBuilder {
     /// Configures this application’s middleware when the configuration is first needed.
     pub fn with_middleware(
         mut self,
-        configure: impl FnOnce(&mut Middleware) + Send + Sync + 'static,
+        configure: impl FnOnce(&mut Middleware, &crate::config::Config) + Send + 'static,
     ) -> Self {
         self.middleware_configurators.push(Box::new(configure));
         self
@@ -589,8 +617,9 @@ impl ApplicationBuilder {
         self
     }
 
-    pub fn create(self) -> Result<Application, BootstrapError> {
-        self.assemble()
+    #[track_caller]
+    pub fn create(self) -> Application {
+        self.try_create().unwrap_or_else(|error| panic!("{error}"))
     }
 
     /// 预检显式环境和数据库刷新。继承进程环境时保留 Artisan 启动时选择环境的能力。
@@ -612,6 +641,9 @@ impl ApplicationBuilder {
         self.migrations
             .validate()
             .map_err(BootstrapError::Migrations)?;
+        if let Some(root) = self.source_root {
+            self.base_path = Application::infer_source_base_path(root)?;
+        }
         let invalid_path = |source| BootstrapError::InvalidBasePath {
             path: self.base_path.clone(),
             source,
@@ -624,8 +656,8 @@ impl ApplicationBuilder {
             )));
         }
         let configurator = self.routing_configurator.map(|configure| {
-            let channels = self.channels;
-            Box::new(move |config: &dyn crate::contracts::config::Repository| {
+            let channels = self.channels.take();
+            Box::new(move |config: &crate::config::Config| {
                 let routing = configure(config);
                 match channels {
                     Some(register) => routing.channel_routes(register),
@@ -641,7 +673,7 @@ impl ApplicationBuilder {
             let path = path.trim_matches('/');
             let path = if path.is_empty() { "/" } else { path }.to_owned();
             self.middleware_configurators
-                .push(Box::new(move |middleware| {
+                .push(Box::new(move |middleware, _| {
                     middleware.prevent_requests_during_maintenance([path]);
                 }));
         }
@@ -720,11 +752,14 @@ impl ApplicationBuilder {
                 self.test_seeders.into(),
             )))?;
         }
-        *application
-            .shared
-            .grpc_registrar
-            .lock()
-            .expect("gRPC registration lock poisoned") = self.grpc;
+        #[cfg(feature = "grpc")]
+        {
+            *application
+                .shared
+                .grpc_registrar
+                .lock()
+                .expect("gRPC registration lock poisoned") = self.grpc;
+        }
         application.set_custom_runners(self.runners);
         Ok(application)
     }

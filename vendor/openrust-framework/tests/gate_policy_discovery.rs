@@ -86,7 +86,7 @@ policy!(app::models::Article, BrokenPolicy, true);
 async fn fixture() -> (Application, Arc<AtomicUsize>) {
     let count = Arc::new(AtomicUsize::new(0));
     let constructed = count.clone();
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .booted_sync(move |app| {
             let container = app.container();
             container.instance(Arc::new(41usize))?;
@@ -127,8 +127,7 @@ async fn fixture() -> (Application, Arc<AtomicUsize>) {
             assert!(Gate::get_policy_for(&app::models::Article)?.is_none());
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     (app, count)
 }
@@ -195,9 +194,7 @@ async fn policy_discovery_matches_fixed_php_precedence_and_missing_candidates() 
     let (app, _) = fixture().await;
     let registry = app.container().make::<GateRegistry>().unwrap();
     // 通过一个未替换guess回调的新应用验收默认约定。
-    let mut default_app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut default_app = Application::configure_at(std::env::temp_dir()).create();
     default_app.boot().await.unwrap();
     let default_registry = default_app.container().make::<GateRegistry>().unwrap();
     default_app
@@ -421,7 +418,7 @@ async fn discovered_policies_authorize_real_http_in_independent_applications() {
     fn app(allowed: bool) -> TestApp {
         TestApp::create(move |builder| {
             builder
-                .with_routing(Routing::default().api(|| {
+                .with_route_files(Routing::default().api(|| {
                     Route::get("/discovered-policy", authorize)?;
                     Ok(())
                 }))

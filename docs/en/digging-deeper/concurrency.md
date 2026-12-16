@@ -36,9 +36,9 @@ impl ServiceProvider for Tasks {
     }
 }
 
-let mut app = Application::configure(std::env::current_dir()?)
+let mut app = Application::configure_at(std::env::current_dir()?)
     .with_providers(vec![Box::new(Tasks)])
-    .create()?;
+    .try_create()?;
 app.boot().await?;
 
 let manager = app.container().make::<Manager>()?;

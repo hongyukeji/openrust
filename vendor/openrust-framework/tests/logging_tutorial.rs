@@ -54,11 +54,10 @@ fn commands() -> Result<(), openrust::console::ConsoleError> {
 #[tokio::test]
 async fn configured_errorlog_is_a_real_artisan_stderr_channel_in_both_output_modes() {
     if let Some(root) = std::env::var_os("TEST_ERRORLOG_ROOT") {
-        let app = Application::configure(root.into())
+        let app = Application::configure_at(root.into())
             .with_config(configuration)
-            .with_routing(Routing::default().commands(commands))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(commands))
+            .create();
         assert_eq!(
             app.handle_command(&["logs:tutorial".into()]).await.unwrap(),
             0

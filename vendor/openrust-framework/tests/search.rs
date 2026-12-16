@@ -988,19 +988,18 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         configuration.to_string(),
     )
     .unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|root, _| {
             let bytes = std::fs::read(root.join("search-settings.json")).unwrap();
             Ok(serde_json::from_slice(&bytes).unwrap())
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.get("/indexed-articles", ranked)?;
-            router.get("/declared-search", declared)?;
-            router.get("/mixed-search", mixed)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/indexed-articles", ranked);
+            router.get("/declared-search", declared);
+            router.get("/mixed-search", mixed);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
@@ -1408,7 +1407,7 @@ async fn model_search_paginates_through_the_http_entry_point() {
         kernel.handle_transport(request).await
     }
 
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 (
@@ -1424,12 +1423,11 @@ async fn model_search_paginates_through_the_http_entry_point() {
                 ),
             ]))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/search", endpoint)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let db = kernel

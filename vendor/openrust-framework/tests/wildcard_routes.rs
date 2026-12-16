@@ -31,36 +31,36 @@ async fn download_link() -> Result<serde_json::Value, HttpError> {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/files/{*path}", file)?.name("files");
-    router.get("/files/manifest", || "manifest")?;
-    router.get("/files/id/{id}", || "ordinary")?;
-    router.permanent_redirect("/manual/{*path}", "/{*path}")?;
-    router.redirect("/lookup/{*path}", "/search?target={*path}#top")?;
+    router.get("/files/{*path}", file).name("files");
+    router.get("/files/manifest", || "manifest");
+    router.get("/files/id/{id}", || "ordinary");
+    router.permanent_redirect("/manual/{*path}", "/{*path}");
+    router.redirect("/lookup/{*path}", "/search?target={*path}#top");
     router.redirect(
         "/old/{year}/{month?}",
         "/archive/{year}/month-{month?}?from={month?}#month-{month?}",
-    )?;
+    );
     router.redirect(
         "/target/{destination}/{status}",
         "/next/{destination}-{status}",
-    )?;
+    );
     router.redirect_with_status(
         "/download/{*file}",
         "https://files.example.test/{*file}.zip",
         StatusCode::SEE_OTHER,
     )?;
-    router.redirect("/literal", "https://files.example.test/{{archive}}")?;
-    router.redirect("/local", "//files.example.test/a//b?source=old#top")?;
-    router.redirect("/local-optional/{page?}", "/{page?}//archive")?;
-    router.redirect("/absolute", "https://files.example.test//archive")?;
+    router.redirect("/literal", "https://files.example.test/{{archive}}");
+    router.redirect("/local", "//files.example.test/a//b?source=old#top");
+    router.redirect("/local-optional/{page?}", "/{page?}//archive");
+    router.redirect("/absolute", "https://files.example.test//archive");
     router
         .domain("{account}.test")
         .prefix("/{edition}")
-        .group(|router| {
-            router.redirect("/issue/{page}", "/{account}/{edition}/issue-{page}")?;
+        .try_group(|router| {
+            router.redirect("/issue/{page}", "/{account}/{edition}/issue-{page}");
             Ok(())
         })?;
-    router.get("/link", download_link)?;
+    router.get("/link", download_link);
     Ok(())
 }
 
@@ -76,7 +76,7 @@ fn invalid_wildcards_fail_registration() {
     ] {
         assert!(
             matches!(
-                router.get(uri, || "invalid"),
+                router.try_on(&[openrust::http::Method::GET], uri, || "invalid"),
                 Err(RoutingError::InvalidUri { .. })
             ),
             "{uri}"
@@ -100,7 +100,7 @@ fn invalid_redirect_targets_fail_registration_without_adding_a_route() {
             uri,
             target: destination,
             reason,
-        }) = router.redirect(source, target)
+        }) = router.redirect_with_status(source, target, openrust::http::StatusCode::FOUND)
         else {
             panic!("无效目标应在注册时报错");
         };
@@ -134,7 +134,7 @@ async fn transport(
 }
 
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    configure_test_origin(builder).with_routing(Routing::default().routes(routes))
+    configure_test_origin(builder).with_route_files(Routing::default().routes(routes))
 }
 
 fn configure_test_origin(builder: ApplicationBuilder) -> ApplicationBuilder {
@@ -162,9 +162,7 @@ async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
     cached.assert_successful();
 
     // 用同一个测试根目录重新启动，让 Kernel 读取实际生成的路由缓存。
-    let fresh = configure(Application::configure(app.app().base_path().to_owned()))
-        .create()
-        .unwrap();
+    let fresh = configure(Application::configure_at(app.app().base_path().to_owned())).create();
     let mut kernel = Kernel::new(fresh);
     kernel.bootstrap().await.unwrap();
     assert!(kernel.get_application().routes_are_cached());
@@ -224,26 +222,26 @@ async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
 }
 
 fn specific_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/{*path}", || "catch-all")?;
-    router.get("/users/{user}", || "user")?;
-    router.get("/users/create", || "create")?;
-    router.get("/files/{name}/info", || "later literal")?;
-    router.get("/files/images/{name}", || "earlier literal")?;
-    router.get("/files/images/{*path}", || "scoped wildcard")?;
-    router.get("/files/{name}", || "generic file")?;
-    router.get("/files/post-{id}", || "prefixed parameter")?;
-    router.get("/ids/{name}", || "name")?;
-    router.get("/ids/{id}", || "id")?.where_number("id")?;
-    router.get("/archive/{year?}", || "archive optional")?;
-    router.get("/archive/index", || "archive index")?;
-    router.get("/tenant/fixed", || "generic fixed")?;
-    router.domain("{account}.test").group(|router| {
-        router.get("/tenant/{path}", || "pattern host")?;
-        router.get("/tenant/fixed", || "pattern host fixed")?;
+    router.get("/{*path}", || "catch-all");
+    router.get("/users/{user}", || "user");
+    router.get("/users/create", || "create");
+    router.get("/files/{name}/info", || "later literal");
+    router.get("/files/images/{name}", || "earlier literal");
+    router.get("/files/images/{*path}", || "scoped wildcard");
+    router.get("/files/{name}", || "generic file");
+    router.get("/files/post-{id}", || "prefixed parameter");
+    router.get("/ids/{name}", || "name");
+    router.get("/ids/{id}", || "id").where_number("id")?;
+    router.get("/archive/{year?}", || "archive optional");
+    router.get("/archive/index", || "archive index");
+    router.get("/tenant/fixed", || "generic fixed");
+    router.domain("{account}.test").try_group(|router| {
+        router.get("/tenant/{path}", || "pattern host");
+        router.get("/tenant/fixed", || "pattern host fixed");
         Ok(())
     })?;
-    router.domain("example.test").group(|router| {
-        router.get("/tenant/fixed", || "literal host")?;
+    router.domain("example.test").try_group(|router| {
+        router.get("/tenant/fixed", || "literal host");
         Ok(())
     })?;
     Ok(())
@@ -252,7 +250,7 @@ fn specific_routes(router: &mut Router) -> Result<(), RoutingError> {
 #[tokio::test]
 async fn real_http_selects_route_specificity_before_registration_order() {
     let mut app = TestApp::create(|builder| {
-        configure_test_origin(builder).with_routing(Routing::default().routes(specific_routes))
+        configure_test_origin(builder).with_route_files(Routing::default().routes(specific_routes))
     })
     .unwrap();
 
@@ -260,10 +258,10 @@ async fn real_http_selects_route_specificity_before_registration_order() {
         if cached {
             app.artisan(["route:cache"]).await.assert_successful();
         }
-        let fresh = configure_test_origin(Application::configure(app.app().base_path().to_owned()))
-            .with_routing(Routing::default().routes(specific_routes))
-            .create()
-            .unwrap();
+        let fresh =
+            configure_test_origin(Application::configure_at(app.app().base_path().to_owned()))
+                .with_route_files(Routing::default().routes(specific_routes))
+                .create();
         let mut kernel = Kernel::new(fresh);
         kernel.bootstrap().await.unwrap();
         assert_eq!(kernel.get_application().routes_are_cached(), cached);

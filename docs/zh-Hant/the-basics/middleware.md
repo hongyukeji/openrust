@@ -1,5 +1,7 @@
 # 中介軟體
 
+應用程式的 Web 群組在 `bootstrap/app.rs` 中透過 `web.append(default_middleware)` 註冊預設中介軟體。它定義在 `app/http/middleware/mod.rs`，預設將請求交給下一層。
+
 擴充套件註冊時可透過 `registrar.middleware()` 設定中介軟體。應用程式的 `with_middleware` 回呼在套件設定之後執行。
 
 在 `bootstrap/app.rs` 的 `with_middleware` 閉包中設定全域中介軟體，使用 `append` 加到末端，或用 `prepend` 加到前端。用 `RouteGroup::middleware` 為路由群組設定中介軟體，用 `Route::middleware` 為單一路由設定中介軟體。
@@ -62,7 +64,7 @@ async fn match_parity(
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/articles/{id}", || "Article")?
+    router.get("/articles/{id}", || "Article")
         .middleware(match_parity(0));
     Ok(())
 }
@@ -105,7 +107,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 預設 `api` 群組不啟用限流。先按[路由限流](routing.md#定義限流器)在服務提供者的 `boot` 方法中註冊具名策略，再在 `with_middleware` 中啟用：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.throttle_api(Some("api"), false);
 })
 ```
@@ -186,13 +188,13 @@ fn stamp(mut request: http::Request<Body>) -> http::Request<Body> {
 }
 
 fn routes(route: &mut Router) -> Result<(), RoutingError> {
-    route.get("/status", || async { "Up" })?
+    route.get("/status", || async { "Up" })
         .middleware(layer(MapRequestLayer::new(stamp)));
     Ok(())
 }
 
 fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_middleware(|middleware| {
+    builder.with_middleware(|middleware, _| {
         middleware.prepend(layer(MapRequestLayer::new(stamp)));
     })
 }

@@ -500,7 +500,7 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
     ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
         let package_views = path.join("resources/views/package");
         let extra_components = path.join("extra-components");
-        let mut application = Application::configure(path)
+        let mut application = Application::configure_at(path)
             .with_config(|_, _| {
                 Ok([("app".to_owned(), serde_json::json!({
                     "locale":"en", "fallback_locale":"en"
@@ -509,7 +509,7 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                 "guards":{"web":{"driver":"view-default"}, "alternate":{"driver":"view-alternate"}}
             }))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/page", || view("page", ()).with("title", "route"))?;
                 Route::get("/plain", || view("layout", ()))?;
                 Route::get("/contract", contract_route)?;
@@ -747,8 +747,7 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                 Route::get("/broken", || view("broken", ()))?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         if app == "B" {
             application.use_public_path("hot-public");
         }

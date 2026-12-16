@@ -104,10 +104,9 @@ fn register() -> Result<(), ConsoleError> {
 async fn named_styles_aliasing_replacement_clone_and_columns_match_actual_source() {
     for case in cases() {
         let root = tempfile::tempdir().unwrap();
-        let mut app = Application::configure(root.path().into())
-            .with_routing(Routing::default().commands(register))
-            .create()
-            .unwrap();
+        let mut app = Application::configure_at(root.path().into())
+            .with_route_files(Routing::default().commands(register))
+            .create();
         app.boot().await.unwrap();
         App::set_facade_application(Some(&app), async {
             let mut output = Output::default();
@@ -150,12 +149,8 @@ async fn application_registry_isolation_lifecycle_and_standalone_defaults() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("a")).unwrap();
     std::fs::create_dir_all(root.path().join("b")).unwrap();
-    let app_a = Application::configure(root.path().join("a"))
-        .create()
-        .unwrap();
-    let app_b = Application::configure(root.path().join("b"))
-        .create()
-        .unwrap();
+    let app_a = Application::configure_at(root.path().join("a")).create();
+    let app_b = Application::configure_at(root.path().join("b")).create();
     let mut output = Output::default();
     let mut io = input.io(&mut output);
     let mut table = App::set_facade_application(Some(&app_a), async {
@@ -183,10 +178,9 @@ async fn application_registry_isolation_lifecycle_and_standalone_defaults() {
 fn definitions_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     runtime.block_on(app.boot()).unwrap();
     let args = [
         "tables:definitions".into(),
@@ -293,10 +287,9 @@ async fn real_http_two_application_registries_do_not_leak() {
         ("b", routes_b),
     ] {
         std::fs::create_dir_all(root.path().join(name)).unwrap();
-        let app = Application::configure(root.path().join(name))
-            .with_routing(Routing::default().commands(register).web(routes))
-            .create()
-            .unwrap();
+        let app = Application::configure_at(root.path().join(name))
+            .with_route_files(Routing::default().commands(register).web(routes))
+            .create();
         let mut kernel = openrust::foundation::http::Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -360,7 +353,7 @@ async fn real_http_two_application_registries_do_not_leak() {
 #[tokio::test]
 async fn convenience_helpers_resolve_application_defaults_and_named_column_styles() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into()).create().unwrap();
+    let app = Application::configure_at(root.path().into()).create();
     App::set_facade_application(Some(&app), async {
         let mut default = Table::get_style_definition("default").unwrap();
         default.set_horizontal_border_chars("~", None);

@@ -1,8 +1,8 @@
 # 請求生命週期
 
-Tokio 入口將 `app::create_application` 交給 `openrust::foundation::run_application`。框架先選擇執行入口，再建立應用程式。沒有參數時呼叫 `Application::start()` 執行 HTTP，第一個參數為 `artisan` 時呼叫 [`Application::handle_command`](../digging-deeper/artisan.md)。
+Tokio 入口將 `app::configure().try_create()` 交給 `openrust::foundation::run_application`。框架先選擇執行入口，再建立應用程式。沒有參數時呼叫 `Application::start()` 執行 HTTP，第一個參數為 `artisan` 時呼叫 [`Application::handle_command`](../digging-deeper/artisan.md)。
 
-應用程式入口將選定的根目錄命名為 `base_path`，傳給 `Application::configure(base_path)`，對應 `configure(base_path: ...)`。接著 `create()` 驗證根目錄並建立服務容器，由選定的 Kernel 引導應用程式。引導時載入環境和設定，執行所有一般 Provider 的 `register`，再執行各 Provider 的 `boot`，接著註冊共用路由。程序的環境變數優先於環境檔案。
+在 `bootstrap/app.rs` 中，`app::configure()` 從 `Application::configure()` 建立 `openrust::foundation::ApplicationBuilder`。透過 `app::create()` 直接取得應用程式，或用 `try_create()` 將組裝錯誤傳回程序入口。獨立宿主可用 `Application::configure_at(base_path)` 指定根目錄。引導時載入環境和設定，執行所有一般 Provider 的 `register`，再執行各 Provider 的 `boot`，接著註冊共用路由。程序的環境變數優先於環境檔案。
 
 程序環境中的絕對路徑 `APP_BASE_PATH` 優先。未設定時，原始碼建置使用建置時記錄的應用程式 crate 目錄，`cargo run --release` 也採用這項規則。啟用 `standalone` 特性的建置使用可執行檔所在目錄。HTTP 和 Artisan 都從選定的應用程式根目錄讀取 `.env`，啟動時的工作目錄不影響選擇。
 
@@ -12,7 +12,11 @@ HTTP Kernel 建立時套用中介軟體設定，引導後解析路由中介軟�
 
 HTTP 核心執行[中介軟體](../the-basics/middleware.md)，並透過框架[路由器](../the-basics/routing.md)分派請求。名為 `home` 的路由透過 `HomeController::index` 處理 `GET /`。可透過 `APP_HOME_URL` 設定 `app.home_url`，目標支援有效的路徑或絕對 HTTP(S) URL，原請求的查詢字串會附加在目標已有查詢參數之後、片段之前。`APP_HOME_URL` 預設為空字串。未設定、留空、目標無效或會導回目前頁面時，`HomeController::welcome` 會在 `/` 直接呈現 `resources/views/welcome.blade.html`。Blade 檢視透過 `config()` 讀取應用程式名稱和版本，透過 `app()->currentLocale()` 讀取目前應用程式語言。修改範本後，下次請求即可看到結果。
 
-預設應用程式透過 `bootstrap/app.rs` 的 `with_routing_config` 宣告 Web 路由、API 路由、主控台路由及健康路徑。Web 路由使用[預設 Web 中介軟體群組](../the-basics/middleware.md)，主控台路由在 Console Kernel 引導後登記。廣播和 gRPC 使用各自的選用註冊入口。應用程式引導完成後，`/up` 處理器傳回 `200 OK`。
+`bootstrap/mod.rs` 使用 `openrust::application_defaults!(crate)` 登記原始碼根目錄、設定載入、套件和服務提供者、服務探索、資料填充、Artisan 命令與主控台路由。`Application::configure()` 自動套用這些預設值。獨立宿主用 `configure_at(path)` 自行組裝。`bootstrap/app.rs` 直接用 `openrust::db::migrations!(fn migrations = "database/migrations");` 宣告遷移清單。
+
+預設應用程式透過 `bootstrap/app.rs` 的 `with_routing(|routing, _| { … })` 宣告 Web 路由、API 路由、廣播頻道及健康路徑。Web 路由使用[預設 Web 中介軟體群組](../the-basics/middleware.md)，主控台路由在 Console Kernel 引導後登記。預設的 `routes/channels.rs` 為已驗證的使用者宣告 `default-channel` 私有頻道。廣播服務仍需設定驅動程式，gRPC 按需安裝。應用程式引導完成後，`/up` 處理器傳回 `200 OK`。
+
+`with_auth`、`with_routing` 和 `with_middleware` 的設定回呼各執行一次，擷取值須符合 `Send` 和靜態生命週期要求。路由設定可讀取 Provider 引導期間寫入的值，中介層在首次使用時設定。
 
 路由或中介軟體傳回 HTTP 錯誤時，核心套用 `bootstrap/app.rs` 中宣告的[例外轉譯策略](../the-basics/errors.md#將例外轉譯為-json)。
 

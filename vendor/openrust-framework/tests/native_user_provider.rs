@@ -325,14 +325,14 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .with_auth(|auth, _| {
                 auth.session::<Members>();
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.post("/login", login)?;
-                router.get("/account", identity)?.middleware_name("auth");
-                router.post("/password", update)?;
-                router.post("/password/guarded", guarded_update)?
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.post("/login", login);
+                router.get("/account", identity).middleware_name("auth");
+                router.post("/password", update);
+                router.post("/password/guarded", guarded_update)
                     .middleware(Arc::new(Authenticate::via::<MemberKey>()));
-                router.post("/email/verification", send_verification)?;
-                router.get("/email/verify/{id}/{hash}", verify_email)?;
+                router.post("/email/verification", send_verification);
+                router.get("/email/verify/{id}/{hash}", verify_email);
                 Ok(())
             }))
     })

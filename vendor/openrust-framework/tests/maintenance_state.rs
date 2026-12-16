@@ -4,7 +4,7 @@ use openrust::foundation::Application;
 use serde_json::{Map, json};
 
 async fn file_application(root: &Path) -> Application {
-    let mut app = Application::configure(root.into()).create().unwrap();
+    let mut app = Application::configure_at(root.into()).create();
     app.boot().await.unwrap();
     app
 }
@@ -44,7 +44,7 @@ async fn file_maintenance_is_atomic_shared_by_root_and_reports_invalid_payload()
 async fn array_maintenance_is_application_local_even_with_the_same_root() {
     let root = tempfile::tempdir().unwrap();
     let app = || {
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(|_, _| {
                 Ok(BTreeMap::from([(
                     "app".into(),
@@ -52,7 +52,6 @@ async fn array_maintenance_is_application_local_even_with_the_same_root() {
                 )]))
             })
             .create()
-            .unwrap()
     };
     let mut first = app();
     let mut second = app();
@@ -75,14 +74,14 @@ async fn artisan_dispatches_maintenance_events_and_http_exclusions_are_applicati
 
     let mut excluded = TestApp::create(|builder| {
         builder
-            .with_routing(Routing::default().health("/up"))
-            .with_middleware(|middleware| {
+            .with_route_files(Routing::default().health("/up"))
+            .with_middleware(|middleware, _| {
                 middleware.prevent_requests_during_maintenance(["status/*"]);
             })
     })
     .unwrap();
     let mut normal =
-        TestApp::create(|builder| builder.with_routing(Routing::default().health("/ready")))
+        TestApp::create(|builder| builder.with_route_files(Routing::default().health("/ready")))
             .unwrap();
     let events = excluded.fake_events(&[]).await.unwrap();
     let enabled = "foundation.maintenance_mode_enabled";

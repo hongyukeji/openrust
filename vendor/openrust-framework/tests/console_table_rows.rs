@@ -121,10 +121,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn row_keys_overflow_resets_headers_and_orientations_match_real_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let mut failures = Vec::new();
     App::set_facade_application(Some(&app), async {
@@ -158,12 +157,11 @@ async fn row_keys_overflow_resets_headers_and_orientations_match_real_source() {
 #[ignore = "由实际Artisan父消费者驱动"]
 fn rows_cli_fixture() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::path::PathBuf::from(
+    let mut app = Application::configure_at(std::path::PathBuf::from(
         std::env::var_os("TABLE_ROWS_ROOT").unwrap(),
     ))
-    .with_routing(Routing::default().commands(register))
-    .create()
-    .unwrap();
+    .with_route_files(Routing::default().commands(register))
+    .create();
     rt.block_on(app.boot()).unwrap();
     let args = if std::env::var_os("TABLE_ROWS_OVERFLOW").is_some() {
         vec!["tables:overflow".into(), "--no-ansi".into()]
@@ -277,10 +275,9 @@ async fn real_http_overflow_does_not_poison_later_row_rendering() {
     use openrust::contracts::http::Kernel as _;
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

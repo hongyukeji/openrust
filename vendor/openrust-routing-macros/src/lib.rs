@@ -830,3 +830,11 @@ impl AuthorizationSpec {
         }
     }
 }
+
+/// 声明模型的扩展实现或由扩展提供的重载方法。
+#[proc_macro_attribute]
+pub fn extension(args: TokenStream, item: TokenStream) -> TokenStream {
+    let package = parse_macro_input!(args as LitStr);
+    let item = Tokens::from(item);
+    quote!(#[cfg(feature = #package)] #item).into()
+}

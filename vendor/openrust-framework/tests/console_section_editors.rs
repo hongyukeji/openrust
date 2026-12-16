@@ -82,10 +82,10 @@ fn register() -> Result<(), ConsoleError> {
 #[ignore = "由真实终端编辑器验收脚本驱动"]
 fn section_editor_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::env::var_os("SECTION_EDITOR_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app =
+        Application::configure_at(std::env::var_os("SECTION_EDITOR_ROOT").unwrap().into())
+            .with_route_files(Routing::default().commands(register))
+            .create();
     runtime.block_on(app.boot()).unwrap();
     let case: Value = serde_json::from_str(&std::env::var("SECTION_EDITOR_CASE").unwrap()).unwrap();
     let args = [
@@ -206,10 +206,9 @@ async fn real_http_multiline_default_json_failure_then_recovery() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_http).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_http).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

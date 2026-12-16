@@ -77,6 +77,7 @@ impl Metadata {
         }
     }
 
+    #[cfg(feature = "avif")]
     pub(super) fn is_empty(&self) -> bool {
         self.icc.is_none() && self.exif.is_none() && self.xmp.is_none()
     }

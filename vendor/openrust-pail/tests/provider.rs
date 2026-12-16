@@ -122,12 +122,12 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
 }
 fn application(root: PathBuf) -> Result<Application, SetupError> {
     let override_path = std::fs::read_to_string(root.join("storage-override")).ok();
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(config)
         .with_providers(vec![Box::new(PailServiceProvider)])
         .with_artisan_commands(commands)
-        .with_routing(Routing::default().web(routes))
-        .create()?;
+        .with_route_files(Routing::default().web(routes))
+        .try_create()?;
     if let Some(path) = override_path {
         app.use_storage_path(path)?;
     }

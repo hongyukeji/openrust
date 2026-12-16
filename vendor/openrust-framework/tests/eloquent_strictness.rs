@@ -190,9 +190,7 @@ async fn application() -> (Application, Connection) {
             json!({"driver":"sqlite","database":":memory:"})
         }
     };
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     app.config()
         .unwrap()

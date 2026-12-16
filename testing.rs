@@ -1,16 +1,16 @@
 use std::path::PathBuf;
 
-use openrust::{Application, foundation::configuration::ApplicationBuilder};
+use openrust::{Application, foundation::ApplicationBuilder};
 
 /// 以应用骨架的默认测试配置创建新应用。
 pub fn create() -> Application {
-    configure().create().expect("无法创建测试应用")
+    configure().create()
 }
 
 /// 共享应用的装配流程，并隔离测试所用的服务和数据库。
 pub fn configure() -> ApplicationBuilder {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    crate::bootstrap::app::configure(root.clone())
+    crate::configure()
         .for_testing(root)
         .with_envs([
             ("APP_DEBUG", "true"),

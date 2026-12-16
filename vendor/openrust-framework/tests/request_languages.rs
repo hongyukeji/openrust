@@ -231,7 +231,7 @@ async fn actual_kernel_consumers_negotiate_without_changing_application_locale()
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/languages", inspect)?;
                 Ok(())
             }))

@@ -84,11 +84,10 @@ fn config(
     ]))
 }
 fn configured_app(root: &Path, fail_first: bool) -> (Application, Arc<RegistryProbe>) {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(config)
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     let probe = Arc::new(RegistryProbe {
         registrations: AtomicUsize::new(0),
         fail_first,

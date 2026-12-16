@@ -232,7 +232,7 @@ async fn redirect_origin_uses_the_effective_trusted_proxy_origin() {
     use openrust::{http::TrustedProxyHeaders, support::facades::Route};
 
     let directory = tempfile::tempdir().unwrap();
-    let app = Application::configure(directory.path().to_owned())
+    let app = Application::configure_at(directory.path().to_owned())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
@@ -240,17 +240,16 @@ async fn redirect_origin_uses_the_effective_trusted_proxy_origin() {
             ]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware
                 .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::DEFAULT)
                 .unwrap();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/redirect-origin/{mode}", redirect_same_origin)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -284,59 +283,59 @@ async fn redirect_origin_uses_the_effective_trusted_proxy_origin() {
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
-        .get("/article/{article}", article)?
+        .get("/article/{article}", article)
         .name("article")
         .middleware_name("signed");
     router
-        .get("/relative/{article}", article)?
+        .get("/relative/{article}", article)
         .name("relative")
         .middleware_name("signed:relative,utm");
     router
-        .get("/page/{slug}/{suffix?}", article)?
+        .get("/page/{slug}/{suffix?}", article)
         .name("ordinary")
         .defaults("slug", "default");
     router
-        .get("/action-articles/{article}", article)?
+        .get("/action-articles/{article}", article)
         .set_action("OldController@show")?
         .set_action(SHOW_ARTICLE)?;
     router
-        .get("/action-alias/{article}", article)?
+        .get("/action-alias/{article}", article)
         .set_action(SHOW_ARTICLE)?;
     router
-        .get("/account", article)?
+        .get("/account", article)
         .set_action("AccountController@show")?;
     router.group_with(
         RouteGroup::new().domain("{tenant}.example.test"),
         |router| {
             router
-                .get("/account", article)?
+                .get("/account", article)
                 .set_action("AccountController@show")?;
             Ok(())
         },
     )?;
-    router.get("/action-links", action_links)?;
-    router.get("/action-redirect", action_redirect)?;
-    router.get("/links", links)?;
-    router.get("/redirect", redirect)?;
+    router.get("/action-links", action_links);
+    router.get("/action-redirect", action_redirect);
+    router.get("/links", links);
+    router.get("/redirect", redirect);
     router
-        .get("/localized/{locale}/{article}", article)?
+        .get("/localized/{locale}/{article}", article)
         .name("localized")
         .set_action("LocalizedController@show")?
         .middleware_name("signed");
-    router.get("/bound/{article:slug}", article)?.name("bound");
-    router.get("/request-links/{locale?}", request_links)?;
-    router.get("/redirect-variant/{variant}", redirect_variant)?;
+    router.get("/bound/{article:slug}", article).name("bound");
+    router.get("/request-links/{locale?}", request_links);
+    router.get("/redirect-variant/{variant}", redirect_variant);
     router.get("/redirect-fragment", || async {
         openrust::http::Redirect::to("/next?x=%23#old").with_fragment("#café 3")
-    })?;
-    router.get("/redirect-origin/{mode}", redirect_same_origin)?;
-    router.redirect("/optional-old/{id?}", "/new/{id?}")?;
-    router.permanent_redirect("/old/{id}", "/new/{id}")?;
+    });
+    router.get("/redirect-origin/{mode}", redirect_same_origin);
+    router.redirect("/optional-old/{id?}", "/new/{id?}");
+    router.permanent_redirect("/old/{id}", "/new/{id}");
     Ok(())
 }
 
 fn make() -> Application {
-    Application::configure(std::env::temp_dir())
+    Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -344,7 +343,7 @@ fn make() -> Application {
             )]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware
                 .trust_hosts(
                     &[r"^(127\.0\.0\.1|\[::1\]|site\.test|canonical\.test|other\.invalid)$"],
@@ -352,13 +351,12 @@ fn make() -> Application {
                 )
                 .unwrap();
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
             routes(&mut router)?;
             Ok(router)
         }))
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -412,9 +410,7 @@ async fn named_routes_match_php_fixture_and_keep_ordered_parameters() {
         .unwrap(),
         "https://demo.example.test/account"
     );
-    let mut other = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut other = Application::configure_at(std::env::temp_dir()).create();
     other.boot().await.unwrap();
     let other_urls = other.container().make::<UrlGenerator>().unwrap();
     assert!(matches!(
@@ -797,6 +793,7 @@ fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let disk = openrust::support::facades::Storage::disk(None)?;
         let expiration = Moment::from(60.seconds()).time();
         let name = SIGNED_FILE;
+        #[cfg(feature = "s3")]
         assert!(matches!(
             disk.temporary_download_request(name, expiration, |_| panic!(
                 "local disk must not invoke SDK configuration"
@@ -874,21 +871,21 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     let root_guard = TestRoot(root.clone());
     std::fs::create_dir_all(root.join("public/storage")).unwrap();
     std::fs::write(root.join("public/storage/public.txt"), b"public data").unwrap();
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(|_, _| Ok([
             ("app".into(), json!({"url":"https://example.test","key":"a".repeat(32),"locale":"en"})),
             ("session".into(), json!({"driver":"array"})),
             ("filesystems".into(), json!({"default":"local","disks":{"local":{"driver":"local","root":"private","serve":true},"custom":{"driver":"local","root":"custom"}}})),
         ].into()))
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.trust_hosts(&[r"^127\.0\.0\.1$"], false).unwrap();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             use openrust::support::facades::Route;
             Route::get("/local-links", local_links)?;
             Route::r#static("/", "public")
         }))
-        .create().unwrap();
+        .create();
     app.freeze_second();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
@@ -1084,7 +1081,7 @@ fn flash_token(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
 
 #[tokio::test]
 async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_session() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 (
@@ -1098,12 +1095,12 @@ async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_sessio
             ]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware
                 .trust_hosts(&[r"^(127\.0\.0\.1|other\.invalid)$"], false)
                 .unwrap();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             use openrust::support::facades::Route;
             Route::get_with("/guarded", guest, |route| {
                 route.name("guarded");
@@ -1117,8 +1114,7 @@ async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_sessio
             Route::post("/flash/{mode}", flash_redirect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

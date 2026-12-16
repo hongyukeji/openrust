@@ -1,5 +1,4 @@
-use openrust::routing::RoutingError;
+use openrust::routing::Router;
 
-pub(crate) fn register() -> Result<(), RoutingError> {
-    Ok(())
+pub fn routes(_: &mut Router) {
 }

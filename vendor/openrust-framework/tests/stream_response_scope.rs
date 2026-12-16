@@ -41,7 +41,7 @@ async fn dropping_channel_bodies_cancels_producers_and_closes_senders() {
         let cleanup = Arc::clone(&closed);
         let dropped = Arc::clone(&cancelled);
         let fixture = TestApp::create(move |builder| {
-            builder.with_routing(Routing::default().api(move || {
+            builder.with_route_files(Routing::default().api(move || {
                 if sse {
                     Route::get("/cancel", move || {
                         let probe = CancellationProbe(Arc::clone(&dropped));
@@ -188,7 +188,7 @@ async fn streaming_body_reuses_the_handler_scope_and_releases_it_on_completion()
                     .scoped(move |_| Ok(Arc::new(ScopedResource(Arc::clone(&observe)))))?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get(
                     "/scoped-body",
                     |resource: Inject<ScopedResource>| async move {
@@ -266,7 +266,7 @@ async fn real_http_disconnect_drops_the_tower_layered_body_inside_its_original_s
                 })?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(move || {
+            .with_route_files(Routing::default().api(move || {
                 let bodies = Arc::clone(&bodies_for_app);
                 Route::get("/hold", move |resource: Inject<ScopedResource>| {
                     let observer = BodyObserver(resource.into(), Arc::clone(&bodies));
@@ -345,7 +345,7 @@ async fn another_http_handler_cannot_supply_its_request_to_the_stream() {
     let kernel = Arc::new(OnceLock::<Weak<openrust::foundation::http::Kernel>>::new());
     let transport = Arc::clone(&kernel);
     let mut fixture = TestApp::create(move |builder| {
-        builder.with_routing(Routing::default().api(move || {
+        builder.with_route_files(Routing::default().api(move || {
             Route::get("/inner", || {
                 Streamed::new(stream::once(async { Url::current().unwrap() }))
             })?;

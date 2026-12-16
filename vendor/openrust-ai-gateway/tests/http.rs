@@ -1274,7 +1274,7 @@ async fn sdk_child_trace_links_gateway_attempts_without_sharing_history() -> Tes
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/delegate", || async {
                     let response = agent("Parent instructions")
                         .with_messages([
@@ -7240,7 +7240,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         builder
             .with_providers(providers)
             .with_config(load)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/sdk-native", || async {
                     let response = agent("日本語で答えて")
                         .with_messages([

@@ -6,6 +6,14 @@ Install Rust 1.99.0 or newer with Cargo. OpenRust uses the Rust 2024 edition. Th
 
 Cargo stores build output in each checkout's `target/` directory by default. Give each checkout its own build directory if you override Cargo's directory settings.
 
+## Choosing features {#optional-features}
+
+The starter serves Blade and API routes. Database queues and file or database caches work without Redis. Use `cargo run --locked --features sms,search` for one run. To persist a selection, preview `./artisan install:init --extensions=sms,search --dry-run`, then repeat without `--dry-run`. Rebuild the application and its workers after changing features. Refresh cached configuration before restarting them.
+
+Choose `inertia` for the [React frontend](frontend.md), `grpc` for gRPC, `image` for image processing and `avif` for the AVIF codec. The AWS features are `s3` for storage, `sqs` for queues, `dynamodb` for cache and `ses` or `sesv2` for mail. Enabling a driver makes it available. Select the active driver in configuration and supply credentials only for services you use. `install:full` builds all these features. When the current executable lacks Redis support, the installer uses Cargo to build the Redis connection check before writing configuration.
+
+Sign-in with `fortify` alone needs no image driver. Combining Fortify with `sanctum` enables basic image processing for avatar uploads. Enable `avif` explicitly for AVIF support. `ai` and `ai-gateway` can handle image requests using format and dimension metadata alone. Add `image` for local resizing or `avif` for AVIF encoding and decoding. For Amazon Bedrock, enable `bedrock` (includes `ai`), for example with `cargo run --features ai-gateway,bedrock`. With Bedrock disabled, the SDK skips its driver and default connection configuration. `install:full` includes all these features. Supply credentials only for services you use.
+
 ## Full initialization {#complete-initialization}
 
 Before installing the web starter kit or enabling passkeys in a user starter kit, set `API_PREFIX` to a nonempty path such as `api` or `api/admin`. The installer checks the selected environment before registering routes and exits before making source changes if the prefix is empty.
@@ -19,6 +27,8 @@ cargo run --locked
 ```
 
 `install:full` is non-interactive and checks configuration before writing files. It enables the complete preset with the web and API starter kit, installs package resources, builds the application and runs migrations and HTTP, Artisan and Redis worker checks. It uses Redis for cache, sessions and queues. Provide your own MySQL and Redis services. The command does not require Docker Compose. Configure third-party credentials only for services you use. Process-injected credentials stay in the process environment, so supply them to the application as well. Existing conflicting driver settings require explicit adjustment. `--force` on `install:full` authorizes production migration while preserving existing source customizations. Use `./artisan install:init` for interactive selection.
+
+Use `./artisan install:init --extensions=inertia --dry-run` to preview a single selection. You can also select packages by feature name, such as `ai-gateway` (includes `ai`) or `chat` (includes `reverb` and broadcasting). `install:full` includes the optional packages and compiles Inertia. Set `INERTIA_HOME=true` to use the React welcome page. Configure third-party accounts separately.
 
 `install:full` enables the [machine translation package](../packages/translate.md) through package discovery. Configure a named service and supply its credentials when your application needs machine translation.
 

@@ -76,13 +76,13 @@ async fn restored_request(id: &str, attributes: &BTreeMap<String, Json>) -> Requ
 }
 
 async fn verify(encrypt: bool) {
-    let builder = Application::configure(std::env::temp_dir());
+    let builder = Application::configure_at(std::env::temp_dir());
     let builder = if encrypt {
         builder.with_config(|_, _| Ok(settings(true)))
     } else {
         builder.with_config(|_, _| Ok(settings(false)))
     };
-    let mut app = builder.create().unwrap();
+    let mut app = builder.create();
     app.boot().await.unwrap();
     let manager = app.make::<SessionManager>().await.unwrap();
     let config = app.make::<dyn Repository>().await.unwrap();

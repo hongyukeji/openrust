@@ -2,6 +2,8 @@
 
 安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。
 
+LR-01 基于 `3dbc52fc9`，见 [P0 清单](todo.md#p0-lr-01-骨架和可选能力)、[骨架验收](audits/00-02/lr-01-macos-skeleton.md)和[完整安装](audits/00-03/init-full.md)。普通依赖 55 组及 43 项完整安装已验，安装后关闭默认功能已通过，默认及 Inertia 复跑 135、138 项。保留异步 Provider 读配置回归，继续核对启动回调的线程约束与执行时序。
+
 LR-03：已从交付树移除废弃 SQLx MySQL 和 PostgreSQL 源码，钱包仍使用 SQLx SQLite。三库类型化查询已复验。继续 Unix 套接字和 Worker 领取期间关停实测。
 
 Windows x64 空库 init:full 至幂等重跑连续通过，含数据库 Worker 物理清理头像及 HTTP 404。新增动态口令跨副本挑战独立通过，待最终快照平台验收。

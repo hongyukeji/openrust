@@ -1,45 +1,32 @@
-use std::{error::Error, path::PathBuf};
-
-use openrust::foundation::{
-    Application,
-    configuration::{ApplicationBuilder, Routing},
+use crate::{
+    app::{http::middleware::default_middleware, models::User},
+    routes,
 };
+use openrust::{Application, foundation::ApplicationBuilder, model};
 
-use crate::{app::console::commands, config, database, routes};
+openrust::db::migrations!(fn migrations = "database/migrations");
 
-pub fn create_application() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    let base_path = Application::infer_source_base_path(env!("CARGO_MANIFEST_DIR"))?;
-    configure(base_path).try_create().map_err(Into::into)
+pub fn create() -> Application {
+    configure().create()
 }
 
-pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
-    Application::configure(base_path)
-        .with_config(config::load)
-        .with_packages(super::packages::manifest())
-        .with_providers_config(|providers| {
-            providers.extend(super::providers::providers());
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(migrations())
+        .with_schema(openrust::db::schema!("database/schema"))
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
         })
-        .discover_services(env!("CARGO_CRATE_NAME"))
-        .with_migrations(database::migrations::entries())
-        .with_schema(openrust::database::schema!("database/schema"))
-        .with_seeders(database::seeders::entries())
-        .with_artisan_commands(commands::register)
-        .with_routing_config(|config| {
-            let routing = Routing::default()
-                .api(routes::api::register)
-                .web(routes::web::register)
-                .commands(routes::console::register)
-                .health("/up");
-            if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
-                return routing.web(routes::web::register_inertia_fallback);
-            }
+        .with_routing(|routing, _| {
             routing
+                .web(routes::web::routes)
+                .api(routes::api::routes)
+                .channels(routes::channels::routes)
+                .health("/up");
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.web(|web| {
-                web.append(openrust::inertia::middleware(
-                    crate::app::http::middleware::HandleInertiaRequests,
-                ));
+                web.append(default_middleware);
             });
         })
         .with_exceptions(|exceptions| {

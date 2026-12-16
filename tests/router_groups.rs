@@ -33,30 +33,30 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
         .prefix("/catalog/")
         .domain("example.test")
         .middleware(Arc::new(GroupHeader("outer")))
-        .group(|router| {
-            router.group(|router| {
-                router.get("/status", || "catalog")?;
+        .try_group(|router| {
+            router.try_group(|router| {
+                router.get("/status", || "catalog");
                 Ok(())
             })?;
             router
                 .domain("internal.example.test")
                 .middleware(Arc::new(GroupHeader("inner")))
-                .group(|router| {
-                    router.get("/internal", || "internal")?;
+                .try_group(|router| {
+                    router.get("/internal", || "internal");
                     Ok(())
                 })
         })?;
     router
         .middleware(Arc::new(GroupHeader("standalone")))
-        .group(|router| {
-            router.get("/middle", || "standalone")?;
+        .try_group(|router| {
+            router.get("/middle", || "standalone");
             Ok(())
         })?;
     router.group_with(RouteGroup::new().prefix("/legacy"), |router| {
-        router.get("/status", || "legacy")?;
+        router.get("/status", || "legacy");
         Ok(())
     })?;
-    router.get("/outside", || "outside")?;
+    router.get("/outside", || "outside");
     Ok(())
 }
 
@@ -67,7 +67,7 @@ async fn chained_groups_apply_to_http_and_artisan_without_leaking() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::default().routes(catalog))
+            .with_route_files(Routing::default().routes(catalog))
     })
     .unwrap();
 
@@ -137,10 +137,10 @@ fn failing_group_leaves_later_routes_outside_its_prefix() {
     assert!(matches!(
         router
             .prefix("/discard")
-            .group(|router| router.group(|_| Err(RoutingError::MissingMethods))),
+            .try_group(|router| router.try_group(|_| Err(RoutingError::MissingMethods))),
         Err(RoutingError::MissingMethods)
     ));
-    router.get("/outside", || "outside").unwrap();
+    router.get("/outside", || "outside");
     assert_eq!(router.get_routes()[0].uri, "outside");
 }
 
@@ -153,21 +153,21 @@ async fn forgery_builder_limits_same_site_and_exceptions_to_its_group() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 let guard = PreventRequestForgery::new()
                     .except(["hooks/*"])
                     .except(["callback"])
                     .origin_only()
                     .allow_same_site();
-                router.middleware(Arc::new(guard)).group(|router| {
-                    router.post("/hooks/payment", || "payment")?;
-                    router.post("/callback", || "callback")?;
-                    router.post("/save", || "saved")?;
+                router.middleware(Arc::new(guard)).try_group(|router| {
+                    router.post("/hooks/payment", || "payment");
+                    router.post("/callback", || "callback");
+                    router.post("/save", || "saved");
                     Ok(())
                 })?;
                 let strict = PreventRequestForgery::new().origin_only();
-                router.middleware(Arc::new(strict)).group(|router| {
-                    router.post("/strict", || "strict")?;
+                router.middleware(Arc::new(strict)).try_group(|router| {
+                    router.post("/strict", || "strict");
                     Ok(())
                 })
             }))
@@ -208,8 +208,8 @@ async fn session_seed_is_read_only_from_request_extensions() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.get("/seed", || "ok")?;
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.get("/seed", || "ok");
                 Ok(())
             }))
     })
@@ -273,12 +273,12 @@ async fn only_the_final_redirect_flashes_data() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.get("/keep", || Redirect::to("/done").with("status", "saved"))?;
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.get("/keep", || Redirect::to("/done").with("status", "saved"));
                 router
                     .middleware(Arc::new(ReplaceRedirect))
-                    .group(|router| {
-                        router.get("/replace", || Redirect::to("/done").with("status", "saved"))?;
+                    .try_group(|router| {
+                        router.get("/replace", || Redirect::to("/done").with("status", "saved"));
                         Ok(())
                     })
             }))
@@ -320,8 +320,8 @@ async fn flash_key_lists_are_validated_before_expiring_session_data() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.get("/flash", || "ok")?;
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.get("/flash", || "ok");
                 Ok(())
             }))
     })
@@ -441,11 +441,13 @@ async fn context_session_remains_writable_after_scheduling_cleanup() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.middleware(Arc::new(ContextSession)).group(|router| {
-                    router.get("/context", || "ok")?;
-                    Ok(())
-                })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router
+                    .middleware(Arc::new(ContextSession))
+                    .try_group(|router| {
+                        router.get("/context", || "ok");
+                        Ok(())
+                    })
             }))
     })
     .unwrap();
@@ -462,18 +464,18 @@ fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     router
         .without_middleware::<PreventRequestForgery>()
         .prefix("/callbacks")
-        .group(|router| {
-            router.post("/stripe", || "stripe")?;
-            router.prefix("/other").group(|router| {
-                router.post("/provider", || "provider")?;
+        .try_group(|router| {
+            router.post("/stripe", || "stripe");
+            router.prefix("/other").try_group(|router| {
+                router.post("/provider", || "provider");
                 Ok(())
             })
         })?;
 
     router
-        .post("/single", || "single")?
+        .post("/single", || "single")
         .without_middleware_type::<PreventRequestForgery>();
-    router.post("/protected", || "protected")?;
+    router.post("/protected", || "protected");
     Ok(())
 }
 
@@ -491,7 +493,7 @@ async fn middleware_type_exclusions_are_inherited_and_remain_local() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(csrf_routes))
+            .with_route_files(Routing::default().web(csrf_routes))
     })
     .unwrap();
 

@@ -352,27 +352,26 @@ async fn constructed_decimals_use_the_same_declared_rules_and_thresholds() {
 #[tokio::test]
 async fn exact_decimal_inputs_reach_real_http_handlers() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(|_, _| {
             Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/price", calculate)?;
-            router.post("/invoice", inspect_invoice)?;
-            router.post("/wide", validate_wide)?;
-            router.post("/wide/parse", parse_wide)?;
-            router.post("/wide/owned", parse_owned_wide)?;
-            router.post("/number", extract_number)?;
-            router.post("/number/buffered", buffered_number)?;
-            router.post("/number/parse", parse_number_document)?;
-            router.post("/number/validate", validate_number_document)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/price", calculate);
+            router.post("/invoice", inspect_invoice);
+            router.post("/wide", validate_wide);
+            router.post("/wide/parse", parse_wide);
+            router.post("/wide/owned", parse_owned_wide);
+            router.post("/number", extract_number);
+            router.post("/number/buffered", buffered_number);
+            router.post("/number/parse", parse_number_document);
+            router.post("/number/validate", validate_number_document);
             router
-                .post("/number/custom", validate_reported_total)?
+                .post("/number/custom", validate_reported_total)
                 .middleware_name("precognitive");
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

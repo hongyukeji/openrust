@@ -40,10 +40,10 @@ fn fixture(ssr: bool, hot: &str) -> TestApp {
                 app.config()?.set("inertia.ssr", json!(ssr))?;
                 Ok(())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 let middleware = inertia::middleware(Pages);
-                router.get("/pages", page)?.middleware(middleware.clone());
-                router.get("/client", || async { page().await.without_ssr() })?.middleware(middleware);
+                router.get("/pages", page).middleware(middleware.clone());
+                router.get("/client", || async { page().await.without_ssr() }).middleware(middleware);
                 Ok(())
             }))
     }).unwrap();

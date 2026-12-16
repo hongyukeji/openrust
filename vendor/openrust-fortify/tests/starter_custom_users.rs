@@ -187,7 +187,7 @@ impl Drop for Root {
     }
 }
 async fn app<const K: u8>(root: &Root) -> Application {
-    let mut app=Application::configure(root.0.clone()).with_config(|root,_|{
+    let mut app=Application::configure_at(root.0.clone()).with_config(|root,_|{
         let database:Json=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();
         Ok([
             ("app".into(),json!({"key":"a".repeat(32),"debug":true,"url":"http://localhost","timezone":"Asia/Shanghai"})),
@@ -202,7 +202,7 @@ async fn app<const K: u8>(root: &Root) -> Application {
             ("sanctum".into(),json!({"guard":[]})),
             ("api".into(),json!({"prefix":"api/admin"})),
         ].into())
-    }).with_providers(vec![Box::new(Kit::<K>),Box::new(FortifyServiceProvider)]).with_routing(openrust::foundation::configuration::Routing::default().api(routes)).create().unwrap();
+    }).with_providers(vec![Box::new(Kit::<K>),Box::new(FortifyServiceProvider)]).with_route_files(openrust::foundation::configuration::Routing::default().api(routes)).create();
     app.boot().await.unwrap();
     app
 }

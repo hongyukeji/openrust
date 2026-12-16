@@ -179,34 +179,32 @@ mod tests {
     #[test]
     fn overlap_constraints_domains_and_fallback_keep_original_order() {
         let mut router = Router::new();
-        router.get("/early/{id}", || "dynamic").unwrap();
-        router.get("/early/fixed", || "literal").unwrap();
-        router.get("/late/fixed", || "literal").unwrap();
-        router.get("/late/{id}", || "dynamic").unwrap();
-        router.get("/optional/{id?}", || "optional").unwrap();
+        router.get("/early/{id}", || "dynamic");
+        router.get("/early/fixed", || "literal");
+        router.get("/late/fixed", || "literal");
+        router.get("/late/{id}", || "dynamic");
+        router.get("/optional/{id?}", || "optional");
         router
             .get("/number/{id}", || "number")
-            .unwrap()
             .where_number("id")
             .unwrap();
-        router.get("/number/fixed", || "literal").unwrap();
+        router.get("/number/fixed", || "literal");
         router
             .get("/pcre/{id}", || "pcre")
-            .unwrap()
             .r#where("id", "(?=a)a+")
             .unwrap();
-        router.get("/pcre/fixed", || "literal").unwrap();
-        router.get("/{rest}", || "fallback").unwrap().is_fallback = true;
-        router.get("/normal", || "normal").unwrap();
+        router.get("/pcre/fixed", || "literal");
+        router.get("/{rest}", || "fallback").is_fallback = true;
+        router.get("/normal", || "normal");
         router
             .group(RouteGroup::new().domain("{tenant}.example.test"), |r| {
-                r.get("/host/{id}", || "dynamic")?;
+                r.get("/host/{id}", || "dynamic");
                 Ok(())
             })
             .unwrap();
         router
             .group(RouteGroup::new().domain("STATIC.example.test"), |r| {
-                r.get("/host/fixed", || "literal")?;
+                r.get("/host/fixed", || "literal");
                 Ok(())
             })
             .unwrap();
@@ -246,7 +244,7 @@ mod tests {
             "/with space",
             "/encoded%7B",
         ] {
-            router.get(uri, || "ok").unwrap();
+            router.get(uri, || "ok");
         }
         let matcher = CompiledMatcher::compile(&router);
         for path in [
@@ -293,33 +291,32 @@ mod tests {
         // 前缀长度访问顺序不能决定赢家；约束和域名失败后仍应检查后续候选。
         for reverse in [false, true] {
             let mut router = Router::new();
-            router.get("/sentinel", || "sentinel").unwrap();
+            router.get("/sentinel", || "sentinel");
             let mut paths = ["/a/{rest}", "/a/b/{id}", "/a/b/fixed", "/a/b/{id?}"];
             if reverse {
                 paths.reverse();
             }
             for uri in paths {
-                let route = router.get(uri, || "ok").unwrap();
+                let route = router.get(uri, || "ok");
                 if uri == "/a/{rest}" {
                     route.r#where("rest", ".*").unwrap();
                 }
             }
-            router.get("/{all}", || "fallback").unwrap().is_fallback = true;
+            router.get("/{all}", || "fallback").is_fallback = true;
             router
                 .get("/number/{id}", || "number")
-                .unwrap()
                 .where_number("id")
                 .unwrap();
-            router.get("/number/{slug}", || "slug").unwrap();
+            router.get("/number/{slug}", || "slug");
             router
                 .group(RouteGroup::new().domain("one.test"), |r| {
-                    r.get("/host/{id}", || "first")?;
+                    r.get("/host/{id}", || "first");
                     Ok(())
                 })
                 .unwrap();
             router
                 .group(RouteGroup::new().domain("two.test"), |r| {
-                    r.get("/host/fixed", || "second")?;
+                    r.get("/host/fixed", || "second");
                     Ok(())
                 })
                 .unwrap();
@@ -344,11 +341,11 @@ mod tests {
     #[test]
     fn unicode_boundaries_empty_prefix_and_fallback_first_do_not_skip_normal_routes() {
         let mut router = Router::new();
-        router.get("/{rest}", || "fallback").unwrap().is_fallback = true;
-        router.get("/xy/{id}", || "longer").unwrap();
-        router.get("/é/{id}", || "unicode").unwrap();
-        router.get("/{root?}", || "optional").unwrap();
-        router.get("/first", || "literal").unwrap();
+        router.get("/{rest}", || "fallback").is_fallback = true;
+        router.get("/xy/{id}", || "longer");
+        router.get("/é/{id}", || "unicode");
+        router.get("/{root?}", || "optional");
+        router.get("/first", || "literal");
         same(
             &router,
             "",
@@ -394,7 +391,7 @@ mod tests {
             }
             let mut router = Router::new();
             for (ordinal, index) in order.into_iter().enumerate() {
-                let route = router.get(uris[index], || "ok").unwrap();
+                let route = router.get(uris[index], || "ok");
                 if ordinal.is_multiple_of(4) {
                     route.is_fallback = true;
                 }

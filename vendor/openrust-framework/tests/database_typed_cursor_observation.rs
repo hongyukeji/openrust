@@ -74,10 +74,9 @@ impl Listener for ExecutionProbe {
 #[tokio::test]
 async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let main = Db::default_connection()?;
@@ -203,10 +202,9 @@ async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> Database
 #[tokio::test]
 async fn managed_query_events_report_build_site_and_transaction_ownership() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         for name in ["main", "native"] {
@@ -290,10 +288,9 @@ struct ListenerProbe {
 #[tokio::test]
 async fn ordinary_query_events_preserve_timing_and_transaction_context() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(ordinary_query_settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let names = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
         &["external"][..]
@@ -455,10 +452,9 @@ impl Listener for ListenerProbe {
 #[tokio::test]
 async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(ordinary_query_settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let names = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
         &["external"][..]
@@ -633,10 +629,9 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
 async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry()
 -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let connection = Db::default_connection()?;
@@ -678,10 +673,9 @@ async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry(
 async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() -> DatabaseResult<()>
 {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let connection = Db::default_connection()?;
@@ -735,10 +729,9 @@ async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() 
 #[tokio::test]
 async fn dropping_a_typed_cursor_resumes_its_pending_pooled_listener() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let connection = Db::default_connection()?;

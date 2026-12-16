@@ -15,7 +15,7 @@ pub(super) fn load(
 ) -> Result<Value, ConfigError> {
     let app_url = app_url.parse::<Uri>().ok();
     let domain = json!(app_url.as_ref().and_then(Uri::host));
-    Ok(json!({
+    let mut values = json!({
         /*
         |--------------------------------------------------------------------------
         | 默认邮件传输
@@ -50,8 +50,6 @@ pub(super) fn load(
                 "timeout": null,
                 "local_domain": get(env, "MAIL_EHLO_DOMAIN", domain)?,
             },
-            "ses": {"transport": "ses"},
-            "ses-v2": {"transport": "ses-v2"},
             "cloudflare": {"transport": "cloudflare"},
             "mailgun": {"transport": "mailgun"},
             "postmark": {"transport": "postmark"},
@@ -63,7 +61,6 @@ pub(super) fn load(
             "log": {"transport": "log", "channel": get(env, "MAIL_LOG_CHANNEL", Value::Null)?},
             "array": {"transport": "array"},
             "failover": {"transport": "failover", "mailers": ["smtp", "log"], "retry_after": 60},
-            "roundrobin": {"transport": "roundrobin", "mailers": ["ses", "postmark"], "retry_after": 60},
         },
 
         /*
@@ -93,5 +90,15 @@ pub(super) fn load(
             "extensions": [],
             "secured_encoding": false,
         },
-    }))
+    });
+    let mailers = &mut values["mailers"];
+    if openrust::foundation::starter::SES_ENABLED {
+        mailers["ses"] = json!({"transport": "ses"});
+        mailers["roundrobin"] =
+            json!({"transport": "roundrobin", "mailers": ["ses", "postmark"], "retry_after": 60});
+    }
+    if openrust::foundation::starter::SESV2_ENABLED {
+        mailers["ses-v2"] = json!({"transport": "ses-v2"});
+    }
+    Ok(values)
 }

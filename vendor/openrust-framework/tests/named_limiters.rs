@@ -73,11 +73,10 @@ async fn transport(
 }
 
 async fn start(max: u64) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(Limits(max))])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

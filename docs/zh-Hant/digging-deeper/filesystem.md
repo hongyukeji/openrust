@@ -118,18 +118,11 @@ Artisan 可以建立或移除 `filesystems.links` 設定的連結。預設連結
 
 #### 提供本機檔案（OpenRust 擴充）
 
-預設 `routes/web.rs` 按以下順序掛載：
+框架自動提供應用程式的 `public/` 目錄。預設將 `storage/app/public` 掛載至 `/storage`，無須修改 `routes/web.rs` 或建立符號連結。`/storage/private/local` 下的私有檔案需要有效簽章。
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
+使用 `APP_PUBLIC_PATH` 指定網站目錄，或在啟動前呼叫 `use_public_path()` 覆寫。相對路徑以應用程式根目錄為準。`FILESYSTEM_PUBLIC_ROOT` 決定公開儲存的目錄。`FILESYSTEM_PUBLIC_URL` 可使用站內路徑或同源網址調整掛載路徑，外部 CDN 網址不額外掛載本機目錄。
 
-`web` 磁碟描述網站目錄，根目錄預設是 `public`，URL 預設是 `app.url`。在 `config/filesystems.rs` 中透過 `FILESYSTEM_WEB_ROOT` 和 `FILESYSTEM_WEB_URL` 覆寫預設值。`FILESYSTEM_WEB_ROOT` 優先指定網站磁碟根目錄；未設定時使用 `APP_PUBLIC_PATH`（預設 `public`）。相對路徑基於應用根目錄，絕對路徑直接使用。空字串或全空白值會導致設定載入失敗。應用程式使用 `web.root` 作為 `public_path()`；啟動前呼叫 `use_public_path()` 會覆寫目錄並同步 `web.root`。兩個掛載統一使用 `static_disk`，讀取本機磁碟根目錄，並從 `url` 取得完整掛載路徑。例如，`FILESYSTEM_PUBLIC_URL=/storage/tmp/` 將 `storage/app/public/photo.jpg` 公開在 `/storage/tmp/photo.jpg`。絕對 URL 必須與 `app.url` 同源，協定、主機或有效連接埠不同會導致 HTTP 引導失敗。
-
-兩個磁碟掛載在 Unix 上都要求檔案公開且各級目錄可遍歷，並拒絕符號連結、寫入暫存檔及具有多個硬連結的檔案。如果 `public/storage` 是符號連結，`web` 磁碟會跳過它，由 `public` 磁碟直接從其設定的根目錄提供檔案。
-
-應用路由優先於靜態檔案。靜態掛載按宣告順序尋找，檔案不存在時繼續尋找後續掛載。預設順序下，同為 `/storage/photo.jpg` 時，`public/storage/photo.jpg` 優先於 `storage/app/public/photo.jpg`。服務支援 GET、HEAD、MIME 類型、`Last-Modified` 和 `If-Modified-Since`。不列出目錄，拒絕路徑穿越及逃逸掛載根目錄的符號連結。缺失檔案使用應用的正常 404 策略。
+請求依序比對業務路由、最具體的儲存掛載、網站公開目錄、擴充套件資源及後備路由。若 `public/storage/photo.jpg` 和 `storage/app/public/photo.jpg` 同時存在，`/storage/photo.jpg` 僅由後者回應。掛載內檔案缺失或無權存取時傳回 404，不再查找網站目錄。
 
 參閱[路由](../the-basics/routing.md#掛載靜態目錄)和[公共檔案設定](../getting-started/configuration.md#公開檔案)。
 

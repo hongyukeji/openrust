@@ -97,20 +97,20 @@ fn fixture(debug: bool) -> TestApp {
             .with_head(|settings, _| {
                 settings.defaults(Head::new().meta("publisher", "Example").canonical());
             })
-            .with_routing(routing.routes(|router: &mut Router| {
-                router.get("/default", || view("page", ()))?;
-                router.get("/cursor-head", cursor_head)?;
+            .with_route_files(routing.routes(|router: &mut Router| {
+                router.get("/default", || view("page", ()));
+                router.get("/cursor-head", cursor_head);
                 router.get("/invalid", || {
                     head::merge(Head::new().schema(Thing::new("").set("name", "invalid")));
                     view("page", ())
-                })?;
+                });
                 router
                     .with_head(Head::new().description("Outer group"))
                     .prefix("articles")
-                    .group(|router| {
+                    .try_group(|router| {
                         router
                             .with_head(Head::new().meta("inner", "Nested"))
-                            .group(|router| {
+                            .try_group(|router| {
                                 router
                                     .get("/{post}", || {
                                         head::merge(
@@ -122,7 +122,7 @@ fn fixture(debug: bool) -> TestApp {
                                                 ),
                                         );
                                         view("page", ())
-                                    })?
+                                    })
                                     .with_head(Head::new().title("Route").description("Article"));
                                 Ok(())
                             })

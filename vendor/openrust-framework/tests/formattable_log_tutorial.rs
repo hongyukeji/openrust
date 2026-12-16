@@ -177,12 +177,11 @@ async fn actual_http_and_independent_artisan_use_the_registered_capability() {
         foundation::{Application, configuration::Routing, http::Kernel},
     };
     if let Ok(root) = std::env::var("FORMATTABLE_LOG_ROOT") {
-        let app = Application::configure(root.into())
+        let app = Application::configure_at(root.into())
             .with_config(configuration)
             .with_providers(vec![Box::new(Provider)])
-            .with_routing(Routing::default().commands(commands))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(commands))
+            .create();
         assert_eq!(
             app.handle_command(&["logs:formattable".into()])
                 .await
@@ -194,12 +193,11 @@ async fn actual_http_and_independent_artisan_use_the_registered_capability() {
     use axum::handler::Handler as _;
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(configuration)
             .with_providers(vec![Box::new(Provider)])
-            .with_routing(Routing::default().web(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::default().web(routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

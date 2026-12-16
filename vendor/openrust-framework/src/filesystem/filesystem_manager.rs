@@ -8,9 +8,11 @@ use serde::Deserialize;
 
 use crate::contracts::config::Repository;
 
+#[cfg(feature = "s3")]
+use super::{AwsS3V3Adapter, S3DiskConfig};
 use super::{
-    AwsS3V3Adapter, FilesystemAdapter, FilesystemError, FilesystemResult, LocalFilesystemAdapter,
-    LocalPermissions, S3DiskConfig, Visibility,
+    FilesystemAdapter, FilesystemError, FilesystemResult, LocalFilesystemAdapter, LocalPermissions,
+    Visibility,
 };
 
 #[derive(Default)]
@@ -194,6 +196,7 @@ impl FilesystemManager {
                     },
                 )?
             }
+            #[cfg(feature = "s3")]
             Some("managed_cloud") => {
                 let settings: S3DiskConfig = serde_json::from_value(config.clone())
                     .map_err(|_| FilesystemError::InvalidConfiguration)?;
@@ -221,6 +224,7 @@ impl FilesystemManager {
                 adapter.require_public_base();
                 Arc::new(FilesystemAdapter::s3(adapter, true, report, url))
             }
+            #[cfg(feature = "s3")]
             Some("s3") => self.build_s3_adapter(
                 serde_json::from_value(config.clone())
                     .map_err(|_| FilesystemError::InvalidConfiguration)?,
@@ -422,10 +426,12 @@ impl FilesystemManager {
         )))
     }
 
+    #[cfg(feature = "s3")]
     pub fn build_s3(&self, config: S3DiskConfig) -> FilesystemResult<Arc<FilesystemAdapter>> {
         self.build_s3_adapter(config, None)
     }
 
+    #[cfg(feature = "s3")]
     fn build_s3_adapter(
         &self,
         config: S3DiskConfig,

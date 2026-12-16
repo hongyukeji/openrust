@@ -20,7 +20,7 @@ use crate::{EvmWalletVanityServiceProvider, command::DesktopLaunch, localization
 
 pub async fn run(arguments: Vec<OsString>) -> Result<i32, Box<dyn Error + Send + Sync>> {
     let desktop = cfg!(windows) && arguments.is_empty();
-    let mut builder = Application::configure(Application::infer_base_path(None)?)
+    let mut builder = Application::configure_at(Application::infer_base_path(None)?)
         .with_console_only()
         .with_config(configuration)
         .with_providers(vec![Box::new(EvmWalletVanityServiceProvider)])
@@ -36,7 +36,7 @@ pub async fn run(arguments: Vec<OsString>) -> Result<i32, Box<dyn Error + Send +
         });
     }
     let mut kernel = Kernel::new(
-        builder.create()?,
+        builder.try_create()?,
         console::Application::for_executable("evm-wallet-vanity"),
     );
     let arguments: Vec<_> = std::iter::once(OsString::from(crate::command::NAME))

@@ -28,7 +28,9 @@ mod string_adapter;
 mod string_store;
 pub use memory::MemoryStore;
 pub use string_store::{ErasedStore, Store};
+#[cfg(feature = "dynamodb")]
 mod dynamo_db_lock;
+#[cfg(feature = "dynamodb")]
 mod dynamo_db_store;
 mod engine;
 pub mod events;
@@ -49,9 +51,13 @@ mod no_lock;
 mod null_store;
 pub(crate) mod rate_limiter;
 pub mod rate_limiting;
+#[cfg(feature = "redis")]
 mod redis_lock;
+#[cfg(feature = "redis")]
 mod redis_store;
+#[cfg(feature = "redis")]
 mod redis_tag_set;
+#[cfg(feature = "redis")]
 mod redis_tagged_cache;
 mod repository;
 pub use macro_support::CacheMacro;
@@ -85,7 +91,9 @@ pub use cache_manager::{CacheManager, StoreSelector};
 pub use cache_service_provider::CacheServiceProvider;
 pub use database_lock::DatabaseLock;
 pub use database_store::DatabaseStore;
+#[cfg(feature = "dynamodb")]
 pub use dynamo_db_lock::DynamoDbLock;
+#[cfg(feature = "dynamodb")]
 pub use dynamo_db_store::{DynamoDbAttributes, DynamoDbStore};
 pub use facade::Cache;
 pub use failover_store::FailoverStore;
@@ -110,7 +118,9 @@ pub fn add_to_integer(key: &str, value: &str, by: i64) -> CacheResult<i64> {
     current.checked_add(by).ok_or(CacheError::InvalidValue)
 }
 pub use rate_limiter::RateLimiter;
+#[cfg(feature = "redis")]
 pub use redis_lock::RedisLock;
+#[cfg(feature = "redis")]
 pub use redis_store::RedisStore;
 pub use repository::Repository;
 pub use session_store::SessionStore;
@@ -373,6 +383,7 @@ impl From<crate::database::DatabaseError> for CacheError {
     }
 }
 
+#[cfg(feature = "redis")]
 impl From<crate::redis::RedisError> for CacheError {
     fn from(source: crate::redis::RedisError) -> Self {
         backend(source)

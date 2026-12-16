@@ -7,11 +7,21 @@ use crate::{
     support::escape_html,
 };
 
+// 分段声明的信封可以独立检查，避免读取正文和投递附件。
+pub(super) fn assertion_envelope(
+    mail: &(impl Mailable + ?Sized),
+) -> crate::mail::MailResult<crate::mail::mailables::Envelope> {
+    let envelope = mail.envelope()?;
+    if envelope != Default::default() {
+        return Ok(envelope);
+    }
+    mail.build().map_err(crate::mail::composition)?.envelope()
+}
+
 macro_rules! address_assertions {
     ($has:ident, $assert:ident, $field:ident) => {
         fn $has(&self, address: &str, name: Option<&str>) -> MailResult<bool> {
-            let message = self.build().map_err(crate::mail::composition)?;
-            Ok(message.envelope()?.$field.iter().any(|actual| {
+            Ok(assertion_envelope(self)?.$field.iter().any(|actual| {
                 !address.is_empty()
                     && actual.address == address
                     && name.is_none_or(|name| actual.name.as_deref() == Some(name))

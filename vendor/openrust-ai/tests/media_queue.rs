@@ -81,7 +81,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                     },"failed":{"driver":"database-uuids","database":"media","table":"failed_jobs"}})),
                 ].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::post("/dispatch", || async {
                     Image::of("queue fixture")
                         .unwrap()

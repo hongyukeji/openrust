@@ -302,26 +302,26 @@ fn binding_groups(router: &mut Router) -> Result<(), RoutingError> {
     router
         .scope_bindings()
         .prefix("/group-models")
-        .group(|router| {
+        .try_group(|router| {
             router
-                .get("/accounts/{account}/posts/{post}", lookup)?
+                .get("/accounts/{account}/posts/{post}", lookup)
                 .model::<Account>("account")?
                 .model::<Post>("post")?;
             router
-                .get("/override/{account}/{post:slug}", lookup)?
+                .get("/override/{account}/{post:slug}", lookup)
                 .model::<Account>("account")?
                 .model::<Post>("post")?
                 .without_scoped_bindings();
             router
                 .without_scoped_bindings()
                 .prefix("/unscoped")
-                .group(|router| {
+                .try_group(|router| {
                     router
-                        .get("/{account}/{post:slug}", lookup)?
+                        .get("/{account}/{post:slug}", lookup)
                         .model::<Account>("account")?
                         .model::<Post>("post")?;
                     router
-                        .get("/override/{account}/{post}", lookup)?
+                        .get("/override/{account}/{post}", lookup)
                         .model::<Account>("account")?
                         .model::<Post>("post")?
                         .scope_bindings();
@@ -329,7 +329,7 @@ fn binding_groups(router: &mut Router) -> Result<(), RoutingError> {
                 })
         })?;
     router
-        .get("/group-sibling/{account}/{post}", lookup)?
+        .get("/group-sibling/{account}/{post}", lookup)
         .model::<Account>("account")?
         .model::<Post>("post")?;
     Ok(())
@@ -724,11 +724,11 @@ fn nested_resources() -> Result<(), RoutingError> {
         router
             .without_scoped_bindings()
             .prefix("required")
-            .group(|router| router.resource("accounts.posts", pair().scope_bindings()))?;
+            .try_group(|router| router.resource("accounts.posts", pair().scope_bindings()))?;
         router
             .scope_bindings()
             .prefix("independent")
-            .group(|router| {
+            .try_group(|router| {
                 router.resource(
                     "accounts.posts",
                     pair()
@@ -805,7 +805,7 @@ async fn exchange(address: SocketAddr, method: &str, path: &str, status: u16) ->
 async fn verify(config: Value) {
     let root = tempfile::tempdir().unwrap();
     let application = || {
-        Application::configure(root.path().to_owned())
+        Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
@@ -814,9 +814,8 @@ async fn verify(config: Value) {
                 .into())
             })
             .with_providers(vec![Box::new(ResourceProvider)])
-            .with_routing(Routing::default().api(api).api(binding_groups).web(web))
+            .with_route_files(Routing::default().api(api).api(binding_groups).web(web))
             .create()
-            .unwrap()
     };
     assert_eq!(
         application()

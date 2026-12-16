@@ -1,5 +1,6 @@
 //! Named filesystem disks and file operations.
 
+#[cfg(feature = "s3")]
 mod aws_s3_v3_adapter;
 mod custom_filesystem;
 mod download;
@@ -16,6 +17,7 @@ mod serve_file;
 
 use std::{error::Error, future::Future, pin::Pin};
 
+#[cfg(feature = "s3")]
 pub use aws_s3_v3_adapter::{AwsS3V3Adapter, S3DiskConfig};
 pub use file_facade::File;
 pub use filesystem_adapter::FilesystemAdapter;

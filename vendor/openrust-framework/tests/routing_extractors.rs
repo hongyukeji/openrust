@@ -191,24 +191,24 @@ fn normalizes_on_read(request: &mut Request) -> HttpFuture<'_, Result<Json<Value
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
-        .post("/messages/{id}", store)?
+        .post("/messages/{id}", store)
         .middleware_name("precognitive");
-    router.post("/messages-json", store_json)?;
-    router.get("/axum/{id}", axum_query)?;
-    router.post("/axum/{id}/form", axum_form)?;
-    router.post("/axum/{id}/json", axum_json)?;
-    router.post("/ignore-input", || "untouched")?;
-    router.post("/normalize-on-read", normalizes_on_read)?;
+    router.post("/messages-json", store_json);
+    router.get("/axum/{id}", axum_query);
+    router.post("/axum/{id}/form", axum_form);
+    router.post("/axum/{id}/json", axum_json);
+    router.post("/ignore-input", || "untouched");
+    router.post("/normalize-on-read", normalizes_on_read);
     router
-        .post("/owned/{id}", own_input)?
+        .post("/owned/{id}", own_input)
         .name("owned.input")
         .middleware(Arc::new(AfterOwnedRequest) as Arc<dyn Middleware>);
-    router.post("/owned-stream", own_stream)?.streaming_body(15);
+    router.post("/owned-stream", own_stream).streaming_body(15);
     Ok(())
 }
 
 fn app(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -216,9 +216,8 @@ fn app(root: &Path) -> Application {
             )]
             .into())
         })
-        .with_routing(Routing::default().api(routes))
+        .with_route_files(Routing::default().api(routes))
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -541,7 +540,7 @@ async fn owned_request_returns_the_web_session_before_response_storage() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/owned-session", change_owned_session)?;
                 Route::get("/owned-error", error_with_owned_session)?;
                 Ok(())
@@ -597,7 +596,7 @@ async fn owned_request_retains_multipart_fields_and_files() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::post("/owned-upload", upload)?;
             Ok(())
         }))

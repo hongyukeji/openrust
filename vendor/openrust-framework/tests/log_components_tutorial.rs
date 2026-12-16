@@ -234,13 +234,12 @@ fn memory_commands() -> Result<(), openrust::console::ConsoleError> {
 #[tokio::test]
 async fn actual_artisan_uses_simple_and_configured_processors_on_the_real_stderr_handler() {
     if let Ok(root) = std::env::var("MEMORY_LOG_ROOT") {
-        let app = openrust::foundation::Application::configure(root.into())
+        let app = openrust::foundation::Application::configure_at(root.into())
             .with_config(memory_config)
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(memory_commands),
             )
-            .create()
-            .unwrap();
+            .create();
         assert_eq!(
             app.handle_command(&["logs:memory".into()]).await.unwrap(),
             0

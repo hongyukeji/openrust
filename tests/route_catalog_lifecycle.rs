@@ -15,7 +15,7 @@ async fn booted_http_keeps_routes_available_to_artisan_and_another_kernel() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/catalog-probe", || "ready")?.name("catalog-probe")?;
                 Ok(())
             }))
@@ -59,7 +59,7 @@ async fn post(app: &mut TestApp, path: &str) -> TestResponse {
 }
 
 fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/status", || "ready")?;
+    router.get("/status", || "ready");
     Ok(())
 }
 
@@ -81,33 +81,39 @@ async fn route_files_append_in_order_and_apply_only_their_declared_group() {
                 ]
                 .into())
             })
-            .with_routing_config(|config| {
+            .with_routing(|routing, config| {
                 let body = config.string("fixture.body").unwrap();
-                Routing::default()
-                    .web(|| {
-                        Route::post("/first-page", || "first-page")?.name("first-page")?;
+                routing
+                    .web(|router| {
+                        router
+                            .post("/first-page", || "first-page")
+                            .name("first-page");
                         Ok(())
                     })
                     .api(api_routes)
                     .api(|router: &mut Router| {
-                        router.post("/first-api", || "first-api")?.name("first-api");
+                        router.post("/first-api", || "first-api").name("first-api");
                         Ok(())
                     })
                     .routes(move |router: &mut Router| {
                         router
-                            .post("/callbacks/received", move || body.clone())?
+                            .post("/callbacks/received", move || body.clone())
                             .name("callback");
                         Ok(())
                     })
-                    .web(|| {
-                        Route::post("/second-page", || "second-page")?.name("second-page")?;
+                    .web(|router| {
+                        router
+                            .post("/second-page", || "second-page")
+                            .name("second-page");
                         Ok(())
                     })
-                    .api(|| {
-                        Route::post("/second-api", || "second-api")?.name("second-api")?;
+                    .api(|router| {
+                        router
+                            .post("/second-api", || "second-api")
+                            .name("second-api");
                         Ok(())
                     })
-                    .api_prefix("/v2/internal/")
+                    .api_prefix("/v2/internal/");
             })
     })
     .unwrap();
@@ -172,7 +178,7 @@ async fn route_files_append_in_order_and_apply_only_their_declared_group() {
 #[tokio::test]
 async fn a_failing_route_file_stops_later_route_registration() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(
+        builder.with_route_files(
             Routing::default()
                 .routes(|| Err(RoutingError::MissingMethods))
                 .web(|| panic!("route registration must stop on error")),
@@ -206,11 +212,11 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.fallback(fallback_handler)?;
-                router.post("/overlap", shared_handler)?;
-                router.get("/second", shared_handler)?;
-                router.get("/overlap", replacement_handler)?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.fallback(fallback_handler);
+                router.post("/overlap", shared_handler);
+                router.get("/second", shared_handler);
+                router.get("/overlap", replacement_handler);
                 Ok(())
             }))
     })

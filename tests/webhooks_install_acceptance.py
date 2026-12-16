@@ -135,8 +135,8 @@ def install_roundtrip_fixture():
         "vec![Box::new(AppServiceProvider), Box::new(crate::app::providers::installed_webhooks::InstalledWebhookProvider)]",
     )
     replace_fixture_source(
-        "bootstrap/app.rs", ".with_middleware(|middleware| {\n",
-        ".with_middleware(|middleware| {\n"
+        "bootstrap/app.rs", ".with_middleware(|middleware, _| {\n",
+        ".with_middleware(|middleware, _| {\n"
         "            middleware.append(std::sync::Arc::new(crate::app::providers::installed_webhooks::AwaitShutdownRelease));\n",
     )
     replace_fixture_source("routes/api.rs", '    Route::get("/", ApiController::index)',

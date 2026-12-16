@@ -103,20 +103,18 @@ fn styles_cli_fixture() {
     let root = std::env::var("STYLE_ROOT").unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     if mode["failure"] == true {
-        let app = Application::configure(std::path::PathBuf::from(&root))
-            .with_routing(Routing::default().commands(register))
-            .create()
-            .unwrap();
+        let app = Application::configure_at(std::path::PathBuf::from(&root))
+            .with_route_files(Routing::default().commands(register))
+            .create();
         let code = runtime
             .block_on(app.handle_command(&["formatter:error".into(), "--no-ansi".into()]))
             .unwrap();
         std::process::exit(code);
     }
     for case in mode["cases"].as_array().unwrap() {
-        let app = Application::configure(std::path::PathBuf::from(&root))
-            .with_routing(Routing::default().commands(register))
-            .create()
-            .unwrap();
+        let app = Application::configure_at(std::path::PathBuf::from(&root))
+            .with_route_files(Routing::default().commands(register))
+            .create();
         let args = vec![
             "formatter:style".into(),
             case.to_string().into(),
@@ -284,10 +282,9 @@ fn custom_style_trait_objects_preserve_apply_errors_and_clone_the_declared_imple
 #[tokio::test]
 async fn styles_also_run_inside_the_registered_application_scope() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let mode = &modes()[0];
     App::set_facade_application(Some(&app), async {
@@ -422,10 +419,9 @@ async fn real_http_styles_custom_trait_errors_and_later_requests_use_the_public_
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

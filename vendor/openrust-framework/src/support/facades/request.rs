@@ -625,6 +625,7 @@ impl Request {
         let mut request = root.borrow()?;
         request.file_value(key).await
     }
+    #[cfg(feature = "image")]
     pub async fn image(key: &str) -> Result<Option<crate::image::Image>, HttpError> {
         let root = Self::instance()?;
         let mut request = root.borrow()?;

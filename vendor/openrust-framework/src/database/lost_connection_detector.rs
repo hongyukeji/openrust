@@ -9,6 +9,13 @@ impl Detector for LostConnectionDetector {
     fn caused_by_lost_connection(&self, error: &(dyn Error + 'static)) -> bool {
         let mut source = Some(error);
         while let Some(error) = source {
+            #[cfg(feature = "redis")]
+            if error
+                .downcast_ref::<::redis::RedisError>()
+                .is_some_and(::redis::RedisError::is_connection_dropped)
+            {
+                return true;
+            }
             if error
                 .downcast_ref::<super::DatabaseError>()
                 .is_some_and(|db| {
@@ -18,9 +25,6 @@ impl Detector for LostConnectionDetector {
                             .as_server_error()
                             .is_some_and(super::ServerError::is_lost_connection)
                 })
-                || error
-                    .downcast_ref::<::redis::RedisError>()
-                    .is_some_and(::redis::RedisError::is_connection_dropped)
                 || error
                     .downcast_ref::<tokio_postgres::Error>()
                     .is_some_and(|error| {

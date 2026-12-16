@@ -15,8 +15,8 @@ use serde_json::{Map, Value, json};
 
 use super::{App, ServerState, debug_channel, signatures};
 use crate::protocols::pusher::{
+    Delivery,
     channels::{ChannelMetrics, Metrics, valid_delivery_channel},
-    scaling::Delivery,
 };
 
 pub(super) fn routes(prefix: &str) -> Router<Arc<ServerState>> {
@@ -111,14 +111,14 @@ impl SignedRequest {
         selected: &[String],
         prefix: Option<&str>,
     ) -> Result<Metrics, StatusCode> {
+        #[cfg(feature = "redis")]
         if let Some(publisher) = &self.state.publisher {
-            publisher
+            return publisher
                 .metrics(&self.app.configuration.id, selected, prefix)
                 .await
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
-        } else {
-            Ok(self.app.broker.metrics(selected, prefix))
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE);
         }
+        Ok(self.app.broker.metrics(selected, prefix))
     }
 
     async fn dispatch(&self, deliveries: Vec<Delivery>) -> Result<(), StatusCode> {
@@ -134,14 +134,15 @@ impl SignedRequest {
                     delivery.app_id, delivery.event, channels
                 )
             });
+            #[cfg(feature = "redis")]
             if let Some(publisher) = &self.state.publisher {
                 publisher
                     .publish(&delivery)
                     .await
                     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-            } else {
-                self.state.deliver(delivery);
+                continue;
             }
+            self.state.deliver(delivery);
         }
         Ok(())
     }
@@ -368,14 +369,15 @@ async fn batch(request: SignedRequest) -> Result<Json<Value>, Refusal> {
 
 async fn terminate_user(request: SignedRequest) -> Result<Json<Value>, StatusCode> {
     let user = request.user.ok_or(StatusCode::BAD_REQUEST)?;
+    #[cfg(feature = "redis")]
     if let Some(publisher) = &request.state.publisher {
         publisher
             .terminate_user(&request.app.configuration.id, &user)
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    } else {
-        request.app.broker.terminate_user(&user);
+        return Ok(Json(json!({})));
     }
+    request.app.broker.terminate_user(&user);
     Ok(Json(json!({})))
 }
 

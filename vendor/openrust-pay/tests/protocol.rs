@@ -336,7 +336,7 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
     };
     use std::{collections::BTreeMap, sync::Arc};
     let server = Server::new().await;
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 ("app".into(), json!({"locale":"en"})),
@@ -347,9 +347,8 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
             ]))
         })
         .with_providers(vec![Box::new(openrust_pay::PayServiceProvider)])
-        .with_routing(Routing::default().api(payment_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(payment_routes))
+        .create();
     app.boot().await.unwrap();
     app.make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
@@ -413,7 +412,7 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
         );
         assert!(!result.headers().contains_key("set-cookie"));
     }
-    let mut other = Application::configure(std::env::temp_dir())
+    let mut other = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "pay".into(),
@@ -421,8 +420,7 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
             )]))
         })
         .with_providers(vec![Box::new(openrust_pay::PayServiceProvider)])
-        .create()
-        .unwrap();
+        .create();
     other.boot().await.unwrap();
     assert!(
         other

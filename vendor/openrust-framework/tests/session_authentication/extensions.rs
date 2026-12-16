@@ -142,7 +142,7 @@ async fn start(
     api: fn() -> Result<(), RoutingError>,
     configure: impl FnOnce(&Application),
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
@@ -169,9 +169,8 @@ async fn start(
             ]
             .into())
         })
-        .with_routing(Routing::default().web(web).api(api))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(web).api(api))
+        .create();
     app.boot().await.unwrap();
     let hasher = app.container().make::<dyn Hasher>().unwrap();
     let hash = hasher

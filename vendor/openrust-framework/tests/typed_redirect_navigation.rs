@@ -45,7 +45,7 @@ fn fixture() -> TestApp {
                     ("session".into(), json!({"driver":"array","cookie":"redirect_session"})),
                 ].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/back", back)?;
                 Route::get("/intended", intended)?;
                 Route::get("/invalid-fallback", intended_with_invalid_fallback)?;

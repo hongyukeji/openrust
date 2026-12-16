@@ -131,10 +131,11 @@ fn commands() -> Result<(), ConsoleError> {
 #[ignore = "由父消费者执行真实Artisan退出码"]
 fn format_helper_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let args = vec![
         "helpers:format".into(),
         std::env::var("FORMAT_HELPER_VIEW").unwrap().into(),
@@ -212,14 +213,13 @@ async fn actual_http_helper_failure_recovery_and_parallel_debug_sessions() {
         k.handle_transport(r).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
             openrust::foundation::configuration::Routing::default()
                 .web(routes)
                 .commands(commands),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -110,7 +110,7 @@ async fn sdk_and_gateway_embeddings_validate_and_preserve_input_order() -> TestR
         builder
             .with_providers(providers)
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/sdk-embeddings", || async {
                     assert!(matches!(
                         Ai::embedding_provider(Some("deepseek")),

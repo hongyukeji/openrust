@@ -462,7 +462,7 @@ fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>() -> Result<(), Ro
             )),
         |router| {
             router
-                .get("/user/two-factor-authentication", page::<M>)?
+                .get("/user/two-factor-authentication", page::<M>)
                 .name("user.two-factor.page");
             Ok(())
         },

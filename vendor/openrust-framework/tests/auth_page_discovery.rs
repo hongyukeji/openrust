@@ -47,7 +47,7 @@ async fn declared_pages_are_checked_without_registering_other_services() {
             .with_auth(|auth, _| {
                 auth.discover(THIS_CRATE);
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/package-login", login)?;
                 Route::get("/private", private)?;
                 Ok(())
@@ -98,7 +98,7 @@ async fn explicit_discovery_is_scoped_to_the_application() {
 #[tokio::test]
 async fn existing_page_and_service_discovery_paths_still_work() {
     let mut mounted = TestApp::create(|builder| {
-        app(builder).with_routing(Routing::default().web(|| {
+        app(builder).with_route_files(Routing::default().web(|| {
             Route::get("/package-login", login)?;
             Route::get("/private", private)?;
             Ok(())

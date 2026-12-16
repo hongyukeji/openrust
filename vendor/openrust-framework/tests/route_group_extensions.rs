@@ -34,13 +34,13 @@ fn routes() -> Result<(), RoutingError> {
     Route::push_middleware_to_group("web", MiddlewareEntry::Instance(stamp))?;
     Route::get("/included", endpoint)?;
     Route::group(RouteGroup::new().without_middleware("web"), |router| {
-        router.get("/excluded", endpoint)?;
+        router.get("/excluded", endpoint);
         Ok(())
     })
 }
 #[tokio::test]
 async fn public_group_append_keeps_native_sessions_deduplicates_and_honors_group_exclusion() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 (
@@ -54,9 +54,8 @@ async fn public_group_append_keeps_native_sessions_deduplicates_and_honors_group
             ]
             .into())
         })
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     for (path, count) in [("/included", 1), ("/excluded", 0)] {

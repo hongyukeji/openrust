@@ -107,7 +107,7 @@ fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>() -> Result<(), Ro
             )),
         |router| {
             router
-                .delete("/user", web_destroy::<M>)?
+                .delete("/user", web_destroy::<M>)
                 .middleware_name("throttle:6,1")
                 .name("current-user.destroy");
             Ok(())

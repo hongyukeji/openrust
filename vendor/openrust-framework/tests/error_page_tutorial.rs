@@ -170,7 +170,7 @@ async fn start(
     failures: Arc<AtomicUsize>,
 ) -> Server {
     let observed = failures.clone();
-    let mut app = Application::configure(root.to_owned())
+    let mut app = Application::configure_at(root.to_owned())
         .with_config(if debug {
             debug_config
         } else {
@@ -266,9 +266,8 @@ async fn start(
                 response
             });
         })
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     let trace = Arc::new(Trace(Mutex::new("before".into())));
     app.container().instance(trace.clone()).unwrap();
     app.boot().await.unwrap();
@@ -479,10 +478,9 @@ async fn artisan_publishes_default_pages_without_overwriting_customizations() {
         if force {
             arguments.push("--force".into());
         }
-        let code = Application::configure(root.to_owned())
+        let code = Application::configure_at(root.to_owned())
             .with_config(production_config)
             .create()
-            .unwrap()
             .handle_command(&arguments)
             .await
             .unwrap();

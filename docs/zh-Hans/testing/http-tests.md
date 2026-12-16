@@ -11,7 +11,7 @@ use openrust::{foundation::configuration::Routing, testing::TestApp};
 #[tokio::test]
 async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut test = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().health("/up"))
+        builder.with_route_files(Routing::default().health("/up"))
     })?;
     test.get("/up").await?.assert_ok();
     Ok(())
@@ -31,7 +31,7 @@ use openrust::{
 #[tokio::test]
 async fn test_health_requests() {
     let fixture = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().health("/up"))
+        builder.with_route_files(Routing::default().health("/up"))
     }).unwrap();
     let app = fixture.app();
 
@@ -142,7 +142,7 @@ use openrust::{foundation::configuration::Routing, http::Body, testing::TestApp}
 #[tokio::test]
 async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().health("/up"))
+        builder.with_route_files(Routing::default().health("/up"))
     })?;
     let response = app
         .call(http::Request::get("/up")

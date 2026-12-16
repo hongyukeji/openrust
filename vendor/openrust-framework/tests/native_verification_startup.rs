@@ -72,11 +72,11 @@ fn application<P: UserProvider>(register_pages: bool) -> TestApp {
             .with_auth(|auth, _| {
                 auth.session::<P>();
             })
-            .with_routing(Routing::default().routes(move |router: &mut Router| {
-                router.get("/public", || "public")?;
+            .with_route_files(Routing::default().routes(move |router: &mut Router| {
+                router.get("/public", || "public");
                 if register_pages {
-                    router.get("/verify", prompt)?;
-                    router.get("/verify/{id}/{hash}", verify)?;
+                    router.get("/verify", prompt);
+                    router.get("/verify/{id}/{hash}", verify);
                 }
                 Ok(())
             }))

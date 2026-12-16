@@ -447,7 +447,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Ok(())
 }
 async fn rp(base: &str) -> (String, tokio::task::JoinHandle<()>) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 ("services".into(), services()),
@@ -466,9 +466,8 @@ async fn rp(base: &str) -> (String, tokio::task::JoinHandle<()>) {
             ]))
         })
         .with_providers(vec![Box::new(SocialiteServiceProvider)])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     app.boot().await.unwrap();
     let manager = app.make::<SocialiteManager>().await.unwrap();
     for name in NAMES {

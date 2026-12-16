@@ -58,9 +58,7 @@ async fn owned_component_mutate_matches_source_data_types_keys_order_and_constru
     ))
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .create()
-        .unwrap();
+    let app = openrust::foundation::Application::configure_at(root.path().into()).create();
     for has_base in [false, true] {
         App::set_facade_application(if has_base { Some(&app) } else { None }, async {
             for case in cases.iter().filter(|c| c["has_base"] == has_base) {
@@ -364,11 +362,12 @@ fn commands() -> Result<(), ConsoleError> {
 #[ignore = "由实际CLI/PTY父消费者指定输入和错误模式"]
 fn core_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
+    let app = openrust::foundation::Application::configure_at(root.path().into())
         .with_providers(vec![Box::new(CoreProvider)])
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let mut args: Vec<std::ffi::OsString> = vec!["component:core".into(), "--no-ansi".into()];
     if std::env::var_os("CORE_FAIL").is_some() {
         args.push("--fail".into());
@@ -450,15 +449,14 @@ async fn actual_http_uses_owning_component_and_recovers_after_callback_failure()
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
+    let app = openrust::foundation::Application::configure_at(root.path().into())
         .with_providers(vec![Box::new(CoreProvider)])
-        .with_routing(
+        .with_route_files(
             openrust::foundation::configuration::Routing::default()
                 .web(routes)
                 .commands(commands),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

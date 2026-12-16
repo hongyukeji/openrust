@@ -85,24 +85,14 @@ impl UpdatesUserPasswords for UpdateUserPassword {
         transaction: &'a mut openrust::database::Transaction,
     ) -> HttpFuture<'a, Result<Box<dyn User>, HttpError>> {
         Box::pin(async move {
-            #[cfg(feature = "sanctum")]
-            {
-                let mut user = super::user(user)?;
-                openrust_fortify::starter::credentials::change_password_in_transaction(
-                    &mut user,
-                    transaction,
-                    super::text(input, "password")?,
-                )
-                .await?;
-                Ok(Box::new(user) as Box<dyn User>)
-            }
-            #[cfg(not(feature = "sanctum"))]
-            {
-                let _ = (user, input, transaction);
-                Err(HttpError::from(std::io::Error::other(
-                    "套件密码事务需要Sanctum功能",
-                )))
-            }
+            let mut user = super::user(user)?;
+            openrust_fortify::starter::save_password_in_transaction(
+                &mut user,
+                transaction,
+                super::text(input, "password")?,
+            )
+            .await?;
+            Ok(Box::new(user) as Box<dyn User>)
         })
     }
 }

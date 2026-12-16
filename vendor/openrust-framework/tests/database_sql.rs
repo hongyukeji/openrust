@@ -710,10 +710,9 @@ async fn postgres_typed_options_apply_tls_and_startup_settings() {
         return;
     }
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(postgres_typed_options_config)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         {
@@ -758,10 +757,9 @@ async fn postgres_typed_options_use_the_configured_unix_socket() {
         return;
     }
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(postgres_typed_options_config)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         {
@@ -792,13 +790,12 @@ async fn configured_time_precision_truncates_typed_values_and_sets_schema_defaul
     });
     let root = Root::new();
     let make = || {
-        let configuration = serde_json::Value::try_from(
+        serde_json::Value::try_from(
             ConnectionConfig::new(&url)
                 .time_precision(3)
                 .max_connections(1),
         )
-        .unwrap();
-        configuration
+        .unwrap()
     };
     let manager = manager(
         &root,
@@ -1524,10 +1521,9 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
     };
     let root = Root::new();
     let create = || {
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(postgres_typed_options_config)
             .create()
-            .unwrap()
     };
     let run = async |command: &str| {
         assert_eq!(
@@ -1730,10 +1726,9 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
     };
     let root = Root::new();
     let create = || {
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(mysql_typed_tls_config)
             .create()
-            .unwrap()
     };
     let mut app = create();
     app.boot().await.unwrap();
@@ -2640,15 +2635,15 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
         })
     }
     let mut router = Router::new();
-    router.get("/database", query)?;
-    router.get("/database/dump", dump)?;
-    router.get("/db-scope/{connection}", scoped)?;
-    router.get("/db-transaction-cursor", transaction_cursor)?;
-    router.get("/db-transaction-tags", transaction_tags)?;
-    router.get("/replica/{mode}", replica)?;
-    router.get("/model-reload", model_reload)?;
-    router.get("/model-find-or-create", model_find_or_create)?;
-    router.get("/model-replica/{mode}", model_replica)?;
+    router.get("/database", query);
+    router.get("/database/dump", dump);
+    router.get("/db-scope/{connection}", scoped);
+    router.get("/db-transaction-cursor", transaction_cursor);
+    router.get("/db-transaction-tags", transaction_tags);
+    router.get("/replica/{mode}", replica);
+    router.get("/model-reload", model_reload);
+    router.get("/model-find-or-create", model_find_or_create);
+    router.get("/model-replica/{mode}", model_replica);
 
     Ok(router)
 }
@@ -2718,11 +2713,10 @@ async fn server(
     Arc<TransactionRecorder>,
     Arc<EstablishmentListener>,
 ) {
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     let recorder = transaction_recorder(&app);
     let established = establishment_listener(&app, false, false);
@@ -2951,12 +2945,11 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
         ]))
     }
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_artisan_commands(commands)
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     if let Ok(option) = std::env::var(CHILD) {
         assert_eq!(
@@ -3008,11 +3001,10 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
 async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     const CHILD: &str = "TEST_DATABASE_CHILD";
     if let Some(root) = std::env::var_os(CHILD) {
-        let mut app = Application::configure(PathBuf::from(&root))
+        let mut app = Application::configure_at(PathBuf::from(&root))
             .with_config(config)
             .with_artisan_commands(commands)
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let recorder = transaction_recorder(&app);
         let established = establishment_listener(&app, false, false);
@@ -3027,21 +3019,19 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
                 (TransactionCommitted::NAME, 0),
             ]
         );
-        let app = Application::configure(PathBuf::from(&root))
+        let app = Application::configure_at(PathBuf::from(&root))
             .with_config(config)
             .with_artisan_commands(commands)
-            .create()
-            .unwrap();
+            .create();
         assert_eq!(
             app.handle_command(&["db:probe".into(), "--reporting".into()])
                 .await
                 .unwrap(),
             0
         );
-        let mut app = Application::configure(root.into())
+        let mut app = Application::configure_at(root.into())
             .with_artisan_commands(commands)
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             app.handle_command(&["db:probe".into(), "--dump".into()])
@@ -3247,7 +3237,7 @@ async fn real_mysql_transactions_retry_lock_failure_and_retire_cancelled_session
         }))].into())
     }
     let (_app, writer, events) =
-        record_transactions(Application::configure(root.0.clone()).with_config(writer_config))
+        record_transactions(Application::configure_at(root.0.clone()).with_config(writer_config))
             .await;
     writer.unprepared("DROP TABLE IF EXISTS rust_txn; CREATE TABLE rust_txn (id INT PRIMARY KEY, n INT); INSERT INTO rust_txn VALUES (1, 0)").await.unwrap();
     let mut locker = db
@@ -4132,7 +4122,7 @@ fn transaction_recorder(app: &Application) -> Arc<TransactionRecorder> {
 async fn record_transactions(
     builder: ApplicationBuilder,
 ) -> (Application, Connection, Arc<TransactionRecorder>) {
-    let mut app = builder.create().unwrap();
+    let mut app = builder.create();
     app.boot().await.unwrap();
     let recorder = transaction_recorder(&app);
     let connection = app
@@ -4274,10 +4264,10 @@ async fn sqlite_transaction_events_are_ordered_and_application_local() {
     let root = Root::new();
     let other_root = Root::new();
     let (_app, connection, events) =
-        record_transactions(Application::configure(root.0.clone()).with_config(sqlite_config))
+        record_transactions(Application::configure_at(root.0.clone()).with_config(sqlite_config))
             .await;
     let (_other_app, other, other_events) = record_transactions(
-        Application::configure(other_root.0.clone()).with_config(sqlite_config),
+        Application::configure_at(other_root.0.clone()).with_config(sqlite_config),
     )
     .await;
     verify_transaction_lifecycle(&connection, &events).await;
@@ -4318,7 +4308,8 @@ async fn mysql_transactions_deliver_events_after_confirmed_driver_operations() {
     }
     let root = Root::new();
     let (_app, connection, events) =
-        record_transactions(Application::configure(root.0.clone()).with_config(mysql_config)).await;
+        record_transactions(Application::configure_at(root.0.clone()).with_config(mysql_config))
+            .await;
     verify_transaction_lifecycle(&connection, &events).await;
 }
 
@@ -4399,7 +4390,7 @@ fn establishment_listener(
 }
 
 async fn verify_establishment(root: &Root, builder: ApplicationBuilder) {
-    let mut app = builder.create().unwrap();
+    let mut app = builder.create();
     app.boot().await.unwrap();
     let first_listener = establishment_listener(&app, true, false);
     let manager = app.container().make::<DatabaseManager>().unwrap();
@@ -4423,7 +4414,7 @@ async fn verify_establishment(root: &Root, builder: ApplicationBuilder) {
         .await
         .unwrap();
 
-    let mut second_app = Application::configure(root.0.clone()).create().unwrap();
+    let mut second_app = Application::configure_at(root.0.clone()).create();
     second_app.boot().await.unwrap();
     let second_listener = establishment_listener(&second_app, false, true);
     let manager = second_app.container().make::<DatabaseManager>().unwrap();
@@ -4441,7 +4432,7 @@ async fn verify_establishment(root: &Root, builder: ApplicationBuilder) {
 async fn sqlite_connection_established_runs_once_before_concurrent_queries() {
     let root = Root::new();
     let second = Root::new();
-    verify_establishment(&second, Application::configure(root.0.clone())).await;
+    verify_establishment(&second, Application::configure_at(root.0.clone())).await;
 }
 
 #[tokio::test]
@@ -4465,7 +4456,7 @@ async fn mysql_connection_established_can_initialize_its_own_connection() {
     let second = Root::new();
     verify_establishment(
         &second,
-        Application::configure(root.0.clone()).with_config(config),
+        Application::configure_at(root.0.clone()).with_config(config),
     )
     .await;
 }
@@ -4490,7 +4481,7 @@ async fn canceled_establishment_allows_the_next_operation_to_dispatch() {
     }
 
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone()).create().unwrap();
+    let mut app = Application::configure_at(root.0.clone()).create();
     app.boot().await.unwrap();
     let listener = Arc::new(PauseFirst::default());
     let dispatcher = app.container().make::<Dispatcher>().unwrap();
@@ -4984,13 +4975,13 @@ async fn verify_query_observation(mut app: Application) {
 #[tokio::test]
 async fn sqlite_reports_query_bindings_pool_role_and_cumulative_duration() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone()).with_config(|_, _| {
+    let app = Application::configure_at(root.0.clone()).with_config(|_, _| {
         Ok([("database".into(), json!({
             "default":"main","connections":{"main":{
                 "driver":"sqlite","database":":memory:","read":{"database":":memory:"},"max_connections":1
             }}
         }))].into())
-    }).create().unwrap();
+    }).create();
     verify_query_observation(app).await;
 }
 
@@ -5001,12 +4992,12 @@ async fn mysql_reports_query_bindings_pool_role_and_cumulative_duration() {
         return;
     }
     let root = Root::new();
-    let app = Application::configure(root.0.clone()).with_config(|_, _| {
+    let app = Application::configure_at(root.0.clone()).with_config(|_, _| {
         let url = std::env::var("TEST_MYSQL_URL").unwrap();
         Ok([("database".into(), json!({
             "default":"main","connections":{"main":{"url":url,"read":{"url":url},"max_connections":1}}
         }))].into())
-    }).create().unwrap();
+    }).create();
     verify_query_observation(app).await;
 }
 
@@ -5190,14 +5181,13 @@ async fn verify_query_diagnostics(mut app: Application, mysql: bool) {
 #[tokio::test]
 async fn sqlite_renders_the_original_bindings_in_opt_in_query_diagnostics() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok([("database".into(), json!({
             "default":"main","connections":{"main":{"driver":"sqlite","database":":memory:"}}
         }))].into())
         })
-        .create()
-        .unwrap();
+        .create();
     verify_query_diagnostics(app, false).await;
 }
 
@@ -5208,7 +5198,7 @@ async fn mysql_renders_the_original_bindings_in_opt_in_query_diagnostics() {
         return;
     }
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             let url = std::env::var("TEST_MYSQL_URL").unwrap();
             Ok([(
@@ -5217,8 +5207,7 @@ async fn mysql_renders_the_original_bindings_in_opt_in_query_diagnostics() {
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     verify_query_diagnostics(app, true).await;
 }
 
@@ -5320,7 +5309,7 @@ async fn mysql_reconnect_replaces_read_write_sessions_with_an_active_transaction
         return;
     }
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             let url = std::env::var("TEST_MYSQL_URL").unwrap();
             Ok([("database".into(), json!({
@@ -5330,8 +5319,7 @@ async fn mysql_reconnect_replaces_read_write_sessions_with_an_active_transaction
             }
         }))].into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let observer = establishment_listener(&app, false, false);
     let manager = app.container().make::<DatabaseManager>().unwrap();
@@ -5595,14 +5583,13 @@ async fn sqlite_schema_rollback_callbacks_observe_restored_session_settings() {
     }
 
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok([("database".into(), json!({
             "default":"fixture","connections":{"fixture":{"driver":"sqlite","database":":memory:"}}
         }))].into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<DatabaseManager>().unwrap();
     let db = manager.connection(None).unwrap();
@@ -5676,7 +5663,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
     .connection(None)
     .unwrap();
     let mut app =
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(|_, _| {
                 let url = std::env::var("TEST_MYSQL_URL").unwrap();
                 Ok([("database".into(), json!({"default":"main","connections":{
@@ -5684,8 +5671,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
                 "parallel":{"url":url,"max_connections":2,"acquire_timeout":5}
         }}))].into())
             })
-            .create()
-            .unwrap();
+            .create();
     app.boot().await.unwrap();
     let listener = establishment_listener(&app, false, false);
     let db = app

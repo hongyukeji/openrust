@@ -34,12 +34,20 @@ pub mod feature;
 pub mod filesystem;
 pub mod foundation;
 pub use foundation::{Application, exceptions::report};
+#[cfg(feature = "grpc")]
 pub mod grpc;
 pub mod hashing;
 pub mod head;
 pub use hashing as hash;
 pub mod http;
+#[cfg(feature = "image")]
 pub mod image;
+#[cfg(not(feature = "image"))]
+pub mod image {
+    pub use crate::{image_dimensions::encoded_dimensions, image_format::Format};
+}
+mod image_dimensions;
+mod image_format;
 #[cfg(feature = "inertia")]
 pub mod inertia;
 pub mod json_schema;
@@ -79,12 +87,16 @@ pub mod notifications;
 pub use notifications::slack;
 pub use openrust_routing_macros::notification;
 pub mod numeric;
-pub use openrust_routing_macros::{Enum, Newtype, embed, input, once, query, test};
+pub use openrust_routing_macros::{Enum, Newtype, embed, extension, input, once, query, test};
 pub mod pagination;
 pub mod pipeline;
 pub mod prelude;
+
+/// 框架版本。
+pub const VERSION: &str = Application::VERSION;
 pub mod process;
 pub mod queue;
+#[cfg(feature = "redis")]
 pub mod redis;
 pub mod routing;
 #[cfg(feature = "sanctum")]
@@ -94,6 +106,7 @@ mod sanctum_service_provider;
 pub mod schedule;
 pub mod search;
 pub mod session;
+#[cfg(feature = "sms")]
 pub mod sms;
 pub mod storage;
 pub mod str;

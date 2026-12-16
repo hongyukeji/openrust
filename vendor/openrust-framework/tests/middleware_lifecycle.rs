@@ -76,7 +76,7 @@ fn data(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 #[tokio::test]
 async fn cors_uses_host_paths_and_wraps_real_http_errors() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale": "en"})),
@@ -96,15 +96,14 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
             ]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.set_locale(&["en"]).unwrap();
         })
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let (address, server) = listen(Arc::new(kernel)).await;
@@ -171,17 +170,16 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
 
     let callbacks = Arc::new(AtomicUsize::new(0));
     let calls = callbacks.clone();
-    let disabled = Application::configure(std::env::temp_dir())
+    let disabled = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware.skip_cors_when(move |_| {
                 calls.fetch_add(1, Ordering::Relaxed);
                 false
             });
         })
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     let mut disabled = Kernel::new(disabled);
     disabled.bootstrap().await.unwrap();
     let (disabled_address, disabled_server) = listen(Arc::new(disabled)).await;
@@ -195,7 +193,7 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
 
 #[tokio::test]
 async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale": "en"})),
@@ -212,12 +210,11 @@ async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
             ]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.set_locale(&["en"]).unwrap();
         })
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let (address, server) = listen(Arc::new(kernel)).await;
@@ -265,7 +262,7 @@ async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
 #[tokio::test]
 async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
     let application = || {
-        Application::configure(std::env::temp_dir())
+        Application::configure_at(std::env::temp_dir())
             .with_config(|_, _| {
                 Ok([
                     ("app".into(), json!({"locale": "en"})),
@@ -276,24 +273,23 @@ async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.set_locale(&["en"]).unwrap();
             })
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     };
     let mut skipped = Kernel::new(
         application()
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware
                     .skip_cors_when(|request| request.is("api/internal/*"))
                     .skip_cors_when(|request| request.headers().contains_key("x-skip-cors"));
             })
-            .create()
-            .unwrap(),
+            .create(),
     );
     skipped.bootstrap().await.unwrap();
     let (skipped, skipped_server) = listen(Arc::new(skipped)).await;
-    let mut ordinary = Kernel::new(application().create().unwrap());
+    let mut ordinary = Kernel::new(application().create());
     ordinary.bootstrap().await.unwrap();
     let (ordinary, ordinary_server) = listen(Arc::new(ordinary)).await;
 
@@ -326,7 +322,7 @@ async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
 
 #[tokio::test]
 async fn invalid_cors_configuration_fails_consistently_on_bootstrap_retry() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "cors".into(),
@@ -337,8 +333,7 @@ async fn invalid_cors_configuration_fails_consistently_on_bootstrap_retry() {
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     for _ in 0..2 {
         let error = kernel.bootstrap().await.unwrap_err();
@@ -436,9 +431,9 @@ async fn termination_waits_for_the_stream_and_follows_resolved_route_order() {
         events,
         gate: Some(gate.clone()),
     });
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware
                 .append_terminable(global)
                 .alias_terminable("later", later.clone())
@@ -452,9 +447,8 @@ async fn termination_waits_for_the_stream_and_follows_resolved_route_order() {
                 )
                 .priority([TypeId::of::<Record<1>>(), TypeId::of::<Record<2>>()]);
         })
-        .with_routing(Routing::default().api(lifecycle_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(lifecycle_routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

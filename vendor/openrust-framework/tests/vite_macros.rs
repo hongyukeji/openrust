@@ -225,7 +225,7 @@ async fn actual_http_uses_the_registered_macro_with_request_specific_nonce() {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/macro", page)?;
                 Route::get("/macro-view", page_view)?;
                 Ok(())

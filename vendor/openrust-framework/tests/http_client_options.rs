@@ -53,13 +53,12 @@ async fn user_agent_matches_fixed_php_trimming_and_real_wire_headers() {
     let pending = Arc::new(Mutex::new(None));
     let captured = pending.clone();
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .booted_sync(move |_| {
             *captured.lock().unwrap() = Some(Http::with_user_agent(" Facade/1.0 \t")?);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let request = pending.lock().unwrap().take().unwrap();
     assert_eq!(
@@ -230,13 +229,12 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
     ));
     let pending = Arc::new(Mutex::new(None));
     let captured = pending.clone();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .booted_sync(move |_| {
             *captured.lock().unwrap() = Some(Http::without_verifying()?);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let request = pending.lock().unwrap().take().unwrap();
     assert_eq!(

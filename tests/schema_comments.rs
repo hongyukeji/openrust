@@ -52,7 +52,7 @@ impl Languages {
         Self(path)
     }
     fn application(&self, locale: &str, fallback: &str) -> Application {
-        let app = Application::configure(self.0.clone()).create().unwrap();
+        let app = Application::configure_at(self.0.clone()).create();
         app.container()
             .instance_named(
                 "lang",

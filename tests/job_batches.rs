@@ -6,6 +6,8 @@ use std::{
 };
 
 use axum::{extract::State, handler::Handler as _};
+#[cfg(feature = "redis")]
+use openrust::redis::{RedisManager, connections::Connection as RedisConnection};
 use openrust::{
     bus::{
         Batch, PendingBatch, PendingChain,
@@ -30,7 +32,6 @@ use openrust::{
         QueueResult,
         middleware::{JobMiddleware, SkipIfBatchCancelled},
     },
-    redis::{RedisManager, connections::Connection as RedisConnection},
     routing::{Router, RoutingError},
     support::{
         ProviderResult, ServiceProvider,
@@ -714,29 +715,29 @@ fn conditional_chain_route(request: &mut Request) -> HttpFuture<'_, Result<Respo
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/batch/{kind}", route)?;
-    router.get("/batch/append/{id}/{data}", append_route)?;
-    router.get("/batch/chain/{connection}/{kind}", chain_route)?;
+    router.get("/batch/{kind}", route);
+    router.get("/batch/append/{id}/{data}", append_route);
+    router.get("/batch/chain/{connection}/{kind}", chain_route);
     router.get(
         "/batch/batched-chains/{connection}/{kind}",
         batched_chain_route,
-    )?;
-    router.get("/batch/append-chain/{id}", append_chain_route)?;
+    );
+    router.get("/batch/append-chain/{id}", append_chain_route);
     router.get(
         "/batch/chained-batch/{connection}/{kind}",
         chained_batch_route,
-    )?;
-    router.get("/batch/cancel-chained/{id}", cancel_chained_batch)?;
+    );
+    router.get("/batch/cancel-chained/{id}", cancel_chained_batch);
     router.get(
         "/batch/conditional/{connection}/{mode}/{flag}",
         conditional_chain_route,
-    )?;
-    router.get("/batch/routed/{source}/{target}/{kind}", routed_chain_route)?;
+    );
+    router.get("/batch/routed/{source}/{target}/{kind}", routed_chain_route);
     Ok(router)
 }
 
 fn application(base: &Path) -> Application {
-    Application::configure(base.to_owned())
+    Application::configure_at(base.to_owned())
         .with_config(|base, _| {
             let settings: serde_json::Map<String, Json> =
                 serde_json::from_slice(&std::fs::read(base.join("settings.json")).unwrap())
@@ -744,9 +745,8 @@ fn application(base: &Path) -> Application {
             Ok(settings.into_iter().collect())
         })
         .with_providers(vec![Box::new(Provider)])
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .create()
-        .unwrap()
 }
 
 #[tokio::test]
@@ -968,6 +968,7 @@ async fn exercise(mysql: Option<&str>) {
         .unwrap()
         .store(None)
         .unwrap();
+    #[cfg(feature = "redis")]
     let redis = redis_port.map(|_| {
         app.container()
             .make::<RedisManager>()
@@ -1298,6 +1299,7 @@ async fn exercise(mysql: Option<&str>) {
             ("BatchFinished".into(), None),
         ]
     );
+    #[cfg(feature = "redis")]
     if let Some(redis) = redis {
         verify_redis_batch(&root.0, &db, &redis, address).await;
         verify_chain(&root.0, &db, &queue, address, "redis").await;
@@ -1559,6 +1561,7 @@ async fn verify_chain_database_handoff(
         .unwrap();
 }
 
+#[cfg(feature = "redis")]
 async fn verify_chain_redis_handoff(
     redis: &RedisConnection,
     manager: &QueueManager,
@@ -1851,6 +1854,7 @@ async fn verify_same_connection_routing(
     }
 }
 
+#[cfg(feature = "redis")]
 async fn verify_cross_connection_routing(
     base: &Path,
     db: &Connection,
@@ -2157,6 +2161,7 @@ async fn verify_database_cross_batch(
     assert_eq!(batch.progress(), 100);
 }
 
+#[cfg(feature = "redis")]
 async fn verify_redis_batch(
     base: &Path,
     db: &Connection,

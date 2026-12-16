@@ -215,15 +215,14 @@ async fn typed_model_columns_bind_values_on_the_models_named_connection() {
         default.statement(stmt, &[]).await.unwrap();
     }
 
-    let app = Application::configure(data.path().into())
+    let app = Application::configure_at(data.path().into())
         .with_config(|base, _| Ok(model_configuration(base)))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/lookup", model_lookup)?;
-            router.post("/builders", model_builders)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/lookup", model_lookup);
+            router.post("/builders", model_builders);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -391,15 +390,14 @@ async fn declared_lookups_use_typed_values_inferred_columns_and_bound_filters() 
         db.statement(statement, &[]).await.unwrap();
     }
 
-    let app = Application::configure(storage.path().into())
+    let app = Application::configure_at(storage.path().into())
         .with_config(|base, _| Ok(configuration(base)))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/posts", create)?;
-            router.post("/qualified", qualified)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/posts", create);
+            router.post("/qualified", qualified);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

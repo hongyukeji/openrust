@@ -125,12 +125,12 @@ fn model_from_request(request: &mut Request) -> HttpFuture<'_, DatabaseResult<Ro
 #[tokio::test]
 async fn routes_return_models_and_collections_as_json_over_http() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(model_config)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/model", || RouteRecord::find_or_fail(1))?;
             Route::get("/models", RouteRecord::all)?;
             Route::get("/borrowed", model_from_request)?;
@@ -148,8 +148,7 @@ async fn routes_return_models_and_collections_as_json_over_http() {
             })?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let db = app
         .container()
@@ -195,12 +194,12 @@ async fn routes_return_models_and_collections_as_json_over_http() {
 #[tokio::test]
 async fn opt_in_json_responses_use_semantic_status_and_default_exception_handling() {
     let root = tempfile::tempdir().unwrap();
-    let application = Application::configure(root.path().to_owned())
+    let application = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into()))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })
-        .with_routing(Routing::default().health("/up").web(|| {
+        .with_route_files(Routing::default().health("/up").web(|| {
             Route::get("/created", || {
                 Response::json(StatusCode::CREATED, ApiResult::success(json!({"id": 1})))
             })?;
@@ -249,8 +248,7 @@ async fn opt_in_json_responses_use_semantic_status_and_default_exception_handlin
             })?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

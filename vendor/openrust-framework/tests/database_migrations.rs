@@ -1160,12 +1160,11 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
     let root = tempfile::tempdir().unwrap();
     let received = Arc::new(Mutex::new(Vec::new()));
     let run = |args: &[&str]| {
-        let application = Application::configure(root.path().to_owned())
+        let application = Application::configure_at(root.path().to_owned())
             .with_config(config)
             .with_migrations(ENTRIES)
             .with_providers(vec![Box::new(Observer(received.clone()))])
-            .create()
-            .unwrap();
+            .create();
         let arguments: Vec<_> = args.iter().map(std::ffi::OsString::from).collect();
         async move { application.handle_command(&arguments).await.unwrap() }
     };
@@ -1327,7 +1326,7 @@ async fn compiled_schema_is_resolved_by_the_application_before_the_disk_snapshot
             .is_none()
     );
 
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|base, _| {
             Ok(BTreeMap::from([
                 migration_fixture_locale(),
@@ -1344,8 +1343,7 @@ async fn compiled_schema_is_resolved_by_the_application_before_the_disk_snapshot
             ]))
         })
         .with_schema(snapshot)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(
         app.container()

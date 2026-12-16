@@ -26,7 +26,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
     let mut app=TestApp::create(|builder|builder.with_config(|_,_|Ok([
   ("app".into(),json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
   ("session".into(),json!({"driver":"array","cookie":"alignment-session","lifetime":120}))
- ].into())).with_routing(Routing::default().web(|| {
+ ].into())).with_route_files(Routing::default().web(|| {
   Route::r#match(&[http::Method::POST,http::Method::GET],"/items/{id}",inspect)?;
   Route::get("/",inspect)?;
   Ok(())
@@ -139,7 +139,7 @@ async fn prefetch_filters_previous_url_and_route_including_prerender() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::group(openrust::routing::RouteGroup::new(), |router| {
                     router
                         .r#match(&[http::Method::GET], "/check", seeded)?
@@ -204,8 +204,9 @@ fn assertions(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 #[tokio::test]
 async fn response_assertions_check_real_redirect_download_and_validation_responses() {
     let mut app = TestApp::create(|builder| {
-        builder
-            .with_routing(Routing::default().api(|| Route::get("/{kind}", assertions).map(|_| ())))
+        builder.with_route_files(
+            Routing::default().api(|| Route::get("/{kind}", assertions).map(|_| ())),
+        )
     })
     .unwrap();
     let redirect = app.get("/api/redirect").await.unwrap();
@@ -249,7 +250,7 @@ async fn broad_accept_prefers_json_and_preserves_explicit_media_types() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| Route::get("/check", seeded).map(|_| ())))
+            .with_route_files(Routing::default().web(|| Route::get("/check", seeded).map(|_| ())))
     })
     .unwrap();
     for (accept, expected) in [
@@ -294,7 +295,7 @@ fn excluded_upload(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 #[tokio::test]
 async fn excluded_multipart_file_is_removed_from_both_validated_data_and_file_projection() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::r#match(&[http::Method::POST], "/upload", excluded_upload)?;
             Ok(())
         }))
@@ -319,13 +320,13 @@ async fn explicit_exception_policy_overrides_json_preference_after_middleware_re
     let mut app = TestApp::create(|builder| {
         builder
             .prefers_json_responses(true)
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 *middleware = Default::default();
             })
             .with_exceptions(|exceptions| {
                 exceptions.should_render_json_when(|_, _| false);
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/fail", reject_request)?;
                 Ok(())
             }))
@@ -361,14 +362,14 @@ fn streaming_input(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 #[tokio::test]
 async fn streaming_body_is_opt_in_bounded_and_skips_form_method_override() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::group(openrust::routing::RouteGroup::new(), |router| {
                 router
-                    .post("/streaming-input", streaming_input)?
+                    .post("/streaming-input", streaming_input)
                     .streaming_body(20);
                 router.delete("/ordinary-input", || async {
                     Response::empty(StatusCode::NO_CONTENT)
-                })?;
+                });
                 Ok(())
             })
         }))
@@ -416,7 +417,7 @@ fn default_view() -> openrust::view::View {
 async fn shared_view_data_reaches_blocking_renderer_and_does_not_leak_to_next_request() {
     use openrust::contracts::{container::Container as _, foundation::Application as _};
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/one", scoped_view)?;
             Route::get("/default", default_view)?;
             Ok(())

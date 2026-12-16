@@ -19,10 +19,9 @@ async fn second() -> Result<Service, BindingResolutionError> {
 #[tokio::test]
 async fn duplicate_service_discovery_reports_both_factories() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .discover_services(env!("CARGO_CRATE_NAME"))
-        .create()
-        .unwrap();
+        .create();
     let error = app.boot().await.unwrap_err();
     assert!(matches!(
         error,

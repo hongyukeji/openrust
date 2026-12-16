@@ -148,7 +148,7 @@ fn load(
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
         .with_config(load)
-        .with_routing(Routing::default().commands(commands))
+        .with_route_files(Routing::default().commands(commands))
 }
 async fn fixture() -> TestApp {
     let driver = std::env::var("ISOLATION_CACHE_DRIVER").unwrap_or_else(|_| "file".into());
@@ -249,11 +249,10 @@ async fn entered(signal: &Signal) {
 #[tokio::test]
 async fn store_custom_ids_optional_switch_failures_cancellation_and_independent_artisan() {
     if let Ok(root) = std::env::var("ISOLATION_CHILD_ROOT") {
-        let app = Application::configure(root.into())
+        let app = Application::configure_at(root.into())
             .with_config(load)
-            .with_routing(Routing::default().commands(commands))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(commands))
+            .create();
         assert_eq!(
             app.handle_command(&["tutorial:isolated", "Ada", "--isolated=23"].map(Into::into))
                 .await
@@ -454,10 +453,9 @@ async fn console_application_and_kernel_contract_automatically_offer_isolation()
         .unwrap(),
     )
     .unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(load)
-        .create()
-        .unwrap();
+        .create();
     let mut console = openrust::console::Application::new();
     console
         .add_isolatable_command(Box::<Task>::default())
@@ -531,11 +529,10 @@ async fn actual_http_observes_the_same_isolatable_command_lock() {
     }
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("fixture.json"),serde_json::to_vec(&json!({"app":{"env":"testing"},"cache":{"default":"file","stores":{"file":{"driver":"file","path":"data","lock_path":"locks"}}},"logging":{"default":"null","channels":{"null":{"driver":"null"}}}})).unwrap()).unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(load)
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     app.container()
         .instance(Arc::new(Signal::default()))
         .unwrap();

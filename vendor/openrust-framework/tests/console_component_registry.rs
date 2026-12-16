@@ -248,10 +248,9 @@ impl ServiceProvider for RegistryProvider {
     }
 }
 fn application(path: &std::path::Path, owner: &'static str) -> Application {
-    Application::configure(path.into())
+    Application::configure_at(path.into())
         .with_providers(vec![Box::new(RegistryProvider(owner))])
         .create()
-        .unwrap()
 }
 #[tokio::test]
 async fn application_registration_is_isolated_and_factory_retains_its_owner() {
@@ -440,11 +439,12 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 #[ignore = "由父消费者执行正式Artisan入口并检查实际退出码"]
 fn registry_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_providers(vec![Box::new(RegistryProvider("CLI"))])
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let label = std::env::var("REGISTRY_LABEL").unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let code = rt
@@ -486,15 +486,14 @@ async fn actual_http_two_applications_keep_components_isolated_after_error_and_p
     let mut servers = Vec::new();
     let mut addresses = Vec::new();
     for (index, owner) in ["A", "B"].into_iter().enumerate() {
-        let app = Application::configure(roots[index].path().into())
+        let app = Application::configure_at(roots[index].path().into())
             .with_providers(vec![Box::new(RegistryProvider(owner))])
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default()
                     .web(routes)
                     .commands(commands),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = openrust::foundation::http::Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -584,7 +583,7 @@ async fn custom_output_projection_retains_input_for_builtin_and_registered_quest
 async fn registry_binding_errors_are_preserved_and_rebinding_can_recover() {
     use openrust::{container::ServiceKey, contracts::container::BindingResolutionError};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into()).create().unwrap();
+    let app = Application::configure_at(root.path().into()).create();
     let mut output = Output::default();
     App::set_facade_application(Some(&app), async {
         let mut factory = Factory::new(&mut output);

@@ -112,6 +112,7 @@ pub(super) fn decode(
                 .map_err(codecs::decode_error)?;
             from_decoder(decoder, limits, oriented, None)?
         }
+        Format::Avif if !cfg!(feature = "avif") => return Err(Error::UnsupportedFormat),
         Format::Avif | Format::Heic => return super::sequence::decode(contents, format, limits),
         Format::Jxl => return super::jxl_sequence::decode(contents, limits),
         _ => return Ok(None),

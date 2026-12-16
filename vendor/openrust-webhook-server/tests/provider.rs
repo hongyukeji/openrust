@@ -3,10 +3,9 @@ use openrust_webhook_server::WebhookServerServiceProvider;
 #[tokio::test]
 async fn provider_merges_fixed_defaults_without_database_or_network_access() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_providers(vec![Box::new(WebhookServerServiceProvider)])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let config = app.make_named::<dyn Repository>("config").await.unwrap();
     assert_eq!(config.get("webhook-server.http_verb").unwrap(), "post");

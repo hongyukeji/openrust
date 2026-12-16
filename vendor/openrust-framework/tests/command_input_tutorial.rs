@@ -225,11 +225,10 @@ async fn real_http_and_independent_artisan_use_dates_enums_arrays_and_scalar_cas
     use axum::handler::Handler as _;
     use openrust::{contracts::http::Kernel as _, foundation::http::Kernel};
     fn app(root: &Path) -> Application {
-        Application::configure(root.into())
+        Application::configure_at(root.into())
             .with_config(config)
-            .with_routing(Routing::default().commands(commands).web(routes))
+            .with_route_files(Routing::default().commands(commands).web(routes))
             .create()
-            .unwrap()
     }
     if let Ok(root) = std::env::var("TYPED_COMMAND_ROOT") {
         assert_eq!(
@@ -301,11 +300,10 @@ async fn real_http_and_independent_artisan_use_dates_enums_arrays_and_scalar_cas
 #[tokio::test]
 async fn calendar_interval_enum_errors_retain_sources_and_do_not_poison_following_commands() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(config)
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         let bag=CommandInput::new(json!({"date":"2026-11-25","bad":"not-a-date","interval":"P1DT2H","invalid_interval":"Pbad","states":{},"ready":"ready"}).as_object().unwrap().clone(),Default::default());
@@ -320,11 +318,10 @@ async fn calendar_interval_enum_errors_retain_sources_and_do_not_poison_followin
 #[tokio::test]
 async fn grouped_input_exposes_actual_inherited_global_options() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(config)
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut output = Output::default();

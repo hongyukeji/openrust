@@ -143,8 +143,8 @@ fn through_parts(request: &mut Request) -> HttpFuture<'_, Result<String, HttpErr
 fn domain_parameters_must_fill_a_nonempty_label() {
     let mut router = Router::new();
     for domain in ["pre-{site}.test", "{site}.example..test", "{a}{b}.test"] {
-        let result = router.domain(domain).group(|router| {
-            router.get("/invalid", || "invalid")?;
+        let result = router.domain(domain).try_group(|router| {
+            router.get("/invalid", || "invalid");
             Ok(())
         });
         assert!(matches!(result, Err(RoutingError::InvalidUri { .. })));
@@ -153,21 +153,21 @@ fn domain_parameters_must_fill_a_nonempty_label() {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/archive/{year}/{month?}", archive)?;
-    router.domain("{site}.example.test").group(|router| {
+    router.get("/archive/{year}/{month?}", archive);
+    router.domain("{site}.example.test").try_group(|router| {
         router
-            .get("/posts/{post}/comments/{comment?}", comment)?
+            .get("/posts/{post}/comments/{comment?}", comment)
             .r#where("site", ".+")?
             .name("posts.comments")
             .middleware(Arc::new(InspectComment));
-        router.get("/sites/{site}", repeated_name)?;
+        router.get("/sites/{site}", repeated_name);
         Ok(())
     })?;
-    router.get("/mismatch/{id}/{also}", authored_mismatch)?;
-    router.get("/named/{id}/{page?}", named)?;
-    router.get("/missing", missing)?;
-    router.get("/parts/{id}", through_parts)?;
-    router.get("/composed/{id}", composed)?;
+    router.get("/mismatch/{id}/{also}", authored_mismatch);
+    router.get("/named/{id}/{page?}", named);
+    router.get("/missing", missing);
+    router.get("/parts/{id}", through_parts);
+    router.get("/composed/{id}", composed);
     Ok(())
 }
 
@@ -211,7 +211,7 @@ async fn parameter_extraction_requires_a_match_or_an_explicit_route_resolver() {
 #[tokio::test]
 async fn params_only_routes_work_without_an_application_container() {
     let mut router = Router::new();
-    router.get("/archive/{year}", archive).unwrap();
+    router.get("/archive/{year}", archive);
     let mut request = Request::from(
         axum::http::Request::get("/archive/2026")
             .body(Body::empty())
@@ -226,7 +226,7 @@ async fn params_only_routes_work_without_an_application_container() {
 async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
     let root = tempfile::tempdir().unwrap();
     let app =
-        Application::configure(root.path().to_owned())
+        Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok([
                 (
@@ -237,12 +237,11 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
             ]
             .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.append(Arc::new(BeforeRouting));
             })
-            .with_routing(Routing::default().routes(routes).routes(facade_routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().routes(routes).routes(facade_routes))
+            .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -304,7 +303,7 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
     assert!(server.await.unwrap_err().is_cancelled());
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(routes).routes(facade_routes))
+        builder.with_route_files(Routing::default().routes(routes).routes(facade_routes))
     })
     .unwrap();
     let listed = app.artisan(["route:list", "--json"]).await;

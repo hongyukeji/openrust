@@ -185,7 +185,7 @@ fn interrupted_stream(request: &mut Request) -> HttpFuture<'_, Result<Response, 
     })
 }
 fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
-    Ok(Application::configure(std::env::var("APP_BASE_PATH")?.into()).with_config(|base,env| {
+    Ok(Application::configure_at(std::env::var("APP_BASE_PATH")?.into()).with_config(|base,env| {
         let mut config = std::collections::BTreeMap::from([
         ("app".into(),json!({"env":"production","debug":false,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
         ("database".into(),json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":base.join("database.sqlite")}}})),
@@ -215,7 +215,7 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
             _ => {}
         }
         Ok(config)
-    }).with_providers(vec![Box::new(openrust_pulse::PulseServiceProvider),Box::new(Access)]).with_routing(Routing::default().api(||{Route::get("/probe",probe)?;Route::get("/stream",interrupted_stream)?;Ok(())})).create()?)
+    }).with_providers(vec![Box::new(openrust_pulse::PulseServiceProvider),Box::new(Access)]).with_route_files(Routing::default().api(||{Route::get("/probe",probe)?;Route::get("/stream",interrupted_stream)?;Ok(())})).try_create()?)
 }
 #[tokio::main]
 async fn main() -> std::process::ExitCode {

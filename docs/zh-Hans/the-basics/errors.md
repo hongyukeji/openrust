@@ -189,13 +189,13 @@ use openrust::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = Application::configure(std::env::current_dir()?)
+    let mut app = Application::configure_at(std::env::current_dir()?)
         .with_exceptions(|exceptions| {
             exceptions
                 .level::<std::io::Error>(Level::Warning)
                 .dont_report_duplicates();
         })
-        .create()?;
+        .try_create()?;
     app.boot().await?;
     let error = SharedException::new(std::io::Error::other("Job failed"));
     app.report(&error).await?;
@@ -244,7 +244,7 @@ use openrust::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let app = Application::configure(std::env::current_dir()?)
+    let app = Application::configure_at(std::env::current_dir()?)
         .with_exceptions(|exceptions| {
             exceptions
                 .render::<HttpError>(|error, request| {
@@ -259,7 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     response
                 });
         })
-        .create()?;
+        .try_create()?;
 
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await?;

@@ -22,6 +22,7 @@ pub mod mail;
 pub mod notifications;
 pub mod pagination;
 pub mod queue;
+#[cfg(feature = "redis")]
 pub mod redis;
 pub mod routing;
 pub mod service;

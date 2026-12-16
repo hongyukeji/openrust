@@ -727,7 +727,7 @@ async fn framework_application(
     driver: &str,
 ) -> openrust::foundation::Application {
     use openrust::{contracts::foundation::Application as _, foundation::Application};
-    let mut app = Application::configure(root.to_path_buf())
+    let mut app = Application::configure_at(root.to_path_buf())
         .with_config(|_, _| {
             Ok([
                 (
@@ -739,14 +739,13 @@ async fn framework_application(
             .into())
         })
         .with_broadcasting(room_channel)
-        .with_routing(openrust::foundation::configuration::Routing::default().web(user_routes))
+        .with_route_files(openrust::foundation::configuration::Routing::default().web(user_routes))
         .with_artisan_commands(register_probe)
         .with_providers(vec![
             Box::new(openrust_reverb::ReverbServiceProvider),
             Box::new(RegisterGuard),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
     config.set("broadcasting.default", json!(driver)).unwrap();

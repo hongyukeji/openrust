@@ -38,7 +38,7 @@ async fn native_process_fake_is_visible_to_http_consumers_only_in_its_applicatio
 
     fn app() -> TestApp {
         TestApp::create(|builder| {
-            builder.with_routing(Routing::default().routes(|| {
+            builder.with_route_files(Routing::default().routes(|| {
                 Route::get("/process-report", || async {
                     let result = process::run(["report", "status"]).await?;
                     Ok::<_, openrust::Error>(result.output().into_owned())
@@ -790,11 +790,10 @@ async fn artisan_resolves_process_fakes_from_each_application() {
     }
 
     async fn invoke(code: u8) -> i32 {
-        Application::configure(std::env::temp_dir())
+        Application::configure_at(std::env::temp_dir())
             .with_providers(vec![Box::new(Stub(code))])
             .with_artisan_commands(register)
             .create()
-            .unwrap()
             .handle_command(&["process:probe".into()])
             .await
             .unwrap()

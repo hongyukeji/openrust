@@ -250,15 +250,14 @@ async fn real_http_style_helpers_and_runtime_failure_recovery() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .commands(register_style_question_helpers)
                 .web(helper_routes),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -353,10 +352,9 @@ fn real_cli_style_helpers_exit_zero_and_one() {
 #[ignore = "由真实HTTP/CLI/终端父消费者驱动"]
 fn style_questions_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
-    let app = Application::configure(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_style_question_helpers))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register_style_question_helpers))
+        .create();
     let mut args = vec!["styles:questions".into(), "--no-ansi".into()];
     if std::env::var_os("STYLE_QUESTIONS_INVALID").is_some() {
         args.push("--invalid".into());

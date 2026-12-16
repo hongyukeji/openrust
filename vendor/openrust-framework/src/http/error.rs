@@ -323,6 +323,7 @@ impl From<crate::log::LogError> for HttpError {
     }
 }
 
+#[cfg(feature = "redis")]
 impl From<crate::redis::RedisError> for HttpError {
     fn from(source: crate::redis::RedisError) -> Self {
         Self::Internal {
@@ -378,6 +379,7 @@ impl From<crate::hashing::HashError> for HttpError {
     }
 }
 
+#[cfg(feature = "image")]
 impl From<crate::image::Error> for HttpError {
     fn from(source: crate::image::Error) -> Self {
         Self::Internal {

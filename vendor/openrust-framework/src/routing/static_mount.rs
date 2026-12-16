@@ -9,7 +9,7 @@ use http::{
     HeaderMap, HeaderValue,
     header::{CONTENT_LENGTH, CONTENT_TYPE, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED},
 };
-use tokio::io::AsyncReadExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 use tokio_util::io::ReaderStream;
 
 use crate::filesystem::LocalPermissions;
@@ -98,16 +98,47 @@ impl StaticMount {
         let mut response = if not_modified(headers, modified) {
             Response::empty(StatusCode::NOT_MODIFIED)
         } else {
-            let body = if *method == Method::HEAD {
+            let requested = headers
+                .get(http::header::RANGE)
+                .filter(|_| *method == Method::GET && !headers.contains_key(http::header::IF_RANGE))
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| crate::storage::single_range(value, length));
+            let (status, range) = match requested {
+                Some(None) => (StatusCode::RANGE_NOT_SATISFIABLE, 0..0),
+                Some(Some(range)) => (StatusCode::PARTIAL_CONTENT, range),
+                None => (StatusCode::OK, 0..length),
+            };
+            let count = range.end - range.start;
+            let body = if *method == Method::HEAD || count == 0 {
                 Body::empty()
             } else {
-                Body::from_stream(ReaderStream::new(
-                    tokio::fs::File::from_std(file).take(length),
-                ))
+                let mut reader = tokio::fs::File::from_std(file);
+                if range.start > 0 {
+                    reader
+                        .seek(std::io::SeekFrom::Start(range.start))
+                        .await
+                        .ok()?;
+                }
+                Body::from_stream(ReaderStream::new(reader.take(count)))
             };
-            let mut response = Response::new((StatusCode::OK, body));
+            let mut response = Response::new((status, body));
             let headers = &mut response.parts_mut().headers;
-            headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+            headers.insert(
+                http::header::ACCEPT_RANGES,
+                HeaderValue::from_static("bytes"),
+            );
+            headers.insert(CONTENT_LENGTH, HeaderValue::from(count));
+            if status != StatusCode::OK {
+                let value = if count == 0 {
+                    format!("bytes */{length}")
+                } else {
+                    format!("bytes {}-{}/{length}", range.start, range.end - 1)
+                };
+                headers.insert(
+                    http::header::CONTENT_RANGE,
+                    HeaderValue::from_str(&value).ok()?,
+                );
+            }
             headers.insert(
                 CONTENT_TYPE,
                 HeaderValue::from_str(mime.as_ref()).expect("valid MIME type"),

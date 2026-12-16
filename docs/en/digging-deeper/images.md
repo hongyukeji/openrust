@@ -1,5 +1,7 @@
 # Image Manipulation
 
+Use `cargo build --features image` for image processing or `--features avif` to include AVIF. Select `image` or `avif` during initialization and rebuild. The full preset includes both. Upload dimension checks remain available without the processing driver.
+
 ## Reading images {#reading-images}
 
 `file()` retains the original uploaded file after rendering, cloning, further transformations, format changes, and driver selection.

@@ -249,26 +249,25 @@ async fn send(
 #[tokio::test]
 async fn foreach_compiles_before_validation_and_matches_fixed_php_over_real_http() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
-            r.post("/case/{index}", validate)?;
-            r.post("/error", compile_failure)?;
-            r.post("/replace", replace_file)?;
-            r.post("/files", typed_files)?;
-            r.post("/precognitive", || Response::empty(StatusCode::OK))?
+            r.post("/case/{index}", validate);
+            r.post("/error", compile_failure);
+            r.post("/replace", replace_file);
+            r.post("/files", typed_files);
+            r.post("/precognitive", || Response::empty(StatusCode::OK))
                 .middleware_name("precognitive")
                 .middleware(Arc::new(ValidatePreflight));
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -599,20 +598,19 @@ async fn foreach_database_rules_use_the_original_factory_and_inferred_wildcard_c
     let root = tempfile::tempdir().unwrap();
     let base = root.path().join(&prefix);
     std::fs::create_dir(&base).unwrap();
-    let app = Application::configure(base)
+    let app = Application::configure_at(base)
         .with_config(|base, _| {
             Ok(database_config(
                 &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
-            r.post("/database", database)?;
+            r.post("/database", database);
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

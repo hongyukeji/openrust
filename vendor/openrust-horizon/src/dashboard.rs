@@ -178,10 +178,10 @@ impl Horizon {
             })?);
         }
         Route::group(group, |router| {
-            router.get(path, page)?.name("horizon.index");
+            router.get(path, page).name("horizon.index");
             let path = path.trim_end_matches('/');
             router
-                .get(&format!("{path}/api/stats"), stats)?
+                .get(&format!("{path}/api/stats"), stats)
                 .name("horizon.stats.index");
             for (suffix, name) in [
                 ("workload", "horizon.workload.index"),
@@ -201,7 +201,7 @@ impl Horizon {
                 ("jobs/failed/{id}", "horizon.failed-jobs.show"),
                 ("jobs/{id}", "horizon.jobs.show"),
             ] {
-                router.get(&format!("{path}/api/{suffix}"), api)?.name(name);
+                router.get(&format!("{path}/api/{suffix}"), api).name(name);
             }
             for (suffix, name) in [
                 ("monitoring", "horizon.monitoring.store"),
@@ -211,12 +211,10 @@ impl Horizon {
                 ("continue", "horizon.continue"),
                 ("terminate", "horizon.terminate"),
             ] {
-                router
-                    .post(&format!("{path}/api/{suffix}"), api)?
-                    .name(name);
+                router.post(&format!("{path}/api/{suffix}"), api).name(name);
             }
             router
-                .delete(&format!("{path}/api/monitoring/{{tag}}"), api)?
+                .delete(&format!("{path}/api/monitoring/{{tag}}"), api)
                 .name("horizon.monitoring-tag.destroy");
             Ok(())
         })?;

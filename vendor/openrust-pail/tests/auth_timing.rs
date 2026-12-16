@@ -294,15 +294,14 @@ async fn server(
     prefix: &'static str,
     counts: Arc<Counts>,
 ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(PailServiceProvider),
             Box::new(Probe { prefix, counts }),
         ])
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     let mut kernel = Kernel::new(app);
     let listener = kernel.listen().await.unwrap();
     let address = listener.local_addr().unwrap();

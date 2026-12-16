@@ -92,9 +92,7 @@ fn components_matrix_driver() {
     .unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = openrust::foundation::Application::configure(root.path().into())
-        .create()
-        .unwrap();
+    let mut app = openrust::foundation::Application::configure_at(root.path().into()).create();
     rt.block_on(async {
         app.boot().await.unwrap();
         use openrust::support::facades::{App, Facade as _};
@@ -426,10 +424,11 @@ fn commands() -> Result<(), ConsoleError> {
 fn components_cli_driver() {
     let case: Value = serde_json::from_str(&std::env::var("COMPONENT_CASE").unwrap()).unwrap();
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let mut args: Vec<std::ffi::OsString> = vec![
         "components:show".into(),
         format!("--kind={}", case["kind"].as_str().unwrap()).into(),
@@ -545,14 +544,13 @@ async fn actual_http_component_types_errors_recovery_and_parallel_commands() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
             openrust::foundation::configuration::Routing::default()
                 .web(routes)
                 .commands(commands),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

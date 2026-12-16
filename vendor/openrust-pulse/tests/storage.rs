@@ -48,10 +48,9 @@ impl Fixture {
     async fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("test.sqlite"), []).unwrap();
-        let mut app = openrust::foundation::Application::configure(root.path().into())
+        let mut app = openrust::foundation::Application::configure_at(root.path().into())
             .with_config(fixture_config)
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let db = app.make::<DatabaseManager>().await.unwrap();
         let connection = db.connection(None).unwrap();

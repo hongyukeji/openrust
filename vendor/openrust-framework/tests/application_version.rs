@@ -10,7 +10,7 @@ use openrust::{
 #[test]
 fn version_is_available_before_boot_and_matches_the_framework_package() {
     let root = tempfile::tempdir().unwrap();
-    let application = Application::configure(root.path().into()).create().unwrap();
+    let application = Application::configure_at(root.path().into()).create();
     assert_eq!(Application::VERSION, env!("CARGO_PKG_VERSION"));
     assert_eq!(application.version(), Application::VERSION);
     assert!(App::version().is_err());
@@ -20,7 +20,7 @@ fn version_is_available_before_boot_and_matches_the_framework_package() {
 async fn facade_and_artisan_keep_framework_version_when_application_version_changes() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join(".env"), "APP_VERSION=9.8.7-app\n").unwrap();
-    let application = Application::configure(root.path().into())
+    let application = Application::configure_at(root.path().into())
         .with_config(|_, environment| {
             Ok(BTreeMap::from([(
                 "app".into(),
@@ -36,8 +36,7 @@ async fn facade_and_artisan_keep_framework_version_when_application_version_chan
             })?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application, openrust::console::Application::new());
     for (arguments, expected) in [
         (

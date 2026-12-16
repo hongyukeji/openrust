@@ -121,10 +121,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn spans_headers_directions_wrapping_styles_and_keyed_rows_match_fixed_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let mut failures = Vec::new();
     App::set_facade_application(Some(&app), async {
@@ -239,12 +238,11 @@ fn invalid_case() -> Value {
 #[ignore = "由真实Artisan父消费者驱动"]
 fn spans_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::path::PathBuf::from(
+    let mut app = Application::configure_at(std::path::PathBuf::from(
         std::env::var_os("TABLE_SPANS_ROOT").unwrap(),
     ))
-    .with_routing(Routing::default().commands(register))
-    .create()
-    .unwrap();
+    .with_route_files(Routing::default().commands(register))
+    .create();
     runtime.block_on(app.boot()).unwrap();
     let args = [
         "tables:spans".into(),
@@ -321,10 +319,9 @@ async fn real_http_spanning_headers_body_and_invalid_layout_recover() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

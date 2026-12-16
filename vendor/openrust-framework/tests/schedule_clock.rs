@@ -874,7 +874,7 @@ async fn console_span_subscriber_fixture() -> TestResult {
     let mut app = TestApp::create(|builder| {
         configure(builder)
             .with_artisan_commands(register_traced_commands)
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(|| {
                     openrust::support::facades::Artisan::command("span:facade-daemon", |output| {
                         output.stdout.push_str("facade daemon ran\n")

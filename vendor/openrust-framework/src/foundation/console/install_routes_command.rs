@@ -40,10 +40,10 @@ const INSTALLERS: &[InstallSpec] = &[
         description: "Install the application API route scaffolding",
         module: "api",
         module_anchor: "console",
-        registration: ".api(routes::api::register)",
+        registration: ".api(routes::api::routes)",
         registration_methods: &[".api("],
         equivalent: None,
-        bootstrap_anchor: ".commands(",
+        bootstrap_anchor: ".health(",
         stub: include_bytes!("stubs/api-routes.stub"),
         next_steps: "Sanctum is enabled for the next Cargo build.",
     },
@@ -52,9 +52,9 @@ const INSTALLERS: &[InstallSpec] = &[
         description: "Install the broadcasting channel scaffolding",
         module: "channels",
         module_anchor: "console",
-        registration: ".channels(routes::channels::register)",
+        registration: ".channels(routes::channels::routes)",
         registration_methods: &[".channels(", ".with_broadcasting("],
-        equivalent: Some(".with_broadcasting(routes::channels::register)"),
+        equivalent: Some(".with_broadcasting(routes::channels::routes)"),
         bootstrap_anchor: ".health(",
         stub: include_bytes!("stubs/broadcasting-routes.stub.rs"),
         next_steps: "Configure a broadcast driver, add your channel rules, and rebuild the application.",
@@ -64,7 +64,7 @@ const INSTALLERS: &[InstallSpec] = &[
         description: "Install the application gRPC scaffolding",
         module: "grpc",
         module_anchor: "web",
-        registration: ".with_grpc(routes::grpc::register)",
+        registration: r#".with_extension(openrust::register_extension!("grpc", |app| app.with_grpc(routes::grpc::register)))"#,
         registration_methods: &[".with_grpc("],
         equivalent: None,
         bootstrap_anchor: ".with_middleware(",
@@ -350,7 +350,10 @@ fn install_unlocked(
     let startup = read(&bootstrap)?;
     let manifest_path = root.join("Cargo.toml");
     let api = spec.command == "install:api";
-    let manifest_update = if api {
+    let manifest_update = if spec.module == "grpc" {
+        let manifest = read(&manifest_path)?;
+        enable_feature(&manifest, "grpc")?.map(|updated| (manifest, updated))
+    } else if api {
         let manifest = read(&manifest_path)?;
         let updated = if passport {
             enable_feature(&manifest, "passport")?
@@ -365,7 +368,10 @@ fn install_unlocked(
     let module_statement = format!("pub(crate) {module}");
     let anchor = format!("pub(crate) mod {};", spec.module_anchor);
     let mut warnings = Vec::new();
-    let modules_update = if modules.lines().any(|line| {
+    let modules_update = if spec.module == "grpc" {
+        let updated = super::source_edit::declare_module(&modules, "grpc", Some("grpc"))?;
+        (updated != modules).then_some(updated)
+    } else if modules.lines().any(|line| {
         let line = line.trim();
         line == module
             || line == module_statement
@@ -381,10 +387,16 @@ fn install_unlocked(
             &mut warnings,
         )?
     };
-    let startup_update = if startup.lines().any(|line| {
-        let line = line.trim();
-        line == spec.registration || spec.equivalent == Some(line)
-    }) {
+    let already_registered = spec.module == "grpc"
+        && startup
+            .split_whitespace()
+            .collect::<String>()
+            .contains(".with_grpc(routes::grpc::register)");
+    let startup_update = if already_registered
+        || startup.lines().any(|line| {
+            let line = line.trim();
+            line == spec.registration || spec.equivalent == Some(line)
+        }) {
         None
     } else {
         if startup.lines().any(|line| {
@@ -577,7 +589,7 @@ fn wire_sanctum(root: &Path, warnings: &mut Vec<ConsoleError>) -> Result<(), Con
     const IMPL: &str = "impl openrust::sanctum::HasApiTokens for User {}";
     const USER: &str = "openrust::auth::model!(crate::app::models::User)";
     const REGISTER: &str = "openrust::auth::model!(crate::app::models::User, sanctum)";
-    const CONFIG: &str = r#"("sanctum".to_owned(), sanctum::load(env)?),"#;
+    const CONFIG: &str = r#"if openrust::foundation::starter::SANCTUM_ENABLED { values.insert("sanctum".to_owned(), sanctum::load(env)?); }"#;
 
     let model = root.join("app/models/user.rs");
     let auth_config = root.join("config/auth.rs");
@@ -600,10 +612,7 @@ fn wire_sanctum(root: &Path, warnings: &mut Vec<ConsoleError>) -> Result<(), Con
             if config_source.matches(USER).count() != 1 {
                 return Err(manual_token_model());
             }
-            let reference = format!(
-                "{{\n                    #[cfg(feature = \"sanctum\")]\n                    {{ {REGISTER} }}\n                    #[cfg(not(feature = \"sanctum\"))]\n                    {{ {USER} }}\n                }}"
-            );
-            Ok(config_source.replacen(USER, &reference, 1))
+            Ok(config_source.replacen(USER, REGISTER, 1))
         })();
         match (add_impl, add_reference) {
             (Ok(model_update), Ok(config_update)) => {
@@ -623,12 +632,15 @@ fn wire_sanctum(root: &Path, warnings: &mut Vec<ConsoleError>) -> Result<(), Con
     let config = root.join("config/mod.rs");
     if root.join("config/sanctum.rs").is_file() && config.is_file() {
         let source = read(&config)?;
-        let updated = source_hook(&source, &config, "mod sanctum;", |line| {
+        let updated = insert_config_hook(&source, &config, "mod sanctum;", |line| {
             line.trim() == "mod services;"
         })
         .and_then(|updated| {
-            source_hook(&updated, &config, CONFIG, |line| {
-                line.trim_start().starts_with(r#"("services".to_owned(),"#)
+            if updated.contains("sanctum::load(") {
+                return Ok(updated);
+            }
+            insert_config_hook(&updated, &config, CONFIG, |line| {
+                line.trim() == "Ok(values)"
             })
         });
         match updated {
@@ -649,9 +661,12 @@ fn source_hook(
         return Ok(source.to_owned());
     }
     let mut updated = insert_before(source, path, statement, anchor)?;
-    updated = insert_before(&updated, path, r#"#[cfg(feature = "sanctum")]"#, |line| {
-        line.trim() == statement
-    })?;
+    updated = insert_before(
+        &updated,
+        path,
+        r#"#[openrust::extension("sanctum")]"#,
+        |line| line.trim() == statement,
+    )?;
     Ok(updated)
 }
 
@@ -852,7 +867,7 @@ fn wire_passport(root: &Path, warnings: &mut Vec<ConsoleError>) -> Result<(), Co
         match insert_before(
             &source,
             &model,
-            "#[cfg(feature = \"passport\")]\nimpl openrust_passport::HasApiTokens for User {\n    fn get_provider_name(&self) -> &str { \"users\" }\n}\n",
+            "#[openrust::extension(\"passport\")]\nimpl openrust_passport::HasApiTokens for User {\n    fn get_provider_name(&self) -> &str { \"users\" }\n}\n",
             |line| line.trim() == "impl Authenticatable for User {",
         ) {
             Ok(updated) => replace(&model, &source, &updated)?,
@@ -887,16 +902,5 @@ fn wire_passport(root: &Path, warnings: &mut Vec<ConsoleError>) -> Result<(), Co
 }
 
 fn configure_passport_unlocked(root: &Path) -> Result<(), ConsoleError> {
-    let path = root.join("config/mod.rs");
-    let source = read(&path)?;
-    let updated = insert_config_hook(&source, &path, "mod passport;", |line| {
-        line.trim() == "mod services;"
-    })?;
-    let updated = insert_config_hook(
-        &updated,
-        &path,
-        r#"("passport".to_owned(), passport::load(env)?),"#,
-        |line| line.trim_start().starts_with(r#"("services".to_owned(),"#),
-    )?;
-    replace(&path, &source, &updated)
+    super::installation::SourceInstallation::configuration(root, "passport", Some("passport"))
 }

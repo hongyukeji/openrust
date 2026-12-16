@@ -725,7 +725,7 @@ where
             .middleware_name("api")
             .middleware_name("sensitive"),
         |router| {
-            let login = router.post("/auth/token", login::<M>)?;
+            let login = router.post("/auth/token", login::<M>);
             login.name("user.tokens.login");
             if fortify.truthy("fortify.limiters.login") {
                 login.middleware_name(format!(
@@ -734,7 +734,7 @@ where
                 ));
             }
             router
-                .post("/auth/token/challenge", challenge::<M>)?
+                .post("/auth/token/challenge", challenge::<M>)
                 .name("user.tokens.challenge");
             let features = Features::new(fortify.config.clone());
             if features
@@ -742,7 +742,7 @@ where
                 .map_err(|_| RoutingError::InvalidAction)?
             {
                 router
-                    .post("/auth/register", super::api::register)?
+                    .post("/auth/register", super::api::register)
                     .name("user.api.register")
                     .middleware_name("throttle:6,1");
             }
@@ -756,11 +756,11 @@ where
                         openrust::routing::ControllerDispatcher::with_form_request::<
                             crate::http::requests::SendPasswordResetLinkRequest,
                         >(super::api::PasswordResetLinkController::store),
-                    )?
+                    )
                     .name("user.api.password.email")
                     .middleware_name("throttle:6,1");
                 router
-                    .post("/auth/reset-password", super::api::reset)?
+                    .post("/auth/reset-password", super::api::reset)
                     .name("user.api.password.update")
                     .middleware_name("throttle:6,1");
             }
@@ -769,7 +769,7 @@ where
                 .map_err(|_| RoutingError::InvalidAction)?
             {
                 router
-                    .post("/auth/email/verification-notification", super::api::resend)?
+                    .post("/auth/email/verification-notification", super::api::resend)
                     .name("user.api.verification.send")
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
@@ -785,7 +785,7 @@ where
                 macro_rules! factor_route {
                     ($method:ident,$path:expr,$handler:ident,$name:expr) => {
                         router
-                            .$method($path, super::two_factor::$handler::<M>)?
+                            .$method($path, super::two_factor::$handler::<M>)
                             .middleware_name("auth:sanctum")
                             .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                             .middleware_name("throttle:10,1")
@@ -842,33 +842,33 @@ where
                 );
             }
             router
-                .post("/auth/confirm", super::confirmation::confirm::<M>)?
+                .post("/auth/confirm", super::confirmation::confirm::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.confirmation");
             router
-                .post("/auth/logout", super::account::logout::<M>)?
+                .post("/auth/logout", super::account::logout::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.tokens.logout");
             router
-                .post("/auth/logout-all", super::account::logout_all::<M>)?
+                .post("/auth/logout-all", super::account::logout_all::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.devices.logout-all");
             router
-                .delete("/user", super::deletion::destroy::<M>)?
+                .delete("/user", super::deletion::destroy::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .middleware_name("throttle:6,1")
                 .name("user.api.destroy");
             router
-                .put("/user/profile-information", super::updates::profile::<M>)?
+                .put("/user/profile-information", super::updates::profile::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.api.profile.update");
             router
-                .put("/user/password", super::updates::password::<M>)?
+                .put("/user/password", super::updates::password::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.api.password.update");
@@ -876,13 +876,13 @@ where
                 .map_err(|_| RoutingError::InvalidAction)?
             {
                 router
-                    .post("/user/profile-photo", super::avatar::store::<M>)?
+                    .post("/user/profile-photo", super::avatar::store::<M>)
                     .middleware_name("throttle:10,1")
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                     .name("user.api.photo.store");
                 router
-                    .delete("/user/profile-photo", super::avatar::destroy::<M>)?
+                    .delete("/user/profile-photo", super::avatar::destroy::<M>)
                     .middleware_name("throttle:10,1")
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
@@ -892,33 +892,33 @@ where
                 .map_err(|_| RoutingError::InvalidAction)?
             {
                 router
-                    .get("/user/sessions", super::device_api::index::<M>)?
+                    .get("/user/sessions", super::device_api::index::<M>)
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                     .name("user.sessions.index");
                 router
-                    .delete("/user/sessions", super::device_api::destroy_others::<M>)?
+                    .delete("/user/sessions", super::device_api::destroy_others::<M>)
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                     .name("user.sessions.destroy-others");
                 router
-                    .delete("/user/sessions/{session}", super::device_api::destroy::<M>)?
+                    .delete("/user/sessions/{session}", super::device_api::destroy::<M>)
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                     .name("user.sessions.destroy");
             }
             router
-                .get("/user/tokens", super::account::tokens::<M>)?
+                .get("/user/tokens", super::account::tokens::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.tokens.index");
             router
-                .post("/user/tokens", super::account::create_token::<M>)?
+                .post("/user/tokens", super::account::create_token::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.tokens.store");
             router
-                .delete("/user/tokens/{token}", super::account::revoke_token::<M>)?
+                .delete("/user/tokens/{token}", super::account::revoke_token::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.tokens.destroy");

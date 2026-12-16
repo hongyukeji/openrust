@@ -51,7 +51,7 @@ async fn response_flash_crosses_exactly_one_request_in_the_same_web_session() {
                 ]
                 .into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|| {
                         Route::get("/draft/write", store_notice)?;

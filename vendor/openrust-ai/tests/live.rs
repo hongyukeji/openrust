@@ -79,7 +79,7 @@ async fn native_responses_websocket_uses_the_named_connection()
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/responses-socket-test", || async {
                     let address = Config::get("responses_fixture_address").unwrap().unwrap();
                     let url = format!("http://{}/edge/v1", address.as_str().unwrap());
@@ -202,7 +202,7 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/live-test", || async {
                     let address = Config::get("live_fixture_address").unwrap().unwrap();
                     let address = address.as_str().unwrap();

@@ -16,7 +16,7 @@ async fn boot_keeps_package_services_and_commands_in_their_application() {
     let root = release.root().to_owned();
     let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
     let host = || {
-        Application::configure(root.clone()).with_config(|_, _| {
+        Application::configure_at(root.clone()).with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"locale":"en","fallback_locale":"en"}),
@@ -25,9 +25,8 @@ async fn boot_keeps_package_services_and_commands_in_their_application() {
     };
     let first = host()
         .with_providers(vec![Box::new(ProbeProvider(resources))])
-        .create()
-        .unwrap();
-    let second = host().create().unwrap();
+        .create();
+    let second = host().create();
     let mut first = Kernel::new(first, Artisan::new());
     let mut second = Kernel::new(second, Artisan::new());
     let (first_result, second_result) = tokio::join!(first.bootstrap(), second.bootstrap());

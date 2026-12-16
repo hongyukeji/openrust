@@ -5,7 +5,7 @@ use ::image::{
 };
 
 use super::{
-    Error, Format, Limits, Result, directory_dimensions, legacy_dimensions,
+    Error, Format, Limits, Result,
     metadata::{self, Metadata},
 };
 
@@ -31,43 +31,6 @@ pub(super) fn identify(bytes: &[u8]) -> Result<Format> {
     Format::try_from(::image::guess_format(bytes).map_err(decode_error)?)
 }
 
-/// Reads image metadata without decoding pixels or applying EXIF orientation.
-/// 读取已编码图片的宽高，无需解码像素。
-pub fn encoded_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    match bytes.first_chunk::<4>()? {
-        b"II*\0" => return directory_dimensions::tiff(bytes, true),
-        b"MM\0*" => return directory_dimensions::tiff(bytes, false),
-        b"\0\0\x01\0" => return directory_dimensions::ico(bytes),
-        b"FORM" => return legacy_dimensions::iff(bytes),
-        _ if bytes.starts_with(b"FWS") => return legacy_dimensions::swf(bytes),
-        _ if bytes.starts_with(b"CWS") => return legacy_dimensions::swc(bytes),
-        _ if bytes.starts_with(b"\xff\x4f\xff") => return directory_dimensions::jpeg2000(bytes),
-        _ if bytes.starts_with(b"8BP") => return directory_dimensions::psd(bytes),
-        _ if bytes.starts_with(b"\0\0\0\x0cjP  \r\n\x87\n") => {
-            return directory_dimensions::jp2(&bytes[12..]);
-        }
-        _ => {}
-    }
-    let dimensions = match identify(bytes) {
-        Err(_) => return legacy_dimensions::wbmp(bytes).or_else(|| legacy_dimensions::xbm(bytes)),
-        Ok(Format::Avif | Format::Heic) => {
-            use oxideav_heif::{HeifFile, props::ItemProperties};
-            let file = HeifFile::parse_borrowed(bytes).ok()?;
-            let meta = file.meta().ok()?;
-            let props = ItemProperties::resolve(meta, file.primary_item().ok()?.id).ok()?;
-            let size = props.ispe()?;
-            (size.width, size.height)
-        }
-        Ok(Format::Jxl) => return None,
-        Ok(_) => ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()?
-            .into_dimensions()
-            .ok()?,
-    };
-    (dimensions.0 > 0 && dimensions.1 > 0).then_some(dimensions)
-}
-
 pub(super) fn decode(
     contents: &[u8],
     format: Format,
@@ -76,6 +39,7 @@ pub(super) fn decode(
 ) -> Result<(DynamicImage, Option<Orientation>)> {
     let decoder_limits = decoder_limits(limits);
     let (image, orientation) = match format {
+        #[cfg(feature = "avif")]
         Format::Avif => (decode_avif(contents, limits)?, None),
         Format::Heic => (decode_heic(contents, limits)?, None),
         Format::Jxl => {
@@ -122,6 +86,7 @@ pub(super) fn decoder_limits(limits: Limits) -> ::image::Limits {
     decoder
 }
 
+#[cfg(feature = "avif")]
 fn decode_avif(contents: &[u8], limits: Limits) -> Result<DynamicImage> {
     let backend = imgalifier_avif::Av1Backend {
         max_pixels: u32::try_from(limits.max_pixels).unwrap_or(u32::MAX),
@@ -204,6 +169,9 @@ pub(super) fn encode(
             metadata::write_jpeg_profiles(&mut bytes, metadata)?;
             return Ok(bytes);
         }
+        #[cfg(not(feature = "avif"))]
+        Format::Avif => return Err(Error::UnsupportedFormat),
+        #[cfg(feature = "avif")]
         Format::Avif => {
             let encoder =
                 ::image::codecs::avif::AvifEncoder::new_with_speed_quality(&mut bytes, 8, quality)
@@ -306,6 +274,7 @@ pub(super) fn decode_error(error: ::image::ImageError) -> Error {
     }
 }
 
+#[cfg(feature = "avif")]
 fn avif_error(error: imgalifier_avif::Error) -> Error {
     match error {
         imgalifier_avif::Error::LimitExceeded(_) => Error::DimensionsTooLarge,

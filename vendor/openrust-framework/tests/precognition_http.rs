@@ -221,13 +221,13 @@ fn routes() -> Result<(), RoutingError> {
                 .post(
                     "/form",
                     ControllerDispatcher::with_form_request(Controller::store),
-                )?
+                )
                 .middleware(Arc::new(Early));
-            router.post("/plain", ControllerDispatcher::new(Controller::plain))?;
-            router.post("/closure", plain)?;
-            router.post("/injected", injected)?;
-            router.post("/view", precognitive_view)?;
-            router.post("/api-response", precognitive_api)?;
+            router.post("/plain", ControllerDispatcher::new(Controller::plain));
+            router.post("/closure", plain);
+            router.post("/injected", injected);
+            router.post("/view", precognitive_view);
+            router.post("/api-response", precognitive_api);
             Ok(())
         },
     )?;
@@ -240,14 +240,13 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 async fn start(counters: Arc<Counters>) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
         })
         .with_providers(vec![Box::new(Provider(counters))])
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     serve(app).await
 }
 async fn serve(app: Application) -> (SocketAddr, tokio::task::JoinHandle<()>) {
@@ -596,7 +595,7 @@ fn session_routes() -> Result<(), RoutingError> {
     Route::group(
         RouteGroup::new().middleware(Arc::new(SessionProbe)),
         |router| {
-            router.get("/state", plain)?;
+            router.get("/state", plain);
             router.r#match(&[Method::GET, Method::POST], "/raw", plain)?;
             router
                 .r#match(&[Method::GET, Method::POST], "/precog", plain)?
@@ -607,7 +606,7 @@ fn session_routes() -> Result<(), RoutingError> {
 }
 #[tokio::test]
 async fn confirmed_precognition_preserves_session_flash_csrf_and_previous_url() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 (
@@ -620,9 +619,8 @@ async fn confirmed_precognition_preserves_session_flash_csrf_and_previous_url() 
                 ),
             ]))
         })
-        .with_routing(Routing::default().web(session_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(session_routes))
+        .create();
     let (addr, server) = serve(app).await;
     async fn web(addr: SocketAddr, method: &str, path: &str, headers: &str) -> String {
         let mut stream = TcpStream::connect(addr).await.unwrap();

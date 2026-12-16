@@ -43,10 +43,9 @@ impl Root {
         root
     }
     fn kernel(&self) -> Kernel {
-        let app = Application::configure(self.0.clone())
+        let app = Application::configure_at(self.0.clone())
             .with_providers(vec![Box::new(FortifyResourcesServiceProvider)])
-            .create()
-            .unwrap();
+            .create();
         Kernel::new(app, Artisan::new())
     }
     fn read(&self, path: &str) -> String {
@@ -308,7 +307,7 @@ impl Root {
     fn user_kernel(&self) -> UserKernel {
         UserKernel(
             openrust::testing::TestApp::create(|_| {
-                Application::configure(self.0.clone())
+                Application::configure_at(self.0.clone())
                     .with_providers(vec![Box::new(FortifyResourcesServiceProvider)])
             })
             .unwrap(),
@@ -358,7 +357,9 @@ async fn user_web_preset_registers_optional_resources_and_preserves_edits() {
                 .count(),
             1
         );
-        assert!(providers.contains("#[cfg(feature = \"fortify\")]"));
+        assert!(providers.contains("openrust::providers!["));
+        assert!(providers.contains("@ \"fortify\" => Box::new(crate::app::providers::user_service_provider::UserServiceProvider)"));
+        assert!(!providers.contains("#[cfg("));
         assert_eq!(
             root.read("app/http/mod.rs")
                 .matches("mod resources;")
@@ -494,7 +495,7 @@ async fn user_preset_extends_a_previously_installed_fortify_provider_list() {
     );
     assert!(
         root.read("bootstrap/providers.rs")
-            .contains("let providers: Vec")
+            .contains("openrust::providers![")
     );
     assert_eq!(
         root.user_kernel()
@@ -576,6 +577,12 @@ async fn user_preset_keeps_the_public_api_information_route_and_adds_authenticat
         assert!(source.contains("ApiController::index"));
         assert!(source.contains("auth:sanctum"));
         assert!(source.contains("UserResource::current"));
+        assert_eq!(
+            root.read("app/models/user.rs")
+                .matches("pub credential_version: Option<u64>,")
+                .count(),
+            1
+        );
     }
 }
 
@@ -616,11 +623,11 @@ async fn user_preset_preserves_current_password_and_registration_actions() {
         );
     }
     let action = root.read("app/actions/fortify/mod.rs");
-    assert!(action.contains("credentials::change_password"));
+    assert!(action.contains("openrust_fortify::starter::save_password("));
     assert!(action.contains("fn custom_rule() {}"));
     assert!(
         root.read("app/actions/fortify/create_new_user.rs")
-            .contains("credentials::refresh_created")
+            .contains("openrust_fortify::starter::prepare_created_user(")
     );
     assert_eq!(
         root.read("app/models/user.rs")

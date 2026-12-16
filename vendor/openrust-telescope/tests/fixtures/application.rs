@@ -117,7 +117,7 @@ fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
-    Ok(Application::configure(std::env::var("APP_BASE_PATH")?.into())
+    Ok(Application::configure_at(std::env::var("APP_BASE_PATH")?.into())
         .with_config(|base, _| Ok(std::collections::BTreeMap::from([
             ("app".into(),json!({"env":"local","debug":false,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
             ("database".into(),json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":base.join("database.sqlite")}}})),
@@ -127,8 +127,8 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
             ("telescope".into(),json!({"path":"diagnostics/telescope","domain":"127.0.0.1","enabled":std::env::var("TELESCOPE_PROBE_DISABLED").as_deref()!=Ok("1")})),
         ])))
         .with_providers(vec![Box::new(TelescopeServiceProvider),Box::new(ProbeProvider)])
-        .with_routing(Routing::default().api(routes))
-        .create()?)
+        .with_route_files(Routing::default().api(routes))
+        .try_create()?)
 }
 #[cfg(all(windows, target_env = "msvc"))]
 fn main() -> std::process::ExitCode {

@@ -20,6 +20,7 @@ enum ReplayContent {
     },
     OllamaThinking(String),
     ResponsesItems(Vec<Value>),
+    #[cfg(feature = "bedrock")]
     BedrockBlocks(Vec<Value>),
     AnthropicBlocks(Vec<Value>),
     GeminiContent(Value),
@@ -61,7 +62,15 @@ impl ProviderReplay {
         } else if let Some(items) = source.get("responses_items").and_then(Value::as_array) {
             ReplayContent::ResponsesItems(items.clone())
         } else if let Some(blocks) = source.get("bedrock_blocks").and_then(Value::as_array) {
-            ReplayContent::BedrockBlocks(blocks.clone())
+            #[cfg(feature = "bedrock")]
+            {
+                ReplayContent::BedrockBlocks(blocks.clone())
+            }
+            #[cfg(not(feature = "bedrock"))]
+            {
+                let _ = blocks;
+                return None;
+            }
         } else if let Some(steps) = source.get("interaction_steps").and_then(Value::as_array) {
             ReplayContent::GeminiInteractionSteps(steps.clone())
         } else if let Some(blocks) = source
@@ -132,6 +141,7 @@ impl ProviderReplay {
         }
     }
 
+    #[cfg(feature = "bedrock")]
     pub(crate) fn bedrock_blocks(&self, scope: &str, model: &str) -> Option<&[Value]> {
         match self.for_scope(scope, model)? {
             ReplayContent::BedrockBlocks(blocks) => Some(blocks),

@@ -73,13 +73,13 @@ async fn partial_reload_uses_the_declared_channels_and_names() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 router
-                    .get("/orders", dashboard)?
+                    .get("/orders", dashboard)
                     .middleware(inertia::middleware(Pages));
                 router.get("/invalid", || async {
                     inertia::on(&OrderUpdated(false)).map(|_| "invalid")
-                })?;
+                });
                 Ok(())
             }))
     })

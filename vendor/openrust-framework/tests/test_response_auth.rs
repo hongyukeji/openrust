@@ -190,7 +190,7 @@ fn app(marked_pages: bool) -> TestApp {
                 })),
             ].into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(move || {
                         Route::get("/account", || "account")?;
@@ -553,7 +553,7 @@ async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
 #[tokio::test]
 async fn conflicting_page_marks_fail_route_boot() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|| {
+        builder.with_route_files(Routing::default().routes(|| {
             Route::get("/login", login_page)?;
             Route::get("/other", second_login_page)?;
             Ok(())
@@ -576,7 +576,7 @@ async fn browsers_reach_the_marked_login_over_tcp() {
     use tokio::net::TcpListener;
 
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
@@ -588,13 +588,12 @@ async fn browsers_reach_the_marked_login_over_tcp() {
             ]
             .into())
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
             Route::get("/profile/{section}", profile)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.container()
         .make::<AuthManager>()

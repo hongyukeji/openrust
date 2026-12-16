@@ -4,6 +4,7 @@ mod broadcast_channel;
 mod database_channel;
 mod mail_channel;
 mod slack_channel;
+#[cfg(feature = "sms")]
 mod sms_channel;
 
 use super::{Notifiable, Notification, NotificationFuture, NotificationResult};
@@ -12,6 +13,7 @@ pub use broadcast_channel::{BroadcastChannel, BroadcastNotificationCreated};
 pub use database_channel::DatabaseChannel;
 pub use mail_channel::MailChannel;
 pub use slack_channel::SlackChannel;
+#[cfg(feature = "sms")]
 pub use sms_channel::SmsChannel;
 
 /// The result of a channel delivery, available to notification events.

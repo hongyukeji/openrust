@@ -61,7 +61,7 @@ async fn app() -> TestApp {
         .with_exceptions(|e| {
             e.should_render_json_when(|_, _| true);
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/failure", fail)?;
             Route::get("/invalid", invalid)?;
             Ok(())

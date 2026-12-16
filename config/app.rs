@@ -155,7 +155,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         | 公共目录
         |--------------------------------------------------------------------------
         |
-        | APP_PUBLIC_PATH 指定应用公共目录，网站磁盘及访问前缀在 filesystems 配置。
+        | APP_PUBLIC_PATH 指定框架自动提供静态文件的公共目录。
         |
         */
         "public_path": public_path,

@@ -1,5 +1,7 @@
 # 中间件
 
+应用的 Web 组在 `bootstrap/app.rs` 中通过 `web.append(default_middleware)` 注册默认中间件。它定义在 `app/http/middleware/mod.rs`，默认将请求交给下一层。
+
 扩展注册时可通过 `registrar.middleware()` 配置中间件。应用的 `with_middleware` 回调在扩展配置之后执行。
 
 在 `bootstrap/app.rs` 的 `with_middleware` 闭包中配置全局中间件，使用 `append` 追加或 `prepend` 前置。用 `RouteGroup::middleware` 为路由组设置中间件，用 `Route::middleware` 为单条路由设置中间件。
@@ -62,7 +64,7 @@ async fn match_parity(
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/articles/{id}", || "Article")?
+    router.get("/articles/{id}", || "Article")
         .middleware(match_parity(0));
     Ok(())
 }
@@ -105,7 +107,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 默认 `api` 组不启用限流。先按[路由限流](routing.md#定义限流器)在服务提供者的 `boot` 方法中注册命名策略，再在 `with_middleware` 中启用：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.throttle_api(Some("api"), false);
 })
 ```
@@ -186,13 +188,13 @@ fn stamp(mut request: http::Request<Body>) -> http::Request<Body> {
 }
 
 fn routes(route: &mut Router) -> Result<(), RoutingError> {
-    route.get("/status", || async { "Up" })?
+    route.get("/status", || async { "Up" })
         .middleware(layer(MapRequestLayer::new(stamp)));
     Ok(())
 }
 
 fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_middleware(|middleware| {
+    builder.with_middleware(|middleware, _| {
         middleware.prepend(layer(MapRequestLayer::new(stamp)));
     })
 }

@@ -619,46 +619,46 @@ fn rule_error_budget(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>
 
 fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router
-        .post("/posts/{id}", store)?
+        .post("/posts/{id}", store)
         .middleware_name("precognitive");
-    router.post("/explicit", explicit)?;
-    router.post("/facade", via_facade)?;
-    router.post("/parse-draft", parse_draft)?;
-    router.post("/parse-current-draft", parse_current_draft)?;
-    router.post("/parse-strict-draft", parse_strict_draft)?;
-    router.post("/validate-strict-draft", validate_strict_draft)?;
-    router.post("/validate-draft", save_draft)?;
-    router.post("/budget/validate", validate_error_budget)?;
-    router.post("/budget/parse", parse_error_budget)?;
-    router.post("/budget/parse-keyed", parse_keyed_error_budget)?;
-    router.post("/decode/tracked-sequence", parse_tracked_sequence)?;
-    router.post("/decode/json-sequence", decode_tracked_sequence)?;
-    router.post("/decode/fixed-sequence", decode_fixed_sequence)?;
-    router.post("/decode/tickets", decode_ticket_batch)?;
-    router.post("/budget/rules/{mode}", rule_error_budget)?;
+    router.post("/explicit", explicit);
+    router.post("/facade", via_facade);
+    router.post("/parse-draft", parse_draft);
+    router.post("/parse-current-draft", parse_current_draft);
+    router.post("/parse-strict-draft", parse_strict_draft);
+    router.post("/validate-strict-draft", validate_strict_draft);
+    router.post("/validate-draft", save_draft);
+    router.post("/budget/validate", validate_error_budget);
+    router.post("/budget/parse", parse_error_budget);
+    router.post("/budget/parse-keyed", parse_keyed_error_budget);
+    router.post("/decode/tracked-sequence", parse_tracked_sequence);
+    router.post("/decode/json-sequence", decode_tracked_sequence);
+    router.post("/decode/fixed-sequence", decode_fixed_sequence);
+    router.post("/decode/tickets", decode_ticket_batch);
+    router.post("/budget/rules/{mode}", rule_error_budget);
     router
-        .post("/owned/{id}", owned_request)?
+        .post("/owned/{id}", owned_request)
         .middleware_name("precognitive");
     router
-        .post("/borrow/{id}", borrow_request)?
+        .post("/borrow/{id}", borrow_request)
         .middleware_name("precognitive");
-    router.post("/teams", rename)?;
-    router.post("/profile", profile)?;
-    router.patch("/profile/edit", edit)?;
+    router.post("/teams", rename);
+    router.post("/profile", profile);
+    router.patch("/profile/edit", edit);
     router
-        .post("/policy/{post}", update_article)?
+        .post("/policy/{post}", update_article)
         .model::<PolicyPost>("post")?;
-    router.post("/policy-implicit/{post}", update_implicit_article)?;
+    router.post("/policy-implicit/{post}", update_implicit_article);
     router
-        .post("/policy-mixed/{first}/{second}", mixed_articles)?
+        .post("/policy-mixed/{first}/{second}", mixed_articles)
         .model::<PolicyPost>("first")?;
-    router.post("/policy-public", public_article)?;
-    router.get("/policy-before", policy_before)?;
-    router.get("/policy-before-async", policy_before_async)?;
-    router.get("/policy-before-fallback", policy_before_fallback)?;
-    router.post("/policy-can", can_create)?;
+    router.post("/policy-public", public_article);
+    router.get("/policy-before", policy_before);
+    router.get("/policy-before-async", policy_before_async);
+    router.get("/policy-before-fallback", policy_before_fallback);
+    router.post("/policy-can", can_create);
     router
-        .post("/policy-compare/{first}/{second}/{third}", compare_articles)?
+        .post("/policy-compare/{first}/{second}/{third}", compare_articles)
         .model::<PolicyPost>("first")?
         .model::<PolicyPost>("second")?
         .model::<PolicyPost>("third")?;
@@ -674,11 +674,11 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 ("database".into(), json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":root.join("policy.sqlite")}}})),
             ].into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.skip_trim_strings_when(|request| request.uri().path().starts_with("/api/policy"));
             middleware.convert_empty_strings_to_null(|request| request.uri().path().starts_with("/api/policy"));
         })
-        .with_routing(Routing::default().api(routes))
+        .with_route_files(Routing::default().api(routes))
 }
 
 async fn post(
@@ -722,9 +722,7 @@ fn json_body(response: &str) -> Value {
 #[tokio::test]
 async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indices() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -833,9 +831,7 @@ async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indice
 #[tokio::test]
 async fn json_sequence_reuses_successful_placeholder_text_for_repeated_fields() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -865,9 +861,7 @@ async fn json_sequence_reuses_successful_placeholder_text_for_repeated_fields() 
 #[tokio::test]
 async fn generated_validation_errors_respect_field_and_byte_limits_over_real_tcp() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -952,9 +946,7 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
     assert!(SignedInUser.can(PostPolicy::create, ()).await.unwrap());
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("policy.sqlite")).unwrap();
-    let mut app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let mut app = build(Application::configure_at(root.path().to_owned())).create();
     app.boot().await.unwrap();
     app.make::<AuthManager>()
         .await
@@ -1100,9 +1092,7 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
 #[tokio::test]
 async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let mut app = build(Application::configure_at(root.path().to_owned())).create();
     app.boot().await.unwrap();
     app.make::<AuthManager>()
         .await

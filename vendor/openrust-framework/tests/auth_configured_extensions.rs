@@ -12,7 +12,7 @@ fn request() -> Request {
     Request::from_parts(parts, body)
 }
 async fn application() -> Application {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "auth".into(),
@@ -24,8 +24,7 @@ async fn application() -> Application {
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app
 }

@@ -58,8 +58,8 @@ async fn store(Valid(device): Valid<Device>) -> Json<Value> {
 }
 
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_routing(Routing::default().api(|router: &mut Router| {
-        router.post("/device", store)?;
+    builder.with_route_files(Routing::default().api(|router: &mut Router| {
+        router.post("/device", store);
         Ok(())
     }))
 }

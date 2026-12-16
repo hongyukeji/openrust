@@ -383,13 +383,12 @@ async fn facade_sink_and_resource_writes_match_saved_php_reference() {
     let request = Arc::new(Mutex::new(None));
     let captured = request.clone();
     let output = path.clone();
-    let mut app = Application::configure(temp.path().to_path_buf())
+    let mut app = Application::configure_at(temp.path().to_path_buf())
         .booted_sync(move |_| {
             *captured.lock().unwrap() = Some(Http::sink(output.clone())?);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let (listener, url) = server().await;
     let task = tokio::spawn(async move {

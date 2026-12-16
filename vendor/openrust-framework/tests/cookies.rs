@@ -168,7 +168,7 @@ async fn transport(
 }
 
 async fn start(key: u8, previous: Option<u8>) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale": "en"})),
@@ -181,7 +181,7 @@ async fn start(key: u8, previous: Option<u8>) -> (SocketAddr, tokio::task::JoinH
             ]
             .into())
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             let encrypter = Encrypter::new([key; 32], Cipher::Aes256Cbc)
                 .unwrap()
                 .previous_keys(previous.into_iter().map(|byte| vec![byte; 32]).collect())
@@ -196,14 +196,13 @@ async fn start(key: u8, previous: Option<u8>) -> (SocketAddr, tokio::task::JoinH
                 ],
             );
         })
-        .with_routing(Routing::default().web(register).api(
+        .with_route_files(Routing::default().web(register).api(
             |router: &mut openrust::routing::Router| {
-                router.get("/read-native", read_native)?;
+                router.get("/read-native", read_native);
                 Ok(())
             },
         ))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

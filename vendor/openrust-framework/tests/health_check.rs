@@ -99,14 +99,14 @@ async fn health_endpoint_negotiates_html_and_json_and_reports_failed_diagnostics
     for (failing, debug) in [(false, false), (true, false), (true, true)] {
         let root = tempfile::tempdir().unwrap();
         let reports = Arc::new(AtomicUsize::new(0));
-        let application = Application::configure(root.path().to_owned())
+        let application = Application::configure_at(root.path().to_owned())
             .with_config(if debug {
                 |_, _| Ok([("app".into(), json!({"debug": true}))].into())
             } else {
                 |_, _| Ok([("app".into(), json!({"name": "<Health & \"Check\">"}))].into())
             })
             .with_providers(vec![Box::new(Probe(failing))])
-            .with_routing(Routing::default().health("/up"))
+            .with_route_files(Routing::default().health("/up"))
             .with_exceptions({
                 let reports = reports.clone();
                 move |exceptions| {
@@ -116,8 +116,7 @@ async fn health_endpoint_negotiates_html_and_json_and_reports_failed_diagnostics
                     });
                 }
             })
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

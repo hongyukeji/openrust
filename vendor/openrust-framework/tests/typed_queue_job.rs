@@ -281,7 +281,7 @@ async fn typed_job_dispatches_through_the_actual_http_queue() {
             .with_services(|services| {
                 services.instance(Recorded::default());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/typed-job", || async {
                     let id = Notice {
                         message: "hello".into(),
@@ -443,7 +443,7 @@ async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() 
             .with_services(|services| {
                 services.instance(Recorded::default());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/fake-job", || async {
                     let id = Notice {
                         message: "http".into(),
@@ -618,7 +618,7 @@ async fn typed_event_fake_records_http_and_artisan_in_its_application() {
                         },
                     );
                 })
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/fake-event", || async {
                         FakeEvent(1).dispatch().await?;
                         FakeEvent(2).dispatch_background()?;
@@ -1105,7 +1105,7 @@ async fn typed_background_process_fixture() {
             std::fs::write(&self.0, b"dropped").unwrap();
         }
     }
-    let mut builder = openrust::Application::configure(root.clone());
+    let mut builder = openrust::Application::configure_at(root.clone());
     if mode == "prerender" {
         builder = builder.with_providers(vec![Box::new(SlowBoot)]);
     }
@@ -1130,7 +1130,7 @@ async fn typed_background_process_fixture() {
                 std::fs::write(root.join("finished"), mode.as_str().unwrap()).unwrap();
             });
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .web(|| {
                     Route::get("/background-event", || async {
@@ -1160,8 +1160,7 @@ async fn typed_background_process_fixture() {
                     Ok(())
                 }),
         )
-        .create()
-        .unwrap();
+        .create();
     if mode != "artisan" {
         app.start().await.unwrap();
     } else {
@@ -1591,7 +1590,7 @@ async fn typed_sync_event_listeners_respect_transaction_timing() {
             .with_services(|services| {
                 services.instance(MiddlewareEvents::default());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/typed-event", || async {
                     event::dispatch(TypedSyncEvent("http")).await?;
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
@@ -6230,7 +6229,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
-    let builder = openrust::Application::configure(root);
+    let builder = openrust::Application::configure_at(root);
     let mut builder = if std::env::var_os("TYPED_WORKER_TENANT").is_some() {
         builder.with_config(tenant_database_config)
     } else {
@@ -6247,7 +6246,7 @@ async fn typed_worker_fixture() {
             openrust::bus::events::BatchDispatched::NAME,
         ))]);
     }
-    let app = builder.create().unwrap();
+    let app = builder.create();
     let connection = std::env::var("TYPED_WORKER_CONNECTION").unwrap_or_else(|_| "database".into());
     let mut args = vec![
         "queue:work",

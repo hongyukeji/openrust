@@ -110,24 +110,23 @@ fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 }
 
 fn application(root: &Path, candidates: Option<Vec<&'static str>>) -> Application {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"locale":"en", "fallback_locale":"en"}),
             )]))
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             if let Some(candidates) = candidates {
                 middleware.set_locale(&candidates).unwrap();
             }
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
         .create()
-        .unwrap()
 }
 
 async fn kernel(root: &Path, candidates: Option<Vec<&'static str>>) -> Kernel {
@@ -228,7 +227,7 @@ async fn discovery_uses_selected_language_root_and_provider_registered_sources()
     write(root.path(), "lang/de/messages.json");
     write(root.path(), "resources/lang/en/messages.json");
     write(root.path(), "extra/ja/messages.json");
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -237,15 +236,14 @@ async fn discovery_uses_selected_language_root_and_provider_registered_sources()
             .into())
         })
         .with_providers(vec![Box::new(ExtraSource(root.path().join("extra")))])
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.locale_using(|_| Ok(Some("ja".into())));
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut selected = Kernel::new(app);
     selected.bootstrap().await.unwrap();
     assert_eq!(
@@ -265,7 +263,7 @@ async fn discovery_uses_selected_language_root_and_provider_registered_sources()
 async fn failed_explicit_configuration_retains_automatic_discovery() {
     let root = tempfile::tempdir().unwrap();
     write(root.path(), "lang/ja/messages.json");
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -273,15 +271,14 @@ async fn failed_explicit_configuration_retains_automatic_discovery() {
             )]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             assert!(middleware.set_locale(&["zh_CN"]).is_err());
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut selected = Kernel::new(app);
     selected.bootstrap().await.unwrap();
     assert_eq!(
@@ -296,19 +293,19 @@ fn configured_application(
     explicit: Option<Vec<&'static str>>,
 ) -> Application {
     fs::write(root.join("supported.json"), value.to_string()).unwrap();
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|base, _| {
             let value: serde_json::Value = serde_json::from_slice(&fs::read(base.join("supported.json")).unwrap()).unwrap();
             Ok(BTreeMap::from([("app".into(), serde_json::json!({"locale":"en", "fallback_locale":"en", "supported_locales":value}))]))
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             if let Some(candidates) = explicit { middleware.set_locale(&candidates).unwrap(); }
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create().unwrap()
+        .create()
 }
 
 #[tokio::test]

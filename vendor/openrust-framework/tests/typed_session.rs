@@ -91,13 +91,13 @@ async fn rewrite_after_dispatch(request: &mut Request, next: BorrowedNext<'_>) -
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router
-        .get("/typed-session/start", start)?
+        .get("/typed-session/start", start)
         .middleware(rewrite_after_dispatch());
-    router.get("/typed-session/read", read)?;
-    router.get("/typed-session/keep", keep)?;
-    router.get("/typed-session/rotate", rotate)?;
-    router.get("/typed-session/invalidate", invalidate)?;
-    router.get("/typed-session/flush", flush)?;
+    router.get("/typed-session/read", read);
+    router.get("/typed-session/keep", keep);
+    router.get("/typed-session/rotate", rotate);
+    router.get("/typed-session/invalidate", invalidate);
+    router.get("/typed-session/flush", flush);
     Ok(())
 }
 
@@ -116,8 +116,8 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
                 }
                 Ok(settings)
             })
-            .with_routing(Routing::default().web(routes).api(|router: &mut Router| {
-                router.get("/typed-session/read", read)?;
+            .with_route_files(Routing::default().web(routes).api(|router: &mut Router| {
+                router.get("/typed-session/read", read);
                 Ok(())
             }))
     })

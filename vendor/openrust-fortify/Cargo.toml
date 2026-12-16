@@ -11,7 +11,7 @@ version = 1
 providers = true
 
 [features]
-sanctum = ["openrust/sanctum"]
+sanctum = ["openrust/sanctum", "openrust/image"]
 socialite = ["dep:openrust-socialite", "sanctum"]
 
 [dependencies]

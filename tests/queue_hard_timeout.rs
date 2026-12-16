@@ -806,11 +806,11 @@ mod acceptance {
 
     fn routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.get("/callback/{kind}", dispatch_probe)?;
-        router.get("/runtime", runtime_probe)?;
-        router.get("/bus", bus_probe)?;
-        router.get("/external-chain/{driver}", external_chain)?;
-        router.get("/driver/{driver}/{kind}", driver_probe)?;
+        router.get("/callback/{kind}", dispatch_probe);
+        router.get("/runtime", runtime_probe);
+        router.get("/bus", bus_probe);
+        router.get("/external-chain/{driver}", external_chain);
+        router.get("/driver/{driver}/{kind}", driver_probe);
         Ok(router)
     }
 
@@ -900,7 +900,7 @@ mod acceptance {
 
     fn application(root: PathBuf) -> Result<Application, SetupError> {
         let report_root = root.clone();
-        Ok(Application::configure(root.clone())
+        Ok(Application::configure_at(root.clone())
             .with_config(|base, env| {
                 let name = base.file_name().unwrap().to_str().unwrap();
                 let backend = name.rsplit('-').next().unwrap();
@@ -961,7 +961,7 @@ mod acceptance {
                 Ok(config.into_iter().collect())
             })
             .with_providers(vec![Box::new(Provider(root))])
-            .with_routing(Routing::new(routes))
+            .with_route_files(Routing::new(routes))
             .with_artisan_commands(register_schedule)
             .with_exceptions(move |exceptions| {
                 exceptions.dont_retry::<HardPolicyError>();
@@ -974,7 +974,7 @@ mod acceptance {
                     }
                 });
             })
-            .create()?)
+            .try_create()?)
     }
 
     struct TempRoot(PathBuf);

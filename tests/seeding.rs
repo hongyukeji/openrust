@@ -1987,11 +1987,10 @@ async fn seeder_command_fixture() {
     let args: Vec<String> =
         serde_json::from_str(&std::env::var("SEED_FIXTURE_ARGS").unwrap()).unwrap();
     let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
-    let mut app = Application::configure(root.into())
+    let mut app = Application::configure_at(root.into())
         .with_config(load)
         .with_providers(vec![Box::new(Provider)])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().get::<DatabaseManager>("db").unwrap();
     let status = app.handle_command(&args).await.unwrap();
@@ -7778,11 +7777,10 @@ async fn artisan_faker_is_shared_by_application_and_locale_on_mysql() {
     // Run in one process so a process-wide Faker cache cannot pass this test.
     for _ in 0..2 {
         let root = Root::new();
-        let mut app = Application::configure(root.0.clone())
+        let mut app = Application::configure_at(root.0.clone())
             .with_config(load)
             .with_providers(vec![Box::new(Provider)])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         // The fixture defaults to SQLite unless the test explicitly installs its MySQL connection.
         let config = app

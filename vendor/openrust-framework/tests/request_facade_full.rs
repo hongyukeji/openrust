@@ -430,11 +430,11 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
 }
 async fn kernel_with_policy(policy: openrust::http::MethodOverride) -> (tempfile::TempDir, Kernel) {
     let root = tempfile::tempdir().unwrap();
-    let app=Application::configure(root.path().to_path_buf()).with_config(|_,_|Ok(BTreeMap::from([
+    let app=Application::configure_at(root.path().to_path_buf()).with_config(|_,_|Ok(BTreeMap::from([
         ("app".into(),json!({"env":"testing","key":"a".repeat(32),"locale":"en","supported_locales":[]})),
         ("session".into(),json!({"driver":"array"})),
-    ]))).with_middleware(move |middleware| { middleware.method_override(policy); middleware.prevent_request_forgery(["*"], false, false); })
-        .with_routing(Routing::default().api(routes).web(web_routes)).create().unwrap();
+    ]))).with_middleware(move |middleware, _| { middleware.method_override(policy); middleware.prevent_request_forgery(["*"], false, false); })
+        .with_route_files(Routing::default().api(routes).web(web_routes)).create();
     app.container()
         .bind::<FacadeController, _>(|container| {
             Ok(Arc::new(FacadeController {
@@ -808,7 +808,7 @@ async fn signature_facade_uses_current_request_and_query_exclusions() {
                 "absolute":Url::signed_route("signed",&[],None,SignatureMode::Absolute).map_err(|source|HttpError::Internal{source:source.into()})?,
                 "relative":Url::signed_route("signed",&[],None,SignatureMode::Relative).map_err(|source|HttpError::Internal{source:source.into()})?
             }))
-        })?;
+        });
         router
             .get("/signed", || async {
                 Ok::<_, HttpError>(json!({
@@ -817,15 +817,15 @@ async fn signature_facade_uses_current_request_and_query_exclusions() {
                     "ignore_absolute":R::has_valid_signature_while_ignoring(&["utm"],true)?,
                     "ignore_relative":R::has_valid_relative_signature_while_ignoring(&["utm"])?
                 }))
-            })?
+            })
             .name("signed");
         Ok(router)
     }
     let root = tempfile::tempdir().unwrap();
-    let app=Application::configure(root.path().to_path_buf()).with_config(|_,_|Ok(BTreeMap::from([
+    let app=Application::configure_at(root.path().to_path_buf()).with_config(|_,_|Ok(BTreeMap::from([
         ("app".into(),json!({"env":"testing","key":"a".repeat(32),"locale":"en","supported_locales":[]})),
         ("session".into(),json!({"driver":"array"})),
-    ]))).with_routing(Routing::new(register)).create().unwrap();
+    ]))).with_route_files(Routing::new(register)).create();
     let mut k = Kernel::new(app);
     k.bootstrap().await.unwrap();
     let (_, urls) = call(&k, Method::GET, "/sign", &[], "").await;

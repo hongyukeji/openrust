@@ -80,7 +80,7 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
         "@error('admin', 'article')<span>{{ $message }}</span>@else<span>clean</span>@enderror",
     )
     .unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 (
@@ -93,27 +93,27 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
                 ),
             ]))
         })
-        .with_middleware(|m| {
+        .with_middleware(|m, _| {
             m.prevent_request_forgery(["web/*"], false, false);
         })
         .with_singletons::<String, _>(|_| Ok(Arc::new("injected".into())))
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
             for path in ["/strict", "/default", "/relaxed"] {
-                r.post(path, validate)?;
+                r.post(path, validate);
             }
             for path in [
                 "/preflight/strict",
                 "/preflight/default",
                 "/preflight/relaxed",
             ] {
-                r.post(path, || Response::empty(StatusCode::OK))?
+                r.post(path, || Response::empty(StatusCode::OK))
                     .middleware_name("precognitive")
                     .middleware(Arc::new(ValidateBeforeDispatch));
             }
-            r.post("/web/strict", validate)?.middleware_name("web");
-            r.get("/errors", errors)?.middleware_name("web");
-            r.get("/error-page", || openrust::view::view("errors-probe", ()))?
+            r.post("/web/strict", validate).middleware_name("web");
+            r.get("/errors", errors).middleware_name("web");
+            r.get("/error-page", || openrust::view::view("errors-probe", ()))
                 .middleware_name("web");
             r.post(
                 "/mixed",
@@ -126,7 +126,7 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
                         "service": first.as_str()
                     }))
                 },
-            )?;
+            );
             r.post(
                 "/mixed-precognitive",
                 |_: Inject<MissingService>,
@@ -134,12 +134,11 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
                  _: ValidatedFormRequest<Article<1>>| async {
                     Ok::<_, HttpError>("unexpected handler")
                 },
-            )?
+            )
             .middleware_name("precognitive");
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.container()
         .make::<FormRequestDefaults>()

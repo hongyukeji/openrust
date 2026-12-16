@@ -201,14 +201,13 @@ async fn real_http_text_failure_recovery_and_concurrent_isolation() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(
             Routing::default()
                 .commands(register_style_text)
                 .web(text_routes),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -298,10 +297,9 @@ fn real_artisan_text_style_and_failure_exit() {
 #[ignore = "由实际命令父消费者驱动"]
 fn style_text_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
-    let app = Application::configure(std::env::var_os("STYLE_TEXT_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_style_text))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var_os("STYLE_TEXT_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register_style_text))
+        .create();
     let mut args = vec!["styles:text".into(), "--no-ansi".into()];
     let invalid = std::env::var_os("STYLE_TEXT_INVALID").is_some();
     if invalid {

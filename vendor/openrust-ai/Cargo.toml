@@ -10,16 +10,19 @@ publish = false
 version = 1
 providers = true
 
+[features]
+bedrock = ["dep:aws-config", "dep:aws-sdk-bedrock", "dep:aws-sdk-bedrockruntime", "dep:aws-sdk-sts", "dep:aws-smithy-runtime-api", "dep:aws-smithy-types"]
+
 [dependencies]
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 async-openai = { version = "=0.43.0", default-features = false, features = ["chat-completion-types", "embedding-types", "response-types"] }
 async-stream = "0.3.6"
-aws-config = { version = "=1.13.4", default-features = false, features = ["rt-tokio", "default-https-client", "credentials-process"] }
-aws-sdk-bedrock = { version = "=1.171.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
-aws-sdk-bedrockruntime = { version = "=1.151.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
-aws-sdk-sts = { version = "=1.129.0", default-features = false }
-aws-smithy-runtime-api = "=1.22.1"
-aws-smithy-types = "=1.9.5"
+aws-config = { optional = true, version = "=1.13.4", default-features = false, features = ["rt-tokio", "default-https-client", "credentials-process"] }
+aws-sdk-bedrock = { optional = true, version = "=1.171.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-bedrockruntime = { optional = true, version = "=1.151.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-sts = { optional = true, version = "=1.129.0", default-features = false }
+aws-smithy-runtime-api = { version = "=1.22.1", optional = true }
+aws-smithy-types = { version = "=1.9.5", optional = true }
 bytes = "1.12.1"
 cap-std = "4.0.3"
 eventsource-stream = "=0.2.3"
@@ -35,6 +38,7 @@ tokio = { version = "1.54.1", features = ["fs", "io-util", "net", "sync", "time"
 url = "2.5"
 
 [dev-dependencies]
+openrust = { package = "openrust-framework", features = ["image"], path = "../openrust-framework" }
 rmcp = { version = "=3.12.0", default-features = false, features = ["transport-async-rw"] }
 tokio = { version = "1.54.1", features = ["macros", "rt", "net", "io-util", "time"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

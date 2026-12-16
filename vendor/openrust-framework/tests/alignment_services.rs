@@ -20,7 +20,7 @@ async fn builder_bindings_and_hooks_follow_provider_lifecycle_and_scopes() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let transient = Arc::new(AtomicUsize::new(0));
     let counter = transient.clone();
-    let builder = Application::configure(root.path().to_owned())
+    let builder = Application::configure_at(root.path().to_owned())
         .with_bindings::<usize, _>(move |_| Ok(Arc::new(counter.fetch_add(1, Ordering::SeqCst))))
         .with_singletons::<String, _>(|_| Ok(Arc::new("shared".into())))
         .with_scoped_singletons::<AtomicUsize, _>(|_| Ok(Arc::new(AtomicUsize::new(0))));
@@ -41,8 +41,7 @@ async fn builder_bindings_and_hooks_follow_provider_lifecycle_and_scopes() {
             o.lock().unwrap().push("booted");
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(order.lock().unwrap().is_empty());
     app.boot().await.unwrap();
     app.boot().await.unwrap();
@@ -71,7 +70,7 @@ async fn failed_async_booted_hook_stops_subsequent_hooks_and_repeated_boot() {
     let observed = Arc::new(AtomicUsize::new(0));
     let first = observed.clone();
     let second = observed.clone();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_singletons::<String, _>(|_| Ok(Arc::new("shared".into())))
         .booted(move |container| async move {
             assert_eq!(container.resolve::<String>().await?.as_str(), "shared");
@@ -81,8 +80,7 @@ async fn failed_async_booted_hook_stops_subsequent_hooks_and_repeated_boot() {
         .booted(move |_| async move {
             second.fetch_add(1, Ordering::SeqCst);
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(app.boot().await.is_err());
     assert!(app.boot().await.is_err());
     assert_eq!(observed.load(Ordering::SeqCst), 1);
@@ -91,7 +89,7 @@ async fn failed_async_booted_hook_stops_subsequent_hooks_and_repeated_boot() {
 #[tokio::test]
 async fn filesystem_contracts_resolve_real_adapter_and_stream_and_copy_consumers() {
     let root = tempfile::tempdir().unwrap();
-    let mut app=Application::configure(root.path().to_owned()).with_config(|_,_| Ok([("filesystems".into(),json!({"default":"local","cloud":"local","disks":{"local":{"driver":"local","root":"data"}}}))].into())).create().unwrap();
+    let mut app=Application::configure_at(root.path().to_owned()).with_config(|_,_| Ok([("filesystems".into(),json!({"default":"local","cloud":"local","disks":{"local":{"driver":"local","root":"data"}}}))].into())).create();
     app.boot().await.unwrap();
     let factory = app.container().make::<dyn FsFactory>().unwrap();
     let filesystem = app.container().make::<dyn Filesystem>().unwrap();
@@ -357,7 +355,7 @@ async fn url_policies_are_owned_by_each_generator_and_affect_named_and_signed_ur
         foundation::configuration::Routing, http::StatusCode, routing::UrlGenerator,
     };
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -365,7 +363,7 @@ async fn url_policies_are_owned_by_each_generator_and_affect_named_and_signed_ur
             )]
             .into())
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = openrust::routing::Router::new();
             router
                 .add_route(
@@ -389,8 +387,7 @@ async fn url_policies_are_owned_by_each_generator_and_affect_named_and_signed_ur
             )?;
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let original = app.container().make::<UrlGenerator>().unwrap();
     let mut urls = (*original).clone();
@@ -538,6 +535,7 @@ impl openrust::contracts::events::Listener for CountListener {
 }
 
 #[test]
+#[cfg(feature = "redis")]
 fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
     use openrust::redis::{RedisError, RedisManager, connections::Connection};
 
@@ -599,6 +597,7 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
 }
 
 #[test]
+#[cfg(feature = "redis")]
 fn redis_typed_names_are_independent_of_repository_fields() {
     use openrust::{
         config::redis::{ConnectionConfig, Redis},
@@ -633,6 +632,7 @@ fn redis_typed_names_are_independent_of_repository_fields() {
 
 #[tokio::test]
 #[ignore = "需要本批隔离 Redis 8；显式运行，缺配置必须失败"]
+#[cfg(feature = "redis")]
 async fn redis_purge_rebuilds_named_connections_and_custom_connectors_keep_old_arcs_usable() {
     use openrust::redis::{RedisManager, connections::Connection};
     let url = std::env::var("ALIGNMENT_REDIS_URL").expect("缺 Redis 隔离连接");
@@ -838,7 +838,7 @@ impl openrust::mail::Mailable for AddressMail {
 async fn mail_global_addresses_inherit_boot_defaults_without_leaking_between_requests() {
     use openrust::mail::MailManager;
     let root = tempfile::tempdir().unwrap();
-    let mut app=Application::configure(root.path().to_owned()).with_config(|_,_|Ok([("mail".into(),json!({"default":"one","from":{"address":"from@example.test"},"mailers":{"one":{"transport":"array"},"two":{"transport":"array"}}}))].into())).create().unwrap();
+    let mut app=Application::configure_at(root.path().to_owned()).with_config(|_,_|Ok([("mail".into(),json!({"default":"one","from":{"address":"from@example.test"},"mailers":{"one":{"transport":"array"},"two":{"transport":"array"}}}))].into())).create();
     app.boot().await.unwrap();
     let manager = app.container().make::<MailManager>().unwrap();
     let mailer = manager.mailer(None).unwrap();
@@ -907,9 +907,7 @@ impl openrust::contracts::events::Listener for OrderedListener {
 #[tokio::test]
 async fn pushed_events_preserve_listener_order_and_forget_only_the_current_request() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().to_owned()).create();
     app.boot().await.unwrap();
     let dispatcher = app.container().make::<Dispatcher>().unwrap();
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -1015,7 +1013,7 @@ async fn mail_cancellation_returns_none_through_contract_facade_and_pending_with
     use openrust::{contracts::mail::Mailer as Contract, support::facades::Mail};
     for stop in [false, true] {
         let root = tempfile::tempdir().unwrap();
-        let mut app = Application::configure(root.path().to_owned()).with_config(|_,_|Ok([("mail".into(),json!({"default":"one","from":{"address":"from@example.test"},"mailers":{"one":{"transport":"array"}}}))].into())).create().unwrap();
+        let mut app = Application::configure_at(root.path().to_owned()).with_config(|_,_|Ok([("mail".into(),json!({"default":"one","from":{"address":"from@example.test"},"mailers":{"one":{"transport":"array"}}}))].into())).create();
         app.boot().await.unwrap();
         let count = Arc::new(AtomicUsize::new(0));
         let listener = Arc::new(CancelMail {
@@ -1058,7 +1056,7 @@ async fn mail_cancellation_returns_none_through_contract_facade_and_pending_with
 #[tokio::test]
 async fn log_boot_context_is_inherited_and_request_context_is_isolated_even_with_shared_channels() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "logging".into(),
@@ -1066,8 +1064,7 @@ async fn log_boot_context_is_inherited_and_request_context_is_isolated_even_with
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<LogManager>().unwrap();
     manager.share_context([("boot".into(), json!(true))].into_iter().collect());
@@ -1210,7 +1207,7 @@ async fn view_and_translation_facades_keep_boot_defaults_and_concurrent_scopes_s
         r#"{"only":"fallback"}"#,
     )
     .unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -1218,8 +1215,7 @@ async fn view_and_translation_facades_keep_boot_defaults_and_concurrent_scopes_s
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.container()
         .make::<openrust::view::Factory>()
@@ -1284,14 +1280,13 @@ async fn failed_registered_hook_prevents_boot_phases_and_repeated_boot() {
     let root = tempfile::tempdir().unwrap();
     let later = Arc::new(AtomicUsize::new(0));
     let called = later.clone();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .registered(|_| Err(std::io::Error::other("注册失败").into()))
         .booting(move |_| {
             called.fetch_add(1, Ordering::SeqCst);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(app.boot().await.is_err());
     assert!(app.boot().await.is_err());
     assert_eq!(later.load(Ordering::SeqCst), 0);
@@ -1306,10 +1301,9 @@ async fn translation_defaults_come_from_cached_configuration_without_reloading_e
         json!({"app":{"locale":"zh-CN","fallback_locale":"en"}}).to_string(),
     )
     .unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| panic!("缓存命中不能执行配置加载器"))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let localizer = app
         .container()
@@ -1331,9 +1325,7 @@ async fn translation_defaults_come_from_cached_configuration_without_reloading_e
 #[tokio::test]
 async fn pushed_events_stay_in_concurrent_scopes_and_defer_original_delivery() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().to_owned()).create();
     app.boot().await.unwrap();
     let dispatcher = app.container().make::<Dispatcher>().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));

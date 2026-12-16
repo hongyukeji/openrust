@@ -1,30 +1,5 @@
-use openrust::routing::RoutingError;
+use openrust::routing::Router;
 
-pub(crate) fn register() -> Result<(), RoutingError> {
-    #[cfg(feature = "sanctum")]
-    openrust::support::facades::Route::get_with("/user", user, |route| {
-        route.middleware_name("auth:sanctum");
-        Ok(())
-    })?;
-    Ok(())
-}
-
-#[cfg(feature = "sanctum")]
-fn user(
-    request: &mut openrust::http::Request,
-) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
-    use openrust::{
-        http::{ApiResult, HttpError, Response, StatusCode},
-        support::facades::Auth,
-    };
-
-    Box::pin(async move {
-        let auth = Auth::manager()?;
-        let user = auth
-            .user(request)
-            .await?
-            .ok_or(HttpError::Unauthenticated)?;
-        let attributes = auth.user_attributes(user.as_ref())?;
-        Response::json(StatusCode::OK, ApiResult::success(attributes))
-    })
+pub fn routes(route: &mut Router) {
+    openrust::foundation::starter::authenticated_user(route, "/user", "auth:sanctum")
 }

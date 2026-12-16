@@ -62,7 +62,7 @@ fn fixed_php_arrays_keep_shapes_and_loose_membership() {
 }
 fn routes(_: &Application) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut routes = openrust::routing::Router::new();
-    routes.get("/contracts", contracts)?;
+    routes.get("/contracts", contracts);
     Ok(routes)
 }
 fn contracts(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -160,11 +160,10 @@ fn contracts(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 #[tokio::test]
 async fn fixed_php_secret_coercion_failure_order_and_hash_input_run_over_http() {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(PassportServiceProvider)])
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     app.config()
         .unwrap()

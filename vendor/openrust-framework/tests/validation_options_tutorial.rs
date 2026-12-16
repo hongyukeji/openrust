@@ -107,7 +107,7 @@ async fn transport(
 
 async fn start() -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 (
@@ -120,10 +120,10 @@ async fn start() -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>)
                 ),
             ]))
         })
-        .with_middleware(|m| {
+        .with_middleware(|m, _| {
             m.prevent_request_forgery(["web/*"], false, false);
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
             for path in [
                 "/instance",
@@ -133,7 +133,7 @@ async fn start() -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>)
                 "/manual",
                 "/form",
             ] {
-                r.post(path, validate)?;
+                r.post(path, validate);
             }
             for path in [
                 "/preflight/instance",
@@ -142,18 +142,17 @@ async fn start() -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>)
                 "/preflight/named",
                 "/preflight/form",
             ] {
-                r.post(path, || Response::empty(StatusCode::OK))?
+                r.post(path, || Response::empty(StatusCode::OK))
                     .middleware_name("precognitive")
                     .middleware(Arc::new(ValidateBeforeDispatch));
             }
             for path in ["/web/named", "/web/facade-named", "/web/form"] {
-                r.post(path, validate)?.middleware_name("web");
+                r.post(path, validate).middleware_name("web");
             }
-            r.get("/errors", errors)?.middleware_name("web");
+            r.get("/errors", errors).middleware_name("web");
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

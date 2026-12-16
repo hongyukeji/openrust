@@ -24,6 +24,12 @@ mod ark_videos;
 mod attachment_storage;
 mod attachments;
 mod audio;
+extern crate self as openrust_ai;
+
+/// 当前构建是否包含 AWS Bedrock 驱动。
+pub const BEDROCK_ENABLED: bool = cfg!(feature = "bedrock");
+
+#[cfg(feature = "bedrock")]
 mod bedrock;
 pub mod classification;
 #[path = "../config/ai.rs"]

@@ -97,7 +97,7 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
     let observed = reports.clone();
     let dropped = Arc::new(AtomicBool::new(false));
     let guard = dropped.clone();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_exceptions(move |exceptions| {
             exceptions.report(move |error: &TimedOut| {
@@ -105,18 +105,18 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
                 ReportDecision::Stop
             });
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.append(Arc::new(Timeout::after(25.milliseconds())));
             middleware.group("patient", [Timeout::after(2.seconds()).into()]);
         })
-        .with_routing(Routing::default().api(
+        .with_route_files(Routing::default().api(
             move |route: &mut Router| -> Result<(), RoutingError> {
                 let guard = guard.clone();
-                route.get("/global", slow)?;
-                route.get("/allowed", slow)?.middleware(Timeout::none());
-                route.get("/group", slow)?.middleware("patient");
+                route.get("/global", slow);
+                route.get("/allowed", slow).middleware(Timeout::none());
+                route.get("/group", slow).middleware("patient");
                 route
-                    .get("/route", || async { pending::<&'static str>().await })?
+                    .get("/route", || async { pending::<&'static str>().await })
                     .middleware("patient")
                     .middleware(Timeout::after(QUICK));
                 route.get("/cancel", move || {
@@ -125,9 +125,9 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
                         let _mark = MarkDrop(guard);
                         pending::<&'static str>().await
                     }
-                })?;
+                });
                 route
-                    .get("/slow-middleware", || "done")?
+                    .get("/slow-middleware", || "done")
                     .middleware(SlowMiddleware);
                 route.get("/slow-stream", || {
                     Response::new((
@@ -137,12 +137,11 @@ async fn closest_timeout_reports_the_error_and_cancels_only_the_handler() {
                             Ok::<_, Infallible>("late chunk")
                         })),
                     ))
-                })?;
+                });
                 Ok(())
             },
         ))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

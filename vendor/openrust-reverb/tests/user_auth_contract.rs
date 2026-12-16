@@ -32,7 +32,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
             "two":{"driver":"reverb","key":"two-key","secret":"two-secret","app_id":"two","options":{"host":"127.0.0.1","scheme":"http","port":6001}}
         }}))
     ].into())).with_providers(vec![Box::new(openrust_reverb::ReverbServiceProvider)])
-    .with_routing(Routing::default().web(|| {
+    .with_route_files(Routing::default().web(|| {
         Route::get("/seed",seed)?;Route::get("/peek",peek)?;
         Broadcast::user_routes(None,None)?;
         Broadcast::user_routes(Some(RouteGroup::new().prefix("custom").middleware_name("web")),Some("two"))

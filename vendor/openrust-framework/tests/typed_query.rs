@@ -201,18 +201,18 @@ async fn strict(Query(query): Query<StrictQuery>) -> Json<Value> {
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/search", search)?;
-    router.get("/search-explicit", explicit)?;
-    router.get("/search-facade", facade)?;
-    router.get("/search-count", count)?;
-    router.get("/regional", region)?;
-    router.get("/regional-explicit", region_explicit)?;
-    router.get("/regional-facade", region_facade)?;
-    router.get("/controls", controls)?;
-    router.get("/strict", strict)?;
-    router.get("/mapped", mapped)?;
-    router.get("/http-query", http_query)?;
-    router.post("/search/{id}", body)?;
+    router.get("/search", search);
+    router.get("/search-explicit", explicit);
+    router.get("/search-facade", facade);
+    router.get("/search-count", count);
+    router.get("/regional", region);
+    router.get("/regional-explicit", region_explicit);
+    router.get("/regional-facade", region_facade);
+    router.get("/controls", controls);
+    router.get("/strict", strict);
+    router.get("/mapped", mapped);
+    router.get("/http-query", http_query);
+    router.post("/search/{id}", body);
     Ok(())
 }
 
@@ -225,7 +225,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
             )]
             .into())
         })
-        .with_routing(Routing::default().api(api))
+        .with_route_files(Routing::default().api(api))
 }
 
 async fn send(address: SocketAddr, method: &str, uri: &str, body: &str, status: u16) -> Value {
@@ -246,9 +246,7 @@ async fn send(address: SocketAddr, method: &str, uri: &str, body: &str, status: 
 #[tokio::test]
 async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallbacks() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

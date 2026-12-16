@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use openrust::support::facades::Redis;
 use openrust::{
     cache::{ArrayStore, CacheError, CacheMacro, CacheResult, Ttl, Value},
     contracts::{
@@ -10,7 +12,7 @@ use openrust::{
     events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, StatusCode},
-    support::facades::{App, Cache, RateLimiter, Redis, Route},
+    support::facades::{App, Cache, RateLimiter, Route},
     time::{ExactDuration, Timestamp, ToSpan},
 };
 use serde_json::{Value as Json, json};
@@ -374,6 +376,7 @@ fn http_error(error: CacheError) -> HttpError {
     }
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
+    #[cfg(feature = "redis")]
     Route::get("/redis-native-time", || async {
         let connection = Redis::connection(None)?;
         openrust::redis::set_ex("native-expiry", b"ready", 250.milliseconds()).await?;
@@ -545,22 +548,21 @@ async fn kernel(label: &str) -> (tempfile::TempDir, Kernel) {
         serde_json::to_vec(&config).unwrap(),
     )
     .unwrap();
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|root, _| {
             Ok(serde_json::from_slice::<BTreeMap<String, Json>>(
                 &std::fs::read(root.join("fixture.json")).unwrap(),
             )
             .unwrap())
         })
-        .with_routing(Routing::default().api(routes))
+        .with_route_files(Routing::default().api(routes))
         .with_exceptions(|exceptions| {
             exceptions.report::<HttpError>(|error| {
                 eprintln!("HTTP cache fixture: {error:?}");
                 openrust::foundation::configuration::ReportDecision::Stop
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     if driver == "database" {
@@ -727,6 +729,7 @@ async fn cache_span_subscriber_fixture() {
         })
         .await;
 
+    #[cfg(feature = "redis")]
     if std::env::var("CACHE_FACADE_DRIVER").as_deref() == Ok("redis") {
         let start = spans.0.lock().unwrap().len();
         let log_start = spans.1.lock().unwrap().len();
@@ -801,6 +804,7 @@ async fn cache_span_subscriber_fixture() {
         }
     }
 
+    #[cfg(feature = "redis")]
     if std::env::var("CACHE_FACADE_DRIVER").as_deref() == Ok("redis") {
         use openrust::{contracts::redis::Connection as _, queue::QueueFacade};
 
@@ -892,6 +896,7 @@ async fn cache_span_subscriber_fixture() {
             .await;
     }
 
+    #[cfg(feature = "redis")]
     if let Ok(nodes) = std::env::var("CACHE_FACADE_REDIS_CLUSTER_NODES") {
         let start = spans.0.lock().unwrap().len();
         trace_cluster_redirects(&nodes).await;
@@ -942,6 +947,7 @@ async fn cache_span_subscriber_fixture() {
     }
 }
 
+#[cfg(feature = "redis")]
 async fn trace_cluster_redirects(nodes: &str) {
     let [first, second, third]: [&str; 3] =
         nodes.split(',').collect::<Vec<_>>().try_into().unwrap();
@@ -1113,6 +1119,7 @@ async fn application_clock_controls_cache_expiry_across_http_requests() {
 
 #[tokio::test]
 #[ignore = "需要独立的 Redis 服务"]
+#[cfg(feature = "redis")]
 async fn redis_cache_expiry_uses_server_clock_across_application_time_travel() {
     assert_eq!(std::env::var("CACHE_FACADE_DRIVER").as_deref(), Ok("redis"));
     let (_root, kernel) = kernel("redis-clock").await;
@@ -1135,6 +1142,7 @@ async fn redis_cache_expiry_uses_server_clock_across_application_time_travel() {
 
 #[tokio::test]
 #[ignore = "需要独立的 Redis 服务"]
+#[cfg(feature = "redis")]
 async fn redis_native_time_commands_expire_keys_across_http_entrypoints() {
     assert_eq!(std::env::var("CACHE_FACADE_DRIVER").as_deref(), Ok("redis"));
     let (_root, kernel) = kernel("redis-native-time").await;

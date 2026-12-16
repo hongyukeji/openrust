@@ -310,11 +310,11 @@ fn class_listeners(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 
 fn routing(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/events", run)?;
-    router.get("/isolated", isolated)?;
-    router.get("/deferred", deferred)?;
-    router.get("/interfaces", interface_listeners)?;
-    router.get("/class-listeners", class_listeners)?;
+    router.get("/events", run);
+    router.get("/isolated", isolated);
+    router.get("/deferred", deferred);
+    router.get("/interfaces", interface_listeners);
+    router.get("/class-listeners", class_listeners);
     Ok(router)
 }
 
@@ -354,12 +354,11 @@ async fn request(address: SocketAddr, path: &str) -> Json {
 }
 
 async fn verify(connection: Json) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_event_manifest(DiscoverEvents::new(&[register]))
-        .with_routing(Routing::new(routing))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routing))
+        .create();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
     config.set("database.default", json!("events")).unwrap();
@@ -381,11 +380,10 @@ async fn verify(connection: Json) {
     ] {
         db.statement(sql, &[]).await.unwrap();
     }
-    let other = Application::configure(std::env::temp_dir())
+    let other = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_routing(Routing::new(routing))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routing))
+        .create();
     let (address, server) = start(app).await;
     let (other_address, other_server) = start(other).await;
     let (result, other) = tokio::join!(
@@ -467,12 +465,11 @@ async fn event_contracts_run_after_wildcards_over_http() {
         }
         Ok(())
     }
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_event_manifest(DiscoverEvents::new(&[register_interfaces]))
-        .with_routing(Routing::new(routing))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routing))
+        .create();
     let (address, server) = start(app).await;
     assert_eq!(
         request(address, "/interfaces").await,
@@ -496,12 +493,11 @@ async fn verify_class_listeners(connection: Json) {
     }
 
     for label in ["first-app", "second-app"] {
-        let mut app = Application::configure(std::env::temp_dir())
+        let mut app = Application::configure_at(std::env::temp_dir())
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
             .with_event_manifest(DiscoverEvents::new(&[register_classes]))
-            .with_routing(Routing::new(routing))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::new(routing))
+            .create();
         app.boot().await.unwrap();
         let config = app.config().unwrap();
         config.set("database.default", json!("events")).unwrap();
@@ -613,18 +609,16 @@ fn discovery_manifest() -> DiscoverEvents {
 
 #[tokio::test]
 async fn discovery_policy_filters_http_and_artisan_per_application() {
-    let production = Application::configure(std::env::temp_dir())
+    let production = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"env":"production","locale":"en"}))].into()))
         .with_event_manifest(discovery_manifest())
-        .with_routing(Routing::new(routing))
-        .create()
-        .unwrap();
-    let testing = Application::configure(std::env::temp_dir())
+        .with_route_files(Routing::new(routing))
+        .create();
+    let testing = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("app".into(), json!({"env":"testing","locale":"en"}))].into()))
         .with_event_manifest(discovery_manifest())
-        .with_routing(Routing::new(routing))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routing))
+        .create();
     let ((production, production_server), (testing, testing_server)) =
         tokio::join!(start(production), start(testing));
     let (included, excluded) = tokio::join!(
@@ -713,14 +707,13 @@ async fn failed_discovery_leaves_the_manifest_unregistered() {
 #[ignore = "Spawned by the event cache acceptance test"]
 async fn event_cache_artisan_fixture() {
     let root = std::env::var_os("EVENT_CACHE_TEST_ROOT").unwrap();
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(|_, _| {
             let environment = std::env::var("EVENT_CACHE_TEST_ENV").unwrap();
             Ok([("app".into(), json!({"env": environment,"locale":"en"}))].into())
         })
         .with_event_manifest(discovery_manifest())
-        .create()
-        .unwrap();
+        .create();
     let arguments = std::env::var("EVENT_CACHE_TEST_COMMAND").unwrap();
     let arguments: Vec<_> = arguments.split_ascii_whitespace().map(Into::into).collect();
     assert_eq!(
@@ -768,12 +761,11 @@ async fn event_cache_survives_process_restart_and_clears_per_application() {
     assert!(run(root.path(), "testing", list, "0").contains("ProductionListener"));
     assert!(run(other.path(), "testing", list, "0").contains("[]"));
     let application = || {
-        Application::configure(root.path().to_owned())
+        Application::configure_at(root.path().to_owned())
             .with_config(|_, _| Ok([("app".into(), json!({"env":"testing","locale":"en"}))].into()))
             .with_event_manifest(discovery_manifest())
-            .with_routing(Routing::new(routing))
+            .with_route_files(Routing::new(routing))
             .create()
-            .unwrap()
     };
     let (address, server) = start(application()).await;
     assert_eq!(

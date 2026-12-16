@@ -110,15 +110,15 @@ fn web() -> Result<(), RoutingError> {
     Route::post("/logout", logout)?;
     Route::post("/logout-current", logout_current)?;
     Route::group(openrust::routing::RouteGroup::new(), |router| {
-        router.get("/private", session)?.middleware_name("auth");
+        router.get("/private", session).middleware_name("auth");
         router
-            .get("/quota", session)?
+            .get("/quota", session)
             .middleware_name("throttle:quota,1,web-quota");
         router
-            .get("/private/{account}", session)?
+            .get("/private/{account}", session)
             .model::<User>("account")?
             .middleware_name("auth");
-        router.get("/guest", session)?.middleware_name("guest");
+        router.get("/guest", session).middleware_name("guest");
         Ok(())
     })
 }
@@ -164,7 +164,7 @@ fn api() -> Result<(), RoutingError> {
     Route::get("/request", custom_request)?;
     Route::group(openrust::routing::RouteGroup::new(), |router| {
         router
-            .get("/quota", token)?
+            .get("/quota", token)
             .middleware_name("auth:api")
             .middleware_name("throttle:quota,1,api-quota");
         Ok(())
@@ -337,7 +337,7 @@ async fn assert_session_user(
 }
 
 async fn verify(database: Json, database_sessions: bool) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([
             ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
             ("session".into(), json!({"driver":"array","cookie":"auth_session","lottery":[0,100]})),
@@ -356,7 +356,7 @@ async fn verify(database: Json, database_sessions: bool) {
                 }
             })),
         ].into()))
-        .with_routing(Routing::default().web(web).api(api)).create().unwrap();
+        .with_route_files(Routing::default().web(web).api(api)).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("database.default", json!("test")).unwrap();

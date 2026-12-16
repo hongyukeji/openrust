@@ -600,9 +600,7 @@ async fn http_factory_delivers_typed_events_to_its_own_application() {
         }),
     ))
     .await;
-    let mut application = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut application = Application::configure_at(std::env::temp_dir()).create();
     application.boot().await.unwrap();
     let container = application.container();
     let events = container.make::<Dispatcher>().unwrap().fake(&[]);
@@ -691,9 +689,7 @@ async fn native_connection_errors_keep_only_the_safe_address_and_timeout_flag() 
     ))
     .await;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         {
             let _fake = client::fake().with("*", client::failed_connection());
@@ -726,9 +722,7 @@ async fn native_connection_errors_keep_only_the_safe_address_and_timeout_flag() 
 async fn native_status_error_limits_the_preview_and_preserves_the_response() {
     use openrust::{foundation::Application, http::client};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let prefix = "错".repeat(120);
         let body = format!("{prefix}tail");
@@ -757,9 +751,7 @@ async fn native_status_error_limits_the_preview_and_preserves_the_response() {
 async fn native_decode_errors_keep_status_and_source_without_exposing_secrets() {
     use openrust::{foundation::Application, http::client};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let _fake =
             client::fake().with("*", client::response().status(422).body("broken-response"));
@@ -791,9 +783,7 @@ async fn native_fake_redacts_recordings_without_consuming_a_live_stream() {
     use openrust::{foundation::Application, http::client};
     let (origin, task) = serve(Router::new().route("/live", get(|| async { "live-body" }))).await;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let live = format!("{origin}/live");
         let fake = client::fake()
@@ -836,9 +826,7 @@ async fn native_fake_redacts_recordings_without_consuming_a_live_stream() {
 async fn native_fake_restores_outer_sequence_and_records_uploads() {
     use openrust::{foundation::Application, http::client};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let url = "https://example.test/upload";
         let outer = client::fake()
@@ -886,9 +874,7 @@ async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
     use openrust::{foundation::Application, http::client::Client, support::facades::App};
     let (origin, task) = serve(Router::new().route("/", get(|| async { "ok" }))).await;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let factory = App::make::<Factory>().await.unwrap();
         let url = "https://hooks.test/status";
@@ -968,9 +954,7 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
     .await;
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("report.txt"), b"upload-data").unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let builds = Arc::new(AtomicUsize::new(0));
         let count = builds.clone();
@@ -1022,9 +1006,7 @@ async fn native_client_reuses_base_settings_and_sends_the_inspected_request() {
     ))
     .await;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let base = client::base_url(format!("{origin}/v1")).accept_json();
         let pending = base
@@ -1053,9 +1035,7 @@ async fn native_client_reuses_base_settings_and_sends_the_inspected_request() {
 async fn native_invalid_requests_preserve_first_cause_and_classify_stray_requests() {
     use openrust::{foundation::Application, http::client};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
         let url = "https://example.test/empty";
         let fake = client::fake()
@@ -1228,7 +1208,7 @@ async fn facade_resolves_the_factory_for_each_serving_application() {
 
     async fn start(side: &str) -> (String, tokio::task::JoinHandle<()>) {
         let root = tempfile::tempdir().unwrap();
-        let application = Application::configure(root.path().to_owned())
+        let application = Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok([
                     (
@@ -1239,12 +1219,11 @@ async fn facade_resolves_the_factory_for_each_serving_application() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/upstream", upstream)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let factory = kernel

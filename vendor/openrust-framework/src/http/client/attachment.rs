@@ -4,7 +4,6 @@ use std::{
 };
 
 use axum::body::Bytes;
-use image::ImageEncoder as _;
 
 use super::{Error, Part};
 
@@ -62,15 +61,18 @@ impl Attachment {
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("png")),
             "生成的测试图片使用 PNG 格式，文件名需以 .png 结尾"
         );
-        let image = image::RgbaImage::new(width, height);
         let mut bytes = Vec::new();
-        image::codecs::png::PngEncoder::new(&mut bytes)
-            .write_image(
-                image.as_raw(),
-                width,
-                height,
-                image::ExtendedColorType::Rgba8,
-            )
+        let mut encoder = png::Encoder::new(&mut bytes, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        let size = u64::from(width) * u64::from(height);
+        let size = usize::try_from(size)
+            .ok()
+            .and_then(|n| n.checked_mul(4))
+            .expect("测试图片大小超出范围");
+        encoder
+            .write_header()
+            .expect("无法创建测试 PNG 图片")
+            .write_image_data(&vec![0; size])
             .expect("无法编码测试 PNG 图片");
         Self::from_data(bytes, file_name)
     }

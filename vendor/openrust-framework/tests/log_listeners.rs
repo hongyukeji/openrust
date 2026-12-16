@@ -345,12 +345,11 @@ fn commands() -> Result<(), ConsoleError> {
 }
 
 fn application(root: &Root) -> Application {
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(configuration)
         .with_providers(vec![Box::new(Observe)])
-        .with_routing(Routing::default().web(routes).commands(commands))
+        .with_route_files(Routing::default().web(routes).commands(commands))
         .create()
-        .unwrap()
 }
 
 async fn server(root: &Root) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {

@@ -1,5 +1,58 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 2026-12-16 · v0.3.0 启动契约复核
+
+应用取 fbfe53349 的 src/app.rs、routes 和 welcome，框架取 e67594d1f 的 src/foundation/mod.rs、crates/http/src/routing/files.rs、router.rs、table.rs。消费者命令为 `cargo test --locked -p openrust --features inertia --lib --test laravel_rust`。应用库 6 项和独立消费者 1 项通过。
+
+| 维度 | 实测和界限 |
+|---|---|
+| 名称及导入 | 根 Application、foundation::ApplicationBuilder、db::migrations! 和 schema! 由消费者直接导入，bootstrap/app.rs 直接声明 migrations 函数。旧 create_application 和 with_routing_config 已移除。 |
+| 签名 | 默认 web、api、channels 路由函数公开且返回 ()。get、post 可直接 name，fallback 可直接接收异步闭包。三个配置回调允许一次性捕获且无需 Sync。OpenRust 配置为 Repository 接口，回调和路由文件有 Send 约束，上游允许非 Send，尚未等同。 |
+| 骨架调用 | bootstrap/mod.rs 提供应用目录的默认装配。默认 Blade/API，Inertia 按需，应用使用 default_middleware 和 default-channel。上游 example-channel 只在消费者中沿用。 |
+| 生命周期 | OpenRust 在注册后应用认证配置，异步 Provider 引导后组装路由，首次需要时生成中间件。health_routing.rs 直接依赖 Provider 在 boot 写入 api.prefix。上游 try_create 同步装配。提前执行会读错配置，未将这项计为完成。 |
+| 官方示例 | tests/laravel_rust 独立测试目标保留上游应用和路由调用，仅替换包名和模块路径。测试宿主链接应用库并提供示例名、用户模型和 Vite 夹具。覆盖 /api/version、Inertia 版本不符 409 和匹配 200、HTML 及 Inertia 缺页、私有频道访客拒绝。 |
+
+实际应用进程的默认和开启 Inertia 两组均跑过首页、API、健康页、根静态文件和 /storage。Artisan list、route:list、channel:list、SQLite migrate 两次退出 0，未知命令退出 1。框架路由、广播、资源、Vite 及中间件一组 70 项通过，含登录后授权及旧名拒绝。Fortify 安装、UI、动作与响应 139 项通过。AI 文本及图片 33 项，Bedrock 文本及计数 49 项，使用协议夹具。完整安装见[安装账本](../00-03/init-full.md)。
+
+### 2026-12-16 · 启动文件与测试入口分离
+
+`bootstrap/app.rs` 只负责应用装配。迁移清单测试复用 `tests/migrations.rs` 已加载的应用注册表，避免在库内重复编译迁移文件。Seeder 的常量和运行时访问仍由 `tests/unit/database_registries.rs` 验证。应用迁移函数保持私有。
+
+- 调整测试归属前，默认应用库及 startup、welcome、api_info、application_skeleton、starter_testing、init 共 104 项通过。开启 Inertia 的 laravel_rust、startup、welcome 共 66 项通过。
+- 调整后复跑 `cargo test --locked -p openrust --lib` 通过 4 项。`cargo test --locked -p openrust --test migrations -- migration_registry_matches_discovered_files_in_order artisan_migrations_use_a_real_sqlite_ledger` 通过 2 项，包含真实应用进程和隔离 SQLite 账本。全工作区格式及严格 Clippy 通过。该轮未复扫 RustRover。
+
+### 安装器修正后验证
+
+- 隔离应用 `cargo test --locked -p openrust --lib --test router_on --test router_groups --test startup --test extension_configuration --test grpc --test welcome --test api_info --test init --test configuration_cache --test storage_paths --test configuration --test storage --test rebinding_lifecycle --test application_skeleton --test starter_testing` 默认 135 项，加 `--features inertia` 138 项。两种应用进程均重新验证了 HTTP 和 Artisan。开启后首页响应为带 X-Inertia 标头的 Welcome JSON，默认首页为 Blade HTML。独立消费者另跑 1 项。Fortify install 再跑 16 项。
+- 框架 routing_shortcuts、route_conflicts、routing_methods、routing_resolution、starter_source_installation、package_assets、test_app、vite_facade、filesystem_local、middleware_functions、broadcasting 复跑 70 项通过。test_app 有单独子进程入口。
+- 框架 `--features ses,sesv2,sqs,s3,dynamodb,redis,sms,avif,search` 的 filesystem_s3、filesystem_local、mail_notifications、images、image_limits、validation_http、error_conversions、cloud、cloud_events、cloud_failed_jobs、search、sms_manager、sms_vonage、sms_providers 共 207 项通过，顶层 4 项忽略，包含专用 SMTP 服务和由父测试启动的夹具。环境可选的外部服务不计实测。邮件分段预览不再读取投递信封和普通附件，保留 build 入口，恢复包资源预览断言。定制器附件顺序、数据库队列退避与三次尝试、短信重试沿用投递 ID 及已受理重放均通过。无 Redis 的短信应用另用 SQLite 队列和文件缓存运行 tests/sms_worker.py。
+- `cargo fmt --all --check` 通过。Sanctum 的 API 路由测试已引用安装模板的 routes。SQLite HTTP、`tests/mysql_acceptance.py` 提供的 MySQL 8.4.13 及 `tests/postgres_acceptance.py` 提供的 PostgreSQL 18.7 独占实例上分别通过 Bearer 和 SPA 测试。Cashier 的原生 Artisan 隔离 SQLite 迁移、发布、行保留、配置缓存与回滚通过。支付、内容审核驱动夹具从同一测试 crate 共享队列迁移模块。
+- RustRover 2026.2.4 使用 Project Default、新系统目录及独立快照，日志覆盖 4,137 / 4,137 个 Rust 文件。首扫 27 条错误，按文件、检查和描述比对旧 48 条，新增通知模块 1 条。改用显式投递类型后，重新创建索引复查 notifications 的 54 个 Rust 文件，错误 0。数据库队列加文件缓存的独立 Worker、短信管理器与协议用例 14 项通过。其余 26 条沿用全扫结果，其中 8 条为框架 once、Event、Section、Json 的宏与值或类型同名，9 条为 sqlx-sqlite 插值 SQL 的解析，7 条为 crypto-glue 类型推断，2 条为 rav1e 派生 Default。未调整第三方源码或检查设置。此次未核对实时 IDE 窗口，未实测 Linux 生产部署和 Windows。
+- 严格检查包含 `cargo clippy --workspace --all-targets --locked -- -D warnings`，以及 Reverb 和 Telescope 的 Redis 组合。应用与框架的全功能检查曾因磁盘守卫中断。最终 `cargo clippy -p openrust -p openrust-framework --all-targets --all-features --keep-going --locked --message-format short -- -D warnings` 单独重跑退出 0。
+
+## 2026-12-16 · 扩展依赖复验
+
+隔离应用普通依赖树 55 组通过，覆盖默认、逐功能、组合及完整预设。统计 17 个重型依赖包。Fortify 单开不引入图片处理，配合 Sanctum 或 Socialite 后头像处理启用基础图片驱动。AI 和网关读取格式与尺寸，单开不引入像素编解码或 AWS SDK。Bedrock 由独立的 `bedrock` 开关装配。显式 `avif` 启用 ravif、rav1e 与 imgalifier-avif。AI 图片测试额外使用 ImageManager 解码断言，该开发依赖不进入应用普通依赖树。Horizon 的 Redis 属于运行前提。工作区成员与测试依赖不计入默认应用。
+
+## 2026-12-16 · 普通依赖和安装边界
+
+隔离源码执行 `python3 -B tests/optional_features.py`，19 组 `cargo tree --locked -p openrust -e normal` 均通过。默认、SMS、Search、Scout、单机 Reverb、独立 Telescope 均未引入所查 15 项重型依赖。Horizon 引入 Redis，Reverb 和 Telescope 随 Redis 切换。S3、SQS、SES、SESv2、DynamoDB 分别只带所选的服务 SDK 及共享配置。image 引入 image 与 jixel，avif 另含 ravif、rav1e 与 imgalifier-avif。gRPC 引入 tonic，Inertia 引入适配器及宏包。全功能组覆盖全部受检依赖。工作区成员和开发依赖单独核算。
+
+应用 `sms,redis,search` 的全部测试目标编译通过。默认应用与框架全部目标也已编译，首次发现两个测试专用符号和两项依赖仍需按功能隔离。后续以严格检查及实际运行结果为准。[完整安装](../00-03/init-full.md) 单列验收快照。
+
+## 2026-12-16 · 默认骨架与 Web 挂载复验
+
+- 对照 Laravel Rust v0.3.0 骨架 `fbfe5334` 的 `src/app.rs`、`src/routes/channels.rs` 以及框架 `e67594d1` 的 foundation、routing、broadcast。应用入口改用根 `Application::configure()`、`foundation::ApplicationBuilder`、会话用户、可变路由和双参数中间件回调。显式目录用 `configure_at`，进程入口通过 `try_create` 传递装配错误。应用保留配置加载、服务发现、Provider、Seeder、命令和异常策略。
+- 默认中间件名为 `default_middleware`。按用户要求将上游 `example-channel` 改为 `default-channel`。应用与 `install:broadcasting` 使用同一内容，私有频道仍要求认证，不保留旧名别名。
+- 对照框架 `crates/http/src/routing/table.rs`、`storage/web.rs`、`tests/{base_path,storage_http}.rs`。应用路由不再挂载磁盘，移除 `web` 磁盘和对应环境变量。业务路由优先，其次是匹配的存储挂载、网站根、包资源、兜底。挂载命中后缺失或拒绝都不回退。默认 `/storage` 对应 `storage/app/public`，私有目录需有效签名。保留 `APP_PUBLIC_PATH` 和优先级更高的 `use_public_path()`。
+- 使用项目独占目标和隔离源码，`cargo test --locked -p openrust --lib --test router_on --test router_groups --test startup --test welcome --test api_info --test init --test configuration_cache --test storage_paths --test configuration --test storage --test rebinding_lifecycle --test application_skeleton --test starter_testing` 默认 130 通过，追加 `--features inertia` 后 133 通过。覆盖默认、相对与绝对路径、代码覆盖、空白错误、跨工作目录缓存重建、文件与业务同名、挂载冲突、私有签名与越界、GET/HEAD/Range、子路径和 404/405。无语言配置的独立宿主不因包内翻译隐式开启协商。
+- 默认应用普通依赖树没有 Inertia，启用后包含适配器与宏包，首页返回带 X-Inertia 的 Welcome JSON。实际 main 进程首页 Blade、API、健康端点、网站及存储探针均 200。Artisan list、channel:list、route:list 与两次 SQLite migrate 均退出 0，未知命令退出 1。频道列表仅 `default-channel`。
+- 对照框架 `crates/http/src/routing/{router,table}.rs`。默认 Web/API 的 `routes(&mut Router)` 返回 `()`。直接调用标准方法、`on`、重定向及 `fallback` 返回 `&mut Route`，`any` 使用上游七个方法。Web 末尾显式 `route.fallback(async || openrust::abort(404));`，Inertia 不追加兜底。无效注册在装配时失败，错误声明不进入路由表，不修改前一条路由。OpenRust 另有 `try_on`、`try_group`、`query` 和作用域内的门面 API。
+- 框架 `broadcasting` 测试通过实际 TCP 服务向 `/broadcasting/auth` 发 POST。使用测试认证驱动和本地广播夹具，`private-default-channel` 访客 403、认证用户 200，旧名 `private-example-channel` 对同一用户返回 403。另验自定义频道，不连接外部广播服务。
+- 前端从空目录用 Node 24.20.0 执行 `npm ci`、`npm run types:check` 和 `npm run build`，默认只打包 CSS。独立执行 `npm --prefix resources/js ci`、`npm run types:inertia`、`npm run build:ssr` 通过。启动 bootstrap/ssr/app.js，127.0.0.1:13714 的 health 和 render 均 200，响应含 Welcome 的探针标题。@inertiajs/vite 的 SSR 转换未生成对应 sourcemap，影响调试行号，未关闭警告。
+- 框架路由、广播、静态存储、模板、Vite、包资源和中间件 11 个目标共 69 项。邮件预览构建信封，删除测试中错误的 unreachable 覆盖，保留模板上下文断言，包资源 7 项复跑通过。Fortify 安装 16 项通过，另验邮件验证策略按用户类型和应用隔离、SQLite 时间精度、应用库消费者。
+- 边界：默认首页采用 Blade，Inertia 由框架按功能自动装配。上游示例所用的配置类型、回调线程约束与本项目仍有差异。测试中的独立 configure 调用使用应用的配置加载器和测试环境，不能据此认定完整上游应用无修改运行。以上统计仅对应骨架测试批次，未覆盖后续扩展清单变更或全部驱动。
+
 LR-01 续接分通道 writer：命名栈发布时同时记录成员，forget_channel 逐层失效引用栈并在锁外释放旧句柄。logging.rs 增加两层栈切换文件、旧句柄与独立缓存用例，未运行。
 
 LR-01 对照 7837d40d8 console/mod.rs：新增 command_span(&Context)，按应用上下文身份隔离并随 CapturedScope 恢复，with_ticks 自动走常驻命令路径。schedule_clock 中 span:pass、span:fail、span:daemon 新增断言，未运行。

@@ -5,10 +5,12 @@ mod throttles_exceptions;
 
 pub use conditional::{MiddlewareCondition, Release, Skip};
 pub use fail_on_exception::FailOnException;
-pub use rate_limited::{RateLimited, RateLimitedWithRedis};
-pub use throttles_exceptions::{
-    ExceptionThrottleLimiter, ThrottlesExceptions, ThrottlesExceptionsWithRedis,
-};
+pub use rate_limited::RateLimited;
+#[cfg(feature = "redis")]
+pub use rate_limited::RateLimitedWithRedis;
+#[cfg(feature = "redis")]
+pub use throttles_exceptions::ThrottlesExceptionsWithRedis;
+pub use throttles_exceptions::{ExceptionThrottleLimiter, ThrottlesExceptions};
 
 use std::{sync::Arc, time::Duration};
 

@@ -72,7 +72,7 @@ fn style_interface_driver() {
         std::env::set_var("COLUMNS", "80");
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into()).create().unwrap();
+    let mut app = Application::configure_at(root.path().into()).create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(app.boot()).unwrap();
     rt.block_on(App::set_facade_application(Some(&app), async {
@@ -252,10 +252,9 @@ fn style_interface_cli_driver() {
     use std::io::Write as _;
     let c: Value = serde_json::from_str(&std::env::var("STYLE_INTERFACE_CASE").unwrap()).unwrap();
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let mut args = vec![
         "styles:interface".into(),
         "--no-interaction".into(),
@@ -328,10 +327,9 @@ async fn real_http_dynamic_interface_errors_recover_and_remain_application_scope
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -440,10 +438,9 @@ fn register_interface_live() -> Result<(), ConsoleError> {
 #[ignore = "由真实PTY父消费者验收动态Trait隐藏输入与取消"]
 fn style_interface_live_driver() {
     use openrust::foundation::{Application, configuration::Routing};
-    let app = Application::configure(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_interface_live))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register_interface_live))
+        .create();
     let status = tokio::runtime::Runtime::new()
         .unwrap()
         .block_on(app.handle_command(&["styles:interface-live".into(), "--no-ansi".into()]))

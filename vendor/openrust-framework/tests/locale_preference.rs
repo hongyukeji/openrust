@@ -47,7 +47,7 @@ impl Root {
     ) -> Kernel {
         let config_path = self.0.join("settings.json");
         fs::write(config_path, serde_json::to_vec(&app).unwrap()).unwrap();
-        let app = Application::configure(self.0.clone())
+        let app = Application::configure_at(self.0.clone())
             .with_config(|base, _| {
                 let mut app = json!({"locale":"en","fallback_locale":"en"});
                 app.as_object_mut().unwrap().extend(
@@ -65,7 +65,7 @@ impl Root {
                     ),
                 ]))
             })
-            .with_middleware(move |middleware| {
+            .with_middleware(move |middleware, _| {
                 let mut encrypt = EncryptCookies::new(Arc::new(
                     Encrypter::new([key; 32], Cipher::Aes256Cbc).unwrap(),
                 ));
@@ -82,7 +82,7 @@ impl Root {
                 );
                 configure(middleware);
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|| {
                         Route::get("/", inspect)?;
@@ -98,7 +98,7 @@ impl Root {
                             openrust::routing::RouteGroup::new()
                                 .middleware_name("cache.headers:public;max_age=60;etag"),
                             |router| {
-                                router.get("/cache", inspect)?;
+                                router.get("/cache", inspect);
                                 Ok(())
                             },
                         )?;
@@ -111,8 +111,7 @@ impl Root {
                         Ok(())
                     }),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         kernel
@@ -582,14 +581,14 @@ async fn route_cache_directives_cannot_publish_cookie_variants() {
 #[tokio::test]
 async fn stateful_browser_api_uses_protected_preference_only_for_trusted_origins() {
     let root = Root::new();
-    let app=Application::configure(root.0.clone())
+    let app=Application::configure_at(root.0.clone())
         .with_config(|_,_| Ok(BTreeMap::from([
             ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"a".repeat(32)})),
             ("session".into(),json!({"driver":"array","cookie":"stateful-session","path":"/","lottery":[0,100]})),
             ("sanctum".into(),json!({"stateful":["localhost"],"middleware":{"authenticate_session":false}})),
         ])))
-        .with_middleware(|m|{m.stateful_api();})
-        .with_routing(Routing::default().api(|| {Route::get("/probe",inspect)?;Route::post("/preference/{locale}",store)?;Route::post("/body/{field}",store_body)?;Ok(())})).create().unwrap();
+        .with_middleware(|m, _|{m.stateful_api();})
+        .with_route_files(Routing::default().api(|| {Route::get("/probe",inspect)?;Route::post("/preference/{locale}",store)?;Route::post("/body/{field}",store_body)?;Ok(())})).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let (status, headers, _) = send_body(

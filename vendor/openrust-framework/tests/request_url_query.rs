@@ -12,12 +12,12 @@ const QUERY: &str = "tag=a&filters%5Brole%5D=admin&tag=b&filters.role=raw&page=3
 async fn route_builds_query_urls_from_ordered_pairs_and_preserves_existing_facade() {
     let mut app = TestApp::create(|builder| {
         builder
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware
                     .trust_proxies(&["127.0.0.1"], openrust::http::TrustedProxyHeaders::DEFAULT)
                     .unwrap();
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/users", |request: Request| async move {
                     let sorted: String =
                         request.full_url_with_query([("sort", "name"), ("dir", "desc")]);

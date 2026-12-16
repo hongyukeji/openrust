@@ -11,11 +11,11 @@ fn on_rejects_invalid_method_lists_without_registering_a_partial_route() {
     let mut router = Router::new();
     let extension = Method::from_bytes(b"QUERY").unwrap();
     assert!(matches!(
-        router.on(&[], "/method", || "empty"),
+        router.try_on(&[], "/method", || "empty"),
         Err(RoutingError::MissingMethods)
     ));
     assert!(matches!(
-        router.on(&[Method::GET, extension.clone()], "/method", || "mixed"),
+        router.try_on(&[Method::GET, extension.clone()], "/method", || "mixed"),
         Err(RoutingError::UnsupportedMethod { method }) if method == extension
     ));
     assert!(router.get_routes().is_empty());
@@ -32,10 +32,10 @@ async fn configured_on_routes_dispatch_through_http_and_appear_in_artisan() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::new(|_| {
+            .with_route_files(Routing::new(|_| {
                 let mut router = Router::new();
-                router.on(&[Method::GET, Method::POST], "/multi", || "multi")?;
-                router.on(&[Method::TRACE, Method::CONNECT], "/tunnel", || "tunnel")?;
+                router.on(&[Method::GET, Method::POST], "/multi", || "multi");
+                router.on(&[Method::TRACE, Method::CONNECT], "/tunnel", || "tunnel");
                 Ok(router)
             }))
     })
@@ -75,4 +75,42 @@ async fn configured_on_routes_dispatch_through_http_and_appear_in_artisan() {
     assert!(rows.iter().any(|route| {
         route["uri"] == "tunnel" && route["method"].as_str().unwrap().contains("CONNECT")
     }));
+}
+
+#[tokio::test]
+async fn typed_route_file_rejects_invalid_registrations_before_serving() {
+    use openrust::{
+        Application,
+        contracts::http::Kernel as _,
+        foundation::{BootstrapError, http::Kernel},
+    };
+
+    for invalid in ["uri", "empty", "unsupported", "redirect"] {
+        let app = Application::configure()
+            .with_routing(move |routing, _| {
+                routing.web(move |route: &mut Router| {
+                    route.get("/valid", || "ok").name("valid");
+                    let rejected: &mut openrust::routing::Route = match invalid {
+                        "uri" => route.get("/{bad", || "invalid"),
+                        "empty" => route.on(&[], "/", || "invalid"),
+                        "unsupported" => {
+                            route.on(&[Method::from_bytes(b"OTHER").unwrap()], "/", || "invalid")
+                        }
+                        _ => route.redirect("/source", "https://{host}.test"),
+                    };
+                    rejected.name("never");
+                    assert_eq!(route.get_routes().len(), 1);
+                    assert_eq!(route.get_routes()[0].name.as_deref(), Some("valid"));
+                });
+            })
+            .create();
+        let mut kernel = Kernel::new(app);
+        assert!(
+            matches!(
+                kernel.bootstrap().await,
+                Err(BootstrapError::RoutingFailed { .. })
+            ),
+            "{invalid}"
+        );
+    }
 }

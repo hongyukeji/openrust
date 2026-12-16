@@ -115,11 +115,11 @@ fn load(root: &Path, environment: &Environment) -> Result<BTreeMap<String, Value
 }
 
 fn configure(root: &Path) -> ApplicationBuilder {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .replace_env(Env::from_iter([("APP_ENV", "testing")]))
         .with_config(load)
         .with_migrations(MIGRATIONS)
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router.post("/records", || async {
                 let connection = Db::connection(None)?;
                 connection
@@ -128,7 +128,7 @@ fn configure(root: &Path) -> ApplicationBuilder {
                 Ok::<_, openrust::http::HttpError>(Json(
                     connection.table("test_records").count_column("*").await?,
                 ))
-            })?;
+            });
             router.get("/records", || async {
                 Ok::<_, openrust::http::HttpError>(Json(
                     Db::connection(None)?
@@ -136,7 +136,7 @@ fn configure(root: &Path) -> ApplicationBuilder {
                         .count_column("*")
                         .await?,
                 ))
-            })?;
+            });
             Ok(())
         }))
 }
@@ -152,7 +152,7 @@ fn connection(app: &Application) -> Connection {
 #[tokio::test]
 async fn migrates_before_http_and_rolls_back_an_application_test() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = configure(root.path()).refresh_database().create().unwrap();
+    let mut app = configure(root.path()).refresh_database().create();
     app.boot().await.unwrap();
     let conn = connection(&app);
     assert_eq!(conn.table("migrations").count_column("*").await.unwrap(), 1);
@@ -178,7 +178,7 @@ async fn migrates_before_http_and_rolls_back_an_application_test() {
     );
     assert_eq!(conn.table("migrations").count_column("*").await.unwrap(), 1);
 
-    let kernel = Kernel::new(configure(root.path()).refresh_database().create().unwrap());
+    let kernel = Kernel::new(configure(root.path()).refresh_database().create());
     assert_eq!(served_records(kernel).await, "0");
 }
 
@@ -221,7 +221,7 @@ async fn refuses_production_and_never_migrates_an_existing_database() {
             "只允许默认的 SQLite 内存数据库",
         ),
     ] {
-        let mut app = builder.refresh_database().create().unwrap();
+        let mut app = builder.refresh_database().create();
         let error = app.boot().await.unwrap_err();
         assert!(error.to_string().contains(diagnostic), "{error}");
         assert_eq!(
@@ -246,8 +246,7 @@ async fn automatic_file_sqlite_uses_an_independent_writable_copy() {
             .with_env(key, value)
             .refresh_database()
             .seed_once(compiled_default)
-            .create()
-            .unwrap();
+            .create();
         let path = __with_application(app, "owned_sqlite_file", async |app| {
             let path = std::path::PathBuf::from(connection(&app).get_database_name());
             assert!(path.is_file());
@@ -299,8 +298,7 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
                 .store(true, Ordering::Relaxed);
             insert_record(9).await
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let conn = connection(&app);
     let secondary = app
@@ -366,8 +364,7 @@ async fn refuses_unconfigured_seeding_before_calling_the_function() {
     let root = tempfile::tempdir().unwrap();
     let mut app = configure(root.path())
         .seed(|| async { panic!("不应调用测试播种函数") })
-        .create()
-        .unwrap();
+        .create();
     let error = app.boot().await.unwrap_err();
     assert!(
         error
@@ -386,8 +383,7 @@ async fn failed_seed_rolls_back_before_the_test_body_runs() {
             insert_record(9).await?;
             Err(std::io::Error::other("测试播种失败").into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let conn = connection(&app);
     let error = tokio::spawn(__with_application(app, "failed_seed", async |_| {
@@ -492,7 +488,7 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
                 )?;
                 Ok(())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router.get("/records", || async {
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
@@ -500,7 +496,7 @@ async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
                             .count_column("*")
                             .await?,
                     ))
-                })?;
+                });
                 Ok(())
             }))
     })
@@ -564,8 +560,7 @@ async fn seed_once_commits_rows_and_deduplicates_test_seed_calls() {
         .seed_once(compiled_default)
         .seed(compiled_child)
         .seed(test_only_extra)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let conn = connection(&app);
     assert_eq!(
@@ -604,7 +599,9 @@ fn seed_once_requires_registered_function() {
 #[test]
 fn seed_once_without_refresh_cannot_create_an_application() {
     let root = tempfile::tempdir().unwrap();
-    let error = configure(root.path()).seed_once(compiled_child).create();
+    let error = configure(root.path())
+        .seed_once(compiled_child)
+        .try_create();
     assert!(
         error
             .err()
@@ -617,7 +614,7 @@ fn seed_once_without_refresh_cannot_create_an_application() {
 #[tokio::test]
 async fn failed_seed_does_not_leave_rows_or_a_completed_graph() {
     let root = tempfile::tempdir().unwrap();
-    let app = configure(root.path()).refresh_database().create().unwrap();
+    let app = configure(root.path()).refresh_database().create();
     __with_application(app, "failed_seed_graph", async |app| {
         for _ in 0..2 {
             let error = app.seed(compiled_failure).await.unwrap_err();
@@ -641,8 +638,7 @@ async fn failed_baseline_seeder_rolls_back_before_application_boot_finishes() {
     let mut app = configure(root.path())
         .refresh_database()
         .seed_once(compiled_failure)
-        .create()
-        .unwrap();
+        .create();
     let error = app.boot().await.unwrap_err();
     assert!(error.to_string().contains("探针播种失败"));
     assert_eq!(
@@ -658,7 +654,7 @@ async fn failed_baseline_seeder_rolls_back_before_application_boot_finishes() {
 #[tokio::test]
 async fn cancelled_seed_cannot_leave_an_open_savepoint_in_use() {
     let root = tempfile::tempdir().unwrap();
-    let app = configure(root.path()).refresh_database().create().unwrap();
+    let app = configure(root.path()).refresh_database().create();
     let cancelled = tokio::spawn(__with_application(app, "cancelled_seed", async |app| {
         let inserted = tokio::sync::Notify::new();
         tokio::select! {
@@ -777,8 +773,7 @@ async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
         .with_compiled_seeders(|seeders, _| {
             seeders.discover(env!("CARGO_CRATE_NAME"));
         })
-        .create()
-        .unwrap();
+        .create();
     let error = app.boot().await.unwrap_err();
     let cause = std::error::Error::source(&error).unwrap().to_string();
     assert!(cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突"));
@@ -796,7 +791,7 @@ async fn managed_mysql_app_refreshes_and_keeps_only_the_committed_seed_baseline(
             .refresh_database()
             .seed_once(compiled_default)
             .seed(|| insert_record(41))
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router.get("/records", || async {
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
@@ -804,7 +799,7 @@ async fn managed_mysql_app_refreshes_and_keeps_only_the_committed_seed_baseline(
                             .count_column("*")
                             .await?,
                     ))
-                })?;
+                });
                 Ok(())
             }))
     })
@@ -884,8 +879,7 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
         .with_config(mysql_source)
         .refresh_database()
         .seed_once(compiled_default)
-        .create()
-        .unwrap();
+        .create();
 
     let owned = __with_application(app, "auto_mysql", async |app| {
         let owned = connection(&app).get_database_name().to_owned();
@@ -913,8 +907,7 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
         .with_config(mysql_source)
         .with_env("APP_ENV", "production")
         .refresh_database()
-        .create()
-        .unwrap();
+        .create();
     let error = production.boot().await.unwrap_err();
     assert!(error.to_string().contains("仅用于测试环境"));
     let config = production.config().unwrap();
@@ -951,7 +944,7 @@ async fn automatic_mysql_cleanup_runs_on_boot_failure_and_test_panic() {
         } else {
             builder.seed_once(compiled_child)
         };
-        let app = builder.create().unwrap();
+        let app = builder.create();
         let panic = tokio::spawn(__with_application(
             app,
             "auto_mysql_error",
@@ -1043,8 +1036,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
         .with_config(postgres_source)
         .refresh_database()
         .seed_once(compiled_default)
-        .create()
-        .unwrap();
+        .create();
     let owned = __with_application(app, "auto_postgres", async |app| {
         let owned = connection(&app).get_database_name().to_owned();
         assert_ne!(owned, original);
@@ -1074,7 +1066,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
             .with_config(postgres_source)
             .with_migrations(MIGRATIONS)
             .refresh_database()
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router.get("/records", || async {
                     Ok::<_, openrust::http::HttpError>(Json(
                         Db::connection(None)?
@@ -1082,7 +1074,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
                             .count_column("*")
                             .await?,
                     ))
-                })?;
+                });
                 Ok(())
             }))
     })
@@ -1179,8 +1171,7 @@ async fn automatic_postgres_cleanup_runs_when_baseline_seeding_fails() {
                 .unwrap();
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     let failure = tokio::spawn(__with_application(
         app,
         "auto_postgres_failure",
@@ -1262,7 +1253,7 @@ fn package_application(root: &Path, url: Option<&str>) -> Application {
         .refresh_database()
         .with_providers(vec![Box::new(BootMigrationProvider)])
         .seed_once(seed_boot_registered_package)
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router.get("/package/records", || async {
                 Ok::<_, openrust::http::HttpError>(Json(
                     Db::connection(None)?
@@ -1270,11 +1261,10 @@ fn package_application(root: &Path, url: Option<&str>) -> Application {
                         .count_column("*")
                         .await?,
                 ))
-            })?;
+            });
             Ok(())
         }))
         .create()
-        .unwrap()
 }
 
 #[tokio::test]

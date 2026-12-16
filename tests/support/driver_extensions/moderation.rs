@@ -1,5 +1,4 @@
-#[path = "../../../database/migrations/0001_01_01_000002_create_jobs_table.rs"]
-mod jobs;
+use super::jobs;
 
 use openrust::{
     config::{ConfigError, Environment},

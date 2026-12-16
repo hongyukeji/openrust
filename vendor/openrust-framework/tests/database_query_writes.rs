@@ -2486,17 +2486,16 @@ async fn receive_stock_over_http(root: &std::path::Path, connection: Json) -> i6
         "database":{"default":"inventory", "connections":{"inventory": connection}},
     });
     std::fs::write(root.join("inventory.json"), settings.to_string()).unwrap();
-    let mut app = Application::configure(root.into())
+    let mut app = Application::configure_at(root.into())
         .with_config(|root, _| {
             let settings = std::fs::read(root.join("inventory.json")).unwrap();
             Ok(serde_json::from_slice(&settings).unwrap())
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/stock-receipts", receive)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/stock-receipts", receive);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();

@@ -139,12 +139,12 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
             )]
             .into())
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/appointments", store)?;
-            router.post("/range", observe)?;
-            router.post("/clock", event)?;
-            router.post("/clocks", batch)?;
-            router.post("/connection-window", connection_window)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/appointments", store);
+            router.post("/range", observe);
+            router.post("/clock", event);
+            router.post("/clocks", batch);
+            router.post("/connection-window", connection_window);
             Ok(())
         }))
 }
@@ -152,9 +152,7 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[tokio::test]
 async fn typed_date_rules_match_formats_and_compare_instants_over_tcp() {
     let root = tempfile::tempdir().unwrap();
-    let app = configure(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = configure(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

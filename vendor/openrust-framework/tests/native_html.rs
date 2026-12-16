@@ -6,7 +6,7 @@ use openrust::{
 #[tokio::test]
 async fn html_responses_and_blade_only_emit_explicitly_trusted_markup() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/markup", || Html::raw("<strong>Sent</strong>"))?;
             Route::get("/view", || {
                 view("report", ())

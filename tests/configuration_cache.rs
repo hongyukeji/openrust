@@ -37,7 +37,8 @@ impl Drop for TestRoot {
 fn application(root: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_main"));
     command
-        .current_dir(root)
+        .current_dir(root.parent().unwrap())
+        .env_remove("APP_PUBLIC_PATH")
         .env("APP_BASE_PATH", root)
         .env("QUEUE_CONNECTION", "sync")
         .env("APP_DISABLED_RUNNERS", "queue,schedule,grpc,reverb")
@@ -79,7 +80,7 @@ impl Drop for Running {
     }
 }
 
-fn health(root: &Path, addr: std::net::SocketAddr) -> String {
+fn get(root: &Path, addr: std::net::SocketAddr, path: &str) -> String {
     let mut child = Running(
         application(root)
             .env("APP_HOST", "127.0.0.1")
@@ -96,7 +97,10 @@ fn health(root: &Path, addr: std::net::SocketAddr) -> String {
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
             stream
-                .write_all(b"GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .write_all(
+                    format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                        .as_bytes(),
+                )
                 .unwrap();
             let mut body = String::new();
             stream.read_to_string(&mut body).unwrap();
@@ -129,9 +133,12 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
     let addr = listener.local_addr().unwrap();
     drop(listener);
     let write_environment = |name, lock_seconds| {
+        let directory = base.join("frontend").join(name);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("asset.txt"), name).unwrap();
         fs::write(
             &environment,
-            format!("APP_NAME={name}\nAPP_PORT={}\nSESSION_BLOCK=true\nSESSION_BLOCK_STORE=array\nSESSION_BLOCK_LOCK_SECONDS={lock_seconds}\nSESSION_BLOCK_WAIT_SECONDS=0\n", addr.port()),
+            format!("APP_PUBLIC_PATH=frontend/{name}\nAPP_NAME={name}\nAPP_PORT={}\nSESSION_BLOCK=true\nSESSION_BLOCK_STORE=array\nSESSION_BLOCK_LOCK_SECONDS={lock_seconds}\nSESSION_BLOCK_WAIT_SECONDS=0\n", addr.port()),
         )
         .unwrap();
     };
@@ -163,16 +170,18 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
         &["config:show", "session.block_lock_seconds"],
     ));
     assert_eq!(cached.trim(), "session.block_lock_seconds  7");
-    assert!(health(base, addr).contains("First"));
+    assert!(get(base, addr, "/up").contains("First"));
+    assert!(get(base, addr, "/asset.txt").ends_with("First"));
     assert!(success(artisan(base, &["conf:ca"])).contains("Configuration cached successfully."));
     assert!(success(artisan(base, &["config:show", "app.name"])).contains("Second"));
     let snapshot: serde_json::Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
     assert_eq!(snapshot["session"]["block_lock_seconds"], 19);
-    assert!(health(base, addr).contains("Second"));
+    assert!(get(base, addr, "/up").contains("Second"));
+    assert!(get(base, addr, "/asset.txt").ends_with("Second"));
 
     fs::write(&environment, "APP_NAME=\"unterminated\n").unwrap();
     assert!(success(artisan(base, &["config:show", "app"])).contains("Second"));
-    assert!(health(base, addr).contains("Second"));
+    assert!(get(base, addr, "/up").contains("Second"));
     assert!(!artisan(base, &["config:cache"]).status.success());
     assert!(!cache.exists());
     assert!(!artisan(base, &["config:clear"]).status.success());
@@ -185,7 +194,7 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
     );
     assert!(!cache.exists());
     assert!(success(artisan(base, &["config:show", "app.name"])).contains("Third"));
-    assert!(health(base, addr).contains("Third"));
+    assert!(get(base, addr, "/up").contains("Third"));
 
     fs::write(&cache, "{fixture-private-broken-cache").unwrap();
     let failed = artisan(base, &["config:show", "app.name"]);

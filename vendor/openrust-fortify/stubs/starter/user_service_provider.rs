@@ -17,24 +17,29 @@ impl ServiceProvider for UserServiceProvider {
                 crate::app::models::User,
                 crate::app::http::resources::user_resource::UserResource,
             >(app)?;
-            #[cfg(feature = "sanctum")]
-            openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::User>(
-                app,
-                std::sync::Arc::new(crate::app::actions::fortify::delete_user::DeleteUser),
-            )?;
-            #[cfg(feature = "socialite")]
-            openrust_fortify::starter::socialite::create_users_using(
-                app,
-                std::sync::Arc::new(
-                    crate::app::actions::fortify::create_user_from_provider::CreateUserFromProvider,
-                ),
-            )?;
+            openrust::register_extension!("sanctum", {
+                openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::User>(
+                    app,
+                    std::sync::Arc::new(crate::app::actions::fortify::delete_user::DeleteUser),
+                )?;
+            });
+            openrust::register_extension!("socialite", {
+                openrust_fortify::starter::socialite::create_users_using(
+                    app,
+                    std::sync::Arc::new(
+                        crate::app::actions::fortify::create_user_from_provider::CreateUserFromProvider,
+                    ),
+                )?;
+            });
             // 所有Provider已注册，先选择套件响应，再配置共享的Fortify视图回调。
             openrust_fortify::starter::StarterKitServiceProvider
                 .register(app)
                 .await?;
-            #[cfg(feature = "sanctum")]
-            openrust_fortify::starter::client::register_routes::<crate::app::models::User>(app)?;
+            openrust::register_extension!("sanctum", {
+                openrust_fortify::starter::client::register_routes::<crate::app::models::User>(
+                    app,
+                )?;
+            });
             openrust_fortify::starter::register_views(app).await
         })
     }

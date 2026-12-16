@@ -35,14 +35,14 @@ const METADATA: &[&str] = &[
 ];
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/custom-voices", list_route)?;
+    router.get("/custom-voices", list_route);
     router
-        .post("/custom-voices", create_route)?
+        .post("/custom-voices", create_route)
         .streaming_body(xai_transcription::MAX_BODY_BYTES);
-    router.get("/custom-voices/{id}", get_route)?;
-    router.patch("/custom-voices/{id}", update_route)?;
-    router.delete("/custom-voices/{id}", delete_route)?;
-    router.get("/custom-voices/{id}/audio", audio_route)?;
+    router.get("/custom-voices/{id}", get_route);
+    router.patch("/custom-voices/{id}", update_route);
+    router.delete("/custom-voices/{id}", delete_route);
+    router.get("/custom-voices/{id}/audio", audio_route);
     Ok(())
 }
 

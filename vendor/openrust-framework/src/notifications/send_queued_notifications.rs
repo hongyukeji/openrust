@@ -14,9 +14,11 @@ use crate::{
 };
 
 use super::{
-    NotificationError, NotificationFacade, NotificationResult,
+    NotificationError, NotificationFacade, NotificationResult, notification_sender::Delivery,
+};
+#[cfg(feature = "sms")]
+use super::{
     channels::Channel,
-    notification_sender::Delivery,
     sms_delivery::{SmsTicket, Status},
 };
 
@@ -30,17 +32,33 @@ struct Job<T> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg(feature = "sms")]
 struct SmsJob<T> {
     ticket: SmsTicket,
     job: Job<T>,
 }
 
+// 解码后保留投递方式，普通通知不携带短信凭证。
+enum DeliveryMode {
+    Standard,
+    #[cfg(feature = "sms")]
+    Sms(SmsTicket),
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum QueuedDelivery {
-    EncryptedSms { encrypted_sms_delivery: String },
-    Sms { sms_delivery: Box<SmsJob<Delivery>> },
-    Encrypted { encrypted_delivery: String },
+    #[cfg(feature = "sms")]
+    EncryptedSms {
+        encrypted_sms_delivery: String,
+    },
+    #[cfg(feature = "sms")]
+    Sms {
+        sms_delivery: Box<SmsJob<Delivery>>,
+    },
+    Encrypted {
+        encrypted_delivery: String,
+    },
     Plain(Box<Job<Delivery>>),
 }
 
@@ -109,6 +127,13 @@ impl SendQueuedNotifications {
         };
         let job = Job { delivery, payload };
         // 短信载荷使用独立外层字段，Worker 需从中读取稳定投递 ID。
+        #[cfg(not(feature = "sms"))]
+        let job = if sms {
+            return Err(super::delivery("未启用短信扩展。"));
+        } else {
+            serde_json::to_value(job).map_err(super::delivery)?
+        };
+        #[cfg(feature = "sms")]
         let job = if sms {
             let sms_delivery = serde_json::to_value(SmsJob {
                 ticket: SmsTicket::admit().await?,
@@ -169,24 +194,27 @@ impl JobHandler for SendQueuedNotifications {
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             let (job, sensitive) = match serde_json::from_value(payload.data().clone()) {
-                Ok(QueuedDelivery::Sms { sms_delivery }) => {
-                    (Ok((sms_delivery.job, Some(sms_delivery.ticket))), false)
-                }
+                #[cfg(feature = "sms")]
+                Ok(QueuedDelivery::Sms { sms_delivery }) => (
+                    Ok((sms_delivery.job, DeliveryMode::Sms(sms_delivery.ticket))),
+                    false,
+                ),
+                #[cfg(feature = "sms")]
                 Ok(QueuedDelivery::EncryptedSms {
                     encrypted_sms_delivery,
                 }) => (
                     decrypt_job::<SmsJob<Delivery>>(&encrypted_sms_delivery)
-                        .map(|sms| (sms.job, Some(sms.ticket))),
+                        .map(|sms| (sms.job, DeliveryMode::Sms(sms.ticket))),
                     true,
                 ),
-                Ok(QueuedDelivery::Plain(job)) => (Ok((*job, None)), false),
+                Ok(QueuedDelivery::Plain(job)) => (Ok((*job, DeliveryMode::Standard)), false),
                 Ok(QueuedDelivery::Encrypted { encrypted_delivery }) => (
-                    decrypt_job(&encrypted_delivery).map(|job| (job, None)),
+                    decrypt_job(&encrypted_delivery).map(|job| (job, DeliveryMode::Standard)),
                     true,
                 ),
                 Err(_) => (Err(QueueError::InvalidPayload), false),
             };
-            let (Job { delivery, payload }, ticket) = match job {
+            let (Job { delivery, payload }, mode) = match job {
                 Ok(job) => job,
                 Err(error) => {
                     context.fail_without_retry();
@@ -213,24 +241,31 @@ impl JobHandler for SendQueuedNotifications {
                             return delivery.skipped().await;
                         }
                         let channel = manager.channel(Some(&delivery.channel))?;
-                        if let Some(ticket) = ticket {
-                            if !channel.is_sms() {
-                                context.fail_without_retry();
-                                return Err(super::delivery("短信任务的原投递渠道不可用。"));
+                        match mode {
+                            #[cfg(feature = "sms")]
+                            DeliveryMode::Sms(ticket) => {
+                                if !channel.is_sms() {
+                                    context.fail_without_retry();
+                                    return Err(super::delivery("短信任务的原投递渠道不可用。"));
+                                }
+                                Box::pin(send_durable_sms(
+                                    context,
+                                    &ticket,
+                                    &delivery,
+                                    channel.as_ref(),
+                                    payload,
+                                ))
+                                .await
                             }
-                            Box::pin(send_durable_sms(
-                                context,
-                                &ticket,
-                                &delivery,
-                                channel.as_ref(),
-                                payload,
-                            ))
-                            .await
-                        } else if channel.is_sms() || delivery.channel == "sms" {
-                            context.fail_without_retry();
-                            Err(super::delivery("短信任务缺少持久投递 ID。"))
-                        } else {
-                            delivery.send(channel.send_queued(payload)).await
+                            DeliveryMode::Standard
+                                if channel.is_sms() || delivery.channel == "sms" =>
+                            {
+                                context.fail_without_retry();
+                                Err(super::delivery("短信任务缺少持久投递 ID。"))
+                            }
+                            DeliveryMode::Standard => {
+                                delivery.send(channel.send_queued(payload)).await
+                            }
                         }
                     })
                     .await
@@ -248,6 +283,7 @@ impl JobHandler for SendQueuedNotifications {
     }
 }
 
+#[cfg(feature = "sms")]
 async fn send_durable_sms(
     context: &mut JobContext<'_>,
     ticket: &SmsTicket,
@@ -299,6 +335,7 @@ async fn send_durable_sms(
     delivery.complete(result).await
 }
 
+#[cfg(feature = "sms")]
 pub(super) fn stop_sms(
     context: &mut JobContext<'_>,
     id: uuid::Uuid,

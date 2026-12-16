@@ -12,7 +12,7 @@ use super::{
 };
 
 /// A named, serializable request to customize a message before sending.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 pub struct MessageCustomization {
     pub name: String,
     pub data: Value,

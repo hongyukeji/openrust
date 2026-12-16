@@ -1,12 +1,8 @@
 use super::controller::Controller;
 use openrust::{
-    Application,
-    contracts::support::Responsable,
-    http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
-    inertia,
+    http::{HttpError, HttpFuture, Request, Response},
     routing::{RedirectOptions, UrlError},
-    support::facades::{App, Config, Lang, Redirect},
-    view::view,
+    support::facades::{Config, Redirect},
 };
 
 pub(crate) struct HomeController;
@@ -55,52 +51,6 @@ impl HomeController {
     }
 
     async fn welcome(request: &mut Request) -> Result<Response, HttpError> {
-        let locale = App::current_locale()?;
-        let mut headers = HeaderMap::new();
-        headers.insert("content-language", locale.parse()?);
-        if Config::get("inertia.home")?.and_then(|value| value.as_bool()) == Some(true) {
-            let name = Config::string_or("app.name", "OpenRust");
-            let heading = Lang::get("welcome.heading", &Default::default(), None)?;
-            let description = Lang::get(
-                "welcome.description",
-                &[("name".to_owned(), name)].into(),
-                None,
-            )?;
-            let translate = |key| Lang::get(key, &Default::default(), None);
-            let docs_locale =
-                if Lang::has_for_locale("welcome.documentation_locale", Some(&locale))? {
-                    translate("welcome.documentation_locale")?
-                } else {
-                    "en".to_owned()
-                };
-            let direction = if Lang::has_for_locale("languages.direction", Some(&locale))?
-                && translate("languages.direction")? == "rtl"
-            {
-                "rtl"
-            } else {
-                "ltr"
-            };
-            let repository = Application::REPOSITORY;
-            let docs_root = format!("{repository}/blob/master/docs/{docs_locale}");
-            let page = inertia::render(
-                "Welcome",
-                inertia::props! {
-                    locale => locale.clone(), direction, heading, description,
-                    read => translate("welcome.read")?,
-                    documentation => translate("welcome.documentation")?,
-                    documentationUrl => format!("{docs_root}/README.md"),
-                    explore => translate("welcome.explore")?,
-                    source => translate("welcome.source")?,
-                    sourceUrl => repository,
-                    deployment => translate("welcome.deployment")?,
-                    deploymentUrl => format!("{docs_root}/getting-started/deployment.md"),
-                    frameworkVersion => Application::VERSION,
-                },
-            )
-            .with_view_data("locale", &locale);
-            return Ok(page.to_response(request).await?.with_headers(headers));
-        }
-        let page = view("welcome", ());
-        Response::view(StatusCode::OK, page, headers, request).await
+        openrust::foundation::starter::welcome(request).await
     }
 }

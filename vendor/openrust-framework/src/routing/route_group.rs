@@ -64,7 +64,13 @@ impl<'a> RouterGroup<'a> {
         self
     }
 
-    pub fn group(
+    pub fn group(self, register: impl FnOnce(&mut Router)) {
+        self.router.push_group(self.settings);
+        register(self.router);
+        self.router.pop_group();
+    }
+
+    pub fn try_group(
         self,
         register: impl FnOnce(&mut Router) -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {

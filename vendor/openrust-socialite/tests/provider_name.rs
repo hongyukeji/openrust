@@ -44,8 +44,8 @@ async fn route_parameter_round_trips_as_a_database_provider_name() {
                     })),
                 ].into())
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/social/{provider}", round_trip)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/social/{provider}", round_trip);
                 Ok(())
             }))
     }).unwrap();

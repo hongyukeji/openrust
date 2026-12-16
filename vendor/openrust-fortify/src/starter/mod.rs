@@ -13,6 +13,8 @@ pub mod client;
 #[cfg(feature = "sanctum")]
 mod client_middleware;
 mod configuration;
+mod password_actions;
+pub use password_actions::{prepare_created_user, save_password, save_password_in_transaction};
 #[cfg(feature = "sanctum")]
 pub mod confirmation;
 #[cfg(feature = "sanctum")]

@@ -172,8 +172,8 @@ async fn derived_user_reaches_the_actual_authentication_extractors() {
                 });
                 Ok(())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.get("/identity", identity)?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.get("/identity", identity);
                 Ok(())
             }))
     })

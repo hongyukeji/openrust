@@ -40,13 +40,12 @@ impl Root {
         Self(root)
     }
     async fn application(&self) -> Application {
-        let mut app = Application::configure(self.0.clone())
+        let mut app = Application::configure_at(self.0.clone())
             .with_config(configuration)
             .with_providers(vec![Box::new(PassportServiceProvider)])
             .with_migrations(MIGRATIONS)
-            .with_routing(Routing::new(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::new(routes))
+            .create();
         app.boot().await.unwrap();
         app
     }
@@ -372,11 +371,11 @@ async fn mysql_custom_models_keep_unique_id_validation_scopes_and_explicit_conne
 }
 fn routes(_: &Application) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut routes = openrust::routing::Router::new();
-    routes.get("/lookup/{id}", lookup)?;
-    routes.get("/model-connections", model_connections)?;
-    routes.get("/scope-oracle", scope_oracle)?;
-    routes.get("/factory-states", factory_states)?;
-    routes.get("/factory-create", factory_create)?;
+    routes.get("/lookup/{id}", lookup);
+    routes.get("/model-connections", model_connections);
+    routes.get("/scope-oracle", scope_oracle);
+    routes.get("/factory-states", factory_states);
+    routes.get("/factory-create", factory_create);
     Ok(routes)
 }
 fn lookup(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

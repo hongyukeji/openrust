@@ -417,15 +417,15 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.bind("explicit", |context| {
         Box::pin(async move { Ok((context.value() == "key").then(|| "bound".to_owned())) })
     });
-    router.get("/broadcast/anonymous-now", anonymous_now)?;
-    router.get("/broadcast/anonymous", anonymous_queued)?;
-    router.get("/broadcast/typed", typed_pending_http)?;
-    router.get("/broadcast/channel", channel_message_http)?;
-    router.get("/broadcast/unique/{id}", send_unique::<1>)?;
-    router.get("/broadcast/unique-other/{id}", send_unique::<2>)?;
-    router.get("/broadcast/unique-now/{id}", send_unique::<3>)?;
-    router.get("/broadcast/commit/{id}", transaction_unique::<true>)?;
-    router.get("/broadcast/rollback/{id}", transaction_unique::<false>)?;
+    router.get("/broadcast/anonymous-now", anonymous_now);
+    router.get("/broadcast/anonymous", anonymous_queued);
+    router.get("/broadcast/typed", typed_pending_http);
+    router.get("/broadcast/channel", channel_message_http);
+    router.get("/broadcast/unique/{id}", send_unique::<1>);
+    router.get("/broadcast/unique-other/{id}", send_unique::<2>);
+    router.get("/broadcast/unique-now/{id}", send_unique::<3>);
+    router.get("/broadcast/commit/{id}", transaction_unique::<true>);
+    router.get("/broadcast/rollback/{id}", transaction_unique::<false>);
     Ok(router)
 }
 
@@ -434,12 +434,12 @@ fn custom_channel_routes(app: &Application) -> Result<Router, RoutingError> {
     router.group_with(openrust::routing::RouteGroup::new().middleware_name("web"), |router| {
         router.get("/custom-channel/token", |session: openrust::session::Session| async move {
             session.token()
-        })?;
+        });
         let mut channels = openrust::broadcast::Channels::default();
         channels.via("probe");
         channels.private("custom.{id}", |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 42 });
-        channels.private("example-channel", || async { false });
-        router.post("/custom-channel/auth", channels)?.scope_bindings();
+        channels.private("default-channel", || async { false });
+        router.post("/custom-channel/auth", channels).scope_bindings();
         Ok(())
     })?;
     Ok(router)
@@ -600,17 +600,16 @@ fn application(recorder: Arc<Recorder>) -> Application {
 
 fn application_at(recorder: Arc<Recorder>, root: &Path) -> Application {
     application_builder(recorder, root)
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_broadcasting(channels)
         .create()
-        .unwrap()
 }
 
 fn application_builder(
     recorder: Arc<Recorder>,
     root: &Path,
 ) -> openrust::foundation::configuration::ApplicationBuilder {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|root, _| {
             let sqlite_file = root.join("broadcast-probe.sqlite");
             let database = if sqlite_file.is_file() { sqlite_file.to_string_lossy() } else { ":memory:".into() };
@@ -824,7 +823,7 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
             )?))
         },
     );
-    installed_channel_routes::register(channels);
+    installed_channel_routes::routes(channels);
     channels.presence(
         "typed-room.{id}",
         |openrust::routing::Params(id): openrust::routing::Params<u64>| async move {
@@ -890,7 +889,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     let root = tempfile::tempdir().unwrap();
     let builder = application_builder(Arc::default(), root.path());
     #[cfg(feature = "inertia")]
-    let builder = builder.with_middleware(|middleware| {
+    let builder = builder.with_middleware(|middleware, _| {
         struct ChannelPages;
         impl openrust::inertia::Middleware for ChannelPages {
             fn version(&self) -> Option<String> {
@@ -902,9 +901,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         });
     });
     let mut app = builder
-        .with_routing(Routing::new(custom_channel_routes).channels(typed_channels))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(custom_channel_routes).channels(typed_channels))
+        .create();
     app.boot().await.unwrap();
     app.config()
         .unwrap()
@@ -940,7 +938,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, expected) in [
         ("private-custom.42", 200),
         ("private-custom.7", 403),
-        ("private-example-channel", 403),
+        ("private-default-channel", 403),
     ] {
         let response = client
             .post(format!(
@@ -957,7 +955,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     }
     let get = client
         .get(format!(
-            "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+            "http://{address}/broadcasting/auth?channel_name=private-default-channel"
         ))
         .header("Accept", "application/json")
         .send()
@@ -966,7 +964,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     assert_eq!(get.status().as_u16(), 405);
     let denied = client
         .post(format!(
-            "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+            "http://{address}/broadcasting/auth?channel_name=private-default-channel"
         ))
         .header("Accept", "application/json")
         .header("x-identity", "42")
@@ -977,7 +975,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     let (custom, default) = tokio::join!(
         client
             .post(format!(
-                "http://{address}/custom-channel/auth?channel_name=private-example-channel"
+                "http://{address}/custom-channel/auth?channel_name=private-default-channel"
             ))
             .header("x-identity", "42")
             .header("Cookie", &custom_cookies)
@@ -985,7 +983,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
             .send(),
         client
             .post(format!(
-                "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+                "http://{address}/broadcasting/auth?channel_name=private-default-channel"
             ))
             .header("x-csrf-token", &token)
             .header("Cookie", &custom_cookies)
@@ -1063,8 +1061,9 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         assert_eq!(response.status().as_u16(), expected);
     }
     for (channel, identity, expected) in [
-        ("private-example-channel", "42", 200),
-        ("private-example-channel", "anonymous", 403),
+        ("private-default-channel", "42", 200),
+        ("private-example-channel", "42", 403),
+        ("private-default-channel", "anonymous", 403),
         ("private-custom.42", "42", 403),
         ("private-verified", "verified", 200),
         ("private-verified", "anonymous", 403),
@@ -1161,9 +1160,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     assert_eq!(response.status().as_u16(), 415);
     server.abort();
     let app = application_builder(Arc::default(), root.path())
-        .with_routing(Routing::new(routes).channels(typed_channels))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes).channels(typed_channels))
+        .create();
     assert_eq!(
         app.handle_command(&["channel:list".into()]).await.unwrap(),
         0
@@ -1177,7 +1175,7 @@ async fn custom_channel_route_uses_its_registry_without_a_default_registration()
     let root = tempfile::tempdir().unwrap();
     let app = TestApp::create(|_| {
         application_builder(Arc::default(), root.path())
-            .with_routing(Routing::new(custom_channel_routes))
+            .with_route_files(Routing::new(custom_channel_routes))
     })
     .unwrap();
     let app = app.app();
@@ -2100,17 +2098,20 @@ async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries()
 #[tokio::test]
 async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
     let recorder = Arc::new(Recorder::default());
-    let mut app = application(recorder.clone());
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("broadcast-probe.sqlite")).unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
     app.boot().await.unwrap();
-    let config = app.config().unwrap();
-    let database = std::env::var("BROADCAST_TEST_MYSQL_URL").ok().map_or_else(
-        || json!({"driver":"sqlite","database":":memory:"}),
-        |url| json!({"driver":"mysql","url":url}),
-    );
-    config.set("database.default", json!("broadcast")).unwrap();
-    config
-        .set("database.connections.broadcast", database)
-        .unwrap();
+    let mysql = std::env::var("BROADCAST_TEST_MYSQL_URL").ok();
+    if let Some(url) = &mysql {
+        app.config()
+            .unwrap()
+            .set(
+                "database.connections.broadcast",
+                json!({"driver":"mysql","url":url}),
+            )
+            .unwrap();
+    }
     let db = app
         .make::<DatabaseManager>()
         .await
@@ -2205,6 +2206,25 @@ async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
         .map(OsString::from)
         .collect();
     assert_eq!(app.handle_command(&arguments).await.unwrap(), 0);
+    // 命令退出时会关闭连接池，从另一应用实例验证任务确实已经确认。
+    let mut verifier = application_at(recorder.clone(), root.path());
+    verifier.boot().await.unwrap();
+    if let Some(url) = mysql {
+        verifier
+            .config()
+            .unwrap()
+            .set(
+                "database.connections.broadcast",
+                json!({"driver":"mysql","url":url}),
+            )
+            .unwrap();
+    }
+    let queue = verifier
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
     assert_eq!(queue.size(Some("broadcasts")).await.unwrap(), 0);
     assert_eq!(
         recorder.delivered.lock().unwrap()[1],

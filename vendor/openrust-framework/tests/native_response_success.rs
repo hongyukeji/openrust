@@ -27,7 +27,7 @@ impl Serialize for CannotSerialize {
 #[tokio::test]
 async fn typed_success_responses_and_status_tuples_use_the_http_pipeline() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::post("/receipts", create)?;
             Route::delete("/receipts/{id}", || async { NoContent })?;
             Route::get("/queued", || async { (StatusCode::ACCEPTED, "queued") })?;

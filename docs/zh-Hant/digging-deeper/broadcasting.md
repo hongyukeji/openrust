@@ -20,9 +20,9 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 Reverb 在呼叫授權回呼前檢查 `socket_id`。它由兩組非空 ASCII 數字和中間的一個點組成，總長不超過 200 位元組。連線 ID 格式錯誤或私有、線上頻道名稱為空時回傳 400。公開頻道和 `private-encrypted-` 頻道不允許在此授權，回傳 403。讀取請求本文失敗時保留原始 HTTP 狀態碼。
 
-型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
+型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("default-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
 
-需要自訂授權網址時，建立 `Channels` 並註冊處理器，直接傳給 `router.post("/channels/auth", channels)?.scope_bindings()`。將路由放入適用的中介層群組，其頻道註冊表僅作用於該路由的授權請求。
+需要自訂授權網址時，建立 `Channels` 並註冊處理器，直接傳給 `router.post("/channels/auth", channels).scope_bindings()`。將路由放入適用的中介層群組，其頻道註冊表僅作用於該路由的授權請求。
 
 頻道處理器也可接收 `Inject<T>`，從目前應用程式容器解析服務，並可與 `Params<T>` 搭配使用。
 

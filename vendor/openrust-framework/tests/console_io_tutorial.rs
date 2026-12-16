@@ -238,11 +238,10 @@ fn config(
     ]))
 }
 fn app(path: &Path) -> Application {
-    Application::configure(path.into())
+    Application::configure_at(path.into())
         .with_config(config)
-        .with_routing(Routing::default().commands(commands).web(routes))
+        .with_route_files(Routing::default().commands(commands).web(routes))
         .create()
-        .unwrap()
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/io-quiet", || async {

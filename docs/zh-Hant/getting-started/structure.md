@@ -2,7 +2,7 @@
 
 ## 應用程式目錄
 
-根目錄的 `main.rs` 將 Tokio 接到 `app::create_application`。由 `lib.rs` 定義的 `app` 程式庫將同一套裝配提供給 `testing.rs` 的測試工廠。`Cargo.toml` 與 `Cargo.lock` 宣告應用程式、工作區和鎖定的相依套件。應用程式程式碼位於 `app/`，編譯型設定載入器位於 `config/`，Web 和主控台路由宣告位於 `routes/`。
+根目錄的 `main.rs` 將 Tokio 接到 `app::configure().try_create()`。由 `lib.rs` 定義的 `app` 程式庫將同一套裝配提供給 `testing.rs` 的測試工廠。`Cargo.toml` 與 `Cargo.lock` 宣告應用程式、工作區和鎖定的相依套件。應用程式程式碼位於 `app/`，編譯型設定載入器位於 `config/`，Web 和主控台路由宣告位於 `routes/`。
 
 框架原始碼位於 `vendor/openrust-framework/`。檢視位於 `resources/views/`，網站檔案位於 `public/`，公開儲存磁碟位於 `storage/app/public/`。測試放在根應用程式或所屬 crate 的 `tests/` 目錄。
 
@@ -20,7 +20,7 @@
 
 `bootstrap/app.rs` 宣告設定、路由、中介軟體和命令入口。`bootstrap/mod.rs` 向應用程式庫入口匯出應用程式工廠。`bootstrap/providers.rs` 列出應用程式的[服務提供者](../architecture-concepts/providers.md#註冊服務提供者)。
 
-裝配入口透過 `with_routing_config` 宣告 Web 路由、API 路由、主控台路由和健康路徑。Rust 使用 `Routing` Builder 表達這些選項，並透過 `with_config`、`with_providers_config` 和 `with_artisan_commands` 註冊編譯進應用程式的設定、Provider 和命令。
+裝配入口透過 `with_routing` 宣告 Web 路由、API 路由、主控台路由和健康路徑。Rust 使用 `Routing` Builder 表達這些選項，並透過 `with_config`、`with_providers_config` 和 `with_artisan_commands` 註冊編譯進應用程式的設定、Provider 和命令。
 
 框架使用這些宣告的順序見[請求生命週期](../architecture-concepts/lifecycle.md)。
 ## 應用程式建構鉤子

@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use crate::redis::{Redis, limiters::DurationLimiter};
 use std::time::Duration;
 
 use crate::{
@@ -5,17 +7,16 @@ use crate::{
         CacheError,
         rate_limiting::counters::{self, Admission, Quota},
     },
-    redis::{Redis, limiters::DurationLimiter},
     support::facades::{Facade, RateLimiter},
 };
 
 use super::{JobMiddleware, JobNext};
 use crate::queue::{Delay, JobContext, Payload, QueueFuture, QueueResult, backend};
 
-#[derive(Clone, Copy)]
-enum Backend<'a> {
+enum Backend {
     Cache,
-    Redis(Option<&'a str>),
+    #[cfg(feature = "redis")]
+    Redis(Option<String>),
 }
 
 /// Limits jobs using the application's configured rate limiter cache.
@@ -46,7 +47,7 @@ impl RateLimited {
 
     async fn run(
         &self,
-        backend_store: Backend<'_>,
+        backend_store: Backend,
         context: &mut JobContext<'_>,
         payload: &Payload,
         next: JobNext<'_>,
@@ -62,8 +63,12 @@ impl RateLimited {
             return next.run(context, payload).await;
         }
         // A named policy may apply several counters in one Redis command.
-        let hash_tag = matches!(backend_store, Backend::Redis(_))
-            .then(|| counters::key("queue-redis-slot", &self.name, ""));
+        let hash_tag = match backend_store {
+            Backend::Cache => false,
+            #[cfg(feature = "redis")]
+            Backend::Redis(_) => true,
+        }
+        .then(|| counters::key("queue-redis-slot", &self.name, ""));
         let quotas: Vec<_> = limits
             .into_iter()
             .map(|limit| {
@@ -81,12 +86,16 @@ impl RateLimited {
                 }
             })
             .collect();
-        let admission = if let Backend::Redis(connection) = backend_store {
-            DurationLimiter::new(Redis::connection(connection).map_err(backend)?)
-                .admit(&quotas)
-                .await
-        } else {
-            counters::admit(limiter.repository().map_err(backend)?.as_ref(), &quotas).await
+        let admission = match backend_store {
+            #[cfg(feature = "redis")]
+            Backend::Redis(connection) => {
+                DurationLimiter::new(Redis::connection(connection.as_deref()).map_err(backend)?)
+                    .admit(&quotas)
+                    .await
+            }
+            Backend::Cache => {
+                counters::admit(limiter.repository().map_err(backend)?.as_ref(), &quotas).await
+            }
         }
         .map_err(backend)?;
         if let Admission::Denied { bucket, .. } = admission {
@@ -116,11 +125,13 @@ impl JobMiddleware for RateLimited {
 }
 
 /// Limits jobs atomically on a selected Redis connection.
+#[cfg(feature = "redis")]
 pub struct RateLimitedWithRedis {
     limiter: RateLimited,
     connection: Option<String>,
 }
 
+#[cfg(feature = "redis")]
 impl RateLimitedWithRedis {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
@@ -145,6 +156,7 @@ impl RateLimitedWithRedis {
     }
 }
 
+#[cfg(feature = "redis")]
 impl JobMiddleware for RateLimitedWithRedis {
     fn handle<'a>(
         &'a self,
@@ -153,7 +165,7 @@ impl JobMiddleware for RateLimitedWithRedis {
         next: JobNext<'a>,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(self.limiter.run(
-            Backend::Redis(self.connection.as_deref()),
+            Backend::Redis(self.connection.clone()),
             context,
             payload,
             next,

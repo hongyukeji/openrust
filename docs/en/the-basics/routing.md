@@ -2,11 +2,27 @@
 
 Packages can use `registrar.routing()` to append `web`, `api` or ungrouped `routes` and mount `assets`. Package files run before application route files. Explicit application settings override package defaults for `api_prefix` and `health`.
 
-Declare web routes in `routes/web.rs`. The application registers those routes and the `/up` health check through `openrust::routing::Router` during startup. A handler that needs the request takes a mutable `Request` and returns an asynchronous HTTP result. The framework binds the application router while calling the Web route module’s `register()`. Declare a named view with `Route::get("/", || view("welcome", ()))`, using `openrust::support::facades::Route`.
+Declare web routes in `routes/web.rs`. The framework passes a mutable router to `routes`. Both the home page and locale switch retain their names.
+
+```rust
+use openrust::routing::Router;
+
+use crate::app::http::controllers::{
+    home_controller::HomeController, locale_controller::LocaleController,
+};
+
+pub fn routes(route: &mut Router) {
+    route.get("/", HomeController::index).name("home");
+    route
+        .post("/locale", LocaleController::store)
+        .name("locale.store");
+    route.fallback(async || openrust::abort(404));
+}
+```
 
 The default application already registers `routes/api.rs` and `config/api.rs`; plain API endpoints do not require Sanctum. Run `./artisan install:api` only when API authentication is needed. It installs Sanctum and adds the protected `/user` route to an unchanged empty API skeleton. Existing business routes are preserved unless `--force` is explicitly requested; add the protected route manually when retaining a custom routes file. Declare API routes in `routes/api.rs`. The application loads `api.prefix` from `config/api.rs` and applies the `api` middleware group. When `API_PREFIX` is unset, the prefix defaults to `/api`. Set `API_PREFIX=api/admin` in `.env` to mount routes under `/api/admin`, or set `API_PREFIX=` to omit the prefix. An explicit `Routing::api_prefix(...)` in `with_routing` takes precedence. Reinstalling preserves an existing `config/api.rs`, even with `--force`.
 
-In `routes/api.rs`, declare API endpoints in the parameterless `register() -> Result<(), RoutingError>` using the `Route` facade. Route paths are relative to the API prefix. Chain route options such as `name`, `model`, and `middleware` after registration.
+Declare API routes in `pub fn routes(route: &mut Router)` in `routes/api.rs`. Paths are relative to the API prefix.
 
 A parameter such as `{id}` is required. Add `?` to allow a trailing parameter to be omitted, as in `/profiles/{id?}/{tab?}` or `/report/{name}.{format?}`. Read the captured value with `request.route("id")`. For an omitted parameter, this returns `None` unless the route supplies a string through `defaults`. A parameter before required text or another required parameter must still be present.
 
@@ -18,9 +34,9 @@ Matching uses the UTF-8 percent-decoded path and ignores the query string. An in
 
 ## HTTP Methods
 
-When using a `Router` directly, `router.on(&[Method::GET, Method::POST], "/multi", || "multi")?` registers several standard methods at once. GET also registers HEAD. An empty list or an unsupported method returns a registration error before any route is added. For extension methods such as QUERY, use the existing `r#match` or `query` entry point.
+Standard HTTP methods on `Router`, `on`, `redirect` and `fallback` return `&mut Route` for chaining names and middleware. Invalid paths, empty method lists and unsupported methods fail application startup. Use `try_on` to handle registration errors immediately.
 
-Use `get`, `post`, `put`, `patch`, `delete`, `options`, or `query` for a single method. Both `Route` and `Router` provide these methods, and `get` also accepts HEAD. Facade registrations return a handle for configuring the route in the current registration scope. In a registration callback, end each declaration with `?;` and return `Ok(())` after the last declaration.
+The following examples use the fallible `Route` facade in a registration scope. Its methods still return a result.
 
 ```rust
 use openrust::{http::Method, support::facades::Route};
@@ -36,7 +52,7 @@ Route::r#match(&[Method::PUT, Method::PATCH], "/profile", ProfileController::upd
 Route::any("/callback", CallbackController::handle)?;
 ```
 
-Use `r#match` to share a handler across an explicit set of methods. GET in that set also adds HEAD. An empty set returns `RoutingError::MissingMethods`. Use `any` only when the same endpoint should accept all supported methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS and QUERY, in that order. It does not include TRACE or CONNECT.
+Use `r#match` to share a handler across an explicit set of methods. GET in that set also adds HEAD. An empty set returns `RoutingError::MissingMethods`. Use `any` only when the same endpoint should accept the seven standard methods: GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS, in that order. It does not include TRACE or CONNECT.
 
 A later explicit registration for the same method, domain and path replaces the earlier handler. An explicit HEAD handler takes priority over the HEAD supplied by GET, regardless of declaration order.
 
@@ -96,31 +112,25 @@ Register `missing` using `Route::fallback(...)?.name("missing")?` as above, then
 
 ## Mounting a static directory
 
-The application skeleton mounts the website directory first and the public storage disk second. See [public file configuration](../getting-started/configuration.md#public-files) for the directories and URL prefixes.
+The framework serves the application’s `public/` directory automatically. It mounts `storage/app/public` at `/storage` by default. No entry in `routes/web.rs` or symbolic link is required. Private files under `/storage/private/local` require a valid signature.
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
-
-The `web` and `public` disks are configured in `config/filesystems.rs`. Their default roots are `public` and `storage/app/public`, and their default URLs are `app.url` and `app.url` with `/storage` appended. Mount paths come from those URLs, including any application URL path prefix. Application routes take precedence. Disk mounts are checked in declaration order, with the first existing public file winning. Both mounts reject symbolic links, so a `public/storage` link is skipped and the `public` disk can serve the file directly. Only unmatched GET and HEAD requests serve files. Missing files and directory requests return 404.
+Requests try application routes, the most specific storage mount, the public directory, package assets and finally the fallback. When both `public/storage/photo.jpg` and `storage/app/public/photo.jpg` exist, only the latter serves `/storage/photo.jpg`. A missing or unauthorized file in the mount returns 404 without falling back to the public directory.
 
 Static file responses include `Last-Modified` when the file has a usable modification time. Send that value in `If-Modified-Since` with GET or HEAD to revalidate the file. If it has not changed, the response is `304 Not Modified` with an empty body.
 
 ## Routing Configuration
 
-Use `with_routing_config(|config| ...)` on the application builder when route declarations depend on configuration supplied by service providers. The callback runs once during application boot, after providers have booted, and returns a `Routing` value. For static declarations, `with_routing(Routing::default()...)` is also available.
+In `bootstrap/app.rs`, use `with_routing(|routing, config| { … })`. The callback runs once after providers boot and receives the final configuration. Register `routing.web(routes::web::routes)`, `routing.api(routes::api::routes)` and `routing.channels(routes::channels::routes)`. Set the health path with `routing.health("/up")`.
 
 Each call to `web`, `api`, or `routes` adds a route file in declaration order. Use `Routing::routes` for endpoints such as signed webhooks that need their own middleware. It applies no default group or API prefix. Add the endpoint's signature verification in the route file. Global middleware still runs.
 
 Route files may receive `&mut Router` and register handlers directly. Pass `api_routes` to `.api(api_routes)`.
 
 ```rust
-use openrust::{prelude::Router, routing::RoutingError};
+use openrust::prelude::Router;
 
-fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/status", || "ready")?;
-    Ok(())
+fn api_routes(router: &mut Router) {
+    router.get("/status", || "ready");
 }
 ```
 
@@ -214,9 +224,8 @@ async fn archive(Params(params): Params<ArchiveParams>) -> String {
     format!("{}:{:?}", params.year, params.month)
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/archive/{year}/{month?}", archive)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/archive/{year}/{month?}", archive);
 }
 ```
 
@@ -233,9 +242,8 @@ async fn file(Params(path): Params<String>) -> String {
     path
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/files/{*path}", file)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/files/{*path}", file);
 }
 ```
 
@@ -313,11 +321,11 @@ use openrust::{
 };
 
 fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/tickets/{ticket}", || "ticket")?;
+    router.get("/tickets/{ticket}", || "ticket");
     router.on(&[Method::HEAD], "/tickets/{ticket}", || {
         Response::empty(StatusCode::NO_CONTENT)
     })?;
-    router.post("/tickets/{ticket}", || "updated")?;
+    router.post("/tickets/{ticket}", || "updated");
     Ok(())
 }
 ```
@@ -327,12 +335,11 @@ fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
 A trailing optional parameter that occupies a whole segment is checked both with and without that segment. For example, GET `/reports/{year?}` already serves GET `/reports` and GET `/reports/{year}`. You can register POST for the latter path. Requests for that path see both methods and GET's implicit HEAD. Routes with custom PCRE constraints continue to use the native pattern matcher.
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{year?}", || "report")?;
-    router.post("/reports/{year}", || "saved")?;
-    Ok(())
+fn register_reports(router: &mut Router) {
+    router.get("/reports/{year?}", || "report");
+    router.post("/reports/{year}", || "saved");
 }
 ```
 
@@ -341,12 +348,11 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 Use the same parameter name across handlers that share a path within a domain. For example, registering both `/profiles/{id}` and `/profiles/{slug}` without route constraints fails at startup, even when their HTTP methods differ. The same check applies to paths produced by trailing optional segments. Explicit parameter constraints can still distinguish routes by their matched values.
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/profiles/{id}", || "profile")?;
-    router.post("/profiles/{id}", || "saved")?;
-    Ok(())
+fn register_profiles(router: &mut Router) {
+    router.get("/profiles/{id}", || "profile");
+    router.post("/profiles/{id}", || "saved");
 }
 ```
 
@@ -357,7 +363,7 @@ Implement `FromRequestParts` for values read from headers or request extensions.
 ```rust
 use openrust::{
     http::{FromRequest, FromRequestParts, HttpError, Request, RequestParts},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 struct Project(String);
@@ -384,9 +390,8 @@ async fn store(Project(project): Project, Message(message): Message) -> String {
     format!("{project}: {message}")
 }
 
-fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/messages", store)?;
-    Ok(())
+fn register_messages(router: &mut Router) {
+    router.post("/messages", store);
 }
 ```
 
@@ -418,7 +423,7 @@ Other Axum extractors can use `AxumParts<T>` for request metadata or `AxumBody<T
 use axum::extract::Extension;
 use openrust::{
     http::{AxumBody, AxumParts, RequestId},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 async fn receive(
@@ -428,9 +433,8 @@ async fn receive(
     format!("{id}: {message}")
 }
 
-fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/bridge", receive)?;
-    Ok(())
+fn register_bridge(router: &mut Router) {
+    router.post("/bridge", receive);
 }
 ```
 
@@ -493,16 +497,15 @@ fn register() -> Result<(), RoutingError> {
 A route file that receives an explicit Router can also start and chain a group with `prefix`, `domain`, or `middleware`. Nested groups inherit the outer prefix and middleware and can replace its domain.
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+fn catalog(router: &mut Router) {
     router
         .prefix("/v1")
         .prefix("/catalog")
         .domain("example.test")
         .group(|router| {
-            router.get("/status", || "catalog")?;
-            Ok(())
+            router.get("/status", || "catalog");
         })
 }
 ```
@@ -512,16 +515,15 @@ To exclude route middleware by type, chain `Router::without_middleware::<M>()` b
 ```rust
 use openrust::{
     foundation::http::middleware::PreventRequestForgery,
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
-fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
+fn callbacks(router: &mut Router) {
     router
         .prefix("/callbacks")
         .without_middleware::<PreventRequestForgery>()
         .group(|router| {
-            router.post("/provider", verify_callback)?;
-            Ok(())
+            router.post("/provider", verify_callback);
         })
 }
 ```
@@ -530,16 +532,15 @@ In this example, `verify_callback` is the application handler that verifies the 
 
 ### Groups without additional settings {#groups-inheriting-attributes}
 
-Use `router.group(|router| { ... })` when the routes only inherit the enclosing group's settings. Use the chained builder to add a prefix, domain or middleware. If you already have a `RouteGroup` configuration value, pass it to `router.group_with(settings, register)`. Registration errors propagate to the caller. The `Route` facade still accepts `Route::group(settings, register)`.
+Use `router.group(|router| { ... })` when the routes only inherit the enclosing group's settings. Use the chained builder to add a prefix, domain or middleware. If you already have a `RouteGroup` configuration value, pass it to `router.group_with(settings, register)`. Registration errors propagate to the caller. The `Route` facade still accepts `Route::group(settings, register)`. Use `try_group` for a closure that returns `Result<(), RoutingError>`.
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+fn register_report_routes(router: &mut Router) {
     router.prefix("/reports").group(|router| {
         router.group(|router| {
-            router.get("/summary", || "summary")?;
-            Ok(())
+            router.get("/summary", || "summary");
         })
     })
 }
@@ -592,7 +593,7 @@ fn register_limits() -> CacheResult<()> {
 
 fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new(), |router| {
-        router.get("/uploads", upload)?.middleware_name("throttle:uploads");
+        router.get("/uploads", upload).middleware_name("throttle:uploads");
         Ok(())
     })
 }
@@ -621,9 +622,9 @@ The model defaults to its primary key. Override `get_route_key_name` for a slug 
 Use `Router::scope_bindings()` to require parent scoping throughout a group, including bindings that use the default key. Call `without_scoped_bindings()` on a nested group to disable scoping even for custom keys. An explicit setting on a route takes precedence. Sibling routes keep their own settings.
 
 ```rust
-router.scope_bindings().prefix("/group-models").group(|router| {
+router.scope_bindings().prefix("/group-models").try_group(|router| {
     router
-        .get("/accounts/{account}/posts/{post}", lookup)?
+        .get("/accounts/{account}/posts/{post}", lookup)
         .model::<Account>("account")?
         .model::<Post>("post")?;
     Ok(())
@@ -655,8 +656,8 @@ async fn show_by_id(article: Article) -> String {
 }
 
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-router.get("/articles/{article}", show)?;
-router.get("/admin/articles/{article:id}", show_by_id)?;
+router.get("/articles/{article}", show);
+router.get("/admin/articles/{article:id}", show_by_id);
 # Ok(())
 # }
 
@@ -690,8 +691,8 @@ For redirect templates without an explicit origin, leading slashes collapse to o
 Call `router.redirect(from, to)` for a 302, `router.permanent_redirect(from, to)` for a 301, or `router.redirect_with_status(from, to, status)` for another supported status.
 
 ```rust
-router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
-router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+router.redirect("/old/{id}", "/articles/{id}?from=archive");
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}");
 ```
 
 Use source parameters in the path, query, or fragment. An absent `{name?}` drops an entire optional path segment and becomes empty within a segment, query, or fragment. Write <code v-pre>{{</code> and <code v-pre>}}</code> for literal braces. An invalid target template fails during route registration.

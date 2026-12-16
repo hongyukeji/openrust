@@ -61,6 +61,18 @@ path = "main.rs"
 doc = false
 
 [features]
+sms = ["openrust/sms"]
+search = ["openrust/search"]
+redis = ["openrust/redis", "openrust-telescope?/redis", "openrust-reverb?/redis"]
+s3 = ["openrust/s3"]
+sqs = ["openrust/sqs"]
+sesv2 = ["openrust/sesv2"]
+ses = ["openrust/ses"]
+dynamodb = ["openrust/dynamodb"]
+image = ["openrust/image"]
+avif = ["image", "openrust/avif"]
+grpc = ["openrust/grpc"]
+inertia = ["openrust/inertia"]
 opentelemetry = ["openrust/opentelemetry"]
 minijinja = ["openrust/minijinja"]
 standalone = ["openrust/standalone"]
@@ -77,6 +89,7 @@ settings = ["dep:openrust-settings"]
 localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
 ai = ["dep:openrust-ai"]
+bedrock = ["ai", "openrust-ai/bedrock", "openrust-ai-gateway?/bedrock"]
 ai-gateway = ["ai", "dep:openrust-ai-gateway"]
 content-moderation = ["dep:openrust-content-moderation"]
 pay = ["dep:openrust-pay"]
@@ -96,7 +109,7 @@ telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope"]
 [dependencies]
 jiff = { version = "=0.2.46", features = ["serde"] }
 clap = "4.6.1"
-openrust = { package = "openrust-framework", path = "vendor/openrust-framework", features = ["inertia"] }
+openrust = { package = "openrust-framework", path = "vendor/openrust-framework" }
 openrust-reverb = { path = "vendor/openrust-reverb", optional = true }
 openrust-chat = { path = "vendor/openrust-chat", optional = true }
 openrust-pail = { path = "vendor/openrust-pail", optional = true }
@@ -140,22 +153,34 @@ tonic = { version = "~0.14.6", default-features = false, features = ["channel"] 
 tonic-health = "0.14.9"
 
 [[test]]
+name = "laravel_rust"
+path = "tests/laravel_rust/mod.rs"
+required-features = ["inertia"]
+
+[[test]]
+name = "redis"
+required-features = ["redis"]
+
+[[test]]
 name = "container_process"
 path = "tests/container_process.rs"
 harness = false
 
 [[test]]
 name = "queue_hard_timeout"
+required-features = ["redis"]
 path = "tests/queue_hard_timeout.rs"
 harness = false
 
 [[test]]
 name = "sms_worker_app"
+required-features = ["sms"]
 path = "tests/support/sms/worker_app.rs"
 harness = false
 
 [[test]]
 name = "driver_extensions_app"
+required-features = ["sms"]
 path = "tests/support/driver_extensions/app.rs"
 harness = false
 

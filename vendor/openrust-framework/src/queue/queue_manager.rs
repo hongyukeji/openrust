@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use crate::redis::RedisManager;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
@@ -25,13 +27,14 @@ use crate::{
     },
     database::{Connection, DatabaseError, DatabaseManager, Transaction},
     events::{Dispatcher, EventContext, ListenerResponse},
-    redis::RedisManager,
     support::facades::{application_scope, scope},
 };
 
+#[cfg(feature = "redis")]
+use super::RedisQueue;
 use super::{
     DatabaseQueue, DispatchOptions, DispatchResult, JobPopCallback, Payload, Queue, QueueError,
-    QueueResult, RedisQueue, SyncQueue, backend,
+    QueueResult, SyncQueue, backend,
     events::{
         JobRetryRequested, QueuePaused, QueueResumed, QueuesPaused, QueuesResumed, UniqueJobSkipped,
     },
@@ -100,9 +103,11 @@ struct ConfiguredQueue {
 
 enum BatchBackend {
     Database(Connection),
+    #[cfg(feature = "redis")]
     Redis(Arc<RedisQueue>),
     Failover(Arc<super::failover_queue::FailoverQueue>),
     Beanstalkd,
+    #[cfg(feature = "sqs")]
     Sqs(Arc<super::sqs_queue::SqsQueue>),
     Unsupported,
 }
@@ -111,6 +116,7 @@ enum BatchBackend {
 #[serde(untagged)]
 enum BlockFor {
     Seconds(u32),
+    #[cfg(feature = "redis")]
     Exact(std::time::Duration),
 }
 
@@ -268,6 +274,7 @@ impl QueueManager {
             .insert(key, callback);
     }
 
+    #[cfg(feature = "redis")]
     pub(super) async fn prepare_redis_payload<'a>(
         &self,
         payload: &'a Payload,
@@ -454,7 +461,8 @@ impl QueueManager {
                     | "sqs"
                     | "beanstalkd"
                     | "failover"
-            ) && !connectors.contains_key(&driver.to_ascii_lowercase())
+            ) && !(cfg!(feature = "sqs") && driver == "cloud")
+                && !connectors.contains_key(&driver.to_ascii_lowercase())
             {
                 return Err(format!("队列连接 `{name}` 使用了未注册的驱动 `{driver}`"));
             }
@@ -492,7 +500,10 @@ impl QueueManager {
             delayed,
             reserved,
             oldest_pending,
+            #[cfg(feature = "sqs")]
             approximate: matches!(&configured.batch_backend, BatchBackend::Sqs(_)),
+            #[cfg(not(feature = "sqs"))]
+            approximate: false,
         }))
     }
 
@@ -862,10 +873,10 @@ impl QueueManager {
             *job = job.for_dispatch().into_owned();
             emit_queueing(&owner, configured.queue.as_ref(), job, options).await?;
         }
-        if let BatchBackend::Sqs(sqs) = &configured.batch_backend {
-            sqs.send_batch(queue, group).await?;
-        } else {
-            configured.queue.bulk(queue, group).await?;
+        match &configured.batch_backend {
+            #[cfg(feature = "sqs")]
+            BatchBackend::Sqs(sqs) => sqs.send_batch(queue, group).await?,
+            _ => configured.queue.bulk(queue, group).await?,
         }
         group.clear();
         Ok(())
@@ -966,6 +977,7 @@ impl QueueManager {
                             || options.after_commit.unwrap_or(configured.after_commit)
                         {
                             // Redis 延迟投递在登记提交回调前准备观测元数据。
+                            #[cfg(feature = "redis")]
                             if options.delay.is_some()
                                 && matches!(&configured.batch_backend, BatchBackend::Redis(_))
                                 && configured.queue_name(selected).is_ok()
@@ -1585,10 +1597,11 @@ impl QueueManager {
                 .and_then(serde_json::Value::as_str),
         )?;
         match &configured.batch_backend {
-            BatchBackend::Database(_)
-            | BatchBackend::Redis(_)
-            | BatchBackend::Beanstalkd
-            | BatchBackend::Sqs(_) => {}
+            #[cfg(feature = "redis")]
+            BatchBackend::Redis(_) => {}
+            BatchBackend::Database(_) | BatchBackend::Beanstalkd => {}
+            #[cfg(feature = "sqs")]
+            BatchBackend::Sqs(_) => {}
             _ => return Err(QueueError::InvalidBatchConnection),
         }
         configured.queue_name(options.get("queue").and_then(Value::as_str))?;
@@ -1668,6 +1681,7 @@ impl QueueManager {
                 .await;
             heads.push((configured, destination, head.for_dispatch().into_owned()));
         }
+        #[cfg(feature = "sqs")]
         let mut groups = BTreeMap::<(String, String), (Arc<ConfiguredQueue>, Vec<Payload>)>::new();
         for (configured, queue, job) in heads {
             let options = DispatchOptions {
@@ -1675,6 +1689,7 @@ impl QueueManager {
                 ..Default::default()
             };
             emit_queueing(&owner, configured.queue.as_ref(), &job, &options).await?;
+            #[cfg(feature = "sqs")]
             if matches!(&configured.batch_backend, BatchBackend::Sqs(_)) {
                 groups
                     .entry((configured.queue.get_connection_name(), queue))
@@ -1694,6 +1709,7 @@ impl QueueManager {
                 configured.queue.push(&job, Some(&queue)).await?;
             }
         }
+        #[cfg(feature = "sqs")]
         for ((_, queue), (configured, jobs)) in groups {
             if let BatchBackend::Sqs(sqs) = &configured.batch_backend {
                 sqs.send_batch(&queue, &jobs).await?;
@@ -1890,7 +1906,12 @@ impl QueueManager {
             drop(connections);
             return Ok(resolved);
         }
-        let (queue, batch_backend) = self.make(name, &settings, &raw)?;
+        let (queue, batch_backend) = self.make(
+            name,
+            &settings,
+            #[cfg(feature = "sqs")]
+            &raw,
+        )?;
         let configured = Arc::new(ConfiguredQueue {
             queue,
             after_commit: settings.after_commit,
@@ -1909,6 +1930,7 @@ impl QueueManager {
         Ok(configured)
     }
 
+    #[cfg(feature = "sqs")]
     pub(crate) fn make_cloud(
         &self,
         name: &str,
@@ -1925,6 +1947,7 @@ impl QueueManager {
             self.owner.clone(),
         )))
     }
+    #[cfg(feature = "sqs")]
     fn make_sqs(&self, name: &str, raw: &Value) -> QueueResult<Arc<super::sqs_queue::SqsQueue>> {
         let options = super::sqs_queue::Options::deserialize(raw)
             .map_err(|_| QueueError::InvalidConfiguration)?;
@@ -1952,7 +1975,7 @@ impl QueueManager {
         &self,
         name: &str,
         settings: &Settings,
-        raw: &Value,
+        #[cfg(feature = "sqs")] raw: &Value,
     ) -> QueueResult<(Arc<dyn Contract>, BatchBackend)> {
         let registry = self.registry.clone();
         let queue = queue_name(settings.queue.as_deref(), "default")?.to_owned();
@@ -1961,6 +1984,7 @@ impl QueueManager {
             return Err(QueueError::InvalidConfiguration);
         }
         let driver: (Arc<dyn Contract>, BatchBackend) = match settings.driver.as_str() {
+            #[cfg(feature = "sqs")]
             "sqs" => {
                 let sqs = self.make_sqs(name, raw)?;
                 (sqs.clone(), BatchBackend::Sqs(sqs))
@@ -2039,6 +2063,7 @@ impl QueueManager {
                         block_for: match &settings.block_for {
                             None => 0,
                             Some(BlockFor::Seconds(seconds)) => *seconds,
+                            #[cfg(feature = "redis")]
                             Some(BlockFor::Exact(_)) => {
                                 return Err(QueueError::InvalidConfiguration);
                             }
@@ -2048,6 +2073,7 @@ impl QueueManager {
                     BatchBackend::Beanstalkd,
                 )
             }
+            #[cfg(feature = "redis")]
             "redis" => {
                 let owner = self
                     .owner
@@ -2087,6 +2113,7 @@ impl Factory for QueueManager {
 impl ConfiguredQueue {
     fn queue_name<'a>(&'a self, selected: Option<&'a str>) -> QueueResult<&'a str> {
         match &self.batch_backend {
+            #[cfg(feature = "redis")]
             BatchBackend::Redis(redis) => redis.queue_name(selected),
             _ => queue_name(selected, &self.default_queue),
         }

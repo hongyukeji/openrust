@@ -106,10 +106,9 @@ fn register() -> Result<(), ConsoleError> {
 fn color_terminal_cli_fixture() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let root = std::path::PathBuf::from(std::env::var_os("COLOR_ROOT").unwrap());
-    let mut app = Application::configure(root)
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root)
+        .with_route_files(Routing::default().commands(register))
+        .create();
     rt.block_on(app.boot()).unwrap();
     let target = std::env::var("COLOR_COMMAND").unwrap();
     let code = rt
@@ -219,10 +218,9 @@ async fn real_http_color_errors_do_not_poison_later_requests() {
     use openrust::contracts::http::Kernel as _;
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().web(color_routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().web(color_routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

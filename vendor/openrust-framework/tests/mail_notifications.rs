@@ -54,6 +54,7 @@ use openrust::{
 use serde_json::{Value as Json, json};
 
 #[test]
+#[cfg(feature = "sms")]
 fn mail_and_sms_spans_report_each_stage_without_message_data() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -74,6 +75,7 @@ fn mail_and_sms_spans_report_each_stage_without_message_data() {
 
 #[tokio::test]
 #[ignore = "由独立进程安装全局追踪订阅器"]
+#[cfg(feature = "sms")]
 async fn notification_span_subscriber_fixture() {
     use std::{collections::BTreeMap, fmt::Debug};
     use tokio::io::AsyncWriteExt as _;
@@ -954,6 +956,19 @@ fn mail_assertions_from_http(_: &mut Request) -> HttpFuture<'_, Result<Response,
         use futures_util::FutureExt as _;
         use std::panic::AssertUnwindSafe;
 
+        struct BuiltMail;
+        impl Mailable for BuiltMail {
+            fn build(&self) -> openrust::Result<openrust::mail::Message> {
+                Ok(openrust::mail::Message::new()
+                    .subject("Built")
+                    .text("Built body"))
+            }
+        }
+        BuiltMail
+            .assert_has_subject("Built")
+            .assert_see_in_text("Built body")
+            .await;
+        assert!(BuiltMail.render().await.unwrap().contains("Built body"));
         let mail = AssertionMail(Content {
             view: Some("assertion-html".into()),
             text_view: Some("assertion-text".into()),
@@ -1496,7 +1511,7 @@ fn fixture(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) -> Root {
         |url| json!({"url":url}),
     );
     let config = json!({
-        "app":{"locale":"en"},
+        "app":{"locale":"en","key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
         "mail":{"default":if smtp.is_some() {"smtp"} else {"array"},
             "from":{"address":"sender@example.test","name":"OpenRust"},
             "mailers":{"array":{"transport":"array"},
@@ -1696,13 +1711,13 @@ fn mail_routes() -> Result<(), ConsoleError> {
 }
 
 fn app_builder(root: &Path) -> ApplicationBuilder {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|base, _| {
             let config: serde_json::Map<String, Json> =
                 serde_json::from_slice(&std::fs::read(base.join("config.json")).unwrap()).unwrap();
             Ok(config.into_iter().collect())
         })
-        .with_routing(Routing::default().commands(mail_routes).web(|| {
+        .with_route_files(Routing::default().commands(mail_routes).web(|| {
             Route::get("/notify", notify_from_http)?;
             Route::get("/guarded-notify", guarded_from_http)?;
             Route::get("/attachment-mail", attachment_mail_from_http)?;
@@ -1725,10 +1740,11 @@ fn app_builder(root: &Path) -> ApplicationBuilder {
 }
 
 fn app(root: &Path) -> Application {
-    app_builder(root).create().unwrap()
+    app_builder(root).create()
 }
 
 #[tokio::test]
+#[cfg(feature = "ses")]
 async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     use axum::{Router, extract::State, http::HeaderMap, response::IntoResponse, routing::post};
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1774,13 +1790,14 @@ async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     std::fs::write(&marker, b"enabled").unwrap();
     config["fixture"]["mail_customizer_marker"] = json!(marker);
     config["mail"]["mailers"] = json!({
+        "array":{"transport":"array"},
         "postmark":{"transport":"postmark","endpoint":format!("{base}/postmark"),"message_stream_id":"transactional"},
         "resend":{"transport":"resend","endpoint":format!("{base}/resend")},
         "ses":{"transport":"ses","endpoint":base,"options":{"ConfigurationSetName":"fixture","Tags":[{"Name":"kind","Value":"test"}]}},
         "reject":{"transport":"postmark","token":"fixture-override","endpoint":format!("{base}/reject")},
         "failover":{"transport":"failover","mailers":["reject","resend"],"retry_after":60},
         "roundrobin":{"transport":"roundrobin","mailers":["postmark","resend"]},
-        "cycle":{"transport":"failover","mailers":["cycle"]},
+
     });
     std::fs::write(config_path, config.to_string()).unwrap();
     let mut application = app(&root.0);
@@ -1788,6 +1805,11 @@ async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     application
         .call(
             Callback::new(&[], |_| async {
+                Config::set(
+                    "mail.mailers.cycle",
+                    json!({"transport":"failover","mailers":["cycle"]}),
+                )
+                .unwrap();
                 Receipt
                     .assert_has_tag("receipt")
                     .assert_has_metadata("order-id", "R123");
@@ -1972,6 +1994,7 @@ async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
 }
 
 #[tokio::test]
+#[cfg(feature = "sesv2")]
 async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
     use axum::{
         Router, body::Bytes, extract::State, http::HeaderMap, response::IntoResponse, routing::post,
@@ -2020,6 +2043,7 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
     });
     config["mail"]["return_path"] = json!({"address":"bounce@example.test"});
     config["mail"]["mailers"] = json!({
+        "array":{"transport":"array"},
         "ses-v2":{"transport":"ses-v2","endpoint":base,"options":{
             "ConfigurationSetName":"ses-config", "EmailTags":[{"Name":"kind","Value":"receipt"}],
             "FromEmailAddressIdentityArn":"arn:aws:ses:us-east-1:123456789012:identity/example.test",
@@ -3062,9 +3086,12 @@ async fn mailable_content_assertions_render_without_delivering_mail() {
     let mut kernel = Kernel::new(app(&root.0));
     kernel.bootstrap().await.unwrap();
     let (url, server) = serve_fixture_http(kernel, "mail-assertions").await;
-    let response = reqwest::get(url).await.unwrap().error_for_status().unwrap();
+    let response = reqwest::get(url).await.unwrap();
+    let status = response.status();
+    let body = response.text().await.unwrap();
+    assert!(status.is_success(), "{status} {body}");
     assert_eq!(
-        response.json::<Json>().await.unwrap(),
+        serde_json::from_str::<Json>(&body).unwrap(),
         json!({"asserted":true})
     );
     server.abort();
@@ -3149,7 +3176,7 @@ async fn mailable_preview_renders_body_over_http_without_resolving_delivery() {
     let root = fixture(None, None, None);
     let path = root.0.join("config.json");
     let mut config: Json = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    config["mail"]["default"] = json!("no-preview-transport");
+    config["mail"]["default"] = json!("invalid");
     std::fs::write(path, config.to_string()).unwrap();
     std::fs::create_dir(root.0.join("lang")).unwrap();
     std::fs::write(
@@ -3167,15 +3194,14 @@ async fn mailable_preview_renders_body_over_http_without_resolving_delivery() {
     .unwrap();
     let mut kernel = Kernel::new(
         app_builder(&root.0)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/preview", html_preview)?;
                 Route::get("/preview-text", text_preview)?;
                 Route::get("/preview-cid", html_cid_preview)?;
                 Route::get("/preview-missing", missing_preview)?;
                 Ok(())
             }))
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     kernel
@@ -3926,6 +3952,7 @@ async fn artisan_worker_delivers_mail_and_notification_after_commit() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_worker_uses_real_smtp_mysql_and_redis() {
     let redis = std::env::var("TEST_REDIS_PORT")
         .ok()
@@ -4335,6 +4362,7 @@ async fn slack_webhook_hides_the_delivery_path_from_http_events() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_urls() {
     use axum::response::IntoResponse as _;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -5139,6 +5167,11 @@ async fn mail_customizers_are_application_local_and_preview_is_read_only() {
     application
         .call(
             Callback::new(&[], |_| async {
+                Config::set(
+                    "fixture.attachment_url",
+                    json!("https://example.test/unused"),
+                )
+                .unwrap();
                 let receipt = AttachmentReceipt {
                     path: PathBuf::new(),
                     subject: "Custom mail",
@@ -5209,16 +5242,34 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
     )
     .await
     .unwrap();
-    artisan(&root.0, &["queue:work", "database", "--once", "--tries=2"]).await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        if mysql.is_some() {
-            Value::Unsigned(1)
-        } else {
-            Value::Integer(1)
-        }
-    );
-    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+    // 投递任务自身的三次尝试优先于 Worker 默认值。只推进隔离库中已释放任务的到期时间。
+    for attempt in 1..=2 {
+        artisan(&root.0, &["queue:work", "database", "--once", "--tries=2"]).await;
+        assert_eq!(
+            db.table("jobs").value_untyped("attempts").await.unwrap(),
+            if mysql.is_some() {
+                Value::Unsigned(attempt as u64)
+            } else {
+                Value::Integer(attempt)
+            }
+        );
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+        let args = [Value::Integer(attempt)];
+        let released = "attempts = ? AND reserved_at IS NULL AND available_at > created_at";
+        assert_eq!(
+            db.select(&format!("SELECT id FROM jobs WHERE {released}"), &args)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        db.statement(
+            &format!("UPDATE jobs SET available_at = 0 WHERE {released}"),
+            &args,
+        )
+        .await
+        .unwrap();
+    }
     artisan(
         &root.0,
         &[

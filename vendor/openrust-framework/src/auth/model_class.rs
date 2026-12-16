@@ -27,6 +27,12 @@ impl ModelClass {
         }
     }
 
+    // 已安装的认证配置在基础构建中仍能解析同名模型，令牌注册随框架能力启用。
+    #[cfg(not(feature = "sanctum"))]
+    pub const fn sanctum<M: Model + Authenticatable>(name: &'static str) -> Self {
+        Self::new::<M>(name)
+    }
+
     #[cfg(feature = "sanctum")]
     pub const fn sanctum<M: crate::sanctum::HasApiTokens>(name: &'static str) -> Self {
         Self {

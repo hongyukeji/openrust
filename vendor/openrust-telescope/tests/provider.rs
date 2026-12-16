@@ -16,13 +16,14 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     openrust::support::facades::Route::get("/logs", log_handler)?;
     openrust::support::facades::Route::get("/jobs", job_handler)?;
     openrust::support::facades::Route::group(openrust::routing::RouteGroup::new(), |router| {
-        router.post("/input", input_handler)?;
-        router.post("/unread", handler)?;
+        router.post("/input", input_handler);
+        router.post("/unread", handler);
         Ok(())
     })?;
     openrust::support::facades::Route::get("/mail", mail_handler)?;
     openrust::support::facades::Route::get("/native", native_handler)?;
     openrust::support::facades::Route::get("/async", async_handler)?;
+    #[cfg(feature = "redis")]
     openrust::support::facades::Route::get("/redis", redis_handler)?;
     openrust::support::facades::Route::get("/client", client_handler)?;
     openrust::support::facades::Route::get("/client-request-shape", client_request_shape_handler)?;
@@ -66,6 +67,7 @@ fn observed_session(
     })
 }
 
+#[cfg(feature = "redis")]
 fn redis_handler(
     _: &mut openrust::http::Request,
 ) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
@@ -85,6 +87,7 @@ fn redis_handler(
 
 #[tokio::test]
 #[ignore = "requires isolated Redis 8 fixture and TELESCOPE_TEST_REDIS_URL"]
+#[cfg(feature = "redis")]
 async fn native_redis_commands_preserve_connection_parameters_and_elapsed_time() {
     assert!(std::env::var("TELESCOPE_TEST_REDIS_URL").is_ok());
     let mut app = application();
@@ -339,7 +342,7 @@ fn application_with_config(
         builder
             .with_config(config)
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware
                     .trust_proxies(
                         &["10.0.0.0/8"],
@@ -353,7 +356,7 @@ fn application_with_config(
                     request.path().trim_start_matches('/') == "api/unread"
                 });
             })
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default()
                     .web(web_routes)
                     .api(routes)

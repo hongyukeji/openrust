@@ -38,7 +38,7 @@ async fn serve(environment: &'static str, enabled: bool) -> (String, JoinHandle<
     )
     .unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(|_, env| {
                 Ok([
                     (
@@ -59,13 +59,13 @@ async fn serve(environment: &'static str, enabled: bool) -> (String, JoinHandle<
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.set_locale(&["en"]).unwrap();
                 middleware
                     .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::FOR)
                     .unwrap();
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 let pages = inertia::middleware(Pages);
                 Route::get("/page", || {
                     inertia::render(
@@ -95,8 +95,7 @@ async fn serve(environment: &'static str, enabled: bool) -> (String, JoinHandle<
                 .middleware(pages)?;
                 Ok(())
             }))
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

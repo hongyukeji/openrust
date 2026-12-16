@@ -105,12 +105,12 @@ fn app(with_notice: bool) -> TestApp {
             });
             Ok(())
         })
-        .with_routing(Routing::default().routes(move |router: &mut Router| {
-            router.get("/protected", || "authorized")?.middleware(Arc::new(RequireVerifiedEmail));
-            router.get("/legacy", || "authorized")?.middleware_name("verified");
-            router.get("/clock", clock)?;
+        .with_route_files(Routing::default().routes(move |router: &mut Router| {
+            router.get("/protected", || "authorized").middleware(Arc::new(RequireVerifiedEmail));
+            router.get("/legacy", || "authorized").middleware_name("verified");
+            router.get("/clock", clock);
             if with_notice {
-                router.get("/confirm-email", notice)?;
+                router.get("/confirm-email", notice);
             }
             Ok(())
         }))

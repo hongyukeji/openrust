@@ -83,17 +83,17 @@ fn read_errors(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, Http
 }
 
 fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/booking", book)?;
-    router.post("/booking/explicit", explicit_form)?;
-    router.post("/booking/unscoped", unscoped)?;
-    router.post("/booking/redirect", redirect_with_errors)?;
-    router.post("/booking/redirect-explicit", redirect_to_explicit_form)?;
-    router.get("/booking/errors", read_errors)?;
+    router.post("/booking", book);
+    router.post("/booking/explicit", explicit_form);
+    router.post("/booking/unscoped", unscoped);
+    router.post("/booking/redirect", redirect_with_errors);
+    router.post("/booking/redirect-explicit", redirect_to_explicit_form);
+    router.get("/booking/errors", read_errors);
     Ok(())
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/booking", book)?;
+    router.post("/booking", book);
     Ok(())
 }
 
@@ -105,7 +105,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 ("session".into(), json!({"driver":"array", "cookie":"booking_session", "lottery":[0,100]})),
             ].into())
         })
-        .with_routing(Routing::default().web(web).api(api))
+        .with_route_files(Routing::default().web(web).api(api))
 }
 
 async fn send(
@@ -137,9 +137,7 @@ fn json_body(response: &str) -> Value {
 #[tokio::test]
 async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

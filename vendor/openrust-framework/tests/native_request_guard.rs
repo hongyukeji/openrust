@@ -172,18 +172,18 @@ fn app(accepted: &'static str) -> TestApp {
                     calls: AtomicUsize::new(0),
                 });
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/native-only", native_only)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/native-only", native_only);
                 router
-                    .get("/current", current)?
+                    .get("/current", current)
                     .middleware(Arc::new(Authenticate::via::<ApiKeys>()))
                     .middleware(Arc::new(Authenticate::via::<UnusedApiKeys>()))
                     .middleware(Arc::new(Authenticate::via::<OperatorKeys>()));
                 router
-                    .post("/logout", logout)?
+                    .post("/logout", logout)
                     .middleware(Arc::new(Authenticate::via::<ApiKeys>()));
                 router
-                    .get("/request", request_account)?
+                    .get("/request", request_account)
                     .middleware(Arc::new(Authenticate::via::<ApiKeys>()));
                 Ok(())
             }))

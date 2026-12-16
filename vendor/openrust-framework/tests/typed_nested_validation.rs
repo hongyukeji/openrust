@@ -542,28 +542,28 @@ async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/text-sets", save_text_sets)?;
-    router.post("/member-sets", save_members)?;
-    router.post("/contacts", save_contacts)?;
-    router.post("/group-list", save_group_list)?;
-    router.post("/directory", save_directory)?;
-    router.post("/orders", order)?;
-    router.post("/assignments", assignment)?;
-    router.post("/roles", select_roles)?;
+    router.post("/text-sets", save_text_sets);
+    router.post("/member-sets", save_members);
+    router.post("/contacts", save_contacts);
+    router.post("/group-list", save_group_list);
+    router.post("/directory", save_directory);
+    router.post("/orders", order);
+    router.post("/assignments", assignment);
+    router.post("/roles", select_roles);
     router
-        .post("/tickets", reserve)?
+        .post("/tickets", reserve)
         .middleware_name("precognitive");
-    router.post("/tickets-preview", preview)?;
-    router.post("/transfers", transfer)?;
-    router.post("/quotes", quote_shipment)?;
-    router.post("/private-references", reference_input)?;
-    router.post("/private-query", reference_query)?;
-    router.post("/indexed-query", indexed_query)?;
-    router.post("/aliased-upload", upload)?;
-    router.post("/posts", store_post)?;
-    router.post("/categories/{id}", show_category)?;
-    router.post("/category-links/{id}", category_link)?;
-    router.post("/sets", save_set)?;
+    router.post("/tickets-preview", preview);
+    router.post("/transfers", transfer);
+    router.post("/quotes", quote_shipment);
+    router.post("/private-references", reference_input);
+    router.post("/private-query", reference_query);
+    router.post("/indexed-query", indexed_query);
+    router.post("/aliased-upload", upload);
+    router.post("/posts", store_post);
+    router.post("/categories/{id}", show_category);
+    router.post("/category-links/{id}", category_link);
+    router.post("/sets", save_set);
     Ok(())
 }
 
@@ -578,7 +578,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 })),
             ].into())
         })
-        .with_routing(Routing::default().api(api))
+        .with_route_files(Routing::default().api(api))
 }
 
 async fn post(address: SocketAddr, media: &str, body: &str, status: u16) -> Value {
@@ -615,9 +615,7 @@ async fn send_with_headers(
 #[tokio::test]
 async fn typed_precognition_decodes_only_selected_input() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -688,9 +686,7 @@ async fn typed_precognition_decodes_only_selected_input() {
 #[tokio::test]
 async fn malformed_fields_keep_decode_messages_and_other_fields_run_declared_rules() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -758,9 +754,7 @@ async fn malformed_fields_keep_decode_messages_and_other_fields_run_declared_rul
 #[tokio::test]
 async fn typed_sibling_rules_see_transformed_values_and_never_see_placeholders() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -873,9 +867,7 @@ async fn typed_sibling_rules_see_transformed_values_and_never_see_placeholders()
 #[tokio::test]
 async fn typed_children_validate_json_form_lists_and_maps_without_serializing_the_structs() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1021,9 +1013,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
 #[tokio::test]
 async fn collection_members_use_declared_types_and_preserve_strict_json_values() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1121,9 +1111,7 @@ async fn label_only_fields_are_excluded_from_validated_data() {
 async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("db.sqlite")).unwrap();
-    let mut app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let mut app = build(Application::configure_at(root.path().to_owned())).create();
     app.boot().await.unwrap();
     let db = app
         .make::<DatabaseManager>()
@@ -1194,9 +1182,7 @@ async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
 #[tokio::test]
 async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1420,9 +1406,7 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
 #[tokio::test]
 async fn scalar_enum_and_newtype_follow_serde_and_validate_the_backing_value() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1521,9 +1505,7 @@ async fn scalar_enum_and_newtype_follow_serde_and_validate_the_backing_value() {
 #[tokio::test]
 async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

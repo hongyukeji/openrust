@@ -70,7 +70,7 @@ fn table_outputs_driver() {
         std::env::set_var("COLUMNS", "80");
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into()).create().unwrap();
+    let mut app = Application::configure_at(root.path().into()).create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(app.boot()).unwrap();
     runtime.block_on(App::set_facade_application(Some(&app),async{
@@ -223,10 +223,9 @@ fn table_outputs_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     use std::io::Write as _;
     let root = std::env::var_os("TABLE_OUTPUT_ROOT").unwrap();
-    let app = Application::configure(root.into())
-        .with_routing(Routing::default().commands(register_console))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.into())
+        .with_route_files(Routing::default().commands(register_console))
+        .create();
     let case: Value = serde_json::from_str(&std::env::var("TABLE_OUTPUT_CASE").unwrap()).unwrap();
     let mut args = vec![
         "tables:outputs".into(),
@@ -353,10 +352,9 @@ async fn real_http_factory_rejection_recovery_and_concurrent_clone_isolation() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_http).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_http).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

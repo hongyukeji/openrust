@@ -89,6 +89,8 @@ impl SetLocale {
                 }))
             };
             match config.get("app.supported_locales") {
+                // 只挂载路由的独立宿主可以不配置本地化。包内翻译不能隐式开启语言协商。
+                None if !config.has("app.locale") => return Ok(()),
                 None => {}
                 Some(serde_json::Value::String(value)) if value == "*" => {}
                 Some(serde_json::Value::Array(locales)) => {

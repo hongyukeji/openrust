@@ -333,8 +333,8 @@ fn load(_: &std::path::Path, _: &openrust::config::Environment)
 }
 #[tokio::main]
 async fn main() {
-    let app = openrust::foundation::Application::configure(std::env::var("APP_BASE_PATH").unwrap().into())
-        .with_config(load).create().unwrap();
+    let app = openrust::foundation::Application::configure_at(std::env::var("APP_BASE_PATH").unwrap().into())
+        .with_config(load).create();
     let status = app.handle_command(&std::env::args_os().skip(1).collect::<Vec<_>>()).await.unwrap();
     std::process::exit(status);
 }

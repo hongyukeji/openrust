@@ -58,13 +58,12 @@ impl Root {
         Self(path)
     }
     async fn app(&self) -> Application {
-        let mut app = Application::configure(self.0.clone())
+        let mut app = Application::configure_at(self.0.clone())
             .with_config(configuration)
             .with_providers(vec![Box::new(PassportServiceProvider)])
             .with_migrations(MIGRATIONS)
-            .with_routing(Routing::new(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::new(routes))
+            .create();
         app.boot().await.unwrap();
         app
     }
@@ -161,12 +160,12 @@ async fn cleanup(manager: &DatabaseManager) {
 }
 fn routes(_: &Application) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.get("/exercise", exercise)?;
-    router.post("/manage", manage)?;
-    router.get("/manage/{client}", manage)?;
-    router.patch("/manage/{client}", manage)?;
-    router.delete("/manage/{client}", manage)?;
-    router.post("/manage/{client}/secret", manage)?;
+    router.get("/exercise", exercise);
+    router.post("/manage", manage);
+    router.get("/manage/{client}", manage);
+    router.patch("/manage/{client}", manage);
+    router.delete("/manage/{client}", manage);
+    router.post("/manage/{client}/secret", manage);
     Ok(router)
 }
 fn exercise(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

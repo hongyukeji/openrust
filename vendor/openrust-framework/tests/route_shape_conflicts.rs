@@ -6,37 +6,37 @@ use openrust::{
 use serde_json::json;
 
 fn same_method(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/users/{id}", || "first")?;
-    router.get("/users/{name}", || "second")?;
+    router.get("/users/{id}", || "first");
+    router.get("/users/{name}", || "second");
     Ok(())
 }
 
 fn different_methods(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/exports/{year?}/{month?}", || "first")?;
-    router.post("/exports/{number}", || "second")?;
+    router.get("/exports/{year?}/{month?}", || "first");
+    router.post("/exports/{number}", || "second");
     Ok(())
 }
 
 fn valid(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{id}", || "report")?;
-    router.post("/reports/{id}", || "saved")?;
-    router.get("/reports/published", || "published")?;
+    router.get("/reports/{id}", || "report");
+    router.post("/reports/{id}", || "saved");
+    router.get("/reports/published", || "published");
     router.group_with(RouteGroup::new().domain("staff.example.test"), |router| {
-        router.get("/reports/{slug}", || "staff report")?;
+        router.get("/reports/{slug}", || "staff report");
         Ok(())
     })?;
     router
-        .get("/entries/{number}", || "number")?
+        .get("/entries/{number}", || "number")
         .where_number("number")?;
     router
-        .get("/entries/{word}", || "word")?
+        .get("/entries/{word}", || "word")
         .where_alpha("word")?;
-    router.get("/assets/{*asset}", || "asset")?;
-    router.get("/assets/{name}", || "name")?;
-    router.get("/files/{id}.json", || "read JSON")?;
-    router.get("/files/{name}.json", || "other JSON")?;
-    router.get("/posts/{locale?}/recent", || "recent posts")?;
-    router.get("/posts/{lang?}/recent", || "other recent posts")?;
+    router.get("/assets/{*asset}", || "asset");
+    router.get("/assets/{name}", || "name");
+    router.get("/files/{id}.json", || "read JSON");
+    router.get("/files/{name}.json", || "other JSON");
+    router.get("/posts/{locale?}/recent", || "recent posts");
+    router.get("/posts/{lang?}/recent", || "other recent posts");
     Ok(())
 }
 
@@ -51,11 +51,10 @@ async fn same_shape_conflicts_fail_at_boot_even_for_different_methods() {
         ),
         (different_methods, "/exports/{year}", "/exports/{number}"),
     ] {
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().routes(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().routes(routes))
+            .create();
         let error = app.boot().await.unwrap_err().to_string();
         assert!(error.contains(first), "{error}");
         assert!(error.contains(second), "{error}");
@@ -72,7 +71,7 @@ async fn paths_with_the_same_name_disjoint_hosts_or_distinct_matchers_can_coexis
     let fixture = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().routes(valid))
+            .with_route_files(Routing::default().routes(valid))
     })
     .unwrap();
     let app = fixture.app();

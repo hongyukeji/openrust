@@ -6,7 +6,7 @@ mod config;
 mod database;
 mod routes;
 
-pub use bootstrap::create_application;
+pub use bootstrap::{configure, create};
 pub mod testing;
 
 #[cfg(test)]

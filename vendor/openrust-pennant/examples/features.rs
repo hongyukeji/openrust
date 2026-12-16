@@ -16,10 +16,10 @@ impl FeatureDefinition for NewApi {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let directory = tempfile::tempdir()?;
-    let mut app = Application::configure(directory.path().to_owned())
+    let mut app = Application::configure_at(directory.path().to_owned())
         .with_config(|_, _| Ok([("pennant".into(), json!({"default":"array"}))].into()))
         .with_providers(vec![Box::new(PennantServiceProvider)])
-        .create()?;
+        .try_create()?;
     app.boot().await?;
     let store = app.make::<FeatureManager>().await?.store(None)?;
     store.define_value("new-api", json!(true))?;

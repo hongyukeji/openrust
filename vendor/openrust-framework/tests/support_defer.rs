@@ -119,16 +119,15 @@ fn handle(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     for path in ["/ok", "/failed", "/cancel", "/stream", "/nested", "/sync"] {
-        router.get(path, handle)?;
+        router.get(path, handle);
     }
     Ok(router)
 }
 async fn kernel() -> (Kernel, Events) {
     let events: Events = Arc::default();
-    let app = Application::configure(std::env::temp_dir())
-        .with_routing(Routing::new(routes).commands(register_nested))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::temp_dir())
+        .with_route_files(Routing::new(routes).commands(register_nested))
+        .create();
     let counter = AtomicUsize::new(0);
     let seen = events.clone();
     app.container()
@@ -294,15 +293,14 @@ async fn artisan_flushes_success_nonzero_and_errors_and_reports_failures_without
     let seen = events.clone();
     let reports = Arc::new(AtomicUsize::new(0));
     let report_count = reports.clone();
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_exceptions(move |exceptions| {
             exceptions.report::<std::io::Error>(move |_| {
                 report_count.fetch_add(1, Ordering::SeqCst);
                 ReportDecision::Stop
             });
         })
-        .create()
-        .unwrap();
+        .create();
     app.container()
         .scoped::<Buffer, _>(move |_| {
             Ok(Arc::new(Buffer {

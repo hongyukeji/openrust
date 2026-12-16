@@ -17,6 +17,14 @@ pub(super) async fn server() -> Server {
     let app = server._kernel.get_application();
     App::set_facade_application(Some(app), async {
         Config::set("filesystems.disks.public.visibility", json!("public")).unwrap();
+    })
+    .await;
+    register_token_user(&server).await;
+    server
+}
+pub(super) async fn migrate_photos(server: &Server) {
+    let app = server._kernel.get_application();
+    App::set_facade_application(Some(app), async {
         use openrust::database::migrations::{MigrationEntry, MigrationRegistry, Migrator};
         const PATH: &str =
             "database/photo-migrations/0001_01_01_000025_add_profile_photo_to_users_table.rs";
@@ -75,8 +83,6 @@ pub(super) async fn server() -> Server {
         );
     })
     .await;
-    register_token_user(&server).await;
-    server
 }
 async fn token(server: &Server) -> String {
     let (status, _, body) =

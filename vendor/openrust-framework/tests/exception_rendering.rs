@@ -97,14 +97,14 @@ fn ready_redirect(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     for path in ["/fail", "/custom", "/no-content"] {
-        router.get(path, fail)?;
+        router.get(path, fail);
     }
-    router.get("/fail-with-nonce", fail_with_nonce)?;
+    router.get("/fail-with-nonce", fail_with_nonce);
     router.add_route(&[Method::POST], "/post-only", Arc::new(fail))?;
-    router.get("/ready", ready_response)?;
-    router.get("/ready-override", ready_response)?;
-    router.get("/ready-taken", ready_response)?;
-    router.get("/ready-redirect", ready_redirect)?;
+    router.get("/ready", ready_response);
+    router.get("/ready-override", ready_response);
+    router.get("/ready-taken", ready_response);
+    router.get("/ready-redirect", ready_redirect);
     Ok(router)
 }
 
@@ -180,11 +180,10 @@ async fn send(
 #[tokio::test]
 async fn diagnostic_style_uses_the_escaped_request_nonce() {
     let root = Root::new();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(debug_config)
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let (address, task) = server(application).await;
 
     let with_nonce = send(address, "GET", "/fail-with-nonce", "text/html", 500).await;
@@ -209,11 +208,10 @@ async fn default_renderer_negotiates_and_serves_status_pages_with_headers() {
     root.page("404.html", "<h1>App missing page</h1>");
     root.page("4xx.html", "<h1>App client error</h1>");
     root.page("5xx.html", "<h1>App server error family</h1>");
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(production_config)
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let (address, task) = server(application).await;
 
     let (missing, error) = tokio::join!(
@@ -276,9 +274,9 @@ async fn default_renderer_negotiates_and_serves_status_pages_with_headers() {
 async fn custom_renderers_precede_fallback_and_debug_sources_are_escaped() {
     let root = Root::new();
     root.page("500.html", "<h1>App production page</h1>");
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(debug_config)
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(|exceptions| {
             exceptions
                 .render::<PrivateSource>(|_, _| None)
@@ -299,8 +297,7 @@ async fn custom_renderers_precede_fallback_and_debug_sources_are_escaped() {
                     response
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     let (address, task) = server(application).await;
     let (custom, debug) = tokio::join!(
         send(address, "GET", "/custom", "application/json", 409),
@@ -339,9 +336,9 @@ async fn prepared_responses_keep_their_payload_and_run_exception_hooks() {
     let root = Root::new();
     let reports = Arc::new(AtomicUsize::new(0));
     let observed = reports.clone();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(production_config)
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions
                 .report::<HttpResponseException>(move |_| {
@@ -378,8 +375,7 @@ async fn prepared_responses_keep_their_payload_and_run_exception_hooks() {
                     response.header("x-final".parse().unwrap(), "yes".parse().unwrap())
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     let (address, task) = server(app).await;
     let response = send(address, "GET", "/ready", "application/json", 418).await;
     assert_eq!(response.body, "prepared response");
@@ -429,9 +425,9 @@ async fn abort_accepts_native_and_request_aware_responses_over_http() {
     }
 
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(production_config)
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
             router.get("/abort-native", || {
                 let native = http::Response::builder()
@@ -441,8 +437,8 @@ async fn abort_accepts_native_and_request_aware_responses_over_http() {
                     .body(Body::from("native payload"))
                     .unwrap();
                 Err::<Response, _>(abort_response(native))
-            })?;
-            router.get("/abort-context/{subject}", context)?;
+            });
+            router.get("/abort-context/{subject}", context);
             Ok(router)
         }))
         .with_exceptions(|exceptions| {
@@ -454,8 +450,7 @@ async fn abort_accepts_native_and_request_aware_responses_over_http() {
                 }
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let (address, task) = server(app).await;
     let native = send(address, "GET", "/abort-native", "application/json", 409).await;
     assert_eq!(native.header("x-native"), Some("kept"));
@@ -506,17 +501,16 @@ async fn collection_dd_responds_to_the_current_request_only() {
 
     fn debug_routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.get("/debug", debug_dump)?;
-        router.get("/alive", alive)?;
+        router.get("/debug", debug_dump);
+        router.get("/alive", alive);
         Ok(router)
     }
 
     let root = Root::new();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(production_config)
-        .with_routing(Routing::new(debug_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(debug_routes))
+        .create();
     let (address, task) = server(application).await;
     let dump = send(address, "GET", "/debug", "application/json", 500).await;
     assert_eq!(
@@ -535,16 +529,15 @@ async fn application_family_pages_override_framework_defaults_and_keep_headers()
     let root = Root::new();
     root.page("4xx.html", "<h1>configured client family</h1>");
     root.page("5xx.html", "<h1>configured server family</h1>");
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(production_config)
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             openrust::support::facades::Route::get("/maintenance", || {
                 openrust::abort_with(503, "Wait").with_header("retry-after", "17")
             })?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let (address, task) = server(app).await;
     let client = send(address, "GET", "/absent", "text/html", 404).await;
     assert!(
@@ -576,9 +569,9 @@ async fn failed_error_view_keeps_the_original_client_status_in_debug_mode() {
     );
     let reported = Arc::new(AtomicUsize::new(0));
     let observe = reported.clone();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(debug_config)
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions.report::<openrust::view::ViewError>(move |_| {
                 observe.fetch_add(1, Ordering::Relaxed);
@@ -590,8 +583,7 @@ async fn failed_error_view_keeps_the_original_client_status_in_debug_mode() {
                 response.with_header("x-final", if original { "original" } else { "other" })
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let (address, task) = server(app).await;
     let fallback = send(address, "GET", "/absent", "text/html", 404).await;
     assert!(fallback.body.contains("404"));

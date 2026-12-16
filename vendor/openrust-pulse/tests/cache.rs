@@ -154,7 +154,7 @@ async fn cache_interactions_preserve_source_time_and_count_on_native_driver() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/cache-interactions", cache_interactions)?;
                 Route::get("/cache-interactions/sampled-out", cache_interactions)?;
                 Ok(())
@@ -235,7 +235,7 @@ async fn native_cache_driver_throttles_by_instance_and_shares_restart_signal() {
     let mut app = TestApp::create(|b| {
         b.with_config(config)
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/beats", beats)?;
                 Ok(())
             }))
@@ -585,7 +585,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/binary-group/first", probe)?;
                 Route::get("/binary-group/second", probe)?;
                 Route::get("/binary-group/valid", probe)?;
@@ -800,7 +800,7 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 for operation in ["write", "distinct", "text", "read"] {
                     Route::get(&format!("/value-keys/{operation}"), probe)?;
                 }

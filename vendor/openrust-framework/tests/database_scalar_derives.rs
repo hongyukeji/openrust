@@ -547,15 +547,14 @@ async fn postgres_scalar_derives_through_artisan() {
             Ok(configuration(json!({"url":url,"max_connections":1})))
         }
         let root = tempfile::tempdir().unwrap();
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(config)
             .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(ScalarProbe(CommandDefinition::new(
                     clap::Command::new("db:neutral-scalars"),
                 ))))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             app.handle_command(&["db:neutral-scalars".into()])

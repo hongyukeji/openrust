@@ -44,6 +44,12 @@ fn actual_artisan_installs_grpc_registration_and_preserves_user_routes() {
         );
     };
     install();
+    let manifest = fs::read_to_string(root.0.join("Cargo.toml")).unwrap();
+    assert!(
+        manifest
+            .lines()
+            .any(|line| line.starts_with("default =") && line.contains("\"grpc\""))
+    );
     let startup = fs::read_to_string(root.0.join("bootstrap/app.rs")).unwrap();
     assert_eq!(
         startup
@@ -66,7 +72,7 @@ fn actual_artisan_installs_grpc_registration_and_preserves_user_routes() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "grpc"))]
 mod process {
     use std::{
         io::{BufRead as _, BufReader},
@@ -144,11 +150,10 @@ mod process {
     #[tokio::test]
     #[ignore = "spawned by the gRPC process acceptance test"]
     async fn grpc_entry_fixture() {
-        Application::configure(std::env::temp_dir())
+        Application::configure_at(std::env::temp_dir())
             .with_config(configure)
             .with_grpc(register)
             .create()
-            .unwrap()
             .start()
             .await
             .unwrap();
@@ -373,14 +378,13 @@ mod process {
 
     async fn client_fixture(peer: SocketAddr) -> Application {
         use openrust::contracts::foundation::Application as _;
-        let mut app = Application::configure(std::env::temp_dir())
+        let mut app = Application::configure_at(std::env::temp_dir())
             .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().web(register_client_route),
             )
             .with_artisan_commands(register_probe)
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let unused = TcpListener::bind("127.0.0.1:0")
             .unwrap()

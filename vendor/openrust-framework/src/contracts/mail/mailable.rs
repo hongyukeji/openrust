@@ -3,7 +3,7 @@ use crate::mail::{
     mailables::{Attachment, AttachmentSource, Content, Envelope, Headers, InlineAttachment},
 };
 
-use super::assertions::{Rendered, Rule, address_assertions, assert_body};
+use super::assertions::{Rendered, Rule, address_assertions, assert_body, assertion_envelope};
 
 /// Describes an application email for a selected mailer.
 pub trait Mailable: Send + Sync {
@@ -43,8 +43,7 @@ pub trait Mailable: Send + Sync {
     }
 
     fn has_subject(&self, subject: &str) -> MailResult<bool> {
-        let message = self.build().map_err(crate::mail::composition)?;
-        Ok(message.envelope()?.subject == subject)
+        Ok(assertion_envelope(self)?.subject == subject)
     }
 
     #[track_caller]
@@ -127,14 +126,14 @@ pub trait Mailable: Send + Sync {
     }
 
     fn has_tag(&self, tag: &str) -> MailResult<bool> {
-        let message = self.build().map_err(crate::mail::composition)?;
-        Ok(message.envelope()?.tags.iter().any(|value| value == tag))
+        Ok(assertion_envelope(self)?
+            .tags
+            .iter()
+            .any(|value| value == tag))
     }
 
     fn has_metadata(&self, name: &str, value: &str) -> MailResult<bool> {
-        let message = self.build().map_err(crate::mail::composition)?;
-        Ok(message
-            .envelope()?
+        Ok(assertion_envelope(self)?
             .metadata
             .get(name)
             .is_some_and(|metadata| metadata == value))

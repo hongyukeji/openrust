@@ -230,8 +230,11 @@ fn initialize<'a>(
         let provider_edit = if provider_path.exists() && !options.force {
             let previous = read(&provider_path)?;
             let template = include_str!("../../stubs/starter/user_service_provider.rs");
-            let addition = r#"            #[cfg(feature = "sanctum")]
-            openrust_fortify::starter::client::register_routes::<crate::app::models::User>(app)?;
+            let addition = r#"            openrust::register_extension!("sanctum", {
+                openrust_fortify::starter::client::register_routes::<crate::app::models::User>(
+                    app,
+                )?;
+            });
 "#;
             let without_client_check = template.replacen(addition, "", 1);
             if without_client_check == template {
@@ -253,7 +256,13 @@ fn initialize<'a>(
 "#;
             let binding = "            openrust_fortify::starter::bind_password_tokens::<crate::app::models::User>(app)?;\n";
             let mail = "            openrust_fortify::starter::configure_mail_queue::<crate::app::models::User>(app)?;\n";
-            let deletion = "            #[cfg(feature = \"sanctum\")]\n            openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::User>(app, std::sync::Arc::new(crate::app::actions::fortify::delete_user::DeleteUser))?;\n";
+            let deletion = r#"            openrust::register_extension!("sanctum", {
+                openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::User>(
+                    app,
+                    std::sync::Arc::new(crate::app::actions::fortify::delete_user::DeleteUser),
+                )?;
+            });
+"#;
             let without_deletion = template.replacen(deletion, "", 1);
             let without_mail = without_deletion.replacen(mail, "", 1);
             if without_mail == template {
@@ -266,11 +275,14 @@ fn initialize<'a>(
             let without_resource = without_binding.replacen(resource, "", 1);
             let oldest = without_resource.replacen(addition, "", 1);
             let without_client = without_binding.replacen(addition, "", 1);
-            let socialite = r#"            #[cfg(feature = "socialite")]
-            openrust_fortify::starter::socialite::create_users_using(
-                app,
-                std::sync::Arc::new(crate::app::actions::fortify::create_user_from_provider::CreateUserFromProvider),
-            )?;
+            let socialite = r#"            openrust::register_extension!("socialite", {
+                openrust_fortify::starter::socialite::create_users_using(
+                    app,
+                    std::sync::Arc::new(
+                        crate::app::actions::fortify::create_user_from_provider::CreateUserFromProvider,
+                    ),
+                )?;
+            });
 "#;
             let before_socialite = template.replacen(socialite, "", 1);
             if edit(template).is_ok() {
@@ -328,7 +340,7 @@ fn initialize<'a>(
             } else {
                 "\n"
             };
-            model_updated.push_str(&format!("{newline}#[cfg(feature = \"fortify\")]{newline}impl openrust_fortify::TwoFactorAuthenticatable for User {{}}{newline}"));
+            model_updated.push_str(&format!("{newline}#[openrust::extension(\"fortify\")]{newline}impl openrust_fortify::TwoFactorAuthenticatable for User {{}}{newline}"));
         }
         let bootstrap = root.join("bootstrap/app.rs");
         let middleware_edit = if bootstrap.exists() {
@@ -347,13 +359,8 @@ fn initialize<'a>(
             );
             let kit = include_str!("../../stubs/starter/api-routes.rs");
             let basic = include_str!("../../stubs/starter/api-base-routes.rs");
-            let basic_with_prelude = basic.replacen(
-                "use openrust::{routing::RoutingError, support::facades::Route};",
-                "use openrust::{prelude::Route, routing::RoutingError};",
-                1,
-            );
             let normalized = previous.replace("\r\n", "\n");
-            if [stock, basic, basic_with_prelude.as_str()]
+            if [stock, basic]
                 .into_iter()
                 .any(|template| normalized == template.replace("\r\n", "\n"))
             {
@@ -365,7 +372,7 @@ fn initialize<'a>(
                 Some((previous, updated))
             } else if normalized == kit.replace("\r\n", "\n")
                 || openrust::foundation::console::source_edit::replace_generated_function(
-                    &previous, kit, kit, "user",
+                    &previous, kit, kit, "routes",
                 )
                 .is_ok()
             {
@@ -373,7 +380,7 @@ fn initialize<'a>(
             } else {
                 let updated =
                     openrust::foundation::console::source_edit::replace_generated_function(
-                        &previous, stock, kit, "user",
+                        &previous, stock, kit, "routes",
                     )?;
                 Some((previous, updated))
             }
@@ -448,30 +455,15 @@ fn initialize<'a>(
                 .map_err(|error| ConsoleError::new(format!("无法写入资源模块：{error}")))?;
         }
         replace(&resources_path, &resources_previous, &resources_updated)?;
-        installation.register_configuration("user")?;
+        installation.register_optional_configuration("user", "fortify")?;
         let path = root.join("app/providers/mod.rs");
         let previous = read(&path)?;
-        if !previous.lines().any(|line| {
-            matches!(
-                line.trim(),
-                "mod user_service_provider;"
-                    | "pub mod user_service_provider;"
-                    | "pub(crate) mod user_service_provider;"
-            )
-        }) {
-            let newline = if previous.contains("\r\n") {
-                "\r\n"
-            } else {
-                "\n"
-            };
-            replace(
-                &path,
-                &previous,
-                &format!(
-                    "{previous}{newline}#[cfg(feature = \"fortify\")]{newline}pub(crate) mod user_service_provider;{newline}"
-                ),
-            )?;
-        }
+        let updated = openrust::foundation::console::source_edit::declare_module(
+            &previous,
+            "user_service_provider",
+            Some("fortify"),
+        )?;
+        replace(&path, &previous, &updated)?;
         if let Some((previous, updated)) = provider_edit {
             replace(&provider_path, &previous, &updated)?;
         }

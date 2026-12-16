@@ -593,7 +593,7 @@ fn routes() -> Result<(), ConsoleError> {
     Ok(())
 }
 fn create() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    Ok(Application::configure(env!("CARGO_MANIFEST_DIR").into())
+    Ok(Application::configure_at(env!("CARGO_MANIFEST_DIR").into())
         .with_config(|_, _| Ok(BTreeMap::new()))
         .with_providers(vec![Box::new(Provider)])
         .with_artisan_commands(|artisan| {
@@ -622,8 +622,8 @@ fn create() -> Result<Application, Box<dyn Error + Send + Sync>> {
                 clap::Command::new("async:probe"),
             ))))
         })
-        .with_routing(Routing::default().commands(routes))
-        .create()?)
+        .with_route_files(Routing::default().commands(routes))
+        .try_create()?)
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {

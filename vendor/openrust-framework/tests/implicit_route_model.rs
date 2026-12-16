@@ -204,22 +204,22 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(route_model_config)
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/articles/{article}", declared_article)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/articles/{article}", declared_article);
                 router.get(
                     "/article-by-column/{article:public_slug}",
                     article_by_column,
-                )?;
-                router.get("/article-by-key/{article:id}", article_by_primary_key)?;
-                router.get("/article-by-primary/{article_by_id}", article_by_id)?;
-                router.get("/unknown/{article:missing}", invalid_article_field)?;
-                router.get("/unsupported/{article:visible}", unsupported_article_field)?;
-                router.get("/article-by-flag/{article_by_flag}", article_by_flag)?;
-                router.get("/article-by-slug/{article:slug}", article_by_slug)?;
-                router.get("/article-links/{article}", article_links)?;
-                router.get("/article-redirect/{article}", article_redirect)?;
+                );
+                router.get("/article-by-key/{article:id}", article_by_primary_key);
+                router.get("/article-by-primary/{article_by_id}", article_by_id);
+                router.get("/unknown/{article:missing}", invalid_article_field);
+                router.get("/unsupported/{article:visible}", unsupported_article_field);
+                router.get("/article-by-flag/{article_by_flag}", article_by_flag);
+                router.get("/article-by-slug/{article:slug}", article_by_slug);
+                router.get("/article-links/{article}", article_links);
+                router.get("/article-redirect/{article}", article_redirect);
                 router
-                    .get("/signed-article/{article:slug}", signed_article)?
+                    .get("/signed-article/{article:slug}", signed_article)
                     .middleware_name("signed");
                 Ok(())
             }))
@@ -331,8 +331,8 @@ async fn declared_models_resolve_through_the_previous_parameter() {
         builder
             .with_config(route_model_config)
             .with_bindings(|_| Ok(Arc::new(StoryResource)))
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.prefix("handlers").group(|route| {
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.prefix("handlers").try_group(|route| {
                     route
                         .resource("sections.stories", Resource::new().show(story))
                         .middleware(openrust::http::layer(tower::layer::util::Identity::new()))
@@ -342,7 +342,7 @@ async fn declared_models_resolve_through_the_previous_parameter() {
                 router
                     .scope_bindings()
                     .prefix("handlers-independent")
-                    .group(|route| {
+                    .try_group(|route| {
                         route
                             .resource("sections.stories", Resource::new().show(story))
                             .without_scoped_bindings();
@@ -355,40 +355,40 @@ async fn declared_models_resolve_through_the_previous_parameter() {
                         .action(ResourceAction::Show, StoryResource::show)
                         .scope_bindings(),
                 )?;
-                router.get("/sections/{section}/stories/{story:slug}", story)?;
+                router.get("/sections/{section}/stories/{story:slug}", story);
                 router
-                    .get("/primary/{section}/{story}", story)?
+                    .get("/primary/{section}/{story}", story)
                     .scope_bindings();
-                router.get("/default/{section}/{story}", story)?;
+                router.get("/default/{section}/{story}", story);
                 router
-                    .get("/unscoped/{section}/{story:slug}", story)?
+                    .get("/unscoped/{section}/{story:slug}", story)
                     .without_scoped_bindings();
                 router.get(
                     "/nested/{section}/{story:slug}/{chapter:slug}",
                     |chapter: Chapter| async move { Json(chapter.id) },
-                )?;
+                );
                 router.get(
                     "/independent/{section}/{story}/{chapter:slug}",
                     |chapter: Chapter, section: Section, Bound(story): Bound<Story>| async move {
                         Json([section.id, story.id, chapter.id])
                     },
-                )?;
+                );
                 router.get(
                     "/publishers/{publisher:code}/editions/{edition:slug}",
                     |edition: Edition| async move { Json(edition.id) },
-                )?;
+                );
                 router.get(
                     "/ambiguous/{section}/{notice:slug}",
                     |notice: Notice| async move { Json(notice.id) },
-                )?;
+                );
                 router.get(
                     "/labels/{section}/{label:slug}",
                     |label: Label| async move { Json(label.id) },
-                )?;
+                );
                 router.get(
                     "/unrelated/{chapter}/{label:slug}",
                     |label: Label| async move { Json(label.id) },
-                )?;
+                );
                 Ok(())
             }))
     })
@@ -585,21 +585,21 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
         .with_services(|services| {
             services.instance(Catalog::default());
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.skip_trim_strings_when(|request| request.uri().path().ends_with("/orders"));
             middleware
                 .convert_empty_strings_to_null(|request| request.uri().path().ends_with("/orders"));
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.get("/products/{product}", show)?;
-            router.post("/products/{product}/orders", store)?;
-            router.get("/accounts/{account}/products/{product:slug}", show)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/products/{product}", show);
+            router.post("/products/{product}/orders", store);
+            router.get("/accounts/{account}/products/{product:slug}", show);
             router
-                .get("/unscoped/{account}/products/{product:slug}", show)?
+                .get("/unscoped/{account}/products/{product:slug}", show)
                 .without_scoped_bindings();
-            router.get("/no-parameter", missing_parameter)?;
-            router.get("/fixed/{fixed}", fixed)?;
-            router.get("/fixed-by-name/{fixed:slug}", fixed)?;
+            router.get("/no-parameter", missing_parameter);
+            router.get("/fixed/{fixed}", fixed);
+            router.get("/fixed-by-name/{fixed:slug}", fixed);
             router.bind::<FixedProduct, _>("pinned", |_| {
                 Box::pin(async {
                     Ok(Some(FixedProduct(Product {
@@ -610,8 +610,8 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
                     })))
                 })
             });
-            router.get("/pinned/{pinned}", pinned)?;
-            router.get("/concurrent/{product}", concurrent)?;
+            router.get("/pinned/{pinned}", pinned);
+            router.get("/concurrent/{product}", concurrent);
             Ok(())
         }))
 }
@@ -636,9 +636,7 @@ fn concurrent(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpE
 
 async fn listen() -> (String, tokio::task::JoinHandle<()>) {
     let root = tempfile::tempdir().unwrap();
-    let app = configure(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = configure(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = std::sync::Arc::new(kernel);

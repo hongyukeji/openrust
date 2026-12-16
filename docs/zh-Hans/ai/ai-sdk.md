@@ -1,5 +1,7 @@
 # AI SDK
 
+`ai` 和 `ai-gateway` 只需读取图片格式与尺寸，可以在没有图片转换驱动的情况下处理图片请求。应用需要本地缩放时加 `image`，需要 AVIF 编解码时加 `avif`。使用 Amazon Bedrock 时启用 `bedrock`（包含 `ai`），例如 `cargo run --features ai-gateway,bedrock`。关闭时不会注册该驱动或加载其默认连接配置。`install:full` 包含这些功能，凭据按需提供。
+
 ## 支持状态 {#support-status}
 
 可选 `ai` feature 提供 `Ai`、`AiManager`、`Agent` 和文本 Fake。普通文本和流式调用支持 OpenAI Responses、OpenAI 兼容 Chat Completions、Anthropic Messages 和 Gemini GenerateContent。Agent 可以将文本会话保存在应用数据库。

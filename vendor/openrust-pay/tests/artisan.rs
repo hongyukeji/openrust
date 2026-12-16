@@ -282,7 +282,7 @@ async fn native_artisan_preserves_callback_and_completion_transaction_and_failur
             _ => panic!("unsupported isolated database"),
         };
         Ok(BTreeMap::from([("database".into(),json!({"default":"testing","connections":{"testing":options}}))]))
-    }).with_providers(vec![Box::new(PayServiceProvider)]).with_routing(Routing::default().commands(commands))).unwrap();
+    }).with_providers(vec![Box::new(PayServiceProvider)]).with_route_files(Routing::default().commands(commands))).unwrap();
     std::fs::File::create(app.root().join("pay.sqlite")).unwrap();
     app.artisan(["migrate", "--force"])
         .await

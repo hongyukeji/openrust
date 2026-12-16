@@ -59,18 +59,18 @@ async fn routing_configuration_reads_provider_values_and_enables_http_and_consol
                 .into())
             })
             .with_providers(vec![Box::new(ConfiguredRoutes)])
-            .with_routing_config(|config| {
+            .with_routing(|routing, config| {
                 assert_eq!(config.get("api.prefix"), Some(json!("provider-api")));
-                Routing::default()
-                    .api(|| {
-                        Route::get("/probe", || async { "api" })?;
+                routing
+                    .api(|router| {
+                        router.get("/probe", || async { "api" });
                         Ok(())
                     })
                     .commands(|| {
                         Artisan::command("probe:routing", |output| output.info("configured"))?;
                         Ok(())
                     })
-                    .health("/ready")
+                    .health("/ready");
             })
     })
     .unwrap();
@@ -90,7 +90,7 @@ async fn routing_configuration_reads_provider_values_and_enables_http_and_consol
 #[tokio::test]
 async fn health_rejects_application_and_package_routes_on_the_same_path() {
     let mut application = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().health("up/").web(|| {
+        builder.with_route_files(Routing::default().health("up/").web(|| {
             Route::get("/up", || async { "application" })?;
             Ok(())
         }))
@@ -99,7 +99,7 @@ async fn health_rejects_application_and_package_routes_on_the_same_path() {
     let mut package = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(PackageHealthRoute)])
-            .with_routing(Routing::default().health("/up"))
+            .with_route_files(Routing::default().health("/up"))
     })
     .unwrap();
     for app in [&mut application, &mut package] {
@@ -110,11 +110,10 @@ async fn health_rejects_application_and_package_routes_on_the_same_path() {
             }) if uri == "/up"
         ));
     }
-    let failed = Application::configure(package.root().to_owned())
+    let failed = Application::configure_at(package.root().to_owned())
         .with_providers(vec![Box::new(PackageHealthRoute)])
-        .with_routing(Routing::default().health("/up"))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().health("/up"))
+        .create();
     let mut kernel = Kernel::new(failed);
     assert!(kernel.bootstrap().await.is_err());
     let request = http::Request::get("/up").body(Body::empty()).unwrap();
@@ -136,10 +135,10 @@ async fn health_get_and_head_share_the_path_with_application_post() {
                 )]
                 .into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::new(|_| {
                     let mut router = openrust::routing::Router::new();
-                    router.post("/up", || async { "application" })?;
+                    router.post("/up", || async { "application" });
                     Ok(router)
                 })
                 .health("/up"),
@@ -179,14 +178,14 @@ async fn health_probes_bypass_global_middleware_only_for_get_and_head() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.prepend(Arc::new(RejectRequests));
             })
-            .with_routing_config(|_| {
-                Routing::default().health("/ready").web(|| {
-                    Route::get("/{page}", || async { "application" })?;
+            .with_routing(|routing, _| {
+                routing.health("/ready").web(|router| {
+                    router.get("/{page}", || async { "application" });
                     Ok(())
-                })
+                });
             })
     })
     .unwrap();

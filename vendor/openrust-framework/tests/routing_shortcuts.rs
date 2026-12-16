@@ -86,8 +86,8 @@ fn router_routes(_: &Application) -> Result<Router, RoutingError> {
             .domain("{tenant}.example.test")
             .middleware(Arc::new(Stamp)),
         |router| {
-            assert!(router.fallback(report)?.name("scoped-fallback").is_fallback);
-            router.get("/known", report)?.name("known");
+            assert!(router.fallback(report).name("scoped-fallback").is_fallback);
+            router.get("/known", report).name("known");
             router
                 .view(
                     "/hello/{name?}",
@@ -105,7 +105,7 @@ fn router_routes(_: &Application) -> Result<Router, RoutingError> {
         .view("/router-view", "plain", Default::default())?
         .middleware(InspectTarget("view plain"));
     router
-        .redirect("/go-to-view", "/router-view")?
+        .redirect("/go-to-view", "/router-view")
         .middleware(InspectTarget("redirect 302 Found → /router-view"));
     router.view(
         "/custom",
@@ -119,9 +119,9 @@ fn router_routes(_: &Application) -> Result<Router, RoutingError> {
             )]),
         },
     )?;
-    router.get("/terminal", report)?.name("terminal").fallback();
+    router.get("/terminal", report).name("terminal").fallback();
     router
-        .get("/{value}", report)?
+        .get("/{value}", report)
         .name("ordinary")
         .r#where("value", "terminal")?;
     Ok(router)
@@ -171,7 +171,7 @@ fn facade_routes() -> Result<(), RoutingError> {
             Route::view("/borrowed", "plain", Default::default()),
             Err(RoutingError::RegistrationBorrowed)
         ));
-        router.fallback(report)?.name("root-fallback");
+        router.fallback(report).name("root-fallback");
         Ok(())
     })?;
     Ok(())
@@ -216,7 +216,7 @@ impl ServiceProvider for Views {
 }
 
 fn application(root: &Path) -> Application {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -225,13 +225,12 @@ fn application(root: &Path) -> Application {
             .into())
         })
         .with_providers(vec![Box::new(Views)])
-        .with_routing(
+        .with_route_files(
             Routing::new(router_routes)
                 .web(facade_routes)
                 .api(api_routes),
         )
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -438,13 +437,12 @@ async fn route_fallback_flag_can_be_reversed_without_reordering_registrations() 
     assert!(
         !router
             .get("/terminal", report)
-            .unwrap()
             .name("terminal")
             .fallback()
             .set_fallback(false)
             .is_fallback
     );
-    router.get("/{value}", report).unwrap().name("ordinary");
+    router.get("/{value}", report).name("ordinary");
     let (parts, body) = ::http::Request::builder()
         .uri("/terminal")
         .body(Body::empty())

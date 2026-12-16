@@ -183,7 +183,7 @@ async fn openai_resources_preserve_pagination_and_report_partial_deletion()
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai".into(), json!({"providers":{"native":{"driver":"openai","url":env.get_utf8("RESOURCE_TEST_URL")?,"key_env":"RESOURCE_TEST_TOKEN"}}})),
             ].into()))
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/resources", || async {
                     let provider = Some("native");
                     assert!(Files::get("../invalid", provider).await.is_err());

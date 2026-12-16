@@ -5,6 +5,9 @@
 mod app;
 #[path = "../../../config/mod.rs"]
 mod config;
+#[cfg(any(feature = "content-moderation", feature = "pay"))]
+#[path = "../../../database/migrations/0001_01_01_000002_create_jobs_table.rs"]
+mod jobs;
 #[cfg(feature = "content-moderation")]
 mod moderation;
 #[cfg(all(feature = "content-moderation", feature = "webhook-client"))]
@@ -126,7 +129,7 @@ async fn main() -> ExitCode {
     }
     run_application(|| {
         let root = Application::infer_base_path(Some(env!("CARGO_MANIFEST_DIR")))?;
-        let builder = Application::configure(root)
+        let builder = Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
                 config.get_mut("filesystems").unwrap()["disks"]["backing"] =
@@ -163,7 +166,7 @@ async fn main() -> ExitCode {
                 Box::new(moderation_callbacks::CallbackFixtureProvider),
             ])
             .with_artisan_commands(commands)
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|| {
                         Route::get("/drivers", http)?;
@@ -231,7 +234,7 @@ async fn main() -> ExitCode {
         let builder = builder.with_migrations(pay::MIGRATIONS);
         #[cfg(feature = "content-moderation")]
         let builder = builder.with_schedule_fallible(moderation::schedule);
-        builder.create().map_err(Into::into)
+        builder.try_create().map_err(Into::into)
     })
     .await
 }

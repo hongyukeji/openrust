@@ -164,10 +164,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn lazy_lifecycle_keys_early_drop_and_unknown_totals_match_actual_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         for case in cases() {
@@ -219,10 +218,9 @@ fn original_items_are_not_cloned_and_iterator_errors_are_terminal() {
 #[test]
 #[ignore = "由实际Artisan子进程驱动"]
 fn iteration_cli_fixture() {
-    let app = Application::configure(std::env::var("ITERATION_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var("ITERATION_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let args: Vec<std::ffi::OsString> =
         serde_json::from_str::<Vec<String>>(&std::env::var("ITERATION_ARGS").unwrap())
             .unwrap()
@@ -313,10 +311,9 @@ async fn actual_http_iteration_errors_and_recovery_use_the_registered_entry() {
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

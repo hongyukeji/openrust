@@ -101,6 +101,17 @@ pub struct Worker {
 }
 
 impl Worker {
+    fn cloud_active(&self) -> bool {
+        #[cfg(feature = "sqs")]
+        {
+            crate::foundation::cloud::worker::active(&self.app)
+        }
+        #[cfg(not(feature = "sqs"))]
+        {
+            false
+        }
+    }
+
     pub fn new(app: Arc<Container>) -> QueueResult<Self> {
         let failed = app.get::<dyn FailedJobProviderInterface>("queue.failer")?;
         Ok(Self {
@@ -144,7 +155,7 @@ impl Worker {
             .await?
         } else {
             if manager.polls_interruptions()
-                && !crate::foundation::cloud::worker::active(&self.app)
+                && !self.cloud_active()
                 && manager.is_paused(name, queue_name).await?
             {
                 manager
@@ -214,7 +225,7 @@ impl Worker {
         let control = manager
             .polls_interruptions()
             .then_some(())
-            .filter(|_| !crate::foundation::cloud::worker::active(&self.app))
+            .filter(|_| !self.cloud_active())
             .map(|_| manager.worker_control())
             .transpose()?;
         let initial_restart = if let Some(control) = &control {
@@ -295,8 +306,7 @@ impl Worker {
                 .and_then(|limit| idle_since.checked_add(limit));
             let signal = current_signal_state(&signal_state);
             let worker_paused = signal != WorkerSignalState::Running
-                && !(crate::foundation::cloud::worker::active(&self.app)
-                    && signal_is_paused(signal));
+                && !(self.cloud_active() && signal_is_paused(signal));
             let reservation = async {
                 if worker_paused {
                     return Ok((false, None));

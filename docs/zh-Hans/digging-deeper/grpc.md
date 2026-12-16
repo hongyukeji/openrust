@@ -1,5 +1,7 @@
 # gRPC
 
+应用默认不编译 gRPC。只需要传输能力时使用 `cargo build --features grpc`。安装命令会启用功能并注册服务，完整预设包含这两步。
+
 ## 安装
 
 在应用源码目录运行安装命令：
@@ -9,6 +11,8 @@
 ```
 
 安装器创建 `routes/grpc.rs`，并通过 `bootstrap/app.rs` 中的 `with_grpc` 接入注册函数。重复执行会保留现有路由文件。注册服务后重新构建应用。
+
+安装器通过 `with_extension` 装配注册函数。使用 `--no-default-features` 构建时，框架跳过 gRPC 路由文件及其注册。重新启用 `grpc` 即可使用原有服务。
 
 ## 注册服务
 

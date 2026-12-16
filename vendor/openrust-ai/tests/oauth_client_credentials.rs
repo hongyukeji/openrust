@@ -365,7 +365,7 @@ fn oauth_app(
                     }})),
                 ].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/oauth-test", || async {
                     let wait_for_old_request = App::get_instance().unwrap()
                         .container().make::<OldRequest>().unwrap();

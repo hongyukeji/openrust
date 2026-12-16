@@ -14,7 +14,7 @@ pub(super) async fn install(app: &Application, output: &mut Output) -> Result<i3
         output.comment(&format!("Publishing Telescope {label}..."));
         installation.publish(tag, false, output).await?;
     }
-    installation.register_configuration("telescope")?;
+    installation.register_optional_configuration("telescope", "telescope")?;
     let path = installation.root().join("app/providers/mod.rs");
     let previous = source_edit::read(&path)?;
     if !previous.lines().any(|line| {

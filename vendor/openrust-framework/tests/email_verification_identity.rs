@@ -33,12 +33,12 @@ impl fixture::Flow for Marked {
 
     fn register_routes<const K: u8>(router: &mut Router) -> Result<(), RoutingError> {
         router
-            .get("/account/verify/{id}/{hash}", verify_email_page)?
+            .get("/account/verify/{id}/{hash}", verify_email_page)
             .middleware_name("auth:api")
             .middleware_name("signed");
-        router.get("/account/confirm-email", verification_notice)?;
+        router.get("/account/confirm-email", verification_notice);
         router
-            .get("/members", || "members")?
+            .get("/members", || "members")
             .middleware_name("auth:api")
             .middleware_name("verified");
         Ok(())

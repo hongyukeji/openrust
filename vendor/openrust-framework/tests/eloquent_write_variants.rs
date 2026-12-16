@@ -137,9 +137,7 @@ async fn model_write_variants_preserve_transactions_cancellation_events_and_igno
     let postgres = config["url"]
         .as_str()
         .is_some_and(|url| url.starts_with("postgres"));
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     app.config()
         .unwrap()

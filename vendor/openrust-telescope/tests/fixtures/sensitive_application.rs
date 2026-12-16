@@ -50,7 +50,7 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
             "database/migrations/0001_01_01_000002_create_jobs_table.rs",
             &jobs::Definition,
         )];
-    Ok(Application::configure(std::env::var("APP_BASE_PATH")?.into())
+    Ok(Application::configure_at(std::env::var("APP_BASE_PATH")?.into())
         .with_config(|base, env| {
             use openrust::config::ConfigError;
             let database = match env.get_utf8("USER_STARTER_DIAG_DATABASE")?.unwrap_or("sqlite") {
@@ -82,15 +82,15 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
         .with_providers(vec![Box::new(openrust_telescope::TelescopeServiceProvider)])
         .with_migrations(MIGRATIONS)
         .with_artisan_commands(|artisan| artisan.add_command(Box::new(Stats(openrust::console::CommandDefinition::new(clap::Command::new("probe:diagnostic-stats"))))))
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::group(openrust::routing::RouteGroup::new(), |router| {
-                router.post("/reset/{token}", probe)?.middleware_name("sensitive"); Ok(())
+                router.post("/reset/{token}", probe).middleware_name("sensitive"); Ok(())
             })?;
             Route::get("/queue/{kind}", enqueue)?;
             Route::get("/ordinary", probe)?;
             Ok(())
         }))
-        .create()?)
+        .try_create()?)
 }
 
 #[cfg(all(windows, target_env = "msvc"))]

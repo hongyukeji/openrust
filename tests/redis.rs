@@ -35,19 +35,18 @@ impl Drop for Root {
 }
 
 fn application(path: PathBuf) -> Application {
-    Application::configure(path)
+    Application::configure_at(path)
         .with_config(|base, environment| {
             let mut config = config::load(base, environment)?;
             config.get_mut("app").unwrap()["key"] = "a".repeat(32).into();
             config.get_mut("session").unwrap()["driver"] = "array".into();
             Ok(config)
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/cache", cache_http)?;
             Ok(())
         }))
         .create()
-        .unwrap()
 }
 
 fn cache_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -410,7 +409,7 @@ async fn redis_cluster_routes_commands_and_cache_locks_across_shards() {
     fs::create_dir(&root.0).unwrap();
     fs::write(root.0.join(".env"), "CACHE_STORE=redis\nREDIS_CACHE_CONNECTION=sharded\nREDIS_CACHE_LOCK_CONNECTION=sharded\nCACHE_PREFIX=cache:\nREDIS_PREFIX=fixture:\n").unwrap();
     let app = || {
-        Application::configure(root.0.clone()).with_config(|base, env| {
+        Application::configure_at(root.0.clone()).with_config(|base, env| {
         let mut config = config::load(base, env)?;
         let cluster_port: u16 = std::env::var("TEST_REDIS_CLUSTER_PORT").unwrap().parse().unwrap();
         config.get_mut("database").unwrap()["redis"]["clusters"] = json!({
@@ -422,7 +421,7 @@ async fn redis_cluster_routes_commands_and_cache_locks_across_shards() {
             "default": []
         });
         Ok(config)
-    }).create().unwrap()
+    }).create()
     };
     let mut first = app();
     let mut second = app();

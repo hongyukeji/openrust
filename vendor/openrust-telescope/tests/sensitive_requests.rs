@@ -59,9 +59,9 @@ async fn sensitive_routes_keep_only_safe_request_metadata_and_ordinary_requests_
             ("telescope".into(), { let mut config=telescope_config::load(env)?; config["watchers"]["QueryWatcher"]["ignore_packages"]=false.into(); config }),
         ])))
         .with_providers(vec![Box::new(TelescopeServiceProvider)])
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::group(openrust::routing::RouteGroup::new(), |router| {
-                router.post("/reset/{token}", handler)?.middleware_name("sensitive");
+                router.post("/reset/{token}", handler).middleware_name("sensitive");
                 Ok(())
             })?;
             Route::get("/ordinary", handler)?;

@@ -125,7 +125,7 @@ async fn native_error_uses_the_real_http_boundary() {
     let observer = reports.clone();
     let application = TestApp::create(|builder| {
         builder
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/conflict", read)?;
                 Route::get("/error/private", unexpected)?;
                 Route::get("/error/customized", customized)?;
@@ -191,7 +191,7 @@ async fn registered_status_precedes_derived_status_and_preserves_explicit_status
     let observer = reported.clone();
     let application = TestApp::create(|builder| {
         builder
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/registered", read)?;
                 Route::get("/error/explicit", customized)?;
                 Ok(())
@@ -231,7 +231,7 @@ async fn debug_response_shows_application_context() {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/debug", unexpected)?;
                 Ok(())
             }))
@@ -249,7 +249,7 @@ async fn debug_response_shows_application_context() {
 async fn configured_server_error_keeps_typed_report_in_the_test_response() {
     let application = TestApp::create(|builder| {
         builder
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/resolved", read)?;
                 Ok(())
             }))
@@ -277,7 +277,7 @@ fn diagnostic_example() -> TestApp {
                 )]
                 .into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|| {
                         Route::get("/error/diagnostics", unexpected)?;
@@ -353,7 +353,7 @@ async fn failed_native_renderer_reports_view_and_keeps_the_original_exception() 
                         }
                     });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/renderer-failure", || {
                     Error::new(404, PrivateFailure).with_header("x-origin", "kept")
                 })?;
@@ -396,7 +396,7 @@ async fn failed_native_responder_uses_default_response_without_reentering_the_ca
                         reports.fetch_add(1, Ordering::Relaxed);
                     });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error/responder-failure", || {
                     Error::new(404, PrivateFailure).with_header("x-origin", "kept")
                 })?;
@@ -456,7 +456,7 @@ async fn exception_files_keep_the_original_error_and_use_the_served_body_headers
                             .with_header("x-file-response", "observed")
                     });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 for path in [
                     "/error/renderer-file",
                     "/error/renderer-missing-file",

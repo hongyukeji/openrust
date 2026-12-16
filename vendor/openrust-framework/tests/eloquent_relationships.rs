@@ -7577,9 +7577,7 @@ async fn verify_custom_pivot(config: Json) {
         database::eloquent::concerns::ModelEvent::{Created, Deleted, Deleting, Saving, Updated},
         foundation::Application,
     };
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let repository = app.config().unwrap();
     repository.set("database.default", json!("pivot")).unwrap();
@@ -9043,12 +9041,8 @@ async fn verify_dynamic_relations(config: Json) {
         foundation::Application,
     };
 
-    let mut first = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
-    let mut second = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut first = Application::configure_at(std::env::temp_dir()).create();
+    let mut second = Application::configure_at(std::env::temp_dir()).create();
     first.boot().await.unwrap();
     second.boot().await.unwrap();
 

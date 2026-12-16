@@ -2440,10 +2440,9 @@ mod credential_consumer {
                 root.path(),
                 serde_json::json!({"driver":"sqlite","database":":memory:"}),
             );
-            let mut app = Application::configure(root.path().into())
+            let mut app = Application::configure_at(root.path().into())
                 .with_config(super::configuration)
-                .create()
-                .unwrap();
+                .create();
             app.boot().await.unwrap();
             app.scope(async {
                 create_table(&Db::connection(None)?).await?;
@@ -10336,10 +10335,9 @@ async fn exercise(connection: &Connection) -> DatabaseResult<()> {
 async fn run(config: Json) -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     store_configuration(root.path(), config);
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(configuration)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     delete_consumer::observe(&app)?;
     create_hook_consumer::observe(&app)?;
@@ -10383,14 +10381,13 @@ async fn declared_model_update_failures_through_http() {
     for config in configurations {
         let root = tempfile::tempdir().unwrap();
         store_configuration(root.path(), config);
-        let mut app = Application::configure(root.path().into())
+        let mut app = Application::configure_at(root.path().into())
             .with_config(configuration)
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.post("/declared-model-update", probe)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.post("/declared-model-update", probe);
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         update_hook_consumer::observe(&app).unwrap();
         let mut kernel = Kernel::new(app);
@@ -10671,39 +10668,38 @@ async fn sqlite_typed_eager_through_http() {
         root.path(),
         json!({"driver":"sqlite","database":"eager.sqlite"}),
     );
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(configuration)
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.get("/authors", index)?;
-            router.get("/authors/sorted", sorted)?;
-            router.get("/authors/missing", missing)?;
-            router.get("/authors/ranked", ranked)?;
-            router.get("/authors/with-comment", with_comment)?;
-            router.get("/authors/by-post-count", by_post_count)?;
-            router.get("/authors/with-aggregates", with_aggregates)?;
-            router.get("/authors/with-column-aggregates", with_column_aggregates)?;
-            router.get("/authors/with-memberships", with_memberships)?;
-            router.get("/authors/with-declared-models", with_declared_models)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/authors", index);
+            router.get("/authors/sorted", sorted);
+            router.get("/authors/missing", missing);
+            router.get("/authors/ranked", ranked);
+            router.get("/authors/with-comment", with_comment);
+            router.get("/authors/by-post-count", by_post_count);
+            router.get("/authors/with-aggregates", with_aggregates);
+            router.get("/authors/with-column-aggregates", with_column_aggregates);
+            router.get("/authors/with-memberships", with_memberships);
+            router.get("/authors/with-declared-models", with_declared_models);
             router.get(
                 "/authors/missing-declared-model",
                 static_model_reads::missing,
-            )?;
+            );
             router.get(
                 "/authors/missing-declared-refresh",
                 static_model_reads::missing_refresh,
-            )?;
-            router.get("/authors/missing-related-post", missing_related_post)?;
-            router.post("/declared-owners", write_bound_owner)?;
-            router.post("/declared-through", read_declared_through)?;
-            router.post("/declared-filter-defaults", write_declared_filter_defaults)?;
-            router.post("/declared-writes", write_declared_model)?;
-            router.delete("/declared-deletions", delete_declared_models)?;
-            router.get("/sources/with-post", with_post)?;
-            router.get("/sources/with-relations", with_relations)?;
+            );
+            router.get("/authors/missing-related-post", missing_related_post);
+            router.post("/declared-owners", write_bound_owner);
+            router.post("/declared-through", read_declared_through);
+            router.post("/declared-filter-defaults", write_declared_filter_defaults);
+            router.post("/declared-writes", write_declared_model);
+            router.delete("/declared-deletions", delete_declared_models);
+            router.get("/sources/with-post", with_post);
+            router.get("/sources/with-relations", with_relations);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     delete_consumer::observe(&app).unwrap();
     create_hook_consumer::observe(&app).unwrap();
@@ -10996,15 +10992,14 @@ async fn postgres_typed_eager_through_artisan() {
     if std::env::var_os(CHILD).is_some() {
         let root = tempfile::tempdir().unwrap();
         store_configuration(root.path(), json!({"url":url,"max_connections":2}));
-        let mut app = Application::configure(root.path().into())
+        let mut app = Application::configure_at(root.path().into())
             .with_config(configuration)
             .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Probe(CommandDefinition::new(clap::Command::new(
                     "db:typed-eager",
                 )))))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             Box::pin(app.handle_command(&["db:typed-eager".into()]))

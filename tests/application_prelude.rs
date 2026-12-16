@@ -485,7 +485,7 @@ async fn both_preludes_compile_and_dispatch_a_route() {
                 )?;
                 Ok(())
             })
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().web(|| {
                     Route::get("/hello", handler::route)?;
                     Ok(())

@@ -5,7 +5,7 @@ use serde_json::json;
 #[tokio::test]
 async fn package_boot_is_lazy_defaults_are_isolated_and_application_configuration_wins() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
         .with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([(
@@ -13,8 +13,7 @@ async fn package_boot_is_lazy_defaults_are_isolated_and_application_configuratio
                 json!({"enabled":false,"properties":["project"]}),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(
         app.config().unwrap().get("activitylog.enabled"),
@@ -33,10 +32,9 @@ async fn package_boot_is_lazy_defaults_are_isolated_and_application_configuratio
             .unwrap()
             .is_none()
     );
-    let mut other = Application::configure(root.path().to_owned())
+    let mut other = Application::configure_at(root.path().to_owned())
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
-        .create()
-        .unwrap();
+        .create();
     other.boot().await.unwrap();
     assert_eq!(
         other.config().unwrap().get("activitylog.enabled"),
@@ -89,7 +87,7 @@ fn application() -> openrust::testing::TestApp {
             ("database".into(),json!({"default":"testing","connections":{"testing":{"driver":"sqlite","database":base.join("activity.sqlite")}}})),
         ])))
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
-        .with_routing(openrust::foundation::configuration::Routing::default().api(routes).commands(buffer_commands))
+        .with_route_files(openrust::foundation::configuration::Routing::default().api(routes).commands(buffer_commands))
     ).unwrap();
     std::fs::File::create(app.root().join("activity.sqlite")).unwrap();
     app
@@ -358,7 +356,7 @@ async fn default_auth_causer_uses_configured_guard_real_morph_and_request_isolat
             ("auth".into(), json!({"defaults":{"guard":"first"},"guards":{"first":{"driver":"cached"},"second":{"driver":"cached","provider":"actors"}},"providers":{"actors":{"driver":"eloquent","model":"actors"}}})),
         ])))
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
-        .with_routing(openrust::foundation::configuration::Routing::default().api(authenticated_routes))
+        .with_route_files(openrust::foundation::configuration::Routing::default().api(authenticated_routes))
     ).unwrap();
     std::fs::File::create(app.root().join("activity.sqlite")).unwrap();
     app.artisan(["migrate", "--force"])

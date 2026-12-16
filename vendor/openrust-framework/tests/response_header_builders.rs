@@ -31,7 +31,7 @@ async fn response_output_headers_use_the_native_builder_and_application_error_pa
                     response.with_header("x-error-rendered", "application")
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::post("/records", create)?;
                 Route::get("/headers", || async {
                     Json(json!({"ok":true})).with_headers([

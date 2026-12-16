@@ -41,7 +41,7 @@ impl ServiceProvider for PausedBoot {
 #[tokio::test]
 async fn resolves_before_explicit_boot_and_waits_for_the_same_boot() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = Application::configure_at(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(YieldOnBoot)])
         .with_singletons(|_| Ok(Arc::new(Service)))
         .booted_sync({
@@ -52,8 +52,7 @@ async fn resolves_before_explicit_boot_and_waits_for_the_same_boot() {
                 Ok(())
             }
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(!app.is_booted());
     let (first, second) = tokio::join!(app.resolve::<Service>(), app.resolve::<Service>());
     let first: Arc<Service> = first.into();
@@ -67,14 +66,13 @@ async fn cancelling_the_first_resolution_does_not_cancel_boot() {
     let entered = Arc::new(tokio::sync::Notify::new());
     let resume = Arc::new(tokio::sync::Notify::new());
     let app = Arc::new(
-        Application::configure(std::env::current_dir().unwrap())
+        Application::configure_at(std::env::current_dir().unwrap())
             .with_providers(vec![Box::new(PausedBoot {
                 entered: entered.clone(),
                 resume: resume.clone(),
             })])
             .with_singletons(|_| Ok(Arc::new(Service)))
-            .create()
-            .unwrap(),
+            .create(),
     );
     let first = tokio::spawn({
         let app = app.clone();
@@ -94,14 +92,13 @@ async fn cancelling_the_first_resolution_does_not_cancel_boot() {
 
 #[tokio::test]
 async fn failed_boot_hook_cannot_be_observed_as_a_successful_lazy_boot() {
-    let mut app = Application::configure(std::env::current_dir().unwrap())
+    let mut app = Application::configure_at(std::env::current_dir().unwrap())
         .registered(|app| {
             app.container().instance(Arc::new(Service))?;
             Ok(())
         })
         .booted_sync(|_| Err(std::io::Error::other("late failure").into()))
-        .create()
-        .unwrap();
+        .create();
     assert!(matches!(
         app.boot().await,
         Err(BootstrapError::LifecycleFailed { .. })
@@ -118,9 +115,7 @@ async fn failed_boot_hook_cannot_be_observed_as_a_successful_lazy_boot() {
 #[tokio::test]
 #[should_panic(expected = "服务解析失败")]
 async fn missing_service_panics_after_boot() {
-    let app = Application::configure(std::env::current_dir().unwrap())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::current_dir().unwrap()).create();
     let _ = app.resolve::<Service>().await;
 }
 
@@ -146,7 +141,7 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
 
     let boots = Arc::new(AtomicUsize::new(0));
     let counters = boots.clone();
-    let application = Application::configure(std::env::current_dir().unwrap())
+    let application = Application::configure_at(std::env::current_dir().unwrap())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -154,7 +149,7 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
             )]
             .into())
         })
-        .with_routing(Routing::default().health("/up").web(|| {
+        .with_route_files(Routing::default().health("/up").web(|| {
             Route::get("/probe", || async {
                 assert!(Context::current().unwrap().is_request());
                 "embedded-router-response"
@@ -166,8 +161,7 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
             counters.fetch_add(1, Ordering::SeqCst);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
 
     let router = application.into_router();
     assert_eq!(boots.load(Ordering::SeqCst), 0);
@@ -197,17 +191,19 @@ async fn custom_axum_server_rejects_requests_after_boot_failure() {
             counters.fetch_add(1, Ordering::SeqCst);
             Err(std::io::Error::other("private startup diagnostic").into())
         };
-        let builder = Application::configure(std::env::current_dir().unwrap());
+        let builder = Application::configure_at(std::env::current_dir().unwrap());
         let builder = if early_failure {
             builder
-                .with_routing(Routing::default().health("ready/"))
+                .with_route_files(Routing::default().health("ready/"))
                 .registered(fail)
         } else {
             builder
-                .with_routing_config(|_| Routing::default().health("ready/"))
+                .with_routing(|routing, _| {
+                    routing.health("ready/");
+                })
                 .booted_sync(fail)
         };
-        let application = builder.create().unwrap();
+        let application = builder.create();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

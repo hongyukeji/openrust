@@ -190,23 +190,23 @@ async fn fixture() -> TestApp {
             .with_auth(|auth, _| {
                 auth.session::<Members>();
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|router: &mut Router| {
                         router
-                            .get("/identity/web", web_user)?
+                            .get("/identity/web", web_user)
                             .middleware_name("auth:web");
                         router
-                            .get("/identity/consume", consume_seed)?
+                            .get("/identity/consume", consume_seed)
                             .middleware_name("auth:web");
                         Ok(())
                     })
                     .api(|router: &mut Router| {
                         router
-                            .get("/identity/api", api_user)?
+                            .get("/identity/api", api_user)
                             .middleware(std::sync::Arc::new(Authenticate::via::<ApiKey>()));
                         router
-                            .get("/identity/native", native_account)?
+                            .get("/identity/native", native_account)
                             .middleware(std::sync::Arc::new(Authenticate::via::<NativeKey>()));
                         Ok(())
                     }),

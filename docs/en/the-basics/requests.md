@@ -379,7 +379,7 @@ The global middleware trims string values in query, JSON and form inputs, then c
 Configure field patterns or skip either middleware for selected requests in `bootstrap/app.rs`:
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trim_strings(["rows.*.secret"])
         .skip_trim_strings_when(|request| request.is("hooks/*"))
@@ -504,7 +504,7 @@ The wildcard `*` trusts only the connected proxy, regardless of its address. The
 ```rust
 use openrust::http::TrustedProxyHeaders;
 
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_proxies(&["192.0.2.10", "10.20.0.0/16"], TrustedProxyHeaders::DEFAULT)
         .expect("valid trusted proxy policy");
@@ -524,7 +524,7 @@ When application assembly does not supply a proxy policy, HTTP startup reads `tr
 By default, requests must use the host in `app.url` or one of its subdomains when the application has a configured URL. Configure `trust_hosts` to apply an explicit allowlist to both the original and effective host. Patterns are case-insensitive PCRE expressions matched against the hostname without its port. A rejected host returns HTTP 400 before routing.
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_hosts(&[r"^edge\.example\.com$"], true)
         .expect("valid host patterns");

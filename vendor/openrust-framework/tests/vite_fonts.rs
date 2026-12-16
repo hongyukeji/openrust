@@ -141,7 +141,7 @@ async fn blade_and_facade_share_preload_deduplication_and_each_request_gets_its_
             )]
             .into())
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/fonts", page)?;
             Ok(())
         }))

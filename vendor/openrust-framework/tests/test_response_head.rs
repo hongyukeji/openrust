@@ -28,14 +28,14 @@ fn fixture() -> TestApp {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","key":"a".repeat(32)}))].into())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router.get("/article", || {
                     view("article", ()).with("title", "News & Notes")
-                })?;
-                router.get("/duplicate", || view("duplicate", ()))?;
-                router.get("/implicit", || view("implicit", ()))?;
-                router.get("/json", || Json(json!({"title":"JSON"})))?;
-                router.get("/broken", || async { broken() })?;
+                });
+                router.get("/duplicate", || view("duplicate", ()));
+                router.get("/implicit", || view("implicit", ()));
+                router.get("/json", || Json(json!({"title":"JSON"})));
+                router.get("/broken", || async { broken() });
                 Ok(())
             }))
     })

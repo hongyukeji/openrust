@@ -222,19 +222,19 @@ fn page() -> openrust::view::View {
 fn app() -> TestApp {
     TestApp::create(|builder|builder.with_config(|_,_|Ok([
     ("app".into(),json!({"env":"testing","locale":"en","fallback_locale":"en","url":"http://example.test","key":"12345678901234567890123456789012"}))
-].into())).with_routing(Routing::default().api(||Route::group(RouteGroup::new(),|router| {
-    router.post("/encoding/{mode}",encoding)?;
-    router.get("/file",file_response)?;
-    router.get("/download/{mode}",download_response)?;
-    router.get("/target/{id}",target)?.name("target").set_action("TargetController@show")?;
-    router.get("/redirect/{mode}",redirect)?;
-    router.get("/handler-target/{id}",handler_target)?;
-    router.get("/ambiguous/a",ambiguous_target)?;
-    router.get("/ambiguous/b",ambiguous_target)?;
-    router.get("/stream/{mode}",stream)?;
-    router.get("/cookies",cookie_response)?;
-    router.get("/view",page)?;
-    router.get("/offset/{kind}",offset_response)?;
+].into())).with_route_files(Routing::default().api(||Route::group(RouteGroup::new(),|router| {
+    router.post("/encoding/{mode}",encoding);
+    router.get("/file",file_response);
+    router.get("/download/{mode}",download_response);
+    router.get("/target/{id}",target).name("target").set_action("TargetController@show")?;
+    router.get("/redirect/{mode}",redirect);
+    router.get("/handler-target/{id}",handler_target);
+    router.get("/ambiguous/a",ambiguous_target);
+    router.get("/ambiguous/b",ambiguous_target);
+    router.get("/stream/{mode}",stream);
+    router.get("/cookies",cookie_response);
+    router.get("/view",page);
+    router.get("/offset/{kind}",offset_response);
     Ok(())
 })))).unwrap()
 }
@@ -1313,7 +1313,7 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/panel", || {
                     openrust::view::view("panel", ())
                         .with("item", json!({"name":"Ada"}))

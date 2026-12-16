@@ -48,7 +48,7 @@ fn configure(builder: ApplicationBuilder, policy: Option<PasswordRule>) -> Appli
                 app.instance(policy);
             }
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::post("/signup", signup)?;
             Route::post("/admin/change", admin)?;
             Ok(())
@@ -66,9 +66,7 @@ async fn server(
     root: &std::path::Path,
     policy: Option<PasswordRule>,
 ) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = configure(Application::configure(root.to_path_buf()), policy)
-        .create()
-        .unwrap();
+    let app = configure(Application::configure_at(root.to_path_buf()), policy).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

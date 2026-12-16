@@ -179,7 +179,7 @@ fn routes() -> Result<(), RoutingError> {
 }
 fn application(root: &Root, name: &'static str, counts: Arc<Counts>, fail: bool) -> Application {
     let owned = counts.clone();
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(Registration { counts, name }),
@@ -192,9 +192,8 @@ fn application(root: &Root, name: &'static str, counts: Arc<Counts>, fail: bool)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,

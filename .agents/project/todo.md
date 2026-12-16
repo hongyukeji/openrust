@@ -2,6 +2,22 @@
 
 - [x] LR-01 安装命令统一到 `install:init` 和 `install:full`。复用安装引擎，验收命令列表、帮助、旧名拒绝、交互选择、预检、干净安装、单机、双副本与重跑。见[安装账本](audits/00-03/init-full.md)。
 
+## P0 LR-01 骨架和可选能力
+
+以下各项共用[骨架验收](audits/00-02/lr-01-macos-skeleton.md)与[完整安装验收](audits/00-03/init-full.md)。独立于 Windows 发布验收。
+
+- [x] LR-01-A Inertia。依赖 E。默认 Rust 普通依赖树已排除 Inertia，默认和开启模式分别通过 135、138 项，实测 Blade、API、X-Inertia、Artisan。npm 清单、锁文件、Vite、入口和 SSR 已分离，独立构建和 SSR 实际渲染通过。自定义中间件及安装重跑已验。
+- [ ] LR-01-B 按需编译。依赖 D 的开关约定。分别核对 S3、SES、SESv2、DynamoDB、SQS 和共享 AWS SDK，Redis，gRPC/Tonic，Image、AVIF/ravif/rav1e，Search 核心契约和 Scout 可选实现。55 组普通依赖树已通过，见骨架验收。逐驱动查反向依赖和传递启用，验关闭无连接、独立开启、组合与完整构建。
+- [x] LR-01-B1 Fortify → AVIF。依赖 B。登录不需要转换驱动，Sanctum 头像处理需要基础图片。单开、头像和显式 AVIF 的普通依赖树已通过。Fortify 139 项通过，完整安装已验登录和跨副本头像读写、清理。
+- [x] LR-01-B2 AI → AVIF。依赖 B。将格式和尺寸读取与像素处理分离，AI、网关单开与显式图片及 AVIF 的普通依赖树已通过。另已拆分 Bedrock。文本和图片协议夹具 33 项、Bedrock 49 项已通过。
+- [ ] LR-01-B3 全部扩展捆绑审计。依赖 B1/B2。逐项核对包清单、默认及反向依赖树、实际调用方、完整安装与重跑，证据归入骨架验收。
+- [ ] LR-01-C SMS。依赖 B 的无 Redis 基础路径。已按 sms 特性隔离 SmsManager 和实现，数据库队列配文件缓存、无 Redis 的 Worker 回归已通过。已验应用不读取关闭的短信配置及已受理重放。实现仍在框架内按特性编译。
+- [ ] LR-01-D 扩展规范与安装。五项对齐标准和扩展约定见[规范](conventions.md)。依赖 A/B/C 完成后核对全部官方清单，应用不写条件编译。43 项预设完成预检、自备 MySQL/Redis 安装、重编译、单机、双副本及幂等重跑，不依赖 Compose 或第三方凭据。安装后关闭默认功能发现 gRPC、Fortify、Reverb 引用，修复生成器后，干净安装、重跑和关闭全部默认功能的逆向编译均已通过。同步三语、账本和交接。
+- [ ] LR-01-E 骨架回归。早期 source_root 语法和 HttpBootstrap 导入已通过应用构建。已验官方消费者、默认频道、静态挂载、真实入口与工作区默认严格 Clippy。安装器复验、格式、全功能严格检查通过。上游同步配置、非 Send 捕获与异步 Provider 引导仍有差异，须在保留 Provider 配置可见性的前提下解决，见账本。
+- [ ] LR-01-F 交付。已快进到 3dbc52fc9，合并 Fortify 模型、安装器和 SQLx 驱动副本清理。依赖 A–E 实测通过，再核对 origin/master 最新提交、并行文件归属和差异，整合后复验，仅提交本任务并正常推送，核对两端提交号。
+
+## 其他在办事项
+
 P0 install:full：此前 Windows x64 以旧入口 init:full 验证空库安装、双副本会话、头像读写及异步清理、双因素恢复码、故障恢复、迁移互斥、调度去重及幂等重跑连续通过。动态口令挑战独立通过，待最终发布快照复验。
 
 P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握手中途取消和超时、默认关闭、显式启用、包发现、发布与 SQLite 已验。默认源码全新构建、初始化、Worker 重启及 HTTP 已验；安装器及 install:full 另验。

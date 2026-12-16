@@ -94,7 +94,7 @@ fn fail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/failure/{kind}", fail)?;
+    router.get("/failure/{kind}", fail);
     Ok(router)
 }
 
@@ -133,9 +133,9 @@ async fn http_reports_default_logs_with_context_and_deduplicates_only_shared_ins
     let root = Root::new();
     let callbacks = Arc::new(AtomicUsize::new(0));
     let observed = callbacks.clone();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok(http_config()))
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions
                 .dont_report_duplicates()
@@ -162,8 +162,7 @@ async fn http_reports_default_logs_with_context_and_deduplicates_only_shared_ins
                     ReportDecision::Continue
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -212,21 +211,19 @@ async fn ignored_shared_error_can_report_later_and_deduplication_is_application_
     let other = Root::new();
     let ignore = Arc::new(AtomicBool::new(true));
     let observed = ignore.clone();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_exceptions(move |exceptions| {
             exceptions
                 .dont_report_duplicates()
                 .dont_report_when(move |_| observed.load(Ordering::Relaxed))
                 .stop_ignoring::<HttpError>();
         })
-        .create()
-        .unwrap();
-    let mut second = Application::configure(other.0.clone())
+        .create();
+    let mut second = Application::configure_at(other.0.clone())
         .with_exceptions(|exceptions| {
             exceptions.dont_report_duplicates();
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     second.boot().await.unwrap();
     let error = SharedException::new(Failure("shared explicit report"));
@@ -282,7 +279,7 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
 }
 
 async fn run_artisan(root: &Path, limited: bool) -> i32 {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_artisan_commands(commands)
         .with_config(|_, _| Ok(array_cache()))
         .with_exceptions(move |exceptions| {
@@ -293,7 +290,6 @@ async fn run_artisan(root: &Path, limited: bool) -> i32 {
             }
         })
         .create()
-        .unwrap()
         .handle_command(&[OsString::from("report:probe")])
         .await
         .unwrap()
@@ -352,9 +348,9 @@ async fn sampling_changes_log_count_and_preserves_actual_http_error_responses() 
     let root = Root::new();
     let callbacks = Arc::new(AtomicUsize::new(0));
     let observed = callbacks.clone();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok(http_config()))
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions.throttle::<Failure>(move |failure| {
                 let lottery = if failure.0 == "conditional" {
@@ -369,8 +365,7 @@ async fn sampling_changes_log_count_and_preserves_actual_http_error_responses() 
                 ReportDecision::Continue
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -408,9 +403,9 @@ async fn concurrent_http_reports_use_an_atomic_budget_and_resume_after_decay() {
     let root = Root::new();
     let callbacks = Arc::new(AtomicUsize::new(0));
     let observed = callbacks.clone();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok(array_cache()))
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(move |exceptions| {
             exceptions.throttle::<Failure>(|failure| {
                 let limit = if failure.0 == "conditional" {
@@ -425,8 +420,7 @@ async fn concurrent_http_reports_use_an_atomic_budget_and_resume_after_decay() {
                 ReportDecision::Continue
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -459,7 +453,7 @@ async fn concurrent_http_reports_use_an_atomic_budget_and_resume_after_decay() {
 #[tokio::test]
 async fn unavailable_throttle_store_does_not_suppress_explicit_reports() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             let mut config = array_cache();
             config.get_mut("cache").unwrap()["limiter"] = json!("missing");
@@ -468,8 +462,7 @@ async fn unavailable_throttle_store_does_not_suppress_explicit_reports() {
         .with_exceptions(|exceptions| {
             exceptions.throttle::<Failure>(|_| Some(ReportThrottle::Limit(Limit::per_minute(0))));
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.report(&Failure("report despite unavailable throttle"))
         .await
@@ -480,7 +473,7 @@ async fn unavailable_throttle_store_does_not_suppress_explicit_reports() {
 #[tokio::test]
 async fn explicit_keys_share_a_budget_across_error_types_within_each_application() {
     async fn application(root: &Root) -> Application {
-        let mut app = Application::configure(root.0.clone())
+        let mut app = Application::configure_at(root.0.clone())
             .with_config(|_, _| Ok(array_cache()))
             .with_exceptions(|exceptions| {
                 exceptions.throttle::<Failure>(|_| {
@@ -490,8 +483,7 @@ async fn explicit_keys_share_a_budget_across_error_types_within_each_application
                     Some(ReportThrottle::Limit(Limit::per_minute(1).by("shared")))
                 });
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         app
     }

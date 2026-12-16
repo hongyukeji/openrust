@@ -180,25 +180,25 @@ fn app_with_billing(debug: bool, store: &'static str, billing_calls: Arc<AtomicU
                     })
                 });
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/member", served)?
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/member", served)
                     .middleware(RequireFeature::new(member_preview))
                     .middleware(RequireFeature::new(global_banner));
-                router.get("/guest", served)?
+                router.get("/guest", served)
                     .middleware(RequireFeature::new(guest_preview));
-                router.post("/upgrade", served)?
+                router.post("/upgrade", served)
                     .middleware(RequireFeature::new(member_preview).otherwise(fallback));
-                router.get("/broken", served)?
+                router.get("/broken", served)
                     .middleware(RequireFeature::new(planned).otherwise(fallback));
-                router.get("/shared", shared_page)?.middleware(ShareFeatures::<Customer>::new());
-                router.get("/scope", prelude_consumer::read)?;
-                router.post("/banner", write_named_banner)?;
-                router.get("/banner", || async { feature::value(global_banner).await.map(Json) })?;
-                router.get("/billing", || async { Team.features().active(billing_portal).await.map(Json) })?;
-                router.get("/unshared", || async { template_error("{{ feature('global_banner') }}") })?;
-                router.get("/unknown", || async { template_error("{{ feature('global-banner') }}") })?
+                router.get("/shared", shared_page).middleware(ShareFeatures::<Customer>::new());
+                router.get("/scope", prelude_consumer::read);
+                router.post("/banner", write_named_banner);
+                router.get("/banner", || async { feature::value(global_banner).await.map(Json) });
+                router.get("/billing", || async { Team.features().active(billing_portal).await.map(Json) });
+                router.get("/unshared", || async { template_error("{{ feature('global_banner') }}") });
+                router.get("/unknown", || async { template_error("{{ feature('global-banner') }}") })
                     .middleware(ShareFeatures::<Customer>::default());
-                router.get("/wrong-scope", || async { template_error("{{ feature('team_preview') }}") })?
+                router.get("/wrong-scope", || async { template_error("{{ feature('team_preview') }}") })
                     .middleware(ShareFeatures::<Customer>::new());
                 Ok(())
             }))

@@ -80,7 +80,7 @@ async fn typed_database_section_drives_http_and_artisan() {
                 .into())
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/database-probe", || async {
                     let primary = Db::default_connection().unwrap();
                     let reporting = Db::connection(Some("reporting")).unwrap();
@@ -255,7 +255,7 @@ async fn typed_database_cloud_url_authenticates_over_http() {
                         Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
                     })
                     .discover_services(env!("CARGO_CRATE_NAME"))
-                    .with_routing(Routing::default().api(|| {
+                    .with_route_files(Routing::default().api(|| {
                         Route::get("/cloud-database", || async {
                             let db = Db::default_connection().unwrap();
                             let (sql, expected) = if db.get_driver_name() == "pgsql" {
@@ -301,7 +301,7 @@ async fn typed_database_endpoint_environment_drives_http_and_artisan() {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/endpoint-probe", || async {
                     let connection = Db::default_connection().unwrap();
                     let writer = Db::connection(Some("primary::write")).unwrap();
@@ -354,7 +354,7 @@ async fn section_replacement_updates_http_routing_and_artisan_configuration() {
                 .into())
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/probe", || async { "replacement" })?;
                 Ok(())
             }))

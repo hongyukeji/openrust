@@ -48,7 +48,7 @@ async fn view_configuration_combines_application_and_provider_data_in_http() {
                     environment.add_filter("app_label", |value: String| format!("应用 {value}"));
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/configured-view", || async {
                     view("reports::summary", ())
                         .render()
@@ -115,7 +115,7 @@ async fn render_fragment() -> Result<Html, HttpError> {
 #[tokio::test]
 async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/render", render_fragment)?;
             Route::get("/native-view", || {
                 Response::new((

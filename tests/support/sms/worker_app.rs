@@ -46,7 +46,7 @@ async fn main() -> ExitCode {
     }
     run_application(|| {
         let root = Application::infer_base_path(Some(env!("CARGO_MANIFEST_DIR")))?;
-        Application::configure(root)
+        Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
                 let sms = config.get_mut("sms").expect("SMS configuration");
@@ -98,7 +98,7 @@ async fn main() -> ExitCode {
             .with_providers(vec![Box::new(SmsServiceProvider)])
             .with_migrations(migrations::entries())
             .with_artisan_commands(register_commands)
-            .create()
+            .try_create()
             .map_err(Into::into)
     })
     .await

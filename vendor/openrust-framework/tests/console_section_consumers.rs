@@ -267,10 +267,10 @@ fn register() -> Result<(), ConsoleError> {
 #[ignore = "由真实Artisan及PTY父消费者驱动"]
 fn section_consumer_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::env::var_os("SECTION_CONSUMER_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app =
+        Application::configure_at(std::env::var_os("SECTION_CONSUMER_ROOT").unwrap().into())
+            .with_route_files(Routing::default().commands(register))
+            .create();
     runtime.block_on(app.boot()).unwrap();
     let args = [
         "sections:consumer".into(),
@@ -379,10 +379,9 @@ async fn real_http_selected_progress_and_target_error_recover() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

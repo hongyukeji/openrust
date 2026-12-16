@@ -95,7 +95,7 @@ async fn native_artisan_completes_reset_after_persistence_and_propagates_failure
         builder
             .with_config(|_, _| Ok([("fortify".into(), json!({"features":[]}))].into()))
             .with_providers(vec![Box::new(FortifyServiceProvider)])
-            .with_routing(Routing::default().commands(commands))
+            .with_route_files(Routing::default().commands(commands))
     })
     .unwrap();
     app.artisan(["fortify:complete-probe"])

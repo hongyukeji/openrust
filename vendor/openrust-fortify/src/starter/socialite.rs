@@ -147,7 +147,7 @@ where
     Route::group(browser, |router| {
         if fortify.truthy("fortify.views") {
             router
-                .get("/auth/{provider}/redirect", web::login::<M>)?
+                .get("/auth/{provider}/redirect", web::login::<M>)
                 .name("user.providers.redirect")
                 .middleware_name(format!(
                     "guest:{}",
@@ -155,10 +155,10 @@ where
                 ));
         }
         router
-            .get("/auth/{provider}/callback", web::callback::<M>)?
+            .get("/auth/{provider}/callback", web::callback::<M>)
             .name("user.providers.callback");
         router
-            .get("/auth/{provider}/handoff", api::handoff::<M>)?
+            .get("/auth/{provider}/handoff", api::handoff::<M>)
             .name("user.providers.handoff");
         Ok(())
     })?;
@@ -174,16 +174,16 @@ where
                 )),
             |router| {
                 router
-                    .get("/user/connected-accounts", web::index::<M>)?
+                    .get("/user/connected-accounts", web::index::<M>)
                     .name("user.providers.page");
                 router
-                    .post("/user/connected-accounts/confirm", web::confirm::<M>)?
+                    .post("/user/connected-accounts/confirm", web::confirm::<M>)
                     .name("user.providers.confirm");
                 router
-                    .post("/user/connected-accounts/{provider}", web::start_link::<M>)?
+                    .post("/user/connected-accounts/{provider}", web::start_link::<M>)
                     .name("user.providers.link");
                 router
-                    .delete("/user/connected-accounts/{provider}", web::destroy::<M>)?
+                    .delete("/user/connected-accounts/{provider}", web::destroy::<M>)
                     .name("user.providers.destroy");
                 Ok(())
             },
@@ -201,13 +201,13 @@ where
             .middleware_name("throttle:10,1,user-socialite-api"),
         |router| {
             router
-                .post("/auth/providers/exchange", api::exchange::<M>)?
+                .post("/auth/providers/exchange", api::exchange::<M>)
                 .name("user.providers.exchange");
             router
-                .post("/auth/providers/{provider}", api::begin::<M>)?
+                .post("/auth/providers/{provider}", api::begin::<M>)
                 .name("user.providers.begin");
             router
-                .get("/user/connected-accounts", api::index::<M>)?
+                .get("/user/connected-accounts", api::index::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.providers.index");
@@ -241,13 +241,13 @@ where
                 ),
             ] {
                 router
-                    .post(path, handler)?
+                    .post(path, handler)
                     .middleware_name("auth:sanctum")
                     .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                     .name(name);
             }
             router
-                .delete("/user/connected-accounts/{provider}", api::destroy::<M>)?
+                .delete("/user/connected-accounts/{provider}", api::destroy::<M>)
                 .middleware_name("auth:sanctum")
                 .middleware(Arc::new(super::client_middleware::UserModel::<M>::new()))
                 .name("user.providers.api-destroy");

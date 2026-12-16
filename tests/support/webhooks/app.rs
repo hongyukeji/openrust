@@ -1689,7 +1689,7 @@ async fn run() -> ExitCode {
     }
     run_application(|| {
         let root=Application::infer_base_path(Some(env!("CARGO_MANIFEST_DIR")))?;
-        Application::configure(root).with_config(|root,env| {
+        Application::configure_at(root).with_config(|root,env| {
             let mut config=config::load(root,env)?;
             let database=config["database"]["default"].as_str().unwrap().to_owned();
             let attachment_disk = env.get_utf8("FIXTURE_ATTACHMENT_DISK")?.unwrap_or("local");
@@ -1763,9 +1763,9 @@ async fn run() -> ExitCode {
             }
             Ok(config)
         }).with_packages(packages::manifest()).with_providers(vec![Box::new(FixtureProvider)]).with_artisan_commands(commands).with_migrations(migrations::entries())
-        .with_middleware(|middleware| { middleware.prevent_request_forgery(["webhook-web/except"],false,false); })
+        .with_middleware(|middleware, _| { middleware.prevent_request_forgery(["webhook-web/except"],false,false); })
         .with_schedule_fallible(outbound::schedule)
-        .with_routing(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes))
-        .create().map_err(Into::into)
+        .with_route_files(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes))
+        .try_create().map_err(Into::into)
     }).await
 }

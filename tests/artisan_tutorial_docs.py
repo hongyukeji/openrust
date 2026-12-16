@@ -15,7 +15,7 @@ use openrust::support::facades::Facade as _;
 async fn formal_signature_example() {
     let root=std::env::temp_dir().join(format!("artisan-doc-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register)).create();
     app.boot().await.unwrap();
     openrust::support::facades::App::set_facade_application(Some(&app), async {
         let mut output=Output::default();
@@ -36,7 +36,7 @@ async fn formal_signature_example() {
     typed_checks=checks.replace('fn formal_signature_example()', 'fn formal_typed_example()').replace('.commands(register)', '.commands(register_typed)').replace('"mail:send"','"reports:send"').replace('&["42".into(),"--queue=urgent".into(),"--id=7".into()]','&["--from=2026-11-25".into(),"--limit=12".into(),"--active".into()]').replace('output.stdout.contains("42") && output.stdout.contains("urgent")','output.stdout.contains("limit=12, active=true, date=true")').replace('Send a marketing email','Send a typed report')
     parts.append('mod '+locale.replace('-','_').lower()+'_typed{\n'+typed+typed_checks+'}\n')
     isolated=re.search(r'```rust\n(.*?)```',text.split('{#isolatable-commands}',1)[1],re.S).group(1)
-    isolated_checks=checks.replace('fn formal_signature_example()', 'fn formal_isolated_example()').replace('.commands(register)', '.commands(register_isolated)').replace('.with_routing(', '.with_config(|_,_|Ok(std::collections::BTreeMap::from([("cache".into(),serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}}))]))).with_routing(').replace('"mail:send"','"reports:isolated"').replace('&["42".into(),"--queue=urgent".into(),"--id=7".into()]','&["42".into(),"--isolated=12".into()]').replace('output.stdout.contains("42") && output.stdout.contains("urgent")','output.stdout.contains("Report for") && output.stdout.contains("42")').replace('assert!(output.stdout.contains("Send a marketing email"));','assert!(output.stdout.contains("isolated"));')
+    isolated_checks=checks.replace('fn formal_signature_example()', 'fn formal_isolated_example()').replace('.commands(register)', '.commands(register_isolated)').replace('.with_route_files(', '.with_config(|_,_|Ok(std::collections::BTreeMap::from([("cache".into(),serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}}))]))).with_route_files(').replace('"mail:send"','"reports:isolated"').replace('&["42".into(),"--queue=urgent".into(),"--id=7".into()]','&["42".into(),"--isolated=12".into()]').replace('output.stdout.contains("42") && output.stdout.contains("urgent")','output.stdout.contains("Report for") && output.stdout.contains("42")').replace('assert!(output.stdout.contains("Send a marketing email"));','assert!(output.stdout.contains("isolated"));')
     parts.append('mod '+locale.replace('-','_').lower()+'_isolated{\n'+isolated+isolated_checks+'}\n')
     edited=re.search(r'```rust\n(.*?)```',text.split('{#editing-command-input}',1)[1],re.S).group(1)
     edited_checks=checks.replace('fn formal_signature_example()', 'fn formal_edited_example()').replace('.commands(register)', '.commands(register_edited)').replace('"mail:send"','"reports:edit"').replace('&["42".into(),"--queue=urgent".into(),"--id=7".into()]','&["Ada".into(),"--ansi".into(),"--no-interaction".into()]').replace('output.stdout.contains("42") && output.stdout.contains("urgent")','output.stdout.contains("user=42, queue=priority")').replace('Send a marketing email','Edit parsed command input')
@@ -52,7 +52,7 @@ use openrust::support::facades::Facade as _;
 async fn formal_registry_example() {
     let root=std::env::temp_dir().join(format!("artisan-doc-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_counter)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_counter)).create();
     app.boot().await.unwrap();
     openrust::support::facades::App::set_facade_application(Some(&app), async {
         for expected in ["1","2"] { let mut output=Output::default(); assert_eq!(Artisan::call("reports:count",&[],&mut output).await.unwrap(),0); assert_eq!(output.stdout,expected); }
@@ -71,7 +71,7 @@ use openrust::support::facades::Facade as _;
 async fn formal_style_example() {
     let root=std::env::temp_dir().join(format!("artisan-style-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_styled)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_styled)).create();
     app.boot().await.unwrap();
     openrust::support::facades::App::set_facade_application(Some(&app),async {
         for flag in ["--no-ansi","-v","--quiet","--silent"] {
@@ -92,7 +92,7 @@ use openrust::{console::Output, support::facades::{App, Facade as _}};
 async fn formal_questions_example() {
     let root=std::env::temp_dir().join(format!("artisan-questions-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_questions)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_questions)).create();
     app.boot().await.unwrap();
     if std::env::var_os("FORMAL_QUESTIONS_TTY").is_some() { assert_eq!(app.handle_command(&["reports:questions".into()]).await.unwrap(),0); return; }
     App::set_facade_application(Some(&app),async {
@@ -116,7 +116,7 @@ use openrust::{console::Output, support::facades::{App, Facade as _}};
 async fn formal_choices_example() {
     let root=std::env::temp_dir().join(format!("artisan-choices-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_choices)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_choices)).create();
     app.boot().await.unwrap();
     if std::env::var_os("FORMAL_CHOICES_TTY").is_some() { assert_eq!(app.handle_command(&["reports:choices".into()]).await.unwrap(),0); return; }
     App::set_facade_application(Some(&app),async {
@@ -140,7 +140,7 @@ use openrust::support::facades::{App,Facade as _};
 async fn formal_tables_example(){
     let root=std::env::temp_dir().join(format!("artisan-table-doc-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_tables)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_tables)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         for flag in ["--no-ansi","--ansi","--quiet","--silent"] {
@@ -161,7 +161,7 @@ use openrust::support::facades::{App,Facade as _};
 async fn formal_progress_example(){
     let root=std::env::temp_dir().join(format!("artisan-progress-doc-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=openrust::foundation::Application::configure(root.clone()).with_routing(openrust::foundation::configuration::Routing::default().commands(register_progress)).create().unwrap();
+    let mut app=openrust::foundation::Application::configure_at(root.clone()).with_route_files(openrust::foundation::configuration::Routing::default().commands(register_progress)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         for flag in ["--no-ansi","--ansi","--quiet","--silent"] {
@@ -287,7 +287,7 @@ async fn formal_progress_example(){
 
 
     registry_code=re.search(r'```rust\n(.*?)```',text.split('{#custom-console-components}',1)[1],re.S).group(1)
-    registry_checks='use openrust::console::Output;\n'+progress_checks.replace('formal_progress_example','formal_custom_component_example').replace('register_progress)', 'register_custom_components)').replace('.with_routing(','.with_providers(vec![Box::new(BadgeProvider)]).with_routing(').replace('"reports:progress"','"components:badge"').replace('assert!(output.stdout.contains("CSV,JSON,HTML:11"));assert_eq!(output.stdout.matches("100%").count(),2);assert!(output.stdout.contains("build"));','assert!(output.stdout.contains("Badge:Ready"));assert!(output.stdout.contains("label"));')
+    registry_checks='use openrust::console::Output;\n'+progress_checks.replace('formal_progress_example','formal_custom_component_example').replace('register_progress)', 'register_custom_components)').replace('.with_route_files(','.with_providers(vec![Box::new(BadgeProvider)]).with_route_files(').replace('"reports:progress"','"components:badge"').replace('assert!(output.stdout.contains("CSV,JSON,HTML:11"));assert_eq!(output.stdout.matches("100%").count(),2);assert!(output.stdout.contains("build"));','assert!(output.stdout.contains("Badge:Ready"));assert!(output.stdout.contains("label"));')
     parts.append('mod '+locale.replace('-','_').lower()+'_custom_components{\n'+registry_code+registry_checks+'}\n')
 
 
@@ -397,10 +397,9 @@ async fn formal_progress_example(){
 async fn formal_command_component_factory_example() {
     let root = std::env::temp_dir().join(format!("artisan-command-factory-{}-{}", std::process::id(), module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone())
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(register_component_factory))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.clone())
+        .with_route_files(openrust::foundation::configuration::Routing::default().commands(register_component_factory))
+        .create();
     bind_component_factory(&app).unwrap();
     app.boot().await.unwrap();
     use openrust::support::facades::Facade as _;
@@ -424,8 +423,8 @@ async fn formal_exit_codes_example() {
     use openrust::support::facades::{App, Facade as _};
     let root = std::env::temp_dir().join(format!("artisan-exit-{}-{}", std::process::id(), module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone())
-        .with_routing(Routing::default().commands(register_exit_codes)).create().unwrap();
+    let mut app = Application::configure_at(root.clone())
+        .with_route_files(Routing::default().commands(register_exit_codes)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut good = Output::default();
@@ -448,7 +447,7 @@ async fn formal_command_type_example() {
     use openrust::support::facades::{App, Facade as _};
     let root = std::env::temp_dir().join(format!("artisan-command-type-{}-{}", std::process::id(), module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = configure_commands(Application::configure(root.clone())).create().unwrap();
+    let mut app = configure_commands(Application::configure_at(root.clone())).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut output = Output::default();
@@ -486,7 +485,7 @@ async fn formal_named_call_arguments_example() {
     use openrust::support::facades::{App, Facade as _};
     let root = std::env::temp_dir().join(format!("artisan-call-args-{}-{}", std::process::id(), module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone()).with_routing(Routing::default().commands(register)).create().unwrap();
+    let mut app = Application::configure_at(root.clone()).with_route_files(Routing::default().commands(register)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut named = Output::default();
@@ -511,7 +510,7 @@ async fn formal_nested_commands_example() {
     use openrust::support::facades::{App, Facade as _};
     let root = std::env::temp_dir().join(format!("artisan-nested-{}-{}", std::process::id(), module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone()).with_routing(Routing::default().commands(register_nested_commands)).create().unwrap();
+    let mut app = Application::configure_at(root.clone()).with_route_files(Routing::default().commands(register_nested_commands)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let (status, captured) = capture_report().await.unwrap();
@@ -554,8 +553,8 @@ fn configure(_: &std::path::Path, _: &Environment)
 async fn formal_queued_artisan_arguments_example() {
     let root = std::env::temp_dir().join(format!("artisan-queue-named-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone()).with_config(configure)
-        .with_routing(Routing::default().commands(register)).create().unwrap();
+    let mut app = Application::configure_at(root.clone()).with_config(configure)
+        .with_route_files(Routing::default().commands(register)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         queue_report("sync").await.unwrap();
@@ -574,7 +573,7 @@ use openrust::{foundation::{Application,configuration::Routing},support::facades
 async fn formal_signal_handling_example() {
     let root=std::env::temp_dir().join(format!("artisan-signal-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_routing(Routing::default().commands(register_signal_command)).create().unwrap();
+    let mut app=Application::configure_at(root.clone()).with_route_files(Routing::default().commands(register_signal_command)).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         let (status,output)=Artisan::call_captured("reports:watch", &["--once".into()]).await.unwrap();
@@ -600,7 +599,7 @@ async fn formal_development_processes_example() {
     let root=std::env::temp_dir().join(format!("artisan-dev-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("pnpm-lock.yaml"),"").unwrap();
-    let mut app=Application::configure(root.clone()).with_providers(vec![Box::new(Tutorial)]).create().unwrap();
+    let mut app=Application::configure_at(root.clone()).with_providers(vec![Box::new(Tutorial)]).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         let (status,output)=Artisan::call_captured("dev:list",&["--json".into()]).await.unwrap();
@@ -623,8 +622,8 @@ use openrust::{foundation::{Application,events::DiscoverEvents},support::facades
 async fn formal_artisan_starting_event_example() {
     let root=std::env::temp_dir().join(format!("artisan-starting-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))
-        .create().unwrap();
+    let mut app=Application::configure_at(root.clone()).with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
         for _ in 0..2 {
@@ -655,8 +654,8 @@ fn commands() -> Result<(),ConsoleError> {
 async fn formal_command_execution_events_example() {
     let root=std::env::temp_dir().join(format!("artisan-lifecycle-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_event_manifest(DiscoverEvents::new(&[listen_to_commands]))
-        .with_routing(Routing::default().commands(commands)).create().unwrap();
+    let mut app=Application::configure_at(root.clone()).with_event_manifest(DiscoverEvents::new(&[listen_to_commands]))
+        .with_route_files(Routing::default().commands(commands)).create();
     let log=Arc::new(CommandLog::default());
     app.container().instance(log.clone()).unwrap();
     app.boot().await.unwrap();

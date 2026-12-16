@@ -54,10 +54,9 @@ async fn cached_configuration_is_authoritative_for_both_merge_methods() {
         r#"{"app":{"name":"cached"},"probe":{"nested":{"saved":true}}}"#,
     )
     .unwrap();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_providers(vec![Box::new(Merge)])
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let app = kernel.get_application();
@@ -82,7 +81,7 @@ fn explicit_configuration_registration_preserves_customizations_and_rejects_ambi
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("config/mod.rs")).unwrap();
     let path = root.0.join("config/mod.rs");
     fs::write(&path, &original).unwrap();
-    let app = Application::configure(root.0.clone()).create().unwrap();
+    let app = Application::configure_at(root.0.clone()).create();
     let installation = SourceInstallation::new(&app).unwrap();
     assert!(installation.register_configuration("../escape").is_err());
     assert!(installation.register_configuration("missing").is_err());
@@ -92,6 +91,19 @@ fn explicit_configuration_registration_preserves_customizations_and_rejects_ambi
     assert!(configured.contains("oidc::load(env)?"));
     installation.register_configuration("oidc").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), configured);
+    fs::write(&path, &original).unwrap();
+    installation
+        .register_optional_configuration("oidc", "oidc")
+        .unwrap();
+    let optional = fs::read_to_string(&path).unwrap();
+    assert!(optional.contains(r#"register_extension! { "oidc", pub(crate) mod oidc; }"#));
+    assert!(optional.contains(
+        r#"register_extension!("oidc", { values.insert("oidc".to_owned(), oidc::load(env)?); });"#
+    ));
+    installation
+        .register_optional_configuration("oidc", "oidc")
+        .unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), optional);
     let custom = configured.replace("oidc::load(env)?", "oidc::custom(env)?");
     fs::write(&path, &custom).unwrap();
     installation.register_configuration("oidc").unwrap();
@@ -128,11 +140,10 @@ async fn enabled_packages_supply_defaults_without_publishing_application_files()
     let root = Directory::new();
     fs::write(root.0.join(".env"), "REVERB_ENABLED=false\nREVERB_SERVER_PORT=9123\nOIDC_ISSUER=https://example.test\nPAY_DRIVER=alipay\n").unwrap();
     let providers = package_providers();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(config::load)
         .with_providers(providers)
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let app = kernel.get_application();
@@ -187,11 +198,10 @@ async fn package_defaults_preserve_application_overrides_and_do_not_fill_cached_
         Ok(values)
     }
     let root = Directory::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(overrides)
         .with_providers(package_providers())
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let config = kernel.get_application().config().unwrap();
@@ -209,11 +219,10 @@ async fn package_defaults_preserve_application_overrides_and_do_not_fill_cached_
         r#"{"app":{"name":"cache"},"reverb":{"enabled":false}}"#,
     )
     .unwrap();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(overrides)
         .with_providers(package_providers())
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let app = kernel.get_application();

@@ -120,10 +120,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn output_view_callbacks_match_real_source_formats_metadata_and_verbosity() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         for case in cases() {
@@ -141,10 +140,9 @@ fn output_cli_fixture() {
         serde_json::from_str(&std::env::var("PROGRESS_OUTPUT_CASE").unwrap()).unwrap();
     let mut args = arguments(&case);
     args.insert(0, "progress:output".into());
-    let app = Application::configure(std::env::var("PROGRESS_OUTPUT_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var("PROGRESS_OUTPUT_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let code = runtime.block_on(app.handle_command(&args)).unwrap();
     std::process::exit(code);
@@ -234,10 +232,9 @@ async fn real_http_output_errors_and_recovery_use_the_public_entry() {
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

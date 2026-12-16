@@ -37,7 +37,7 @@ fn slow(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 async fn kernel(trusted: &'static [&'static str], headers: u8) -> (tempfile::TempDir, Kernel) {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 (
@@ -47,7 +47,7 @@ async fn kernel(trusted: &'static [&'static str], headers: u8) -> (tempfile::Tem
                 ("session".into(), json!({"driver":"array"})),
             ]))
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware.trust_proxies(trusted, headers).unwrap();
         })
         .with_exceptions(|exceptions| {
@@ -57,13 +57,12 @@ async fn kernel(trusted: &'static [&'static str], headers: u8) -> (tempfile::Tem
                 Response::json(StatusCode::BAD_REQUEST, json!({"error_ip":ip})).ok()
             });
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Route::get("/slow", slow)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     (root, kernel)

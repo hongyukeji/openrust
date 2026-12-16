@@ -71,10 +71,9 @@ impl ServiceProvider for Worker {
 #[tokio::test]
 #[ignore = "launched as a real Artisan worker by the process driver tests"]
 async fn artisan_worker_fixture() {
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = Application::configure_at(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(Worker)])
-        .create()
-        .unwrap();
+        .create();
     let exit = app
         .handle_command(&["invoke-serialized-closure".into()])
         .await
@@ -208,10 +207,9 @@ async fn wait_for_started(marker: &std::path::Path) {
 #[tokio::test]
 async fn sync_driver_uses_registered_tasks_without_spawning() {
     let root = TestDirectory::new();
-    let mut application = Application::configure(root.0.clone())
+    let mut application = Application::configure_at(root.0.clone())
         .with_providers(vec![Box::new(Worker)])
-        .create()
-        .unwrap();
+        .create();
     application.boot().await.unwrap();
     let manager = application
         .container()
@@ -325,19 +323,18 @@ async fn defer_runs_after_the_actual_http_response_and_respects_failure() {
     let root = TestDirectory::new();
     let (started, mut observed) = mpsc::unbounded_channel();
     let release = Arc::new(Notify::new());
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(DeferredWorker {
             started,
             release: release.clone(),
         })])
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/ok", enqueue)?;
             Route::get("/failed", enqueue_failed)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let router = Router::new()
@@ -437,10 +434,9 @@ async fn artisan_calls_run_defers_after_the_command_and_gate_them_on_exit_status
     }
 
     let root = TestDirectory::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_providers(vec![Box::new(Worker)])
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app, Artisan::new());
 
     for (name, status) in [("fixture:success", 0), ("fixture:failure", 2)] {

@@ -88,7 +88,7 @@ async fn seed_items() -> ProviderResult {
 }
 
 fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .replace_env(Env::from_iter([("APP_ENV", "testing"), ("TEST_DATABASE_URL", url)]))
         .with_config(|_, env| {
             Ok([
@@ -96,10 +96,10 @@ fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> App
                 ("database".into(), json!({"default":"slot","connections":{"slot":{"driver":"pgsql","url":env.get_utf8("TEST_DATABASE_URL")?}}})),
             ].into())
         })
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router.get("/items", || async {
                 Ok::<_, HttpError>(Json(Db::connection(None)?.table("slot_items").count_column("*").await?))
-            })?;
+            });
             Ok(())
         }))
         .with_migrations(migrations)
@@ -123,7 +123,7 @@ fn connection(app: &Application) -> Connection {
 
 async fn run_slot(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> String {
     __with_application(
-        fixture(root, url, migrations).create().unwrap(),
+        fixture(root, url, migrations).create(),
         "postgres_slot",
         async |app| {
             MakesHttpRequests::get(&app, "/items")
@@ -158,7 +158,7 @@ async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
     let url = url.as_str();
     let root = tempfile::tempdir().unwrap();
     let database = Box::pin(__with_application(
-        fixture(root.path(), url, MIGRATIONS).create().unwrap(),
+        fixture(root.path(), url, MIGRATIONS).create(),
         "postgres_stale_statement",
         async move |app| {
             Box::pin(async move {
@@ -261,7 +261,7 @@ async fn simultaneous_and_externally_busy_slots_are_not_reassigned() {
     let barrier = Arc::new(tokio::sync::Barrier::new(2));
     let run = || {
         let barrier = barrier.clone();
-        let app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
+        let app = fixture(root.path(), &url, MIGRATIONS).create();
         __with_application(app, "parallel_postgres_slot", async move |app| {
             let database = connection(&app);
             assert_eq!(
@@ -319,8 +319,7 @@ async fn already_resolved_connection_preserves_ephemeral_cleanup() {
     let root = tempfile::tempdir().unwrap();
     let app = fixture(root.path(), &url, MIGRATIONS)
         .with_providers(vec![Box::new(ResolvesConnectionEarly)])
-        .create()
-        .unwrap();
+        .create();
     let name = __with_application(app, "resolved_postgres", async |app| {
         MakesHttpRequests::get(&app, "/items")
             .await
@@ -344,7 +343,7 @@ async fn killed_process_rolls_back_and_releases_postgres_slot() {
     let Some(url) = postgres_url() else { return };
     const CHILD_ROOT: &str = "POSTGRES_SLOT_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT).map(PathBuf::from) {
-        let app = fixture(&root, &url, MIGRATIONS).create().unwrap();
+        let app = fixture(&root, &url, MIGRATIONS).create();
         __with_application(app, "terminated_postgres_slot", async |app| {
             let database = connection(&app);
             database
@@ -415,7 +414,7 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
         .unprepared(&format!("COMMENT ON DATABASE \"{first}\" IS 'changed'"))
         .await
         .unwrap();
-    let mut app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
+    let mut app = fixture(root.path(), &url, MIGRATIONS).create();
     let failure = app.boot().await.unwrap_err();
     let mut source: Option<&dyn std::error::Error> = Some(&failure);
     let mut identity_error = false;

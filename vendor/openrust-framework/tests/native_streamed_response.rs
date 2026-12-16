@@ -36,7 +36,7 @@ async fn streamed_response_uses_the_request_context_and_reports_single_producer_
                     ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/chunks", || Streamed::new(stream::iter(["a", "b"])))?;
                 Route::get("/producer", || {
                     Streamed::channel(async |sender| {
@@ -159,7 +159,7 @@ async fn both_channel_producers_inherit_the_response_span() {
 
     let _subscriber = tracing::subscriber::set_default(StreamSubscriber::default());
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/span-bytes", || {
                 tracing::info_span!(target: "test_channel_scope", "response").in_scope(|| {
                     Response::new(Streamed::channel(async |sender| {

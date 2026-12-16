@@ -34,10 +34,9 @@ impl Sandbox {
     }
 
     async fn cache(&self, name: Option<&str>) -> Arc<Repository> {
-        let mut app = Application::configure(self.0.clone())
+        let mut app = Application::configure_at(self.0.clone())
             .with_config(config::load)
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         app.container()
             .get::<CacheManager>("cache")
@@ -262,10 +261,9 @@ async fn file_cache_is_shared_by_applications_and_artisan_processes() {
 async fn file_lock_process_fixture() {
     let root = PathBuf::from(std::env::var_os("FILE_LOCK_FIXTURE").unwrap());
     let owner = std::env::var("FILE_LOCK_OWNER").unwrap();
-    let mut app = Application::configure(root)
+    let mut app = Application::configure_at(root)
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let store = app
         .container()
@@ -405,6 +403,7 @@ async fn database_cache_uses_real_postgres_transactions() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_cache_shares_values_and_owner_checked_locks() {
     let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("REQUIRE_CACHE_REDIS").is_none());
@@ -420,6 +419,7 @@ async fn redis_cache_shares_values_and_owner_checked_locks() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_primary() {
     use openrust::{
         cache::events::CacheFailedOver,
@@ -453,10 +453,9 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
             "CACHE_STORE=failover\nCACHE_PREFIX=cache-failover-\nDB_CONNECTION=mysql\nDB_URL={mysql}\nDB_CACHE_TABLE=failover_probe\nREDIS_URL={redis}\n"
         ),
     );
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(failover_config)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<CacheManager>().unwrap();
     let dispatcher = app.container().make::<Dispatcher>().unwrap();
@@ -729,9 +728,9 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
 
     fn routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.post("/write", endpoint)?;
-        router.get("/read", endpoint)?;
-        router.post("/flush", endpoint)?;
+        router.post("/write", endpoint);
+        router.get("/read", endpoint);
+        router.post("/flush", endpoint);
         Ok(router)
     }
 
@@ -749,11 +748,10 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
     for (env, persists) in [(env.as_str(), true), ("CACHE_STORE=null\n", false)] {
         let root = Sandbox::new("tags-http", env);
         let mut kernel = Kernel::new(
-            Application::configure(root.0.clone())
+            Application::configure_at(root.0.clone())
                 .with_config(config::load)
-                .with_routing(Routing::new(routes))
-                .create()
-                .unwrap(),
+                .with_route_files(Routing::new(routes))
+                .create(),
         );
         kernel.bootstrap().await.unwrap();
         let dispatcher = kernel
@@ -813,6 +811,7 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_tags_physically_flush_values_and_prune_stale_indexes() {
     use openrust::redis::{RedisManager, Value as RedisValue};
 
@@ -826,10 +825,9 @@ async fn redis_tags_physically_flush_values_and_prune_stale_indexes() {
             "CACHE_STORE=redis\nCACHE_PREFIX=cache*?-\nREDIS_PREFIX=tags-\nREDIS_URL={redis}\n"
         ),
     );
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<CacheManager>().unwrap();
     let plain = manager.store(None).unwrap();
@@ -1056,6 +1054,7 @@ async fn artisan_clears_mysql_lock_table_and_rejects_shared_table() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_redis_lock_flush_uses_selected_database_and_preserves_tagged_values() {
     let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("REQUIRE_CACHE_FAILOVER").is_none());
@@ -1103,6 +1102,7 @@ async fn artisan_redis_lock_flush_uses_selected_database_and_preserves_tagged_va
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_lock_flush_distinguishes_servers_from_aliases() {
     use openrust::redis::RedisManager;
 
@@ -1137,14 +1137,12 @@ async fn redis_lock_flush_distinguishes_servers_from_aliases() {
     )
     .unwrap();
 
-    let mut separate_app = Application::configure(separate.0.clone())
+    let mut separate_app = Application::configure_at(separate.0.clone())
         .with_config(configure)
-        .create()
-        .unwrap();
-    let mut shared_app = Application::configure(shared.0.clone())
+        .create();
+    let mut shared_app = Application::configure_at(shared.0.clone())
         .with_config(configure)
-        .create()
-        .unwrap();
+        .create();
     separate_app.boot().await.unwrap();
     shared_app.boot().await.unwrap();
     let cache = separate_app
@@ -1275,15 +1273,14 @@ async fn null_results_end_failover_and_emit_reference_event_payloads() {
     };
 
     let root = Sandbox::new("null-failover-cache", "CACHE_STORE=failover\n");
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|base, env| {
             let mut values = config::load(base, env)?;
             values.get_mut("cache").unwrap()["stores"]["failover"]["stores"] =
                 serde_json::json!(["null", "array"]);
             Ok(values)
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let dispatcher = app.container().make::<Dispatcher>().unwrap();
     let events = dispatcher.fake(&[
@@ -1324,10 +1321,9 @@ async fn storage_cache_reuses_disk_and_preserves_files_outside_its_directory() {
         "storage-cache",
         "CACHE_STORE=storage\nCACHE_STORAGE_DISK=local\nCACHE_STORAGE_PATH=/framework/cache/items/\nCACHE_PREFIX=fixture-\n",
     );
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<CacheManager>().unwrap();
     let disk = app
@@ -1445,10 +1441,9 @@ async fn storage_cache_s3_flush_keeps_adjacent_prefixes() {
             "CACHE_STORE=storage\nCACHE_STORAGE_DISK=s3\nCACHE_STORAGE_PATH=tenant/cache\nAWS_ENDPOINT={endpoint}\nAWS_BUCKET={bucket}\nAWS_ACCESS_KEY_ID=cache-fixture\nAWS_SECRET_ACCESS_KEY=local-cache-fixture\nAWS_USE_PATH_STYLE_ENDPOINT=true\n"
         ),
     );
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().make::<CacheManager>().unwrap();
     let disks = app.container().make::<FilesystemManager>().unwrap();
@@ -1657,10 +1652,9 @@ async fn memcached_weighted_servers_and_persistent_id_are_application_scoped() {
     let first = first.parse::<u16>().unwrap();
     let second = second.parse::<u16>().unwrap();
     let root = Sandbox::new("memcached-routing", "CACHE_STORE=array\n");
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().get::<CacheManager>("cache").unwrap();
     let first_server = serde_json::json!({"host":"127.0.0.1","port":first,"weight":1});
@@ -1949,10 +1943,9 @@ async fn dynamodb_cache_uses_custom_attributes_for_conditions_and_batch_keys() {
         return;
     };
     let root = Sandbox::new("dynamodb-attributes", "CACHE_STORE=array\n");
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config::load)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().get::<CacheManager>("cache").unwrap();
     let config = serde_json::json!({
@@ -2273,6 +2266,7 @@ async fn scoped_lock_callbacks_release_database_ownership() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn scoped_lock_callbacks_release_redis_ownership() {
     let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("CACHE_CALLBACK_FIXTURE_REQUIRED").is_none());
@@ -2452,6 +2446,7 @@ async fn cache_concurrency_shares_mysql_slots_between_applications() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn cache_concurrency_shares_redis_slots_between_applications() {
     let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("CACHE_CONCURRENCY_FIXTURES_REQUIRED").is_none());
@@ -2590,7 +2585,7 @@ async fn verify_flexible(root: &Sandbox) {
             "/always",
             "/refresh-error",
         ] {
-            router.get(uri, endpoint)?;
+            router.get(uri, endpoint);
         }
         Ok(router)
     }
@@ -2605,11 +2600,10 @@ async fn verify_flexible(root: &Sandbox) {
     }
 
     let mut kernel = Kernel::new(
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(config::load)
-            .with_routing(Routing::new(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::new(routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let cache = kernel
@@ -2849,8 +2843,8 @@ async fn cache_helper_resolves_the_current_application_and_writes_first_entry() 
 
     fn routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.get("/write", endpoint)?;
-        router.get("/read", endpoint)?;
+        router.get("/write", endpoint);
+        router.get("/read", endpoint);
         Ok(router)
     }
 
@@ -2870,11 +2864,10 @@ async fn cache_helper_resolves_the_current_application_and_writes_first_entry() 
     let root = Sandbox::new("helper-scope", "CACHE_STORE=array\n");
     let application = || {
         Kernel::new(
-            Application::configure(root.0.clone())
+            Application::configure_at(root.0.clone())
                 .with_config(config::load)
-                .with_routing(Routing::new(routes))
-                .create()
-                .unwrap(),
+                .with_route_files(Routing::new(routes))
+                .create(),
         )
     };
     let mut first = application();

@@ -463,7 +463,7 @@ async fn main() -> ExitCode {
     }
     run_application(|| {
         let root = Application::infer_base_path(Some(env!("CARGO_MANIFEST_DIR")))?;
-        Application::configure(root)
+        Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
                 let channels = &mut config.get_mut("logging").expect("logging config")["channels"];
@@ -531,13 +531,13 @@ async fn main() -> ExitCode {
                 Ok(())
             })
             .with_migrations(migrations::entries())
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/probe/{id}", probe)?;
                 Route::get("/stream/{id}", stream_probe)?;
                 Route::get("/outbound-stream/{id}", outbound_stream_probe)?;
                 Ok(())
             }))
-            .create()
+            .try_create()
             .map_err(Into::into)
     })
     .await

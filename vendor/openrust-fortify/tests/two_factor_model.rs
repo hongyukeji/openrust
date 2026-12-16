@@ -300,7 +300,7 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             let url = std::env::var("TEST_MYSQL_URL").unwrap();
             Ok([
@@ -328,9 +328,8 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
             .into())
         })
         .with_providers(vec![Box::new(FortifyServiceProvider), Box::new(Ignore)])
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.boot().await.unwrap();
     let db = app
         .make::<DatabaseManager>()
@@ -725,7 +724,7 @@ async fn native_artisan_recovery_replacement_keeps_string_semantics_and_failure_
                 ]
                 .into())
             })
-            .with_routing(Routing::default().commands(recovery_commands))
+            .with_route_files(Routing::default().commands(recovery_commands))
     })
     .unwrap();
     app.artisan(["recovery:probe"]).await.assert_successful();
@@ -737,14 +736,14 @@ async fn transactional_two_factor_actions_share_user_connection_and_rollback_can
     let root = std::path::PathBuf::from(std::env::var_os("TMPDIR").expect("需要项目内临时目录"))
         .join(format!("two-factor-transaction-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_config(|_,_|{
+    let mut app=Application::configure_at(root.clone()).with_config(|_,_|{
         let settings=match std::env::var("TWO_FACTOR_TRANSACTION_DRIVER").as_deref().unwrap_or("sqlite") {
             "sqlite"=>json!({"driver":"sqlite","database":":memory:"}),
             driver @ ("mysql"|"pgsql")=>json!({"driver":driver,"url":std::env::var("TWO_FACTOR_TRANSACTION_URL").expect("必须提供独立双因素验收数据库")}),
             _=>panic!("不支持的双因素验收数据库"),
         };
         Ok([("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","name":"Transaction test"})),("database".into(),json!({"default":"factors","connections":{"factors":settings.clone(),"other":settings}})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),("fortify".into(),json!({"features":["two-factor-authentication"]})),("fortify-options".into(),json!({"two-factor-authentication":{"confirm":true}}))].into())
-    }).with_providers(vec![Box::new(FortifyServiceProvider),Box::new(Ignore)]).create().unwrap();
+    }).with_providers(vec![Box::new(FortifyServiceProvider),Box::new(Ignore)]).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let db = app.make::<DatabaseManager>().await.unwrap();

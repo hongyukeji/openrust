@@ -106,11 +106,13 @@ impl SmsMessage {
         self.id.as_deref()
     }
 
+    #[cfg(feature = "sms")]
     pub(crate) fn with_id(mut self, id: String) -> Self {
         self.id = Some(id);
         self
     }
 
+    #[cfg(feature = "sms")]
     pub(crate) fn ensure_id(&mut self) {
         self.id.get_or_insert_with(message_id);
     }
@@ -125,6 +127,7 @@ impl SmsMessage {
         self.from.as_deref()
     }
 
+    #[cfg(feature = "sms")]
     pub(crate) fn with_from(mut self, from: Option<String>) -> NotificationResult<Self> {
         self.from = from;
         self.validate()?;
@@ -162,6 +165,7 @@ impl SmsMessage {
     }
 }
 
+#[cfg(feature = "sms")]
 fn message_id() -> String {
     crate::str::uuid7().to_string()
 }

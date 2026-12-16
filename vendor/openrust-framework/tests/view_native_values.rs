@@ -253,16 +253,16 @@ fn http_routes(
     let mut router = openrust::routing::Router::new();
     router.get("/native", || {
         openrust::view::view("response", ()).with("number", f64::INFINITY)
-    })?;
+    });
     router.get("/nan", || {
         openrust::view::view("response", ()).with("number", f64::NAN)
-    })?;
+    });
     router.get("/json-fail", || {
         openrust::view::view("json", ()).with("items", vec![f64::NAN])
-    })?;
+    });
     router.get("/finite", || {
         openrust::view::view("response", ()).with("number", 2.0_f64)
-    })?;
+    });
     Ok(router)
 }
 #[tokio::test]
@@ -278,13 +278,12 @@ async fn actual_http_preserves_native_numbers_json_errors_recovery_and_applicati
         );
         root.write("part", "{{ $value }}");
         root.write("json", "@js($items)");
-        let mut app = openrust::foundation::Application::configure(root.0.clone())
+        let mut app = openrust::foundation::Application::configure_at(root.0.clone())
             .with_config(http_config)
-            .with_routing(openrust::foundation::configuration::Routing::new(
+            .with_route_files(openrust::foundation::configuration::Routing::new(
                 http_routes,
             ))
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         app.make::<Factory>().await.unwrap().share("label", label);
         let mut kernel = openrust::foundation::http::Kernel::new(app);

@@ -282,10 +282,9 @@ fn register() -> Result<(), ConsoleError> {
 #[test]
 #[ignore = "由实际Artisan子进程驱动"]
 fn async_cli_fixture() {
-    let app = Application::configure(std::env::var("PROGRESS_ASYNC_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var("PROGRESS_ASYNC_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let args = vec![
         "progress:async".into(),
@@ -340,10 +339,9 @@ async fn actual_http_callbacks_finish_or_fail_then_recover() {
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(

@@ -4,9 +4,10 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     config::{ConfigError, Environment},
     contracts::http::Kernel as _,
+    foundation::configuration::Routing,
     foundation::{Application, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response},
-    routing::{Router, Routing, table::CurrentRoute},
+    routing::{Router, table::CurrentRoute},
     support::facades::Route,
 };
 use serde_json::{Value, json};
@@ -163,17 +164,17 @@ async fn request_span_subscriber_fixture() {
     let spans = Collector::default();
     tracing::subscriber::set_global_default(spans.clone()).unwrap();
     let root = tempfile::tempdir().unwrap();
-    let application = Application::configure(root.path().to_owned())
+    let application = Application::configure_at(root.path().to_owned())
         .with_config(configuration)
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.append(Arc::new(TracedMiddleware));
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .api_prefix("api")
                 .api(|router: &mut Router| {
-                    router.get("/orders/{order}", || "read")?;
-                    router.delete("/orders/{order}", || "deleted")?;
+                    router.get("/orders/{order}", || "read");
+                    router.delete("/orders/{order}", || "deleted");
                     router.r#match(
                         &[Method::from_bytes(b"PROPFIND").unwrap()],
                         "/orders/{order}",
@@ -182,8 +183,7 @@ async fn request_span_subscriber_fixture() {
                     Ok(())
                 }),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -257,9 +257,9 @@ async fn request_span_subscriber_fixture() {
 async fn fallbacks_and_refused_api_methods_use_the_registered_route_group() {
     for explicit in [false, true] {
         let root = tempfile::tempdir().unwrap();
-        let application = Application::configure(root.path().to_owned())
+        let application = Application::configure_at(root.path().to_owned())
             .with_config(configuration)
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .api_prefix("service/v2")
                     .web(|| {
@@ -274,8 +274,7 @@ async fn fallbacks_and_refused_api_methods_use_the_registered_route_group() {
                         Ok(())
                     }),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -332,32 +331,31 @@ async fn inspect_group(request: Request) -> Value {
 async fn expects_json_uses_matched_api_route_file_with_or_without_a_prefix() {
     for prefix in ["service", ""] {
         let root = tempfile::tempdir().unwrap();
-        let application = Application::configure(root.path().to_owned())
+        let application = Application::configure_at(root.path().to_owned())
             .with_config(configuration)
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .api_prefix(prefix)
                     .web(move |router: &mut Router| {
-                        router.get("/web-probe", inspect_group)?;
+                        router.get("/web-probe", inspect_group);
                         let path = format!("/{prefix}/nested/api-probe");
-                        router.put(&format!("/{}", path.trim_start_matches('/')), || "web")?;
+                        router.put(&format!("/{}", path.trim_start_matches('/')), || "web");
                         Ok(())
                     })
                     .api(|router: &mut Router| {
-                        router.prefix("nested").group(|router| {
-                            router.get("/api-probe", inspect_group)?;
+                        router.prefix("nested").try_group(|router| {
+                            router.get("/api-probe", inspect_group);
                             Ok(())
                         })
                     })
                     .routes(|router: &mut Router| {
                         router
-                            .get("/api/ungrouped-probe", inspect_group)?
+                            .get("/api/ungrouped-probe", inspect_group)
                             .middleware_name("api");
                         Ok(())
                     }),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -405,20 +403,19 @@ async fn exact_api_prefix_and_children_render_api_results() {
                 format!("API_PREFIX={prefix}\nAPI_RESPONSE_ENVELOPE={enabled}\n"),
             )
             .unwrap();
-            let application = Application::configure(root.clone())
+            let application = Application::configure_at(root.clone())
                 .with_config(configuration)
                 .with_exceptions(|exceptions| {
                     exceptions.should_render_json_when(|request, _| {
                         request.is_api_request() || request.expects_json()
                     });
                 })
-                .with_routing(Routing::default().api(|| {
+                .with_route_files(Routing::default().api(|| {
                     Route::get("/", unauthenticated)?;
                     Route::get("/child", unauthenticated)?;
                     Ok(())
                 }))
-                .create()
-                .unwrap();
+                .create();
             let mut kernel = Kernel::new(application);
             kernel.bootstrap().await.unwrap();
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -470,20 +467,19 @@ async fn empty_api_prefix_registers_an_api_fallback_without_path_heuristics() {
         "API_PREFIX=\nAPI_RESPONSE_ENVELOPE=true\n",
     )
     .unwrap();
-    let application = Application::configure(root.clone())
+    let application = Application::configure_at(root.clone())
         .with_config(configuration)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| {
                 request.is_api_request() || request.expects_json()
             });
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::get("/child", unauthenticated)?;
             Route::get("/invalid", invalid_with_session)?.middleware("web")?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -524,10 +520,10 @@ async fn empty_api_prefix_registers_an_api_fallback_without_path_heuristics() {
 async fn explicit_exception_representation_is_respected_on_matched_and_missing_api_routes() {
     for explicit in [false, true] {
         let root = tempfile::tempdir().unwrap();
-        let mut builder = Application::configure(root.path().to_owned())
+        let mut builder = Application::configure_at(root.path().to_owned())
             .with_config(configuration)
             .prefers_json_responses(true)
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/child", unauthenticated)?;
                 Route::get("/invalid", invalid_with_session)?.middleware("web")?;
                 Ok(())
@@ -539,7 +535,7 @@ async fn explicit_exception_representation_is_respected_on_matched_and_missing_a
                 });
             });
         }
-        let mut kernel = Kernel::new(builder.create().unwrap());
+        let mut kernel = Kernel::new(builder.create());
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

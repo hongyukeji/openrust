@@ -29,7 +29,7 @@ pub(crate) fn register(app: &Application) -> ProviderResult {
         &[
             (
                 "app/actions/mod.rs",
-                b"#[cfg(feature = \"fortify\")]\npub(crate) mod fortify;\n",
+                b"openrust::register_extension! { \"fortify\", pub(crate) mod fortify; }\n",
             ),
             (
                 "app/actions/fortify/mod.rs",

@@ -114,10 +114,9 @@ async fn eighteen_notification_messages_render_to_local_capture_and_restore_loca
         support::facades::{Lang, Mail},
     };
     let mut application =
-        openrust::foundation::Application::configure(PathBuf::from(env!("CARGO_MANIFEST_DIR")))
+        openrust::foundation::Application::configure_at(PathBuf::from(env!("CARGO_MANIFEST_DIR")))
             .with_config(mail_config)
-            .create()
-            .unwrap();
+            .create();
     application.boot().await.unwrap();
     application.call(Callback::new(&[], |_|async {
         for locale in LOCALES {
@@ -220,10 +219,9 @@ async fn application_keys_override_embedded_defaults_without_replacing_the_group
         r#"{"Hello!":"Bonjour personnalisé"}"#,
     )
     .unwrap();
-    let mut app = openrust::foundation::Application::configure(directory.path().to_owned())
+    let mut app = openrust::foundation::Application::configure_at(directory.path().to_owned())
         .with_config(mail_config)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let loader = app.container().make::<FileLoader>().unwrap();
     let values = loader.load("fr", "validation", None).await.unwrap();

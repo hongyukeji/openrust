@@ -12,8 +12,6 @@ pub(crate) use update_user_profile_information::UpdateUserProfileInformation;
 use crate::app::models::User;
 use openrust::{
     contracts::{auth::Authenticatable, validation::Factory as _},
-    database::eloquent::Model,
-    hashing::{Hash, HashOptions},
     http::{HttpError, RequestValue},
     support::facades::{Facade as _, Validator},
     validation::{Data, RuleSet, Validator as NativeValidator},
@@ -48,15 +46,5 @@ fn validator(
     )?)
 }
 async fn save_password(user: &mut User, input: &RequestValue) -> Result<(), HttpError> {
-    #[cfg(feature = "sanctum")]
-    if openrust::support::facades::Config::has("user.profile")? {
-        openrust_fortify::starter::credentials::change_password(user, text(input, "password")?)
-            .await?;
-        return Ok(());
-    }
-    let password = Hash::make(text(input, "password")?, &HashOptions::new()).await?;
-    user.force_fill([("password".into(), password.into())].into())?
-        .save()
-        .await?;
-    Ok(())
+    openrust_fortify::starter::save_password(user, text(input, "password")?).await
 }

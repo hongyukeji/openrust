@@ -89,8 +89,8 @@ async fn store(Valid(input): Valid<Store>) -> String {
 #[tokio::test]
 async fn fluent_request_rules_extend_declared_rules_over_real_http() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/orders/{limit}", store)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/orders/{limit}", store);
             Ok(())
         }))
     })
@@ -309,8 +309,8 @@ async fn import(Valid(input): Valid<ImportItems>) -> String {
 #[tokio::test]
 async fn collection_rule_extensions_apply_over_real_http() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/import", import)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/import", import);
             Ok(())
         }))
     })

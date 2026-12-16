@@ -629,9 +629,11 @@ impl Middleware {
     }
 
     /// Enables first-party session authentication on the API middleware group.
-    #[cfg(feature = "sanctum")]
     pub fn stateful_api(&mut self) -> &mut Self {
-        self.stateful_api = true;
+        #[cfg(feature = "sanctum")]
+        {
+            self.stateful_api = true;
+        }
         self
     }
 

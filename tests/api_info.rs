@@ -66,15 +66,13 @@ impl Drop for Server {
 impl Server {
     async fn new(prefix: &str, extra: &str, enabled: bool) -> Self {
         let root = Root::new();
-        std::fs::write(root.0.join(".env"),format!("APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nSESSION_DRIVER=array\nAPP_NAME=测试应用\nDB_DATABASE=api_info\nAPP_VERSION=1.2.3-test\nAPP_LOCALE=en\nAPP_FALLBACK_LOCALE=en\nAPP_SUPPORTED_LOCALES=*\nAPP_DEBUG=false\nAPI_PREFIX={prefix}\nAPI_RESPONSE_ENVELOPE={enabled}\n{extra}")).unwrap();
-        let application = Application::configure(root.0.clone())
+        std::fs::write(root.0.join(".env"),format!("APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nSESSION_DRIVER=array\nAPP_URL=http://127.0.0.1\nAPP_NAME=测试应用\nDB_DATABASE=api_info\nAPP_VERSION=1.2.3-test\nAPP_LOCALE=en\nAPP_FALLBACK_LOCALE=en\nAPP_SUPPORTED_LOCALES=*\nAPP_DEBUG=false\nAPI_PREFIX={prefix}\nAPI_RESPONSE_ENVELOPE={enabled}\n{extra}")).unwrap();
+        let application = Application::configure_at(root.0.clone())
             .with_config(config::load)
-            .with_routing(
+            .with_route_files(
                 Routing::default()
-                    .api(|| {
-                        api::register()?;
-                        extra_routes()
-                    })
+                    .api(api::routes)
+                    .api(extra_routes)
                     .web(|| {
                         Route::get("/web-resource", custom_resource)?;
                         Ok(())
@@ -85,8 +83,7 @@ impl Server {
                     request.expects_json() || request.is_api_path()
                 });
             })
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

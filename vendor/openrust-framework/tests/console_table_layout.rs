@@ -188,10 +188,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn title_widths_and_wrapping_match_fixed_source_via_public_table_methods() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let mut failures = Vec::new();
     App::set_facade_application(Some(&app), async {
@@ -239,12 +238,11 @@ async fn title_widths_and_wrapping_match_fixed_source_via_public_table_methods()
 #[ignore = "由实际Artisan子进程驱动"]
 fn layout_cli_fixture() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::path::PathBuf::from(
+    let mut app = Application::configure_at(std::path::PathBuf::from(
         std::env::var_os("TABLE_LAYOUT_ROOT").unwrap(),
     ))
-    .with_routing(Routing::default().commands(register))
-    .create()
-    .unwrap();
+    .with_route_files(Routing::default().commands(register))
+    .create();
     rt.block_on(app.boot()).unwrap();
     let case: Value = serde_json::from_str(&std::env::var("TABLE_LAYOUT_CASE").unwrap()).unwrap();
     let flag = if case["decorated"] == true {
@@ -353,10 +351,9 @@ async fn real_http_width_error_then_valid_layout_preserves_request_isolation() {
     use openrust::contracts::http::Kernel as _;
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(
@@ -413,10 +410,9 @@ async fn custom_wrapping_interface_dispatch_and_no_newline_result_match_source()
     ))
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         for case in cases {

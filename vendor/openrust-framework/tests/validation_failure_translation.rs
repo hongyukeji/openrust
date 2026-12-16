@@ -151,20 +151,19 @@ async fn rule_failure_translates_each_message_without_changing_the_request_local
         )
         .unwrap();
     }
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en","fallback_locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.post("/validate", validate)?;
+            router.post("/validate", validate);
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

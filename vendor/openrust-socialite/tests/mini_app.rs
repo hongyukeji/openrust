@@ -297,7 +297,7 @@ async fn registered_manager_and_facade_work_in_json_api_without_web_session() {
         contracts::http::Kernel as _,
         foundation::{Application, configuration::Routing, http::Kernel},
     };
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
                 ("app".into(), json!({"locale":"en"})),
@@ -305,9 +305,8 @@ async fn registered_manager_and_facade_work_in_json_api_without_web_session() {
             ]))
         })
         .with_providers(vec![Box::new(openrust_socialite::SocialiteServiceProvider)])
-        .with_routing(Routing::default().api(login_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(login_routes))
+        .create();
     app.boot().await.unwrap();
     let http = app.make::<Factory>().await.unwrap();
     http.fake(|r| {

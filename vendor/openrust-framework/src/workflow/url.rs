@@ -201,7 +201,7 @@ async fn accept(resume: Resume<Value>) -> StatusCode {
 
 pub fn routes(router: &mut Router) -> std::result::Result<(), RoutingError> {
     router
-        .on(&[Method::GET, Method::POST], "/_workflow/resume", accept)?
+        .on(&[Method::GET, Method::POST], "/_workflow/resume", accept)
         .name(ROUTE);
     Ok(())
 }

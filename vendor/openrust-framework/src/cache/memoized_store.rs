@@ -104,8 +104,10 @@ impl MemoizedStore {
     async fn memo_namespace(&self) -> CacheResult<Option<String>> {
         match &self.tags {
             // RedisTagSet uses stable tag keys for memoized lookups.
-            Some(tags) if tags.redis.is_none() => tags.get_namespace().await.map(Some),
-            _ => Ok(None),
+            #[cfg(feature = "redis")]
+            Some(tags) if tags.redis.is_some() => Ok(None),
+            Some(tags) => tags.get_namespace().await.map(Some),
+            None => Ok(None),
         }
     }
 

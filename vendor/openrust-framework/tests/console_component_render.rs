@@ -188,10 +188,11 @@ fn commands() -> Result<(), ConsoleError> {
 #[ignore = "由父消费者执行实际Artisan并核对退出码"]
 fn render_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let mut args: Vec<std::ffi::OsString> = vec![
         "component:render".into(),
         std::env::var("RENDER_VIEW").unwrap().into(),
@@ -296,14 +297,13 @@ async fn actual_http_rendering_and_custom_hooks_recover_and_remain_request_local
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
             openrust::foundation::configuration::Routing::default()
                 .web(routes)
                 .commands(commands),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

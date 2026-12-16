@@ -26,12 +26,12 @@ fn routes(app: &Application) -> Result<Router, RoutingError> {
     for index in 0..count {
         router.get(&workload::path(shape, index), move || {
             format!("route:{index}")
-        })?;
+        });
     }
     Ok(router)
 }
 fn app(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -39,9 +39,8 @@ fn app(root: &Path) -> Application {
             )]
             .into())
         })
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .create()
-        .unwrap()
 }
 async fn transport(
     State(kernel): State<Arc<Kernel>>,
@@ -156,31 +155,31 @@ async fn all_sizes_and_shapes_preserve_native_http_and_artisan_cache() {
 
 fn edge_routes(reverse: bool) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/sentinel", || "sentinel")?;
+    router.get("/sentinel", || "sentinel");
     let mut paths = [("/a/b/{id}", "longer"), ("/a/{rest}", "shorter")];
     if reverse {
         paths.reverse();
     }
     for (uri, value) in paths {
-        let route = router.get(uri, move || value)?;
+        let route = router.get(uri, move || value);
         if uri == "/a/{rest}" {
             route.r#where("rest", ".*")?;
         }
     }
-    router.get("/file.{ext?}", || "optional")?;
-    router.get("/xy/{id}", || "ascii")?;
-    router.get("/café/{id}", || "unicode")?;
-    router.get("/by-method", || "get")?;
-    router.post("/by-method", || "post")?;
+    router.get("/file.{ext?}", || "optional");
+    router.get("/xy/{id}", || "ascii");
+    router.get("/café/{id}", || "unicode");
+    router.get("/by-method", || "get");
+    router.post("/by-method", || "post");
     router.group_with(RouteGroup::new().domain("one.test"), |r| {
-        r.get("/hosts/{id}", || "host-one")?;
+        r.get("/hosts/{id}", || "host-one");
         Ok(())
     })?;
     router.group_with(RouteGroup::new().domain("two.test"), |r| {
-        r.get("/hosts/fixed", || "host-two")?;
+        r.get("/hosts/fixed", || "host-two");
         Ok(())
     })?;
-    let fallback = router.get("/{rest}", || "fallback")?;
+    let fallback = router.get("/{rest}", || "fallback");
     fallback.r#where("rest", ".*")?;
     fallback.is_fallback = true;
     Ok(router)

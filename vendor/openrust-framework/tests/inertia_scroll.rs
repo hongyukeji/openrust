@@ -108,10 +108,10 @@ fn fixture() -> TestApp {
                 ("app".into(), json!({"name":"Example","locale":"en","fallback_locale":"en","key":"a".repeat(32)})),
                 ("session".into(), json!({"driver":"array"})),
             ].into()))
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 let middleware = inertia::middleware(Pages);
-                router.get("/dashboard", dashboard)?.middleware(middleware.clone());
-                router.get("/invalid", invalid_cursor)?.middleware(middleware);
+                router.get("/dashboard", dashboard).middleware(middleware.clone());
+                router.get("/invalid", invalid_cursor).middleware(middleware);
                 Ok(())
             }))
     }).unwrap();

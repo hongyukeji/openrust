@@ -1,5 +1,7 @@
 # Search
 
+Database queries and model search contracts are available by default. Enable `search` to load the starter search configuration and compile the Meilisearch, Typesense and Turbopuffer clients. The optional `scout` package reuses these clients.
+
 `config/search.rs` loads `openrust::config::search::Search::from_env(env)?`. Only the selected engine reads its environment settings. For Meilisearch, choose either a named embedder or an embedding source with a model. The `openAi` source also requires an API key. Invalid combinations stop configuration loading.
 
 For a registered driver, set `search.engine = EngineConfig::custom("catalog").json_settings(options)?.into()` before calling `search.into_value()?`. Settings must be serializable so the configuration cache and workers receive the same values.

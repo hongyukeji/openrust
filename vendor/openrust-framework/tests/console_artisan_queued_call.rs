@@ -88,12 +88,11 @@ fn config(root: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Confi
 }
 
 fn app(root: &Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(config)
         .with_migrations(MIGRATIONS)
-        .with_routing(Routing::default().web(routes).commands(commands))
+        .with_route_files(Routing::default().web(routes).commands(commands))
         .create()
-        .unwrap()
 }
 
 fn routes() -> Result<(), openrust::routing::RoutingError> {

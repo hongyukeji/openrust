@@ -25,7 +25,7 @@ impl Root {
     }
     async fn kernel(&self, name: &'static str) -> Kernel {
         fs::write(self.0.join("app-name"), name).unwrap();
-        let app = Application::configure(self.0.clone())
+        let app = Application::configure_at(self.0.clone())
             .with_config(|base, _| {
                 let name = fs::read_to_string(base.join("app-name")).unwrap();
                 Ok(BTreeMap::from([
@@ -33,12 +33,12 @@ impl Root {
                 ("view".into(),serde_json::json!({"paths":[base.join("views")],"compiled":base.join("cache")})),
             ]))
             })
-            .with_routing(Routing::new(|_| {
+            .with_route_files(Routing::new(|_| {
                 let mut router = openrust::routing::Router::new();
-                router.any("/view", render)?;
+                router.any("/view", render);
                 Ok(router)
             }))
-            .create().unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         kernel

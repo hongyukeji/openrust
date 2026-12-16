@@ -87,8 +87,8 @@ async fn store(Valid(batch): Valid<Batch>) -> String {
 #[tokio::test]
 async fn declared_conditions_check_aliased_siblings_on_real_http() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/shipments", store)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/shipments", store);
             Ok(())
         }))
     })
@@ -454,16 +454,16 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     use openrust::validation::RuleValue;
 
     let app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/programmatic-conditions", programmatic)?;
-            router.post("/decoded-conditions", decoded)?;
-            router.post("/integer-conditions", integers)?;
-            router.post("/signed-conditions", signed_integers)?;
-            router.post("/float-conditions", floats)?;
-            router.post("/float-batch", validated_batch)?;
-            router.post("/float-json", json_batch)?;
-            router.post("/aggregate-conditions", aggregates)?;
-            router.post("/object-conditions", objects)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/programmatic-conditions", programmatic);
+            router.post("/decoded-conditions", decoded);
+            router.post("/integer-conditions", integers);
+            router.post("/signed-conditions", signed_integers);
+            router.post("/float-conditions", floats);
+            router.post("/float-batch", validated_batch);
+            router.post("/float-json", json_batch);
+            router.post("/aggregate-conditions", aggregates);
+            router.post("/object-conditions", objects);
             Ok(())
         }))
     })

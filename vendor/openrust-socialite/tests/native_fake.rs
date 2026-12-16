@@ -56,9 +56,9 @@ fn application() -> TestApp {
             .with_services(|services| {
                 services.social().extend("work-sso", |_| WorkDriver);
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/social/{name}/redirect", start)?;
-                router.get("/social/{name}/callback", finish)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/social/{name}/redirect", start);
+                router.get("/social/{name}/callback", finish);
                 Ok(())
             }))
     })

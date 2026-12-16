@@ -47,15 +47,14 @@ async fn discovered_provider_boots_without_database_and_owns_default_migration()
     ] {
         let root = tempfile::tempdir().unwrap();
         let database = root.path().join("uncreated.sqlite");
-        let application = Application::configure(root.path().to_path_buf())
+        let application = Application::configure_at(root.path().to_path_buf())
             .with_packages(PackageManifest::new(PACKAGES))
             .with_providers(vec![Box::new(Host {
                 database: database.clone(),
                 table,
                 connection,
             })])
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         assert!(

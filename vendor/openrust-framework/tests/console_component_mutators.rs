@@ -26,7 +26,7 @@ fn pipeline(value: &str) -> Result<String, ConsoleError> {
     Ok(value)
 }
 fn application(path: &std::path::Path) -> Arc<Application> {
-    Arc::new(Application::configure(path.into()).create().unwrap())
+    Arc::new(Application::configure_at(path.into()).create())
 }
 #[tokio::test]
 async fn fixed_source_all_four_public_mutators_and_ordered_pipeline() {
@@ -158,10 +158,9 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 #[ignore = "由父测试执行真实Artisan子进程"]
 fn component_mutators_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let code = rt
         .block_on(app.handle_command(&["components:mutate".into(), "--no-ansi".into()]))
@@ -200,10 +199,9 @@ async fn real_http_calls_artisan_with_component_mutators_and_application_context
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

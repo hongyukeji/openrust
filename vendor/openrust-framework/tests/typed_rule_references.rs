@@ -55,9 +55,9 @@ async fn orders(Valid(input): Valid<StoreOrders>) -> Json<Value> {
 }
 
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_routing(Routing::default().api(|router: &mut Router| {
-        router.post("/order", order)?;
-        router.post("/orders", orders)?;
+    builder.with_route_files(Routing::default().api(|router: &mut Router| {
+        router.post("/order", order);
+        router.post("/orders", orders);
         Ok(())
     }))
 }

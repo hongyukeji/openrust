@@ -218,7 +218,7 @@ async fn file_session_fallback_tracks_path_changes_between_requests() {
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.group(
                     "web",
                     vec![
@@ -240,7 +240,7 @@ async fn file_session_fallback_tracks_path_changes_between_requests() {
                     ],
                 );
             })
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default()
                     .web(session_fallback_routes),
             )

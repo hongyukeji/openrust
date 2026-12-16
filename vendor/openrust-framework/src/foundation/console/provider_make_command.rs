@@ -161,7 +161,7 @@ fn generate(root: &Path, name: &str, force: bool) -> Result<PathBuf, ConsoleErro
     Ok(relative)
 }
 
-pub(super) fn append_registration(
+pub fn append_registration(
     source: &str,
     path: &Path,
     registration: &str,
@@ -204,7 +204,12 @@ pub(super) fn append_registration(
                 syn::Stmt::Macro(value) => Some(&value.mac),
                 _ => None,
             };
-            candidate.filter(|value| value.path.is_ident("vec"))
+            candidate.filter(|value| {
+                value.path.is_ident("vec")
+                    || (value.path.segments.len() == 2
+                        && value.path.segments[0].ident == "openrust"
+                        && value.path.segments[1].ident == "providers")
+            })
         })
         .collect();
     if vectors.len() != 1 {
@@ -229,6 +234,12 @@ pub(super) fn append_registration(
     );
     let mut updated = source.to_owned();
     updated.insert_str(bracket.span.close().byte_range().start, &addition);
+    if registration.starts_with('@') && vector.path.is_ident("vec") {
+        updated.replace_range(
+            vector.path.segments[0].ident.span().byte_range(),
+            "openrust::providers",
+        );
+    }
     Ok(updated)
 }
 

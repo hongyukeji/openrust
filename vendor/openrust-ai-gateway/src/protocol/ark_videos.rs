@@ -23,9 +23,9 @@ const PROTOCOL: Protocol = Protocol::OpenAi;
 const TASKS: &str = "/contents/generations/tasks";
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post(TASKS, submit)?;
-    router.get("/contents/generations/tasks/{id}", get)?;
-    router.delete("/contents/generations/tasks/{id}", delete)?;
+    router.post(TASKS, submit);
+    router.get("/contents/generations/tasks/{id}", get);
+    router.delete("/contents/generations/tasks/{id}", delete);
     Ok(())
 }
 

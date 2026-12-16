@@ -10,16 +10,38 @@ use crate::{
         ConsoleFuture, Input, Output,
     },
     foundation::Application,
+};
+
+#[cfg(feature = "redis")]
+use crate::{
     redis::{RedisError, RedisResult, Value, connections::Connection},
     support::facades::{Artisan as ArtisanFacade, Config, Db, Queue, Redis},
 };
 
 pub(super) const PACKAGES: &[&str] = &[
     "activitylog",
+    "sms",
+    "search",
+    "redis",
+    "s3",
+    "sqs",
+    "sesv2",
+    "ses",
+    "dynamodb",
+    "image",
+    "avif",
+    "bedrock",
+    "ai",
+    "ai-gateway",
     "cashier",
+    "chat",
+    "content-moderation",
+    "evm-wallet-vanity",
     "horizon",
     "localization-database",
+    "minijinja",
     "new-relic",
+    "opentelemetry",
     "pail",
     "pay",
     "pennant",
@@ -27,7 +49,9 @@ pub(super) const PACKAGES: &[&str] = &[
     "scout",
     "settings",
     "telescope",
+    "tinker",
     "translate",
+    "web3",
 ];
 
 pub(super) const PROBE: &str = "install:verify";
@@ -148,6 +172,7 @@ pub(super) fn require_connections(values: &BTreeMap<String, String>) -> Result<(
     Ok(())
 }
 
+#[cfg(feature = "redis")]
 pub(super) async fn probe_redis(connection: &Connection) -> RedisResult<()> {
     let key = connection.key(&marker(&ulid::Ulid::new().to_string()));
     let arguments = [key.as_bytes(), b"ok", b"EX", b"60"];
@@ -169,6 +194,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         clap::Command::new(PROBE)
             .hide(true)
             .arg(clap::Arg::new("operation").required(true).value_parser([
+                "redis",
                 "configuration",
                 "enqueue",
                 "complete",
@@ -198,74 +224,89 @@ impl Command for ProbeCommand {
             let operation = matches
                 .get_one::<String>("operation")
                 .expect("required operation");
-            if operation == "configuration" {
-                for key in ["cache.default", "queue.default", "session.driver"] {
-                    if Config::string(key).as_deref().ok() != Some("redis") {
-                        return Err(ConsoleError::new(format!(
-                            "应用生效配置 {key} 与 Redis 完整预设冲突"
-                        )));
+            #[cfg(feature = "redis")]
+            if operation == "redis" {
+                let values = serde_json::from_reader(std::io::stdin().lock())
+                    .map_err(|_| ConsoleError::new("无效的 Redis 预检配置"))?;
+                super::verify_redis(&values, token == "full").await?;
+                return Ok(0);
+            }
+            #[cfg(not(feature = "redis"))]
+            {
+                let _ = (token, operation);
+                Err(ConsoleError::new("初始化自检需要启用 redis 功能"))
+            }
+            #[cfg(feature = "redis")]
+            {
+                if operation == "configuration" {
+                    for key in ["cache.default", "queue.default", "session.driver"] {
+                        if Config::string(key).as_deref().ok() != Some("redis") {
+                            return Err(ConsoleError::new(format!(
+                                "应用生效配置 {key} 与 Redis 完整预设冲突"
+                            )));
+                        }
+                    }
+                    let connection = Db::connection(None)
+                        .map_err(|_| ConsoleError::new("无法解析构建后应用的数据库连接"))?;
+                    if connection.get_driver_name() != "mysql"
+                        || connection.get_database_name() != token
+                    {
+                        return Err(ConsoleError::new(
+                            "应用实际 MySQL 库与预检目标不一致，未执行迁移",
+                        ));
+                    }
+                    return Ok(0);
+                }
+                if token.len() != 26 || token.parse::<ulid::Ulid>().is_err() {
+                    return Err(ConsoleError::new("初始化自检标识无效"));
+                }
+                if operation == "enqueue" {
+                    ArtisanFacade::queue(PROBE, &["complete".into(), token.into()])
+                        .on_connection("redis")
+                        .on_queue(marker(token))
+                        .dispatch()
+                        .await
+                        .map_err(|_| ConsoleError::new("无法从初始化应用向 Redis 派发自检任务"))?;
+                    return Ok(0);
+                }
+                let connection = Redis::connection(None)
+                    .map_err(|_| ConsoleError::new("无法解析初始化自检的 Redis 连接"))?;
+                let key = connection.key(&marker(token));
+                let redis_error = |_| ConsoleError::new("无法读取或写入 Redis Worker 自检凭据");
+                if operation == "complete" {
+                    connection
+                        .command("SET", &[key.as_bytes(), b"ok", b"EX", b"60"])
+                        .await
+                        .map_err(redis_error)?;
+                } else if operation == "cleanup" {
+                    let queue = Queue::connection(Some("redis"))
+                        .map_err(|_| ConsoleError::new("无法清理初始化自检队列"))?;
+                    let clearable = queue
+                        .clearable()
+                        .ok_or_else(|| ConsoleError::new("Redis 自检队列无法清理"))?;
+                    clearable
+                        .clear(&marker(token))
+                        .await
+                        .map_err(|_| ConsoleError::new("无法清理初始化自检队列"))?;
+                    connection
+                        .command("DEL", &[key.as_bytes()])
+                        .await
+                        .map_err(redis_error)?;
+                } else {
+                    let result = connection
+                        .command("GET", &[key.as_bytes()])
+                        .await
+                        .map_err(redis_error)?;
+                    connection
+                        .command("DEL", &[key.as_bytes()])
+                        .await
+                        .map_err(redis_error)?;
+                    if result != Value::BulkString(b"ok".to_vec()) {
+                        return Err(ConsoleError::new("Redis Worker 未完成初始化自检任务"));
                     }
                 }
-                let connection = Db::connection(None)
-                    .map_err(|_| ConsoleError::new("无法解析构建后应用的数据库连接"))?;
-                if connection.get_driver_name() != "mysql"
-                    || connection.get_database_name() != token
-                {
-                    return Err(ConsoleError::new(
-                        "应用实际 MySQL 库与预检目标不一致，未执行迁移",
-                    ));
-                }
-                return Ok(0);
+                Ok(0)
             }
-            if token.len() != 26 || token.parse::<ulid::Ulid>().is_err() {
-                return Err(ConsoleError::new("初始化自检标识无效"));
-            }
-            if operation == "enqueue" {
-                ArtisanFacade::queue(PROBE, &["complete".into(), token.into()])
-                    .on_connection("redis")
-                    .on_queue(marker(token))
-                    .dispatch()
-                    .await
-                    .map_err(|_| ConsoleError::new("无法从初始化应用向 Redis 派发自检任务"))?;
-                return Ok(0);
-            }
-            let connection = Redis::connection(None)
-                .map_err(|_| ConsoleError::new("无法解析初始化自检的 Redis 连接"))?;
-            let key = connection.key(&marker(token));
-            let redis_error = |_| ConsoleError::new("无法读取或写入 Redis Worker 自检凭据");
-            if operation == "complete" {
-                connection
-                    .command("SET", &[key.as_bytes(), b"ok", b"EX", b"60"])
-                    .await
-                    .map_err(redis_error)?;
-            } else if operation == "cleanup" {
-                let queue = Queue::connection(Some("redis"))
-                    .map_err(|_| ConsoleError::new("无法清理初始化自检队列"))?;
-                let clearable = queue
-                    .clearable()
-                    .ok_or_else(|| ConsoleError::new("Redis 自检队列无法清理"))?;
-                clearable
-                    .clear(&marker(token))
-                    .await
-                    .map_err(|_| ConsoleError::new("无法清理初始化自检队列"))?;
-                connection
-                    .command("DEL", &[key.as_bytes()])
-                    .await
-                    .map_err(redis_error)?;
-            } else {
-                let result = connection
-                    .command("GET", &[key.as_bytes()])
-                    .await
-                    .map_err(redis_error)?;
-                connection
-                    .command("DEL", &[key.as_bytes()])
-                    .await
-                    .map_err(redis_error)?;
-                if result != Value::BulkString(b"ok".to_vec()) {
-                    return Err(ConsoleError::new("Redis Worker 未完成初始化自检任务"));
-                }
-            }
-            Ok(0)
         })
     }
 }

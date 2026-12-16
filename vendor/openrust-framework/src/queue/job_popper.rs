@@ -105,6 +105,7 @@ pub(super) async fn poll_reservation<T>(
 }
 
 /// Redis 等待结束及领取成功后，重新核对当前 Worker 能否领取任务。
+#[cfg(feature = "redis")]
 pub(super) async fn may_resume_reservation() -> QueueResult<bool> {
     match RESERVATION_GUARD.try_with(|guard| guard()) {
         Ok(check) => check.await,

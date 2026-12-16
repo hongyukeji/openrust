@@ -125,7 +125,7 @@ impl Root {
         } else {
             let _ = fs::remove_file(&parameter_path);
         }
-        let application = Application::configure(self.0.clone())
+        let application = Application::configure_at(self.0.clone())
             .with_config(|base, env| {
                 let mut values = config::load(base, env)?;
                 values.get_mut("app").unwrap()["debug"] = true.into();
@@ -152,12 +152,7 @@ impl Root {
                 }
                 Ok(values)
             })
-            .with_middleware(move |middleware| {
-                middleware.web(|web| {
-                    web.append(openrust::inertia::middleware(
-                        http::middleware::HandleInertiaRequests,
-                    ));
-                });
+            .with_middleware(move |middleware, _| {
                 if let Some(candidates) = candidates {
                     middleware.set_locale(&candidates).unwrap();
                 }
@@ -168,10 +163,10 @@ impl Root {
                     middleware.set_locale(&[]).unwrap();
                 }
             })
-            .with_routing_config(|config| {
-                let routing = Routing::default()
+            .with_route_files(
+                Routing::default()
+                    .web(web::routes)
                     .web(|| {
-                        web::register()?;
                         Route::get("/locale", default_locale)?;
                         Route::get("/escaped-repository", || {
                             openrust::view::view("welcome", ())
@@ -212,14 +207,9 @@ impl Root {
                         Route::get("/switch", switched_locale)?;
                         Ok(())
                     })
-                    .api(api::register);
-                if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
-                    return routing.web(web::register_inertia_fallback);
-                }
-                routing
-            })
-            .create()
-            .unwrap();
+                    .api(api::routes),
+            )
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         kernel
@@ -312,6 +302,14 @@ fn assert_links(html: &str, locale: &str) {
             "缺少链接：{suffix}"
         );
     }
+}
+
+fn expected_vary(values: &[&'static str]) -> Vec<&'static str> {
+    values
+        .iter()
+        .copied()
+        .filter(|name| cfg!(feature = "inertia") || *name != "X-Inertia")
+        .collect()
 }
 
 fn vary_values(headers: &openrust::http::HeaderMap) -> Vec<&str> {
@@ -531,13 +529,13 @@ async fn language_middleware_handles_other_consumers_errors_and_response_metadat
     assert_eq!(headers["content-language"], "fr");
     assert_eq!(
         vary_values(&headers),
-        [
+        expected_vary(&[
             "Accept-Encoding",
             "Origin",
             "X-Inertia",
             "Accept-Language",
             "Cookie"
-        ]
+        ])
     );
     for (path, expected) in [
         ("/vary-star", "*"),
@@ -546,7 +544,7 @@ async fn language_middleware_handles_other_consumers_errors_and_response_metadat
         let (headers, _) = send(&kernel, path, &["zh-CN"]).await;
         assert_eq!(
             headers.get_all("vary").iter().count(),
-            if expected == "*" { 2 } else { 3 }
+            if expected == "*" { 1 } else { 2 } + usize::from(cfg!(feature = "inertia"))
         );
         assert_eq!(headers["vary"], expected);
     }
@@ -599,7 +597,7 @@ async fn welcome_without_browser_detection_uses_configured_translation_fallback(
             );
         }
         assert_eq!(headers["content-language"], locale);
-        assert_eq!(vary_values(&headers), ["X-Inertia"]);
+        assert_eq!(vary_values(&headers), expected_vary(&["X-Inertia"]));
         assert_eq!(send(&kernel, "/locale", &[]).await.1, locale);
     }
 }
@@ -891,9 +889,12 @@ async fn welcome_links_and_translations_follow_configured_header_and_query() {
             .unwrap();
             assert_eq!(parts.headers["content-language"], expected);
             if header.is_null() {
-                assert_eq!(vary_values(&parts.headers), ["X-Inertia"]);
+                assert_eq!(vary_values(&parts.headers), expected_vary(&["X-Inertia"]));
             } else {
-                assert_eq!(vary_values(&parts.headers), ["X-Inertia", "x-language"]);
+                assert_eq!(
+                    vary_values(&parts.headers),
+                    expected_vary(&["X-Inertia", "x-language"])
+                );
             }
             assert!(html.contains(&format!("<html lang=\"{expected}\">")));
             for suffix in [
@@ -973,7 +974,7 @@ async fn environment_header_selection_and_cached_configuration_reach_real_welcom
     assert_page_content(&parts.headers, &html, "zh-Hant");
     assert_eq!(
         vary_values(&parts.headers),
-        ["X-Inertia", "x-language", "Cookie"]
+        expected_vary(&["X-Inertia", "x-language", "Cookie"])
     );
     let cache = root.0.join("storage/framework/config.json");
     fs::create_dir_all(cache.parent().unwrap()).unwrap();
@@ -986,7 +987,10 @@ async fn environment_header_selection_and_cached_configuration_reach_real_welcom
     let disabled = root.kernel().await;
     let (parts, html) = render(&disabled).await;
     assert_page_content(&parts.headers, &html, "en");
-    assert_eq!(vary_values(&parts.headers), ["X-Inertia", "Cookie"]);
+    assert_eq!(
+        vary_values(&parts.headers),
+        expected_vary(&["X-Inertia", "Cookie"])
+    );
     // 已启动应用保留先前配置；磁盘缓存与环境变化不会按请求重载。
     let (parts, html) = render(&custom).await;
     assert_page_content(&parts.headers, &html, "zh-Hant");
@@ -1000,12 +1004,15 @@ async fn environment_header_selection_and_cached_configuration_reach_real_welcom
     let literal = root.kernel().await;
     let (parts, html) = render(&literal).await;
     assert_page_content(&parts.headers, &html, "en");
-    assert_eq!(vary_values(&parts.headers), ["X-Inertia", "null", "Cookie"]);
+    assert_eq!(
+        vary_values(&parts.headers),
+        expected_vary(&["X-Inertia", "null", "Cookie"])
+    );
     environment(Some("X-Language"));
     let inactive = root.kernel_with_browser(false).await;
     let (parts, html) = render(&inactive).await;
     assert!(html.contains("<html lang=\"en\">"));
-    assert_eq!(vary_values(&parts.headers), ["X-Inertia"]);
+    assert_eq!(vary_values(&parts.headers), expected_vary(&["X-Inertia"]));
 }
 
 async fn preference_request(

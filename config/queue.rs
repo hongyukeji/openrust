@@ -4,7 +4,7 @@ use serde_json::json;
 use super::env::{get, optional_integer};
 
 pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigError> {
-    Ok(json!({
+    let mut values = json!({
         /*
         |--------------------------------------------------------------------------
         | 默认队列连接
@@ -56,34 +56,6 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
                 "block_for": 0,
                 "after_commit": false,
             },
-            "sqs": {
-                "driver": "sqs",
-                "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
-                "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
-                "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
-                "endpoint": get(env, "AWS_ENDPOINT_URL_SQS", get(env, "SQS_ENDPOINT", Value::Null)?)?,
-                "prefix": get(env, "SQS_PREFIX", "https://sqs.us-east-1.amazonaws.com/your-account-id")?,
-                "queue": get(env, "SQS_QUEUE", "default")?,
-                "suffix": get(env, "SQS_SUFFIX", Value::Null)?,
-                "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
-                "after_commit": false,
-                "overflow": {
-                    "enabled": get(env, "SQS_OVERFLOW_ENABLED", false)?,
-                    "store": get(env, "SQS_OVERFLOW_STORE", Value::Null)?,
-                    "always": get(env, "SQS_OVERFLOW_ALWAYS", false)?,
-                    "delete_after_processing": get(env, "SQS_OVERFLOW_DELETE_AFTER_PROCESSING", true)?,
-                    "flush_on_clear": get(env, "SQS_OVERFLOW_FLUSH_ON_CLEAR", false)?,
-                    "ttl_seconds": optional_integer(env, "SQS_OVERFLOW_TTL_SECONDS")?,
-                },
-            },
-            "redis": {
-                "driver": "redis",
-                "connection": get(env, "REDIS_QUEUE_CONNECTION", "default")?,
-                "queue": get(env, "REDIS_QUEUE", "default")?,
-                "retry_after": get(env, "REDIS_QUEUE_RETRY_AFTER", 90)?,
-                "block_for": null,
-                "after_commit": false,
-            },
             "null": {"driver": "null"},
             "deferred": {"driver": "deferred"},
             "background": {"driver": "background"},
@@ -104,5 +76,38 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
             "database": get(env, "DB_QUEUE_FAILED_CONNECTION", database.clone())?,
             "table": get(env, "DB_QUEUE_FAILED_TABLE", "failed_jobs")?,
         },
-    }))
+    });
+    if openrust::foundation::starter::REDIS_ENABLED {
+        values["connections"]["redis"] = json!({
+            "driver": "redis",
+            "connection": get(env, "REDIS_QUEUE_CONNECTION", "default")?,
+            "queue": get(env, "REDIS_QUEUE", "default")?,
+            "retry_after": get(env, "REDIS_QUEUE_RETRY_AFTER", 90)?,
+            "block_for": null,
+            "after_commit": false,
+        });
+    }
+    if openrust::foundation::starter::SQS_ENABLED {
+        values["connections"]["sqs"] = json!({
+            "driver": "sqs",
+            "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
+            "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
+            "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
+            "endpoint": get(env, "AWS_ENDPOINT_URL_SQS", get(env, "SQS_ENDPOINT", Value::Null)?)?,
+            "prefix": get(env, "SQS_PREFIX", "https://sqs.us-east-1.amazonaws.com/your-account-id")?,
+            "queue": get(env, "SQS_QUEUE", "default")?,
+            "suffix": get(env, "SQS_SUFFIX", Value::Null)?,
+            "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
+            "after_commit": false,
+            "overflow": {
+                "enabled": get(env, "SQS_OVERFLOW_ENABLED", false)?,
+                "store": get(env, "SQS_OVERFLOW_STORE", Value::Null)?,
+                "always": get(env, "SQS_OVERFLOW_ALWAYS", false)?,
+                "delete_after_processing": get(env, "SQS_OVERFLOW_DELETE_AFTER_PROCESSING", true)?,
+                "flush_on_clear": get(env, "SQS_OVERFLOW_FLUSH_ON_CLEAR", false)?,
+                "ttl_seconds": optional_integer(env, "SQS_OVERFLOW_TTL_SECONDS")?,
+            },
+        });
+    }
+    Ok(values)
 }

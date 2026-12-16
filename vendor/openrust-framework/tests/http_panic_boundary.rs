@@ -21,7 +21,7 @@ async fn failing_handler() -> &'static str {
 #[tokio::test]
 async fn handler_panic_is_rendered_and_the_application_remains_available() {
     let app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/protected-panic", failing_handler)?;
             Route::get("/protected-ready", || "still available")?;
             Ok(())
@@ -76,21 +76,21 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
                 )]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware
                     .append(Arc::new(global_panic()))
                     .alias("panic-fixture", Arc::new(group_panic()))
                     .group("panic-group", [MiddlewareEntry::named("panic-fixture")]);
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::group(RouteGroup::new().middleware_name("panic-group"), |router| {
-                    router.get("/group-panic", || "unreachable")?;
-                    router.get("/ready", || "available")?;
+                    router.get("/group-panic", || "unreachable");
+                    router.get("/ready", || "available");
                     router.get("/dependency-panic", || {
                         let mut document = json!(false);
                         document["child"] = json!(true);
                         "unreachable"
-                    })?;
+                    });
                     Ok(())
                 })
             }))

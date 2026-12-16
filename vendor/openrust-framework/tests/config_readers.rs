@@ -372,7 +372,7 @@ async fn real_http_uses_strict_and_lazy_defaults_and_reports_existing_wrong_type
             )]
             .into())
         })
-        .with_routing(
+        .with_route_files(
             openrust::foundation::configuration::Routing::default().web(|| {
                 openrust::support::facades::Route::get("/configuration", configured_endpoint)?;
                 openrust::support::facades::Route::get("/invalid", invalid_endpoint)?;
@@ -407,7 +407,7 @@ async fn real_artisan_consumer_reads_strict_defaults_and_bulk_values_from_its_ow
     }
     let mut app = TestApp::create(|b| {
         b.with_config(|_, _| Ok([("app".into(), json!({"name":"Console"}))].into()))
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().commands(commands),
             )
     })

@@ -87,11 +87,11 @@ fn fixture<const DEBUG: bool>() -> TestApp {
                 page.to_response(request).await.map(Some)
             }));
         })
-        .with_routing(Routing::default().web(|router: &mut Router| {
+        .with_route_files(Routing::default().web(|router: &mut Router| {
             let middleware = inertia::middleware(Pages);
-            router.get("/injected", injected)?.middleware(middleware.clone());
-            router.get("/form", || inertia::render("Pages/Form", ()))?.middleware(middleware.clone());
-            router.get("/broken-prop", || inertia::render("Pages/Main", ()))?.middleware(middleware.clone());
+            router.get("/injected", injected).middleware(middleware.clone());
+            router.get("/form", || inertia::render("Pages/Form", ())).middleware(middleware.clone());
+            router.get("/broken-prop", || inertia::render("Pages/Main", ())).middleware(middleware.clone());
             router.get("/archived-prop", || inertia::render("Pages/Main", props! {
                 report => inertia::try_lazy(|| async {
                     Err::<String, _>(openrust::Error::new(
@@ -101,14 +101,14 @@ fn fixture<const DEBUG: bool>() -> TestApp {
                     .context("private report lookup")
                     .with_header("x-report-state", "archived"))
                 }),
-            }))?.middleware(middleware.clone());
-            router.get("/server", unavailable)?.middleware(middleware.clone());
-            router.get("/special", missing)?.middleware(middleware.clone());
-            router.get("/plain", missing)?;
-            router.post("/form", back)?.middleware(middleware.clone());
-            router.put("/empty", || Response::empty(openrust::http::StatusCode::OK))?
+            })).middleware(middleware.clone());
+            router.get("/server", unavailable).middleware(middleware.clone());
+            router.get("/special", missing).middleware(middleware.clone());
+            router.get("/plain", missing);
+            router.post("/form", back).middleware(middleware.clone());
+            router.put("/empty", || Response::empty(openrust::http::StatusCode::OK))
                 .middleware(middleware.clone());
-            router.fallback(missing)?.middleware(middleware);
+            router.fallback(missing).middleware(middleware);
             Ok(())
         }))
     }).unwrap();

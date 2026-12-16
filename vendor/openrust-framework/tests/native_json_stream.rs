@@ -50,7 +50,7 @@ async fn json_stream_serializes_a_root_or_named_array_and_reports_truncation() {
                     ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/array", || JsonStream::new(stream::iter([1, 2])))?;
                 Route::get("/object", || {
                     JsonStream::new(stream::iter(["Ada", "Lin"]))

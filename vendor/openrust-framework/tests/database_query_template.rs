@@ -1419,10 +1419,9 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
 -> DatabaseResult<()> {
     let outside = database::query!("SELECT 1");
     let directory = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(directory.path().to_path_buf())
+    let mut app = Application::configure_at(directory.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         assert!(outside.scalar::<i64>().await.is_err());
@@ -1976,10 +1975,9 @@ fn manager(path: &Path, url: &str) -> DatabaseManager {
 #[tokio::test]
 async fn sqlite_sql_models_save_on_the_query_connection() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(directory.path().to_path_buf())
+    let mut app = Application::configure_at(directory.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let primary = Db::connection(None)?;

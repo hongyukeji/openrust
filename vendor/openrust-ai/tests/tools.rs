@@ -55,7 +55,7 @@ async fn similarity_search_can_require_and_remove_approval() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/search-approval", || async {
                     let executions = Arc::new(AtomicUsize::new(0));
                     let search = || {
@@ -498,7 +498,7 @@ async fn check_ollama_history<const STREAM: bool>() -> TestResult {
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/ollama", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let catalog = Catalog {
@@ -623,7 +623,7 @@ async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/ollama-truncated", || async {
                     use futures_util::StreamExt;
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -701,7 +701,7 @@ async fn mistral_stream_separates_nested_reasoning_from_answer_text() -> TestRes
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/mistral", || async {
                     Ok::<_, HttpError>(agent("").stream("Check demo.").await.unwrap().to_response())
                 })?;
@@ -899,7 +899,7 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/chat", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let catalog = ChatCatalog(tool.clone());
@@ -1030,7 +1030,7 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/groq-builtins", || async {
                     let builtin = || {
                         agent("").with_provider_options(
@@ -1162,7 +1162,7 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/groq-builtin-stream", || async {
                     let agent = agent("").with_provider_options(
                         "groq",
@@ -1381,7 +1381,7 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
                 config.insert("ai".into(), ai);
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/child-stream", || async {
                     for (success, structured) in [(true, false), (false, false), (true, true)] {
                         let child = AgentTool::new(Child);
@@ -1588,7 +1588,7 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/claude-search-result", || async {
                     let agent = agent("").with_provider_options(
                         "anthropic",
@@ -1790,7 +1790,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/xai", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let response = agent("")
@@ -2028,7 +2028,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/xai-errors", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     for with_tools in [false, true] {
@@ -2180,7 +2180,7 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
                 }));
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/xai-history", || async {
                     let owner = ConversationParticipant::new("Customer", "account-a");
                     let first = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
@@ -2346,7 +2346,7 @@ async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> T
                 }));
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/anthropic-history", || async {
                     let owner = ConversationParticipant::new("Customer", "account-a");
                     let response = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
@@ -2463,7 +2463,7 @@ async fn cohere_compatibility_preset_supports_chat_and_streaming() -> TestResult
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/cohere", || async {
                     let prompt = agent("Reply briefly.");
                     let result = prompt.prompt("Fixture").await.unwrap();
@@ -2531,7 +2531,7 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/openrouter-body-error", || async {
                     for expected in [
                         AiError::ProviderAuthenticationFailed,
@@ -2617,7 +2617,7 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/openrouter-stream-error", || async {
                     for (_, expected) in CASES {
                         for with_tools in [false, true, false, true] {
@@ -2702,7 +2702,7 @@ async fn anthropic_stream_classifies_errors_after_visible_output() -> TestResult
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/claude-stream-error", || async move {
                     for (_, _, expected) in CASES {
                         for with_tools in [false, true] {
@@ -2783,7 +2783,7 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/claude-tool-overload", || async {
                     for committed in [false, true] {
                         let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -2949,7 +2949,7 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                 config.insert("ai".into(), ai);
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/interaction-stream", || async {
                     for with_tools in [false, true] {
                         let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -3230,7 +3230,7 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/interaction-tool", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let owner = ConversationParticipant::new("Customer", "account-a");
@@ -3417,7 +3417,7 @@ async fn gemini_generate_content_replays_signed_text_parts() -> TestResult {
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/signed-gemini", || async {
                     let owner = ConversationParticipant::new("Customer", "fixture");
                     let first = Catalog
@@ -3504,7 +3504,7 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/claude", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let response = agent("")
@@ -3665,7 +3665,7 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/middleware", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let replacement = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -3782,7 +3782,7 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/stream-middleware", || async {
                     let middleware = Arc::new(Rewrite {
                         calls: AtomicUsize::new(0),
@@ -3846,7 +3846,7 @@ async fn middleware_side_effects_are_not_replayed_on_provider_failure() -> TestR
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/middleware-failure", || async {
                     let observed = Arc::new(Mutex::new(Vec::new()));
                     let recorded = observed.clone();
@@ -3937,7 +3937,7 @@ async fn stop_middleware_preserves_completed_steps_and_usage() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/stop", || async {
                     let stopped = agent("")
                         .with_middleware(vec![Arc::new(Stop::new(true))])
@@ -4121,7 +4121,7 @@ async fn assert_openai_stream_tool_replay(provider: &str, model: &str) -> TestRe
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/chat-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let catalog = ChatCatalog(tool.clone());
@@ -4301,7 +4301,7 @@ async fn gemini_generate_content_reports_search_sources_and_usage() -> TestResul
                 config.insert("ai".into(), ai);
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-grounding", || async {
                     let search = || ProviderTool::WebSearch {
                         allowed_domains: Vec::new(),
@@ -4457,7 +4457,7 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let response = agent("")
@@ -4664,7 +4664,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
                 config.insert("ai".into(), ai);
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/buffered-tool-failover", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let error = agent("")

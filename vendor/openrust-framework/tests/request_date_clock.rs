@@ -63,7 +63,7 @@ fn fixture() -> TestResult<TestApp> {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/date", endpoint)?;
                 Ok(())
             }))

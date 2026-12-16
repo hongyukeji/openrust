@@ -126,37 +126,36 @@ fn nested(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router
-        .fallback(report)?
+        .fallback(report)
         .name("named-fallback")
         .middleware(Arc::new(Stamp));
     router
-        .get("/target/{value?}", report)?
+        .get("/target/{value?}", report)
         .name("target")
         .defaults("value", "default")
         .middleware(Arc::new(Stamp));
-    router.get("/to-fallback/{old}", to_fallback)?;
-    router.get("/to-target/{old}", to_target)?;
-    router.get("/unknown", unknown)?;
-    router.get("/denied", failure)?.name("failure");
-    router.get("/to-failure", to_failure)?;
-    router.get("/pending", pending)?.name("pending");
-    router.get("/to-pending", to_pending)?;
-    router.get("/intermediate", to_target)?.name("intermediate");
-    router.get("/nested", nested)?;
+    router.get("/to-fallback/{old}", to_fallback);
+    router.get("/to-target/{old}", to_target);
+    router.get("/unknown", unknown);
+    router.get("/denied", failure).name("failure");
+    router.get("/to-failure", to_failure);
+    router.get("/pending", pending).name("pending");
+    router.get("/to-pending", to_pending);
+    router.get("/intermediate", to_target).name("intermediate");
+    router.get("/nested", nested);
     Ok(router)
 }
 
 fn application(root: &Path) -> Application {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|base, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"name":base.file_name().unwrap().to_str().unwrap(),"locale":"en","fallback_locale":"en"}),
             )]))
         })
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .create()
-        .unwrap()
 }
 async fn transport(
     State(kernel): State<Arc<Kernel>>,
@@ -320,7 +319,6 @@ async fn router_named_binding_does_not_require_matching_uri_or_method_and_handle
     let mut router = routes(&application(root.path())).unwrap();
     router
         .get("/constrained/{value?}", failure)
-        .unwrap()
         .name("constrained")
         .defaults("value", "default")
         .where_number("value")
@@ -424,27 +422,27 @@ fn lifecycle_routes(app: &Application) -> Result<Router, RoutingError> {
     let lifecycle = app.container().make::<Lifecycle>()?;
     let mut router = Router::new();
     router
-        .get("/entry/{old}", to_target)?
+        .get("/entry/{old}", to_target)
         .middleware(Arc::new(Probe {
             lifecycle: lifecycle.clone(),
             target: false,
         }));
     router
-        .get("/target", failure)?
+        .get("/target", failure)
         .name("target")
         .middleware(Arc::new(Probe {
             lifecycle,
             target: true,
         }));
-    router.get("/pending", pending)?.name("pending");
-    router.get("/to-pending", to_pending)?;
+    router.get("/pending", pending).name("pending");
+    router.get("/to-pending", to_pending);
     Ok(router)
 }
 #[tokio::test]
 async fn named_dispatch_replaces_terminators_and_cancellation_releases_runtime_scope() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = Arc::new(Lifecycle::default());
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
@@ -452,9 +450,8 @@ async fn named_dispatch_replaces_terminators_and_cancellation_releases_runtime_s
             )]))
         })
         .with_providers(vec![Box::new(LifecycleProvider(lifecycle.clone()))])
-        .with_routing(Routing::new(lifecycle_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(lifecycle_routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let mut suspended = request("/to-pending");

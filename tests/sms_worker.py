@@ -15,7 +15,7 @@ import tempfile
 from threading import Event, Thread
 import time
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
 MAKE_SERVER = runpy.run_path(str(ROOT / "tests/support/sms/mock.py"))["make_server"]
@@ -67,8 +67,10 @@ def database_rows(container, query, *, write=False):
     if os.environ.get("TEST_SMS_SQLITE") == "1":
         import sqlite3
         from contextlib import closing
-        mode = "rw" if write else "ro"
-        with closing(sqlite3.connect(f"file:{container}?mode={mode}", uri=True)) as connection:
+        # SQLite WAL 读取可能需要在此隔离目录建立共享内存。rw 不创建缺失的库。
+        with closing(sqlite3.connect(f"file:{container}?mode=rw", uri=True)) as connection:
+            if not write:
+                connection.execute("PRAGMA query_only=ON")
             rows = []
             for statement in query.split(";"):
                 if statement.strip():
@@ -176,8 +178,12 @@ def check_backend(binary, backend, env, requests):
     wire, deliveries = queued_payloads(backend, queue_name)
     assert all(token not in wire for token in (ALPHA_TOKEN, BETA_TOKEN, DISPATCH_TOKEN))
     assert "/alpha" not in wire and "/beta" not in wire
+    ids = set()
     for delivery, (_, message, _, profile) in zip(deliveries, cases, strict=True):
-        assert delivery == {"profile": profile, "message": {"to": NUMBER, "content": message}}
+        message_id = delivery["message"]["id"]
+        assert UUID(message_id).version == 7 and message_id not in ids
+        ids.add(message_id)
+        assert delivery == {"profile": profile, "message": {"id": message_id, "to": NUMBER, "content": message}}
     print(f"{backend}: four queued profiles recorded, no endpoint or credentials in payloads", flush=True)
 
     for _default, message, _options, profile in cases:

@@ -67,7 +67,7 @@ fn artisan(state: Arc<Mutex<Option<Value>>>) -> Artisan {
     artisan
 }
 fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
-    Ok(Application::configure(
+    Ok(Application::configure_at(
         std::env::var_os("APP_BASE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir),
@@ -80,7 +80,7 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
             Arc::default(),
         )))
     })
-    .create()?)
+    .try_create()?)
 }
 fn normalized(value: &str) -> String {
     value
@@ -96,7 +96,7 @@ async fn suite(width: u64) {
     let root =
         std::env::temp_dir().join(format!("openrust-pail-printer-{:032x}", fastrand::u128(..)));
     std::fs::create_dir(&root).unwrap();
-    let app = Application::configure(root.clone()).create().unwrap();
+    let app = Application::configure_at(root.clone()).create();
     let state = Arc::new(Mutex::new(None));
     let mut kernel = Kernel::new(app, artisan(state.clone()));
     let data = fixture();

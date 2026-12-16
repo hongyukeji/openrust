@@ -462,7 +462,7 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
         providers.swap(0, 1);
     }
     let process_reports = Path::new(&base).join("process-reports.log");
-    Ok(Application::configure(base.into())
+    Ok(Application::configure_at(base.into())
         .with_config(config)
         .with_providers(providers)
         .with_exceptions(move |exceptions| {
@@ -481,8 +481,8 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
                 });
             }
         })
-        .with_routing(Routing::default().web(routes))
-        .create()?)
+        .with_route_files(Routing::default().web(routes))
+        .try_create()?)
 }
 
 async fn run_output_probe(role: &str) {

@@ -83,11 +83,11 @@ fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 fn application(root: PathBuf) -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
-    Ok(Application::configure(root)
+    Ok(Application::configure_at(root)
         .with_config(config)
         .with_providers(vec![Box::new(PailServiceProvider)])
-        .with_routing(Routing::default().web(routes))
-        .create()?)
+        .with_route_files(Routing::default().web(routes))
+        .try_create()?)
 }
 fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
     application(std::env::var_os("APP_BASE_PATH").unwrap().into())

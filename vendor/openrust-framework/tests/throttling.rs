@@ -220,33 +220,33 @@ fn manual(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new(), |router| {
         router
-            .get("/short", empty)?
+            .get("/short", empty)
             .middleware_name("throttle:short");
         router
-            .get("/shared", empty)?
+            .get("/shared", empty)
             .middleware_name("throttle:shared");
         router
-            .get("/multi-shared", empty)?
+            .get("/multi-shared", empty)
             .middleware_name("throttle:multi-shared");
         router
-            .get("/after/{result}", downstream)?
+            .get("/after/{result}", downstream)
             .middleware_name("throttle:after");
         router
-            .get("/unlimited", empty)?
+            .get("/unlimited", empty)
             .middleware_name("throttle:infinite");
         router
-            .get("/excluded", empty)?
+            .get("/excluded", empty)
             .middleware_name("throttle:short")
             .without_middleware("throttle:short");
         router
-            .get("/multi", empty)?
+            .get("/multi", empty)
             .middleware_name("throttle:multi");
         router
-            .get("/multi-probe", empty)?
+            .get("/multi-probe", empty)
             .middleware_name("throttle:multi");
-        router.get("/manual", manual)?;
+        router.get("/manual", manual);
         router
-            .post("/body", echo_body)?
+            .post("/body", echo_body)
             .middleware_name("throttle:body");
         for (path, throttle) in [
             ("/defaults", "throttle"),
@@ -261,14 +261,14 @@ fn routes() -> Result<(), RoutingError> {
             ("/model-invalid", "throttle:invalid_limit,1,model-invalid"),
             ("/model-missing", "throttle:missing_limit,1,model-missing"),
         ] {
-            router.get(path, empty)?.middleware_name(throttle);
+            router.get(path, empty).middleware_name(throttle);
         }
         Ok(())
     })?;
     for domain in ["{tenant}.example.test", "other.test"] {
         Route::group(RouteGroup::new().domain(domain), |router| {
             router
-                .get("/domain", empty)?
+                .get("/domain", empty)
                 .middleware_name("throttle:1,1,domain");
             Ok(())
         })?;
@@ -284,7 +284,7 @@ async fn transport(
 }
 
 async fn start(redis: bool) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             let mut config = std::collections::BTreeMap::from([
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -316,14 +316,13 @@ async fn start(redis: bool) -> (SocketAddr, tokio::task::JoinHandle<()>) {
             Ok(config)
         })
         .with_providers(vec![Box::new(Limits), Box::new(Authentication)])
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             if redis {
                 middleware.throttle_with_redis();
             }
         })
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

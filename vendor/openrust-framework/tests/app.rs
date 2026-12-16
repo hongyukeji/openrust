@@ -75,7 +75,7 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
                         registrations.0.lock().unwrap().push("builder second");
                     });
                 })
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/event-discovery", || async {
                         ApplicationEvent.dispatch().await?;
                         Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, json!(true))?)

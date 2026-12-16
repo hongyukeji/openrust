@@ -120,13 +120,13 @@ async fn streaming_routes_render_upstream_body_limit_as_payload_too_large() {
     };
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
             router
                 .post("/stream", |mut request: Request| async move {
                     let chunks = request.take_streaming_body()?;
                     futures_util::TryStreamExt::try_collect::<Vec<_>>(chunks).await?;
                     Ok::<_, HttpError>(StatusCode::NO_CONTENT)
-                })?
+                })
                 .streaming_body(8);
             Ok(())
         }))
@@ -147,11 +147,11 @@ async fn multipart_checks_text_before_waiting_for_the_rest_of_the_stream() {
     };
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
             router
                 .put("/upload", |mut request: Request| async move {
                     request.input("label").await.map(openrust::http::Json)
-                })?
+                })
                 .middleware(openrust::http::middleware::LimitBody::bytes(4));
             Ok(())
         }))
@@ -290,11 +290,11 @@ async fn application_body_budget_applies_to_declared_and_streamed_bodies() {
     }
     fn routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.post("/", echo)?;
+        router.post("/", echo);
         Ok(router)
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -302,9 +302,8 @@ async fn application_body_budget_applies_to_declared_and_streamed_bodies() {
             )]
             .into())
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let mut declared = request(Body::empty(), Some("9"));
@@ -341,11 +340,11 @@ async fn application_field_budgets_cover_query_form_and_multipart() {
     }
     fn routes(_: &Application) -> Result<Router, RoutingError> {
         let mut router = Router::new();
-        router.post("/", input)?;
+        router.post("/", input);
         Ok(router)
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -356,9 +355,8 @@ async fn application_field_budgets_cover_query_form_and_multipart() {
             )]
             .into())
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let multipart = |fields: &[&str]| {
@@ -433,17 +431,17 @@ async fn native_defaults_split_buffered_body_upload_and_multipart_text_budgets()
     };
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
             router.post("/size", |mut request: Request| async move {
                 request.body_bytes().await.map(|body| Json(body.len()))
-            })?;
+            });
             router.post("/upload", |mut request: Request| async move {
                 request.has_file("file").await.map(Json)
-            })?;
+            });
             router
                 .post("/raised", |mut request: Request| async move {
                     request.body_bytes().await.map(|body| Json(body.len()))
-                })?
+                })
                 .middleware(openrust::http::middleware::LimitBody::megabytes(4));
             Ok(())
         }))

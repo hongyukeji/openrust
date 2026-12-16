@@ -127,13 +127,12 @@ async fn build_kernel() -> (tempfile::TempDir, Kernel) {
                 json!({"env":"testing","locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::get("/inspect", inspect)?;
             Route::get("/scoped", scoped)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     (root, kernel)

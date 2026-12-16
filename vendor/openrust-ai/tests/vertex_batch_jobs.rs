@@ -230,7 +230,7 @@ async fn vertex_jobs_use_the_configured_project_and_location()
                     "storage_prefix":"gs://input-bucket/batch/","key_env":"VERTEX_TEST_TOKEN"
                 }}}))].into())
                 })
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/vertex", || async {
                         let provider = Ai::text_provider(Some("images")).unwrap();
                         assert_eq!(provider.name(), "images");

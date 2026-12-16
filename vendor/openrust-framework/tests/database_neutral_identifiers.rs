@@ -267,15 +267,14 @@ async fn postgres_neutral_identifiers_run_through_artisan() {
             )]))
         }
         let root = tempfile::tempdir().unwrap();
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(config)
             .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(IdentifierProbe(CommandDefinition::new(
                     clap::Command::new("db:neutral-identifiers"),
                 ))))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             app.handle_command(&["db:neutral-identifiers".into()])

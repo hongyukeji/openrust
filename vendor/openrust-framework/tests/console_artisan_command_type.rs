@@ -93,16 +93,15 @@ impl ServiceProvider for Services {
 
 fn application(path: &std::path::Path, owner: &'static str) -> (Application, Arc<AtomicUsize>) {
     let creates = Arc::new(AtomicUsize::new(0));
-    let app = Application::configure(path.into())
+    let app = Application::configure_at(path.into())
         .with_command::<Report>()
         .with_command::<Report>()
         .with_providers(vec![Box::new(Services {
             owner,
             creates: creates.clone(),
         })])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     (app, creates)
 }
 
@@ -149,11 +148,11 @@ async fn command_type_resolution_reuses_one_instance_across_name_type_and_help()
 async fn unregistered_types_and_missing_bindings_propagate_distinct_errors() {
     let root = tempfile::tempdir().unwrap();
     for configure in [false, true] {
-        let mut builder = Application::configure(root.path().into());
+        let mut builder = Application::configure_at(root.path().into());
         if configure {
             builder = builder.with_command::<Report>();
         }
-        let mut app = builder.create().unwrap();
+        let mut app = builder.create();
         app.boot().await.unwrap();
         let mut output = Output::default();
         App::set_facade_application(Some(&app), async {

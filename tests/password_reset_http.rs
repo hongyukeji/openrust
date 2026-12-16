@@ -256,29 +256,29 @@ fn backend(error: impl std::error::Error + Send + Sync + 'static) -> AuthError {
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut routes = Router::new();
-    routes.post("/forgot-password", send_link)?;
+    routes.post("/forgot-password", send_link);
     routes
-        .get("/reset-password/{token}", empty)?
+        .get("/reset-password/{token}", empty)
         .name("password.reset");
-    routes.post("/reset-password/{token}", reset)?;
+    routes.post("/reset-password/{token}", reset);
     routes
-        .get("/verify-email", empty)?
+        .get("/verify-email", empty)
         .name("verification.notice");
     routes
-        .get("/verify-email/{id}/{hash}", verify)?
+        .get("/verify-email/{id}/{hash}", verify)
         .name("verification.verify")
         .middleware_name("auth")
         .middleware_name("signed");
     routes
-        .post("/register-notification", send_verification)?
+        .post("/register-notification", send_verification)
         .middleware_name("auth");
     routes
-        .post("/email/verification-notification", send_verification)?
+        .post("/email/verification-notification", send_verification)
         .name("verification.send")
         .middleware_name("auth")
         .middleware_name("throttle:6,1");
     routes
-        .get("/protected", empty)?
+        .get("/protected", empty)
         .middleware_name("auth")
         .middleware_name("verified");
     Ok(routes)
@@ -362,12 +362,11 @@ async fn start_with_database(
                 "mailers":{"array":{"transport":"array"},"smtp":{"transport":"smtp","host":"127.0.0.1","port":mailpit.map_or(1, |(port, _)| port)}}}
     });
     std::fs::write(root.0.join("fixture.json"), config.to_string()).unwrap();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(fixture_config)
         .with_providers(vec![Box::new(Provider(customization))])
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     let database = app
         .container()

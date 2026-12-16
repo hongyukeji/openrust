@@ -255,7 +255,7 @@ fn session_cookie(response: &reqwest::Response) -> String {
 #[tokio::test]
 async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(|_, _| {
             Ok([
                 (
@@ -273,7 +273,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             ]
             .into())
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .web(|| {
                     Route::get("/form", form)?;
@@ -288,8 +288,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
                     Ok(())
                 }),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

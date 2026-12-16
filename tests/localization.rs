@@ -271,18 +271,18 @@ async fn transport(
 }
 
 async fn start(root: &Root) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|base, environment| {
             let mut config = config::load(base, environment)?;
             config.get_mut("app").unwrap()["key"] = "a".repeat(32).into();
             config.get_mut("session").unwrap()["driver"] = "array".into();
             Ok(config)
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             // 本组验证配置默认语言及译器钩子，不启用浏览器识别。
             middleware.set_locale(&[]).unwrap();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             for route in ["/en", "/zh-Hans", "/ZH-hans", "/zh-Hant", "/ZH-hant"] {
                 Route::get(route, translate)?;
             }
@@ -295,8 +295,7 @@ async fn start(root: &Root) -> (SocketAddr, tokio::task::JoinHandle<()>) {
             Route::get("/default", default_locale)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

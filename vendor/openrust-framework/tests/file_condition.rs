@@ -322,7 +322,7 @@ async fn actual_http_and_artisan_execute_or_skip_file_operations_and_report_sele
                 openrust::console::CommandDefinition::new(clap::Command::new("file:conditional")),
             )))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/conditional", conditional_http)?;
             Route::get("/conditional-error", conditional_failure)?;
             Ok(())

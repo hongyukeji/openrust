@@ -74,8 +74,8 @@ async fn store(Valid(profile): Valid<Profile>) -> Json<Value> {
 fn application(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
         .with_config(|_, _| Ok([("app".into(), json!({"env":"testing", "locale":"en"}))].into()))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/profile", store)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/profile", store);
             Ok(())
         }))
 }
@@ -83,9 +83,7 @@ fn application(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[tokio::test]
 async fn input_text_rules_accept_json_and_form_and_return_field_messages() {
     let temp = tempfile::tempdir().unwrap();
-    let app = application(Application::configure(temp.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = application(Application::configure_at(temp.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

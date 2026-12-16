@@ -139,7 +139,7 @@ where
 }
 
 /// The subject, sender, and recipient metadata of a mailable.
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct Envelope {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub delivery_id: String,

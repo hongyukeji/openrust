@@ -28,16 +28,19 @@ pub use crate::filesystem::{File, Storage};
 pub use crate::foundation::vite::ViteFacade as Vite;
 pub use crate::hashing::Hash;
 pub use crate::http::client::Http;
+#[cfg(feature = "image")]
 pub use crate::image::ImageFacade as Image;
 pub use crate::localization::Lang;
 pub use crate::log::Log;
 pub use crate::log::context::Context;
 pub use crate::mail::Mail;
 pub use crate::notifications::NotificationFacade as Notification;
+#[cfg(feature = "sms")]
 pub use crate::notifications::sms::Sms;
 pub use crate::pipeline::Pipeline;
 pub use crate::process::ProcessFacade as Process;
 pub use crate::queue::QueueFacade as Queue;
+#[cfg(feature = "redis")]
 pub use crate::redis::Redis;
 pub use crate::session::facade::Session;
 pub use crate::testing::ParallelTestingFacade as ParallelTesting;
@@ -1131,6 +1134,7 @@ pub use crate::view::Blade;
 
 pub use crate::foundation::exceptions::Exceptions;
 
+#[cfg(feature = "sqs")]
 pub use crate::foundation::cloud::CloudFacade as Cloud;
 
 pub use crate::support::date_factory::DateFacade as Date;

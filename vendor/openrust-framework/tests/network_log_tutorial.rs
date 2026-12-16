@@ -395,11 +395,10 @@ async fn real_http_and_artisan_write_the_default_stack_to_live_webhook_udp_and_f
     };
     const CHILD: &str = "TEST_REMOTE_LOG_ROOT";
     if let Some(root) = std::env::var_os(CHILD) {
-        let app = Application::configure(root.into())
+        let app = Application::configure_at(root.into())
             .with_config(config_file)
-            .with_routing(Routing::default().commands(cli_routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(cli_routes))
+            .create();
         assert_eq!(
             app.handle_command(&["logs:remote".into()]).await.unwrap(),
             0
@@ -412,11 +411,10 @@ async fn real_http_and_artisan_write_the_default_stack_to_live_webhook_udp_and_f
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("logging.json"),json!({"default":"stack","channels":{"stack":{"driver":"stack","channels":["slack","papertrail","file"]},"slack":{"driver":"slack","url":webhook.url(),"level":"critical","replace_placeholders":true},"papertrail":{"driver":"papertrail","host":"127.0.0.1","port":udp.local_addr().unwrap().port(),"replace_placeholders":true},"file":{"driver":"single","path":"http.log","replace_placeholders":true},"emergency":{"path":"emergency.log"}}}).to_string()).unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(config_file)
-            .with_routing(Routing::default().web(http_routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::default().web(http_routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

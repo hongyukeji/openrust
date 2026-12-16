@@ -216,12 +216,12 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
                     Work(remote.clone())
                 });
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default().web(|router: &mut openrust::routing::Router| {
-                    router.get("/auth/{name}/redirect", start)?;
-                    router.get("/auth/{name}/custom", start_custom)?;
-                    router.get("/auth/{name}/callback", finish)?;
-                    router.get("/custom/callback", finish_custom)?;
+                    router.get("/auth/{name}/redirect", start);
+                    router.get("/auth/{name}/custom", start_custom);
+                    router.get("/auth/{name}/callback", finish);
+                    router.get("/custom/callback", finish_custom);
                     Ok(())
                 }),
             )

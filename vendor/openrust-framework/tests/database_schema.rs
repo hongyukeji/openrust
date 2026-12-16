@@ -1360,10 +1360,9 @@ async fn schema_facade_uses_the_artisan_application_connection() {
     std::fs::create_dir_all(root.join("database")).unwrap();
     let file = root.join("database/database.sqlite");
     std::fs::File::create(&file).unwrap();
-    let application = Application::configure(root.clone())
+    let application = Application::configure_at(root.clone())
         .with_artisan_commands(register)
-        .create()
-        .unwrap();
+        .create();
     assert_eq!(
         application
             .handle_command(&["schema:probe".into()])

@@ -78,7 +78,7 @@ async fn xai_video_operations_use_native_paths_and_credentials()
             "driver":"xai","url":env.get_utf8("VIDEO_TEST_URL")?,"key_env":"VIDEO_TEST_TOKEN"
         }}}))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/video-test", || async {
                     let provider = Ai::text_provider(Some("video")).unwrap();
                     let video = provider.xai_video_gateway().unwrap();

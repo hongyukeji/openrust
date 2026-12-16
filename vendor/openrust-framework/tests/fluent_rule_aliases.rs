@@ -89,8 +89,8 @@ async fn import(Valid(input): Valid<Import>) -> String {
 #[tokio::test]
 async fn request_aliases_validate_json_forms_and_files_over_real_http() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/imports", import)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/imports", import);
             Ok(())
         }))
     })

@@ -351,6 +351,22 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
         })
         .await;
     for expected in [QueuedSmsStatus::Retryable, QueuedSmsStatus::Accepted] {
+        if expected == QueuedSmsStatus::Accepted {
+            // 首次明确拒收后队列按投递退避策略释放。等 SQLite 的时钟到期再启动下一进程。
+            app.app().scope(async {
+                let db = Db::connection(None).unwrap();
+                tokio::time::timeout(std::time::Duration::from_secs(20), async {
+                    loop {
+                        let pending = db.select("SELECT available_at <= unixepoch() AS ready FROM jobs WHERE queue = 'native-sms' AND reserved_at IS NULL AND attempts = 1", &[]).await.unwrap();
+                        assert_eq!(pending.len(), 1);
+                        if matches!(pending[0].get("ready"), Some(DbValue::Integer(1))) {
+                            break;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                }).await.expect("等待首次短信重试超时");
+            }).await;
+        }
         run_native_sms_worker(app.root()).await;
         app.app()
             .scope(async {
@@ -516,10 +532,9 @@ async fn run_native_sms_worker(root: &std::path::Path) {
 #[ignore = "由独立短信 Worker 消费者启动"]
 async fn native_sms_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("NATIVE_SMS_WORKER_ROOT").unwrap());
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(native_sms_config)
-        .create()
-        .unwrap();
+        .create();
     let args = [
         "queue:work",
         "database",
@@ -563,7 +578,7 @@ async fn native_sms_validates_and_normalizes_before_using_the_named_sender() {
             ("app".into(), json!({"locale":"en"})),
             ("sms".into(), json!({"default":"log","drivers":{"log":{"driver":"log"},"alerts":{"driver":"recording"}}})),
         ].into()))
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", || async {
                 let number = PhoneNumber::new("+1 (555) 555-0123");
                 assert_eq!(number.as_str(), "+1 (555) 555-0123");
@@ -601,9 +616,7 @@ async fn application() -> (
     Arc<SmsManager>,
 ) {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf()).create();
     app.boot().await.unwrap();
     let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("sms", json!({"default":"primary","drivers":{

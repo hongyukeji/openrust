@@ -30,53 +30,53 @@ async fn document_link() -> Result<String, HttpError> {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/documents/sales/2025", || "literal")?;
-    router.get("/documents/{key}", document)?;
-    router.get("/document-link", document_link)?;
+    router.get("/documents/sales/2025", || "literal");
+    router.get("/documents/{key}", document);
+    router.get("/document-link", document_link);
     router.get(
         "/wild/{*key}",
         |Params(Document { key }): Params<Document>| async move { key },
-    )?;
+    );
     router
         .get(
             "/checked/{key}",
             |Params(Document { key }): Params<Document>| async move { key },
-        )?
+        )
         .r#where("key", "[a-z/]+")?;
     router
-        .get("/numeric/{id}/report", || "numbers only")?
+        .get("/numeric/{id}/report", || "numbers only")
         .where_number("id")?;
     router
         .get("/mixed/{id}/{key}", |params: Params<Document>| {
             document(params)
-        })?
+        })
         .where_number("id")?;
     router
         .get("/mixed-leading/{key}/{id}", |params: Params<Document>| {
             document(params)
-        })?
+        })
         .where_number("id")?;
     router
         .get(
             "/mixed-constrained/{id}/{key}",
             |params: Params<Document>| document(params),
-        )?
+        )
         .where_number("id")?
         .r#where("key", "(?:[a-z]+/)+[a-z]+")?;
     router
         .get("/mixed-repeat/{first}/{key}", |params: Params<Document>| {
             document(params)
-        })?
+        })
         .r#where("key", r"\k<first>")?;
     router.group_with(RouteGroup::new().prefix("/absent"), |router| {
-        router.fallback(|Params(Missing { path }): Params<Missing>| async move { path })?;
+        router.fallback(|Params(Missing { path }): Params<Missing>| async move { path });
         Ok(())
     })?;
     Ok(())
 }
 
 fn app(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -84,9 +84,8 @@ fn app(root: &Path) -> Application {
             )]
             .into())
         })
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .create()
-        .unwrap()
 }
 
 async fn transport(

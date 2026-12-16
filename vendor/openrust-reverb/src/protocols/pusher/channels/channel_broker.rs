@@ -87,6 +87,7 @@ pub(crate) struct ChannelMetrics {
 }
 
 impl Metrics {
+    #[cfg(feature = "redis")]
     pub(crate) fn merge(&mut self, other: Self) {
         self.connections += other.connections;
         for (name, snapshot) in other.channels {
@@ -274,6 +275,7 @@ impl ChannelBroker {
         self.state.lock().unwrap().unsubscribe(socket, channel)
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn begin_presence(
         &self,
         socket: &str,
@@ -310,6 +312,7 @@ impl ChannelBroker {
         Ok(join)
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn presence_subscribed(
         &self,
         socket: &str,
@@ -337,6 +340,7 @@ impl ChannelBroker {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn presence_connections(&self) -> Vec<(String, HashMap<String, String>)> {
         self.state
             .lock()
@@ -377,6 +381,7 @@ impl ChannelBroker {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn close_presence(&self) {
         let state = self.state.lock().unwrap();
         for sockets in state.channels.values() {
@@ -390,6 +395,7 @@ impl ChannelBroker {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn close_stale_presence(&self, channel: &str, socket: &str, join: &str) {
         let state = self.state.lock().unwrap();
         if state
@@ -480,12 +486,14 @@ impl ChannelBroker {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(crate) fn broadcast(&self, channel: &str, frame: &Frame, excluded: Option<&str>) {
         self.state.lock().unwrap().publish(channel, frame, excluded);
     }
 }
 
 #[test]
+#[cfg(feature = "redis")]
 fn only_latest_presence_join_can_acknowledge_once() {
     let broker = ChannelBroker::default();
     let (send, mut receive) = tokio::sync::mpsc::channel(4);

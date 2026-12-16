@@ -152,7 +152,8 @@ impl<H: Handler + 'static> IntoRouteHandler<(Request,)> for H {
 #[derive(Default)]
 pub struct Router {
     routes: Vec<Route>,
-    pub(super) resource_registration_error: Option<RoutingError>,
+    pub(super) registration_error: Option<RoutingError>,
+    rejected_route: Option<Box<Route>>,
     by_method: HashMap<Method, Vec<usize>>,
     groups: Vec<RouteGroup>,
     patterns: HashMap<String, String>,
@@ -334,7 +335,7 @@ impl Router {
 
     /// 在应用装配阶段拒绝重复方法和参数名称不同的同形普通路由。
     pub(crate) fn validate_unique_routes(&mut self) -> Result<(), RoutingError> {
-        if let Some(error) = self.resource_registration_error.take() {
+        if let Some(error) = self.registration_error.take() {
             return Err(error);
         }
         let mut registered = HashMap::with_capacity(self.routes.len());
@@ -467,13 +468,28 @@ impl Router {
         })
     }
 
+    // 构造阶段保留首个错误，统一在路由表校验时报告。失败后的链式设置不能改到上一条路由。
+    fn finish_registration(&mut self, result: Result<(), RoutingError>) -> &mut Route {
+        if let Err(error) = result {
+            self.registration_error.get_or_insert(error);
+            return self.rejected_route.get_or_insert_with(|| {
+                let handler = (|| async { crate::abort(404) }).into_route_handler();
+                Box::new(
+                    Route::new("/".into(), None, handler, Vec::new(), HashMap::new())
+                        .expect("固定根路径不含参数或约束"),
+                )
+            });
+        }
+        self.routes.last_mut().expect("登记成功时已追加路由")
+    }
+
     #[track_caller]
     pub fn get<Arguments>(
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::GET], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::GET], uri, handler)
     }
 
     /// 注册仅接受 POST 的路由，并返回可配置的路由对象。
@@ -482,8 +498,8 @@ impl Router {
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::POST], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::POST], uri, handler)
     }
 
     /// 注册仅接受 PUT 的路由，并返回可配置的路由对象。
@@ -492,8 +508,8 @@ impl Router {
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::PUT], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::PUT], uri, handler)
     }
 
     /// 注册仅接受 PATCH 的路由，并返回可配置的路由对象。
@@ -502,8 +518,8 @@ impl Router {
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::PATCH], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::PATCH], uri, handler)
     }
 
     /// 注册仅接受 DELETE 的路由，并返回可配置的路由对象。
@@ -512,8 +528,8 @@ impl Router {
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::DELETE], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::DELETE], uri, handler)
     }
 
     /// 注册仅接受 OPTIONS 的路由，并返回可配置的路由对象。
@@ -522,8 +538,8 @@ impl Router {
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&[Method::OPTIONS], uri, handler)
+    ) -> &mut Route {
+        self.on(&[Method::OPTIONS], uri, handler)
     }
 
     /// 注册仅接受 QUERY 的路由，并返回可配置的路由对象。
@@ -540,29 +556,35 @@ impl Router {
         )
     }
 
-    /// 注册框架支持的全部八种方法，不包含 TRACE 或 CONNECT。
+    /// 登记七种常规方法，其他方法用 on 显式选择。
     #[track_caller]
     pub fn any<Arguments>(
         &mut self,
         uri: &str,
         handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.r#match(&Self::all_methods(), uri, handler)
+    ) -> &mut Route {
+        self.on(&Self::all_methods(), uri, handler)
     }
 
-    pub(crate) fn all_methods() -> [Method; VERBS.len()] {
-        std::array::from_fn(|index| {
-            Method::from_bytes(VERBS[index].as_bytes()).expect("有效的 HTTP 方法")
-        })
+    pub(crate) fn all_methods() -> [Method; 7] {
+        [
+            Method::GET,
+            Method::HEAD,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ]
     }
 
     /// 为 GET 和 HEAD 注册后备路由，继承组的前缀、域名和中间件。
     #[track_caller]
-    pub fn fallback<Arguments>(
-        &mut self,
-        handler: impl IntoRouteHandler<Arguments>,
-    ) -> Result<&mut Route, RoutingError> {
-        self.register_fallback(handler, std::panic::Location::caller())
+    pub fn fallback<Arguments>(&mut self, handler: impl IntoRouteHandler<Arguments>) -> &mut Route {
+        let result = self
+            .register_fallback(handler, std::panic::Location::caller())
+            .map(|_| ());
+        self.finish_registration(result)
     }
 
     pub(crate) fn register_fallback<Arguments>(
@@ -619,7 +641,9 @@ impl Router {
     #[track_caller]
     pub fn inertia(&mut self, uri: &str, component: &str) -> Result<&mut Route, RoutingError> {
         let page = component.to_owned();
-        let route = self.get(uri, move || crate::inertia::render(page.clone(), ()))?;
+        let route = self.r#match(&[Method::GET], uri, move || {
+            crate::inertia::render(page.clone(), ())
+        })?;
         route.action = format!("inertia {component}").into();
         route.handler_id = None;
         Ok(route)
@@ -628,6 +652,18 @@ impl Router {
     /// 为指定的标准 HTTP 方法注册路由。GET 仍自动提供 HEAD。
     #[track_caller]
     pub fn on<Arguments>(
+        &mut self,
+        methods: &[Method],
+        uri: &str,
+        handler: impl IntoRouteHandler<Arguments>,
+    ) -> &mut Route {
+        let result = self.try_on(methods, uri, handler).map(|_| ());
+        self.finish_registration(result)
+    }
+
+    /// 供需要立即处理注册错误的动态路由使用。
+    #[track_caller]
+    pub fn try_on<Arguments>(
         &mut self,
         methods: &[Method],
         uri: &str,
@@ -684,8 +720,11 @@ impl Router {
 
     /// 注册默认返回 302 的重定向路由。
     #[track_caller]
-    pub fn redirect(&mut self, uri: &str, target: &str) -> Result<&mut Route, RoutingError> {
-        self.redirect_with_status(uri, target, crate::http::StatusCode::FOUND)
+    pub fn redirect(&mut self, uri: &str, target: &str) -> &mut Route {
+        let result = self
+            .redirect_with_status(uri, target, crate::http::StatusCode::FOUND)
+            .map(|_| ());
+        self.finish_registration(result)
     }
 
     /// 注册返回指定状态的重定向路由。
@@ -710,12 +749,11 @@ impl Router {
     }
 
     #[track_caller]
-    pub fn permanent_redirect(
-        &mut self,
-        uri: &str,
-        target: &str,
-    ) -> Result<&mut Route, RoutingError> {
-        self.redirect_with_status(uri, target, crate::http::StatusCode::MOVED_PERMANENTLY)
+    pub fn permanent_redirect(&mut self, uri: &str, target: &str) -> &mut Route {
+        let result = self
+            .redirect_with_status(uri, target, crate::http::StatusCode::MOVED_PERMANENTLY)
+            .map(|_| ());
+        self.finish_registration(result)
     }
 
     pub fn prefix(&mut self, prefix: &str) -> RouterGroup<'_> {
@@ -747,7 +785,11 @@ impl Router {
     }
 
     /// 登记一组仅继承外层属性的路由。
-    pub fn group(
+    pub fn group(&mut self, register: impl FnOnce(&mut Self)) {
+        register(self)
+    }
+
+    pub fn try_group(
         &mut self,
         register: impl FnOnce(&mut Self) -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {
@@ -1145,10 +1187,11 @@ impl Router {
             }
             (_, Some(error)) => return Err(error),
             (RouteResolution::Matched(route), None) => {
-                if route.public_files_first
-                    && request.effective_uri().query().is_none_or(|query| {
-                        !query.split('&').any(|part| part.starts_with("signature="))
-                    })
+                if (route.is_fallback || route.public_files_first)
+                    && (route.is_fallback
+                        || request.effective_uri().query().is_none_or(|query| {
+                            !query.split('&').any(|part| part.starts_with("signature="))
+                        }))
                     && let Some(response) = self
                         .static_response(
                             path.decoded(),
@@ -1161,7 +1204,6 @@ impl Router {
                     return Ok(self.localize_response(request, response).await);
                 }
                 if route.is_fallback
-                    && route.public_files_first
                     && let Some(assets) = &self.package_assets
                     && let Some(response) = assets.respond(request).await
                 {

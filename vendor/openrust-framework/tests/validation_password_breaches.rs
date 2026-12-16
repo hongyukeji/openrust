@@ -55,7 +55,7 @@ fn verify(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 }
 fn routes(_: &Application) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.post("/verify/{index}", verify)?;
+    router.post("/verify/{index}", verify);
     Ok(router)
 }
 async fn transport(
@@ -81,12 +81,12 @@ async fn breach_range_transport_and_failure_reporting_match_fixed_reference() {
     let count = reports.clone();
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_routing(Routing::new(routes))
-            .with_middleware(|middleware| {
+            .with_route_files(Routing::new(routes))
+            .with_middleware(|middleware, _| {
                 middleware.skip_trim_strings_when(|_| true);
                 middleware.convert_empty_strings_to_null(|_| true);
             })
@@ -96,8 +96,7 @@ async fn breach_range_transport_and_failure_reporting_match_fixed_reference() {
                     ReportDecision::Stop
                 });
             })
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -232,17 +231,16 @@ async fn provider_contract_uses_pooled_http_and_resolves_rebinding_at_verificati
         axum::serve(listener, router).await.unwrap();
     });
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|_, _| {
             Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = openrust::routing::Router::new();
-            router.post("/production/{mode}", production)?;
+            router.post("/production/{mode}", production);
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let factory = app.make::<openrust::http::client::Factory>().await.unwrap();
     factory.global_request_middleware(move |request| {

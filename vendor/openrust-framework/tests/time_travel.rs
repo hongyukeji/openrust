@@ -178,7 +178,7 @@ fn app() -> TestResult<TestApp> {
                 .into())
             })
             .with_artisan_commands(commands)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/clock", clock_route)?;
                 Route::get("/native-clock", native_clock)?;
                 Route::get("/native-dates", native_dates)?;

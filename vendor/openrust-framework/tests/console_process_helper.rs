@@ -173,10 +173,11 @@ fn commands() -> Result<(), ConsoleError> {
 #[ignore = "由父消费者启动真实 Artisan 进程"]
 fn process_helper_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = openrust::foundation::Application::configure(root.path().into())
-        .with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
+        .create();
     let args = vec![
         "helpers:process".into(),
         std::env::var("PROCESS_HELPER_STATUS").unwrap().into(),
@@ -268,10 +269,9 @@ async fn actual_http_dispatch_preserves_process_diagnostics_and_failure_recovery
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let application = Application::configure(root.path().into())
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+    let application = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

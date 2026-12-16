@@ -7,17 +7,21 @@ use serde_json::{Map, Number, Value};
 pub(crate) mod commands;
 pub(crate) mod engine;
 mod key;
+#[cfg(feature = "search")]
 mod meilisearch;
 mod queued;
 pub(crate) mod semantic;
 mod sync;
+#[cfg(feature = "search")]
 mod turbopuffer;
+#[cfg(feature = "search")]
 mod typesense;
 pub(crate) use key::lookup_key;
 
 pub use self::engine::{
     Drivers, Engine, EngineDefinition, Filter, Hits, Operator, Ranking, Search, Sort,
 };
+#[cfg(feature = "search")]
 pub use self::meilisearch::Meilisearch;
 pub use self::semantic::{
     DATABASE_VECTOR_CANDIDATES, embed_on, embed_texts, fuse_rankings, require_vector_connection,
@@ -25,7 +29,9 @@ pub use self::semantic::{
 #[doc(hidden)]
 pub use self::sync::SyncKey;
 pub use self::sync::{IntoSync, sync, without_syncing};
+#[cfg(feature = "search")]
 pub use self::turbopuffer::Turbopuffer;
+#[cfg(feature = "search")]
 pub use self::typesense::{Typesense, TypesenseNode, TypesenseRetry};
 pub(crate) use self::{engine::Runtime as SearchRuntime, sync::listen};
 pub use crate::database::eloquent::Searchable;

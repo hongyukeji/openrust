@@ -20,11 +20,11 @@ async fn verify(mut database: serde_json::Value) {
         serde_json::to_vec(&database).unwrap(),
     )
     .unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|root, _| Ok([
             ("database".into(), json!({"default":"fixture","connections":{"fixture":serde_json::from_slice::<serde_json::Value>(&std::fs::read(root.join("database.json")).unwrap()).unwrap()}})),
             ("app".into(),json!({"timezone":"Asia/Shanghai"})),
-        ].into())).create().unwrap();
+        ].into())).create();
     app.boot().await.unwrap();
     let db = app.make::<DatabaseManager>().await.unwrap();
     let connection = db.connection(None).unwrap();

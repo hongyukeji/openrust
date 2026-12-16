@@ -62,24 +62,23 @@ async fn start(
     tokio::task::JoinHandle<()>,
 ) {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::new(|app| {
+        .with_route_files(Routing::new(|app| {
             let mut router = Router::new();
             let calls = app.container().make::<AtomicUsize>().unwrap();
             router
-                .post("/validate", || Response::empty(StatusCode::OK))?
+                .post("/validate", || Response::empty(StatusCode::OK))
                 .middleware_name("precognitive")
                 .middleware(Arc::new(ValidateBeforeDispatch(calls)));
             Ok::<_, RoutingError>(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.container().instance(calls).unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();

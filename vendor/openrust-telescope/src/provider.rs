@@ -143,9 +143,12 @@ impl ServiceProvider for TelescopeServiceProvider {
                     Arc::new(crate::jobs::Handler),
                 )?;
             crate::watchers::register_all(app).await?;
-            let redis = app.make::<openrust::redis::RedisManager>().await?;
-            redis.set_event_dispatcher(app.make::<openrust::events::Dispatcher>().await?);
-            redis.enable_events();
+            #[cfg(feature = "redis")]
+            {
+                let redis = app.make::<openrust::redis::RedisManager>().await?;
+                redis.set_event_dispatcher(app.make::<openrust::events::Dispatcher>().await?);
+                redis.enable_events();
+            }
             Ok(())
         })
     }

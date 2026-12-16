@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use crate::redis::RedisManager;
 use std::sync::Arc;
 
 use crate::{
@@ -9,7 +11,6 @@ use crate::{
     filesystem::FilesystemManager,
     foundation::Application,
     http::HttpFuture,
-    redis::RedisManager,
     support::{ProviderResult, ServiceProvider},
 };
 
@@ -30,11 +31,14 @@ impl ServiceProvider for CacheServiceProvider {
             container.singleton_named("cache", move |container| {
                 let config = container.get::<dyn Config>("config")?;
                 let database = container.get::<DatabaseManager>("db")?;
+                #[cfg(feature = "redis")]
                 let redis = container.get::<RedisManager>("redis")?;
                 let filesystem = container.get::<FilesystemManager>("filesystem")?;
+                let manager = CacheManager::new(config, database, base.clone());
+                #[cfg(feature = "redis")]
+                let manager = manager.with_redis(redis);
                 Ok(Arc::new(
-                    CacheManager::new(config, database, base.clone())
-                        .with_redis(redis)
+                    manager
                         .with_filesystem(filesystem)
                         .with_owner(owner.clone())
                         .with_macros(container.make::<super::macro_support::CacheMacros>()?),

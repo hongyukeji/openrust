@@ -41,7 +41,7 @@ async fn default_provider_uses_one_configuration_and_public_settings_api_for_mul
     let roots = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
     let mut apps = Vec::new();
     for root in &roots {
-        let mut app = Application::configure(root.path().to_owned())
+        let mut app = Application::configure_at(root.path().to_owned())
             .with_providers(vec![
                 Box::new(SettingsServiceProvider),
                 Box::new(Host {
@@ -49,8 +49,7 @@ async fn default_provider_uses_one_configuration_and_public_settings_api_for_mul
                     table: f.table.clone(),
                 }),
             ])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         apps.push(app);
     }
@@ -115,7 +114,7 @@ async fn default_provider_uses_one_configuration_and_public_settings_api_for_mul
 async fn unknown_cache_store_fails_configuration_and_disabled_cache_is_explicit() {
     let f = Fixture::new().await;
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_providers(vec![
             Box::new(SettingsServiceProvider),
             Box::new(Host {
@@ -123,8 +122,7 @@ async fn unknown_cache_store_fails_configuration_and_disabled_cache_is_explicit(
                 table: f.table.clone(),
             }),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.config()
         .unwrap()

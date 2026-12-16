@@ -13,7 +13,7 @@ pub(super) fn load(
     let prefix = format!("{}-cache-", slug(app_name));
     let directory = env.storage_path(base_path, "framework/cache/data");
     let directory = path(&directory)?;
-    Ok(json!({
+    let mut values = json!({
         /*
         |--------------------------------------------------------------------------
         | 默认缓存仓储
@@ -62,20 +62,6 @@ pub(super) fn load(
                     "weight": 100,
                 }],
             },
-            "redis": {
-                "driver": "redis",
-                "connection": get(env, "REDIS_CACHE_CONNECTION", "cache")?,
-                "lock_connection": get(env, "REDIS_CACHE_LOCK_CONNECTION", "default")?,
-            },
-            "dynamodb": {
-                "driver": "dynamodb",
-                "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
-                "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
-                "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
-                "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
-                "table": get(env, "DYNAMODB_CACHE_TABLE", "cache")?,
-                "endpoint": get(env, "DYNAMODB_ENDPOINT", Value::Null)?,
-            },
             "failover": StoreConfig::failover(["database", "array"]),
         },
 
@@ -88,5 +74,24 @@ pub(super) fn load(
         |
         */
         "prefix": get(env, "CACHE_PREFIX", prefix)?,
-    }))
+    });
+    if openrust::foundation::starter::REDIS_ENABLED {
+        values["stores"]["redis"] = json!({
+            "driver": "redis",
+            "connection": get(env, "REDIS_CACHE_CONNECTION", "cache")?,
+            "lock_connection": get(env, "REDIS_CACHE_LOCK_CONNECTION", "default")?,
+        });
+    }
+    if openrust::foundation::starter::DYNAMODB_ENABLED {
+        values["stores"]["dynamodb"] = json!({
+            "driver": "dynamodb",
+            "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
+            "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
+            "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
+            "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
+            "table": get(env, "DYNAMODB_CACHE_TABLE", "cache")?,
+            "endpoint": get(env, "DYNAMODB_ENDPOINT", Value::Null)?,
+        });
+    }
+    Ok(values)
 }

@@ -72,7 +72,7 @@ async fn fixture() -> TestApp {
                     "exceptions:fail",
                 )))))
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/failure", fail)?;
                 Route::get("/replace-in-request", swap_and_fail)?;
                 Ok(())
@@ -248,7 +248,7 @@ async fn runtime_renderers_and_response_hooks_are_used_by_real_http() {
 }
 #[tokio::test]
 async fn runtime_json_policy_and_log_context_change_the_existing_handler() {
-    let mut app=TestApp::create(|builder|builder.with_config(|_,_|Ok([("app".into(),serde_json::json!({"env":"testing"})),("logging".into(),serde_json::json!({"default":"single","channels":{"single":{"driver":"single","path":"storage/logs/runtime.log","level":"debug"}}}))].into())).with_routing(Routing::default().web(||{
+    let mut app=TestApp::create(|builder|builder.with_config(|_,_|Ok([("app".into(),serde_json::json!({"env":"testing"})),("logging".into(),serde_json::json!({"default":"single","channels":{"single":{"driver":"single","path":"storage/logs/runtime.log","level":"debug"}}}))].into())).with_route_files(Routing::default().web(||{
         Route::get("/failure",fail)?;
         Ok(())
     }))).unwrap();

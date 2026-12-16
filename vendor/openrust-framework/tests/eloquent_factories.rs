@@ -133,7 +133,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
 
     async fn example(seed_label: &str) -> (serde_json::Value, Value) {
         let root = tempfile::tempdir().unwrap();
-        let app = Application::configure(root.path().to_owned())
+        let app = Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok(BTreeMap::from([
                     ("app".into(), json!({"locale":"en"})),
@@ -146,10 +146,10 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                     ),
                 ]))
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router.get("/generated", || async {
                     JsonResponse(fake(Some("en")).unwrap().uuid().to_string())
-                })?;
+                });
                 router.get("/generated-dates", || async {
                     let faker = fake(Some("en")).unwrap();
                     JsonResponse(json!({
@@ -166,11 +166,10 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                         "postal": faker.postal_code(),
                         "ulid": faker.ulid().to_string(),
                     }))
-                })?;
+                });
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let now = "2026-03-01T12:00:00.25Z".parse::<Timestamp>().unwrap();
         app.travel_to(now);
         __with_application(app, seed_label, async |app| {

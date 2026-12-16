@@ -83,7 +83,7 @@ async fn start(
     headers: u8,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     start_with(|builder| {
-        builder.with_middleware(move |middleware| {
+        builder.with_middleware(move |middleware, _| {
             middleware.trust_proxies(at, headers).unwrap();
         })
     })
@@ -94,20 +94,19 @@ async fn start_with(
     configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = configure(
-        Application::configure(std::env::temp_dir())
+        Application::configure_at(std::env::temp_dir())
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into())),
     )
-    .with_routing(Routing::new(|_| {
+    .with_route_files(Routing::new(|_| {
         let mut router = Router::new();
-        router.get("/probe", proxy_info)?;
-        router.get("/", request_identity)?;
+        router.get("/probe", proxy_info);
+        router.get("/", request_identity);
         router
-            .get("/identity/{name}", request_identity)?
+            .get("/identity/{name}", request_identity)
             .name("identity.show");
         Ok(router)
     }))
-    .create()
-    .unwrap();
+    .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -356,7 +355,7 @@ async fn cloud_respects_explicit_host_patterns_and_proxy_configuration() {
         builder
             .replace_env([("LARAVEL_CLOUD", "1")].into_iter().collect())
             .with_config(public_host_config)
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.trust_hosts(&[r"^shop\.test$"], false).unwrap();
                 middleware
                     .trust_proxies(&[], TrustedProxyHeaders::DEFAULT)
@@ -400,7 +399,7 @@ async fn validates_incoming_and_effective_hosts_against_pcre_and_application_sub
                 )]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware
                     .trust_hosts(&[r"^(?=backend\.)backend\.test$"], true)
                     .unwrap();
@@ -447,7 +446,7 @@ async fn resolves_dynamic_host_patterns_and_skips_them_in_local_environment() {
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.trust_hosts_with(
                     || async {
                         let value = Config::get("probe.host")?.expect("host pattern");
@@ -465,7 +464,7 @@ async fn resolves_dynamic_host_patterns_and_skips_them_in_local_environment() {
     let (local, second) = start_with(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"env":"local","locale":"en"}))].into()))
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.trust_hosts_with(|| async { panic!("disabled callback ran") }, false);
             })
     })
@@ -503,11 +502,13 @@ async fn honors_proxy_deployment_presets_and_explicit_configuration_precedence()
     first.abort();
 
     let (disabled, second) = start_with(|builder| {
-        builder.with_config(config).with_middleware(|middleware| {
-            middleware
-                .trust_proxies(&[], TrustedProxyHeaders::DEFAULT)
-                .unwrap();
-        })
+        builder
+            .with_config(config)
+            .with_middleware(|middleware, _| {
+                middleware
+                    .trust_proxies(&[], TrustedProxyHeaders::DEFAULT)
+                    .unwrap();
+            })
     })
     .await;
     let data = request(disabled, "/probe", fields, 200).await;

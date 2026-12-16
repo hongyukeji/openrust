@@ -473,15 +473,14 @@ async fn rp(op: &Arc<Op>, mysql: &str, name: &str, user_id: i64) -> Rp {
         },
     );
     let settings=[("app".into(),json!({"key":name.repeat(32),"env":"testing"})),("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":mysql}}})),("session".into(),json!({"driver":"database","cookie":format!("rp_{name}_session"),"table":"sessions","lottery":[0,100]})),("cache".into(),json!({"default":"database","prefix":format!("sso-{name}:"),"stores":{"database":{"driver":"database","table":"cache"}}})),("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"eloquent","model":"SsoUser"}}})),("oidc".into(),json!({"providers":{"work":{"issuer":op.base,"client_id":client,"client_secret":format!("secret-{name}"),"client_auth":"client_secret_post","redirect":redirect,"post_logout_redirect":post_logout,"leeway":1,"allow_loopback_http":true}}}))].into();
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok(Default::default()))
         .with_providers(vec![
             Box::new(Settings(settings)),
             Box::new(OidcServiceProvider),
         ])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     app.boot().await.unwrap();
     {
         use openrust::contracts::foundation::Application as _;
@@ -545,7 +544,7 @@ async fn mysql_browser_two_rps_sso_reauthentication_and_logout_boundaries() {
     };
     let node =
         std::env::var("OIDC_TEST_NODE").expect("OIDC_TEST_NODE required for browser acceptance");
-    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
+    let mut admin=Application::configure_at(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create();
     admin.boot().await.unwrap();
     let db = admin
         .make::<DatabaseManager>()

@@ -84,10 +84,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn progress_helpers_match_fixed_source_and_keep_output_style_counters() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let cases: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/progress-oracle.json"
@@ -261,10 +260,9 @@ fn register_operations() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn progress_operations_match_fixed_source_via_the_public_command_entry() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let cases: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/progress-operations-oracle.json"
@@ -307,10 +305,9 @@ fn progress_cli_fixture() {
             .into_iter()
             .map(Into::into)
             .collect();
-    let app = Application::configure(root.into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let code = runtime.block_on(app.handle_command(&arguments)).unwrap();
     std::process::exit(code);
@@ -408,10 +405,9 @@ fn register_style() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn stored_style_progress_lifecycle_and_missing_state_match_fixed_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let cases: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/progress-style-oracle.json"
@@ -449,12 +445,8 @@ async fn definitions_follow_the_owning_application_and_callbacks_can_reenter_the
     use std::{error::Error as _, sync::Arc};
     let a_root = tempfile::tempdir().unwrap();
     let b_root = tempfile::tempdir().unwrap();
-    let a = Application::configure(a_root.path().into())
-        .create()
-        .unwrap();
-    let b = Application::configure(b_root.path().into())
-        .create()
-        .unwrap();
+    let a = Application::configure_at(a_root.path().into()).create();
+    let b = Application::configure_at(b_root.path().into()).create();
     App::set_facade_application(None, async {
         assert!(matches!(
             ProgressBar::set_format_definition("owner", "outside")
@@ -738,10 +730,9 @@ async fn real_http_progress_namespaces_are_isolated_and_failures_do_not_poison_l
     for label in ["A", "B"] {
         let base = root.path().join(label);
         std::fs::create_dir_all(&base).unwrap();
-        let mut app = Application::configure(base)
-            .with_routing(Routing::default().commands(register).web(routes))
-            .create()
-            .unwrap();
+        let mut app = Application::configure_at(base)
+            .with_route_files(Routing::default().commands(register).web(routes))
+            .create();
         app.boot().await.unwrap();
         App::set_facade_application(Some(&app), async {
             ProgressBar::set_format_definition("owned", "%owner%:%current%/%max%").unwrap();
@@ -880,10 +871,9 @@ fn progress_estimates_support_extreme_resume_points_without_overflow() {
 #[tokio::test]
 async fn nan_constructor_redraw_matches_fixed_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let cases: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/progress-operations-oracle.json"

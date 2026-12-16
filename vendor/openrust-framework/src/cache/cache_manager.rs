@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use crate::redis::RedisManager;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -17,16 +19,18 @@ use crate::{
     },
     database::DatabaseManager,
     filesystem::FilesystemManager,
-    redis::RedisManager,
 };
 
+#[cfg(feature = "redis")]
+use super::RedisStore;
 use super::{
-    ArrayStore, CacheError, CacheResult, DatabaseStore, DynamoDbStore, FailoverStore, FileStore,
-    MemcachedStore, NullStore, RedisStore, Repository, SessionStore, StorageStore, backend,
-    dynamo_db_store, memcached_connector as memcached,
+    ArrayStore, CacheError, CacheResult, DatabaseStore, FailoverStore, FileStore, MemcachedStore,
+    NullStore, Repository, SessionStore, StorageStore, backend, memcached_connector as memcached,
     memoized_store::{MemoizedRepositories, MemoizedStore},
     store_registry::StoreRegistry,
 };
+#[cfg(feature = "dynamodb")]
+use super::{DynamoDbStore, dynamo_db_store};
 
 use crate::config::cache::StoreConfig;
 
@@ -86,6 +90,7 @@ pub(super) struct CacheManagerState {
     config: Arc<dyn Config>,
     database: Arc<DatabaseManager>,
     base: PathBuf,
+    #[cfg(feature = "redis")]
     redis: Arc<RedisManager>,
     stores: StoreRegistry,
     registered: RwLock<HashMap<String, Registered>>,
@@ -122,6 +127,7 @@ enum Options {
         options: Option<memcached::Options>,
         servers: Vec<memcached::Server>,
     },
+    #[cfg(feature = "dynamodb")]
     Dynamodb(dynamo_db_store::Options),
     Storage {
         disk: Option<String>,
@@ -131,6 +137,7 @@ enum Options {
         path: PathBuf,
         lock_path: Option<PathBuf>,
     },
+    #[cfg(feature = "redis")]
     Redis {
         connection: Option<String>,
         lock_connection: Option<String>,
@@ -140,10 +147,12 @@ enum Options {
 
 impl CacheManager {
     pub fn new(config: Arc<dyn Config>, database: Arc<DatabaseManager>, base: PathBuf) -> Self {
+        #[cfg(feature = "redis")]
         let redis = Arc::new(RedisManager::from_repository(config.clone()));
         let filesystem = Arc::new(FilesystemManager::new(config.clone(), base.clone()));
         Self {
             inner: Arc::new(CacheManagerState {
+                #[cfg(feature = "redis")]
                 redis,
                 filesystem,
                 config,
@@ -161,6 +170,7 @@ impl CacheManager {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(super) fn with_redis(mut self, redis: Arc<RedisManager>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("unshared cache manager")
@@ -249,6 +259,7 @@ impl CacheManager {
         }
     }
 
+    #[cfg(feature = "redis")]
     fn redis(&self) -> CacheResult<Arc<RedisManager>> {
         match self.application() {
             None => Ok(self.inner.redis.clone()),
@@ -424,8 +435,7 @@ impl CacheManager {
                 | "storage"
                 | "session"
                 | "memcached"
-                | "dynamodb"
-        )
+        ) || (cfg!(feature = "dynamodb") && driver == "dynamodb")
     }
 
     /// Registers or replaces a driver creator for future store resolutions.
@@ -706,6 +716,7 @@ impl CacheManager {
                 let client = self.inner.memcached.connect(persistent_id, settings)?;
                 Arc::new(MemcachedStore::new(client, self.prefix(&config)?))
             }
+            #[cfg(feature = "dynamodb")]
             Options::Dynamodb(options) => {
                 Arc::new(DynamoDbStore::configure(options, self.prefix(&config)?)?)
             }
@@ -732,6 +743,7 @@ impl CacheManager {
                 );
                 Arc::new(FileStore::new(path, lock_path))
             }
+            #[cfg(feature = "redis")]
             Options::Redis {
                 connection,
                 lock_connection,

@@ -142,7 +142,7 @@ impl Drop for Server {
 }
 
 async fn start(configure: impl FnOnce(&mut Middleware) + Send + Sync + 'static) -> Server {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             let mut config = std::collections::BTreeMap::from([
                 ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -158,9 +158,9 @@ async fn start(configure: impl FnOnce(&mut Middleware) + Send + Sync + 'static) 
             Ok(config)
         })
         .with_providers(vec![Box::new(Limits)])
-        .with_middleware(configure)
-        .with_routing(Routing::default().api(api).web(web))
-        .create().unwrap();
+        .with_middleware(move |middleware, _| configure(middleware))
+        .with_route_files(Routing::default().api(api).web(web))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

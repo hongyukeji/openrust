@@ -9,43 +9,42 @@ use openrust::{
 use serde_json::json;
 
 fn duplicate_first(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/jobs/{job:uuid}", || "first")?;
+    router.get("/jobs/{job:uuid}", || "first");
     Ok(())
 }
 
 fn duplicate_second(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/jobs/{job}", || "second")?;
+    router.get("/jobs/{job}", || "second");
     Ok(())
 }
 
 fn valid(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/tickets/{id}", || "get")?;
+    router.get("/tickets/{id}", || "get");
     router.on(&[openrust::http::Method::HEAD], "/tickets/{id}", || {
         openrust::http::Response::empty(StatusCode::NO_CONTENT)
-    })?;
-    router.post("/tickets/{id}", || "post")?;
-    router.domain("staff.example.test").group(|router| {
-        router.get("/tickets/{id}", || "staff")?;
+    });
+    router.post("/tickets/{id}", || "post");
+    router.domain("staff.example.test").try_group(|router| {
+        router.get("/tickets/{id}", || "staff");
         Ok(())
     })?;
     router.group_with(RouteGroup::new().prefix("/fallback"), |router| {
-        router.fallback(|| "older")?;
-        router.fallback(|| "newer")?;
+        router.fallback(|| "older");
+        router.fallback(|| "newer");
         Ok(())
     })?;
     Ok(())
 }
 
 fn duplicate_app(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .routes(duplicate_first)
                 .routes(duplicate_second),
         )
         .create()
-        .unwrap()
 }
 
 #[tokio::test]
@@ -77,7 +76,7 @@ async fn distinct_methods_and_domains_keep_their_own_routes() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().routes(valid))
+            .with_route_files(Routing::default().routes(valid))
     })
     .unwrap();
     app.get("/tickets/1")

@@ -1,5 +1,7 @@
 # Redis
 
+將快取、工作階段或佇列切換到 Redis 前啟用 `redis`。Horizon 依賴 Redis。記錄 Redis 命令使用 `telescope,redis`，跨節點廣播使用 `reverb,redis`。單節點 Reverb 可獨立執行。
+
 在應用程式作用域中呼叫 `openrust::redis::manager()`，或將 `config::redis::Redis` 傳給 `RedisManager::new(&settings)`。`default_connection()` 和 `connection("reports")` 回傳型別化連線，設定錯誤在解析對應名稱時回傳。設定儲存庫和底層連線呼叫請遷移至 `RedisManager::from_repository(repository)`、`raw_connection(Some("reports"))` 和 `purge_raw(None)`。
 
 型別化連線和叢集節點的 URL 不得為空。型別化管理器可使用 `client`、`options` 和 `clusters` 作為連線名稱。匯出至 `database.redis` 或透過 Facade 註冊時，這些名稱仍為保留欄位。

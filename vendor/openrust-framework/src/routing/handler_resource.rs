@@ -348,9 +348,9 @@ impl Drop for ResourceRoutes<'_> {
     fn drop(&mut self) {
         if !std::thread::panicking()
             && let Err(error) = self.register()
-            && self.router.resource_registration_error.is_none()
+            && self.router.registration_error.is_none()
         {
-            self.router.resource_registration_error = Some(error);
+            self.router.registration_error = Some(error);
         }
     }
 }

@@ -127,7 +127,7 @@ async fn registrar_discovers_crate_consumers_once_per_application() {
                     ("app".into(), serde_json::json!({"name":"discover","env":"testing","locale":"en"})),
                     ("cache".into(), serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ].into()))
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/discovery", || async {
                         openrust::event::dispatch(DiscoveryEvent).await?;
                         let label = openrust::resolve::<DiscoveredLabel>().await?;
@@ -276,7 +276,7 @@ fn host(name: &'static str) -> TestApp {
                 assert_eq!(app.container().make::<Label>()?.0, name);
                 Ok(())
             })
-            .with_routing(Routing::default().web(routes).commands(commands))
+            .with_route_files(Routing::default().web(routes).commands(commands))
     })
     .unwrap()
 }
@@ -348,7 +348,7 @@ async fn provider_catalog_matches_http_and_artisan_registration() {
                 providers.add(ApplicationProvider).add(Package);
             })
             .with_providers(vec![Box::new(DeferredProvider::new(|| DeferredProbe))])
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|| {
                         Route::get("/providers", || async {

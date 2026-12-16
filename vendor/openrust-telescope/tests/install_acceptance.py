@@ -27,7 +27,7 @@ def main():
         files = ['config/telescope.rs', 'config/mod.rs', 'app/providers/telescope_service_provider.rs', 'app/providers/mod.rs', 'bootstrap/providers.rs']
         first = {relative: (root / relative).read_text() for relative in files}
         assert 'mod telescope;' in first['config/mod.rs']
-        assert '("telescope".to_owned(), telescope::load(env)?),' in first['config/mod.rs']
+        assert 'values.insert("telescope".to_owned(), telescope::load(env)?);' in first['config/mod.rs']
         assert first['bootstrap/providers.rs'].count('Box::new(crate::app::providers::telescope_service_provider::TelescopeServiceProvider)') == 1
         run('telescope:install')
         assert first == {relative: (root / relative).read_text() for relative in files}

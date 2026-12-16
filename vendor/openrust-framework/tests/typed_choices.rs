@@ -52,8 +52,8 @@ async fn store(Valid(order): Valid<Order>) -> Json<Value> {
 #[tokio::test]
 async fn declared_choices_use_decoded_types_over_real_json_and_forms() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/orders", store)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/orders", store);
             Ok(())
         }))
     })

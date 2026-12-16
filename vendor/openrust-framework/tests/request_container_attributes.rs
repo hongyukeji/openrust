@@ -208,14 +208,14 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
         })
     });
     router
-        .get("/items/{id}/{slug}", probe)?
+        .get("/items/{id}/{slug}", probe)
         .middleware(Arc::new(SubstituteBindings));
-    router.get("/auth/{id}", ControllerDispatcher::new(AuthProbe::show))?;
-    router.get("/selected/{id}", ControllerDispatcher::new(AuthProbe::show))?;
-    router.get("/resolve/{id}", resolve_auth)?;
-    router.get("/cancel/{id}", resolve_auth)?;
-    router.get("/invalid-guard/{id}", invalid_guard)?;
-    router.get("/resolver/{id}", resolver_probe)?;
+    router.get("/auth/{id}", ControllerDispatcher::new(AuthProbe::show));
+    router.get("/selected/{id}", ControllerDispatcher::new(AuthProbe::show));
+    router.get("/resolve/{id}", resolve_auth);
+    router.get("/cancel/{id}", resolve_auth);
+    router.get("/invalid-guard/{id}", invalid_guard);
+    router.get("/resolver/{id}", resolver_probe);
     Ok(router)
 }
 
@@ -325,7 +325,7 @@ async fn transport(
 }
 
 async fn server(label: &'static str) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 (
@@ -345,15 +345,14 @@ async fn server(label: &'static str) -> (SocketAddr, tokio::task::JoinHandle<()>
             ]
             .into())
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware.append(Arc::new(Attach(label)));
         })
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .create()
-        .unwrap();
+        .create();
     app.container().register_class(descriptor()).unwrap();
     app.container().register_class(auth_descriptor()).unwrap();
     let mut kernel = Kernel::new(app);

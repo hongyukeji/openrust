@@ -24,10 +24,9 @@ impl<const REGISTER: bool> ServiceProvider for Reject<REGISTER> {
     }
 }
 async fn verify<const REGISTER: bool>() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(Reject::<REGISTER>)])
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app, Artisan::new());
     let mut output = Output::default();
     assert_eq!(kernel.handle(&["list".into()], &mut output).await, 1);

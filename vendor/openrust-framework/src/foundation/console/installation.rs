@@ -69,6 +69,23 @@ impl<'a> SourceInstallation<'a> {
     /// Wire an explicitly published `config/{name}.rs` with a `load(env)` entry.
     /// Uses the installation's existing source lock and preserves existing hooks.
     pub fn register_configuration(&self, name: &str) -> Result<(), ConsoleError> {
+        Self::configuration(self.root(), name, None)
+    }
+
+    /// 仅在应用启用对应 Cargo 特性时编译发布的配置模块并读取其环境变量。
+    pub fn register_optional_configuration(
+        &self,
+        name: &str,
+        feature: &str,
+    ) -> Result<(), ConsoleError> {
+        Self::configuration(self.root(), name, Some(feature))
+    }
+
+    pub(super) fn configuration(
+        root: &Path,
+        name: &str,
+        feature: Option<&str>,
+    ) -> Result<(), ConsoleError> {
         if name.is_empty()
             || !name.bytes().enumerate().all(|(index, byte)| {
                 byte == b'_' || byte.is_ascii_alphabetic() || (index > 0 && byte.is_ascii_digit())
@@ -78,15 +95,17 @@ impl<'a> SourceInstallation<'a> {
                 "Configuration module must be a Rust identifier.",
             ));
         }
-        let path = self.root().join("config/mod.rs");
-        if !self.root().join(format!("config/{name}.rs")).is_file() {
+        let path = root.join("config/mod.rs");
+        if !root.join(format!("config/{name}.rs")).is_file() {
             return Err(ConsoleError::new(format!(
                 "Publish config/{name}.rs before registering its loader."
             )));
         }
         let source = super::source_edit::read(&path)?;
         let mut updated = source.clone();
-        if !source.lines().any(|line| {
+        if let Some(feature) = feature {
+            updated = super::source_edit::declare_module(&source, name, Some(feature))?;
+        } else if !source.lines().any(|line| {
             [
                 format!("mod {name};"),
                 format!("pub mod {name};"),
@@ -107,12 +126,21 @@ impl<'a> SourceInstallation<'a> {
             .filter(|character| !character.is_whitespace())
             .collect();
         if !compact.contains(&format!("(\"{name}\".")) {
-            updated = super::source_edit::insert_before(
-                &updated,
-                &path,
-                &format!("(\"{name}\".to_owned(), {name}::load(env)?),"),
-                |line| line.trim_start().starts_with("(\"services\".to_owned(),"),
-            )?;
+            let entry = format!(r#"("{name}".to_owned(), {name}::load(env)?)"#);
+            updated = if let Some(feature) = feature {
+                super::source_edit::insert_before(
+                    &updated,
+                    &path,
+                    &format!(
+                        "openrust::register_extension!({feature:?}, {{ values.insert{entry}; }});"
+                    ),
+                    |line| line.trim() == "Ok(values)",
+                )?
+            } else {
+                super::source_edit::insert_before(&updated, &path, &format!("{entry},"), |line| {
+                    line.trim_start().starts_with("(\"services\".to_owned(),")
+                })?
+            };
         }
         super::source_edit::replace(&path, &source, &updated)
     }
@@ -184,7 +212,7 @@ impl<'a> SourceInstallation<'a> {
             return Ok(());
         }
         let registration = match feature {
-            Some(feature) => format!("#[cfg(feature = \"{feature}\")]\n    Box::new({qualified}),"),
+            Some(feature) => format!("@ \"{feature}\" => Box::new({qualified}),"),
             None => format!("Box::new({qualified}),"),
         };
         let updated =

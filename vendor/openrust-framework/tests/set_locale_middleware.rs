@@ -78,7 +78,7 @@ impl Root {
         } else {
             let _ = fs::remove_file(&parameter_path);
         }
-        let app = Application::configure(self.0.clone())
+        let app = Application::configure_at(self.0.clone())
             .with_config(|base, env| {
                 let mut app = serde_json::json!({"locale":env.get_utf8("APP_LOCALE")?.unwrap_or("en"), "fallback_locale":"en"});
                 if let Ok(bytes) = fs::read(base.join("locale-query.json")) { app["locale_query_parameter"] = serde_json::from_slice(&bytes).unwrap(); }
@@ -86,8 +86,8 @@ impl Root {
                 Ok(BTreeMap::from([("app".into(), app)]))
             })
             .with_providers(vec![Box::new(Observer(events))])
-            .with_middleware(configure)
-            .with_routing(Routing::default().web(|| {
+            .with_middleware(move |middleware, _| configure(middleware))
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/", inspect)?;
                 Route::get("/switch", switch)?;
                 Route::get("/boundary", language_boundary)?;
@@ -107,10 +107,10 @@ impl Root {
                     Config::set("app", serde_json::json!({})).unwrap();
                     Response::from("replaced")
                 })?;
-                Route::group(openrust::routing::RouteGroup::new().middleware(Arc::new(SetLocale::new(&["fr"]).unwrap())), |router| { router.get("/route", inspect)?; Ok(()) })?;
+                Route::group(openrust::routing::RouteGroup::new().middleware(Arc::new(SetLocale::new(&["fr"]).unwrap())), |router| { router.get("/route", inspect); Ok(()) })?;
                 Ok(())
             }))
-            .create().unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         kernel
@@ -228,19 +228,18 @@ async fn default_stack_detects_languages_without_application_registration() {
 #[tokio::test]
 async fn minimal_applications_use_the_configured_locale_on_the_first_request() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"locale":"de"}),
             )]))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     for (header, expected) in [("", "de|Hallo"), ("zh-CN", "zh-Hans|你好")] {
@@ -257,7 +256,7 @@ async fn minimal_applications_use_the_configured_locale_on_the_first_request() {
 #[tokio::test]
 async fn minimal_applications_without_locale_report_a_configuration_error() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_exceptions(|exceptions| {
             exceptions.render::<ConfigError>(|error, _| {
                 Some(Response::new((
@@ -266,12 +265,11 @@ async fn minimal_applications_without_locale_report_a_configuration_error() {
                 )))
             });
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let (status, _, body) = send(&kernel, "/", "zh-CN").await;
@@ -735,17 +733,17 @@ async fn exact_callback_tags_keep_regions_and_extensions_without_browser_mapping
 #[tokio::test]
 async fn cloned_route_instances_keep_independent_candidates_and_callbacks() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"locale":"en"}),
             )]))
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.set_locale(&[]).unwrap();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             let mut first = SetLocale::new(&["en", "fr"]).unwrap();
             first.locale_using(|_| Ok(Some("fr".into())));
             let mut second = first.clone();
@@ -755,21 +753,20 @@ async fn cloned_route_instances_keep_independent_candidates_and_callbacks() {
             Route::group(
                 openrust::routing::RouteGroup::new().middleware(Arc::new(first)),
                 |router| {
-                    router.get("/first", inspect)?;
+                    router.get("/first", inspect);
                     Ok(())
                 },
             )?;
             Route::group(
                 openrust::routing::RouteGroup::new().middleware(Arc::new(second)),
                 |router| {
-                    router.get("/second", inspect)?;
+                    router.get("/second", inspect);
                     Ok(())
                 },
             )?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     for _ in 0..3 {
@@ -823,12 +820,12 @@ async fn session_kernel(root: &Root, global: bool, locale_before_session: bool) 
         routing::MiddlewareEntry,
         session::middleware::StartSession,
     };
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok(BTreeMap::from([
             ("app".into(), serde_json::json!({"locale":"en", "fallback_locale":"en", "key":"a".repeat(32)})),
             ("session".into(), serde_json::json!({"driver":"array", "cookie":"locale_session", "lottery":[0,100]})),
         ])))
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             if global {
                 middleware.set_locale(&["en", "fr"]).unwrap();
                 middleware.locale_using(session_locale);
@@ -842,11 +839,11 @@ async fn session_kernel(root: &Root, global: bool, locale_before_session: bool) 
             if !locale_before_session { entries.push(locale); }
             middleware.group("web", entries);
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/seed", seed_session)?;
             Route::get("/", private_session)?;
             Ok(())
-        })).create().unwrap();
+        })).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     kernel
@@ -900,14 +897,14 @@ async fn session_rules_require_correct_group_order_and_keep_private_cache_policy
 #[tokio::test]
 async fn callback_source_errors_are_visible_to_registered_exception_renderers() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 serde_json::json!({"locale":"en"}),
             )]))
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.locale_using(|_| {
                 Err(HttpError::Internal {
                     source: Box::new(std::io::Error::other("语言来源暂不可用")),
@@ -922,12 +919,11 @@ async fn callback_source_errors_are_visible_to_registered_exception_renderers() 
                 )))
             });
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let (status, _, body) = send(&kernel, "/", "en").await;

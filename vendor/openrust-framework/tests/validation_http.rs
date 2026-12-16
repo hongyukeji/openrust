@@ -697,16 +697,15 @@ async fn transport(
 fn configure_validation_app(
     root: PathBuf,
 ) -> openrust::foundation::configuration::ApplicationBuilder {
-    Application::configure(root).with_config(|_, _| {
+    Application::configure_at(root).with_config(|_, _| {
         Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
     })
 }
 
 async fn start(root: PathBuf) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = configure_validation_app(root)
-        .with_routing(Routing::default().api(register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(register))
+        .create();
     serve(app).await
 }
 
@@ -769,13 +768,12 @@ async fn form_requests_validate_and_translate_concurrent_real_http_requests() {
         r#"{"(and :count more error)":"（另有 :count 条错误）"}"#,
     )
     .unwrap();
-    let app = Application::configure(root.clone())
+    let app = Application::configure_at(root.clone())
         .with_config(|_, _| {
             Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
         })
-        .with_routing(Routing::default().api(register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(register))
+        .create();
     let (address, server) = serve(app).await;
 
     let (en, zh, deny) = tokio::join!(
@@ -975,16 +973,15 @@ async fn database_validation_uses_mysql_write_connection_over_real_http() {
     }
     let root = std::env::temp_dir().join(&prefix);
     std::fs::create_dir(&root).unwrap();
-    let app = Application::configure(root.clone())
+    let app = Application::configure_at(root.clone())
         .with_config(|base, _| {
             Ok(presence_config(
                 &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })
-        .with_routing(Routing::default().api(register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(register))
+        .create();
     let (address, server) = serve(app).await;
     let call = |mode, payload, status| send(address, mode, payload, false, status);
     assert_eq!(
@@ -1324,15 +1321,11 @@ async fn validates_typed_multipart_files_in_form_requests_over_real_http() {
 }
 
 fn validation_png(width: u32, height: u32) -> Vec<u8> {
-    use ::image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
     let mut output = Vec::new();
-    PngEncoder::new(&mut output)
-        .write_image(
-            &vec![0; (width * height) as usize],
-            width,
-            height,
-            ExtendedColorType::L8,
-        )
+    png::Encoder::new(&mut output, width, height)
+        .write_header()
+        .unwrap()
+        .write_image_data(&vec![0; (width * height) as usize])
         .unwrap();
     output
 }
@@ -1913,24 +1906,33 @@ async fn validates_upload_dimensions_and_encoding_over_real_http() {
             json!(["The attachments.0 field has invalid image dimensions."])
         );
     }
-    use openrust::image::{Format, ImageManager, Limits};
-    let image = ImageManager::new(Limits::default()).from_bytes(square.clone());
-    for format in [Format::Jpeg, Format::Webp, Format::Avif, Format::Heic] {
-        let bytes = image.clone().encode(format).to_bytes().await.unwrap();
-        let mode = if format == Format::Heic {
-            "dimensions-heic"
-        } else {
-            "dimensions"
-        };
-        upload_file(
-            address,
-            mode,
-            &format!("size.{}", format.extension()),
-            "application/octet-stream",
-            &bytes,
-            200,
-        )
-        .await;
+    #[cfg(feature = "image")]
+    {
+        use openrust::image::{Format, ImageManager, Limits};
+        let image = ImageManager::new(Limits::default()).from_bytes(square.clone());
+        for format in [
+            Format::Jpeg,
+            Format::Webp,
+            #[cfg(feature = "avif")]
+            Format::Avif,
+            Format::Heic,
+        ] {
+            let bytes = image.clone().encode(format).to_bytes().await.unwrap();
+            let mode = if format == Format::Heic {
+                "dimensions-heic"
+            } else {
+                "dimensions"
+            };
+            upload_file(
+                address,
+                mode,
+                &format!("size.{}", format.extension()),
+                "application/octet-stream",
+                &bytes,
+                200,
+            )
+            .await;
+        }
     }
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
     upload_file(
@@ -2069,17 +2071,15 @@ async fn route_and_controller_arguments_resolve_form_requests_before_actions() {
     let calls = Arc::new(AtomicUsize::new(0));
     let forms = Arc::new(AtomicUsize::new(0));
     let default_app = configure_validation_app(root.clone())
-        .with_routing(Routing::default().api(inject_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(inject_routes))
+        .create();
     let bound_app = configure_validation_app(root)
         .with_providers(vec![Box::new(InjectionProvider {
             calls: calls.clone(),
             forms: forms.clone(),
         })])
-        .with_routing(Routing::default().api(inject_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(inject_routes))
+        .create();
     let (default_addr, default_server) = serve(default_app).await;
     let (bound_addr, bound_server) = serve(bound_app).await;
     let (default, direct, resource) = tokio::join!(
@@ -2574,9 +2574,8 @@ async fn registered_validation_extensions_reach_real_http_and_remain_app_isolate
     for allowed in ["A", "B"] {
         let app = configure_validation_app(root.clone())
             .with_providers(vec![Box::new(ExtensionProvider(allowed))])
-            .with_routing(Routing::default().api(extension_routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().api(extension_routes))
+            .create();
         servers.push(serve(app).await);
     }
     let (a, b, rejected_a, rejected_b) = tokio::join!(

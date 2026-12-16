@@ -125,9 +125,7 @@ async fn force_fill_hashes_secrets_and_keeps_other_tasks_and_error_paths_guarded
         Some(&Value::Bool(true))
     );
     // Lazy MySQL connection: no database I/O is used by these in-memory hash assignments.
-    let mut app = openrust::foundation::Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = openrust::foundation::Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app
         .container()
@@ -217,8 +215,8 @@ fn http_routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.get("/create", http_create)?;
-    router.get("/invalid", http_invalid)?;
+    router.get("/create", http_create);
+    router.get("/invalid", http_invalid);
     Ok(router)
 }
 fn http_error(source: DatabaseError) -> openrust::http::HttpError {
@@ -296,16 +294,15 @@ async fn mysql_http_force_fill_persists_hashes_renders_errors_and_recovers() {
     if url.is_none() {
         return;
     }
-    let mut app = openrust::foundation::Application::configure(std::env::temp_dir())
+    let mut app = openrust::foundation::Application::configure_at(std::env::temp_dir())
         .with_config(configuration)
-        .with_routing(openrust::foundation::configuration::Routing::new(
+        .with_route_files(openrust::foundation::configuration::Routing::new(
             http_routes,
         ))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let db = app
         .container()

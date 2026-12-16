@@ -31,7 +31,7 @@ fn project() -> TestProject {
     for (name, content) in [
         (
             "Cargo.toml",
-            "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n\n[features]\nsanctum=[]\nreverb=[]\npassport=[]\nfortify=[]\nsocialite=[]\noidc=[]\n",
+            "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n\n[features]\nsanctum=[]\ngrpc=[]\nsms=[]\nredis=[]\nsearch=[]\ninertia=[]\nreverb=[]\npassport=[]\nfortify=[]\nsocialite=[]\noidc=[]\n",
         ),
         ("bootstrap/app.rs", "custom bootstrap\n"),
         (
@@ -250,7 +250,7 @@ fn individual_installer_rejects_concurrent_source_mutation() {
     drop(lock);
     fs::write(
         root.path().join("bootstrap/app.rs"),
-        ".with_middleware(|_| {})\n",
+        ".with_middleware(|_, _| {})\n",
     )
     .unwrap();
     let retry = run(root.path(), &["install:grpc"]);
@@ -332,7 +332,18 @@ fn sms_credentials_are_required_without_writing_configuration() {
         let root = project();
         let original = format!("APP_ENV=local\nSMS_DRIVER={driver}\n");
         fs::write(root.path().join(".env"), &original).unwrap();
-        let result = run(root.path(), &["install:init", "--no-interaction"]);
+        assert!(
+            run(
+                root.path(),
+                &["install:init", "--dry-run", "--extensions=api"]
+            )
+            .status
+            .success()
+        );
+        let result = run(
+            root.path(),
+            &["install:init", "--no-interaction", "--extensions=sms"],
+        );
         assert!(!result.status.success());
         assert!(String::from_utf8_lossy(&result.stderr).contains(key));
         assert_eq!(
@@ -528,8 +539,7 @@ fn init_preflights_passkey_origins_before_source_or_connection_changes() {
         assert!(!result.status.success(), "{origin}");
         let error = String::from_utf8_lossy(&result.stderr);
         assert!(
-            error.contains("Passkeys requires an exact HTTPS APP_URL")
-                || (origin.ends_with("#fragment") && error.contains("filesystems.disks.web.url")),
+            error.contains("Passkeys requires an exact HTTPS APP_URL"),
             "{origin}: {error}"
         );
         assert_eq!(
@@ -541,7 +551,7 @@ fn init_preflights_passkey_origins_before_source_or_connection_changes() {
             root.path(),
             &["install:init", "--dry-run", "--extensions=fortify"],
         );
-        assert_eq!(fortify.status.success(), !origin.ends_with("#fragment"));
+        assert!(fortify.status.success(), "{origin}");
     }
     for origin in ["http://localhost:8000", "https://example.test"] {
         fs::write(

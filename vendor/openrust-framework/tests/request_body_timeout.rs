@@ -12,9 +12,10 @@ use axum::body::Bytes;
 use openrust::{
     config::{ConfigError, Environment},
     contracts::http::Kernel as _,
+    foundation::configuration::Routing,
     foundation::{Application, http::Kernel},
     http::{Body, HttpError, Request, Response, StatusCode},
-    routing::{Router, Routing},
+    routing::Router,
 };
 use serde_json::{Value, json};
 
@@ -41,27 +42,27 @@ async fn multipart(mut request: Request) -> Result<Response, HttpError> {
 }
 
 async fn kernel(root: &Path, disable: bool) -> Arc<Kernel> {
-    let mut builder = Application::configure(root.to_owned())
+    let mut builder = Application::configure_at(root.to_owned())
         .with_config(configuration)
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .api(|router: &mut Router| {
-                    router.put("/raw", raw)?;
-                    router.put("/upload", multipart)?;
-                    router.post("/spoof", || "unexpected")?;
-                    router.patch("/spoof", buffered_upload)?;
-                    router.post("/multipart", buffered_upload)?;
+                    router.put("/raw", raw);
+                    router.put("/upload", multipart);
+                    router.post("/spoof", || "unexpected");
+                    router.patch("/spoof", buffered_upload);
+                    router.post("/multipart", buffered_upload);
                     Ok(())
                 })
                 .web(|router: &mut Router| {
-                    router.put("/checked", || "unexpected")?;
+                    router.put("/checked", || "unexpected");
                     Ok(())
                 }),
         );
     if disable {
         builder = builder.with_env("DISABLE_BODY_TIMEOUT", "1");
     }
-    let mut kernel = Kernel::new(builder.create().unwrap());
+    let mut kernel = Kernel::new(builder.create());
     kernel.bootstrap().await.unwrap();
     Arc::new(kernel)
 }

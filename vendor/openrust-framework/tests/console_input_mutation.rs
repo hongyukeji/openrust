@@ -117,7 +117,7 @@ impl Command for Echo {
 async fn edited_input_keeps_definition_identity_for_the_kernel_contract() {
     use openrust::contracts::console::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into()).create().unwrap();
+    let app = Application::configure_at(root.path().into()).create();
     let definition = CommandDefinition::from_signature("edit {user}").unwrap();
     let mut input = definition.parse(&["Ada".into()]).unwrap();
     input.set_argument("user", ["Grace"]).unwrap();
@@ -189,11 +189,10 @@ async fn real_http_and_independent_artisan_keep_global_options_and_mutations_con
     use axum::handler::Handler as _;
     use openrust::{contracts::http::Kernel as _, foundation::http::Kernel};
     fn app(root: &Path) -> Application {
-        Application::configure(root.into())
+        Application::configure_at(root.into())
             .with_config(config)
-            .with_routing(Routing::default().commands(commands).web(routes))
+            .with_route_files(Routing::default().commands(commands).web(routes))
             .create()
-            .unwrap()
     }
     if let Ok(root) = std::env::var("EDITED_INPUT_ROOT") {
         assert_eq!(
@@ -313,7 +312,7 @@ async fn application_metadata_matches_global_input_vectors_without_losing_native
         }
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into()).create().unwrap();
+    let app = Application::configure_at(root.path().into()).create();
     let mut console = openrust::console::Application::new();
     console
         .add_command(Box::new(Globals(CommandDefinition::new(

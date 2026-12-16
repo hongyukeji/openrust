@@ -138,10 +138,10 @@ fn configure(
     app: openrust::foundation::configuration::ApplicationBuilder,
 ) -> openrust::foundation::configuration::ApplicationBuilder {
     app.with_config(|base, _| Ok(settings(base)))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/posts", store)?;
-            router.patch("/posts", patch)?;
-            router.put("/posts", rename)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/posts", store);
+            router.patch("/posts", patch);
+            router.put("/posts", rename);
             Ok(())
         }))
 }
@@ -160,9 +160,7 @@ async fn typed_fill_writes_only_declared_model_fields_over_http() {
         &[],
     ).await.unwrap();
 
-    let app = configure(Application::configure(root.path().into()))
-        .create()
-        .unwrap();
+    let app = configure(Application::configure_at(root.path().into())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

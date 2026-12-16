@@ -100,7 +100,7 @@ async fn verify_startup(
     .unwrap();
 
     let release = Arc::new(Notify::new());
-    let app = Application::configure(directory.path().to_path_buf())
+    let app = Application::configure_at(directory.path().to_path_buf())
         .with_config(|base, _| {
             let port: u16 = std::fs::read_to_string(base.join("port"))
                 .unwrap()
@@ -124,9 +124,8 @@ async fn verify_startup(
             release: release.clone(),
             fail,
         })])
-        .with_routing(Routing::default().health(health))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().health(health))
+        .create();
 
     if custom_storage {
         app.use_storage_path(&storage).unwrap();

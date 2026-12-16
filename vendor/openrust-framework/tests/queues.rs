@@ -174,10 +174,10 @@ fn send_batch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/queue/{driver}", send)?;
-    router.get("/queue/chain/{kind}", send_chain)?;
-    router.get("/queue/chain/{driver}/{kind}", send_chain)?;
-    router.get("/queue/batch/{driver}/retry-window", send_batch)?;
+    router.get("/queue/{driver}", send);
+    router.get("/queue/chain/{kind}", send_chain);
+    router.get("/queue/chain/{driver}/{kind}", send_chain);
+    router.get("/queue/batch/{driver}/retry-window", send_batch);
     Ok(router)
 }
 
@@ -221,13 +221,12 @@ async fn application(
     redis_port: Option<u16>,
     table: &str,
 ) -> (Application, Arc<QueueManager>, Connection, Arc<Handler>) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
     config.set("database.default", json!("queue-test")).unwrap();
@@ -946,6 +945,7 @@ async fn database_queue_over_http_on_sql_server() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_queue_over_http_and_blocking_reservation() {
     let port = std::env::var("TEST_REDIS_PORT").ok();
     assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
@@ -1010,6 +1010,7 @@ async fn redis_queue_over_http_and_blocking_reservation() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_queue_rounds_absolute_enqueue_and_chain_deadlines_up() {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1097,6 +1098,7 @@ async fn beanstalkd_relative_retry_window_over_http() {
 }
 
 #[tokio::test]
+#[cfg(feature = "sqs")]
 async fn sqs_relative_retry_window_over_http() {
     let endpoint = std::env::var("TEST_RETRY_SQS_ENDPOINT").ok();
     assert!(endpoint.is_some() || std::env::var_os("REQUIRE_QUEUE_RETRY_SQS").is_none());
@@ -1183,6 +1185,7 @@ async fn verify_relative_retry_window(
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_worker_returns_a_reservation_if_the_second_check_denies_it() {
     use openrust::{queue::console::WorkCommand, testing::TestApp};
     let port = std::env::var("TEST_REDIS_PORT").ok();

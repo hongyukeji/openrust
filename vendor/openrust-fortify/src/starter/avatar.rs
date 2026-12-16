@@ -204,11 +204,11 @@ fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>() -> Result<(), Ro
         ));
     Route::group(group, |router| {
         router
-            .post("/user/profile-photo", web_store::<M>)?
+            .post("/user/profile-photo", web_store::<M>)
             .middleware_name("throttle:10,1")
             .name("user.photo.store");
         router
-            .delete("/user/profile-photo", web_destroy::<M>)?
+            .delete("/user/profile-photo", web_destroy::<M>)
             .middleware_name("throttle:10,1")
             .name("user.photo.destroy");
         Ok(())

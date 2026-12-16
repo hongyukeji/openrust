@@ -36,9 +36,7 @@ fn language_path_initialization_and_contract_preserve_legacy_priority() {
         if legacy {
             fs::create_dir_all(root.path().join("resources/lang")).unwrap();
         }
-        let app = Application::configure(root.path().to_path_buf())
-            .create()
-            .unwrap();
+        let app = Application::configure_at(root.path().to_path_buf()).create();
         let expected = app
             .base_path()
             .join(if legacy { "resources/lang" } else { "lang" });
@@ -196,9 +194,7 @@ async fn publish_uses_default_and_legacy_roots_without_overwriting_custom_files(
             vec!["lang:publish"],
             vec!["lang:publish", "--force"],
         ] {
-            let app = Application::configure(root.path().to_path_buf())
-                .create()
-                .unwrap();
+            let app = Application::configure_at(root.path().to_path_buf()).create();
             let status = app
                 .handle_command(
                     &arguments

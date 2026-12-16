@@ -64,13 +64,13 @@ fn fixture() -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.post("/upload/inspect", inspect)?;
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.post("/upload/inspect", inspect);
                 router.post("/upload/preserve", || {
                     Response::empty(StatusCode::TEMPORARY_REDIRECT)
                         .header(http::header::LOCATION, "/upload/inspect".parse().unwrap())
-                })?;
-                router.post("/upload/avatar", validate_avatar)?;
+                });
+                router.post("/upload/avatar", validate_avatar);
                 Ok(())
             }))
     })

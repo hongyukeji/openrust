@@ -92,14 +92,14 @@ async fn deferred_view_provider_preserves_application_precedence_and_refreshes_j
                 #[cfg(feature = "minijinja")]
                 views.minijinja(|environment| environment.add_global("winner", "application"));
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.get("/report", || view("reports::report", ()))?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.get("/report", || view("reports::report", ()));
                 router.get("/late", || async {
                     App::get_instance()?.make::<LateViewService>().await?;
                     Ok::<_, HttpError>(view("reports::report", ()))
-                })?;
-                router.get("/explicit-late", || view("reports::report.late", ()))?;
-                router.get("/jinja-cache", || view("cache", ()))?;
+                });
+                router.get("/explicit-late", || view("reports::report.late", ()));
+                router.get("/jinja-cache", || view("cache", ()));
                 Ok(())
             }))
     })
@@ -181,7 +181,7 @@ async fn minijinja_caches_templates_per_application_and_keeps_request_data_scope
                             environment.add_global("application_label", label);
                         });
                     })
-                    .with_routing(Routing::default().web(|| {
+                    .with_route_files(Routing::default().web(|| {
                         Route::get("/cached/{value}", |mut request: Request| async move {
                             let value = request.route("value").unwrap().to_owned();
                             request.session_mut()?.put("value", json!(value))?;
@@ -238,14 +238,14 @@ async fn minijinja_date_javascript_and_attribute_helpers_render_over_http() {
     use openrust::contracts::foundation::Application as _;
 
     let mut app = openrust::testing::TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|router: &mut Router| {
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
             router.get("/formatted", || {
                 view("formatted", ())
                     .with("unsafe_text", "a\" b<&")
                     .with("script_data", "</script>")
-            })?;
-            router.get("/bad-timezone", || view("bad-timezone", ()))?;
-            router.get("/bad-attribute", || view("bad-attribute", ()))?;
+            });
+            router.get("/bad-timezone", || view("bad-timezone", ()));
+            router.get("/bad-attribute", || view("bad-attribute", ()));
             Ok(())
         }))
     })
@@ -315,7 +315,7 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                 config.set("session.driver", "array".into())?;
                 Ok(())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .assets("theme", BASE)
                     .web(|| {
@@ -344,19 +344,19 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                         Ok(())
                     })
                     .routes(|router: &mut Router| {
-                        router.get("/jinja-no-session", || view("form", ()))?;
-                        router.get("/jinja-errors", || view("errors-empty", ()))?;
-                        router.get("/jinja-block", || view("blocks", ()).fragment("summary"))?;
+                        router.get("/jinja-no-session", || view("form", ()));
+                        router.get("/jinja-errors", || view("errors-empty", ()));
+                        router.get("/jinja-block", || view("blocks", ()).fragment("summary"));
                         router.get("/jinja-mail-text", || async {
                             ContextMail::Plain.to_response().await
-                        })?;
+                        });
                         router.get("/jinja-mail-html", || async {
                             ContextMail::Html.to_response().await
-                        })?;
+                        });
                         router.get("/jinja-assets", || {
                             Vite::use_csp_nonce(Some("template-nonce")).unwrap();
                             view("assets", ())
-                        })?;
+                        });
                         Ok(())
                     }),
             )
@@ -539,7 +539,7 @@ async fn template_context_is_preserved_by_http_and_mail_consumers() {
                 .with_views(|views, _| {
                     views.engine("ctx", ContextEngine).share("label", "global");
                 })
-                .with_routing(
+                .with_route_files(
                     Routing::default()
                         .web(|| {
                             Route::get("/context", |mut request: Request| async move {
@@ -564,20 +564,20 @@ async fn template_context_is_preserved_by_http_and_mail_consumers() {
                             Ok(())
                         })
                         .routes(|router: &mut Router| {
-                            router.get("/sessionless", || view("probe", ()))?;
+                            router.get("/sessionless", || view("probe", ()));
                             router.get("/mail-text", || async {
                                 ContextMail::Plain.to_response().await
-                            })?;
+                            });
                             router.get("/mail-html", || async {
                                 ContextMail::Html.to_response().await
-                            })?;
+                            });
                             router.get("/mail-markdown", || async {
                                 ContextMail::Markdown
                                     .assert_see_in_text("generated markdown text")
                                     .await;
                                 "generated mail body checked"
-                            })?;
-                            router.get("/broken", || view("probe", ()).with("broken", true))?;
+                            });
+                            router.get("/broken", || view("probe", ()).with("broken", true));
                             Ok(())
                         }),
                 )
@@ -617,7 +617,7 @@ async fn embedded_namespaces_and_custom_engines_render_over_real_http() {
         "<em>{{ $label }}</em>",
     )
     .unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -635,20 +635,19 @@ async fn embedded_namespaces_and_custom_engines_render_over_real_http() {
                 .engine("txt", TextEngine("standard"))
                 .engine(".note", TextEngine("application"));
         })
-        .with_routing(Routing::default().routes(|router: &mut Router| {
-            router.get("/preferred", || view("reports::nested.summary", ()))?;
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/preferred", || view("reports::nested.summary", ()));
             router.get("/explicit", || {
                 view("reports::nested/summary.txt", ()).with("label", "local")
-            })?;
-            router.get("/override", || view("reports::welcome", ()))?;
-            router.get("/jinja", || view("reports::jinja", ()))?;
+            });
+            router.get("/override", || view("reports::welcome", ()));
+            router.get("/jinja", || view("reports::jinja", ()));
             router.get("/fragment", || {
                 view("reports::nested.summary", ()).fragment("unsupported")
-            })?;
+            });
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server =
@@ -709,8 +708,8 @@ async fn debug_namespace_uses_live_files_until_its_source_directory_disappears()
             .with_views(move |views, _| {
                 views.namespace("reports", embedded);
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.get("/status", || view("reports::status", ()))?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.get("/status", || view("reports::status", ()));
                 Ok(())
             }))
     })
@@ -735,7 +734,7 @@ async fn debug_namespace_uses_live_files_until_its_source_directory_disappears()
 }
 
 async fn start(root: &Path, routing: Routing) -> (reqwest::Client, String, JoinHandle<()>) {
-    let app = Application::configure(root.to_path_buf())
+    let app = Application::configure_at(root.to_path_buf())
         .with_config(|root, _| {
             Ok([(
                 "app".into(),
@@ -746,9 +745,8 @@ async fn start(root: &Path, routing: Routing) -> (reqwest::Client, String, JoinH
             )]
             .into())
         })
-        .with_routing(routing)
-        .create()
-        .unwrap();
+        .with_route_files(routing)
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
@@ -793,13 +791,11 @@ async fn embedded_package_assets_follow_the_live_router_and_template_contract() 
                     "site": vendor_asset("theme", "/css/site.css"),
                     "unknown": vendor_asset("unknown", "app.css")
                 }))
-            })?;
-            router.get("/asset-page", || view("asset-page", ()))?;
-            router.get("/vendor/explicit/css/site.css", || "application route")?;
-            router.get("/vendor/theme/fallback.txt", || "application fallback")?;
-            router
-                .fallback(|| async { openrust::abort(404) })?
-                .serve_public_files_first();
+            });
+            router.get("/asset-page", || view("asset-page", ()));
+            router.get("/vendor/explicit/css/site.css", || "application route");
+            router.get("/vendor/theme/fallback.txt", || "application fallback");
+            router.fallback(|| async { openrust::abort(404) });
             Ok(())
         });
     let (client, base, server) = start(root.path(), routing).await;

@@ -44,9 +44,7 @@ impl Model for Account {
 }
 
 async fn application(config: &Json, driver: &str, rounds: u32) -> (Application, Connection) {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let container = app.container();
     let repository = container.get::<dyn Repository>("config").unwrap();

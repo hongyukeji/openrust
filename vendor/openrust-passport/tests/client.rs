@@ -102,9 +102,7 @@ fn client_projection_hides_raw_secret_and_uses_model_accessors_and_uuid_strategy
 }
 
 async fn application(rounds: u32) -> (Application, openrust::database::Connection) {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("hashing.bcrypt.rounds", json!(rounds)).unwrap();

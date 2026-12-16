@@ -166,7 +166,7 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
                     Some(openrust::http::Response::empty(StatusCode::FORBIDDEN))
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/conflict", |_: Inject<ConflictingLookup>| async {
                     "unreachable"
                 })?;
@@ -268,21 +268,19 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
 #[tokio::test]
 async fn discovery_respects_crate_selection_and_factory_lifetimes() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .discover_services("unlinked_service_crate")
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(!app.container().bound::<Word>());
     assert!(!app.config().unwrap().has("display"));
 
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .discover_services(env!("CARGO_CRATE_NAME"))
         .with_config(|_, _| {
             Ok([("display".into(), serde_json::json!({"prefix":"configured"}))].into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(app.make::<Caption>().await.unwrap().0, "configured");
     let first = app.make::<Label>().await.unwrap();

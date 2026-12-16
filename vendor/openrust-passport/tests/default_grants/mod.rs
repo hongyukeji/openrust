@@ -17,38 +17,38 @@ impl HasApiTokens for User {
 pub(super) fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::group(openrust::routing::RouteGroup::new(), |r| {
         use openrust_passport::http::middleware::CreateFreshApiToken;
-        r.get("/fresh", session)?
+        r.get("/fresh", session)
             .middleware(Arc::new(CreateFreshApiToken::using(Some("web"))));
-        r.get("/fresh-explicit", explicit_cookie)?
+        r.get("/fresh-explicit", explicit_cookie)
             .middleware(Arc::new(CreateFreshApiToken::using(Some("web"))));
-        r.post("/logout", logout)?
+        r.post("/logout", logout)
             .middleware(Arc::new(CreateFreshApiToken::using(Some("web"))));
-        r.get("/cookie-resource", resource)?
+        r.get("/cookie-resource", resource)
             .without_middleware("web")
             .middleware_name("auth:api");
-        r.get("/cookie-scope", ok)?
+        r.get("/cookie-scope", ok)
             .without_middleware("web")
             .middleware_name("auth:api")
             .middleware(CheckToken::shared(["unregistered", "other"]));
-        r.get("/cookie-machine", ok)?
+        r.get("/cookie-machine", ok)
             .without_middleware("web")
             .middleware_name("auth:api")
             .middleware(EnsureClientIsResourceOwner::shared(["unregistered"]));
 
-        r.get("/machine", ok)?
+        r.get("/machine", ok)
             .middleware(EnsureClientIsResourceOwner::shared(["read"]));
-        r.get("/scope-all", ok)?
+        r.get("/scope-all", ok)
             .middleware(CheckToken::shared(["read", "write"]));
-        r.get("/scope-any", ok)?
+        r.get("/scope-any", ok)
             .middleware(CheckTokenForAnyScope::shared(["write", "read"]));
-        r.get("/scope-empty-all", ok)?
+        r.get("/scope-empty-all", ok)
             .middleware(CheckToken::shared(Vec::<String>::new()));
-        r.get("/scope-empty-any", ok)?
+        r.get("/scope-empty-any", ok)
             .middleware(CheckTokenForAnyScope::shared(Vec::<String>::new()));
-        r.get("/scope-user", ok)?
+        r.get("/scope-user", ok)
             .middleware_name("auth:api")
             .middleware(CheckToken::shared(["read"]));
-        r.post("/pat", pat)?;
+        r.post("/pat", pat);
         Ok(())
     })
 }

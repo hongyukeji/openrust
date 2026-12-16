@@ -163,14 +163,13 @@ fn routes() -> Result<(), RoutingError> {
     Ok(())
 }
 fn application(root: &Root, name: &'static str) -> Application {
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(DeferredProvider::new(move || Provider {
             name,
         }))])
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,

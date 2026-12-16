@@ -31,13 +31,16 @@ pub trait ReceivesMail {
     fn mail_address(&self) -> Option<crate::mail::Address>;
 }
 
+#[cfg(feature = "sms")]
 #[derive(Debug, Clone, Copy)]
 pub struct Sms;
 
+#[cfg(feature = "sms")]
 pub trait ToSms<N> {
     fn sms(&self, notifiable: &N) -> Result<impl Into<crate::sms::Message>>;
 }
 
+#[cfg(feature = "sms")]
 pub trait ReceivesSms {
     fn sms_number(&self) -> Option<crate::sms::PhoneNumber>;
 }

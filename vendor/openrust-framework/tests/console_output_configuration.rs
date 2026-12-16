@@ -72,10 +72,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn source_output_levels_decoration_and_already_emitted_content_are_preserved() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         for case in cases() {
@@ -167,10 +166,9 @@ fn register_streams() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn buffered_progress_configuration_uses_the_same_stream_and_primary_setter_resets_it() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let expected:Vec<Value>=serde_json::from_str(include_str!("../../../.agents/project/audits/artisan-tutorial/output-stream-configuration-buffer-oracle.json")).unwrap();
     App::set_facade_application(Some(&app), async {
@@ -207,10 +205,9 @@ fn configuration_cli_fixture() {
             .into_iter()
             .map(Into::into)
             .collect();
-    let app = Application::configure(std::env::var("CONFIGURATION_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var("CONFIGURATION_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let code = runtime.block_on(app.handle_command(&args)).unwrap();
     std::process::exit(code);
@@ -422,10 +419,9 @@ async fn actual_http_runtime_configuration_and_errors_preserve_later_requests() 
     use openrust::contracts::http::Kernel as _;
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(
@@ -465,10 +461,9 @@ async fn actual_http_runtime_configuration_and_errors_preserve_later_requests() 
 #[tokio::test]
 async fn clearing_and_reusing_a_captured_output_does_not_duplicate_old_visibility_ranges() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut output = Output::default();

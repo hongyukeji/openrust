@@ -84,8 +84,8 @@ async fn reject() -> Result<&'static str, HttpError> {
 }
 
 fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/accept", accept)?;
-    router.get("/reject", reject)?;
+    router.get("/accept", accept);
+    router.get("/reject", reject);
     Ok(())
 }
 
@@ -132,16 +132,14 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
         .with_config(|_, _| {
             Ok([("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost", "key": "a".repeat(32)}))].into())
         })
-        .with_routing(Routing::default().routes(routes))
+        .with_route_files(Routing::default().routes(routes))
         .with_artisan_commands(register_console)
 }
 
 #[tokio::test]
 async fn declared_rules_feed_the_http_error_pipeline_and_the_artisan_validator() {
     let directory = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(directory.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(directory.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

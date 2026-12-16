@@ -207,7 +207,7 @@ fn macro_endpoint(
 async fn http_app() -> TestApp {
     let mut app = TestApp::create(|b| {
         b.with_config(|_, _| Ok([("app".into(), json!({"timezone":"UTC"}))].into()))
-            .with_routing(
+            .with_route_files(
                 openrust::foundation::configuration::Routing::default().web(|| {
                     openrust::support::facades::Route::get("/macro", macro_endpoint)?;
                     Ok(())

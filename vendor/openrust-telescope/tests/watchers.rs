@@ -1698,7 +1698,7 @@ fn application() -> TestApp {
             ("telescope".into(),json!({"watchers":{"QueryWatcher":false,"EventWatcher":false,"GateWatcher":false,"RequestWatcher":{"size_limit":1},"ClientRequestWatcher":true}})),
         ])))
         .with_providers(vec![Box::new(TelescopeServiceProvider)])
-        .with_routing(Routing::default().api(routes))
+        .with_route_files(Routing::default().api(routes))
     ).unwrap();
     std::fs::write(app.root().join("watchers.sqlite"), []).unwrap();
     app
@@ -2272,7 +2272,7 @@ async fn client_watcher_handles_closed_streams_and_uses_character_kilobytes() {
                 ]))
             })
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_routing(Routing::default().api(client_routes))
+            .with_route_files(Routing::default().api(client_routes))
     })
     .unwrap();
     std::fs::write(app.root().join("watchers.sqlite"), []).unwrap();

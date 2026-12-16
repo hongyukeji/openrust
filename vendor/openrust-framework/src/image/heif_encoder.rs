@@ -22,6 +22,7 @@ pub(super) fn encode(
     let has_alpha = frames
         .iter()
         .any(|f| f.buffer().pixels().any(|p| p[3] != 255));
+    #[cfg(feature = "avif")]
     let encoder = ravif::Encoder::new()
         .with_speed(8)
         .with_quality(f32::from(quality))
@@ -40,6 +41,7 @@ pub(super) fn encode(
         duration += u64::from(delay);
         let pixels = frame.buffer();
         let still = match format {
+            #[cfg(feature = "avif")]
             Format::Avif => {
                 encoder
                     .encode_raw_planes_8_bit(
@@ -230,6 +232,7 @@ fn entry_properties(properties: &[(Property, bool)]) -> Vec<Property> {
         .collect()
 }
 
+#[cfg(feature = "avif")]
 pub(super) fn embed_still(bytes: Vec<u8>, metadata: &Metadata) -> Result<Vec<u8>> {
     if metadata.is_empty() {
         return Ok(bytes);

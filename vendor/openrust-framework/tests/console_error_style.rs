@@ -159,7 +159,7 @@ fn error_style_driver() {
         std::env::set_var("COLUMNS", "80");
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into()).create().unwrap();
+    let mut app = Application::configure_at(root.path().into()).create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(app.boot()).unwrap();
     rt.block_on(App::set_facade_application(Some(&app), async {
@@ -265,10 +265,9 @@ fn error_style_cli_driver() {
     use std::io::Write as _;
     let c: Value = serde_json::from_str(&std::env::var("ERROR_STYLE_CASE").unwrap()).unwrap();
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_console))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_console))
+        .create();
     let mut args = vec![
         "styles:errors".into(),
         c.to_string().into(),
@@ -326,7 +325,7 @@ fn base_api_driver() {
         std::env::set_var("COLUMNS", "80");
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into()).create().unwrap();
+    let mut app = Application::configure_at(root.path().into()).create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(app.boot()).unwrap();
     rt.block_on(App::set_facade_application(Some(&app),async{configure_formats();let mut input=CommandDefinition::from_signature("base-api").unwrap().parse(&[]).unwrap();input.set_interactive(false);let mut output=Output::default();let mut style=ConsoleStyle::new(&input,&mut output);let mut flags=Vec::new();let mut values=json!({});let trace=Arc::new(Mutex::new(Vec::<String>::new()));for level in [OutputVerbosity::Silent,OutputVerbosity::Quiet,OutputVerbosity::Normal,OutputVerbosity::Verbose,OutputVerbosity::VeryVerbose,OutputVerbosity::Debug]{style.set_verbosity(level);flags.push(json!({"verbosity":style.get_verbosity()as u16,"silent":style.is_silent(),"quiet":style.is_quiet(),"verbose":style.is_verbose(),"very_verbose":style.is_very_verbose(),"debug":style.is_debug()}));}style.set_verbosity(OutputVerbosity::Normal);style.set_decorated(false);values["decorated"]=json!(style.is_decorated());style.set_formatter(style.get_formatter());values["formatter"]=json!(style.get_formatter().has_style("info"));style.write("write",false,OutputOptions::default()).unwrap();style.writeln("line",OutputOptions::default()).unwrap();let log=trace.clone();style.write_iter(["one","two"].into_iter().inspect(move|v|log.lock().unwrap().push(format!("write:{v}"))),false,OutputOptions::default()).unwrap();let log=trace.clone();style.writeln_iter(["one","two"].into_iter().inspect(move|v|log.lock().unwrap().push(format!("writeln:{v}"))),OutputOptions::default()).unwrap();store(&mut values,"ask_question",style.ask_question(&Question::new("Question",Some(json!("Answer"))).unwrap()).await);style.new_line(1).unwrap();style.progress_start(3).unwrap();style.progress_advance().unwrap();style.progress_advance_by(1).unwrap();style.progress_finish().unwrap();style.title("Title").unwrap();style.section("Section").unwrap();style.listing(["a","b"]).unwrap();style.text(&["line1","line2"]).unwrap();style.block("block",BlockOptions{kind:Some("BUILD"),..BlockOptions::default()}).unwrap();style.comment("comment").unwrap();style.success("success").unwrap();style.error("error").unwrap();style.warning("warning").unwrap();style.note("note").unwrap();style.info("info").unwrap();style.caution("caution").unwrap();{let mut table=style.create_table().unwrap();table.set_headers(["K","V"]).set_rows([["x","y"]]).render().unwrap();}style.table(["K","V"],[["x","y"]]).unwrap();style.horizontal_table(["K","V"],[["x","y"]]).unwrap();style.definition_list([DefinitionListItem::from("Profile"),DefinitionListItem::entry("Name","Ada")]).unwrap();store(&mut values,"ask",style.ask("Name").await.map(|v|json!(v)));store(&mut values,"ask_with",style.ask_with("Name",Some("Guest")).await.map(|v|json!(v)));store(&mut values,"confirm",style.confirm("Continue").await.map(|v|json!(v)));store(&mut values,"confirm_with",style.confirm_with("Continue",false).await.map(|v|json!(v)));store(&mut values,"ask_with_validator",style.ask_with_validator("Name",Some("Guest"),Some(QuestionCallback::sync(|v|Ok(json!({"value":v}))))).await);store(&mut values,"ask_hidden",style.ask_hidden("Token").await.map(|v|json!(v)));store(&mut values,"ask_hidden_with",style.ask_hidden_with("Token",Some(QuestionCallback::sync(|v|Ok(json!({"value":v}))))).await);let completion=Arc::new(AtomicBool::new(false));let called=completion.clone();let callback=CompletionCallback::new(move |_|{called.store(true,Ordering::Relaxed);Box::pin(async{Ok(vec!["JSON".into()])})});store(&mut values,"ask_with_completion",style.ask_with_completion("Format",callback,Some("JSON")).await.map(|v|json!(v)));store(&mut values,"choice",style.choice("Color",["red","green"]).await);store(&mut values,"choice_with",style.choice_with("Color",["red","green"],Some(json!("green")),false).await);store(&mut values,"choice_pairs_with",style.choice_pairs_with("Color",[("r","red"),("g","green")],Some(json!("green")),false).await);{let mut bar=style.create_progress_bar(2).unwrap();bar.start().unwrap();bar.advance().unwrap();bar.finish().unwrap();}style.new_line(1).unwrap();values["progress_iterate"]=json!(style.progress_iterate(["a","b"]).collect::<Result<Vec<_>,_>>().unwrap());values["progress_iterate_with_max"]=json!(style.progress_iterate_with_max(["c","d"],Some(5)).collect::<Result<Vec<_>,_>>().unwrap());let metadata=json!({"values":values,"flags":flags,"trace":*trace.lock().unwrap(),"completion_called":completion.load(Ordering::Relaxed)});drop(style);let actual=json!({"metadata":metadata,"output":output.stdout});let expected:Value=serde_json::from_str(include_str!("../../../.agents/project/audits/artisan-tutorial/base-style-api-oracle.json")).unwrap();assert_eq!(actual,expected);
@@ -389,7 +388,7 @@ fn base_interface_driver() {
         std::env::set_var("COLUMNS", "80");
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into()).create().unwrap();
+    let mut app = Application::configure_at(root.path().into()).create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(app.boot()).unwrap();
     rt.block_on(App::set_facade_application(Some(&app),async{configure_formats();let mut failures=Vec::new();for dynamic in [false,true]{for(index,c)in base_interface_cases().iter().enumerate(){let mut input=CommandDefinition::from_signature("base-interface").unwrap().parse(&[]).unwrap();input.set_interactive(c["interactive"].as_bool().unwrap());input.set_stream(Some(ConsoleInputStream::new(tokio::io::BufReader::new(std::io::Cursor::new(b"Ada\nsample\n\n\n".to_vec())))));let mut output=Output::default();output.set_verbosity(if c["level"]==16{OutputVerbosity::Quiet}else{OutputVerbosity::Normal});output.set_decorated(c["decorated"].as_bool().unwrap());let mut section;let target:&mut dyn AsOutput=if c["section"]==true{section=output.section();&mut section}else{&mut output};let mut first=ConsoleStyle::new(&input,target);let mut actual=if c["depth"]==2{let mut second=ConsoleStyle::new(&input,&mut first);let mut value=run_base_interface(&mut second,c,dynamic).await;let inner=value.as_object_mut().unwrap().remove("capability").unwrap();drop(second);let selected=first.as_output();let outer=selected.as_new_line_aware().map(|v|json!([v.new_lines_written(),v.new_line_written()]));value["counts"]=json!([outer,inner]);value}else{let mut value=run_base_interface(&mut first,c,dynamic).await;let cap=value.as_object_mut().unwrap().remove("capability").unwrap();value["counts"]=json!([cap]);value};actual["interactive_after"]=json!(input.is_interactive());let steps:Vec<Value>=c["steps"].as_array().unwrap().iter().map(|step|json!({"method":step["method"],"value":step["value"],"failed":step["error"].is_string()})).collect();let expected=json!({"steps":steps,"output":c["output"],"trace":c["trace"],"counts":c["counts"],"interactive_after":c["interactive_after"]});if actual!=expected{failures.push(format!("case{index}/{dynamic}: actual{actual},expected{expected}"));}}}assert!(failures.is_empty(),"{}",failures.join("\n"));}));
@@ -493,10 +492,10 @@ fn actual_base_iterable_output_is_flushed_before_requesting_the_next_item() {
 fn error_style_stream_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     use std::io::Write as _;
-    let app = Application::configure(std::env::var_os("ERROR_STYLE_STREAM_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_stream))
-        .create()
-        .unwrap();
+    let app =
+        Application::configure_at(std::env::var_os("ERROR_STYLE_STREAM_ROOT").unwrap().into())
+            .with_route_files(Routing::default().commands(register_stream))
+            .create();
     let mut args = vec!["styles:errors-stream".into(), "--no-ansi".into()];
     if std::env::var("ERROR_STYLE_STREAM_NEWLINE").unwrap() == "true" {
         args.push("--newline".into());
@@ -598,10 +597,9 @@ async fn real_http_error_style_failures_recover_and_keep_mixed_styles_isolated()
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_http).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_http).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -687,10 +685,9 @@ fn actual_artisan_base_error_style_propagates_the_failure_exit_code() {
 fn error_style_fatal_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_http))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_http))
+        .create();
     let status = tokio::runtime::Runtime::new()
         .unwrap()
         .block_on(app.handle_command(&[
@@ -760,10 +757,9 @@ fn register_error_live() -> Result<(), ConsoleError> {
 #[ignore = "由真实PTY父消费者验收基础错误样式的stderr隐藏输入及取消"]
 fn error_style_live_driver() {
     use openrust::foundation::{Application, configuration::Routing};
-    let app = Application::configure(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_error_live))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register_error_live))
+        .create();
     let status = tokio::runtime::Runtime::new()
         .unwrap()
         .block_on(app.handle_command(&["styles:error-live".into(), "--no-ansi".into()]))

@@ -73,7 +73,7 @@ fn routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.post("/positions/{index}", submit)?;
+    router.post("/positions/{index}", submit);
     Ok(router)
 }
 async fn transport(
@@ -100,7 +100,7 @@ async fn message_placeholders_run_over_real_http_with_default_and_explicit_input
     let fixture = fixture();
     for preserve_empty in [true, false] {
         let root = tempfile::tempdir().unwrap();
-        let mut builder = Application::configure(root.path().to_owned())
+        let mut builder = Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
@@ -108,13 +108,13 @@ async fn message_placeholders_run_over_real_http_with_default_and_explicit_input
                 )]
                 .into())
             })
-            .with_routing(Routing::new(routes));
+            .with_route_files(Routing::new(routes));
         if preserve_empty {
-            builder = builder.with_middleware(|middleware| {
+            builder = builder.with_middleware(|middleware, _| {
                 middleware.convert_empty_strings_to_null(|_| true);
             });
         }
-        let mut kernel = Kernel::new(builder.create().unwrap());
+        let mut kernel = Kernel::new(builder.create());
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();

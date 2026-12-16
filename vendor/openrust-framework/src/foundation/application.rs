@@ -1,3 +1,5 @@
+#[cfg(feature = "grpc")]
+use crate::grpc;
 use std::{
     any::{TypeId, type_name},
     collections::{BTreeMap, HashSet},
@@ -38,13 +40,11 @@ use crate::{
         foundation,
     },
     encryption::{Encrypter, KeyError, encrypter_key_error, resolve_encrypter},
-    grpc,
     routing::{RouteTable, Router, route_cache::RouteCache},
     support::ServiceProvider,
 };
 
-type SyncLifecycleCallback =
-    Box<dyn FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync>;
+type SyncLifecycleCallback = Box<dyn FnOnce(&Application) -> crate::support::ProviderResult + Send>;
 type AsyncLifecycleCallback = Box<
     dyn FnOnce(Arc<Container>) -> crate::http::HttpFuture<'static, crate::support::ProviderResult>
         + Send,
@@ -64,7 +64,8 @@ pub(super) type CommandRegistrar =
     Box<dyn Fn(&mut Artisan, &Application) -> Result<(), ConsoleError> + Send + Sync>;
 pub(crate) type PackageRoutes = fn() -> Result<(), crate::routing::RoutingError>;
 pub(crate) type PackageCommands = fn() -> Result<(), ConsoleError>;
-pub(super) type MiddlewareConfigurator = Box<dyn FnOnce(&mut Middleware) + Send + Sync>;
+pub(super) type MiddlewareConfigurator =
+    Box<dyn FnOnce(&mut Middleware, &crate::config::Config) + Send>;
 
 pub(super) struct HttpBootstrap {
     pub routing: Option<Routing>,
@@ -134,6 +135,7 @@ pub(super) struct ApplicationState {
     pub(super) routing_configurator: Mutex<Option<RoutingConfigurator>>,
     pub(super) health_path: OnceLock<String>,
     pub(super) api_prefix: OnceLock<Arc<str>>,
+    #[cfg(feature = "grpc")]
     pub(super) grpc_registrar: Mutex<Option<grpc::Registrar>>,
     package_routes: Mutex<Option<Vec<PackageRoutes>>>,
     pub(crate) publishable: Mutex<Vec<crate::support::PublishableResource>>,
@@ -239,7 +241,25 @@ impl Application {
             .insert(class);
     }
 
-    pub fn configure(base_path: PathBuf) -> ApplicationBuilder {
+    pub fn configure() -> ApplicationBuilder {
+        let builder = Self::configure_at(
+            std::env::var_os("APP_BASE_PATH")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(".")),
+        );
+        let mut defaults = inventory::iter::<super::starter::ApplicationDefaults>.into_iter();
+        let Some(defaults_fn) = defaults.next() else {
+            return builder;
+        };
+        assert!(
+            defaults.next().is_none(),
+            "一个进程只能注册一套默认应用骨架，请使用 configure_at 构建独立宿主"
+        );
+        (defaults_fn.0)(builder)
+    }
+
+    /// 为独立宿主和测试夹具指定根目录。
+    pub fn configure_at(base_path: PathBuf) -> ApplicationBuilder {
         ApplicationBuilder::new(base_path)
     }
 
@@ -375,6 +395,7 @@ impl Application {
         http::Kernel::new(self).into_router()
     }
 
+    #[cfg(feature = "grpc")]
     fn register_runner(&self, runner: Arc<dyn Runner>) {
         self.shared.registered_runners.lock().unwrap().push(runner);
     }
@@ -884,12 +905,15 @@ impl Application {
                 Box::new(crate::http::client::HttpClientServiceProvider),
                 Box::new(crate::http::ResponseServiceProvider),
                 Box::new(crate::http::RequestServiceProvider),
+                #[cfg(feature = "image")]
                 Box::new(crate::image::ImageServiceProvider),
                 Box::new(crate::process::ProcessServiceProvider),
                 Box::new(crate::concurrency::ConcurrencyServiceProvider),
+                #[cfg(feature = "redis")]
                 Box::new(crate::redis::RedisServiceProvider),
                 Box::new(crate::queue::QueueServiceProvider),
                 Box::new(crate::workflow::WorkflowServiceProvider),
+                #[cfg(feature = "sqs")]
                 Box::new(super::cloud::CloudServiceProvider),
                 Box::new(crate::cache::CacheServiceProvider),
                 Box::new(super::maintenance::MaintenanceServiceProvider),
@@ -952,6 +976,7 @@ impl Application {
             routing_configurator: Mutex::new(None),
             health_path,
             api_prefix: OnceLock::new(),
+            #[cfg(feature = "grpc")]
             grpc_registrar: Mutex::new(None),
             package_routes: Mutex::new(Some(Vec::new())),
             publishable: Mutex::default(),
@@ -1206,8 +1231,25 @@ impl Application {
                     .lock()
                     .expect("middleware configuration lock poisoned"),
             );
-            for configure in configure {
-                configure(&mut middleware);
+            if !configure.is_empty() {
+                let config = self
+                    .configuration_repository()
+                    .expect("应用注册后应已加载配置");
+                for callback in configure {
+                    callback(&mut middleware, config.as_ref());
+                }
+            }
+            #[cfg(feature = "inertia")]
+            if self
+                .configuration_repository()
+                .is_ok_and(|config| config.has("inertia"))
+            {
+                use crate::inertia::{HandleInertiaRequests, middleware as adapter};
+                middleware.web(|web| {
+                    if !web.contains::<crate::inertia::AdapterMarker>() {
+                        web.append(adapter(HandleInertiaRequests));
+                    }
+                });
             }
             middleware
         })
@@ -1628,7 +1670,9 @@ impl Application {
         self.shared
             .container
             .instance_named::<dyn config::Repository>("config", config.clone())?;
+        #[cfg(feature = "grpc")]
         let grpc_options = Arc::new(grpc::GrpcServerOptions::default());
+        #[cfg(feature = "grpc")]
         self.shared.container.instance(grpc_options.clone())?;
         let loaded = match prepared_repository {
             Some(repository) => repository,
@@ -1637,6 +1681,7 @@ impl Application {
                 .map_err(configuration_failed)?,
         };
         config.replace_with(loaded);
+        #[cfg(feature = "grpc")]
         self.shared
             .container
             .instance(Arc::new(grpc::GrpcClients::new(config.clone())))?;
@@ -1673,14 +1718,8 @@ impl Application {
             .expect("application path lock poisoned")
             .is_none()
         {
-            let (key, directory) =
-                match config::Repository::get(config.as_ref(), "filesystems.disks.web.root") {
-                    Some(value) => ("filesystems.disks.web.root", Some(value)),
-                    None => (
-                        "app.public_path",
-                        config::Repository::get(config.as_ref(), "app.public_path"),
-                    ),
-                };
+            let key = "app.public_path";
+            let directory = config::Repository::get(config.as_ref(), key);
             match directory {
                 None | Some(Value::Null) => {}
                 Some(Value::String(path)) if !path.trim().is_empty() => {
@@ -1694,22 +1733,6 @@ impl Application {
                 }
             }
         }
-        if config::Repository::has(config.as_ref(), "filesystems.disks.web") {
-            let path = self.public_path();
-            let path = path.to_str().ok_or_else(|| {
-                configuration_failed(ConfigError::InvalidType {
-                    key: "filesystems.disks.web.root".into(),
-                    expected: "a UTF-8 directory path",
-                })
-            })?;
-            config::Repository::set(
-                config.as_ref(),
-                "filesystems.disks.web.root",
-                Value::String(path.into()),
-            )
-            .map_err(configuration_failed)?;
-        }
-
         if let Some(ready) = configuration_ready {
             let _ = ready.send(());
         }
@@ -1801,11 +1824,13 @@ impl Application {
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
                 .map_err(BootstrapError::Session)?;
-            self.shared
-                .container
-                .make::<crate::search::SearchRuntime>()?
-                .validate(config.as_ref())
-                .map_err(|error| BootstrapError::Search(error.to_string()))?;
+            if config.get("search").is_some() {
+                self.shared
+                    .container
+                    .make::<crate::search::SearchRuntime>()?
+                    .validate(config.as_ref())
+                    .map_err(|error| BootstrapError::Search(error.to_string()))?;
+            }
             let queues = self.shared.container.make::<QueueManager>()?;
             queues.validate_drivers().map_err(BootstrapError::Queue)?;
             self.shared
@@ -1818,6 +1843,7 @@ impl Application {
                 .make::<crate::mail::MailManager>()?
                 .validate_drivers(&queues)
                 .map_err(BootstrapError::Mail)?;
+            #[cfg(feature = "sms")]
             self.shared
                 .container
                 .make::<crate::notifications::sms::SmsManager>()?
@@ -1875,7 +1901,11 @@ impl Application {
                 .expect("application routing lock poisoned") = Some(routing);
         }
         if !self.shared.console_only {
-            self.boot_routes(route_cache_path, grpc_options)?;
+            self.boot_routes(
+                route_cache_path,
+                #[cfg(feature = "grpc")]
+                grpc_options,
+            )?;
         }
 
         *self
@@ -1907,7 +1937,7 @@ impl Application {
     fn boot_routes(
         &self,
         route_cache_path: PathBuf,
-        grpc_options: Arc<grpc::GrpcServerOptions>,
+        #[cfg(feature = "grpc")] grpc_options: Arc<grpc::GrpcServerOptions>,
     ) -> Result<(), BootstrapError> {
         let configuration_failed = |source| BootstrapError::ConfigurationFailed { source };
         let routing_failed = |source| BootstrapError::RoutingFailed { source };
@@ -1953,6 +1983,9 @@ impl Application {
             crate::support::facades::Route::register(&mut routes, self, register)
                 .map_err(routing_failed)?;
         }
+        routes
+            .mount_static("/", &self.public_path())
+            .map_err(routing_failed)?;
         routes.resolve_static_directories(&self.shared.base_path);
         let config = self.configuration_repository()?;
         crate::filesystem::register_signed_routes(&mut routes, config.as_ref())
@@ -1966,7 +1999,11 @@ impl Application {
                 ));
             }
             routes
-                .get(uri, super::http::HealthCheck::new(self.container_handle()))
+                .try_on(
+                    &[crate::http::Method::GET],
+                    uri,
+                    super::http::HealthCheck::new(self.container_handle()),
+                )
                 .map_err(routing_failed)?;
         }
         let loaded = routes.load_cache(&route_cache_path);
@@ -2009,12 +2046,14 @@ impl Application {
             .lock()
             .expect("application routes lock poisoned")
             .pending = Some(routes);
+        #[cfg(feature = "grpc")]
         let grpc = self
             .shared
             .grpc_registrar
             .lock()
             .expect("gRPC registration lock poisoned")
             .take();
+        #[cfg(feature = "grpc")]
         if let Some(register) = grpc {
             let mut routes = grpc::RoutesBuilder::default();
             register(self, &mut routes)

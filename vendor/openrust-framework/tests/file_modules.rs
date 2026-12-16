@@ -275,7 +275,7 @@ async fn actual_http_and_artisan_share_compiled_registration_and_inclusion_but_n
                 openrust::console::CommandDefinition::new(clap::Command::new("file:module")),
             )))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/module", module_http)?;
             Route::get("/module-error", missing_module_http)?;
             Ok(())

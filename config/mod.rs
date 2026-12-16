@@ -39,7 +39,7 @@ pub(crate) fn load(
     let app = app::load(env)?;
     let database = database::load(base_path, env, app.name)?;
     let queue = queue::load(env, &database["default"])?;
-    Ok(BTreeMap::from([
+    let mut values = BTreeMap::from([
         ("api".to_owned(), api::load(env)?),
         ("auth".to_owned(), auth::load(env)?),
         ("broadcasting".to_owned(), broadcasting::load(env)?),
@@ -51,25 +51,36 @@ pub(crate) fn load(
             "filesystems".to_owned(),
             filesystems::load(base_path, env, &app)?,
         ),
-        ("grpc".to_owned(), grpc::load(env)?),
         ("hashing".to_owned(), hashing::load(env)?),
-        ("images".to_owned(), images::load(env)?),
-        ("inertia".to_owned(), inertia::load(env)?),
         (
             "logging".to_owned(),
             logging::load(base_path, env, app.name)?,
         ),
         ("mail".to_owned(), mail::load(base_path, env, &app.url)?),
         ("queue".to_owned(), queue),
-        ("search".to_owned(), search::load(env)?),
         ("server".to_owned(), server::load(env)?),
         ("services".to_owned(), services::load(env)?),
         (
             "session".to_owned(),
             session::load(base_path, env, app.name)?,
         ),
-        ("sms".to_owned(), sms::load(env)?),
         ("view".to_owned(), view::load(base_path, env)?),
         ("app".to_owned(), app.config),
-    ]))
+    ]);
+    if openrust::foundation::starter::IMAGE_ENABLED {
+        values.insert("images".to_owned(), images::load(env)?);
+    }
+    if openrust::foundation::starter::GRPC_ENABLED {
+        values.insert("grpc".to_owned(), grpc::load(env)?);
+    }
+    if openrust::foundation::starter::INERTIA_ENABLED {
+        values.insert("inertia".to_owned(), inertia::load(env)?);
+    }
+    if openrust::foundation::starter::SMS_ENABLED {
+        values.insert("sms".to_owned(), sms::load(env)?);
+    }
+    if openrust::foundation::starter::SEARCH_ENABLED {
+        values.insert("search".to_owned(), search::load(env)?);
+    }
+    Ok(values)
 }

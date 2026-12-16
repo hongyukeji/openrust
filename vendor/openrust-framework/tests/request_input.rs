@@ -748,7 +748,7 @@ async fn start_with(
     root: PathBuf,
     configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = configure(Application::configure(root))
+    let app = configure(Application::configure_at(root))
         .with_config(|base, _| {
             Ok([
                 ("app".into(), json!({"locale": "en"})),
@@ -757,7 +757,7 @@ async fn start_with(
             .into())
         })
         .with_providers(vec![Box::new(Provider(label))])
-        .with_routing(Routing::default().routes(|| {
+        .with_route_files(Routing::default().routes(|| {
             Route::get("/negotiation", negotiate)?;
             Route::get("/path-encoding/{value}", path_encoding)?;
             Route::get("/path-match/{category}/{value}", path_match)?;
@@ -1015,8 +1015,7 @@ async fn start_with(
             Route::get("/stream", stream)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1116,7 +1115,7 @@ async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
         "strict-transport-validation",
         std::env::temp_dir(),
         |builder| {
-            builder.with_middleware(|middleware| {
+            builder.with_middleware(|middleware, _| {
                 middleware.prepend(Arc::new(openrust::http::middleware::ValidatePathEncoding));
             })
         },
@@ -1197,7 +1196,7 @@ async fn real_http_normalizes_input_bags_and_keeps_application_exceptions_separa
     let root = tempfile::tempdir().unwrap();
     let ((custom, one), (default, two)) = tokio::join!(
         start_with("custom", root.path().to_owned(), |builder| {
-            builder.with_middleware(|middleware| {
+            builder.with_middleware(|middleware, _| {
                 middleware
                     .trim_strings(["rows.*.sealed"])
                     .skip_trim_strings_when(|request| request.has_header("x-no-trim"))
@@ -1327,7 +1326,7 @@ async fn real_http_normalizes_json_arrays_and_single_values_in_typed_reads() {
 
     let root = tempfile::tempdir().unwrap();
     let (address, server) = start_with("normalize-json", root.path().to_owned(), |builder| {
-        builder.with_middleware(|middleware| {
+        builder.with_middleware(|middleware, _| {
             middleware
                 .trim_strings(["0.sku", "*.note"])
                 .replace(ConvertEmptyStringsToNull::except(["*.keep"]))
@@ -2484,10 +2483,10 @@ async fn cached_form_input_counts_original_fields_despite_duplicate_names_and_ed
                 app.config()?.set("server.max_input_vars", json!(1))?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
+            .with_route_files(Routing::default().api(|router: &mut Router| {
                 router.post("/fields", |mut request: Request| async move {
                     request.input(Some("tag")).await.map(openrust::http::Json)
-                })?;
+                });
                 Ok(())
             }))
     })
@@ -2586,11 +2585,11 @@ async fn cached_multipart_input_obeys_the_receiving_application_limit() {
                 app.config()?.set("server.max_file_uploads", json!(1))?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.post("/upload-count", upload_count)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.post("/upload-count", upload_count);
                 router.post("/fields", |mut request: Request| async move {
                     request.input(Some("tag")).await.map(openrust::http::Json)
-                })?;
+                });
                 Ok(())
             }))
     })
@@ -2856,7 +2855,7 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
 
     for trusted in [false, true] {
         let (address, server) = start_with("request-metadata", std::env::temp_dir(), |builder| {
-            builder.with_middleware(move |middleware| {
+            builder.with_middleware(move |middleware, _| {
                 if trusted {
                     middleware
                         .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::DEFAULT)
@@ -2933,7 +2932,7 @@ async fn real_http_native_snapshot_keeps_the_transport_target_and_effective_meth
     use openrust::http::TrustedProxyHeaders;
 
     let (address, server) = start_with("native", std::env::temp_dir(), |builder| {
-        builder.with_middleware(|middleware| {
+        builder.with_middleware(|middleware, _| {
             middleware
                 .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::DEFAULT)
                 .unwrap();

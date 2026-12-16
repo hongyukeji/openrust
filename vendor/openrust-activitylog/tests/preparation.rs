@@ -132,7 +132,7 @@ fn handler(
     })
 }
 fn application(root: &std::path::Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|root, _| {
             let driver = std::env::var("ACTIVITYLOG_TEST_DRIVER").unwrap_or("sqlite".into());
             let connection = match driver.as_str() {
@@ -153,9 +153,8 @@ fn application(root: &std::path::Path) -> Application {
             )]))
         })
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
-        .with_routing(Routing::default().api(routes).commands(commands))
+        .with_route_files(Routing::default().api(routes).commands(commands))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<openrust::foundation::http::Kernel>>,

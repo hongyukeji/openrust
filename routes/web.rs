@@ -1,25 +1,13 @@
-use openrust::{prelude::Route, routing::RoutingError};
+use openrust::routing::Router;
 
 use crate::app::http::controllers::{
     home_controller::HomeController, locale_controller::LocaleController,
 };
 
-pub(crate) fn register() -> Result<(), RoutingError> {
-    Route::get("/", HomeController::index)?.name("home")?;
-    Route::post("/locale", LocaleController::store)?.name("locale.store")?;
-
-    Route::static_disk("web")?;
-    Route::static_disk("public")?;
-
-    Ok(())
-}
-
-pub(crate) fn register_inertia_fallback() -> Result<(), RoutingError> {
-    Route::fallback_with(
-        || async { Err::<(), _>(openrust::http::HttpError::NotFound) },
-        |route| {
-            route.serve_public_files_first();
-            Ok(())
-        },
-    )
+pub fn routes(route: &mut Router) {
+    route.get("/", HomeController::index).name("home");
+    route
+        .post("/locale", LocaleController::store)
+        .name("locale.store");
+    route.fallback(async || openrust::abort(404));
 }

@@ -210,7 +210,7 @@ async fn main() -> ExitCode {
     }
     run_application(|| {
         let root = Application::infer_base_path(None)?;
-        Application::configure(root)
+        Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
                 if env.get_utf8("L10N_ENABLED")? == Some("1") {
@@ -230,11 +230,11 @@ async fn main() -> ExitCode {
             ])
             .with_artisan_commands(commands)
             .with_migrations(migrations::entries())
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/localization/{action}", http)?;
                 Ok(())
             }))
-            .create()
+            .try_create()
             .map_err(Into::into)
     })
     .await

@@ -46,7 +46,7 @@ async fn download_constructors_deliver_bytes_headers_and_a_single_stream_error()
                     ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/download", || async {
                     Download::new("Résumé.csv", "id\n42\n").with_header("cache-control", "no-store")
                 })?;

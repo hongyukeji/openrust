@@ -116,9 +116,9 @@ async fn scout_database_vectors_use_sql_http_artisan_and_worker() {
                         .collect())
                 });
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default().api(|router: &mut openrust::routing::Router| {
-                    router.get("/vector-search", vector_search)?;
+                    router.get("/vector-search", vector_search);
                     Ok(())
                 }),
             )
@@ -709,7 +709,7 @@ impl Fixture {
             builder
                 .with_config(if after { config } else { immediate_config })
                 .with_providers(vec![Box::new(ScoutServiceProvider), Box::new(Register)])
-                .with_routing(Routing::default().api(routes))
+                .with_route_files(Routing::default().api(routes))
                 .with_services(|services| {
                     services.search().embed_with(|texts| async move {
                         Ok(texts
@@ -3674,12 +3674,11 @@ async fn model_bulk_import_runs_over_real_http_with_filter_soft_delete_and_zero_
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(config)
         .with_providers(vec![Box::new(ScoutServiceProvider), Box::new(Register)])
-        .with_routing(Routing::default().api(bulk_import_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(bulk_import_routes))
+        .create();
     app.boot().await.unwrap();
     let db = app
         .make::<DatabaseManager>()

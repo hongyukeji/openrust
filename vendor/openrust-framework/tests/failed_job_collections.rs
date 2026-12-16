@@ -130,7 +130,7 @@ impl ServiceProvider for Provider {
 }
 
 fn application(root: &Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|base, _| {
             let database = if base.join("mysql").is_file() {
                 json!({"url":std::env::var("TEST_WORKER_MYSQL_URL").unwrap()})
@@ -147,7 +147,6 @@ fn application(root: &Path) -> Application {
         })
         .with_providers(vec![Box::new(Provider(root.into()))])
         .create()
-        .unwrap()
 }
 
 #[tokio::test]

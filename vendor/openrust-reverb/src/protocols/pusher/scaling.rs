@@ -16,22 +16,12 @@ use serde::{Deserialize, Serialize};
 use tokio::time;
 use tokio_util::sync::CancellationToken;
 
+use super::Delivery;
 use super::channels::{Frame, Member, Metrics};
 
 pub(super) const PRESENCE_SWEEP: Duration = Duration::from_secs(2);
 const LEASE: Duration = Duration::from_secs(10);
 const PRESENCE_COMMAND: &str = include_str!("presence.lua");
-
-#[derive(Clone, Deserialize, Serialize)]
-pub(super) struct Delivery {
-    pub(super) app_id: String,
-    pub(super) channels: Vec<String>,
-    pub(super) event: String,
-    pub(super) data: serde_json::Value,
-    pub(super) excluded: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) user_id: Option<String>,
-}
 
 #[derive(Deserialize)]
 #[serde(untagged)]

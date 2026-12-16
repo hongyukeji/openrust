@@ -34,14 +34,14 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
                     ]
                     .into())
                 })
-                .with_routing(
+                .with_route_files(
                     Routing::default().web(|router: &mut openrust::routing::Router| {
                         router.get("/draw", || async {
                             openrust::http::Json(json!([
                                 NEVER.draw(),
                                 Lottery::odds(0, 1).unwrap().choose()
                             ]))
-                        })?;
+                        });
                         Ok(())
                     }),
                 )

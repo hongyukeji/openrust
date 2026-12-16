@@ -14,7 +14,7 @@ use std::{path::PathBuf, sync::Arc};
 
 impl App {
     pub fn configure(base_path: PathBuf) -> ApplicationBuilder {
-        Application::configure(base_path)
+        Application::configure_at(base_path)
     }
     pub fn infer_base_path(source_root: Option<&str>) -> Result<PathBuf, BootstrapError> {
         Application::infer_base_path(source_root)

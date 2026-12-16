@@ -349,12 +349,12 @@ fn async_commands(artisan: &mut openrust::console::Application) -> Result<(), Co
 
 fn application(root: PathBuf) -> Result<Application, SetupError> {
     let storage = std::fs::read_to_string(root.join("storage-override")).ok();
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(config)
         .with_artisan_commands(async_commands)
         .with_providers(vec![Box::new(PailServiceProvider), Box::new(Probe)])
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()?;
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .try_create()?;
     if let Some(storage) = storage {
         app.use_storage_path(storage)?;
     }

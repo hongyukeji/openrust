@@ -46,16 +46,16 @@ fn load(
 }
 
 fn configure(path: &Path) -> ApplicationBuilder {
-    Application::configure(path.to_owned())
+    Application::configure_at(path.to_owned())
         .with_config(load)
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router.get("/configuration", || async {
                 Json(json!({
                     "name": Config::get("app.name").unwrap(),
                     "env": Config::get("app.env").unwrap(),
                     "settings": Config::get("probe").unwrap()
                 }))
-            })?;
+            });
             Ok(())
         }))
 }
@@ -83,7 +83,6 @@ async fn test_environment_obeys_layers_and_uses_an_isolated_key_and_kernel() {
             .for_testing(root.path())
             .with_envs([("PROBE_OVERRIDE", name), ("APP_CIPHER", "aes-128-gcm")])
             .create()
-            .unwrap()
     };
     let (mut first, mut second) = (create("one"), create("two"));
     let (a, b) = tokio::join!(first.boot(), second.boot());
@@ -171,17 +170,14 @@ async fn explicit_snapshots_bypass_files_and_share_no_process_mutations() {
             ("APP_ENV", "staging"),
         ]))
         .with_env("PROBE_OVERRIDE", "local")
-        .create()
-        .unwrap();
+        .create();
     let fallback = configure(root.path())
         .for_testing(root.path())
         .with_env("APP_KEY", "x".repeat(32))
-        .create()
-        .unwrap();
+        .create();
     let inherited = configure(root.path())
         .with_env("PROBE_OVERRIDE", "inherited-local")
-        .create()
-        .unwrap();
+        .create();
     MakesHttpRequests::get(&snapshot, "/configuration")
         .await
         .assert_json_path("env", json!("staging"))

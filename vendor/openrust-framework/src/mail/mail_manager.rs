@@ -26,7 +26,7 @@ use super::{
     message_customization::MessageCustomizers,
     transport::{
         ApiProvider, ApiTransport, ArrayTransport, CompositeTransport, LogTransport,
-        SendmailTransport, SesTransport, SmtpTransport, Transport,
+        SendmailTransport, SmtpTransport, Transport,
     },
 };
 
@@ -87,7 +87,7 @@ impl MailManager {
 
     pub(super) async fn preview(&self, mailable: &dyn Mailable) -> MailResult<Preview> {
         self.render_mailable(mailable, |views, markdown| {
-            let message = mailable.build().map_err(super::composition)?;
+            let message = super::Message::for_rendering(mailable)?;
             Preview::render(message.content()?, views, markdown, &message)
         })
         .await
@@ -98,7 +98,7 @@ impl MailManager {
         mailable: &dyn Mailable,
     ) -> MailResult<(String, String)> {
         self.render_mailable(mailable, |views, markdown| {
-            let mailable = mailable.build().map_err(super::composition)?;
+            let mailable = super::Message::for_rendering(mailable)?;
             let (html, text) = render_bodies(mailable.content()?, views, markdown)?;
             let text = text.unwrap_or_default();
             let html = match html {
@@ -484,11 +484,12 @@ impl MailManager {
                     .as_str()
                     .unwrap_or("/usr/sbin/sendmail -bs -i"),
             )?),
+            #[cfg(any(feature = "ses", feature = "sesv2"))]
             Some(kind @ ("ses" | "ses-v2")) => {
                 let service = self.config.get("services.ses").unwrap_or_default();
                 let mut settings = service.as_object().cloned().unwrap_or_default();
                 settings.extend(config.as_object().expect("mailer transport object").clone());
-                Arc::new(SesTransport::new(
+                Arc::new(super::transport::SesTransport::new(
                     serde_json::from_value(serde_json::Value::Object(settings))
                         .map_err(|_| super::transport("Invalid SES configuration."))?,
                     kind == "ses-v2",

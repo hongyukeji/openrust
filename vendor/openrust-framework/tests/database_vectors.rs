@@ -488,18 +488,17 @@ async fn verify_public_vectors(db: &Connection, driver: &str, url: String) -> Da
         serde_json::to_vec(&configuration).unwrap(),
     )
     .unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|root, _| {
             let bytes = std::fs::read(root.join("vector-database.json")).unwrap();
             Ok(serde_json::from_slice(&bytes).unwrap())
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.get("/documents/near", nearest)?;
-            router.get("/documents/invalid-vector", invalid)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/documents/near", nearest);
+            router.get("/documents/invalid-vector", invalid);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(app.scope(nearest()).await.is_ok());
     let mut kernel = Kernel::new(app);

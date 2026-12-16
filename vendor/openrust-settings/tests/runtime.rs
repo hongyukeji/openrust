@@ -61,7 +61,7 @@ impl ServiceProvider for Host {
     }
 }
 fn application(f: &Fixture) -> Application {
-    Application::configure(std::env::temp_dir())
+    Application::configure_at(std::env::temp_dir())
         .with_providers(vec![
             Box::new(SettingsServiceProvider),
             Box::new(Host {
@@ -70,9 +70,8 @@ fn application(f: &Fixture) -> Application {
                 queue_table: format!("{}_jobs", f.table),
             }),
         ])
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .create()
-        .unwrap()
 }
 fn routes() -> Result<(), RoutingError> {
     Route::get("/settings", read)?;

@@ -42,8 +42,8 @@ async fn register(Valid(input): Valid<Register>) -> Json<Value> {
 }
 
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_routing(Routing::default().api(|router: &mut Router| {
-        router.post("/register", register)?;
+    builder.with_route_files(Routing::default().api(|router: &mut Router| {
+        router.post("/register", register);
         Ok(())
     }))
 }

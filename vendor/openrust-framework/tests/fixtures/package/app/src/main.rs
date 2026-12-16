@@ -81,11 +81,11 @@ fn ready(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    Ok(Application::configure(env::current_dir()?)
+    Ok(Application::configure_at(env::current_dir()?)
         .with_config(config)
         .with_packages(packages::manifest())
         .with_providers(vec![Box::new(HostProvider)])
-        .create()?)
+        .try_create()?)
 }
 
 #[tokio::main(flavor = "current_thread")]

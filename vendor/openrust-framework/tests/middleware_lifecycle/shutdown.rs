@@ -39,7 +39,7 @@ async fn stream_producers_are_released_on_graceful_shutdown_and_cutoff() {
     if let Some(root) = std::env::var_os(STREAM_ROOT).map(PathBuf::from) {
         let sse = std::env::var(MODE).unwrap() == "sse";
         let state = root.clone();
-        Application::configure(root.clone())
+        Application::configure_at(root.clone())
             .with_config(|_, _| {
                 let sse = std::env::var(MODE).unwrap() == "sse";
                 Ok([
@@ -54,7 +54,7 @@ async fn stream_producers_are_released_on_graceful_shutdown_and_cutoff() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().api(move || {
+            .with_route_files(Routing::default().api(move || {
                 if sse {
                     Route::get("/held", move || {
                         let producer = ProducerDrop(state.join("producer-dropped"));
@@ -89,7 +89,6 @@ async fn stream_producers_are_released_on_graceful_shutdown_and_cutoff() {
                 Ok(())
             }))
             .create()
-            .unwrap()
             .start()
             .await
             .unwrap();
@@ -228,7 +227,7 @@ impl TerminableMiddleware for WaitForRelease {
 #[tokio::test]
 async fn graceful_shutdown_waits_for_termination_after_closing_the_listener() {
     if let Some(root) = std::env::var_os(ROOT).map(PathBuf::from) {
-        Application::configure(root.clone())
+        Application::configure_at(root.clone())
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
@@ -236,12 +235,11 @@ async fn graceful_shutdown_waits_for_termination_after_closing_the_listener() {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().api(routes))
-            .with_middleware(move |middleware| {
+            .with_route_files(Routing::default().api(routes))
+            .with_middleware(move |middleware, _| {
                 middleware.append_terminable(Arc::new(WaitForRelease(root)));
             })
             .create()
-            .unwrap()
             .start()
             .await
             .unwrap();

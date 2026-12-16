@@ -56,7 +56,7 @@ impl ModelPruner for ArchivePruner {
 }
 
 async fn application(root: &std::path::Path) -> Application {
-    let mut app = Application::configure(root.into()).create().unwrap();
+    let mut app = Application::configure_at(root.into()).create();
     app.boot().await.unwrap();
     app
 }

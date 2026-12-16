@@ -49,14 +49,14 @@ fn fixture<const DEBUG: bool>() -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 router
-                    .get("/assets", page)?
+                    .get("/assets", page)
                     .middleware(inertia::middleware(Pages));
                 router
                     .get("/alternate", || {
                         inertia::render("Pages/Alternate", ()).with_view_data("theme", "contrast")
-                    })?
+                    })
                     .middleware(inertia::middleware(Alternate));
                 Ok(())
             }))

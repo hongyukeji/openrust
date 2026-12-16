@@ -376,7 +376,7 @@ async fn transforms_a_real_http_upload_and_reads_it_from_storage_and_url() {
     }
 
     let directory = Directory::new();
-    let application = Application::configure(directory.0.clone())
+    let application = Application::configure_at(directory.0.clone())
         .with_config(|base, _| {
             Ok(std::collections::BTreeMap::from([
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -388,12 +388,12 @@ async fn transforms_a_real_http_upload_and_reads_it_from_storage_and_url() {
                 })),
             ]))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::static_disk("public")?;
             Route::post("/upload", upload)?;
             Ok(())
         }))
-        .create().unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1507,7 +1507,7 @@ async fn image_facade_and_responsable_return_real_image_response() {
                     })),
                 ]))
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/image", image_response)?;
                 Ok(())
             }))
@@ -1873,7 +1873,7 @@ async fn image_driver_registration_in_provider_boot_uses_default_config_and_appl
                     ]))
                 })
                 .with_providers(vec![Box::new(ThumbnailImages(width, calls))])
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/thumbnail", thumbnail)?;
                     Ok(())
                 }))

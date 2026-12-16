@@ -25,7 +25,7 @@ def main():
         files = ['config/horizon.rs', 'config/mod.rs', 'app/providers/horizon_service_provider.rs', 'app/providers/mod.rs', 'bootstrap/providers.rs']
         first = {relative: (root / relative).read_text() for relative in files}
         assert 'mod horizon;' in first['config/mod.rs']
-        assert '("horizon".to_owned(), horizon::load(env)?),' in first['config/mod.rs']
+        assert 'values.insert("horizon".to_owned(), horizon::load(env)?);' in first['config/mod.rs']
         assert first['bootstrap/providers.rs'].count('Box::new(crate::app::providers::horizon_service_provider::HorizonServiceProvider)') == 1
         run('horizon:install')
         assert first == {relative: (root / relative).read_text() for relative in files}

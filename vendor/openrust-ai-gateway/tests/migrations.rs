@@ -342,7 +342,7 @@ async fn cached_configuration_keeps_the_migration_selection()
         }),
     )?;
 
-    let mut cached = Application::configure(directory.path().canonicalize()?)
+    let mut cached = Application::configure_at(directory.path().canonicalize()?)
         .with_providers(openrust_ai_gateway::package_providers())
         .with_config(|_, _| {
             Ok([(
@@ -351,7 +351,7 @@ async fn cached_configuration_keeps_the_migration_selection()
             )]
             .into())
         })
-        .create()?;
+        .try_create()?;
     cached.boot().await?;
     assert!(cached.configuration_is_cached());
     let db = cached.make::<DatabaseManager>().await?.connection(None)?;

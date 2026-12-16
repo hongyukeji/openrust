@@ -208,10 +208,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn public_formatter_runs_through_artisan_and_selected_progress_stream() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut output = Output::default();
@@ -245,12 +244,11 @@ fn fixed_source_escape_and_trailing_backslash() {
 #[ignore = "由实际终端输出父用例驱动"]
 fn formatter_cli_fixture() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::path::PathBuf::from(
+    let mut app = Application::configure_at(std::path::PathBuf::from(
         std::env::var_os("FORMATTER_ROOT").unwrap(),
     ))
-    .with_routing(Routing::default().commands(register))
-    .create()
-    .unwrap();
+    .with_route_files(Routing::default().commands(register))
+    .create();
     rt.block_on(app.boot()).unwrap();
     let command = std::env::var("FORMATTER_COMMAND").unwrap_or_else(|_| "formatter:custom".into());
     let code = rt
@@ -365,10 +363,9 @@ async fn real_http_uses_the_replaced_formatter_and_recovers_after_failure() {
     use axum::handler::Handler as _;
     use openrust::contracts::http::Kernel as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(formatter_routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(formatter_routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(
@@ -413,10 +410,9 @@ async fn selected_stream_replacement_and_mutation_match_actual_source_objects() 
     ))
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let mut output = Output::default();

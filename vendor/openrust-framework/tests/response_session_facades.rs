@@ -85,7 +85,7 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
     )
     .unwrap();
     std::fs::write(root.path().join("document.txt"), "download-content").unwrap();
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|root, _| {
             let database = std::env::var("TEST_FACADE_MYSQL_URL").ok();
             assert!(database.is_some() || std::env::var_os("REQUIRE_FACADE_MYSQL").is_none(), "MySQL 门面验收缺少独立数据库连接");
@@ -101,10 +101,10 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
             }
             Ok(config)
         })
-        .with_middleware(|middleware| { middleware.prevent_request_forgery(["*"], false, false); })
-        .with_routing(Routing::new(|_| {
+        .with_middleware(|middleware, _| { middleware.prevent_request_forgery(["*"], false, false); })
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/target/{id}", || async { Ok::<_, HttpError>("target") })?.name("target").set_action("TargetController@show")?;
+            router.get("/target/{id}", || async { Ok::<_, HttpError>("target") }).name("target").set_action("TargetController@show")?;
             Ok(router)
         }).web(|| {
             Route::get("/json", || async { R::json(json!({"html":"<a>","name":"中文"}), StatusCode::CREATED, headers()) })?;
@@ -153,7 +153,7 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
             })?;
             Ok(())
         }))
-        .create().unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     if std::env::var_os("TEST_FACADE_MYSQL_URL").is_some() {

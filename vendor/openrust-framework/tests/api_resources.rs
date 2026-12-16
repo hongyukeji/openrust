@@ -989,16 +989,15 @@ async fn request_raw(
 
 async fn verify(config: Json) {
     let mysql = config.get("url").is_some();
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en"}),
             )]))
         })
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.boot().await.unwrap();
     let repository = app.container().get::<dyn Repository>("config").unwrap();
     repository
@@ -1689,16 +1688,15 @@ async fn wrapping_server(
     wrapping: ResourceWrapping,
     json_api: JsonApi,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([
                 ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
                 ("session".into(), json!({"driver":"array"})),
             ]))
         })
-        .with_routing(Routing::default().web(wrapping_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(wrapping_routes))
+        .create();
     app.boot().await.unwrap();
     app.container().instance(Arc::new(wrapping)).unwrap();
     app.container().instance(Arc::new(json_api)).unwrap();

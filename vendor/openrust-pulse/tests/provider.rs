@@ -64,11 +64,11 @@ fn item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn livewire_routes() -> Result<(), openrust::routing::RoutingError> {
     Route::group(openrust::routing::RouteGroup::new(), |router| {
         router
-            .post("/update", decoded_request)?
+            .post("/update", decoded_request)
             .name("app.livewire.update");
-        router.post("/unread", item)?.name("unread.livewire.update");
+        router.post("/unread", item).name("unread.livewire.update");
         router
-            .post("/ordinary", decoded_request)?
+            .post("/ordinary", decoded_request)
             .name("ordinary.update");
         Ok(())
     })
@@ -142,10 +142,10 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.append_terminable(Arc::new(SlowTermination));
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/terminal", failed_after_defer)?;
                 Ok(())
             }))
@@ -198,7 +198,7 @@ async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page(
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_routing(Routing::default().api(livewire_routes))
+            .with_route_files(Routing::default().api(livewire_routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -316,7 +316,7 @@ async fn request_recorders_apply_dashboard_path_filters_to_native_metrics() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/operations/pulse-report", report)?;
                 Ok(())
             }))
@@ -435,7 +435,7 @@ fn app() -> TestApp {
     TestApp::create(|b| {
         b.with_config(config)
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap()
 }
@@ -515,13 +515,13 @@ async fn dashboard_and_partial_metrics_recheck_application_middleware() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.alias(
                     "fixture.pulse-access:pulse-view",
                     Arc::new(PulseAccess("pulse-view")),
                 );
             })
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -598,7 +598,7 @@ async fn dashboard_rechecks_a_browser_session_after_sign_out() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().web(session_routes))
+            .with_route_files(Routing::default().web(session_routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -760,7 +760,7 @@ async fn queued_artisan_recorders_filter_by_display_name() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .api(|| {
                         Route::get("/queue-commands", enqueue)?;
@@ -906,7 +906,7 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -966,7 +966,7 @@ async fn slow_query_filter_matches_full_sql_before_limiting_the_stored_key() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -1898,7 +1898,7 @@ async fn explicit_exception_reports_work_with_a_custom_handler_without_runtime_c
         builder
             .with_config(recorder_config)
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/report", report)?;
                 Ok(())
             }))
@@ -1993,7 +1993,7 @@ async fn exceptions_group_failed_blade_responses_by_original_view_and_error() {
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/broken", failing_view)?;
                 Route::get("/outer", failing_view)?;
                 Ok(())
@@ -2103,7 +2103,7 @@ async fn exceptions_keep_concrete_types_and_the_captured_origin_through_reportin
                 Ok(values)
             })
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/reported", report)?;
                 Route::get("/propagated", report)?;
                 Route::get("/transported-report", report)?;
@@ -2184,7 +2184,7 @@ async fn native_recorders_capture_real_client_sql_cache_and_typed_errors_without
                 });
             })
             .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
     })
     .unwrap();
     app.artisan(["migrate", "--force"])
@@ -2363,7 +2363,7 @@ async fn slow_outgoing_records_retry_attempts_failures_and_sanitized_direct_call
         builder
             .with_config(recorder_config)
             .with_providers(vec![Box::new(PulseServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/outgoing", outgoing_attempts)?;
                 Ok(())
             }))
@@ -2558,7 +2558,7 @@ async fn compiled_custom_recorders_register_native_event_listeners_in_each_appli
                 Box::new(PulseServiceProvider),
                 Box::new(CustomProvider),
             ])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/probe", probe)?;
                 Route::get("/recording-control", recording_control_probe)?;
                 Ok(())

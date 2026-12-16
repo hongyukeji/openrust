@@ -61,8 +61,8 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         }
     }
     Route::group(group, |router| {
-        router.get("/", page)?.name("pulse");
-        router.get(METRICS_PATH, metrics)?.name(METRICS_ROUTE);
+        router.get("/", page).name("pulse");
+        router.get(METRICS_PATH, metrics).name(METRICS_ROUTE);
         Ok(())
     })
 }

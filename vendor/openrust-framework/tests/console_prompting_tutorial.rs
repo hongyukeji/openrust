@@ -168,11 +168,10 @@ fn commands() -> Result<(), ConsoleError> {
     ))
 }
 fn app(path: &Path) -> Application {
-    let application = Application::configure(path.into())
+    let application = Application::configure_at(path.into())
         .with_config(config)
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     use openrust::contracts::{container::Container as _, foundation::Application as _};
     application
         .container()

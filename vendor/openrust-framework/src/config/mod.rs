@@ -79,6 +79,8 @@ pub use environment_file::{
 pub use error::ConfigError;
 pub(crate) use repository::LocaleOverrides;
 pub use repository::Repository;
+/// 启动回调共享的应用配置。
+pub type Config = dyn crate::contracts::config::Repository;
 pub use serde_json::Value;
 
 pub(crate) const CLOUD_ENV: &str = "LARAVEL_CLOUD";

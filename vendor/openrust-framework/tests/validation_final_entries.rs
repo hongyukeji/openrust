@@ -194,17 +194,16 @@ async fn direct_facade_validate_custom_options_passes_and_file_encoding_run_over
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
-            .with_routing(Routing::new(|_| {
+        Application::configure_at(root.path().into())
+            .with_route_files(Routing::new(|_| {
                 let mut router = openrust::routing::Router::new();
-                router.post("/direct/{mode}", direct)?;
+                router.post("/direct/{mode}", direct);
                 Ok(router)
             }))
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.convert_empty_strings_to_null(|_| true);
             })
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

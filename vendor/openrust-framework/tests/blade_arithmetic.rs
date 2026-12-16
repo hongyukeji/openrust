@@ -130,7 +130,7 @@ fn routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.get("/case/{id}", http_case)?;
+    router.get("/case/{id}", http_case);
     Ok(router)
 }
 fn http_case(
@@ -180,14 +180,13 @@ fn config(
 #[tokio::test]
 async fn actual_http_preserves_outputs_errors_json_html_and_recovery() {
     let root = Root::new();
-    let app = openrust::foundation::Application::configure(root.0.clone())
+    let app = openrust::foundation::Application::configure_at(root.0.clone())
         .with_config(config)
-        .with_routing(openrust::foundation::configuration::Routing::new(routes))
+        .with_route_files(openrust::foundation::configuration::Routing::new(routes))
         .with_exceptions(|e| {
             e.should_render_json_when(|r, _| r.expects_json());
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     let listener = kernel.listen().await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -272,11 +271,10 @@ async fn deprecations_continue_rendering_log_per_application_and_respect_testing
     ] {
         let root = Root::new();
         fs::write(root.0.join(".env"), format!("APP_ENV={environment}\nLOG_DEPRECATIONS_CHANNEL={channel}\nLOG_DEPRECATIONS_TRACE={trace}\nLOG_DEPRECATIONS_WHILE_TESTING={}\n", enabled)).unwrap();
-        let app = openrust::foundation::Application::configure(root.0.clone())
+        let app = openrust::foundation::Application::configure_at(root.0.clone())
             .with_config(config)
-            .with_routing(openrust::foundation::configuration::Routing::new(routes))
-            .create()
-            .unwrap();
+            .with_route_files(openrust::foundation::configuration::Routing::new(routes))
+            .create();
         let mut kernel = openrust::foundation::http::Kernel::new(app);
         let listener = kernel.listen().await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -398,11 +396,10 @@ async fn named_deprecations_channel_overrides_selection_without_affecting_render
     )
     .unwrap();
     let mut kernel = openrust::foundation::http::Kernel::new(
-        openrust::foundation::Application::configure(root.0.clone())
+        openrust::foundation::Application::configure_at(root.0.clone())
             .with_config(config)
-            .with_routing(openrust::foundation::configuration::Routing::new(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(openrust::foundation::configuration::Routing::new(routes))
+            .create(),
     );
     let listener = kernel.listen().await.unwrap();
     let address = listener.local_addr().unwrap();

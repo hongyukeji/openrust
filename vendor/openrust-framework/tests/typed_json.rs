@@ -288,35 +288,35 @@ fn direct(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/posts/{id}", typed)?;
-    router.post("/batch", typed_batch)?;
-    router.post("/buffered-batch", buffered_batch)?;
-    router.post("/buffered-scalar", buffered_scalar)?;
-    router.post("/buffered-decimal", buffered_decimal)?;
-    router.post("/buffered-credentials", buffered_credentials)?;
-    router.post("/buffered-credential-group", buffered_credential_group)?;
-    router.post("/buffered-password", buffered_password)?;
-    router.post("/detached-credentials", detached_credentials)?;
-    router.post("/detached-strings", detached_strings)?;
+    router.post("/posts/{id}", typed);
+    router.post("/batch", typed_batch);
+    router.post("/buffered-batch", buffered_batch);
+    router.post("/buffered-scalar", buffered_scalar);
+    router.post("/buffered-decimal", buffered_decimal);
+    router.post("/buffered-credentials", buffered_credentials);
+    router.post("/buffered-credential-group", buffered_credential_group);
+    router.post("/buffered-password", buffered_password);
+    router.post("/detached-credentials", detached_credentials);
+    router.post("/detached-strings", detached_strings);
     router.post(
         "/buffered-dynamic-credentials",
         buffered_dynamic_credentials,
-    )?;
-    router.post("/after-load", after_load)?;
-    router.post("/without-load", without_load)?;
-    router.post("/buffered-after-replace", buffered_after_replace)?;
-    router.post("/scalar", scalar)?;
-    router.post("/numbers", numbers)?;
-    router.post("/decimals", decimal)?;
-    router.post("/direct-decimals", direct_decimal)?;
-    router.post("/replaced-decimals", replaced_decimal)?;
-    router.post("/direct", direct)?;
-    router.get("/broken", || async { Json(BTreeMap::from([((1, 2), 3)])) })?;
+    );
+    router.post("/after-load", after_load);
+    router.post("/without-load", without_load);
+    router.post("/buffered-after-replace", buffered_after_replace);
+    router.post("/scalar", scalar);
+    router.post("/numbers", numbers);
+    router.post("/decimals", decimal);
+    router.post("/direct-decimals", direct_decimal);
+    router.post("/replaced-decimals", replaced_decimal);
+    router.post("/direct", direct);
+    router.get("/broken", || async { Json(BTreeMap::from([((1, 2), 3)])) });
     Ok(())
 }
 
 fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/web", typed_batch)?;
+    router.post("/web", typed_batch);
     Ok(())
 }
 
@@ -346,7 +346,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 .instance(Arc::new(Prefix("Post: ")))?;
             Ok(())
         })
-        .with_routing(Routing::default().api(api).web(web))
+        .with_route_files(Routing::default().api(api).web(web))
 }
 
 async fn exchange(address: SocketAddr, request: &str) -> String {
@@ -390,9 +390,7 @@ fn json_body(response: &str) -> Value {
 #[tokio::test]
 async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     let root = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

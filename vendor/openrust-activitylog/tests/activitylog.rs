@@ -27,11 +27,10 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("test.sqlite");
         std::fs::File::create(&path).unwrap();
-        let mut app = openrust::foundation::Application::configure(root.path().into())
+        let mut app = openrust::foundation::Application::configure_at(root.path().into())
             .with_config(fixture_config)
             .with_providers(vec![Box::new(ActivitylogServiceProvider)])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let manager = app.make::<DatabaseManager>().await.unwrap();
         let connection = manager.connection(None).unwrap();

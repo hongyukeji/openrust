@@ -227,11 +227,11 @@ use openrust::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = Application::configure(std::env::current_dir()?)
+    let mut app = Application::configure_at(std::env::current_dir()?)
         .with_config(|_, _| {
             Ok([("app".into(), serde_json::json!({"env": "staging"}))].into())
         })
-        .create()?;
+        .try_create()?;
     app.boot().await?;
 
     assert_eq!(app.environment(None)?, EnvironmentResult::from("staging"));
@@ -250,16 +250,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 环境变量 | 用途 | 默认值 |
 |---|---|---|
-| `APP_PUBLIC_PATH` | `filesystems.disks.web.root` / `Application::public_path()` | `public` |
-| `FILESYSTEM_WEB_ROOT` | 网站磁盘根目录，优先于 `APP_PUBLIC_PATH` | `app.public_path` |
-| `FILESYSTEM_WEB_URL` | `filesystems.disks.web.url` | `app.url` |
+| `APP_PUBLIC_PATH` | `app.public_path` / `Application::public_path()` | `public` |
 | `FILESYSTEM_LOCAL_ROOT` | 私有本地磁盘的 `filesystems.disks.local.root` | `storage/app/private` |
 | `FILESYSTEM_PUBLIC_ROOT` | 公共本地磁盘的 `filesystems.disks.public.root` | `storage/app/public` |
 | `FILESYSTEM_PUBLIC_URL` | 公共本地磁盘的 `filesystems.disks.public.url` | `app.url` 加 `/storage` |
 
-`FILESYSTEM_WEB_ROOT` 优先指定网站磁盘根目录；未设置时使用 `APP_PUBLIC_PATH`（默认 `public`）。相对路径基于应用根目录，绝对路径直接使用。空字符串或全空白值会导致配置加载失败。
+框架自动提供应用的 `public/` 目录。默认将 `storage/app/public` 挂载到 `/storage`，无需修改 `routes/web.rs` 或创建软链接。`/storage/private/local` 下的私有文件需要有效签名。
 
-未设置 `APP_PUBLIC_PATH` 时，`config/app.rs` 明确将 `app.public_path` 设为 `public`，`web` 磁盘复用该值作为默认根目录。网站文件配置在 `filesystems.disks.web`，公开上传文件配置在 `filesystems.disks.public`。默认路由按顺序调用 `Route::static_disk("web")` 和 `Route::static_disk("public")`。引导前调用 `use_public_path()` 会覆盖网站目录并同步 `web.root`。相对目录以应用根目录为基准。挂载前缀取磁盘 URL 的完整路径，例如 `/storage/tmp/` 挂到 `/storage/tmp`。绝对 URL 必须与 `app.url` 同源。修改挂载配置后重启应用。 显式设置为空字符串或全空白的 `APP_PUBLIC_PATH` 会导致配置加载失败。
+用 `APP_PUBLIC_PATH` 指定网站目录，或启动前调用 `use_public_path()` 覆盖。相对路径按应用根目录解析。`FILESYSTEM_PUBLIC_ROOT` 决定公开存储的目录。`FILESYSTEM_PUBLIC_URL` 可使用站内路径或同源地址改变挂载路径，外部 CDN 地址不额外挂载本地目录。
+
+网站目录默认是应用根下的 `public/`。`APP_PUBLIC_PATH=frontend/dist` 相对应用根目录解析，也可以填写绝对路径，不能填空白值。启动前调用 `app.use_public_path("dist")` 优先于配置。HTTP、Vite 热文件和清单、发布到 `public/` 下的包资源都使用 `app.public_path()`。启用配置缓存时，修改环境后运行 `./artisan config:cache` 重建缓存。存储挂载保持独立。
 
 ## 维护模式 {#maintenance-mode}
 
@@ -275,7 +275,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 维护期间可打开 `--with-secret` 打印的 URL 检查站点。应用设置有效期为 12 小时的签名 Cookie，当前会话没有原目标时跳转至首页。可以用 `--secret` 指定自己的路径。配置的健康路径（默认 `/up`）在维护期间仍可访问。需要保留其他端点时，在 `bootstrap/app.rs` 的 `with_middleware` 中配置。
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.prevent_requests_during_maintenance(["status/*"]);
 })
 ```

@@ -139,11 +139,10 @@ fn injected<'a>(
 }
 
 fn app(root: &Path, label: &'static str) -> Application {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(settings)
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     app.container().instance(Arc::new(Mailer(label))).unwrap();
     app
 }
@@ -313,11 +312,10 @@ fn fixed_parser_and_symfony_real_input_vectors_match_native_values() {
 #[tokio::test]
 async fn injected_services_resolve_lazily_and_recover_after_missing_binding() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(settings)
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     app.boot().await.unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     App::set_facade_application(Some(&app), async {

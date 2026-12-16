@@ -2,11 +2,11 @@
 
 ## 支援狀態 {#support-status}
 
-應用程式骨架已在 Web 中介軟體群組接入 Inertia，Web 路由可以回傳 Blade、Inertia 頁面和 JSON 回應，並可提供公開檔案。
+預設應用程式使用 Blade 和 API。執行 `cargo run --locked --features inertia` 或在互動式 `install:init` 中選擇 `inertia` 後重新建置。`install:full` 已包含此功能。框架自動將配接器加入 Web 群組，明確註冊的 Inertia 中介軟體優先。關閉時無須安裝前端相依套件，亦不讀取 Inertia 環境設定。
 
-應用程式骨架提供 `resources/js/app.tsx` React 與 Vite 入口。在專案根執行 `npm ci`、`npm run types:check` 與 `npm run build`，產生 `public/build`。首頁預設使用 Blade。
+預設 Blade 首頁無須 Node。需要建置樣式時，在專案根目錄執行 `npm ci`、`npm run types:check` 和 `npm run build`。React 和 Inertia 使用獨立鎖定檔。使用 `resources/js/app.tsx` 時，在專案根目錄依序執行 `npm ci`、`npm --prefix resources/js ci`、`npm run types:inertia` 和 `npm run build:inertia`。兩種建置共用 `public/build`，部署時選擇與首頁對應的產物。
 
-執行 `npm run dev` 同時啟動 HTTP 服務、佇列 Worker 與 Vite。應用程式原始碼、`.env`、Cargo 檔案、遷移或 Schema 傾印變更時，HTTP 服務與 Worker 會自動重啟。啟動使用資料庫的 Worker 前，請先執行應用程式遷移。單獨啟動 Vite 使用 `npm run dev:vite`。例如，同時執行 `cargo run --locked` 並在 `.env` 設定 `INERTIA_HOME=true`，即可在 `/` 使用內建的 `Welcome` 頁面。
+執行 `npm run dev` 同時啟動 HTTP 服務、佇列 Worker 與 Vite。應用程式原始碼、`.env`、Cargo 檔案、遷移或 Schema 傾印變更時，HTTP 服務與 Worker 會自動重啟。啟動使用資料庫的 Worker 前，請先執行應用程式遷移。單獨啟動 Vite 使用 `npm run dev:inertia`。例如，同時執行 `cargo run --locked --features inertia` 並在 `.env` 設定 `INERTIA_HOME=true`，即可在 `/` 使用內建的 `Welcome` 頁面。
 
 歡迎卡片顯示框架版本，並提供專案原始碼、開發文件與部署指南入口。文件優先使用目前語言，缺少對應譯本時連結至英文版。圖案遵循瀏覽器的減少動態效果偏好。
 
@@ -47,7 +47,7 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 版面可以讀取目前 Web 請求的查詢參數及暫存輸入。版面含一般 HTML 表單時，使用 `@csrf` 產生權杖欄位。
 
-若要自訂 Web 頁面的共用屬性或根視圖，請編輯 `app/http/middleware/mod.rs` 中的 `HandleInertiaRequests`。骨架在 `bootstrap/app.rs` 將它註冊到 Web 群組，該群組也包含預設工作階段和 CSRF 中介軟體。
+在啟用 Inertia 的專案中，可為自訂的 `HandleInertiaRequests` 實作 `openrust::inertia::Middleware`，設定共用屬性或根視圖。在 `bootstrap/app.rs` 中呼叫 `web.append(openrust::inertia::middleware(HandleInertiaRequests))` 即可取代自動裝配的配接器。Web 群組仍保留工作階段和 CSRF 中介軟體。
 
 Inertia 中介軟體可在 `Middleware::configure` 中透過 `Config::observe_page` 註冊回呼。回呼會收到首訪 HTML 與後續 Inertia 回應已解析的頁面物件，包括局部重新載入實際選取的屬性。
 
@@ -63,7 +63,7 @@ use openrust::{
 
 pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
     router.inertia("/about", "Pages/About")?;
-    router.get("/dashboard", dashboard)?;
+    router.get("/dashboard", dashboard);
     Ok(())
 }
 
@@ -299,7 +299,7 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## 伺服器端渲染 {#server-side-rendering}
 
-設定 `INERTIA_SSR=true` 啟用伺服器端渲染。執行 `npm run dev` 後，只要 Vite 熱檔案存在，配接器就會請求開發伺服器的 `/__inertia_ssr`。若 WSL 漏掉掛載的 Windows 磁碟上的檔案變動，在 WSL 終端執行 `CHOKIDAR_USEPOLLING=1 npm run dev`。部署時執行 `npm run build:ssr` 產生 `public/build` 和 `bootstrap/ssr/app.js`，再與應用程式一起執行 `npm run ssr`。預設正式渲染端監聽 `127.0.0.1:13714`。缺少產物、無法連線至渲染端或渲染失敗時，自動回退至瀏覽器渲染頁面。
+設定 `INERTIA_SSR=true` 啟用伺服器端渲染。執行 `npm run dev:inertia` 後，只要 Vite 熱檔案存在，配接器就會請求開發伺服器的 `/__inertia_ssr`。若 WSL 漏掉掛載的 Windows 磁碟上的檔案變動，在 WSL 終端執行 `CHOKIDAR_USEPOLLING=1 npm run dev:inertia`。部署時執行 `npm run build:ssr` 產生 `public/build` 和 `bootstrap/ssr/app.js`，再與應用程式一起執行 `npm run ssr`。預設正式渲染端監聽 `127.0.0.1:13714`。缺少產物、無法連線至渲染端或渲染失敗時，自動回退至瀏覽器渲染頁面。
 
 ## 範圍 {#scope}
 

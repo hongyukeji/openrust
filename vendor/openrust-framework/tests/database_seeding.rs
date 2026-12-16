@@ -104,7 +104,7 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Va
 #[tokio::test]
 async fn deferred_queries_follow_the_application_and_explicit_connection() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|root, environment| {
             let mut settings = settings(root, environment)?;
             let connections = &mut settings.get_mut("database").unwrap()["connections"];
@@ -112,10 +112,9 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
             connections["reporting"]["prefix"] = "r_".into();
             Ok(settings)
         })
-        .create()
-        .unwrap();
+        .create();
     let other_root = tempfile::tempdir().unwrap();
-    let mut other = Application::configure(other_root.path().to_path_buf())
+    let mut other = Application::configure_at(other_root.path().to_path_buf())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "database".into(),
@@ -126,8 +125,7 @@ async fn deferred_queries_follow_the_application_and_explicit_connection() {
                 }),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     other.boot().await.unwrap();
 
@@ -272,10 +270,9 @@ impl Drop for ObserveDrop {
 #[tokio::test]
 async fn tasks_restore_scoped_database_defaults_across_application_boundaries() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.container().get::<DatabaseManager>("db").unwrap();
     for (name, marker) in [("primary", 11), ("reporting", 22)] {
@@ -360,10 +357,9 @@ async fn tasks_restore_scoped_database_defaults_across_application_boundaries() 
 #[tokio::test]
 async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
 
     app.scope(async {
@@ -443,15 +439,12 @@ async fn ordinary_queries_join_the_transaction_and_its_savepoints() {
 #[tokio::test]
 async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let other_root = tempfile::tempdir().unwrap();
-    let mut other = Application::configure(other_root.path().to_path_buf())
-        .create()
-        .unwrap();
+    let mut other = Application::configure_at(other_root.path().to_path_buf()).create();
     other.boot().await.unwrap();
     let other = Arc::new(other);
 
@@ -570,7 +563,7 @@ async fn scoped_transaction_keeps_queries_in_the_owning_branch_and_task() {
 #[tokio::test]
 async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|root, _| {
             Ok(BTreeMap::from([(
                 "database".into(),
@@ -582,8 +575,7 @@ async fn dropped_savepoints_and_canceled_commit_waits_preserve_database_state() 
                 }),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     std::fs::File::create(root.path().join("joining.sqlite")).unwrap();
     app.boot().await.unwrap();
     app.scope(async {
@@ -922,7 +914,7 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         return Ok(());
     }
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             let url = std::env::var("TEST_POSTGRES_URL").unwrap();
             Ok(BTreeMap::from([(
@@ -932,8 +924,7 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                 }}}),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let connection = Db::default_connection()?;

@@ -11,7 +11,7 @@ use serde_json::json;
 
 fn app() -> TestApp {
     TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/users", || {
                 Response::json(
                     StatusCode::OK,

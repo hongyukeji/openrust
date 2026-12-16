@@ -98,9 +98,7 @@ impl Listener for Attempted {
 async fn worker_flushes_each_attempt_after_event_with_original_scope_and_failure_policy() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("jobs.sqlite"), []).unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf()).create();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
     let database = match std::env::var("DEFER_DATABASE_DRIVER").as_deref() {

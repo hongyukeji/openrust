@@ -165,11 +165,10 @@ fn config(
     ]))
 }
 fn app(path: &Path) -> Application {
-    Application::configure(path.into())
+    Application::configure_at(path.into())
         .with_config(config)
-        .with_routing(Routing::default().commands(register).web(routes))
+        .with_route_files(Routing::default().commands(register).web(routes))
         .create()
-        .unwrap()
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/questions/default", || async {
@@ -402,10 +401,9 @@ fn question_fixture() {
 async fn supplied_kernel_input_keeps_its_stream_position_interaction_and_shutdown() {
     use openrust::console::ArtisanCommand as _;
     let root = tempfile::tempdir().unwrap();
-    let application = Application::configure(root.path().into())
+    let application = Application::configure_at(root.path().into())
         .with_config(config)
-        .create()
-        .unwrap();
+        .create();
     let mut commands = openrust::console::Application::new();
     let registered = commands
         .command_with(

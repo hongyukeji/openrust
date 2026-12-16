@@ -63,7 +63,7 @@ fn repository(name: &str) -> Arc<dyn RepositoryContract> {
         ("view".into(), json!({"paths":["themes/provider"]})),
         (
             "filesystems".into(),
-            json!({"disks":{"web":{"driver":"local","root":"public","visibility":"public","url":"/"},"public":{"driver":"local","root":"storage/app/public","visibility":"public","url":"http://localhost/storage/tmp/"}}}),
+            json!({"disks":{"public":{"driver":"local","root":"storage/app/public","public":true,"mount":"/storage/tmp","url":"http://localhost/storage/tmp/"}}}),
         ),
     ])))
 }
@@ -75,7 +75,7 @@ fn seed(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigErro
         ),
         (
             "filesystems".into(),
-            json!({"disks":{"web":{"driver":"local","root":"public","visibility":"public","url":"/"},"public":{"driver":"local","root":"wrong","url":"http://localhost/wrong"}}}),
+            json!({"disks":{"public":{"driver":"local","root":"wrong","url":"http://localhost/wrong"}}}),
         ),
     ]))
 }
@@ -116,8 +116,7 @@ impl ServiceProvider for Provider {
 }
 fn web() -> Result<(), RoutingError> {
     Route::get("/", || view("welcome", ()))?;
-    Route::static_disk("web")?;
-    Route::static_disk("public")
+    Ok(())
 }
 struct ConfigCommand(CommandDefinition);
 impl Command for ConfigCommand {
@@ -191,7 +190,7 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
     ))))
 }
 fn application(root: &Root, name: &str, seen: Arc<Mutex<Vec<String>>>) -> Application {
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(seed)
         .with_providers(vec![Box::new(Provider {
             repository: repository(name),
@@ -201,9 +200,8 @@ fn application(root: &Root, name: &str, seen: Arc<Mutex<Vec<String>>>) -> Applic
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .with_routing(Routing::default().web(web).health("/up"))
+        .with_route_files(Routing::default().web(web).health("/up"))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,
@@ -240,14 +238,14 @@ fn send(address: std::net::SocketAddr, path: &str, status: u16) -> String {
     stream.set_write_timeout(Some(timeout)).unwrap();
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
     )
     .unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).unwrap();
     assert!(
         response.starts_with(&format!("HTTP/1.1 {status}")),
-        "{response}"
+        "{path}: {response}"
     );
     response.split_once("\r\n\r\n").unwrap().1.to_owned()
 }
@@ -385,10 +383,9 @@ async fn artisan_uses_rebound_configuration_and_preserves_facade_swap_commit_ord
 async fn a_configuration_listener_failure_stops_boot_before_loading_files_and_keeps_the_new_repository()
  {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| panic!("configuration must not load after a rebound failure"))
-        .create()
-        .unwrap();
+        .create();
     app.container()
         .instance_named("config", repository("preboot"))
         .unwrap();
@@ -417,10 +414,9 @@ async fn a_configuration_listener_failure_stops_boot_before_loading_files_and_ke
 #[tokio::test]
 async fn configuration_is_unbound_before_boot_and_the_new_observed_repository_is_filled_in_place() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(seed)
-        .create()
-        .unwrap();
+        .create();
     assert!(app.config().is_err());
     assert_eq!(
         app.container()

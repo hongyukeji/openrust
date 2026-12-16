@@ -114,13 +114,13 @@ impl Root {
     }
     async fn kernel(&self, name: &str) -> Kernel {
         fs::write(self.0.join("name"), name).unwrap();
-        let app=Application::configure(self.0.clone()).with_config(|base,_| { let name=fs::read_to_string(base.join("name")).unwrap(); Ok(BTreeMap::from([
+        let app=Application::configure_at(self.0.clone()).with_config(|base,_| { let name=fs::read_to_string(base.join("name")).unwrap(); Ok(BTreeMap::from([
             ("app".into(),serde_json::json!({"name":name,"locale":"en","fallback_locale":"en","debug":true,"env":"testing"})),
             ("view".into(),serde_json::json!({"paths":[base.join("views")],"compiled":base.join("compiled")})),
-        ])) }).with_providers(vec![Box::new(Services), Box::new(Deferred)]).with_routing(Routing::new(|_| {
+        ])) }).with_providers(vec![Box::new(Services), Box::new(Deferred)]).with_route_files(Routing::new(|_| {
             let mut router=openrust::routing::Router::new();
-            router.get("/",render)?; Ok(router)
-        })).create().unwrap();
+            router.get("/",render); Ok(router)
+        })).create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         kernel

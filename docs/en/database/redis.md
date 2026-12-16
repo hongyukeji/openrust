@@ -1,5 +1,7 @@
 # Redis
 
+Enable `redis` before selecting Redis for cache, sessions or queues. Horizon requires Redis. For Redis event recording use `telescope,redis`. For cross-node broadcasting use `reverb,redis`. A single Reverb listener can run without Redis.
+
 Use `openrust::redis::manager()` in an application scope or `RedisManager::new(&settings)` with `config::redis::Redis`. `default_connection()` and `connection("reports")` return typed handles. Invalid definitions fail on lookup. For repository configuration and low-level connections, migrate to `RedisManager::from_repository(repository)`, `raw_connection(Some("reports"))` and `purge_raw(None)`.
 
 Typed connection URLs and cluster seeds must not be blank. A typed manager treats `client`, `options` and `clusters` as ordinary connection names. These names remain reserved when exporting to `database.redis` or registering through the Facade.

@@ -674,7 +674,7 @@ fn status_routes() -> Result<(), openrust::routing::RoutingError> {
             .middleware(Arc::new(super::client_middleware::NoStore)),
         |router| {
             router
-                .get("/auth/resource-cleanups/{operation}", show_status)?
+                .get("/auth/resource-cleanups/{operation}", show_status)
                 .middleware_name("throttle:user-resource-status")
                 .name("user.resource-cleanups.show");
             Ok(())

@@ -78,9 +78,9 @@ impl ServiceProvider for ClientProvider {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut app = Application::configure(std::env::current_dir()?)
+    let mut app = Application::configure_at(std::env::current_dir()?)
         .with_providers(vec![Box::new(DeferredProvider::new(|| ClientProvider))])
-        .create()?;
+        .try_create()?;
     app.boot().await?;
     assert!(app.is_deferred_service(ServiceKey::typed::<Client>()));
     let events = app.make::<Dispatcher>().await?;

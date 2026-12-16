@@ -41,8 +41,8 @@ async fn social_client_configuration_is_available_to_http_and_isolated_per_appli
                     ("MICROSOFT_TENANT", "organizations"),
                 ])
                 .with_providers(vec![Box::new(SocialiteServiceProvider)])
-                .with_routing(
-                    Routing::default().api(|router: &mut openrust::routing::Router| {
+                .with_route_files(Routing::default().api(
+                    |router: &mut openrust::routing::Router| {
                         router.get("/social-configuration", || async {
                             let config: Section<Social> =
                                 Container::get_instance().config()?.section()?;
@@ -56,10 +56,10 @@ async fn social_client_configuration_is_available_to_http_and_isolated_per_appli
                                 "debug_redacted": !format!("{config:?}").contains("fixture-value"),
                             });
                             Response::json(StatusCode::OK, response).map_err(openrust::Error::from)
-                        })?;
+                        });
                         Ok(())
-                    }),
-                )
+                    },
+                ))
         })
         .unwrap()
     }

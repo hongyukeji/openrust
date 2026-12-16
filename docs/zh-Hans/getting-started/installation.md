@@ -6,6 +6,14 @@
 
 Cargo 默认将构建产物存放在各检出的 `target/` 目录。覆盖 Cargo 的目录配置时，请为每个检出指定独立的构建目录。
 
+## 选择功能 {#optional-features}
+
+默认骨架提供 Blade 页面与 API。数据库队列可配合文件或数据库缓存使用，无需 Redis。单次运行可用 `cargo run --locked --features sms,search`。要保存选择，先用 `./artisan install:init --extensions=sms,search --dry-run` 预览，再去掉 `--dry-run` 执行。切换功能后重新构建应用与 Worker，刷新已有配置缓存再重启。
+
+[React 前端](frontend.md) 选择 `inertia`，gRPC 选择 `grpc`，图片处理选择 `image`，AVIF 编解码选择 `avif`。AWS 存储、队列、缓存和邮件分别使用 `s3`、`sqs`、`dynamodb` 和 `ses` 或 `sesv2`。编译后仍由配置选择实际驱动，只需为使用的服务提供凭据。`install:full` 包含以上全部功能。当前程序未编译 Redis 时，安装器会在写配置前通过 Cargo 构建 Redis 连接预检入口。
+
+单独启用 `fortify` 可以登录，无需图片驱动。与 `sanctum` 一起使用时，头像上传会引入基础图片处理。需要 AVIF 时显式启用 `avif`。 `ai` 和 `ai-gateway` 只需读取图片格式与尺寸，可以在没有图片转换驱动的情况下处理图片请求。应用需要本地缩放时加 `image`，需要 AVIF 编解码时加 `avif`。使用 Amazon Bedrock 时启用 `bedrock`（包含 `ai`），例如 `cargo run --features ai-gateway,bedrock`。关闭时不会注册该驱动或加载其默认连接配置。`install:full` 包含这些功能，凭据按需提供。
+
 ## 完整初始化 {#complete-initialization}
 
 安装网页用户套件或为用户套件启用通行密钥前，请将 `API_PREFIX` 设为非空路径，例如 `api` 或 `api/admin`。安装器在注册路由前检查选中的环境。前缀为空时，命令退出并保留源码。
@@ -19,6 +27,8 @@ cargo run --locked
 ```
 
 `install:full` 全程非交互，写入文件前检查配置。它启用完整预设及网页和 API 用户套件，安装包资源，构建应用，执行迁移及 HTTP、Artisan 和 Redis Worker 自检。缓存、会话和队列使用 Redis。请自行准备 MySQL 和 Redis，安装命令不依赖 Docker Compose。第三方服务凭据按需配置。通过进程环境注入的凭据仍由进程环境提供，启动应用时也需要提供。已有驱动设置发生冲突时须先显式调整。`install:full --force` 用于明确授权生产迁移，并保留已有源码定制。需要交互选配时使用 `./artisan install:init`。
+
+使用 `./artisan install:init --extensions=inertia --dry-run` 预览单项安装。还可按功能名选择包，例如 `ai-gateway` 会带上 `ai`，`chat` 会带上 `reverb` 和广播。`install:full` 包含可选包并编译 Inertia。使用 React 欢迎页时设置 `INERTIA_HOME=true`。第三方账号按需配置。
 
 `install:full` 通过包发现启用[机器翻译包](../packages/translate.md)。应用需要机器翻译时，再配置具名服务并提供对应凭据。
 

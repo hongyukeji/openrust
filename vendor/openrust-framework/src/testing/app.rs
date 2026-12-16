@@ -71,14 +71,14 @@ impl TestApp {
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let directory = tempfile::Builder::new().prefix("test-app-").tempdir()?;
         let builder =
-            Application::configure(directory.path().canonicalize()?).with_config(|_, _| {
+            Application::configure_at(directory.path().canonicalize()?).with_config(|_, _| {
                 Ok([(
                     "app".into(),
                     serde_json::json!({"env": "testing", "locale": "en"}),
                 )]
                 .into())
             });
-        let app = configure(builder).create()?;
+        let app = configure(builder).try_create()?;
         app.use_testing_environment();
         let query_counts = Arc::new(TestQueryCounts::default());
         app.container().instance(query_counts.clone())?;

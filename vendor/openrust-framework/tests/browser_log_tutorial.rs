@@ -148,12 +148,11 @@ async fn actual_http_console_is_request_isolated_and_skips_json_head_and_cli() {
     }
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(config)
             .with_providers(vec![Box::new(Register)])
-            .with_routing(Routing::default().web(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::default().web(routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
@@ -172,12 +171,11 @@ async fn actual_http_console_is_request_isolated_and_skips_json_head_and_cli() {
     });
     let other_root = tempfile::tempdir().unwrap();
     let mut other_kernel = Kernel::new(
-        Application::configure(other_root.path().into())
+        Application::configure_at(other_root.path().into())
             .with_config(config)
             .with_providers(vec![Box::new(Register)])
-            .with_routing(Routing::default().web(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::default().web(routes))
+            .create(),
     );
     other_kernel.bootstrap().await.unwrap();
     let other_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -318,11 +316,10 @@ fn commands() -> Result<(), openrust::console::ConsoleError> {
 #[tokio::test]
 async fn actual_artisan_does_not_print_browser_script_or_fall_back_to_emergency() {
     if let Ok(root) = std::env::var("BROWSER_LOG_CLI_ROOT") {
-        let app = Application::configure(root.into())
+        let app = Application::configure_at(root.into())
             .with_config(config)
-            .with_routing(Routing::default().commands(commands))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(commands))
+            .create();
         assert_eq!(
             app.handle_command(&["logs:browser".into()]).await.unwrap(),
             0
@@ -353,11 +350,10 @@ async fn response_frames_preserve_trailers_and_special_content_protocols() {
     use http_body::Body as _;
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(config)
-            .with_routing(Routing::default().web(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::default().web(routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

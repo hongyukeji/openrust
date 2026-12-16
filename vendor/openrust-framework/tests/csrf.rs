@@ -123,13 +123,13 @@ fn app(root: PathBuf, origin_only: bool, same_site: bool) -> Application {
         .into()
     }
 
-    Application::configure(root)
+    Application::configure_at(root)
         .with_config(if origin_only {
             |_, _| Ok(config("production"))
         } else {
             |_, _| Ok(config("staging-view"))
         })
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware.prevent_request_forgery(["hooks/*", "café/*"], origin_only, same_site);
         })
         .with_exceptions(|exceptions| {
@@ -151,9 +151,8 @@ fn app(root: PathBuf, origin_only: bool, same_site: bool) -> Application {
                 })
             });
         })
-        .with_routing(Routing::new(binding).web(web).api(api))
+        .with_route_files(Routing::new(binding).web(web).api(api))
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -519,7 +518,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
 
 #[tokio::test]
 async fn default_web_rejects_excluded_session_cookies_before_serving() {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "session".into(),
@@ -527,11 +526,10 @@ async fn default_web_rejects_excluded_session_cookies_before_serving() {
             )]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.encrypt_cookies(["csrf_session"]);
         })
-        .create()
-        .unwrap();
+        .create();
     let error = Kernel::new(app).bootstrap().await.unwrap_err();
     assert!(matches!(error, BootstrapError::ConfigurationFailed { .. }));
 }

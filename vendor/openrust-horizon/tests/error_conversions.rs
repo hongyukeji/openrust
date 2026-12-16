@@ -41,7 +41,7 @@ async fn public_consumer_reports_domain_and_returns_redacted_server_error() {
                     openrust::foundation::configuration::ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/failure", unavailable)?;
                 Ok(())
             }))

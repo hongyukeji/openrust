@@ -150,7 +150,7 @@ fn routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.post("/catalog/{index}", submit)?;
+    router.post("/catalog/{index}", submit);
     Ok(router)
 }
 async fn transport(
@@ -167,11 +167,10 @@ async fn catalogs_run_through_real_file_loader_and_http() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::new(routes))
-            .create()
-            .unwrap(),
+            .with_route_files(Routing::new(routes))
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

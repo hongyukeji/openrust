@@ -52,8 +52,8 @@ fn application(connection: Value) -> TestApp {
                         .collect())
                 });
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/nearest-notes", nearest)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/nearest-notes", nearest);
                 Ok(())
             }))
     })

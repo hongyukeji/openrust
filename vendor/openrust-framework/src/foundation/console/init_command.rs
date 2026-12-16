@@ -186,9 +186,9 @@ impl Command for InitCommand {
             }
             loop {
                 if interactive {
-                    configure(&mut values, extensions.has("reverb"))?;
+                    configure(&mut values, extensions.has("reverb"), extensions.has("sms"))?;
                 }
-                match validate_choices(&values)
+                match validate_choices(&values, extensions.has("sms"))
                     .and_then(|()| extensions.validate_application(&root, force, &values))
                 {
                     Ok(()) => break,
@@ -237,7 +237,11 @@ impl Command for InitCommand {
                 }
             }
             let manifest = read(&root.join("Cargo.toml"))?;
-            for feature in extensions.features() {
+            for feature in extensions
+                .features()
+                .into_iter()
+                .chain((uses_redis(&values) && !extensions.has("redis")).then_some("redis"))
+            {
                 super::install_routes_command::enable_feature(&manifest, feature)?;
             }
             let mut paths = vec![
@@ -362,8 +366,8 @@ impl Command for InitCommand {
                         if !confirm("Edit connection settings and retry?", true)? {
                             return Err(error);
                         }
-                        configure(&mut values, extensions.has("reverb"))?;
-                        validate_choices(&values)?;
+                        configure(&mut values, extensions.has("reverb"), extensions.has("sms"))?;
+                        validate_choices(&values, extensions.has("sms"))?;
                         extensions.validate(&values)?;
                         extensions.validate_application(&root, force, &values)?;
                     }
@@ -406,7 +410,11 @@ impl Command for InitCommand {
                 create_environment(&env_path, &updated)?;
             }
             let manifest_path = root.join("Cargo.toml");
-            for feature in extensions.features() {
+            for feature in extensions
+                .features()
+                .into_iter()
+                .chain((uses_redis(&values) && !extensions.has("redis")).then_some("redis"))
+            {
                 let previous = read(&manifest_path)?;
                 if let Some(updated) =
                     super::install_routes_command::enable_feature(&previous, feature)?
@@ -526,7 +534,7 @@ impl Command for InitCommand {
                     "Application initialized for the selected profile. Start it with cargo run.\n",
                 );
             }
-            if value(&values, "SMS_DRIVER", "log") != "log" {
+            if extensions.has("sms") && value(&values, "SMS_DRIVER", "log") != "log" {
                 output.comment("SMS credentials are configured; no SMS was sent. Provider account, sender identity, templates and handset delivery still require verification.\n");
             }
             Ok(0)
@@ -534,7 +542,7 @@ impl Command for InitCommand {
     }
 }
 
-const DEFAULT_EXTENSIONS: &str = "api,broadcasting,reverb,grpc";
+const DEFAULT_EXTENSIONS: &str = "api,broadcasting,reverb,grpc,inertia";
 const AUTH_EXTENSIONS: &str = "passport,fortify,passkeys,socialite,precognition,oidc,sso";
 const USER_EXTENSIONS: &str = "user-web,user-api";
 const WEBHOOK_EXTENSIONS: &str = "webhook-client,webhook-server";
@@ -594,13 +602,22 @@ impl Extensions {
                 && !AUTH_EXTENSIONS.split(',').any(|known| known == name)
                 && !USER_EXTENSIONS.split(',').any(|known| known == name)
                 && !WEBHOOK_EXTENSIONS.split(',').any(|known| known == name)
+                && !full::PACKAGES.contains(&name)
             {
                 return Err(ConsoleError::new(format!(
-                    "Unknown initialization extension `{name}`. Supported: {DEFAULT_EXTENSIONS},{AUTH_EXTENSIONS},{USER_EXTENSIONS},{WEBHOOK_EXTENSIONS}. No changes were made."
+                    "Unknown initialization extension `{name}`. Supported: {DEFAULT_EXTENSIONS},{AUTH_EXTENSIONS},{USER_EXTENSIONS},{WEBHOOK_EXTENSIONS},{}. No changes were made.",
+                    full::PACKAGES.join(",")
                 )));
             }
             if !names.iter().any(|known| known == name) {
                 names.push(name.to_owned());
+            }
+        }
+        for (extension, required) in [("chat", "reverb"), ("ai-gateway", "ai")] {
+            if names.iter().any(|name| name == extension)
+                && !names.iter().any(|name| name == required)
+            {
+                names.push(required.to_owned());
             }
         }
         if names.iter().any(|name| name == "reverb")
@@ -752,6 +769,8 @@ impl Extensions {
     fn features(&self) -> Vec<&str> {
         [
             ("api", "sanctum"),
+            ("grpc", "grpc"),
+            ("inertia", "inertia"),
             ("reverb", "reverb"),
             ("passport", "passport"),
             ("fortify", "fortify"),
@@ -941,7 +960,11 @@ fn confirm(question: &str, default: bool) -> Result<bool, ConsoleError> {
         matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
     })
 }
-fn configure(env: &mut BTreeMap<String, String>, reverb: bool) -> Result<(), ConsoleError> {
+fn configure(
+    env: &mut BTreeMap<String, String>,
+    reverb: bool,
+    sms: bool,
+) -> Result<(), ConsoleError> {
     for (key, default) in [
         ("APP_NAME", "Application"),
         ("APP_URL", "http://127.0.0.1:8000"),
@@ -974,6 +997,9 @@ fn configure(env: &mut BTreeMap<String, String>, reverb: bool) -> Result<(), Con
         ("MAIL_MAILER", "log"),
         ("SMS_DRIVER", "log"),
     ] {
+        if key == "SMS_DRIVER" && !sms {
+            continue;
+        }
         prompt(env, key, default, false)?;
     }
     if value(env, "MAIL_MAILER", "log") == "smtp" {
@@ -988,7 +1014,11 @@ fn configure(env: &mut BTreeMap<String, String>, reverb: bool) -> Result<(), Con
             prompt(env, key, default, secret)?;
         }
     }
-    for key in sms_credential_keys(value(env, "SMS_DRIVER", "log")) {
+    for key in sms_credential_keys(if sms {
+        value(env, "SMS_DRIVER", "log")
+    } else {
+        "log"
+    }) {
         let secret = key.contains("SECRET") || key.ends_with("KEY") || key.ends_with("PASSWORD");
         prompt(env, key, "", secret)?;
     }
@@ -1020,7 +1050,7 @@ fn configure(env: &mut BTreeMap<String, String>, reverb: bool) -> Result<(), Con
     }
     Ok(())
 }
-fn validate_choices(env: &BTreeMap<String, String>) -> Result<(), ConsoleError> {
+fn validate_choices(env: &BTreeMap<String, String>, sms: bool) -> Result<(), ConsoleError> {
     let cipher = value(env, "APP_CIPHER", "AES-256-CBC");
     cipher
         .parse::<crate::encryption::Cipher>()
@@ -1067,13 +1097,20 @@ fn validate_choices(env: &BTreeMap<String, String>) -> Result<(), ConsoleError> 
             ][..],
         ),
     ] {
+        if key == "SMS_DRIVER" && !sms {
+            continue;
+        }
         if !allowed.contains(&value(env, key, default)) {
             return Err(ConsoleError::new(format!(
                 "{key}: this initialization profile does not support the configured driver. Existing configuration was preserved; configure it separately or choose a supported initialization driver."
             )));
         }
     }
-    for key in sms_credential_keys(value(env, "SMS_DRIVER", "log")) {
+    for key in sms_credential_keys(if sms {
+        value(env, "SMS_DRIVER", "log")
+    } else {
+        "log"
+    }) {
         if value(env, key, "").is_empty()
             || matches!(
                 value(env, key, "").to_ascii_lowercase().as_str(),
@@ -1239,64 +1276,129 @@ async fn verify_connections(
             .map_err(|_| ConsoleError::new("SMTP verification failed; check MAIL_HOST, MAIL_PORT, MAIL_SCHEME and credentials. No test email was sent."))?;
     }
     if uses_redis(env) {
-        let port = value(env, "REDIS_PORT", "6379")
-            .parse::<u16>()
-            .map_err(|_| ConsoleError::new("Invalid REDIS_PORT."))?;
-        let db = value(env, "REDIS_DB", "0")
-            .parse::<i64>()
-            .map_err(|_| ConsoleError::new("Invalid REDIS_DB."))?;
-        let cache_db = value(env, "REDIS_CACHE_DB", value(env, "REDIS_DB", "0"))
-            .parse::<i64>()
-            .map_err(|_| ConsoleError::new("Invalid REDIS_CACHE_DB."))?;
-        let optional = |name: &str| {
-            env.get(name)
-                .filter(|s| !matches!(s.to_ascii_lowercase().as_str(), "null" | "(null)"))
-                .map(|s| serde_json::json!(s))
-                .unwrap_or_default()
-        };
-        let mut default = serde_json::json!({"host":value(env,"REDIS_HOST","127.0.0.1"),"port":port,"database":db,"url":optional("REDIS_URL"),"username":optional("REDIS_USERNAME"),"password":optional("REDIS_PASSWORD")});
-        let mut cache = default.clone();
-        cache["database"] = serde_json::json!(cache_db);
-        let repository = crate::config::Repository::new(BTreeMap::from([(
-            "database".to_owned(),
-            serde_json::json!({"redis":{"options":{"prefix":value(env,"REDIS_PREFIX", "")},"default":default.take(),"cache":cache}}),
-        )]));
-        let manager = crate::redis::RedisManager::from_repository(std::sync::Arc::new(repository));
-        let mut names = Vec::new();
-        if value(env, "CACHE_STORE", "") == "redis" {
-            names.push(value(env, "REDIS_CACHE_CONNECTION", "cache"));
-            names.push(value(env, "REDIS_CACHE_LOCK_CONNECTION", "default"));
-        }
-        if value(env, "QUEUE_CONNECTION", "") == "redis" {
-            names.push(value(env, "REDIS_QUEUE_CONNECTION", "default"));
-        }
-        if value(env, "SESSION_DRIVER", "") == "redis" {
-            let name = value(env, "SESSION_CONNECTION", "default");
-            names.push(
-                if matches!(name.to_ascii_lowercase().as_str(), "null" | "(null)") {
-                    "default"
-                } else {
-                    name
-                },
-            );
-        }
-        for name in names {
-            let connection=manager.raw_connection(Some(name)).map_err(|_| ConsoleError::new("Unsupported Redis connection configuration; check selected connection names and REDIS_* settings."))?;
-            tokio::time::timeout(std::time::Duration::from_secs(10), async {
-                connection.command("PING", &[]).await?;
-                if full {
-                    full::probe_redis(&connection).await?;
-                }
-                Ok::<(), crate::redis::RedisError>(())
-            })
-            .await
-            .map_err(|_| ConsoleError::new("Redis connection timed out."))?
-            .map_err(|_| {
-                ConsoleError::new("Redis connection check failed; verify REDIS_* and retry.")
-            })?;
+        #[cfg(feature = "redis")]
+        verify_redis(env, full).await?;
+        #[cfg(not(feature = "redis"))]
+        {
+            // 仅在选择 Redis 时编译预检入口。连接参数经标准输入交给子进程，不写配置或命令行。
+            use tokio::io::AsyncWriteExt;
+            let values: BTreeMap<_, _> = env
+                .iter()
+                .filter(|(k, _)| {
+                    k.starts_with("REDIS_")
+                        || matches!(
+                            k.as_str(),
+                            "CACHE_STORE"
+                                | "SESSION_DRIVER"
+                                | "QUEUE_CONNECTION"
+                                | "SESSION_CONNECTION"
+                        )
+                })
+                .collect();
+            let mut child = tokio::process::Command::new(
+                std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()),
+            )
+            .current_dir(root)
+            .args([
+                "run",
+                "--locked",
+                "--quiet",
+                "--features",
+                "redis",
+                "--",
+                "artisan",
+                "install:verify",
+                "redis",
+                if full { "full" } else { "ping" },
+            ])
+            .stdin(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|_| ConsoleError::new("无法启动 Redis 预检"))?;
+            let mut input = child
+                .stdin
+                .take()
+                .ok_or_else(|| ConsoleError::new("无法打开 Redis 预检输入"))?;
+            input
+                .write_all(
+                    &serde_json::to_vec(&values)
+                        .map_err(|_| ConsoleError::new("无法编码 Redis 预检配置"))?,
+                )
+                .await
+                .map_err(|_| ConsoleError::new("无法传递 Redis 预检配置"))?;
+            drop(input);
+            if !child.wait().await.is_ok_and(|status| status.success()) {
+                return Err(ConsoleError::new(
+                    "Redis connection check failed; verify REDIS_* and retry.",
+                ));
+            }
         }
     }
     Ok(database)
+}
+
+#[cfg(feature = "redis")]
+pub(super) async fn verify_redis(
+    env: &BTreeMap<String, String>,
+    full: bool,
+) -> Result<(), ConsoleError> {
+    let port = value(env, "REDIS_PORT", "6379")
+        .parse::<u16>()
+        .map_err(|_| ConsoleError::new("Invalid REDIS_PORT."))?;
+    let db = value(env, "REDIS_DB", "0")
+        .parse::<i64>()
+        .map_err(|_| ConsoleError::new("Invalid REDIS_DB."))?;
+    let cache_db = value(env, "REDIS_CACHE_DB", value(env, "REDIS_DB", "0"))
+        .parse::<i64>()
+        .map_err(|_| ConsoleError::new("Invalid REDIS_CACHE_DB."))?;
+    let optional = |name: &str| {
+        env.get(name)
+            .filter(|s| !matches!(s.to_ascii_lowercase().as_str(), "null" | "(null)"))
+            .map(|s| serde_json::json!(s))
+            .unwrap_or_default()
+    };
+    let mut default = serde_json::json!({"host":value(env,"REDIS_HOST","127.0.0.1"),"port":port,"database":db,"url":optional("REDIS_URL"),"username":optional("REDIS_USERNAME"),"password":optional("REDIS_PASSWORD")});
+    let mut cache = default.clone();
+    cache["database"] = serde_json::json!(cache_db);
+    let repository = crate::config::Repository::new(BTreeMap::from([(
+        "database".to_owned(),
+        serde_json::json!({"redis":{"options":{"prefix":value(env,"REDIS_PREFIX", "")},"default":default.take(),"cache":cache}}),
+    )]));
+    let manager = crate::redis::RedisManager::from_repository(std::sync::Arc::new(repository));
+    let mut names = Vec::new();
+    if value(env, "CACHE_STORE", "") == "redis" {
+        names.push(value(env, "REDIS_CACHE_CONNECTION", "cache"));
+        names.push(value(env, "REDIS_CACHE_LOCK_CONNECTION", "default"));
+    }
+    if value(env, "QUEUE_CONNECTION", "") == "redis" {
+        names.push(value(env, "REDIS_QUEUE_CONNECTION", "default"));
+    }
+    if value(env, "SESSION_DRIVER", "") == "redis" {
+        let name = value(env, "SESSION_CONNECTION", "default");
+        names.push(
+            if matches!(name.to_ascii_lowercase().as_str(), "null" | "(null)") {
+                "default"
+            } else {
+                name
+            },
+        );
+    }
+    for name in names {
+        let connection=manager.raw_connection(Some(name)).map_err(|_| ConsoleError::new("Unsupported Redis connection configuration; check selected connection names and REDIS_* settings."))?;
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            connection.command("PING", &[]).await?;
+            if full {
+                full::probe_redis(&connection).await?;
+            }
+            Ok::<(), crate::redis::RedisError>(())
+        })
+        .await
+        .map_err(|_| ConsoleError::new("Redis connection timed out."))?
+        .map_err(|_| {
+            ConsoleError::new("Redis connection check failed; verify REDIS_* and retry.")
+        })?;
+    }
+    Ok(())
 }
 fn run(
     executable: &Path,

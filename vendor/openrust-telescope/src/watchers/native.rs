@@ -14,6 +14,23 @@ impl NativeWatcher {
         telescope: &Telescope,
         context: Option<&EventContext<'_>>,
     ) -> crate::Result<()> {
+        #[cfg(feature = "redis")]
+        if let Some(event) = event.downcast_ref::<openrust::redis::events::CommandExecuted>()
+            && self.enabled("RedisWatcher")
+            && !["pipeline", "transaction"].contains(&event.command.as_str())
+        {
+            let mut command = event.command.clone();
+            command.push(' ');
+            command.push_str(
+                &event
+                    .parameters
+                    .iter()
+                    .map(|value| String::from_utf8_lossy(value))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            telescope.record_redis(IncomingEntry::make(json!({"connection":event.connection_name,"command":command,"time":format!("{:.2}",event.time.as_secs_f64()*1000.0)}).as_object().unwrap().clone())?);
+        }
         if let Some(event) = event.downcast_ref::<openrust::mail::events::MessageSent>() {
             if self.enabled("MailWatcher") {
                 let message = &event.sent.message;
@@ -130,23 +147,6 @@ impl NativeWatcher {
                     }
                     telescope.record_model_event(IncomingEntry::make(content)?.tags([model]));
                 }
-            }
-        } else if let Some(event) = event.downcast_ref::<openrust::redis::events::CommandExecuted>()
-        {
-            if self.enabled("RedisWatcher")
-                && !["pipeline", "transaction"].contains(&event.command.as_str())
-            {
-                let mut command = event.command.clone();
-                command.push(' ');
-                command.push_str(
-                    &event
-                        .parameters
-                        .iter()
-                        .map(|value| String::from_utf8_lossy(value))
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
-                telescope.record_redis(IncomingEntry::make(json!({"connection":event.connection_name,"command":command,"time":format!("{:.2}",event.time.as_secs_f64()*1000.0)}).as_object().unwrap().clone())?);
             }
         } else if let Some(event) = event.downcast_ref::<openrust::support::Dumped>() {
             if self.enabled("DumpWatcher") {

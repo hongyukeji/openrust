@@ -62,6 +62,7 @@ pub(crate) fn http(span: &Span, status: http::StatusCode, server: bool) {
 // 只从结构化错误中读取类型和状态，不格式化外部服务返回的原始消息。
 pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &'static str) {
     use crate::http::client::Error as ClientError;
+    #[cfg(feature = "redis")]
     let mut redis = false;
     for _ in 0..32 {
         if let Some(error) = source.downcast_ref::<ClientError>() {
@@ -90,7 +91,11 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
             let code = super::sql_sanitize::error_code(error).unwrap_or_else(|| "_OTHER".into());
             return record(span, &code, format!("database error {code}"));
         }
-        redis |= source.is::<crate::redis::RedisError>();
+        #[cfg(feature = "redis")]
+        {
+            redis |= source.is::<crate::redis::RedisError>();
+        }
+        #[cfg(feature = "redis")]
         if let Some(error) = source.downcast_ref::<::redis::RedisError>() {
             let code = crate::redis::diagnostic_code(error.code().unwrap_or("_OTHER"));
             span.record("db.response.status_code", code);
@@ -102,10 +107,10 @@ pub(crate) fn error(span: &Span, mut source: &(dyn Error + 'static), fallback: &
         let Some(next) = source.source() else { break };
         source = next;
     }
+    #[cfg(feature = "redis")]
     if redis {
         span.record("db.response.status_code", "_OTHER");
-        record(span, "_OTHER", "redis error _OTHER");
-    } else {
-        record(span, "_OTHER", fallback);
+        return record(span, "_OTHER", "redis error _OTHER");
     }
+    record(span, "_OTHER", fallback);
 }

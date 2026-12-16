@@ -46,10 +46,10 @@ fn manual(path: &Path, detail: &str) -> ConsoleError {
     ))
 }
 fn module(source: &str, name: &str) -> String {
-    if source.lines().any(|line| matches!(line.trim(), value if value == format!("mod {name};") || value == format!("pub(crate) mod {name};") || value == format!("pub mod {name};"))) {
+    if source.contains(&format!("openrust::register_extension! {{ \"fortify\", pub(crate) mod {name}; }}")) || source.lines().any(|line| matches!(line.trim(), value if value == format!("mod {name};") || value == format!("pub(crate) mod {name};") || value == format!("pub mod {name};"))) {
         source.to_owned()
     } else {
-        format!("{source}\n#[cfg(feature = \"fortify\")]\npub(crate) mod {name};\n")
+        format!("{source}\nopenrust::register_extension! {{ \"fortify\", pub(crate) mod {name}; }}\n")
     }
 }
 fn plan(root: &Path) -> Result<Vec<Edit>, ConsoleError> {
@@ -87,40 +87,29 @@ fn plan(root: &Path) -> Result<Vec<Edit>, ConsoleError> {
         })
         .collect();
     if !missing.is_empty() {
-        let start = previous
-            .find("vec![")
-            .ok_or_else(|| manual(&path, "missing provider vector"))?;
-        if previous[start + 5..].contains("vec![") {
-            return Err(manual(&path, "multiple provider vectors"));
+        let mut updated = previous.clone();
+        for provider in missing {
+            updated = openrust::foundation::console::source_edit::append_registration(
+                &updated,
+                &path,
+                &format!("@ \"fortify\" => Box::new({provider}),"),
+            )
+            .map_err(|_| manual(&path, "missing or ambiguous provider vector"))?;
         }
-        let end = previous
-            .rfind(']')
-            .ok_or_else(|| manual(&path, "missing provider vector end"))?;
-        if end < start || previous[end + 1..].trim() != "}" {
-            return Err(manual(&path, "unsupported provider function"));
-        }
-        let registrations = missing
-            .iter()
-            .map(|provider| format!("        providers.push(Box::new({provider}));\n"))
-            .collect::<String>();
-        let updated = format!(
-            "{}let providers: Vec<Box<dyn ServiceProvider>> = {};\n    #[cfg(feature = \"fortify\")]\n    let providers = {{\n        let mut providers = providers;\n{registrations}        providers\n    }};\n    providers\n}}\n",
-            &previous[..start],
-            &previous[start..=end]
-        );
         edits.push((path, previous, updated));
     }
     let path = root.join("config/mod.rs");
     let previous = read(&path)?;
     if !previous.contains("fortify::load(") || !previous.contains("fortify::options()") {
-        if previous.matches("Ok(BTreeMap::from([").count() != 1
-            || previous.lines().filter(|line| line.trim() == "]))").count() != 1
-        {
-            return Err(manual(&path, "unsupported config map"));
-        }
-        let updated = insert_before(&previous,&path,"#[cfg(feature = \"fortify\")]\n    let fortify = fortify::load(env, &app.config)?;",|line|line.trim()=="Ok(BTreeMap::from([")?
-            .replacen("Ok(BTreeMap::from([","let config = BTreeMap::from([",1)
-            .replace("    ]))","    ]);\n    #[cfg(feature = \"fortify\")]\n    let config = {\n        let mut config = config;\n        config.insert(\"fortify\".into(), fortify);\n        config.insert(\"fortify-options\".into(), fortify::options());\n        config\n    };\n    Ok(config)");
+        let updated = insert_before(
+            &previous,
+            &path,
+            r#"openrust::register_extension! ("fortify", {
+        values.insert("fortify".to_owned(), fortify::load(env, &values["app"])?);
+        values.insert("fortify-options".to_owned(), fortify::options());
+    });"#,
+            |line| line.trim() == "Ok(values)",
+        )?;
         // The declaration planned above and the map edit target the same source.
         let updated = module(&updated, "fortify");
         edits.retain(|(target, _, _)| target != &path);
@@ -142,7 +131,7 @@ fn plan(root: &Path) -> Result<Vec<Edit>, ConsoleError> {
     ] {
         if !UserModelSource::parse(&updated)?.implements(capability) {
             updated.push_str(&format!(
-                "\n#[cfg(feature = \"fortify\")]\nimpl {capability} for User {{}}\n"
+                "\n#[openrust::extension(\"fortify\")]\nimpl {capability} for User {{}}\n"
             ));
         }
     }

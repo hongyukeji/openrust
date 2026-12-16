@@ -10,50 +10,49 @@ use openrust::{
 use serde_json::json;
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/contacts/{id}", || "parameter")?;
-    router.get("/contacts/current", || "current")?;
-    router.post("/contacts/create", || "create")?;
+    router.get("/contacts/{id}", || "parameter");
+    router.get("/contacts/current", || "current");
+    router.post("/contacts/create", || "create");
 
     router
-        .on(&[Method::HEAD], "/report", || "ignored")?
+        .on(&[Method::HEAD], "/report", || "ignored")
         .name("report.head");
-    router.get("/report", || "from GET")?.name("report.get");
-    router.get("/reports/latest", || "implicit HEAD")?;
-    router.on(&[Method::HEAD], "/reports/{year}", || "explicit")?;
+    router.get("/report", || "from GET").name("report.get");
+    router.get("/reports/latest", || "implicit HEAD");
+    router.on(&[Method::HEAD], "/reports/{year}", || "explicit");
 
     router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
         |router| {
-            router.get("/domain/{page}", || "domain parameter")?;
+            router.get("/domain/{page}", || "domain parameter");
             Ok(())
         },
     )?;
     router.group_with(RouteGroup::new().domain("acme.example.test"), |router| {
-        router.get("/domain/news", || "literal host")?;
-        router.post("/domain/join", || "joined")?;
+        router.get("/domain/news", || "literal host");
+        router.post("/domain/join", || "joined");
         Ok(())
     })?;
     router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
         |router| {
-            router.get("/domain/news", || "parameter host")?;
+            router.get("/domain/news", || "parameter host");
             Ok(())
         },
     )?;
-    router.fallback(|| "fallback")?;
+    router.fallback(|| "fallback");
     Ok(())
 }
 
 fn app(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_routing(Routing::default().web(routes).api(|router: &mut Router| {
-            router.get("/items/{item}", || json!({"kind": "parameter"}))?;
-            router.post("/items/draft", || json!({"kind": "draft"}))?;
+        .with_route_files(Routing::default().web(routes).api(|router: &mut Router| {
+            router.get("/items/{item}", || json!({"kind": "parameter"}));
+            router.post("/items/draft", || json!({"kind": "draft"}));
             Ok(())
         }))
         .create()
-        .unwrap()
 }
 
 async fn transport(

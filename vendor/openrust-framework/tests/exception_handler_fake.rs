@@ -106,7 +106,7 @@ async fn app() -> TestApp {
                 "fake:fail",
             )))))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/failure", fail)?;
             Route::get("/terminal-report", terminal_report)?;
             Route::get("/stream-report", stream_report)?;

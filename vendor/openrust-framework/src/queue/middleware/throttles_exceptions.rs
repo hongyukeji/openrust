@@ -1,15 +1,16 @@
+#[cfg(feature = "redis")]
+use crate::redis::{Redis, limiters::DurationLimiter};
 use std::{ops::ControlFlow, sync::Arc, time::Duration};
 
 use crate::{
     cache::{
         CacheError, RateLimiter,
-        rate_limiting::counters::{self, Admission, Quota},
+        rate_limiting::counters::{self, Quota},
     },
     contracts::{
         container::Container as _,
         debug::{Exception, ExceptionHandler},
     },
-    redis::{Redis, limiters::DurationLimiter},
     support::facades::{self, Facade, current_container},
 };
 
@@ -199,6 +200,7 @@ impl ThrottlesExceptions {
 
 enum Backend {
     Cache(Arc<RateLimiter>),
+    #[cfg(feature = "redis")]
     Redis(DurationLimiter),
 }
 
@@ -223,13 +225,14 @@ impl Backend {
                     limiter,
                 )))
             }
+            #[cfg(feature = "redis")]
             Self::Redis(limiter) => {
                 let admission = limiter
                     .admit(std::slice::from_ref(quota))
                     .await
                     .map_err(backend)?;
                 Ok(match admission {
-                    Admission::Allowed(buckets) => {
+                    counters::Admission::Allowed(buckets) => {
                         let bucket = buckets[0];
                         let seconds = if bucket.count == 0 {
                             quota.decay
@@ -241,7 +244,7 @@ impl Backend {
                             decays_at: counters::clock().map_err(backend)?.saturating_add(seconds),
                         })
                     }
-                    Admission::Denied { bucket, .. } => {
+                    counters::Admission::Denied { bucket, .. } => {
                         ControlFlow::Break(Duration::from_secs(bucket.remaining_seconds))
                     }
                 })
@@ -252,6 +255,7 @@ impl Backend {
     async fn hit(&self, quota: &Quota) -> QueueResult<()> {
         match self {
             Self::Cache(limiter) => limiter.hit(&quota.key, quota.decay).await.map(|_| ()),
+            #[cfg(feature = "redis")]
             Self::Redis(limiter) => limiter.admit(std::slice::from_ref(quota)).await.map(|_| ()),
         }
         .map_err(backend)
@@ -260,6 +264,7 @@ impl Backend {
     async fn clear(&self, key: &str) -> QueueResult<()> {
         match self {
             Self::Cache(limiter) => limiter.clear(key).await,
+            #[cfg(feature = "redis")]
             Self::Redis(limiter) => limiter.clear(key).await,
         }
         .map_err(backend)
@@ -284,17 +289,20 @@ impl JobMiddleware for ThrottlesExceptions {
 }
 
 /// Delays jobs after repeated exceptions on a selected Redis connection.
+#[cfg(feature = "redis")]
 pub struct ThrottlesExceptionsWithRedis {
     throttle: ThrottlesExceptions,
     connection: Option<String>,
 }
 
+#[cfg(feature = "redis")]
 impl Default for ThrottlesExceptionsWithRedis {
     fn default() -> Self {
         Self::from(ThrottlesExceptions::default())
     }
 }
 
+#[cfg(feature = "redis")]
 impl From<ThrottlesExceptions> for ThrottlesExceptionsWithRedis {
     fn from(throttle: ThrottlesExceptions) -> Self {
         Self {
@@ -304,6 +312,7 @@ impl From<ThrottlesExceptions> for ThrottlesExceptionsWithRedis {
     }
 }
 
+#[cfg(feature = "redis")]
 impl ThrottlesExceptionsWithRedis {
     pub fn new(max_attempts: u64, decay_seconds: u64) -> Self {
         Self::from(ThrottlesExceptions::new(max_attempts, decay_seconds))
@@ -378,6 +387,7 @@ impl ThrottlesExceptionsWithRedis {
     }
 }
 
+#[cfg(feature = "redis")]
 impl JobMiddleware for ThrottlesExceptionsWithRedis {
     fn handle<'a>(
         &'a self,

@@ -111,13 +111,12 @@ async fn checks_rust_values() {
 }
 
 fn test_application() -> Application {
-    Application::configure(std::env::temp_dir())
+    Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([("app".into(), serde_json::json!({"locale": "en"}))].into())
         })
-        .with_routing(openrust::foundation::configuration::Routing::default().health("/up"))
+        .with_route_files(openrust::foundation::configuration::Routing::default().health("/up"))
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = test_application)]
@@ -147,7 +146,7 @@ use openrust::testing::MakesHttpRequests;
 
 fn test_application() -> Application {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    Application::configure(root.clone())
+    Application::configure_at(root.clone())
         .for_testing(&root)
         .with_env("APP_NAME", "Billing")
         .with_config(|_, env| {
@@ -157,9 +156,8 @@ fn test_application() -> Application {
                 "locale": "en",
             }))].into())
         })
-        .with_routing(Routing::default().health("/up"))
+        .with_route_files(Routing::default().health("/up"))
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = test_application)]

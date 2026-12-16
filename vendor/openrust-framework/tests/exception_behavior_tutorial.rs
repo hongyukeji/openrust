@@ -132,7 +132,7 @@ async fn transport(
 async fn type_methods_run_on_the_real_exception_before_global_callbacks_and_keep_context() {
     let root = tempfile::tempdir().unwrap();
     let state = Arc::new(State::default());
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
         .with_exceptions(|exceptions| {
             exceptions
@@ -153,9 +153,8 @@ async fn type_methods_run_on_the_real_exception_before_global_callbacks_and_keep
                 .use_exception::<Failure>()
                 .use_exception::<Failure>();
         })
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.container().instance(state.clone()).unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
@@ -202,7 +201,7 @@ async fn ignored_metadata_survives_shared_constructors_but_mapping_can_change_ro
     let root = tempfile::tempdir().unwrap();
     let seen = Arc::new(AtomicUsize::new(0));
     let observed = seen.clone();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_exceptions(move |e| {
             e.stop_ignoring::<HttpError>()
                 .stop_ignoring::<Quiet>()
@@ -211,8 +210,7 @@ async fn ignored_metadata_survives_shared_constructors_but_mapping_can_change_ro
                     ReportDecision::Stop
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let error = Quiet.into_exception();
@@ -237,12 +235,8 @@ async fn ignored_metadata_survives_shared_constructors_but_mapping_can_change_ro
 async fn runtime_type_registration_is_application_local_and_context_reads_the_same_instance() {
     let first = tempfile::tempdir().unwrap();
     let second = tempfile::tempdir().unwrap();
-    let mut a = Application::configure(first.path().into())
-        .create()
-        .unwrap();
-    let mut b = Application::configure(second.path().into())
-        .create()
-        .unwrap();
+    let mut a = Application::configure_at(first.path().into()).create();
+    let mut b = Application::configure_at(second.path().into()).create();
     a.boot().await.unwrap();
     b.boot().await.unwrap();
     let state = Arc::new(State::default());
@@ -307,13 +301,12 @@ fn commands(
 async fn artisan_reports_via_type_methods_and_markers_without_changing_its_success() {
     let root = tempfile::tempdir().unwrap();
     let state = Arc::new(State::default());
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_artisan_commands(commands)
         .with_exceptions(|e| {
             e.use_exception::<Failure>();
         })
-        .create()
-        .unwrap();
+        .create();
     app.container().instance(state.clone()).unwrap();
     assert_eq!(
         app.handle_command(&[OsString::from("exceptions:own-methods")])

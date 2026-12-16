@@ -773,7 +773,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
         db.statement("insert into raw_route values (1, ?)", &[score.into()])
             .await?;
     }
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|root, _| {
             Ok(BTreeMap::from([
                 ("app".into(), json!({"env":"testing","locale":"en"})),
@@ -787,8 +787,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                 ),
             ]))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let (
         reader,

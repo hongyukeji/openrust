@@ -9,9 +9,7 @@ use serde_json::json;
 #[ignore = "必须通过独占PostgreSQL 18夹具提供连接"]
 async fn timestamp_parameters_preserve_civil_time_and_reject_untyped_integers() {
     let url = std::env::var("TEST_POSTGRES_URL").expect("必须提供独占PostgreSQL连接");
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config

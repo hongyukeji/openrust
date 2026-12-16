@@ -20,7 +20,7 @@ async fn store(form: ValidatedFormRequest<StoreUser>) -> Result<Response, HttpEr
 
 fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new().middleware_name("precognitive"), |router| {
-        router.post("/users", store)?;
+        router.post("/users", store);
         Ok(())
     })
 }

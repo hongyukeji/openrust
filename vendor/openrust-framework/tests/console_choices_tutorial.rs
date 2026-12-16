@@ -19,11 +19,10 @@ fn config(
     )]))
 }
 fn app(root: &Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(config)
-        .with_routing(Routing::default().commands(register).web(routes))
+        .with_route_files(Routing::default().commands(register).web(routes))
         .create()
-        .unwrap()
 }
 fn register() -> Result<(), ConsoleError> {
     Artisan::command_with(

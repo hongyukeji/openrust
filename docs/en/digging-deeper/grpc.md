@@ -1,5 +1,7 @@
 # gRPC
 
+The default application omits gRPC. Use `cargo build --features grpc` for the transport alone. The installer enables the feature and registers services. The full preset includes both.
+
 ## Installation
 
 Run the gRPC installer from the application checkout:
@@ -9,6 +11,8 @@ Run the gRPC installer from the application checkout:
 ```
 
 It creates `routes/grpc.rs` and connects its registrar through `with_grpc` in `bootstrap/app.rs`. Running the installer again preserves an existing route file. Rebuild after registering your services.
+
+The installer wraps the registration in `with_extension`. A build with `--no-default-features` skips both the gRPC route file and its registration. Re-enable `grpc` to use the same services again.
 
 ## Registering services
 

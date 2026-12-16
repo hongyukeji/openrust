@@ -371,6 +371,6 @@ fn install_configuration<'a>(
         installation
             .publish("reverb-config", options.force, output)
             .await?;
-        installation.register_configuration("reverb")
+        installation.register_optional_configuration("reverb", "reverb")
     })
 }

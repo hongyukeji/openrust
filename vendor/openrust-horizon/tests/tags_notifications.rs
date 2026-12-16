@@ -57,7 +57,7 @@ fn app(tagged: bool) -> TestApp {
     TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(if tagged {
+            .with_route_files(Routing::default().api(if tagged {
                 tagged_routes
             } else {
                 untagged_routes
@@ -325,7 +325,7 @@ async fn named_long_wait_notifications_reach_both_native_slack_transports() {
                 )]))
             })
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/notification", named_notification_response)?;
                 Ok(())
             }))
@@ -634,7 +634,7 @@ async fn redis_supervisor_delivers_wait_alerts_and_master_only_persists_its_stat
         builder
             .with_config(wait_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/alert", supervisor_webhook_response)?;
                 Ok(())
             }))
@@ -718,7 +718,7 @@ async fn redis_wait_event_listener_uses_the_container_factory_and_custom_signatu
                 Box::new(CustomWaitProvider),
                 Box::new(HorizonServiceProvider),
             ])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/custom-alert", custom_wait_response)?;
                 Ok(())
             }))
@@ -753,7 +753,7 @@ async fn long_wait_notifications_use_the_native_notification_fake() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/notification", notification_response)?;
                 Ok(())
             }))

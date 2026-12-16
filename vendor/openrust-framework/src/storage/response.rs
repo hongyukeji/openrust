@@ -77,6 +77,15 @@ impl FileResponse {
 
     pub(crate) async fn serve(self, method: &Method, request: &HeaderMap) -> Result<Response> {
         let missing = |error: crate::Error| {
+            // 公开文件入口不暴露本地磁盘拒绝跟随的链接，其他后端错误照常上报。
+            #[cfg(unix)]
+            if error.chain().any(|cause| {
+                cause.downcast_ref::<std::io::Error>().is_some_and(|io| {
+                    io.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
+                })
+            }) {
+                return crate::abort(404);
+            }
             if error.is::<NotFound>() {
                 crate::abort(404)
             } else {

@@ -89,10 +89,9 @@ pub async fn reporting_count<M: Model>() -> DatabaseResult<u64> {
 async fn model_query_uses_execution_scope_and_loaded_models_keep_their_connection()
 -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
 
     let outside = Probe::query()?;

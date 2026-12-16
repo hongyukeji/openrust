@@ -139,12 +139,12 @@ fn commands() -> Result<(), ConsoleError> {
 }
 
 fn application(path: &std::path::Path, factory: Option<Arc<ProbeFactory>>) -> Application {
-    let mut builder = Application::configure(path.into())
-        .with_routing(Routing::default().web(routes).commands(commands));
+    let mut builder = Application::configure_at(path.into())
+        .with_route_files(Routing::default().web(routes).commands(commands));
     if let Some(factory) = factory {
         builder = builder.with_providers(vec![Box::new(ProbeProvider(factory))]);
     }
-    builder.create().unwrap()
+    builder.create()
 }
 
 #[tokio::test]

@@ -44,10 +44,9 @@ async fn application_binding_snapshot_and_next_boot_are_independent() {
     let path = dir.path().join(".env");
     fs::write(&path, "\u{feff}EDITOR_APP_NAME=first\n").unwrap();
     let create = || {
-        Application::configure(dir.path().to_owned())
+        Application::configure_at(dir.path().to_owned())
             .with_config(configuration)
             .create()
-            .unwrap()
     };
     let mut app = create();
     assert!(matches!(

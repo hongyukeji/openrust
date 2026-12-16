@@ -47,7 +47,7 @@ fn method(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 fn app(policy: Option<MethodOverride>) -> TestApp {
     TestApp::create(|builder| {
         builder
-            .with_middleware(move |middleware| {
+            .with_middleware(move |middleware, _| {
                 if let Some(policy) = policy {
                     middleware.method_override(policy);
                 }
@@ -55,7 +55,7 @@ fn app(policy: Option<MethodOverride>) -> TestApp {
                     .append(Arc::new(SpoofMethods))
                     .append(Arc::new(ObserveMethod));
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
+            .with_route_files(Routing::default().api(|router: &mut Router| {
                 router.r#match(
                     &[
                         Method::POST,

@@ -525,10 +525,9 @@ async fn app_with_database(
     config: Json,
     providers: Vec<Box<dyn ServiceProvider>>,
 ) -> (Application, Connection) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_providers(providers)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let repository = app.config().unwrap();
     repository

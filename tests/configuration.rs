@@ -104,50 +104,90 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
 
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let defaults = config::load(&root, &environment).unwrap();
+    use openrust::foundation::starter;
     assert_eq!(defaults["app"]["name"], env!("CARGO_PKG_NAME"));
     assert_eq!(defaults["app"]["locale_query_parameter"], "locale");
     assert_eq!(defaults["app"]["locale_cookie"], "locale");
     assert_eq!(defaults["app"]["locale_form_field"], "locale");
     assert_eq!(defaults["app"]["locale_header"], "Accept-Language");
     assert_eq!(defaults["app"]["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(
-        defaults["search"],
-        json!({"engine": "database", "prefix": "", "queue": false})
-    );
+    if starter::SEARCH_ENABLED {
+        assert_eq!(
+            defaults["search"],
+            json!({"engine": "database", "prefix": "", "queue": false})
+        );
+    }
     assert_eq!(
         defaults["logging"]["channels"]["slack"]["username"],
         format!("{} Log", env!("CARGO_PKG_NAME"))
     );
+    let mut keys = vec![
+        "api",
+        "app",
+        "auth",
+        "broadcasting",
+        "cache",
+        "concurrency",
+        "cors",
+        "database",
+        "filesystems",
+        "hashing",
+        "logging",
+        "mail",
+        "queue",
+        "server",
+        "services",
+        "session",
+        "view",
+    ];
+    for (enabled, key) in [
+        (starter::SMS_ENABLED, "sms"),
+        (starter::SEARCH_ENABLED, "search"),
+        (starter::IMAGE_ENABLED, "images"),
+        (starter::GRPC_ENABLED, "grpc"),
+        (starter::INERTIA_ENABLED, "inertia"),
+    ] {
+        if enabled {
+            keys.push(key);
+        }
+    }
+    for (enabled, parent, key) in [
+        (starter::SES_ENABLED, &defaults["mail"]["mailers"], "ses"),
+        (
+            starter::SES_ENABLED,
+            &defaults["mail"]["mailers"],
+            "roundrobin",
+        ),
+        (
+            starter::SESV2_ENABLED,
+            &defaults["mail"]["mailers"],
+            "ses-v2",
+        ),
+        (starter::S3_ENABLED, &defaults["filesystems"]["disks"], "s3"),
+        (
+            starter::SQS_ENABLED,
+            &defaults["queue"]["connections"],
+            "sqs",
+        ),
+        (
+            starter::DYNAMODB_ENABLED,
+            &defaults["cache"]["stores"],
+            "dynamodb",
+        ),
+    ] {
+        assert_eq!(parent.get(key).is_some(), enabled, "{key}");
+    }
+    keys.sort_unstable();
     assert_eq!(
         defaults.keys().map(String::as_str).collect::<Vec<_>>(),
-        [
-            "api",
-            "app",
-            "auth",
-            "broadcasting",
-            "cache",
-            "concurrency",
-            "cors",
-            "database",
-            "filesystems",
-            "grpc",
-            "hashing",
-            "images",
-            "logging",
-            "mail",
-            "queue",
-            "search",
-            "server",
-            "services",
-            "session",
-            "sms",
-            "view",
-        ]
+        keys
     );
-    assert_eq!(defaults["sms"]["default"], "log");
-    assert_eq!(defaults["sms"]["drivers"]["log"]["driver"], "log");
-    assert_eq!(defaults["sms"]["drivers"]["aliyun"]["market"], "auto");
-    assert!(defaults["sms"]["drivers"]["aliyun"]["access_key_id"].is_null());
+    if starter::SMS_ENABLED {
+        assert_eq!(defaults["sms"]["default"], "log");
+        assert_eq!(defaults["sms"]["drivers"]["log"]["driver"], "log");
+        assert_eq!(defaults["sms"]["drivers"]["aliyun"]["market"], "auto");
+        assert!(defaults["sms"]["drivers"]["aliyun"]["access_key_id"].is_null());
+    }
     assert_eq!(defaults["auth"]["defaults"]["guard"], "web");
     assert_eq!(
         defaults["cache"]["stores"]["file"]["path"],
@@ -171,7 +211,9 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         json!([root.join("resources/views")])
     );
     assert_eq!(defaults["app"]["disabled_runners"], json!([]));
-    assert_eq!(defaults["grpc"]["clients"], json!({}));
+    if starter::GRPC_ENABLED {
+        assert_eq!(defaults["grpc"]["clients"], json!({}));
+    }
     for extension in ["settings", "pay", "cashier", "oidc", "reverb"] {
         assert!(
             !defaults.contains_key(extension),
@@ -186,72 +228,76 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     assert_eq!(configured["app"]["locale_form_field"], "preferred_locale");
     assert_eq!(configured["app"]["locale_query_parameter"], "lang");
     assert_eq!(configured["app"]["locale_header"], "X-Language");
-    assert_eq!(configured["search"]["prefix"], "staging_");
-    assert_eq!(configured["search"]["queue"], true);
+    if starter::SEARCH_ENABLED {
+        assert_eq!(configured["search"]["prefix"], "staging_");
+        assert_eq!(configured["search"]["queue"], true);
+    }
     assert_eq!(
         configured["services"]["google"],
         json!({"client_id":"google-client","client_secret":"google-secret","redirect":"/google/callback"})
     );
-    for (settings, expected) in [
-        (
-            "",
-            json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
-        ),
-        (
-            "MEILISEARCH_HOST=http://127.0.0.1:7701\nMEILISEARCH_KEY=test-key\nMEILISEARCH_EMBEDDER=custom\n",
-            json!({"host":"http://127.0.0.1:7701","key":"test-key","embedder":"custom","embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
-        ),
-        (
-            "MEILISEARCH_EMBEDDING_SOURCE=openAi\nMEILISEARCH_EMBEDDING_MODEL=text-embedding-3-small\nMEILISEARCH_EMBEDDING_API_KEY=fixture-provider-key\n",
-            json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":"openAi","embedding_model":"text-embedding-3-small","embedding_api_key":"fixture-provider-key"}),
-        ),
-    ] {
-        fs::write(
-            root.join(".env"),
-            format!("SEARCH_ENGINE=Meilisearch\n{settings}"),
-        )
-        .unwrap();
-        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
-        let configured = config::load(&root, &environment).unwrap();
-        assert_eq!(configured["search"]["engines"]["meilisearch"], expected);
-    }
-    for (settings, expected) in [
-        (
-            "",
-            json!({"host":"localhost","port":8108,"protocol":"http","api_key":null,"embedding_model":null}),
-        ),
-        (
-            "TYPESENSE_HOST=search.example\nTYPESENSE_PORT=443\nTYPESENSE_PROTOCOL=https\nTYPESENSE_API_KEY=test-key\nTYPESENSE_EMBEDDING_MODEL=ts/all-MiniLM-L12-v2\n",
-            json!({"host":"search.example","port":443,"protocol":"https","api_key":"test-key","embedding_model":"ts/all-MiniLM-L12-v2"}),
-        ),
-    ] {
-        fs::write(
-            root.join(".env"),
-            format!("SEARCH_ENGINE=Typesense\n{settings}"),
-        )
-        .unwrap();
-        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
-        let configured = config::load(&root, &environment).unwrap();
-        assert_eq!(configured["search"]["engines"]["typesense"], expected);
-    }
-    for (settings, expected) in [
-        (
-            "",
-            json!({"region":"gcp-us-central1","base_url":null,"api_key":null,"embedding_model":null}),
-        ),
-        (
-            "TURBOPUFFER_REGION=aws-us-east-1\nTURBOPUFFER_BASE_URL=http://127.0.0.1:8108\nTURBOPUFFER_API_KEY=test-key\nTURBOPUFFER_EMBEDDING_MODEL=test-model\n",
-            json!({"region":"aws-us-east-1","base_url":"http://127.0.0.1:8108","api_key":"test-key","embedding_model":"test-model"}),
-        ),
-    ] {
-        fs::write(
-            root.join(".env"),
-            format!("SEARCH_ENGINE=Turbopuffer\n{settings}"),
-        )
-        .unwrap();
-        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
-        let configured = config::load(&root, &environment).unwrap();
-        assert_eq!(configured["search"]["engines"]["turbopuffer"], expected);
+    if starter::SEARCH_ENABLED {
+        for (settings, expected) in [
+            (
+                "",
+                json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
+            ),
+            (
+                "MEILISEARCH_HOST=http://127.0.0.1:7701\nMEILISEARCH_KEY=test-key\nMEILISEARCH_EMBEDDER=custom\n",
+                json!({"host":"http://127.0.0.1:7701","key":"test-key","embedder":"custom","embedding_source":null,"embedding_model":null,"embedding_api_key":null}),
+            ),
+            (
+                "MEILISEARCH_EMBEDDING_SOURCE=openAi\nMEILISEARCH_EMBEDDING_MODEL=text-embedding-3-small\nMEILISEARCH_EMBEDDING_API_KEY=fixture-provider-key\n",
+                json!({"host":"http://localhost:7700","key":null,"embedder":null,"embedding_source":"openAi","embedding_model":"text-embedding-3-small","embedding_api_key":"fixture-provider-key"}),
+            ),
+        ] {
+            fs::write(
+                root.join(".env"),
+                format!("SEARCH_ENGINE=Meilisearch\n{settings}"),
+            )
+            .unwrap();
+            let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+            let configured = config::load(&root, &environment).unwrap();
+            assert_eq!(configured["search"]["engines"]["meilisearch"], expected);
+        }
+        for (settings, expected) in [
+            (
+                "",
+                json!({"host":"localhost","port":8108,"protocol":"http","api_key":null,"embedding_model":null}),
+            ),
+            (
+                "TYPESENSE_HOST=search.example\nTYPESENSE_PORT=443\nTYPESENSE_PROTOCOL=https\nTYPESENSE_API_KEY=test-key\nTYPESENSE_EMBEDDING_MODEL=ts/all-MiniLM-L12-v2\n",
+                json!({"host":"search.example","port":443,"protocol":"https","api_key":"test-key","embedding_model":"ts/all-MiniLM-L12-v2"}),
+            ),
+        ] {
+            fs::write(
+                root.join(".env"),
+                format!("SEARCH_ENGINE=Typesense\n{settings}"),
+            )
+            .unwrap();
+            let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+            let configured = config::load(&root, &environment).unwrap();
+            assert_eq!(configured["search"]["engines"]["typesense"], expected);
+        }
+        for (settings, expected) in [
+            (
+                "",
+                json!({"region":"gcp-us-central1","base_url":null,"api_key":null,"embedding_model":null}),
+            ),
+            (
+                "TURBOPUFFER_REGION=aws-us-east-1\nTURBOPUFFER_BASE_URL=http://127.0.0.1:8108\nTURBOPUFFER_API_KEY=test-key\nTURBOPUFFER_EMBEDDING_MODEL=test-model\n",
+                json!({"region":"aws-us-east-1","base_url":"http://127.0.0.1:8108","api_key":"test-key","embedding_model":"test-model"}),
+            ),
+        ] {
+            fs::write(
+                root.join(".env"),
+                format!("SEARCH_ENGINE=Turbopuffer\n{settings}"),
+            )
+            .unwrap();
+            let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+            let configured = config::load(&root, &environment).unwrap();
+            assert_eq!(configured["search"]["engines"]["turbopuffer"], expected);
+        }
     }
     fs::write(root.join(".env"),"FACEBOOK_CLIENT_ID=facebook-client\nFACEBOOK_CLIENT_SECRET=facebook-secret\nFACEBOOK_REDIRECT_URI=/facebook/callback\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
@@ -278,44 +324,55 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         );
         assert_eq!(configured["services"]["x"]["client_id"], "x-client");
     }
-    for (contents, default_db, cache_db) in [
-        ("", 0, 0),
-        ("REDIS_DB=3\n", 3, 3),
-        ("REDIS_CACHE_DB=1\n", 0, 1),
-        ("REDIS_DB=3\nREDIS_CACHE_DB=0\n", 3, 0),
+    for value in [
+        &defaults["database"],
+        &defaults["cache"]["stores"],
+        &defaults["queue"]["connections"],
     ] {
-        fs::write(root.join(".env"), contents).unwrap();
-        let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
-        let configured = config::load(&root, &environment).unwrap();
         assert_eq!(
-            configured["database"]["redis"]["default"]["database"],
-            default_db
-        );
-        assert_eq!(
-            configured["database"]["redis"]["cache"]["database"],
-            cache_db
+            value.get("redis").is_some(),
+            openrust::foundation::starter::REDIS_ENABLED
         );
     }
-
+    if openrust::foundation::starter::REDIS_ENABLED {
+        for (contents, default_db, cache_db) in [
+            ("", 0, 0),
+            ("REDIS_DB=3\n", 3, 3),
+            ("REDIS_CACHE_DB=1\n", 0, 1),
+            ("REDIS_DB=3\nREDIS_CACHE_DB=0\n", 3, 0),
+        ] {
+            fs::write(root.join(".env"), contents).unwrap();
+            let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
+            let configured = config::load(&root, &environment).unwrap();
+            assert_eq!(
+                configured["database"]["redis"]["default"]["database"],
+                default_db
+            );
+            assert_eq!(
+                configured["database"]["redis"]["cache"]["database"],
+                cache_db
+            );
+        }
+    }
     let absolute_web_root = root.join("absolute-web");
     for (web_root, expected_root) in [
-        (None, root.join("site")),
+        (None, root.join("public")),
         (Some("website".to_owned()), root.join("website")),
         (
             Some(absolute_web_root.display().to_string()),
             absolute_web_root,
         ),
     ] {
-        let mut contents = "APP_PUBLIC_PATH=site\n".to_owned();
+        let mut contents = String::new();
         if let Some(value) = web_root {
-            contents.push_str(&format!("FILESYSTEM_WEB_ROOT='{value}'\n"));
+            contents.push_str(&format!("APP_PUBLIC_PATH='{value}'\n"));
         }
         fs::write(root.join(".env"), contents).unwrap();
         let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
         let configured = config::load(&root, &environment).unwrap();
         assert_eq!(
-            configured["filesystems"]["disks"]["web"]["root"],
-            json!(expected_root)
+            root.join(configured["app"]["public_path"].as_str().unwrap()),
+            expected_root
         );
         assert_eq!(
             configured["filesystems"]["links"][expected_root.join("storage").to_str().unwrap()],
@@ -325,12 +382,12 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     for invalid_root in ["", "   "] {
         fs::write(
             root.join(".env"),
-            format!("FILESYSTEM_WEB_ROOT='{invalid_root}'\n"),
+            format!("APP_PUBLIC_PATH='{invalid_root}'\n"),
         )
         .unwrap();
         let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
         assert!(
-            matches!(config::load(&root, &environment), Err(ConfigError::InvalidType { key, .. }) if key == "FILESYSTEM_WEB_ROOT")
+            matches!(config::load(&root, &environment), Err(ConfigError::InvalidType { key, .. }) if key == "APP_PUBLIC_PATH")
         );
     }
 
@@ -381,24 +438,10 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
             "examplestore"
         );
     }
-    assert_eq!(
-        defaults["filesystems"]["disks"]["web"]["root"],
-        json!(root.join("public"))
-    );
-    assert_eq!(
-        configured["filesystems"]["disks"]["web"]["root"],
-        json!(root.join("site"))
-    );
+    assert!(defaults["filesystems"]["disks"].get("web").is_none());
+    assert!(configured["filesystems"]["disks"].get("web").is_none());
     assert_eq!(defaults["app"]["public_path"], "public");
     assert_eq!(configured["app"]["public_path"], "site");
-    assert_eq!(
-        defaults["filesystems"]["disks"]["web"]["url"],
-        defaults["app"]["url"]
-    );
-    assert_eq!(
-        configured["filesystems"]["disks"]["web"]["url"],
-        configured["app"]["url"]
-    );
     assert!(configured["app"].get("public_url_prefix").is_none());
     assert_eq!(configured["app"]["name"], "ExampleStore");
     assert_eq!(
@@ -434,6 +477,7 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         json!(["queue", "schedul?", "app:*"])
     );
     assert_eq!(configured["app"]["url"], "http://localhost:9081");
+    #[cfg(feature = "s3")]
     assert_eq!(
         configured["filesystems"]["disks"]["s3"]["temporary_url"],
         "https://downloads.example.test"
@@ -451,23 +495,25 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         configured["mail"]["mailers"]["smtp"]["local_domain"],
         "localhost"
     );
-    assert_eq!(configured["sms"]["default"], "tencent");
-    assert_eq!(
-        configured["sms"]["drivers"]["aliyun"]["access_key_id"],
-        "global-id"
-    );
-    assert_eq!(
-        configured["sms"]["drivers"]["aliyun"]["market"],
-        "international"
-    );
-    assert_eq!(
-        configured["sms"]["drivers"]["tencent"]["market"],
-        "international"
-    );
-    assert_eq!(
-        configured["sms"]["drivers"]["tencent"]["region"],
-        "ap-hongkong"
-    );
+    if starter::SMS_ENABLED {
+        assert_eq!(configured["sms"]["default"], "tencent");
+        assert_eq!(
+            configured["sms"]["drivers"]["aliyun"]["access_key_id"],
+            "global-id"
+        );
+        assert_eq!(
+            configured["sms"]["drivers"]["aliyun"]["market"],
+            "international"
+        );
+        assert_eq!(
+            configured["sms"]["drivers"]["tencent"]["market"],
+            "international"
+        );
+        assert_eq!(
+            configured["sms"]["drivers"]["tencent"]["region"],
+            "ap-hongkong"
+        );
+    }
     assert_eq!(configured["session"]["lifetime"], 90);
     assert_eq!(configured["session"]["secure"], false);
     assert_eq!(configured["session"]["same_site"], Value::Null);
@@ -487,13 +533,13 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
     );
 
     fs::write(root.join(".env"),
-        "APP_URL=https://example.test\nFILESYSTEM_LOCAL_ROOT=private-files\nFILESYSTEM_WEB_URL=https://example.test/assets\nFILESYSTEM_PUBLIC_ROOT=uploads\nFILESYSTEM_PUBLIC_URL=https://example.test/media\n"
+        "APP_URL=https://example.test\nFILESYSTEM_LOCAL_ROOT=private-files\nFILESYSTEM_PUBLIC_ROOT=uploads\nFILESYSTEM_PUBLIC_URL=https://example.test/media\n"
     ).unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let overridden = config::load(&root, &environment).unwrap();
     assert_eq!(
-        overridden["filesystems"]["disks"]["web"]["url"],
-        "https://example.test/assets"
+        overridden["filesystems"]["disks"]["public"]["mount"],
+        "/media"
     );
     assert_eq!(
         overridden["filesystems"]["disks"]["public"]["url"],
@@ -652,20 +698,24 @@ fn reference_slug_defaults_keep_explicit_session_cache_and_redis_names() {
         let values = config::load(&root, &env).unwrap();
         assert_eq!(values["session"]["cookie"], format!("{slug}-session"));
         assert_eq!(values["cache"]["prefix"], format!("{slug}-cache-"));
-        assert_eq!(
-            values["database"]["redis"]["options"]["prefix"],
-            format!("{slug}-database-")
-        );
+        if openrust::foundation::starter::REDIS_ENABLED {
+            assert_eq!(
+                values["database"]["redis"]["options"]["prefix"],
+                format!("{slug}-database-")
+            );
+        }
     }
     fs::write(root.join(".env"),"APP_NAME=\"My App\"\nDB_DATABASE=explicit\nSESSION_COOKIE=chosen\nCACHE_PREFIX=cache-chosen\nREDIS_PREFIX=redis-chosen\n").unwrap();
     let env = LoadEnvironmentVariables::bootstrap(&root, None).unwrap();
     let values = config::load(&root, &env).unwrap();
     assert_eq!(values["session"]["cookie"], "chosen");
     assert_eq!(values["cache"]["prefix"], "cache-chosen");
-    assert_eq!(
-        values["database"]["redis"]["options"]["prefix"],
-        "redis-chosen"
-    );
+    if openrust::foundation::starter::REDIS_ENABLED {
+        assert_eq!(
+            values["database"]["redis"]["options"]["prefix"],
+            "redis-chosen"
+        );
+    }
 }
 
 #[test]

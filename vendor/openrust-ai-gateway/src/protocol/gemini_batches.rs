@@ -30,12 +30,12 @@ use crate::{
 const PROTOCOL: Protocol = Protocol::Gemini;
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/files/{id}", upload::get_route)?;
-    router.delete("/files/{id}", upload::delete_route)?;
-    router.get("/batches", list_route)?;
-    router.get("/batches/{id}", get_route)?;
-    router.post("/batches/{id}", cancel_route)?;
-    router.delete("/batches/{id}", delete_route)?;
+    router.get("/files/{id}", upload::get_route);
+    router.delete("/files/{id}", upload::delete_route);
+    router.get("/batches", list_route);
+    router.get("/batches/{id}", get_route);
+    router.post("/batches/{id}", cancel_route);
+    router.delete("/batches/{id}", delete_route);
     Ok(())
 }
 

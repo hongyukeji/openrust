@@ -31,7 +31,7 @@ fn workflow_driver_registration_checks_names_without_resolving_stores() {
 #[tokio::test]
 async fn workflow_configuration_is_available_to_http_and_artisan() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/workflow-config", |config: Section<Workflow>| async move {
                 openrust::http::Response::json(openrust::http::StatusCode::OK, json!(&*config))
             })?;

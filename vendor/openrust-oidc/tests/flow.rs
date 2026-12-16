@@ -319,15 +319,14 @@ async fn rp(
         settings.insert("session".into(),json!({"driver":"database","table":"sessions","cookie":"oidc_session","lottery":[0,100]}));
         settings.insert("cache".into(),json!({"default":"database","prefix":"oidc-test:","stores":{"database":{"driver":"database","table":"cache"}}}));
     }
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok(Default::default()))
         .with_providers(vec![
             Box::new(Settings(settings)),
             Box::new(OidcServiceProvider),
         ])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     app.boot().await.unwrap();
     if mysql.is_some() {
         use openrust::contracts::foundation::Application as _;
@@ -510,7 +509,7 @@ async fn mysql_shared_session_two_replicas_atomically_claim_callback() {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
+    let mut admin=Application::configure_at(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create();
     admin.boot().await.unwrap();
     let db = admin
         .make::<DatabaseManager>()

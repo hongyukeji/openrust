@@ -103,19 +103,19 @@ async fn typed_function_middleware_runs_in_the_http_pipeline() {
                     .set("access_policy", serde_json::json!({"role_header":"x-role"}))?;
                 Ok(())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.append(Arc::new(record_visits()));
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
                 router
-                    .get("/posts/{id}", || "post")?
+                    .get("/posts/{id}", || "post")
                     .middleware(require_role("editor", "approved".into()));
                 router
-                    .get("/preview/{id}", || "preview")?
+                    .get("/preview/{id}", || "preview")
                     .middleware(require_role("editor", "preview".into()))
                     .without_middleware_type::<RequireRole>();
                 router
-                    .get("/missing-service", || "unreachable")?
+                    .get("/missing-service", || "unreachable")
                     .middleware(needs_missing());
                 Ok(())
             }))

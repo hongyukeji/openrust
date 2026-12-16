@@ -11,6 +11,18 @@
 - 独立快照扩大全目标检查时，Fortify 的 starter_ui.rs 第 5224 行重复加载用户模型，框架的 database_sql.rs 第 801 行触发 let_and_return。两处修正属于另批在途工作。包含该批改动的工作区快照通过 cargo clippy --workspace --all-targets --locked -- -D warnings 和 24 项安装测试，不能据此认定本次独立提交已通过全仓严格检查。
 - Windows 终端脚本同步改名，未在 Windows 上重跑。未以本轮结果替代其他分支或未提交骨架的验收。
 
+## 2026-12-16 · 43 项完整安装复验
+
+macOS 隔离源码从默认应用开始。外置 MySQL 8.4.13 空库和独占 Redis 8，安装子进程禁止调用 Docker 和 Compose。执行 `cargo build --locked -p openrust --bin main` 和 `python3 -B tests/mysql_acceptance.py -- python3 -B tests/init_full_acceptance.py`，退出 0。核对安装后 `Cargo.toml` 的 default 列表共 43 项，含 Inertia、SMS、Bedrock、图片与 AVIF。安装后的 app、bootstrap、config、routes 未检出应用级 feature 分支。
+
+干净安装、重新编译、单机注册及登录、两副本共享会话、头像上传和清理、动态口令、强杀 Worker 恢复、迁移互斥（竞争方退出 12）、调度去重、缺失 Cargo 后恢复、保留定制项的幂等重跑均通过。故意配置错误的 MySQL、Redis 按预期预检失败。另一轮逆向检查曾在 routes/grpc.rs、bootstrap/app.rs、routes/api.rs 和 config/reverb.rs 发现 4 个编译错误。安装器现在用框架的 register_extension! 隔离 gRPC 的模块及启动调用、Fortify 用户路由、Passport、用户、OIDC 和 Reverb 发布配置。Horizon 和 Telescope 安装器也复用可选配置注册。修正后重新取干净源码，完整流程重跑通过。脚本新增安装后 `cargo check --locked -p openrust --no-default-features`，本轮成功。未在关闭后重新启动已配置为 Redis 的生产实例，切换驱动时仍需同步调整环境变量。未调用外部付费服务，未验跨主机和 Windows。
+
+## 2026-12-16 · 按需驱动拆分后的 macOS 安装
+
+在 `3dbc52fc9` 基础的隔离源码中构建默认应用，运行 `tests/mysql_acceptance.py -- python3 -B tests/init_full_acceptance.py`。夹具在命令外提供空 MySQL 8.4.13 和独占 Redis 8。安装进程调用 Docker 或 Compose 会使验收失败。失败预检检查源码与环境文件不变，Redis 预检使用带驱动的子进程，连接参数通过标准输入传递。
+
+`init:full` 写入 42 项功能。安装、重编译、单机注册登录、双副本共享会话、头像读写与清理、双因素、强杀 Worker 后恢复、迁移互斥、调度去重、缺失 Cargo 后恢复及幂等重跑全部通过。重跑保留定制路由、环境、功能与迁移清单。未发送真实付费请求。此轮快照早于 Reverb 的 Redis 拆分，安装产物仍含认证相关条件编译，最终快照须另验。
+
 交付契约见[完整初始化计划](../../plans/archive/init-full.md)。该入口复用 OpenRust 的源码安装器、包发现、原生迁移和 Redis 锁。独立 HTTP、Artisan 与 Worker 子进程使用最终应用产物验证基础链路。安装步骤延续[历史初始化验收](init.md)中的配置优先级、资源发布、失败重跑和迁移隔离契约。
 
 `--dry-run` 的只读边界从 Artisan 运行开始。源码入口 `./artisan` 使用既有 `cargo run` 启动命令，首次运行可能生成 CLI 编译产物。预览自身不写应用配置或脚手架，也不连接外部服务。
@@ -24,6 +36,7 @@
 | Reverb、Socialite、OIDC／SSO、Precognition | Reverb 和 OIDC 发布各自配置；Socialite 由特性装配，Precognition 使用核心中间件。 | 广播监听随环境启用；OAuth／OIDC 提供商、回调和本地账号绑定由应用配置；路由自行应用 `precognitive`。 |
 | Webhook 接收和发送 | 分别构建两个特性，通过包发现注册 Provider、默认配置与编译迁移。 | 业务添加回调、处理任务和签名配置，配置发送目标及消费者。 |
 | Activitylog、Cashier、Horizon、New Relic、Pail、Pay、Pennant、Pulse、Scout、Settings、Telescope | Cargo 特性、已有 Provider 和包默认配置；有编译迁移的包随原生迁移执行。 | 应用按业务使用对应门面、命令、队列及仪表盘；支付、APM 和外部索引按实际环境设置。 |
+| Inertia、AI、AI Gateway、Chat、Content Moderation、EVM Wallet Vanity、Tinker、Web3、MiniJinja、OpenTelemetry | 完整预设启用对应特性，依赖关系沿用 Cargo 清单。普通应用默认使用 Blade 和 API。 | 选择 Inertia 欢迎页时配置 `INERTIA_HOME=true`。外部模型、区块链节点和遥测服务由应用按需配置。 |
 | 数据库词条 | 启用 `localization-database` 和包提供的词条迁移发布入口。采用数据库词条时，应用显式发布迁移并注册加载器及资源分组。 | `localization-database-migrations` 发布标签、`DatabaseLoader` 和 `Lang::refresh_default_source`。 |
 | 机器翻译 | 启用 `translate`，由包发现注册 Provider、默认配置及门面。 | `Translate` 门面。使用供应商前按需配置具名服务和凭据。 |
 | 内置缓存、会话、队列、锁、调度和其他核心能力 | 复用框架默认装配，完整预设共享 MySQL 与 Redis。 | 应用门面、HTTP、队列 Worker、`schedule:run`。 |

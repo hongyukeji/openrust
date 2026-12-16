@@ -520,12 +520,11 @@ async fn database_default_provider_publishes_the_app_catalog_to_real_http() {
     let directory = tempfile::tempdir().unwrap();
     let mut servers = Vec::new();
     for fixture in [&first, &second] {
-        let app = Application::configure(directory.path().to_path_buf())
+        let app = Application::configure_at(directory.path().to_path_buf())
             .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
             .with_providers(vec![Box::new(Publish(fixture.loader()))])
-            .with_routing(Routing::default().api(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().api(routes))
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

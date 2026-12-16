@@ -259,15 +259,14 @@ async fn app(remote: &str, url: &str, letter: &str) -> App {
         ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
         ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"eloquent","model":"SocialiteLocalUser"}}})),
     ].into();
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok(Default::default()))
         .with_providers(vec![
             Box::new(Settings(settings)),
             Box::new(SocialiteServiceProvider),
         ])
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     app.boot().await.unwrap();
     app.make::<AuthManager>()
         .await
@@ -424,10 +423,9 @@ async fn native_mysql_bound_identity_login_restores_rotates_isolates_and_rejects
         );
         return;
     };
-    let mut admin = Application::configure(std::env::temp_dir())
+    let mut admin = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into()))
-        .create()
-        .unwrap();
+        .create();
     admin.boot().await.unwrap();
     let connection = admin
         .make::<DatabaseManager>()

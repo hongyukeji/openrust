@@ -81,11 +81,10 @@ fn register() -> Result<(), ConsoleError> {
 }
 
 fn application(root: &std::path::Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_routing(Routing::default().commands(register).web(routes))
+        .with_route_files(Routing::default().commands(register).web(routes))
         .create()
-        .unwrap()
 }
 
 #[tokio::test]

@@ -143,10 +143,9 @@ fn commands() -> Result<(), ConsoleError> {
 fn inherited_style_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let args = vec![
         "components:inherited-style".into(),
@@ -233,10 +232,9 @@ async fn actual_http_inherited_styles_keep_request_layout_local() {
     }
 
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

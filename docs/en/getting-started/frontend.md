@@ -2,11 +2,11 @@
 
 ## Support status {#support-status}
 
-The application skeleton registers Inertia in the Web middleware group. Web routes support Blade, Inertia pages, public files, and JSON responses.
+The default application uses Blade and API routes. Run `cargo run --locked --features inertia` or select `inertia` during interactive `install:init` and rebuild. The `install:full` preset includes it. The framework adds an adapter to the Web group unless you register your own Inertia middleware. With the feature disabled, no frontend installation is required and the starter skips Inertia environment settings.
 
-The application skeleton includes a React and Vite entry at `resources/js/app.tsx`. Run `npm ci`, `npm run types:check`, and `npm run build` from the project root to generate `public/build`. The homepage defaults to Blade.
+The default Blade page runs without Node. To build the CSS bundle, run `npm ci`, `npm run types:check` and `npm run build` at the project root. React and Inertia use a separate lockfile. For `resources/js/app.tsx`, run `npm ci`, `npm --prefix resources/js ci`, `npm run types:inertia` and `npm run build:inertia` at the root. Both builds write to `public/build`. Deploy the build for your chosen page.
 
-Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:vite` to start only Vite. For example, use it alongside `cargo run --locked` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
+Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:inertia` to start the Inertia Vite server. For example, use it alongside `cargo run --locked --features inertia` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
 
 The welcome card displays the bundled framework version and links to the project source, documentation, and deployment guide. The links use translated guides where available and English otherwise. The artwork follows the browser’s reduced-motion preference.
 
@@ -47,7 +47,7 @@ The root Blade layout uses the active Web request, including query parameters an
 
 Implement `Middleware::share` with `&Request` for shared props. A custom `Middleware::root_view` returns `Result<Html, HttpError>` and can use `RootPage::body`, `RootPage::head` and `RootPage::view`. The body and head are trusted `Html` values and also render through ordinary Blade echo tags.
 
-To customize shared props or the root view for Web pages, edit `HandleInertiaRequests` in `app/http/middleware/mod.rs`. The skeleton registers it in `bootstrap/app.rs` alongside the Web group’s session and CSRF middleware.
+To customize shared props or the root view, implement `openrust::inertia::Middleware` on your own `HandleInertiaRequests` in an Inertia-enabled project. Register it with `web.append(openrust::inertia::middleware(HandleInertiaRequests))` in `bootstrap/app.rs`. This replaces the automatic adapter and keeps the Web group’s session and CSRF middleware.
 
 Inertia middleware can register a callback with `Config::observe_page` inside `Middleware::configure`. It receives the resolved page object for the initial HTML response and later Inertia responses, including the props selected for a partial reload.
 
@@ -63,7 +63,7 @@ use openrust::{
 
 pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
     router.inertia("/about", "Pages/About")?;
-    router.get("/dashboard", dashboard)?;
+    router.get("/dashboard", dashboard);
     Ok(())
 }
 
@@ -299,7 +299,7 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## Server-side rendering {#server-side-rendering}
 
-Set `INERTIA_SSR=true` to enable server-side rendering. During `npm run dev`, the adapter uses the development server’s `/__inertia_ssr` endpoint while the Vite hot file exists. If WSL misses file changes on a mounted Windows drive, run `CHOKIDAR_USEPOLLING=1 npm run dev` from the WSL shell. For deployment, run `npm run build:ssr` to generate both `public/build` and `bootstrap/ssr/app.js`, then run `npm run ssr` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
+Set `INERTIA_SSR=true` to enable server-side rendering. During `npm run dev:inertia`, the adapter uses the development server’s `/__inertia_ssr` endpoint while the Vite hot file exists. If WSL misses file changes on a mounted Windows drive, run `CHOKIDAR_USEPOLLING=1 npm run dev:inertia` from the WSL shell. For deployment, run `npm run build:ssr` to generate both `public/build` and `bootstrap/ssr/app.js`, then run `npm run ssr` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
 
 ## Scope {#scope}
 

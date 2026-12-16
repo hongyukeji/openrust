@@ -143,7 +143,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
             .post(
                 "/custom-token",
                 openrust_passport::http::controllers::AccessTokenController::issue_token,
-            )?
+            )
             .without_middleware("web")
             .middleware_name("throttle");
         Ok(())
@@ -151,15 +151,15 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::group(
         openrust::routing::RouteGroup::new().middleware_name("auth:api"),
         |router| {
-            router.get("/resource", resource)?;
-            router.delete("/resource", revoke_resource)?;
+            router.get("/resource", resource);
+            router.delete("/resource", revoke_resource);
             Ok(())
         },
     )?;
     Route::group(
         openrust::routing::RouteGroup::new().middleware_name("auth:other"),
         |router| {
-            router.get("/resource-other", resource_other)?;
+            router.get("/resource-other", resource_other);
             Ok(())
         },
     )?;
@@ -260,7 +260,7 @@ impl Fixture {
             )
             .unwrap();
         }
-        let mut app = Application::configure(root.clone())
+        let mut app = Application::configure_at(root.clone())
             .with_config(config)
             .with_providers(vec![
                 Box::new(device_authorization::Options {
@@ -271,9 +271,8 @@ impl Fixture {
                 Box::new(PassportServiceProvider),
             ])
             .with_migrations(MIGRATIONS)
-            .with_routing(Routing::default().web(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().web(routes))
+            .create();
         app.boot().await.unwrap();
         let passport = app.make::<Passport>().await.unwrap();
         passport.authorization_view(view);

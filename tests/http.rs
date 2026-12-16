@@ -70,16 +70,16 @@ fn explicit(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 fn test_application() -> openrust::foundation::configuration::ApplicationBuilder {
-    Application::configure(std::env::current_dir().unwrap())
+    Application::configure_at(std::env::current_dir().unwrap())
         .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
 }
 
 #[tokio::test]
 async fn exceptions_negotiate_json_without_changing_status_or_allow() {
     let app = test_application()
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/api/page", explicit)?;
+            router.get("/api/page", explicit);
             Ok(router)
         }))
         .with_exceptions(|exceptions| {
@@ -87,8 +87,7 @@ async fn exceptions_negotiate_json_without_changing_status_or_allow() {
                 request.is("api/*") || request.expects_json()
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
 
@@ -164,10 +163,10 @@ async fn exception_callbacks_match_sources_and_finalize_custom_and_default_respo
     let events = Arc::new(Mutex::new(Vec::new()));
     let observed = events.clone();
     let app = test_application()
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/api/custom", fail)?;
-            router.get("/api/fallback", fail)?;
+            router.get("/api/custom", fail);
+            router.get("/api/fallback", fail);
             Ok(router)
         }))
         .with_exceptions(move |exceptions| {
@@ -198,8 +197,7 @@ async fn exception_callbacks_match_sources_and_finalize_custom_and_default_respo
                     request.is("api/*") || request.expects_json()
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
 
@@ -256,11 +254,11 @@ fn request(method: Method, uri: &str) -> (Request, Trace) {
 #[tokio::test]
 async fn declared_route_sources_get_their_framework_groups() {
     let application = test_application()
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.group("web", [MiddlewareEntry::Instance(record("web"))]);
             middleware.group("api", [MiddlewareEntry::Instance(record("api"))]);
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .web(|| {
                     openrust::support::facades::Route::get("/page", explicit)?;
@@ -272,8 +270,7 @@ async fn declared_route_sources_get_their_framework_groups() {
                 })
                 .health("/up"),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
 
@@ -294,10 +291,10 @@ async fn declared_route_sources_get_their_framework_groups() {
 async fn api_prefix_can_be_overridden_without_changing_the_middleware_group() {
     for (prefix, path) in [("/v1/api/", "/v1/api/page"), ("", "/page")] {
         let application = test_application()
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.group("api", [MiddlewareEntry::Instance(record("api"))]);
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .api(|| {
                         openrust::support::facades::Route::get("/page", explicit)?;
@@ -305,8 +302,7 @@ async fn api_prefix_can_be_overridden_without_changing_the_middleware_group() {
                     })
                     .api_prefix(prefix),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
 
@@ -340,12 +336,11 @@ async fn broadcasting_loads_channel_rules_and_denies_without_a_driver() {
 
     let application = test_application()
         .with_broadcasting(register)
-        .with_routing(Routing::default())
-        .with_middleware(|middleware| {
+        .with_route_files(Routing::default())
+        .with_middleware(|middleware, _| {
             middleware.group("web", [MiddlewareEntry::Instance(record("web"))]);
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
 
@@ -361,12 +356,12 @@ async fn broadcasting_loads_channel_rules_and_denies_without_a_driver() {
 
 async fn kernel() -> Kernel {
     let application = test_application()
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware
                 .append(record("appended"))
                 .prepend(record("prepended"));
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
             router.group_with(
                 RouteGroup::new()
@@ -377,10 +372,10 @@ async fn kernel() -> Kernel {
                         RouteGroup::new().prefix("v1").middleware(record("inner")),
                         |router| {
                             router
-                                .get("/users/{name}", read_parameter)?
+                                .get("/users/{name}", read_parameter)
                                 .middleware(record("route"));
                             router
-                                .get("/blocked/{name}", read_parameter)?
+                                .get("/blocked/{name}", read_parameter)
                                 .middleware(Arc::new(Record {
                                     name: "block",
                                     stop: true,
@@ -401,11 +396,10 @@ async fn kernel() -> Kernel {
                     )
                 },
             )?;
-            router.get("/outside/{name}", read_parameter)?;
+            router.get("/outside/{name}", read_parameter);
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     kernel
@@ -566,8 +560,8 @@ async fn head_runs_the_get_handler_and_suppresses_the_body() {
 #[tokio::test]
 async fn registration_order_and_per_method_replacement_are_preserved() {
     let mut router = Router::new();
-    router.get("/items/{name}", read_parameter).unwrap();
-    router.get("/items/special", explicit).unwrap();
+    router.get("/items/{name}", read_parameter);
+    router.get("/items/special", explicit);
     router
         .add_route(
             &[Method::GET, Method::GET],
@@ -576,7 +570,7 @@ async fn registration_order_and_per_method_replacement_are_preserved() {
         )
         .unwrap();
     router
-        .get("/items/{name?}/{name?}", explicit)
+        .try_on(&[Method::GET], "/items/{name?}/{name?}", explicit)
         .err()
         .expect("reject duplicate optional parameter");
 
@@ -652,7 +646,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
     use std::any::TypeId;
 
     builder
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.append(ranked::<2>("global", false));
             middleware.alias("late", ranked::<2>("late", false));
             middleware.alias("stop", ranked::<1>("stop", true));
@@ -676,7 +670,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                 TypeId::of::<Ranked<2>>(),
             ]);
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
             use openrust::routing::middleware::SubstituteBindings;
 
@@ -702,7 +696,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                         .set_action("PostController@byId")?
                         .name("posts.by_id");
                     router
-                        .get("/bound/{post:slug}/{tab:code?}", show_bound_post)?
+                        .get("/bound/{post:slug}/{tab:code?}", show_bound_post)
                         .middleware(Arc::new(SubstituteBindings))
                         .set_action("PostController@bySlug")?
                         .name("posts.by_slug");
@@ -710,35 +704,35 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                 },
             )?;
             router
-                .get("/lookahead/{id}", show_route)?
+                .get("/lookahead/{id}", show_route)
                 .r#where("id", r"(?!admin\z)[a-z]+")?;
             router
-                .get("/repeat/{id}", show_route)?
+                .get("/repeat/{id}", show_route)
                 .r#where("id", r"(?P<segment>[a-z]+)-\k<segment>")?;
             router
-                .get("/currency/{id}", show_route)?
+                .get("/currency/{id}", show_route)
                 .r#where("id", r"^[0-9]+\$$")?;
             router
-                .get("/marked/{id}", show_route)?
+                .get("/marked/{id}", show_route)
                 .r#where("id", r"(?:[a-z]+(*MARK:word)|[0-9]+(*MARK:number))")?;
             router
-                .get("/unicode/{id}", show_route)?
+                .get("/unicode/{id}", show_route)
                 .r#where("id", r"\p{L}+")?;
             router
-                .get("/digits/{id}", show_route)?
+                .get("/digits/{id}", show_route)
                 .r#where("id", r"\d+")?;
             router
-                .get("/possessive/{id}", show_route)?
+                .get("/possessive/{id}", show_route)
                 .r#where("id", r"(?:a++a|b++c)")?;
             router
-                .get("/paired/{id}/{tab?}", show_route)?
+                .get("/paired/{id}/{tab?}", show_route)
                 .r#where("tab", r"\k<id>")?;
             router.group_with(
                 RouteGroup::new()
                     .prefix("relative/{id}")
                     .r#where("tab", r"\g{-2}")?,
                 |router| {
-                    router.get("/{tab}", show_route)?;
+                    router.get("/{tab}", show_route);
                     Ok(())
                 },
             )?;
@@ -747,7 +741,7 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                     .domain("{id}.{tab}.example.net")
                     .r#where("tab", r"\k<id>")?,
                 |router| {
-                    router.get("/domain-pair", show_route)?;
+                    router.get("/domain-pair", show_route);
                     Ok(())
                 },
             )?;
@@ -758,49 +752,49 @@ fn network_application(builder: ApplicationBuilder) -> ApplicationBuilder {
                     .middleware_name("outer"),
                 |router| {
                     router
-                        .get("/{id?}/{tab?}", show_route)?
+                        .get("/{id?}/{tab?}", show_route)
                         .defaults("tab", "overview")
                         .where_in("tab", &["activity", "settings"])?
                         .middleware_name("late")
                         .middleware(ranked::<0>("first", false));
                     router
-                        .get("/blocked/{id?}", show_route)?
+                        .get("/blocked/{id?}", show_route)
                         .middleware_name("stop")
                         .middleware(ranked::<0>("first", false));
                     Ok(())
                 },
             )?;
             router
-                .get("/format/{id}.{tab?}", show_route)?
+                .get("/format/{id}.{tab?}", show_route)
                 .where_alpha("id")?
                 .where_alpha_numeric("tab")?;
             router
-                .get("/files/{path?}", show_route)?
+                .get("/files/{path?}", show_route)
                 .r#where("path", ".*")?;
-            router.get("/choice/{id}", show_route)?;
+            router.get("/choice/{id}", show_route);
             router
-                .get("/choice/{path}", show_route)?
+                .get("/choice/{path}", show_route)
                 .where_alpha("path")?;
             router
                 .add_route(&[Method::POST], "/choice/{path}", Arc::new(explicit))?
                 .where_alpha("path")?;
-            router.get("/fixed/{id?}/end", show_route)?;
-            router.get("/uuid/{id}", show_route)?.where_uuid("id")?;
-            router.get("/ulid/{id}", show_route)?.where_ulid("id")?;
+            router.get("/fixed/{id?}/end", show_route);
+            router.get("/uuid/{id}", show_route).where_uuid("id")?;
+            router.get("/ulid/{id}", show_route).where_ulid("id")?;
             router
-                .get("/diagnostics", show_route)?
+                .get("/diagnostics", show_route)
                 .middleware_name("signed:relative")
                 .middleware_name("stop")
                 .without_middleware("stop");
-            router.get("/{id?}", show_route)?.where_number("id")?;
+            router.get("/{id?}", show_route).where_number("id")?;
             router.pattern("path", r"\k<id>")?;
-            router.get("/global-pair/{id}/{path}", show_route)?;
+            router.get("/global-pair/{id}/{path}", show_route);
             Ok(router)
         }))
 }
 
 async fn network_kernel() -> Kernel {
-    let app = network_application(test_application()).create().unwrap();
+    let app = network_application(test_application()).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     kernel
@@ -1046,18 +1040,17 @@ async fn middleware_configuration_errors_fail_before_serving() {
     let routing = || {
         Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/", explicit)?.middleware_name("outer");
+            router.get("/", explicit).middleware_name("outer");
             Ok(router)
         })
     };
 
-    let configure = || test_application().with_routing(routing());
+    let configure = || test_application().with_route_files(routing());
     let missing = configure()
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.group("outer", [MiddlewareEntry::named("missing")]);
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(
         matches!(Kernel::new(missing).bootstrap().await, Err(BootstrapError::RoutingFailed {
         source: RoutingError::UnknownMiddleware { name }
@@ -1065,12 +1058,11 @@ async fn middleware_configuration_errors_fail_before_serving() {
     );
 
     let cyclic = configure()
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.group("outer", [MiddlewareEntry::named("inner")]);
             middleware.group("inner", [MiddlewareEntry::named("outer")]);
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(matches!(
         Kernel::new(cyclic).bootstrap().await,
         Err(BootstrapError::RoutingFailed {
@@ -1087,7 +1079,7 @@ async fn invalid_constraint_leaves_the_previous_pattern_active() {
     router.pattern("id", "[0-9]+").unwrap();
     assert!(router.pattern("id", "(").is_err());
     assert!(RouteGroup::new().r#where("id", "(").is_err());
-    let route = router.get("/items/{id}", explicit).unwrap();
+    let route = router.get("/items/{id}", explicit);
     assert!(matches!(
         route.r#where("id", "("),
         Err(RoutingError::InvalidConstraint { .. })
@@ -1098,7 +1090,7 @@ async fn invalid_constraint_leaves_the_previous_pattern_active() {
     ));
     router.pattern("id", r"\k<missing>").unwrap();
     assert!(matches!(
-        router.get("/items/{id}", explicit),
+        router.try_on(&[openrust::http::Method::GET], "/items/{id}", explicit),
         Err(RoutingError::InvalidPcreRoutePattern { .. })
     ));
     let (mut matched, _) = request(Method::GET, "/items/7");
@@ -1146,10 +1138,10 @@ async fn explicit_http_abort_preserves_status_message_and_headers_over_tcp() {
     let reports = Arc::new(Mutex::new(0));
     let observed = reports.clone();
     let app = test_application()
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/rejected", reject)?;
-            router.get("/maintenance", reject)?;
+            router.get("/rejected", reject);
+            router.get("/maintenance", reject);
             Ok(router)
         }))
         .with_exceptions(move |exceptions| {
@@ -1158,8 +1150,7 @@ async fn explicit_http_abort_preserves_status_message_and_headers_over_tcp() {
                 ReportDecision::Stop
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))

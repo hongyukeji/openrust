@@ -91,7 +91,7 @@ async fn application_errors_see_final_configuration_and_follow_package_registrat
                         response.with_header("x-error-pipeline", "package,application")
                     });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/checkout", || Error::from(PaymentFailed))?;
                 Route::get("/fallback", || Error::from(PaymentFailed))?;
                 Ok(())
@@ -132,7 +132,7 @@ async fn native_reporters_receive_the_owned_error_and_skip_client_errors() {
                         });
                 }
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/provider", || Error::new(503, ProviderUnavailable))?;
                 Route::get("/declined", || Error::new(402, PaymentFailed))?;
                 Route::get("/ignored", || Error::from(std::io::Error::other("quiet")))?;
@@ -200,7 +200,7 @@ async fn native_flash_exclusions_apply_to_an_explicit_redirect() {
             .with_errors(|errors, _| {
                 errors.dont_flash(["profile.account"]);
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/submit", submit_sensitive_form)?;
                 Route::get("/flash/{mode}", flash_sensitive_form)?;
                 Ok(())
@@ -285,7 +285,7 @@ async fn deferred_provider_cannot_override_the_application_error_rules() {
                         response.with_header("x-error-order", order)
                     });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/error-before-load", || Error::from(PaymentFailed))?;
                 Route::get(
                     "/load-package",

@@ -105,7 +105,7 @@ fn application(
     pause: Option<Arc<(Notify, Notify)>>,
     fail: bool,
 ) -> Application {
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(Lazy {
             value,
@@ -113,9 +113,8 @@ fn application(
             pause,
             fail,
         })])
-        .with_routing(Routing::default().web(web))
+        .with_route_files(Routing::default().web(web))
         .create()
-        .unwrap()
 }
 struct ServiceFacade;
 impl Facade for ServiceFacade {
@@ -263,7 +262,7 @@ async fn cancellation_marks_the_in_flight_provider_unready_and_releases_waiters(
 async fn artisan_loads_remaining_providers_and_resolves_the_ready_service() {
     let root = Root::new();
     let trace = Arc::new(Mutex::new(Vec::new()));
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(Lazy {
             value: 5,
@@ -272,8 +271,7 @@ async fn artisan_loads_remaining_providers_and_resolves_the_ready_service() {
             fail: false,
         })])
         .with_artisan_commands(commands)
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = console::Kernel::new(app, openrust::console::Application::new());
     let mut output = Output::default();
     let args = ["deferred:probe".into()];
@@ -343,11 +341,10 @@ async fn artisan_facade_runs_commands_in_the_matching_http_application() {
 
     let root = Root::new();
     let build = |commands| {
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(config)
-            .with_routing(Routing::default().web(web).commands(commands))
+            .with_route_files(Routing::default().web(web).commands(commands))
             .create()
-            .unwrap()
     };
     let (a, first_server) = server(build(first)).await;
     let (b, second_server) = server(build(second)).await;
@@ -414,14 +411,13 @@ impl<const N: u8> ServiceProvider for CycleProvider<N> {
 async fn independently_polled_provider_boots_detect_wait_cycles_instead_of_deadlocking() {
     let root = Root::new();
     let barrier = Arc::new(tokio::sync::Barrier::new(2));
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(CycleProvider::<1>(barrier.clone())),
             Box::new(CycleProvider::<2>(barrier)),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let mut one = Box::pin(app.make::<CycleValue<1>>());
     let mut two = Box::pin(app.make::<CycleValue<2>>());
@@ -462,7 +458,7 @@ async fn compiled_factories_are_lazy_and_retry_fresh_instances_only_for_unconsum
     let root = Root::new();
     let constructions = Arc::new(AtomicUsize::new(0));
     let observed = constructions.clone();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(openrust::support::DeferredProvider::new(
             move || {
@@ -473,8 +469,7 @@ async fn compiled_factories_are_lazy_and_retry_fresh_instances_only_for_unconsum
                 }
             },
         ))])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(constructions.load(Ordering::SeqCst), 0);
     for (key, count) in [
@@ -513,13 +508,12 @@ impl ServiceProvider for Multiple {
 #[tokio::test]
 async fn loading_one_key_retains_other_manifest_keys_until_explicit_load_all() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(openrust::support::DeferredProvider::new(
             || Multiple,
         ))])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(*app.make_named::<u8>("multiple.first").await.unwrap(), 1);
     assert!(!app.is_deferred_service("multiple.first"));
@@ -561,7 +555,7 @@ async fn deferred_first_use_during_register_and_boot_preserves_reference_callbac
     let root = Root::new();
     for during_register in [true, false] {
         let trace = Arc::new(Mutex::new(Vec::new()));
-        let mut app = Application::configure(root.0.clone())
+        let mut app = Application::configure_at(root.0.clone())
             .with_config(config)
             .with_providers(vec![
                 Box::new(Lazy {
@@ -575,8 +569,7 @@ async fn deferred_first_use_during_register_and_boot_preserves_reference_callbac
                     during_register,
                 }),
             ])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let actual = trace.lock().unwrap().clone();
         if during_register {
@@ -682,18 +675,20 @@ fn invalid_middleware_routes(_: &Application) -> Result<openrust::routing::Route
     let mut router = openrust::routing::Router::new();
     router.group_with(
         openrust::routing::RouteGroup::new().middleware_name("undefined"),
-        |router| router.get("/", read).map(|_| ()),
+        |router| {
+            router.get("/", read);
+            Ok(())
+        },
     )?;
     Ok(router)
 }
 #[tokio::test]
 async fn a_middleware_bootstrap_error_remains_reportable_on_repeated_kernel_bootstrap() {
     let root = Root::new();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(config)
-        .with_routing(Routing::new(invalid_middleware_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(invalid_middleware_routes))
+        .create();
     let mut kernel = Kernel::new(app);
     assert!(kernel.bootstrap().await.is_err());
     assert!(kernel.bootstrap().await.is_err());
@@ -719,13 +714,12 @@ impl ServiceProvider for Panicking {
 #[tokio::test]
 async fn a_panicking_boot_releases_waiters_without_publishing_its_partial_service() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(openrust::support::DeferredProvider::new(
             || Panicking,
         ))])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let app = Arc::new(app);
     let task_app = app.clone();
@@ -740,7 +734,7 @@ async fn a_panicking_boot_releases_waiters_without_publishing_its_partial_servic
 #[tokio::test]
 async fn deferred_factory_type_deduplication_keeps_the_first_registration() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(openrust::support::DeferredProvider::new(|| Multiple)),
@@ -748,8 +742,7 @@ async fn deferred_factory_type_deduplication_keeps_the_first_registration() {
                 panic!("duplicate factory invoked")
             })),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(*app.make_named::<u8>("multiple.first").await.unwrap(), 1);
 }
@@ -845,12 +838,11 @@ async fn deferred_event_loads_once_per_application_and_retries_registration() {
     let first_trace = Arc::new(Mutex::new(Vec::new()));
     let second_trace = Arc::new(Mutex::new(Vec::new()));
     let application = |providers| {
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_config(config)
-            .with_routing(Routing::default().web(event_routes))
+            .with_route_files(Routing::default().web(event_routes))
             .with_providers(providers)
             .create()
-            .unwrap()
     };
     let (first, a) = server(application(vec![signal_provider(
         3,
@@ -916,14 +908,13 @@ impl ServiceProvider for EmitDuringRegistration {
 async fn event_registration_before_boot_joins_the_normal_boot_list_once() {
     let root = Root::new();
     let trace = Arc::new(Mutex::new(Vec::new()));
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![
             Box::new(EmitDuringRegistration(trace.clone())),
             signal_provider(7, trace.clone(), false),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(
         *trace.lock().unwrap(),

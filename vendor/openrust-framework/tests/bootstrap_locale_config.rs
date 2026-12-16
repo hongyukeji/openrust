@@ -37,7 +37,7 @@ impl ServiceProvider for Settings {
 #[tokio::test]
 async fn bootstrap_configuration_survives_register_boot_and_booted_callbacks() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| Ok(BTreeMap::new()))
         .with_providers(vec![Box::new(Settings)])
         .booted_sync(|app| {
@@ -47,8 +47,7 @@ async fn bootstrap_configuration_survives_register_boot_and_booted_callbacks() {
             Config::set("app.booted", true.into())?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
     assert_eq!(config.get("app.key").unwrap(), "k".repeat(32));

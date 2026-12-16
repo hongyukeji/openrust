@@ -109,7 +109,7 @@ async fn fixture() -> TestResult<TestApp> {
     let mut app = TestApp::create(|builder| {
         builder
             .with_artisan_commands(commands)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/lookup", lookup)?;
                 Route::get("/install-spy", install_inside_scope)?;
                 Ok(())

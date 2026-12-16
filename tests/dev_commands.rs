@@ -77,14 +77,12 @@ async fn provider_registration_is_isolated_and_shared_by_listing_filters() {
     fs::write(first.0.join("pnpm-lock.yaml"), "").unwrap();
     fs::write(second.0.join("package.json"), "{}").unwrap();
     fs::write(second.0.join("bun.lock"), "").unwrap();
-    let first = Application::configure(first.0.clone())
+    let first = Application::configure_at(first.0.clone())
         .with_providers(vec![Box::new(DevelopmentProvider(false))])
-        .create()
-        .unwrap();
-    let second = Application::configure(second.0.clone())
+        .create();
+    let second = Application::configure_at(second.0.clone())
         .with_providers(vec![Box::new(DevelopmentProvider(true))])
-        .create()
-        .unwrap();
+        .create();
     let ((status, processes), (other_status, other)) =
         tokio::join!(list(&first, &[]), list(&second, &[]));
     assert_eq!(status, 0);
@@ -345,10 +343,9 @@ async fn dev_uses_registry_restart_and_output_settings() {
     }
 
     let fixture = Fixture::new("settings");
-    let app = Application::configure(fixture.0.clone())
+    let app = Application::configure_at(fixture.0.clone())
         .with_providers(vec![Box::new(InlineProvider)])
-        .create()
-        .unwrap();
+        .create();
     let (status, out) = app
         .call(
             openrust::container::Callback::new(&[], |_| async {
@@ -436,10 +433,9 @@ async fn scoped_registry_matches_tutorial_commands_for_four_node_package_manager
             fs::write(fixture.0.join(lockfile), "").unwrap();
         }
         let observed = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let app = Application::configure(fixture.0.clone())
+        let app = Application::configure_at(fixture.0.clone())
             .with_providers(vec![Box::new(TutorialProvider(observed.clone()))])
-            .create()
-            .unwrap();
+            .create();
         let (status, listing) = list(&app, &[]).await;
         assert_eq!(status, 0);
         assert_eq!(listing.len(), 2);

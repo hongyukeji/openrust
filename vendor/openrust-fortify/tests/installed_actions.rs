@@ -37,7 +37,7 @@ fn update(
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
     openrust::support::facades::Route::group(openrust::routing::RouteGroup::new(), |router| {
-        router.post("/update", update)?;
+        router.post("/update", update);
         Ok(())
     })
 }
@@ -52,13 +52,13 @@ async fn installed_password_action_checks_web_guard_independently_of_the_updated
         hashing::HashOptions,
     };
     use serde_json::json;
-    let mut app=openrust::foundation::Application::configure(std::env::temp_dir())
+    let mut app=openrust::foundation::Application::configure_at(std::env::temp_dir())
         .with_config(|_,_|Ok([
             ("app".into(),json!({"locale":"en","supported_locales":[],"url":"http://localhost"})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
             ("auth".into(),json!({"defaults":{"guard":"admin"},"guards":{"web":{"driver":"web-fixture"},"admin":{"driver":"admin-fixture"}}})),
         ].into()))
-        .with_routing(openrust::foundation::configuration::Routing::default().api(routes)).create().unwrap();
+        .with_route_files(openrust::foundation::configuration::Routing::default().api(routes)).create();
     app.boot().await.unwrap();
     let hasher = app
         .make::<dyn openrust::contracts::hashing::Hasher>()

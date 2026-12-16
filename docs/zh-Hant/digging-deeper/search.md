@@ -1,5 +1,7 @@
 # 搜尋
 
+預設保留資料庫查詢和模型搜尋契約。啟用 `search` 後，骨架載入搜尋設定，框架編譯 Meilisearch、Typesense 和 Turbopuffer 用戶端。選用的 `scout` 套件重用這些用戶端。
+
 `config/search.rs` 呼叫 `openrust::config::search::Search::from_env(env)?`，只讀取所選引擎的環境設定。Meilisearch 可指定現有嵌入器，也可指定嵌入來源及模型，兩種方式不能同時使用。`openAi` 來源還需要 API 金鑰。設定衝突會中止載入。
 
 對於已註冊的驅動程式，在呼叫 `search.into_value()?` 前設定 `search.engine = EngineConfig::custom("catalog").json_settings(options)?.into()`。設定必須可序列化，讓設定快取和 Worker 讀取相同的值。

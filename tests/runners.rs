@@ -120,7 +120,7 @@ impl ServiceProvider for Provider {
 async fn provider_and_custom_runners_filter_start_and_shutdown_in_priority_groups() {
     let state = Arc::new(State::default());
     let custom = state.clone();
-    let app = Application::configure(std::env::temp_dir().canonicalize().unwrap())
+    let app = Application::configure_at(std::env::temp_dir().canonicalize().unwrap())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
@@ -141,8 +141,7 @@ async fn provider_and_custom_runners_filter_start_and_shutdown_in_priority_group
                 Arc::new(probe(&custom, "app:failure", Role::Fails, 0)),
             ]
         })
-        .create()
-        .unwrap();
+        .create();
 
     let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
         tokio::join!(app.start(), async {

@@ -101,9 +101,9 @@ async fn native_credentials_use_the_active_hasher_and_round_trip_in_text_columns
                 ]
                 .into())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.post("/credentials", store)?;
-                router.post("/verify", verify)?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.post("/credentials", store);
+                router.post("/verify", verify);
                 Ok(())
             }))
     })

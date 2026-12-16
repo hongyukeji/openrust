@@ -144,7 +144,7 @@ async fn native_artisan_registers_billing_migration_without_api_keys_and_preserv
     assert_eq!(
         connection
             .table("cashier_events")
-            .value("status")
+            .value_untyped("status")
             .await
             .unwrap(),
         Value::from("done")

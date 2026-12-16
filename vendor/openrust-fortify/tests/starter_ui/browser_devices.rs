@@ -725,7 +725,7 @@ async fn browser_devices_reject_unsupported_or_custom_handlers_and_disabled_rout
             serde_json::to_string(driver).unwrap(),
         )
         .unwrap();
-        let mut app=Application::configure(root.0.clone()).with_config(|base,_| {
+        let mut app=Application::configure_at(root.0.clone()).with_config(|base,_| {
             let driver:Value=serde_json::from_slice(&std::fs::read(base.join("driver.json")).unwrap()).unwrap();
             Ok([
             ("app".into(),json!({"key":"p".repeat(32),"url":"http://localhost","name":"Capability acceptance"})),
@@ -735,7 +735,7 @@ async fn browser_devices_reject_unsupported_or_custom_handlers_and_disabled_rout
             ("queue".into(),json!({"default":"database","connections":{"database":{"driver":"database"}}})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"},"redis":{"driver":"redis","connection":"default"}}})),
             ("session".into(),json!({"driver":driver,"lottery":[0,100]})),
-        ].into())}).with_providers(vec![Box::new(openrust_fortify::FortifyServiceProvider)]).create().unwrap();
+        ].into())}).with_providers(vec![Box::new(openrust_fortify::FortifyServiceProvider)]).create();
         app.boot().await.unwrap();
         app.make::<AuthManager>()
             .await

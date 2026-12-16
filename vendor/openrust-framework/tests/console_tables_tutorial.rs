@@ -44,10 +44,9 @@ fn register() -> Result<(), ConsoleError> {
 async fn table_presets_match_fixed_source() {
     let root = std::env::temp_dir().join(format!("tables-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app = Application::configure(root.clone())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.clone())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let cases: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/table-oracle.json"
@@ -209,10 +208,9 @@ async fn real_http_tables_errors_and_recovery_share_the_command_pipeline() {
     use openrust::contracts::http::Kernel as _;
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     async fn transport(
@@ -285,10 +283,9 @@ fn table_cli_fixture() {
             .into_iter()
             .map(Into::into)
             .collect();
-    let app = Application::configure(root.into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let code = runtime.block_on(app.handle_command(&arguments)).unwrap();
     std::process::exit(code);

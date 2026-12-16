@@ -26,7 +26,7 @@ impl IntoResponseParts for ClearExtensions {
 #[tokio::test]
 async fn response_tuples_reuse_native_parts_and_original_response_state() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/queued", || {
                 (StatusCode::ACCEPTED, [("x-result", "queued")], Json([1, 2]))
             })?;

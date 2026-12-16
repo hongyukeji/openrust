@@ -264,7 +264,7 @@ async fn transport(
 async fn named_prefixed_notification_store_over_real_http_and_artisan() {
     let root = tempfile::tempdir().unwrap();
     let make_app = || {
-        Application::configure(root.path().to_path_buf()).with_config(|_,_| {
+        Application::configure_at(root.path().to_path_buf()).with_config(|_,_| {
         let driver=std::env::var("LAYERING_TEST_DRIVER").unwrap_or("sqlite".into());
         let mut database=match driver.as_str(){
             "sqlite"=>json!({"driver":"sqlite","database":":memory:"}),
@@ -279,7 +279,7 @@ async fn named_prefixed_notification_store_over_real_http_and_artisan() {
             ("app".into(), json!({"locale":"en", "fallback_locale":"en"})),
             ("database".into(),json!({"default":"unrelated","connections":{"unrelated":{"driver":"sqlite","database":":memory:"},"records":database,"numeric_records":numeric_database}})),
         ].into())
-    }).with_routing(Routing::default().api(routes).commands(commands)).create().unwrap()
+    }).with_route_files(Routing::default().api(routes).commands(commands)).create()
     };
     let mut kernel = Kernel::new(make_app());
     kernel.bootstrap().await.unwrap();

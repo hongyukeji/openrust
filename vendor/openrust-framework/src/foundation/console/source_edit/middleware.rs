@@ -64,7 +64,7 @@ pub fn enable_stateful_api(source: &str) -> Result<String, ConsoleError> {
     let Some(syn::Expr::Closure(closure)) = found[0].args.first() else {
         return Err(invalid());
     };
-    if closure.inputs.len() != 1 {
+    if closure.inputs.len() != 2 {
         return Err(invalid());
     }
     let parameter = match closure.inputs.first() {
@@ -89,7 +89,7 @@ pub fn enable_stateful_api(source: &str) -> Result<String, ConsoleError> {
         "\n"
     };
     let addition = format!(
-        "{newline}            #[cfg(feature = \"sanctum\")]{newline}            {}.stateful_api();{newline}",
+        "{newline}            {}.stateful_api();{newline}",
         parameter.ident
     );
     let mut updated = source.to_owned();

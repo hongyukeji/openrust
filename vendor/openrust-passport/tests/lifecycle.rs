@@ -33,11 +33,10 @@ impl Root {
         Self(path.canonicalize().unwrap())
     }
     fn application(&self) -> Application {
-        Application::configure(self.0.clone())
+        Application::configure_at(self.0.clone())
             .with_config(configuration)
             .with_providers(vec![Box::new(PassportServiceProvider)])
             .create()
-            .unwrap()
     }
     fn console(&self) -> Kernel {
         Kernel::new(self.application(), Artisan::new())
@@ -315,7 +314,7 @@ async fn invalid_lengths_and_unwritable_targets_fail_without_disclosing_key_mate
 
 fn routes(_: &Application) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.get("/probe", probe)?;
+    router.get("/probe", probe);
     Ok(router)
 }
 fn probe(
@@ -349,18 +348,17 @@ impl openrust::contracts::http::Middleware for CustomMiddleware {
     }
 }
 async fn serve(root: &Root) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(configuration)
         .with_providers(vec![Box::new(PassportServiceProvider)])
-        .with_routing(openrust::foundation::configuration::Routing::new(routes))
-        .with_middleware(|middleware| {
+        .with_route_files(openrust::foundation::configuration::Routing::new(routes))
+        .with_middleware(|middleware, _| {
             middleware.alias("custom", std::sync::Arc::new(CustomMiddleware));
         })
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     let listener = kernel.listen().await.unwrap();
     let address = listener.local_addr().unwrap();

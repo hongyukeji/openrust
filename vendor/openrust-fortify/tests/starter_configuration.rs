@@ -7,9 +7,7 @@ use serde_json::{Value, json};
 #[tokio::test]
 async fn profiles_control_views_and_features_without_changing_guard_or_prefix() {
     for (profile, views) in [("full", true), ("api", false)] {
-        let mut app = Application::configure(std::env::temp_dir())
-            .create()
-            .unwrap();
+        let mut app = Application::configure_at(std::env::temp_dir()).create();
         app.boot().await.unwrap();
         let config = app.container().get::<dyn Repository>("config").unwrap();
         config.set("auth", json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"admin":{"driver":"session","provider":"users"}}})).unwrap();
@@ -60,9 +58,7 @@ async fn profiles_control_views_and_features_without_changing_guard_or_prefix() 
 }
 #[tokio::test]
 async fn invalid_configuration_does_not_partially_change_fortify() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("auth", json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"admin":{"driver":"session","provider":"users"}}})).unwrap();
@@ -81,9 +77,7 @@ async fn invalid_configuration_does_not_partially_change_fortify() {
 }
 #[tokio::test]
 async fn extra_factors_are_only_enabled_by_explicit_configuration() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("auth", json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"admin":{"driver":"session","provider":"users"}}})).unwrap();
@@ -99,9 +93,7 @@ async fn extra_factors_are_only_enabled_by_explicit_configuration() {
 
 #[tokio::test]
 async fn api_mail_redirects_follow_auth_prefix_and_preserve_explicit_destinations() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("auth", json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"admin":{"driver":"session","provider":"users"}}})).unwrap();
@@ -143,9 +135,7 @@ async fn api_mail_redirects_follow_auth_prefix_and_preserve_explicit_destination
 
 #[tokio::test]
 async fn disabling_verification_does_not_redirect_to_an_absent_notice() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("auth", json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"admin":{"driver":"session","provider":"users"}}})).unwrap();
@@ -160,9 +150,7 @@ async fn disabling_verification_does_not_redirect_to_an_absent_notice() {
 mod queued_mail_user;
 #[tokio::test]
 async fn auth_mail_queue_rejects_invalid_and_nonpersistent_connections_before_installing_policy() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     assert!(
@@ -220,9 +208,7 @@ async fn auth_mail_queue_rejects_invalid_and_nonpersistent_connections_before_in
 
 #[tokio::test]
 async fn full_profile_rejects_api_prefix_collisions_before_mutating_configuration() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("auth",json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}}})).unwrap();

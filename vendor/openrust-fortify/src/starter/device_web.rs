@@ -34,17 +34,17 @@ pub(super) fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
     };
     Route::group(web(RouteGroup::new()), |router| {
         router
-            .get("/user/sessions", index::<M>)?
+            .get("/user/sessions", index::<M>)
             .name("user.sessions.page");
         Ok(())
     })?;
     let group = web(RouteGroup::new().middleware(std::sync::Arc::new(BusinessJson)));
     Route::group(group, |router| {
         router
-            .delete("/user/sessions", destroy_others::<M>)?
+            .delete("/user/sessions", destroy_others::<M>)
             .name("user.sessions.web-destroy-others");
         router
-            .delete("/user/sessions/{session}", destroy::<M>)?
+            .delete("/user/sessions/{session}", destroy::<M>)
             .name("user.sessions.web-destroy");
         Ok(())
     })

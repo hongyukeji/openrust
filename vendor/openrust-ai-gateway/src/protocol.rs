@@ -70,43 +70,43 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
     }
     Route::group(RouteGroup::new().prefix("/v1"), |router| {
         shared_routes(router)?;
-        router.get("/images/batches/models", image_batches::models)?;
-        router.post("/images/batches", image_batches::create)?;
-        router.get("/images/batches", image_batches::list)?;
-        router.get("/images/batches/{id}", image_batches::get)?;
-        router.get("/images/batches/{id}/items", image_batches::items)?;
-        router.get("/images/batches/{id}/download", image_batches::download)?;
+        router.get("/images/batches/models", image_batches::models);
+        router.post("/images/batches", image_batches::create);
+        router.get("/images/batches", image_batches::list);
+        router.get("/images/batches/{id}", image_batches::get);
+        router.get("/images/batches/{id}/items", image_batches::items);
+        router.get("/images/batches/{id}/download", image_batches::download);
         router.delete(
             "/images/batches/{id}/outputs",
             image_batches::delete_outputs,
-        )?;
+        );
         router.get(
             "/images/batches/{id}/items/{custom_id}/content",
             image_batches::content,
-        )?;
-        router.delete("/images/batches/{id}", image_batches::delete)?;
-        router.post("/images/batches/{id}/cancel", image_batches::cancel)?;
-        router.get("/responses/{response_id}", response_state::get)?;
-        router.delete("/responses/{response_id}", response_state::delete)?;
+        );
+        router.delete("/images/batches/{id}", image_batches::delete);
+        router.post("/images/batches/{id}/cancel", image_batches::cancel);
+        router.get("/responses/{response_id}", response_state::get);
+        router.delete("/responses/{response_id}", response_state::delete);
         router.get(
             "/responses/{response_id}/input_items",
             response_state::input_items,
-        )?;
-        router.post("/messages", messages)?;
-        router.post("/systemone", system_one::route)?;
-        router.get("/usage", usage_summary::show)?;
-        router.post("/live", live::create)?;
-        router.get("/live/{call_id}", live::sideband)?;
+        );
+        router.post("/messages", messages);
+        router.post("/systemone", system_one::route);
+        router.get("/usage", usage_summary::show);
+        router.post("/live", live::create);
+        router.get("/live/{call_id}", live::sideband);
         Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/backend-api/codex"), |router| {
-        router.get("/models", codex_models)?;
-        router.post("/alpha/search", alpha_search::route)?;
-        router.post("/realtime/calls", live::create_codex)?;
-        router.get("/realtime", live::sideband_codex)?;
+        router.get("/models", codex_models);
+        router.post("/alpha/search", alpha_search::route);
+        router.post("/realtime/calls", live::create_codex);
+        router.get("/realtime", live::sideband_codex);
         // 固定的 Responses 路径须先于通用的 Sideband 路径匹配。
         responses_routes(router)?;
-        router.get("/{call_id}", live::sideband_codex)?;
+        router.get("/{call_id}", live::sideband_codex);
         Ok(())
     })?;
     let max_part = gemini_batches::upload::PART_LIMIT;
@@ -119,18 +119,18 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         .map_or(max_part, |configured| configured.min(max_part));
     Route::group(RouteGroup::new().prefix("/upload/v1beta"), |router| {
         router
-            .post("/files", gemini_batches::upload::upload_route)?
+            .post("/files", gemini_batches::upload::upload_route)
             .middleware(LimitBody::bytes(part_limit));
         Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/download/v1beta"), |router| {
-        router.get("/files/{id}", gemini_batches::download_route)?;
+        router.get("/files/{id}", gemini_batches::download_route);
         Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/v1beta"), |router| {
-        router.get("/models", gemini_models)?;
-        router.get("/models/{model}", gemini_model)?;
-        router.post("/models/{model}", gemini_operation)?;
+        router.get("/models", gemini_models);
+        router.get("/models/{model}", gemini_model);
+        router.post("/models/{model}", gemini_operation);
         gemini_batches::routes(router)?;
         gemini_caches::routes(router)
     })
@@ -141,37 +141,37 @@ pub(crate) fn unversioned_routes() -> Result<(), RoutingError> {
 }
 
 fn shared_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/models", models)?;
-    router.get("/models/{model}", model)?;
-    router.post("/chat/completions", chat_completions)?;
-    router.post("/embeddings", embeddings)?;
-    router.post("/images/generations", images_generations)?;
-    router.post("/images/generations/async", image_tasks::submit)?;
-    router.post("/images/edits", images_edits)?;
-    router.post("/images/edits/async", image_tasks::submit_edit)?;
-    router.get("/images/tasks/{id}", image_tasks::get)?;
-    router.get("/images/tasks/{id}/files/{index}", image_tasks::file)?;
-    router.post("/tts", xai_speech)?;
-    router.get("/realtime", xai_realtime::handshake)?;
-    router.post("/web_search", xai_search::web)?;
-    router.post("/x_search", xai_search::x)?;
-    router.post("/alpha/search", alpha_search::route)?;
+    router.get("/models", models);
+    router.get("/models/{model}", model);
+    router.post("/chat/completions", chat_completions);
+    router.post("/embeddings", embeddings);
+    router.post("/images/generations", images_generations);
+    router.post("/images/generations/async", image_tasks::submit);
+    router.post("/images/edits", images_edits);
+    router.post("/images/edits/async", image_tasks::submit_edit);
+    router.get("/images/tasks/{id}", image_tasks::get);
+    router.get("/images/tasks/{id}/files/{index}", image_tasks::file);
+    router.post("/tts", xai_speech);
+    router.get("/realtime", xai_realtime::handshake);
+    router.post("/web_search", xai_search::web);
+    router.post("/x_search", xai_search::x);
+    router.post("/alpha/search", alpha_search::route);
     router
-        .post("/stt", xai_transcription)?
+        .post("/stt", xai_transcription)
         .streaming_body(xai_transcription::MAX_BODY_BYTES);
     xai_custom_voices::routes(router)?;
     xai_videos::routes(router)?;
     ark_videos::routes(router)?;
-    router.post("/messages/count_tokens", count_message_tokens)?;
+    router.post("/messages/count_tokens", count_message_tokens);
     responses_routes(router)
 }
 
 fn responses_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/responses", responses)?;
-    router.get("/responses", websocket)?;
-    router.post("/responses/input_tokens", count_response_tokens)?;
-    router.post("/responses/compact", compact::route)?;
-    router.post("/responses/{response_id}/cancel", response_state::cancel)?;
+    router.post("/responses", responses);
+    router.get("/responses", websocket);
+    router.post("/responses/input_tokens", count_response_tokens);
+    router.post("/responses/compact", compact::route);
+    router.post("/responses/{response_id}/cancel", response_state::cancel);
     Ok(())
 }
 

@@ -5,7 +5,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, SystemTime},
 };
@@ -53,8 +53,8 @@ use openrust::{
             WorkerResuming, WorkerStarting, WorkerStopping,
         },
         middleware::{
-            ExceptionThrottleLimiter, JobMiddleware, JobNext, RateLimited, RateLimitedWithRedis,
-            Release, Skip, ThrottlesExceptions, ThrottlesExceptionsWithRedis, WithoutOverlapping,
+            ExceptionThrottleLimiter, JobMiddleware, JobNext, RateLimited, Release, Skip,
+            ThrottlesExceptions, WithoutOverlapping,
         },
     },
     routing::{Router, RoutingError},
@@ -1012,8 +1012,9 @@ impl JobHandler for LimitedHandler {
             "rate_drop" => Arc::new(RateLimited::new("job-drop").dont_release()),
             "rate_unlimited" => Arc::new(RateLimited::new("job-unlimited")),
             "rate_missing" => Arc::new(RateLimited::new("job-missing")),
+            #[cfg(feature = "redis")]
             "rate_redis" => Arc::new(
-                RateLimitedWithRedis::new("job-redis")
+                openrust::queue::middleware::RateLimitedWithRedis::new("job-redis")
                     .connection("default")
                     .dont_release(),
             ),
@@ -1059,8 +1060,14 @@ impl JobHandler for ThrottledHandler {
             })
             .delete_when(move |error| matches_error(error, "_discard"))
             .fail_when(move |error| matches_error(error, "_terminal"));
+        #[cfg(not(feature = "redis"))]
+        let middleware: Arc<dyn JobMiddleware> = Arc::new(throttle);
+        #[cfg(feature = "redis")]
         let middleware: Arc<dyn JobMiddleware> = if self.0.starts_with("throttle_redis_") {
-            Arc::new(ThrottlesExceptionsWithRedis::from(throttle).connection("default"))
+            Arc::new(
+                openrust::queue::middleware::ThrottlesExceptionsWithRedis::from(throttle)
+                    .connection("default"),
+            )
         } else {
             Arc::new(throttle)
         };
@@ -1591,12 +1598,12 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/dispatch/{kind}", dispatch)?;
+    router.get("/dispatch/{kind}", dispatch);
     Ok(router)
 }
 
 fn application(root: &Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|base, _| {
             let mut config: serde_json::Map<String, Json> =
                 serde_json::from_slice(&std::fs::read(base.join("queue-fixture.json")).unwrap())
@@ -1659,6 +1666,7 @@ fn application(root: &Path) -> Application {
                 println!("lost-report:mysql");
                 ReportDecision::Continue
             });
+            #[cfg(feature = "redis")]
             exceptions.report::<::redis::RedisError>(|_| {
                 println!("lost-report:redis");
                 ReportDecision::Continue
@@ -1681,9 +1689,8 @@ fn application(root: &Path) -> Application {
                 }
             });
         })
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .create()
-        .unwrap()
 }
 
 #[tokio::test]
@@ -2500,6 +2507,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     if database_url.is_some_and(|url| url.starts_with("mysql://")) {
         verify_mysql_disconnect(&root.0, &db, &*queue, address).await;
     }
+    #[cfg(feature = "redis")]
     if let Some(port) = redis {
         verify_redis_disconnect(&root.0, port, address).await;
     }
@@ -4152,11 +4160,12 @@ async fn verify_mysql_disconnect(
     }
 }
 
+#[cfg(feature = "redis")]
 async fn verify_redis_disconnect(root: &Path, port: u16, address: SocketAddr) {
     for keep_running in [false, true] {
         let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let proxy_port = proxy.local_addr().unwrap().port();
-        let dropped = Arc::new(AtomicBool::new(false));
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let proxy_fault = dropped.clone();
         let relay = tokio::spawn(async move {
             let mut sockets = tokio::task::JoinSet::new();
@@ -4244,6 +4253,7 @@ async fn verify_redis_disconnect(root: &Path, port: u16, address: SocketAddr) {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_worker_rate_limits_use_real_redis_cluster() {
     let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
         assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
@@ -4326,6 +4336,7 @@ async fn verify_database_claim_during_shutdown(root: &Path, database: Json, driv
 
 #[cfg(unix)]
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
     let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         assert!(std::env::var_os("REQUIRE_REDIS").is_none());
@@ -4366,6 +4377,7 @@ async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
 }
 
 #[cfg(unix)]
+#[cfg(feature = "redis")]
 async fn verify_redis_notification_during_shutdown(
     root: &Path,
     queue: &dyn openrust::contracts::queue::Queue,
@@ -4391,7 +4403,7 @@ async fn verify_redis_notification_during_shutdown(
                     let mut backend = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
                     let (mut input, mut output) = client.split();
                     let (mut reader, mut writer) = backend.split();
-                    let observing = AtomicBool::new(false);
+                    let observing = std::sync::atomic::AtomicBool::new(false);
                     let request = async {
                         let mut buffer = [0; 4096];
                         let mut matched = 0;
@@ -4571,6 +4583,7 @@ async fn read_agent_request(stream: &mut tokio::net::UnixStream) -> (String, Jso
 
 #[cfg(unix)]
 #[tokio::test]
+#[cfg(feature = "sqs")]
 async fn artisan_worker_finishes_a_received_sqs_delivery_during_shutdown() {
     use tokio::sync::Notify;
 
@@ -5195,6 +5208,7 @@ async fn declared_model_updates_dispatch_through_http_and_independent_worker() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_worker_redis_retries_failures_and_hydrates_context() {
     let port = std::env::var("TEST_REDIS_PORT").ok();
     assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
@@ -5226,11 +5240,7 @@ async fn long_job_hooks_require_a_measured_duration_above_the_threshold_and_are_
 {
     use openrust::{contracts::events::Dispatcher as _, queue::events::JobSnapshot};
 
-    let build_app = || {
-        Application::configure(std::env::temp_dir())
-            .create()
-            .unwrap()
-    };
+    let build_app = || Application::configure_at(std::env::temp_dir()).create();
     let mut first = build_app();
     let mut second = build_app();
     first.boot().await.unwrap();

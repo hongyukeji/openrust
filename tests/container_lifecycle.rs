@@ -96,12 +96,11 @@ impl ServiceProvider for Services {
 }
 
 fn application(name: &'static str) -> Application {
-    Application::configure(std::env::current_dir().unwrap())
+    Application::configure_at(std::env::current_dir().unwrap())
         .with_config(test_config)
         .with_providers(vec![Box::new(Services(name))])
-        .with_routing(Routing::default().web(web).commands(commands))
+        .with_route_files(Routing::default().web(web).commands(commands))
         .create()
-        .unwrap()
 }
 fn test_config(
     _: &std::path::Path,
@@ -355,7 +354,7 @@ async fn application_registration_replaces_provider_binding_for_http_and_artisan
     }
 
     let application = || {
-        Application::configure(std::env::current_dir().unwrap())
+        Application::configure_at(std::env::current_dir().unwrap())
             .with_config(test_config)
             .with_providers(vec![Box::new(DefaultMessage)])
             .registered(|app| {
@@ -368,9 +367,8 @@ async fn application_registration_replaces_provider_binding_for_http_and_artisan
                 })?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(web).commands(commands))
+            .with_route_files(Routing::default().api(web).commands(commands))
             .create()
-            .unwrap()
     };
     let mut http = Kernel::new(application());
     http.bootstrap().await.unwrap();
@@ -394,10 +392,9 @@ async fn application_registration_replaces_provider_binding_for_http_and_artisan
 
 #[tokio::test]
 async fn providers_may_omit_both_hooks_and_configuration_keeps_its_contract_alias() {
-    let mut app = Application::configure(std::env::current_dir().unwrap())
+    let mut app = Application::configure_at(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(EmptyProvider)])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let alias = app
         .container()
@@ -424,10 +421,9 @@ async fn failed_provider_registration_stops_boot_and_preserves_the_error_source(
             Box::pin(async { panic!("boot must not run after a failed registration") })
         }
     }
-    let mut app = Application::configure(std::env::current_dir().unwrap())
+    let mut app = Application::configure_at(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(Fail)])
-        .create()
-        .unwrap();
+        .create();
     let failure = app.boot().await.unwrap_err();
     assert!(matches!(
         failure,

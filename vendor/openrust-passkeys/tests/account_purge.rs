@@ -120,10 +120,10 @@ async fn transactional_passkey_purge_respects_models_ownership_and_rollback() {
         serde_json::to_vec(&settings).unwrap(),
     )
     .unwrap();
-    let mut app=Application::configure(root.as_path().to_path_buf()).with_config(|base,_|Ok([
+    let mut app=Application::configure_at(root.as_path().to_path_buf()).with_config(|base,_|Ok([
   ("app".into(),json!({"key":"s".repeat(32),"url":"http://localhost"})),
   ("database".into(),json!({"default":"purge","connections":{"purge":serde_json::from_slice::<serde_json::Value>(&std::fs::read(base.join("database.json")).unwrap()).unwrap()}})),
- ].into())).create().unwrap();
+ ].into())).create();
     app.boot().await.unwrap();
     let events = Events {
         cancel: Arc::new(AtomicBool::new(true)),

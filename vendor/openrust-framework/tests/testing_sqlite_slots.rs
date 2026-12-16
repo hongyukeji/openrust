@@ -73,7 +73,7 @@ async fn seeds_slot_items() -> ProviderResult {
 }
 
 fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .replace_env(Env::from_iter([("APP_ENV", "testing")]))
         .with_config(|_, _| {
             Ok([
@@ -108,7 +108,7 @@ async fn observe_slot(
     migrations: &'static [MigrationEntry],
     expected_schema: Option<&str>,
 ) -> PathBuf {
-    let app = fixture(root, migrations).create().unwrap();
+    let app = fixture(root, migrations).create();
     __with_application(app, "test_sqlite_slot", async |app| {
         let database = connection(&app);
         assert_eq!(
@@ -219,7 +219,7 @@ async fn simultaneous_applications_hold_different_slots() {
     let barrier = Arc::new(tokio::sync::Barrier::new(2));
     let run = || {
         let barrier = barrier.clone();
-        let app = fixture(root.path(), MIGRATIONS).create().unwrap();
+        let app = fixture(root.path(), MIGRATIONS).create();
         __with_application(app, "parallel_sqlite_slot", async move |app| {
             let database = connection(&app);
             assert_eq!(
@@ -260,8 +260,7 @@ async fn preserves_an_already_resolved_private_connection() {
     let root = tempfile::tempdir().unwrap();
     let app = fixture(root.path(), MIGRATIONS)
         .with_providers(vec![Box::new(ResolvesConnectionEarly)])
-        .create()
-        .unwrap();
+        .create();
     let path = __with_application(app, "resolved_sqlite", async |app| {
         let database = connection(&app);
         assert_eq!(
@@ -281,7 +280,7 @@ async fn preserves_an_already_resolved_private_connection() {
 #[tokio::test]
 async fn a_dropped_application_cannot_offer_a_slot_with_unverified_connections() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = fixture(root.path(), MIGRATIONS).create().unwrap();
+    let mut app = fixture(root.path(), MIGRATIONS).create();
     app.boot().await.unwrap();
     let connection = connection(&app);
     let first = PathBuf::from(connection.get_database_name());
@@ -300,7 +299,7 @@ async fn a_dropped_application_cannot_offer_a_slot_with_unverified_connections()
 async fn a_killed_test_releases_the_slot_and_rolls_back_its_writes() {
     const CHILD_ROOT: &str = "SQLITE_SLOT_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT).map(PathBuf::from) {
-        let app = fixture(&root, MIGRATIONS).create().unwrap();
+        let app = fixture(&root, MIGRATIONS).create();
         __with_application(app, "terminated_sqlite_slot", async |app| {
             let database = connection(&app);
             database

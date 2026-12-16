@@ -13,7 +13,7 @@ use serde_json::json;
 #[tokio::test]
 async fn routed_text_and_byte_values_use_their_native_media_types() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/text", || "<b>literal</b>")?;
             Route::get("/string", || String::from("<b>literal</b>"))?;
             Route::get("/box-text", || "<b>literal</b>".to_owned().into_boxed_str())?;
@@ -83,7 +83,7 @@ async fn routed_text_and_byte_values_use_their_native_media_types() {
 #[tokio::test]
 async fn axum_wrappers_preserve_their_own_response_protocols() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/axum/json", || axum::Json(json!({"ready":true})))?;
             Route::get("/axum/form", || axum::Form([("name", "A B")]))?;
             Route::get("/axum/html", || axum::response::Html("<i>ready</i>"))?;

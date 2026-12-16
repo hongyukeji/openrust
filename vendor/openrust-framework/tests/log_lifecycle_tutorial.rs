@@ -22,15 +22,13 @@ fn settings(
 async fn facade_management_uses_the_same_manager_cache_and_preserves_other_applications() {
     let left = tempfile::tempdir().unwrap();
     let right = tempfile::tempdir().unwrap();
-    let mut first = Application::configure(left.path().into())
+    let mut first = Application::configure_at(left.path().into())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     first.boot().await.unwrap();
-    let mut second = Application::configure(right.path().into())
+    let mut second = Application::configure_at(right.path().into())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     second.boot().await.unwrap();
     App::set_facade_application(Some(&first), async {
         assert_eq!(Log::get_default_driver().unwrap().as_deref(), Some("first"));
@@ -101,10 +99,9 @@ async fn eight_named_levels_are_callable_on_facade_manager_logger_and_native_han
     use openrust::log::{LogResult, Logger, NativeLogger};
     type InstanceWrite<T> = fn(&T, &str, &LogContext) -> LogResult<()>;
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         Config::set("logging.channels.first.formatter", "json".into()).unwrap();

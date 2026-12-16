@@ -27,7 +27,7 @@ async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/good", || {
                 view(
                     "serialized",
@@ -81,7 +81,7 @@ async fn prelude_data_macro_binds_native_values_in_an_http_view() {
             Err(serde::ser::Error::custom("invalid fixture"))
         }
     }
-    let mut app = TestApp::create(|builder| builder.with_routing(Routing::default().web(|| {
+    let mut app = TestApp::create(|builder| builder.with_route_files(Routing::default().web(|| {
         Route::get("/", || {
             let users = vec!["Ada".to_owned(), "Grace".to_owned()];
             let r#type = "profile";

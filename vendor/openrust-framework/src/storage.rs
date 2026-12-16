@@ -514,13 +514,16 @@ impl Disk {
         {
             return Ok(());
         }
-        if self.1.is_some()
-            || !destination
+        #[cfg(feature = "s3")]
+        let copied = self.1.is_none()
+            && destination
                 .0
                 .copy_from_disk(&self.0, &path, &target)
                 .await
-                .map_err(source_error)?
-        {
+                .map_err(source_error)?;
+        #[cfg(not(feature = "s3"))]
+        let copied = false;
+        if !copied {
             let file = self.read_stream(&path).await?;
             destination.write_stream(&target, file.stream).await?;
         }

@@ -57,7 +57,7 @@ impl Authenticatable for Account {
 }
 
 async fn application() -> Application {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "database".into(),
@@ -67,8 +67,7 @@ async fn application() -> Application {
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app
 }
@@ -233,7 +232,7 @@ fn identity_routes(
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut routes = openrust::routing::Router::new();
     for path in ["/identity", "/guest", "/cancel"] {
-        routes.get(path, cached_identity)?;
+        routes.get(path, cached_identity);
     }
     Ok(routes)
 }
@@ -248,7 +247,7 @@ async fn resolved_identity_is_guard_aware_without_logging_and_cannot_escape_its_
     };
     let foreign_app = application().await;
     let foreign = foreign_app.container().make::<AuthManager>().unwrap();
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "auth".into(),
@@ -259,9 +258,8 @@ async fn resolved_identity_is_guard_aware_without_logging_and_cannot_escape_its_
             )]
             .into())
         })
-        .with_routing(Routing::new(identity_routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(identity_routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let auth = kernel

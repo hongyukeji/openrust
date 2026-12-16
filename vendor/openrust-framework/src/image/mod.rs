@@ -2,21 +2,20 @@
 
 mod animation;
 mod codecs;
-mod directory_dimensions;
 mod facade;
 mod heif_encoder;
 mod image_pipeline;
 mod instance;
 mod jxl_sequence;
-mod legacy_dimensions;
 mod metadata;
 mod native_driver;
 mod sequence;
 mod sequence_profiles;
 
+pub use crate::image_format::Format;
 pub(crate) use facade::ImageServiceProvider;
 pub use facade::{ImageFacade, ImageManager};
-pub use image_pipeline::{Background, Format, ImagePipeline, Transformation};
+pub use image_pipeline::{Background, ImagePipeline, Transformation};
 pub use instance::Image;
 
 use axum::body::Bytes;
@@ -182,7 +181,7 @@ impl std::error::Error for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub use codecs::encoded_dimensions;
+pub use crate::image_dimensions::encoded_dimensions;
 
 impl From<crate::contracts::container::BindingResolutionError> for Error {
     fn from(source: crate::contracts::container::BindingResolutionError) -> Self {

@@ -117,7 +117,7 @@ async fn native_artisan_keeps_remote_operations_and_webhook_transactions() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(Register(fixtures))])
-            .with_routing(Routing::default().commands(commands))
+            .with_route_files(Routing::default().commands(commands))
     })
     .unwrap();
     app.artisan(["billing:probe"]).await.assert_successful();

@@ -985,6 +985,7 @@ impl Request {
     }
 
     /// Creates a lazy image from the multipart field, if present.
+    #[cfg(feature = "image")]
     pub async fn image(&mut self, key: &str) -> Result<Option<crate::image::Image>, HttpError> {
         self.file(key)
             .await?

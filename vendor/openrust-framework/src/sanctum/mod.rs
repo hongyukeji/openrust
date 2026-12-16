@@ -191,7 +191,7 @@ pub(crate) fn register_routes(
                 .get(
                     "/csrf-cookie",
                     http::controllers::CsrfCookieController::show,
-                )?
+                )
                 .name("sanctum.csrf-cookie");
             Ok(())
         },

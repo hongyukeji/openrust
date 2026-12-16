@@ -43,13 +43,13 @@ fn configuration(environment: &str) -> std::collections::BTreeMap<String, Value>
 }
 
 async fn listen(root: &Path, local: bool) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root.to_path_buf())
+    let app = Application::configure_at(root.to_path_buf())
         .with_config(if local {
             |_, _| Ok(configuration("local"))
         } else {
             |_, _| Ok(configuration("production"))
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::get("/file", || File::new("payload.txt"))?;
             Route::get("/empty", || File::new("empty.txt"))?;
             Route::get("/no-content", || StatusCode::NO_CONTENT)?;
@@ -75,8 +75,7 @@ async fn listen(root: &Path, local: bool) -> (SocketAddr, tokio::task::JoinHandl
             })?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -227,11 +227,11 @@ use openrust::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = Application::configure(std::env::current_dir()?)
+    let mut app = Application::configure_at(std::env::current_dir()?)
         .with_config(|_, _| {
             Ok([("app".into(), serde_json::json!({"env": "staging"}))].into())
         })
-        .create()?;
+        .try_create()?;
     app.boot().await?;
 
     assert_eq!(app.environment(None)?, EnvironmentResult::from("staging"));
@@ -250,16 +250,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | 環境變數 | 用途 | 預設值 |
 |---|---|---|
-| `APP_PUBLIC_PATH` | `filesystems.disks.web.root` / `Application::public_path()` | `public` |
-| `FILESYSTEM_WEB_ROOT` | 網站磁碟根目錄，優先於 `APP_PUBLIC_PATH` | `app.public_path` |
-| `FILESYSTEM_WEB_URL` | `filesystems.disks.web.url` | `app.url` |
+| `APP_PUBLIC_PATH` | `app.public_path` / `Application::public_path()` | `public` |
 | `FILESYSTEM_LOCAL_ROOT` | 私有本機磁碟的 `filesystems.disks.local.root` | `storage/app/private` |
 | `FILESYSTEM_PUBLIC_ROOT` | 公開本機磁碟的 `filesystems.disks.public.root` | `storage/app/public` |
 | `FILESYSTEM_PUBLIC_URL` | 公開本機磁碟的 `filesystems.disks.public.url` | `app.url` 加 `/storage` |
 
-`FILESYSTEM_WEB_ROOT` 優先指定網站磁碟根目錄；未設定時使用 `APP_PUBLIC_PATH`（預設 `public`）。相對路徑基於應用根目錄，絕對路徑直接使用。空字串或全空白值會導致設定載入失敗。
+框架自動提供應用程式的 `public/` 目錄。預設將 `storage/app/public` 掛載至 `/storage`，無須修改 `routes/web.rs` 或建立符號連結。`/storage/private/local` 下的私有檔案需要有效簽章。
 
-未設定 `APP_PUBLIC_PATH` 時，`config/app.rs` 明確將 `app.public_path` 設為 `public`，`web` 磁碟沿用該值作為預設根目錄。網站檔案設定在 `filesystems.disks.web`，公開上傳檔案設定在 `filesystems.disks.public`。預設路由依序呼叫 `Route::static_disk("web")` 和 `Route::static_disk("public")`。引導前呼叫 `use_public_path()` 會覆寫網站目錄並同步 `web.root`。相對目錄以應用程式根目錄為基準。掛載前綴取磁碟 URL 的完整路徑，例如 `/storage/tmp/` 掛載到 `/storage/tmp`。絕對 URL 必須與 `app.url` 同源。修改掛載設定後重新啟動應用程式。 明確設定為空字串或全空白的 `APP_PUBLIC_PATH` 會導致設定載入失敗。
+使用 `APP_PUBLIC_PATH` 指定網站目錄，或在啟動前呼叫 `use_public_path()` 覆寫。相對路徑以應用程式根目錄為準。`FILESYSTEM_PUBLIC_ROOT` 決定公開儲存的目錄。`FILESYSTEM_PUBLIC_URL` 可使用站內路徑或同源網址調整掛載路徑，外部 CDN 網址不額外掛載本機目錄。
+
+網站目錄預設為應用程式根目錄下的 `public/`。`APP_PUBLIC_PATH=frontend/dist` 以應用程式根目錄為準，也可以填入絕對路徑，不可留白。啟動前呼叫 `app.use_public_path("dist")` 優先於設定。HTTP、Vite 熱檔案與清單、發布到 `public/` 的套件資源都使用 `app.public_path()`。啟用設定快取後，修改環境時請執行 `./artisan config:cache` 重建快取。儲存掛載維持獨立。
 
 ## 維護模式 {#maintenance-mode}
 
@@ -275,7 +275,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 維護期間可開啟 `--with-secret` 印出的 URL 檢查網站。應用程式會設定有效期為 12 小時的簽名 Cookie，當前工作階段沒有原目標時重新導向至首頁。可以使用 `--secret` 指定自己的路徑。設定的健康路徑（預設 `/up`）在維護期間仍可存取。若要保留其他端點，在 `bootstrap/app.rs` 的 `with_middleware` 設定。
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.prevent_requests_during_maintenance(["status/*"]);
 })
 ```

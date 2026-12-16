@@ -63,9 +63,9 @@ fn app() -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
-                router.any("/request-info", observe)?;
-                router.get("/broken", broken)?;
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.any("/request-info", observe);
+                router.get("/broken", broken);
                 Ok(())
             }))
     })

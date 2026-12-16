@@ -30,7 +30,7 @@ fn method_report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/", || "root")?;
+    router.get("/", || "root");
     router.r#match(
         &[Method::POST, Method::GET, Method::POST],
         "/method-duplicates",
@@ -52,35 +52,35 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
         method_report,
     )?;
 
-    router.get("/literal+(x)[y].txt", || "literal")?;
-    router.get("/Case", || "case")?;
-    router.get("/café/文件", || "unicode")?;
-    router.get("/with space", || "space")?;
-    router.get("/encoded%7B", || "encoded")?;
-    router.get("/defaults", report)?.defaults("seed", "preset");
-    router.get("/earlier/{value}", || "dynamic-first")?;
-    router.get("/earlier/fixed", || "literal-later")?;
-    router.get("/later/fixed", || "literal-first")?;
-    router.get("/later/{value}", || "dynamic-later")?;
-    router.get("/by-method", || "get")?;
-    router.post("/by-method", || "post")?;
-    router.get("/num/{id}", || "number")?.where_number("id")?;
+    router.get("/literal+(x)[y].txt", || "literal");
+    router.get("/Case", || "case");
+    router.get("/café/文件", || "unicode");
+    router.get("/with space", || "space");
+    router.get("/encoded%7B", || "encoded");
+    router.get("/defaults", report).defaults("seed", "preset");
+    router.get("/earlier/{value}", || "dynamic-first");
+    router.get("/earlier/fixed", || "literal-later");
+    router.get("/later/fixed", || "literal-first");
+    router.get("/later/{value}", || "dynamic-later");
+    router.get("/by-method", || "get");
+    router.post("/by-method", || "post");
+    router.get("/num/{id}", || "number").where_number("id")?;
     router.group_with(RouteGroup::new().domain("Static.Example.test"), |r| {
-        r.get("/host", || "static-host")?;
+        r.get("/host", || "static-host");
         Ok(())
     })?;
     router.group_with(RouteGroup::new().domain("{tenant}.example.test"), |r| {
-        r.get("/tenant", report)?.defaults("seed", "host-default");
+        r.get("/tenant", report).defaults("seed", "host-default");
         Ok(())
     })?;
     for length in [1024, 1025] {
-        router.get(&format!("/{}", "z".repeat(length - 1)), || "boundary")?;
+        router.get(&format!("/{}", "z".repeat(length - 1)), || "boundary");
     }
     Ok(router)
 }
 
 fn application(root: &Path) -> Application {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -88,9 +88,8 @@ fn application(root: &Path) -> Application {
             )]
             .into())
         })
-        .with_routing(Routing::new(routes))
+        .with_route_files(Routing::new(routes))
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -268,21 +267,19 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
 #[test]
 fn binding_fields_are_identifiers_not_capture_names() {
     let mut router = Router::new();
-    router
-        .get(
-            "/posts/{post:external_public_record_identifier_v2}",
-            || "ok",
-        )
-        .unwrap();
-    router.get("/pages/{page:_fragment}", || "ok").unwrap();
-    router.get("/time-12:30/{id}", || "ok").unwrap();
+    router.get(
+        "/posts/{post:external_public_record_identifier_v2}",
+        || "ok",
+    );
+    router.get("/pages/{page:_fragment}", || "ok");
+    router.get("/time-12:30/{id}", || "ok");
     assert_eq!(router.get_routes().len(), 3);
 }
 
 #[test]
 fn literal_validation_and_long_template_limits_remain_atomic() {
     let mut router = Router::new();
-    router.get("/kept", || "ok").unwrap();
+    router.get("/kept", || "ok");
     for uri in [
         "/bad}",
         "/bad?query",
@@ -301,7 +298,7 @@ fn literal_validation_and_long_template_limits_remain_atomic() {
     ] {
         assert!(
             matches!(
-                router.get(uri, || "bad"),
+                router.try_on(&[openrust::http::Method::GET], uri, || "bad"),
                 Err(RoutingError::InvalidUri { .. })
             ),
             "{uri:?}"
@@ -314,7 +311,7 @@ fn literal_validation_and_long_template_limits_remain_atomic() {
         let expected = regex::RegexBuilder::new(&expression)
             .dot_matches_new_line(true)
             .build();
-        let actual = router.get(&uri, || "long");
+        let actual = router.try_on(&[openrust::http::Method::GET], &uri, || "long");
         assert_eq!(actual.is_ok(), expected.is_ok(), "length={length}");
         if expected.is_err() {
             assert!(matches!(

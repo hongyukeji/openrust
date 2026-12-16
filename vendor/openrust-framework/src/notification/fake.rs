@@ -2,6 +2,7 @@
 use super::{Channel, NotifiedBy};
 use crate::mail::{Email, Mailable};
 use crate::notifications::{ChannelManager, NotificationFacade};
+#[cfg(feature = "sms")]
 use crate::sms::Sms;
 use crate::support::facades::Facade;
 use std::any::{Any, type_name};
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 #[derive(Clone, PartialEq)]
 pub enum Route {
     Mail(Option<crate::mail::Address>),
+    #[cfg(feature = "sms")]
     Sms(Option<crate::sms::PhoneNumber>),
     Channel(&'static str, serde_json::Value),
 }
@@ -212,6 +214,7 @@ impl<T> fmt::Debug for SentNotification<T> {
 pub struct Messages {
     pub(super) mailer: Option<String>,
     pub(super) mail: Option<(Email, Arc<dyn Any + Send + Sync>)>,
+    #[cfg(feature = "sms")]
     pub(super) sms: Option<Sms>,
     pub(super) channels: Vec<ChannelMessage>,
     pub(super) queued: bool,
@@ -244,6 +247,7 @@ impl<T> SentNotification<T> {
     }
 
     #[must_use]
+    #[cfg(feature = "sms")]
     pub const fn sms(&self) -> Option<&Sms> {
         self.messages.sms.as_ref()
     }
@@ -298,5 +302,18 @@ impl Recording {
 
     fn records(&self) -> MutexGuard<'_, Vec<Record>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Messages {
+    pub(super) fn has_sms(&self) -> bool {
+        #[cfg(feature = "sms")]
+        {
+            self.sms.is_some()
+        }
+        #[cfg(not(feature = "sms"))]
+        {
+            false
+        }
     }
 }

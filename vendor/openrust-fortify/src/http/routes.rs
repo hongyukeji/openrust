@@ -109,7 +109,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .get(
                     &path("login", "/login"),
                     ControllerDispatcher::new(AuthenticatedSessionController::create),
-                )?
+                )
                 .middleware_name(guest.clone())
                 .name("login");
         }
@@ -118,7 +118,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             ControllerDispatcher::with_form_request::<LoginRequest>(
                 AuthenticatedSessionController::store,
             ),
-        )?;
+        );
         route.middleware_name(guest.clone()).name("login.store");
         if fortify.truthy("fortify.limiters.login") {
             route.middleware_name(format!(
@@ -130,7 +130,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             .post(
                 &path("logout", "/logout"),
                 ControllerDispatcher::new(AuthenticatedSessionController::destroy),
-            )?
+            )
             .middleware_name(auth.clone())
             .name("logout");
         if views {
@@ -138,7 +138,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .get(
                     &path("password.confirm", "/user/confirm-password"),
                     ControllerDispatcher::new(ConfirmablePasswordController::show),
-                )?
+                )
                 .middleware_name(auth.clone())
                 .name("password.confirm");
         }
@@ -146,14 +146,14 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             .get(
                 &path("password.confirmation", "/user/confirmed-password-status"),
                 ControllerDispatcher::new(ConfirmedPasswordStatusController::show),
-            )?
+            )
             .middleware_name(auth.clone())
             .name("password.confirmation");
         router
             .post(
                 &path("password.confirm", "/user/confirm-password"),
                 ControllerDispatcher::new(ConfirmablePasswordController::store),
-            )?
+            )
             .middleware_name(auth.clone())
             .name("password.confirm.store");
         let features = crate::Features::new(fortify.config.clone());
@@ -166,14 +166,14 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     .get(
                         &path("password.request", "/forgot-password"),
                         ControllerDispatcher::new(PasswordResetLinkController::create),
-                    )?
+                    )
                     .middleware_name(guest.clone())
                     .name("password.request");
                 router
                     .get(
                         &path("password.reset", "/reset-password/{token}"),
                         ControllerDispatcher::new(NewPasswordController::create),
-                    )?
+                    )
                     .middleware_name(guest.clone())
                     .name("password.reset");
             }
@@ -183,14 +183,14 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     ControllerDispatcher::with_form_request::<SendPasswordResetLinkRequest>(
                         PasswordResetLinkController::store,
                     ),
-                )?
+                )
                 .middleware_name(guest.clone())
                 .name("password.email");
             router
                 .post(
                     &path("password.update", "/reset-password"),
                     ControllerDispatcher::new(NewPasswordController::store),
-                )?
+                )
                 .middleware_name(guest.clone())
                 .name("password.update");
         }
@@ -203,7 +203,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     .get(
                         &path("verification.notice", "/email/verify"),
                         ControllerDispatcher::new(EmailVerificationPromptController::show),
-                    )?
+                    )
                     .middleware_name(auth.clone())
                     .name("verification.notice");
             }
@@ -214,7 +214,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     ControllerDispatcher::with_form_request::<
                         crate::http::requests::VerifyEmailRequest,
                     >(VerifyEmailController::verify),
-                )?
+                )
                 .middleware_name(fortify.string("fortify.verification_auth_middleware", &auth))
                 .middleware_name("signed")
                 .middleware_name(format!("throttle:{limiter}"))
@@ -223,7 +223,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .post(
                     &path("verification.send", "/email/verification-notification"),
                     ControllerDispatcher::new(EmailVerificationNotificationController::store),
-                )?
+                )
                 .middleware_name(auth.clone())
                 .middleware_name(format!("throttle:{limiter}"))
                 .name("verification.send");
@@ -237,7 +237,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     .get(
                         &path("register", "/register"),
                         ControllerDispatcher::new(RegisteredUserController::create),
-                    )?
+                    )
                     .middleware_name(guest.clone())
                     .name("register");
             }
@@ -245,7 +245,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .post(
                     &path("register", "/register"),
                     ControllerDispatcher::new(RegisteredUserController::store),
-                )?
+                )
                 .middleware_name(guest.clone())
                 .name("register.store");
         }
@@ -261,7 +261,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 .put(
                     &uri,
                     ControllerDispatcher::new(ProfileInformationController::update),
-                )?
+                )
                 .middleware_name(auth.clone())
                 .name("user-profile-information.update");
         }
@@ -271,7 +271,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
             && let Some(uri) = web_account_path("user-password.update", "/user/password")
         {
             router
-                .put(&uri, ControllerDispatcher::new(PasswordController::update))?
+                .put(&uri, ControllerDispatcher::new(PasswordController::update))
                 .middleware_name(auth.clone())
                 .name("user-password.update");
         }
@@ -383,7 +383,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                     .get(
                         &path("two-factor.login", "/two-factor-challenge"),
                         ControllerDispatcher::new(TwoFactorAuthenticatedSessionController::create),
-                    )?
+                    )
                     .middleware_name(guest.clone())
                     .name("two-factor.login");
             }
@@ -392,7 +392,7 @@ pub(crate) fn register() -> Result<(), RoutingError> {
                 ControllerDispatcher::with_form_request::<TwoFactorLoginRequest>(
                     TwoFactorAuthenticatedSessionController::store,
                 ),
-            )?;
+            );
             route
                 .middleware_name(guest.clone())
                 .name("two-factor.login.store");

@@ -11,7 +11,7 @@ use crate::{
 use super::{
     Notifiable, Notification, NotificationError, NotificationFake, NotificationFuture,
     NotificationQueueGuard, NotificationResult, NotificationSender,
-    channels::{BroadcastChannel, Channel, DatabaseChannel, MailChannel, SlackChannel, SmsChannel},
+    channels::{BroadcastChannel, Channel, DatabaseChannel, MailChannel, SlackChannel},
 };
 
 type GuardHandler = dyn for<'a> Fn(&'a serde_json::Value) -> NotificationFuture<'a, NotificationResult<bool>>
@@ -46,9 +46,10 @@ impl Default for ChannelManager {
                         Arc::new(DatabaseChannel) as Arc<dyn Channel>,
                     ),
                     ("slack".into(), Arc::new(SlackChannel) as Arc<dyn Channel>),
+                    #[cfg(feature = "sms")]
                     (
                         "sms".into(),
-                        Arc::new(SmsChannel::default()) as Arc<dyn Channel>,
+                        Arc::new(super::channels::SmsChannel::default()) as Arc<dyn Channel>,
                     ),
                 ]
                 .into(),

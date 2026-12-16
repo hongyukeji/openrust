@@ -84,8 +84,8 @@ async fn prepared() -> Result<String, HttpError> {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/bridge/{id}", store)?;
-    router.get("/prepared", prepared)?;
+    router.post("/bridge/{id}", store);
+    router.get("/prepared", prepared);
     Ok(())
 }
 
@@ -96,7 +96,7 @@ async fn adapters_share_metadata_and_preserve_axum_rejections() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","request_body_limit":32}))].into())
             })
-            .with_routing(Routing::default().api(routes))
+            .with_route_files(Routing::default().api(routes))
             .with_exceptions(|exceptions| {
                 exceptions.respond(|response, _, _| {
                     response.header(

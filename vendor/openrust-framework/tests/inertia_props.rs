@@ -68,13 +68,13 @@ fn fixture() -> TestApp {
                 ("app".into(), json!({"name":"Example","locale":"en","fallback_locale":"en","key":"a".repeat(32)})),
                 ("session".into(), json!({"driver":"array"})),
             ].into()))
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.web(|web| { web.append(inertia::middleware(Pages)); });
             })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 router.inertia("/about", "Pages/About")?;
-                router.get("/dashboard", dashboard)?;
-                router.get("/delivery", delivery)?;
+                router.get("/dashboard", dashboard);
+                router.get("/delivery", delivery);
                 Ok(())
             }))
     }).unwrap();
@@ -187,7 +187,7 @@ async fn configured_groups_keep_the_default_stack_and_are_isolated() {
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.web(|web| {
                     web.prepend(GroupMarker("x-web-before"))
                         .append(GroupMarker("x-web-after"));
@@ -196,14 +196,14 @@ async fn configured_groups_keep_the_default_stack_and_are_isolated() {
                     api.append(GroupMarker("x-api"));
                 });
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|router: &mut Router| {
-                        router.get("/probe", || "web")?;
+                        router.get("/probe", || "web");
                         Ok(())
                     })
                     .api(|router: &mut Router| {
-                        router.get("/probe", || "api")?;
+                        router.get("/probe", || "api");
                         Ok(())
                     }),
             )
@@ -233,7 +233,7 @@ async fn configured_group_edits_follow_call_order_and_middleware_identity() {
                 ]
                 .into())
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.alias("marker", std::sync::Arc::new(GroupMarker("x-alias")));
                 middleware.web(|group| {
                     assert!(group.contains::<openrust::routing::middleware::SubstituteBindings>());
@@ -263,14 +263,14 @@ async fn configured_group_edits_follow_call_order_and_middleware_identity() {
                     );
                 });
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|router: &mut Router| {
-                        router.get("/probe", || "web")?;
+                        router.get("/probe", || "web");
                         Ok(())
                     })
                     .api(|router: &mut Router| {
-                        router.get("/probe", || "api")?;
+                        router.get("/probe", || "api");
                         Ok(())
                     }),
             )

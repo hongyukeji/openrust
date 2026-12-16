@@ -23,7 +23,7 @@ use openrust::{
 #[tokio::test]
 async fn event_stream_uses_native_keep_alive_and_application_calendar() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/keep-alive", || {
                 EventStream::channel(async |sender| {
                     tokio::time::sleep(std::time::Duration::from_millis(180)).await;
@@ -67,7 +67,7 @@ async fn event_stream_delivers_named_frames_and_skips_invalid_events() {
                     ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/notices", || {
                     EventStream::new(stream::iter([
                         Event::new("data", Json(["<中文>"])).id("17"),
@@ -141,7 +141,7 @@ async fn event_stream_renders_view_data_lazily_and_skips_missing_views() {
                     ReportDecision::Stop
                 });
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/event-views", || {
                     let content = view("event", ()).with("title", "A & B").fragment("value");
                     let missing = view("missing", ());

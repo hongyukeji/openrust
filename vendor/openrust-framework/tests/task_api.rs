@@ -52,7 +52,7 @@ async fn task_map_bounds_concurrency_preserves_order_and_cancels_on_error() {
 #[tokio::test]
 async fn task_apis_run_through_http_and_timeout_maps_to_gateway_timeout() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/tasks", || async {
                 let (left, right) = task::join!(async { 1 }, async { 2 });
                 let (a, b) = task::try_join!(async { Ok::<_, openrust::Error>(left) }, async {
@@ -106,7 +106,7 @@ async fn background_tasks_start_in_http_scope_report_failures_and_wait_at_shutdo
             .with_services(move |services| {
                 services.instance(probe.clone());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get(
                     "/task-background",
                     |probe: openrust::container::Inject<BackgroundProbe>| async move {
@@ -318,7 +318,7 @@ async fn server_tick_process_fixture() {
     };
     let root = std::path::PathBuf::from(std::env::var_os("TICK_TEST_ROOT").unwrap());
     let count = Arc::new(AtomicUsize::new(0));
-    let app = openrust::Application::configure(root.clone())
+    let app = openrust::Application::configure_at(root.clone())
         .with_config(|_, _| {
             Ok([
                 (
@@ -364,7 +364,7 @@ async fn server_tick_process_fixture() {
                 .name("flush")
                 .run_on_shutdown();
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/tick-host", || async {
                 if openrust::foundation::host().is_some_and(|host| host.is_server()) {
                     "server"
@@ -374,8 +374,7 @@ async fn server_tick_process_fixture() {
             })?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.start().await.unwrap();
 }
 
@@ -436,7 +435,7 @@ async fn terminal_tick_process_fixture() {
     use openrust::{console::AsyncCommandCallback, foundation::Host};
     let root = std::path::PathBuf::from(std::env::var_os("TICK_TEST_ROOT").unwrap());
     let mode = std::env::var("TICK_TEST_MODE").unwrap();
-    let app = openrust::Application::configure(root.clone())
+    let app = openrust::Application::configure_at(root.clone())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), serde_json::json!({"locale":"en"})),
@@ -497,8 +496,7 @@ async fn terminal_tick_process_fixture() {
             })?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     let arguments: Vec<std::ffi::OsString> = match mode.as_str() {
         "worker" => vec![
             "queue:work",

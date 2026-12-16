@@ -139,7 +139,7 @@ async fn concurrent_http_applications_and_real_artisan_read_current_configuratio
     }
     fn make() -> TestApp {
         TestApp::create(|b| {
-            b.with_routing(
+            b.with_route_files(
                 openrust::foundation::configuration::Routing::default()
                     .web(|| {
                         openrust::support::facades::Route::get("/macro", endpoint)?;

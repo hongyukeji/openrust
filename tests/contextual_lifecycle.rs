@@ -84,11 +84,10 @@ fn request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 fn application(name: &'static str) -> Application {
-    Application::configure(std::env::current_dir().unwrap())
+    Application::configure_at(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(Provider(name))])
-        .with_routing(Routing::default().web(web).commands(commands))
+        .with_route_files(Routing::default().web(web).commands(commands))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,

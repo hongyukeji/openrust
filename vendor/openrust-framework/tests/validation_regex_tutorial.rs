@@ -121,14 +121,13 @@ async fn transport(
 async fn regex_and_not_regex_modifiers_execute_through_real_http() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().into())
+        Application::configure_at(root.path().into())
             .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::post("/regex/{index}", check)?;
                 Ok(())
             }))
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -42,7 +42,7 @@ Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 
 
 清單和說明成功時傳回結束代碼 0。未知命令傳回 1。無法辨識的選項或缺少必要引數傳回 2。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。部分保留項目沿用 Laravel PHP 的命令名稱。啟用擴充套件後，套件可取代預留項目，也可在清單中註冊自己的命令。
 
-產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing_config` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
+產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
 
 `routes/console.rs` 匯入 `openrust::support::facades::Artisan`，透過 `Artisan::command("inspire", …)` 向 `register()` 執行期間繫結的主控台註冊閉包，透過 `purpose()` 設定說明和命令清單中的描述。閉包接收命令輸出物件，正常傳回時結束代碼為 0。
 
@@ -366,7 +366,7 @@ async fn capture_report() -> Result<(i32, Output), ConsoleError> {
 
 使用 `./artisan install:api` 建立並註冊 API 路由。預設保留既有路由。功能開關與遷移選項請參閱 [Sanctum 安裝](../packages/sanctum.md#installation)。 廣播接入後會註冊 `/broadcasting/auth`，授權需要廣播驅動程式和頻道規則。gRPC 須註冊 Tonic 服務，並設定 `GRPC_HOST` 和 `GRPC_PORT` 才會開啟監聽。
 
-產生的 `routes/channels.rs` 包含已驗證使用者的私有訂閱範例 `example-channel`。重建應用程式後使用 `./artisan channel:list` 檢視註冊的範例。
+產生的 `routes/channels.rs` 宣告僅供已驗證使用者訂閱的預設私有頻道 `default-channel`。重建應用程式後使用 `./artisan channel:list` 檢視已註冊的頻道。
 
 ## 應用程式初始化 {#complete-installation}
 
@@ -381,7 +381,7 @@ async fn capture_report() -> Result<(i32, Output), ConsoleError> {
 ./artisan install:init --extensions=api --no-interaction
 ```
 
-`--extensions=all` 是預設集合和精靈推薦項，也可選擇 `api,broadcasting,reverb,grpc,passport,fortify,passkeys,socialite,precognition,oidc,sso`。`api` 安裝 Sanctum；`passport` 自動補選 `api`，`passkeys` 補選 Fortify，`sso` 補選 OIDC 和 Fortify，`reverb` 補選廣播頻道。後續執行可補裝套件，已設定 Reverb 時須納入選擇。API `/user` 路由保留 `auth:sanctum`，Passport 使用獨立 `api` 守衛；既有不相容守衛會保留並回報衝突。
+`--extensions=all` 是預設集合和精靈推薦項，也可選擇 `api,broadcasting,reverb,grpc,inertia,passport,fortify,passkeys,socialite,precognition,oidc,sso`。`api` 安裝 Sanctum；`passport` 自動補選 `api`，`passkeys` 補選 Fortify，`sso` 補選 OIDC 和 Fortify，`reverb` 補選廣播頻道。後續執行可補裝套件，已設定 Reverb 時須納入選擇。API `/user` 路由保留 `auth:sanctum`，Passport 使用獨立 `api` 守衛；既有不相容守衛會保留並回報衝突。
 
 Fortify 安裝驗證動作、應用程式 Provider、設定和遷移；初始化新產生的設定使用 `views=false` 並啟用郵件驗證，既有自訂設定保留。請透過 `ResetPassword::create_url_using` 設定前端密碼重設位址，或提供名為 `password.reset` 的路由；無介面初始化不產生前端頁面。依選擇啟用 Passkeys。新設定須將 APP_URL 設為含網域、無路徑的精確 HTTPS Origin；開發環境允許 HTTP localhost，例如 `APP_URL=http://localhost:8000`。HTTP IP 位址會在寫入前被預檢拒絕。Socialite、OIDC 啟用對應套件，供應商憑證、獲准回呼、本機帳戶明確綁定及應用程式路由仍由應用程式設定；選擇 SSO 不會建立身分提供方或設定全域登出。Precognition 已內建，在選定路由新增 `precognitive`。安裝狀態與這些外部前置分開回報。
 

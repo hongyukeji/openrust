@@ -393,7 +393,7 @@ fn routes() -> Result<(), RoutingError> {
     Route::group(
         openrust::routing::RouteGroup::new().middleware_name("auth"),
         |router| {
-            router.post("/seed-tokens", seed_tokens)?;
+            router.post("/seed-tokens", seed_tokens);
             Ok(())
         },
     )?;
@@ -515,7 +515,7 @@ pub(super) async fn start(
                 ].into())
             })
             .with_providers(vec![Box::new(Settings(settings)), Box::new(FortifyServiceProvider)])
-            .with_routing(Routing::default().web(routes))
+            .with_route_files(Routing::default().web(routes))
     })
     .await
     .unwrap();

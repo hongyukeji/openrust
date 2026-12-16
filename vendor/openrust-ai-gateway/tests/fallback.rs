@@ -529,7 +529,7 @@ async fn sdk_gateway_fallback_billing(
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/run", || async {
                     let provider = openrust_ai::Ai::text_provider(Some("gateway")).unwrap();
                     let result = provider

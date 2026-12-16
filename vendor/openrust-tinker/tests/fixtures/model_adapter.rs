@@ -133,7 +133,7 @@ impl Session {
                     .enable_all()
                     .build()
                     .unwrap();
-                let mut app = bootstrap::create_application().unwrap();
+                let mut app = bootstrap::create();
                 runtime.block_on(app.boot()).unwrap();
                 app.container()
                     .instance(Arc::new(AtomicU32::new(0)))

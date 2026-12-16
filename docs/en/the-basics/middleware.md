@@ -1,5 +1,7 @@
 # Middleware
 
+The Web group registers `web.append(default_middleware)` in `bootstrap/app.rs`. The function in `app/http/middleware/mod.rs` passes the request to the next layer.
+
 Use `registrar.middleware()` to configure middleware during package registration. The application applies its `with_middleware` callbacks after package configuration.
 
 In `bootstrap/app.rs`, configure global middleware inside the `with_middleware` closure using `append` or `prepend`. Use `RouteGroup::middleware` for routes in a group and `Route::middleware` for a single route.
@@ -62,7 +64,7 @@ async fn match_parity(
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/articles/{id}", || "Article")?
+    router.get("/articles/{id}", || "Article")
         .middleware(match_parity(0));
     Ok(())
 }
@@ -105,7 +107,7 @@ With a configured session driver, the default `web` group runs `EncryptCookies`,
 The default `api` group does not enable rate limiting. Register a named limiter in a service provider's `boot` method as described in [routing](routing.md#defining-rate-limiters), then enable it in `with_middleware`:
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.throttle_api(Some("api"), false);
 })
 ```
@@ -186,13 +188,13 @@ fn stamp(mut request: http::Request<Body>) -> http::Request<Body> {
 }
 
 fn routes(route: &mut Router) -> Result<(), RoutingError> {
-    route.get("/status", || async { "Up" })?
+    route.get("/status", || async { "Up" })
         .middleware(layer(MapRequestLayer::new(stamp)));
     Ok(())
 }
 
 fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder.with_middleware(|middleware| {
+    builder.with_middleware(|middleware, _| {
         middleware.prepend(layer(MapRequestLayer::new(stamp)));
     })
 }

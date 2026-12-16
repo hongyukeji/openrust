@@ -417,7 +417,6 @@ fn escape(value: &Value) -> Value {
     safe(markup)
 }
 
-#[expect(clippy::needless_pass_by_value, reason = "MiniJinja 按值传递模板参数")]
 // 缺少表单或字段时提供可遍历的空值，不向实际错误集合添加占位键。
 #[derive(Debug)]
 struct ValidationMap {

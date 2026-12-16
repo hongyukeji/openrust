@@ -37,7 +37,7 @@ async fn built_in_tool_metadata_uses_the_request_locale_and_keeps_tool_contracts
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/tools", || async {
                     let default = AgentTool::new(ChildAgent);
                     let custom = ChildAgent.into_tool();

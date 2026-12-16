@@ -147,7 +147,7 @@ async fn artisan_facade_preserves_arguments_errors_exit_status_and_output() {
             .to_string()
             .contains("No active Artisan application")
     );
-    let app = Application::configure(std::env::current_dir().unwrap())
+    let app = Application::configure_at(std::env::current_dir().unwrap())
         .with_artisan_commands(|commands| {
             commands.add_command(Box::new(Greet(CommandDefinition::new(
                 clap::Command::new("greet")
@@ -161,9 +161,8 @@ async fn artisan_facade_preserves_arguments_errors_exit_status_and_output() {
                 clap::Command::new("queued-probe"),
             ))))
         })
-        .with_routing(Routing::default().commands(application_console::register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(application_console::register))
+        .create();
     let mut kernel = Kernel::new(app, Artisan::new());
     let mut output = Output::default();
     assert_eq!(kernel.handle(&["nested".into()], &mut output).await, 7);
@@ -240,7 +239,7 @@ async fn artisan_uses_application_provider_tasks_and_continues_after_nonzero_sta
         ),
     ] {
         RELOAD_STEPS.store(0, Ordering::Relaxed);
-        let mut builder = Application::configure(std::env::current_dir().unwrap())
+        let mut builder = Application::configure_at(std::env::current_dir().unwrap())
             .with_artisan_commands(|artisan| {
                 for (name, step, status) in [("probe:fail", 1, 7), ("probe:next", 2, 0)] {
                     artisan.add_command(Box::new(ReloadStep(
@@ -254,7 +253,7 @@ async fn artisan_uses_application_provider_tasks_and_continues_after_nonzero_sta
         if with_provider {
             builder = builder.with_providers(vec![Box::new(ReloadProbeServiceProvider)]);
         }
-        let app = builder.create().unwrap();
+        let app = builder.create();
         let status = app
             .handle_command(&[command, "-e", except].map(OsString::from))
             .await
@@ -266,9 +265,7 @@ async fn artisan_uses_application_provider_tasks_and_continues_after_nonzero_sta
 
 #[tokio::test]
 async fn raw_help_includes_the_registered_commands_long_help() {
-    let app = Application::configure(std::env::current_dir().unwrap())
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::current_dir().unwrap()).create();
     let mut kernel = Kernel::new(app, Artisan::new());
     kernel
         .register_command(Box::new(Greet(CommandDefinition::new(
@@ -310,7 +307,7 @@ async fn artisan_reports_dispatch_errors_and_keeps_console_rendering() {
 
     let reports = Arc::new(AtomicUsize::new(0));
     let observed = reports.clone();
-    let application = Application::configure(std::env::current_dir().unwrap())
+    let application = Application::configure_at(std::env::current_dir().unwrap())
         .with_exceptions(move |exceptions| {
             exceptions.report::<ConsoleError>(move |error| {
                 assert!(error.to_string().contains("not implemented yet"));
@@ -320,8 +317,7 @@ async fn artisan_reports_dispatch_errors_and_keeps_console_rendering() {
             exceptions.render::<ConsoleError>(|_, _| panic!("HTTP renderer called by Artisan"));
             exceptions.respond(|_, _, _| panic!("HTTP responder called by Artisan"));
         })
-        .create()
-        .unwrap();
+        .create();
     let mut artisan = Artisan::new();
     artisan.add_planned(clap::Command::new("probe")).unwrap();
     let mut kernel = Kernel::new(application, artisan);
@@ -408,7 +404,7 @@ fn check_facade_application(
         .build()
         .unwrap()
         .block_on(async {
-            let app = Application::configure(base.clone())
+            let app = Application::configure_at(base.clone())
                 .with_config(|_, _| {
                     Ok([(
                         "app".into(),
@@ -416,9 +412,8 @@ fn check_facade_application(
                     )]
                     .into())
                 })
-                .with_routing(Routing::default().web(web))
-                .create()
-                .unwrap();
+                .with_route_files(Routing::default().web(web))
+                .create();
             let mut http = http::Kernel::new(app);
             http.bootstrap().await.unwrap();
             for (path, status) in [
@@ -438,10 +433,9 @@ fn check_facade_application(
                 Err(RoutingError::NoRegistrationScope)
             ));
 
-            let app = Application::configure(base)
-                .with_routing(Routing::default().commands(commands))
-                .create()
-                .unwrap();
+            let app = Application::configure_at(base)
+                .with_route_files(Routing::default().commands(commands))
+                .create();
             let mut console = Kernel::new(app, Artisan::new());
             let mut output = Output::default();
             assert_eq!(
@@ -462,13 +456,12 @@ fn check_facade_application(
 #[tokio::test]
 async fn facade_registration_errors_reach_the_kernel() {
     let base = std::env::current_dir().unwrap();
-    let app = Application::configure(base.clone())
-        .with_routing(Routing::default().web(|| {
+    let app = Application::configure_at(base.clone())
+        .with_route_files(Routing::default().web(|| {
             Route::get("/items/{id?}/{id?}", || view("welcome", ()))?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut http = http::Kernel::new(app);
     assert!(matches!(
         http.bootstrap().await,
@@ -479,16 +472,15 @@ async fn facade_registration_errors_reach_the_kernel() {
         Err(RoutingError::NoRegistrationScope)
     ));
 
-    let app = Application::configure(base)
+    let app = Application::configure_at(base)
         .with_artisan_commands(|artisan| {
             artisan.add_planned(clap::Command::new("existing").visible_alias("taken"))
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .commands(|| ArtisanFacade::command("taken", |_| {})?.purpose("Alias collision")),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut console = Kernel::new(app, Artisan::new());
     let error = console.bootstrap().await.unwrap_err();
     assert!(matches!(
@@ -502,12 +494,12 @@ async fn facade_registration_errors_reach_the_kernel() {
 #[tokio::test]
 async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_calls() {
     static PHASE: AtomicUsize = AtomicUsize::new(0);
-    let app = Application::configure(std::env::current_dir().unwrap())
-        .with_middleware(|_| {
+    let app = Application::configure_at(std::env::current_dir().unwrap())
+        .with_middleware(|_, _| {
             // 控制台也需要装配路由表，但不执行 HTTP 请求管线。
             assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
         })
-        .with_routing(
+        .with_route_files(
             Routing::new(|_| {
                 assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 0);
                 Ok(openrust::routing::Router::new())
@@ -521,8 +513,7 @@ async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_cal
             assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 2);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app, Artisan::new());
     kernel
         .register_command(Box::new(Greet(CommandDefinition::new(

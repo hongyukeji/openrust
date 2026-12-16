@@ -146,7 +146,7 @@ async fn browser_prefetch_page_is_generated_by_the_real_http_kernel() {
     let mut app=TestApp::create(|builder| {
         builder.with_config(|_,_| {
             Ok([("app".into(),json!({"env":"testing","url":std::env::var("PREFETCH_ORIGIN").unwrap(),"public_path":std::env::var("PREFETCH_PUBLIC").unwrap()}))].into())
-        }).with_routing(Routing::default().web(||{
+        }).with_route_files(Routing::default().web(||{
             Route::get("/prefetch",page)?;
             Ok(())
         }))

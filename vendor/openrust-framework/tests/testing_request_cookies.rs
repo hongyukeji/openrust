@@ -76,30 +76,30 @@ fn app() -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .web(|router: &mut Router| {
-                        router.any("/cookies/current", observe)?;
-                        router.get("/cookies/issue", issue)?;
-                        router.get("/cookies/delete", expire)?;
+                        router.any("/cookies/current", observe);
+                        router.get("/cookies/issue", issue);
+                        router.get("/cookies/delete", expire);
                         router.get("/cookies/native/empty", || {
                             Response::new("ok").with_cookie(("theme", ""))
-                        })?;
+                        });
                         router.get("/cookies/native/zero", || {
                             Response::new("ok").with_cookie(
                                 openrust::cookie::Cookie::new("theme", "old")
                                     .max_age(jiff::SignedDuration::ZERO),
                             )
-                        })?;
+                        });
                         router.get("/cookies/native/past", || {
                             let at: jiff::Timestamp = "1969-11-24T12:30:00Z".parse().unwrap();
                             Response::new("ok").with_cookie(
                                 openrust::cookie::Cookie::new("theme", "old").expires(at),
                             )
-                        })?;
+                        });
                         router.get("/cookies/native/redirect-delete", || {
                             openrust::http::Redirect::to("/cookies/current").without_cookie("theme")
-                        })?;
+                        });
                         router.get("/cookies/epoch", || {
                             Response::empty(StatusCode::NO_CONTENT).header(
                                 http::header::SET_COOKIE,
@@ -107,26 +107,26 @@ fn app() -> TestApp {
                                     .parse()
                                     .unwrap(),
                             )
-                        })?;
+                        });
 
-                        router.any("/cookies/start", start_redirect)?;
-                        router.any("/cookies/stage", stage)?;
+                        router.any("/cookies/start", start_redirect);
+                        router.any("/cookies/stage", stage);
                         router.post("/cookies/keep", || {
                             endpoint(StatusCode::PERMANENT_REDIRECT, "/cookies/current")
-                        })?;
+                        });
                         router.get("/cookies/external", || {
                             endpoint(
                                 StatusCode::FOUND,
                                 "https://outside.example.test/cookies/current",
                             )
-                        })?;
+                        });
                         router.get("/cookies/loop", || {
                             endpoint(StatusCode::FOUND, "/cookies/loop")
-                        })?;
+                        });
                         Ok(())
                     })
                     .api(|router: &mut Router| {
-                        router.get("/cookies/current", observe)?;
+                        router.get("/cookies/current", observe);
                         Ok(())
                     }),
             )

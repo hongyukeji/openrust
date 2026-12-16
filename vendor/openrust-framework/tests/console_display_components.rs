@@ -170,7 +170,7 @@ fn display_width_driver() {
     ))
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into()).create().unwrap();
+    let app = Application::configure_at(root.path().into()).create();
     let base = root.path().display().to_string();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut count = 0;
@@ -264,10 +264,9 @@ fn display_console_driver() {
     use openrust::foundation::configuration::Routing;
     use std::io::Write as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     let case: Value = serde_json::from_str(&std::env::var("DISPLAY_CASE").unwrap()).unwrap();
     let mut args = vec![
         "display:show".into(),
@@ -402,10 +401,9 @@ async fn display_http_driver() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

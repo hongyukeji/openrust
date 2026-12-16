@@ -124,7 +124,7 @@ async fn start(
 ) -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("app.json"), serde_json::to_vec(&json!({"env":"testing","url":"http://localhost","prefer_app_url":false,"key":key,"previous_keys":old.into_iter().collect::<Vec<_>>(),"locale":"en","supported_locales":[]})).unwrap()).unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|base, _| {
             let mut app: Value =
                 serde_json::from_slice(&std::fs::read(base.join("app.json")).unwrap()).unwrap();
@@ -154,45 +154,44 @@ async fn start(
                 )
             });
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
-            router.get("/links", links)?;
-            router.get("/", url_details)?;
-            router.get("/chapter/", url_details)?;
-            router.get("/native", native_inspect)?;
+            router.get("/links", links);
+            router.get("/", url_details);
+            router.get("/chapter/", url_details);
+            router.get("/native", native_inspect);
             router
                 .get("/native-guarded", || {
                     Response::json(StatusCode::OK, json!("ok"))
-                })?
+                })
                 .name("native-guarded")
                 .middleware(ValidateSignature::ignore(["campaign"]).ignore(["source", "expires"]));
             router
                 .get("/native-default", || {
                     Response::json(StatusCode::OK, json!("ok"))
-                })?
+                })
                 .name("native-default")
                 .middleware(ValidateSignature);
             router
-                .get("/custom/{user}", inspect)?
+                .get("/custom/{user}", inspect)
                 .name("custom")
                 .middleware_name("signed");
             router
-                .get("/unsubscribe/{user}", inspect)?
+                .get("/unsubscribe/{user}", inspect)
                 .name("unsubscribe");
             router
-                .get("/guarded/{user}", inspect)?
+                .get("/guarded/{user}", inspect)
                 .name("guarded")
                 .middleware_name("signed");
             router
-                .post("/validate", validate)?
+                .post("/validate", validate)
                 .middleware_name("precognitive");
             router
-                .post("/profile", validate)?
+                .post("/profile", validate)
                 .middleware_name("precognitive");
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

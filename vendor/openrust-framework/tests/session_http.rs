@@ -358,9 +358,9 @@ async fn start(
     } else {
         |_: &std::path::Path, _: &openrust::config::Environment| Ok(config("array"))
     };
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(load)
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             let mut entries = Vec::new();
             if protected {
                 let encrypt = EncryptCookies::new(Arc::new(
@@ -374,9 +374,8 @@ async fn start(
             entries.push(MiddlewareEntry::Instance(Arc::new(StartSession)));
             middleware.group("web", entries);
         })
-        .with_routing(Routing::default().web(register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(register))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let cache = kernel
@@ -608,7 +607,7 @@ async fn start_local_driver(
         ]
         .into()
     }
-    let builder = Application::configure(root.to_path_buf());
+    let builder = Application::configure_at(root.to_path_buf());
     let app = match driver {
         "file" => builder.with_config(|_, _| Ok(config("file"))),
         "native" => builder.with_config(|_, _| Ok(config("native"))),
@@ -619,9 +618,8 @@ async fn start_local_driver(
         "cookie-lock" => builder.with_config(|_, _| Ok(config("cookie-lock"))),
         _ => unreachable!(),
     }
-    .with_routing(Routing::default().web(register))
-    .create()
-    .unwrap();
+    .with_route_files(Routing::default().web(register))
+    .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -824,6 +822,7 @@ async fn null_sessions_discard_changes_and_rotate_tokens_between_requests() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     use openrust::redis::{RedisManager, Value as RedisValue};
 
@@ -860,16 +859,15 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     .unwrap();
     let start = async || {
         let app =
-            Application::configure(root.path().to_path_buf())
+            Application::configure_at(root.path().to_path_buf())
                 .with_config(|base, _| {
                     Ok(serde_json::from_slice(
                         &std::fs::read(base.join("configuration.json")).unwrap(),
                     )
                     .unwrap())
                 })
-                .with_routing(Routing::default().web(register))
-                .create()
-                .unwrap();
+                .with_route_files(Routing::default().web(register))
+                .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1125,16 +1123,15 @@ async fn verify_blocking(mysql_redis: bool, global: bool, cached: bool) {
         std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
         serde_json::to_writer(std::fs::File::create(cache).unwrap(), &expected).unwrap();
     }
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(match (mysql_redis, global, cached) {
             (_, _, true) => |_, _| panic!("已缓存的应用不应加载源配置"),
             (true, _, false) => |root, _| Ok(config(root, true, false)),
             (false, true, false) => |root, _| Ok(config(root, false, true)),
             (false, false, false) => |root, _| Ok(config(root, false, false)),
         })
-        .with_routing(Routing::default().web(register_blocked))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(register_blocked))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     assert_eq!(kernel.get_application().configuration_is_cached(), cached);
@@ -1234,6 +1231,7 @@ async fn cached_session_configuration_controls_http_blocking() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn mysql_sessions_use_redis_for_request_locks() {
     let configured = std::env::var_os("TEST_SESSION_MYSQL_URL").is_some()
         && std::env::var_os("TEST_REDIS_PORT").is_some();
@@ -1347,7 +1345,7 @@ async fn provider_registers_a_request_bound_session_driver_per_application() {
             let storage = ArraySessionHandler::new(Duration::from_secs(60));
             let resolutions = Arc::new(AtomicUsize::new(0));
             let app =
-                Application::configure(root.path().to_path_buf())
+                Application::configure_at(root.path().to_path_buf())
                     .with_config(|_, _| {
                         Ok([
                 ("app".into(), json!({"key": "a".repeat(32), "locale": "en"})),
@@ -1361,9 +1359,8 @@ async fn provider_registers_a_request_bound_session_driver_per_application() {
                         storage: storage.clone(),
                         resolutions: resolutions.clone(),
                     }) as Box<dyn ServiceProvider>])
-                    .with_routing(Routing::default().web(register))
-                    .create()
-                    .unwrap();
+                    .with_route_files(Routing::default().web(register))
+                    .create();
             let mut kernel = Kernel::new(app);
             kernel.bootstrap().await.unwrap();
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

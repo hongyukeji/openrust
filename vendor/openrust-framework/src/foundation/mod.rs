@@ -5,6 +5,7 @@ pub mod auth;
 pub(crate) mod background;
 pub mod bootstrap;
 mod bootstrap_error;
+#[cfg(feature = "sqs")]
 pub mod cloud;
 pub mod configuration;
 pub mod console;
@@ -28,6 +29,7 @@ mod provider_repository;
 pub mod providers;
 mod runner;
 mod runner_pattern;
+pub mod starter;
 pub mod support;
 pub mod vite;
 
@@ -36,6 +38,7 @@ pub use application::Application;
 pub use application::ScopeCallback;
 pub use bootstrap_error::BootstrapError;
 pub use bootstrap_error::BootstrapError as StartupError;
+pub use configuration::ApplicationBuilder;
 pub use dev_commands::{DevCommand, DevCommandMode, DevCommands, DevProcess};
 pub(crate) use entry::console_exit_code;
 pub use entry::run_application;

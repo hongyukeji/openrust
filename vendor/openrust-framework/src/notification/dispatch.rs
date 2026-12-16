@@ -1,6 +1,8 @@
 // 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
 use super::{__Deliver, Channel, Receives, ToChannel};
-use super::{Mail, ReceivesMail, ReceivesSms, Sms, ToMail, ToSms};
+use super::{Mail, ReceivesMail, ToMail};
+#[cfg(feature = "sms")]
+use super::{ReceivesSms, Sms, ToSms};
 use crate::{Result, time::Moment};
 use futures_util::future::BoxFuture;
 use std::{
@@ -64,6 +66,7 @@ pub trait Notification<N>: Send + Sync + Sized + 'static {
 pub trait Delivers<T, N>: sealed::Channel<T, N> {}
 
 impl<T: ToMail<N>, N: ReceivesMail> Delivers<T, N> for Mail {}
+#[cfg(feature = "sms")]
 impl<T: ToSms<N>, N: ReceivesSms> Delivers<T, N> for Sms {}
 
 impl<C: Channel, T: ToChannel<C, N>, N: Receives<C>> Delivers<T, N> for C {}
@@ -243,7 +246,7 @@ async fn deliver<N: Sync, T: Notification<N>>(
             deliveries.extend(prepare(&notification, recipient, messages.as_mut())?);
         }
         if let Some(mut record) = messages
-            && (record.mail.is_some() || record.sms.is_some() || !record.channels.is_empty())
+            && (record.mail.is_some() || record.has_sms() || !record.channels.is_empty())
         {
             if let Some(placement) = &placement {
                 placement.validate(&record)?;
@@ -272,7 +275,7 @@ async fn deliver<N: Sync, T: Notification<N>>(
 
 impl Placement {
     fn validate(&self, record: &Messages) -> Result<()> {
-        use crate::support::facades::{Facade, Queue, Sms};
+        use crate::support::facades::{Facade, Queue};
         let queue = Queue::get_facade_root()?;
         if let Some(name) = &record.mailer {
             let mailer = crate::mail::Mail::mailer(Some(name))?;
@@ -280,9 +283,10 @@ impl Placement {
             mailer.apply_queue_defaults(&mut options);
             queue.route_chain_step(&options)?;
         }
-        if record.sms.is_some() {
+        #[cfg(feature = "sms")]
+        if record.has_sms() {
             let mut options = self.clone().into_options();
-            Sms::get_facade_root()?.apply_queue_defaults(&mut options)?;
+            crate::support::facades::Sms::get_facade_root()?.apply_queue_defaults(&mut options)?;
             queue.route_chain_step(&options)?;
         }
         if !record.channels.is_empty() {
@@ -295,8 +299,10 @@ impl Placement {
 mod sealed {
     use super::super::fake::ChannelMessage;
     use super::{__Deliver, BoxFuture, Placement, Receives, Result, Selected, ToChannel};
-    use super::{Mail, ReceivesMail, ReceivesSms, Sms, ToMail, ToSms};
+    use super::{Mail, ReceivesMail, ToMail};
     use super::{Messages, Route};
+    #[cfg(feature = "sms")]
+    use super::{ReceivesSms, Sms, ToSms};
     use std::sync::Arc;
 
     pub(super) type Prepared =
@@ -358,6 +364,7 @@ mod sealed {
         }
     }
 
+    #[cfg(feature = "sms")]
     impl<T: ToSms<N>, N: ReceivesSms> Channel<T, N> for Sms {
         const NAME: &'static str = "sms";
         fn route(recipient: &N) -> Route {
@@ -446,6 +453,7 @@ mod sealed {
         fn routes(recipient: &N) -> Vec<Route>;
     }
 
+    #[cfg(feature = "sms")]
     impl<T: ToSms<N>, N: ReceivesSms> Channels<T, N> for Sms {
         fn add_all(selected: &mut Selected<T, N>) {
             selected.push::<Self>();

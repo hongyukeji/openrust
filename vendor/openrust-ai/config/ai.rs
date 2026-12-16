@@ -69,23 +69,6 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     xai["models"]["transcription"] = json!({
         "default": env.get_utf8("XAI_TRANSCRIPTION_MODEL")?,
     });
-    let bedrock_region = env
-        .get_utf8("AWS_REGION")?
-        .or(env.get_utf8("AWS_DEFAULT_REGION")?)
-        .unwrap_or("us-east-1");
-    let mut bedrock = provider(
-        "bedrock",
-        "BEDROCK_URL",
-        "https://bedrock-runtime.amazonaws.com",
-        "AWS_BEARER_TOKEN_BEDROCK",
-        "BEDROCK_MODEL",
-    )?;
-    bedrock["region"] = bedrock_region.into();
-    bedrock["url"] = env.get_utf8("BEDROCK_URL")?.into();
-    bedrock["catalog_url"] = env.get_utf8("BEDROCK_CATALOG_URL")?.into();
-    bedrock["models"]["embeddings"] = json!({"default": env.get_utf8("BEDROCK_EMBEDDING_MODEL")?});
-    bedrock["models"]["reranking"] = json!({"default": env.get_utf8("BEDROCK_RERANKING_MODEL")?});
-    bedrock["models"]["images"] = json!({"default": env.get_utf8("BEDROCK_IMAGE_MODEL")?});
     let mut groq = provider(
         "groq",
         "GROQ_URL",
@@ -248,7 +231,6 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "kimi": kimi,
             "openai": openai,
             "xai": xai,
-            "bedrock": bedrock,
             "ollama": ollama,
             "eleven": {
                 "driver": "eleven",
@@ -280,6 +262,28 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     config["providers"]["glm"] = glm;
     if let Some(url) = env.get_utf8("DASHSCOPE_TOKENIZER_URL")? {
         config["providers"]["qwen"]["dashscope_tokenizer_url"] = url.into();
+    }
+    if openrust_ai::BEDROCK_ENABLED {
+        let bedrock_region = env
+            .get_utf8("AWS_REGION")?
+            .or(env.get_utf8("AWS_DEFAULT_REGION")?)
+            .unwrap_or("us-east-1");
+        let mut bedrock = provider(
+            "bedrock",
+            "BEDROCK_URL",
+            "https://bedrock-runtime.amazonaws.com",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "BEDROCK_MODEL",
+        )?;
+        bedrock["region"] = bedrock_region.into();
+        bedrock["url"] = env.get_utf8("BEDROCK_URL")?.into();
+        bedrock["catalog_url"] = env.get_utf8("BEDROCK_CATALOG_URL")?.into();
+        bedrock["models"]["embeddings"] =
+            json!({"default": env.get_utf8("BEDROCK_EMBEDDING_MODEL")?});
+        bedrock["models"]["reranking"] =
+            json!({"default": env.get_utf8("BEDROCK_RERANKING_MODEL")?});
+        bedrock["models"]["images"] = json!({"default": env.get_utf8("BEDROCK_IMAGE_MODEL")?});
+        config["providers"]["bedrock"] = bedrock;
     }
     Ok(config)
 }

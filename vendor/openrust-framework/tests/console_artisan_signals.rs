@@ -284,7 +284,7 @@ async fn isolated_pipe_driver() {
 }
 
 fn application(root: &Path) -> Application {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(|_, _| {
             Ok([
                 (
@@ -298,9 +298,8 @@ fn application(root: &Path) -> Application {
             ]
             .into())
         })
-        .with_routing(Routing::default().web(routes).commands(commands))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes).commands(commands))
+        .create();
     app.container()
         .instance(Arc::new(Observed::default()))
         .unwrap();

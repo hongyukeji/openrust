@@ -122,7 +122,7 @@ fn whoami(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 async fn application(root: &std::path::Path) -> Application {
-    let mut app=Application::configure(root.to_path_buf()).with_config(|root,_|{
+    let mut app=Application::configure_at(root.to_path_buf()).with_config(|root,_|{
         let database=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();
         Ok([
             ("database".into(),database),
@@ -132,7 +132,7 @@ async fn application(root: &std::path::Path) -> Application {
             ("sanctum".into(),json!({"guard":[]})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
         ].into())
-    }).with_routing(Routing::default().web(routes).api(api)).create().unwrap();
+    }).with_route_files(Routing::default().web(routes).api(api)).create();
     app.boot().await.unwrap();
     credentials::configure(&app.make::<Sanctum>().await.unwrap());
     app

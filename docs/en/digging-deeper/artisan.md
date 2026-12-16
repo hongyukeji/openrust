@@ -42,7 +42,7 @@ On Windows, use `artisan.bat`. The compiled application accepts the same command
 
 Listing and help exit with status 0. An unknown command exits with status 1. An invalid option or a missing required argument exits with status 2. A `Planned` entry has help and exits with status 1 when invoked. Some retained entries follow Laravel PHP command names. An enabled extension can replace a placeholder or add its own commands to the list.
 
-Commands generated under `app/console/commands` are registered when the application is built. Use `with_artisan_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing_config` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
+Commands generated under `app/console/commands` are registered when the application is built. Use `with_artisan_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
 
 In `routes/console.rs`, import `openrust::support::facades::Artisan`. `Artisan::command("inspire", …)` registers the closure with the console bound while `register()` runs and `purpose()` sets the description shown by Artisan help and list. The closure receives the command’s output and returns normally with exit status 0.
 
@@ -366,7 +366,7 @@ Run these commands from a source checkout to generate the route files and update
 
 Use `./artisan install:api` to create and register API routes. It preserves existing routes by default. See [Sanctum installation](../packages/sanctum.md#installation) for the feature flag and migration options. Broadcasting registers `/broadcasting/auth` and requires a driver and channel rules. For gRPC, register Tonic services and set `GRPC_HOST` and `GRPC_PORT` to enable the listener.
 
-The installed `routes/channels.rs` includes the `example-channel` demonstration for authenticated private subscriptions. Use `./artisan channel:list` after rebuilding to inspect the registered example.
+The installed `routes/channels.rs` registers `default-channel` as a private channel for authenticated users. Use `./artisan channel:list` after rebuilding to inspect the registered channels.
 
 ## Application initialization {#complete-installation}
 
@@ -381,7 +381,7 @@ Run `./artisan install:init` in a source checkout (`artisan.bat install:init` on
 ./artisan install:init --extensions=api --no-interaction
 ```
 
-Choose `--extensions=all` (the default and the wizard recommendation), or select `api,broadcasting,reverb,grpc,passport,fortify,passkeys,socialite,precognition,oidc,sso`. `api` installs Sanctum; `passport` also selects `api`, `passkeys` selects Fortify, `sso` selects OIDC and Fortify, and `reverb` selects broadcasting. A later run can add extensions. Include Reverb if it is already configured. The API `/user` route retains `auth:sanctum`; Passport receives an independent `api` guard. An incompatible existing guard is preserved and reported as a conflict.
+Choose `--extensions=all` (the default and the wizard recommendation), or select `api,broadcasting,reverb,grpc,inertia,passport,fortify,passkeys,socialite,precognition,oidc,sso`. `api` installs Sanctum; `passport` also selects `api`, `passkeys` selects Fortify, `sso` selects OIDC and Fortify, and `reverb` selects broadcasting. A later run can add extensions. Include Reverb if it is already configured. The API `/user` route retains `auth:sanctum`; Passport receives an independent `api` guard. An incompatible existing guard is preserved and reported as a conflict.
 
 Fortify installs actions, its application provider, configuration and migrations. Newly generated initialization configuration uses `views=false` and enables email verification. Existing custom configuration is preserved. Configure your frontend password-reset URL with `ResetPassword::create_url_using`, or supply the named `password.reset` route; headless initialization does not generate frontend screens. Passkeys is enabled when selected. For a new configuration, set APP_URL to an exact HTTPS origin with a domain and no path; HTTP localhost is allowed for development, for example `APP_URL=http://localhost:8000`. HTTP IP addresses fail preflight before any writes. Socialite and OIDC packages are enabled, but provider credentials, registered callbacks, explicit local account binding and application routes remain application configuration. Selecting SSO does not create an identity provider or configure global logout. Precognition is built in: apply `precognitive` to the routes you choose. Installation status and these external prerequisites are reported separately.
 

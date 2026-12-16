@@ -103,7 +103,7 @@ fn test_app() -> TestApp {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/replace", replace)?;
                 Route::get("/arrays", arrays)?;
                 Route::get("/mixed-arrays", mixed_arrays)?;

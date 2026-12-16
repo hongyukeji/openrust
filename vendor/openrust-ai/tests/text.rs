@@ -38,7 +38,7 @@ async fn revised_agent_prompt_keeps_history_and_generation_options() -> TestResu
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/revise", || async {
                     let provider = Ai::text_provider(Some("deepseek")).unwrap();
                     let history = [Message::user("Earlier")];
@@ -153,7 +153,7 @@ async fn summary_traits_share_the_named_agent_and_preserve_prompt_options() -> T
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/summaries", || async {
                     let literal = "literal input".summarize().await.unwrap();
                     let fluent = Str::of("fluent input").summarize().await.unwrap();
@@ -223,7 +223,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-file", || async {
                     let file = openrust_ai::Files::get("report", Some("gemini"))
                         .await
@@ -423,7 +423,7 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/kimi-messages", || async {
                     let response = agent("")
                         .prompt_with("Read", file_options("kimi-messages"))
@@ -665,7 +665,7 @@ async fn openrouter_workspace_files_are_not_prompt_attachments() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/workspace-file", || async {
                     let file = openrust_ai::Files::get("or_file_report", Some("openrouter"))
                         .await
@@ -763,7 +763,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
                 }}));
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/file-history", || async {
                     let phase = std::env::var("AI_FILE_HISTORY_PHASE").unwrap();
                     let path = std::env::var_os("AI_FILE_HISTORY_CONVERSATION").unwrap();
@@ -1107,7 +1107,7 @@ async fn check_uploaded_pdf_id(
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/file-upload", || async {
                     let upload = openrust_ai::FileUpload::from_bytes(PDF, "report.pdf")
                         .unwrap()
@@ -1170,7 +1170,7 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
                 );
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/file-attachment", || async {
                     let file = openrust_ai::Files::get("file-fixture", Some("file-test"))
                         .await
@@ -1350,7 +1350,7 @@ async fn openai_resource_errors_keep_their_classification() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/file-errors", || async {
                     for expected in [
                         AiError::ProviderAuthenticationFailed,
@@ -1379,6 +1379,7 @@ async fn openai_resource_errors_keep_their_classification() -> TestResult {
     Ok(())
 }
 
+#[cfg(feature = "bedrock")]
 #[tokio::test]
 async fn bedrock_converse_distinguishes_throttling_and_terminal_errors() -> TestResult {
     let (url, server) = upstream(
@@ -1404,7 +1405,7 @@ async fn bedrock_converse_distinguishes_throttling_and_terminal_errors() -> Test
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/bedrock-errors", || async {
                     for expected in [
                         AiError::ProviderRateLimited,
@@ -1542,7 +1543,7 @@ async fn gemini_text_embeddings_send_provider_options_per_batch_entry() -> TestR
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/embedding-options", || async {
                     let response = Embeddings::r#for(["left", "right"])
                         .unwrap()
@@ -1599,7 +1600,7 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/multimodal-embeddings", || async {
                     let document =
                         DocumentAttachment::from_bytes("fixture.pdf", b"%PDF-1.4".as_slice())
@@ -1750,7 +1751,7 @@ async fn groq_short_retry_precedes_provider_failover() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/groq-short-retry", || async {
                     let agent = agent("").with_providers([
                         ProviderTarget::new("groq"),
@@ -1828,7 +1829,7 @@ async fn provider_specific_text_errors_keep_their_classification() -> TestResult
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/provider-errors", || async {
                     for (provider, expected) in [
                         ("anthropic", AiError::ProviderInsufficientCredits(429)),
@@ -1959,7 +1960,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/chat", || async {
                     let result = agent("请使用中文")
                         .with_messages([
@@ -2170,7 +2171,7 @@ async fn fake_and_manager_are_application_local() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let faked = Support::is_faked().unwrap();
                     let (value, reasoning) = match Support.prompt("测试问题").await {
@@ -2498,7 +2499,7 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/stream", || async {
                     let schema = JsonSchema::object([("ok", JsonSchema::boolean().into())]);
                     agent("")
@@ -2605,7 +2606,7 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
                 config.insert("ai".into(), ai);
                 Ok(config)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-interactions", || async {
                     let schema =
                         JsonSchema::object([("name", JsonSchema::string().required(true).into())]);
@@ -2721,7 +2722,7 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
         builder
             .with_providers(package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/structured", || async {
                     let nested =
                         JsonSchema::object([("name", JsonSchema::string().required(true).into())]);
@@ -2889,7 +2890,7 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
                 );
                 Ok(cfg)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/structured-queue", || async {
                     Notice::register_queue(Queue::manager().unwrap().as_ref()).unwrap();
                     let options = |model| PromptOptions {
@@ -2992,4 +2993,15 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
         assert_eq!(format["schema"]["properties"]["notice"]["type"], "string");
     }
     Ok(())
+}
+
+#[test]
+fn bedrock_default_connection_follows_the_compiled_driver() {
+    let env = openrust::config::Environment::from_iter([("BEDROCK_URL", "http://127.0.0.1:1234")]);
+    let config = openrust_ai::default_config(&env).unwrap();
+    let connection = config["providers"].get("bedrock");
+    assert_eq!(connection.is_some(), cfg!(feature = "bedrock"));
+    if let Some(value) = connection {
+        assert_eq!(value["url"], "http://127.0.0.1:1234");
+    }
 }

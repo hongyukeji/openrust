@@ -96,11 +96,42 @@ impl Message {
         })
     }
 
+    // 分段邮件预览只读取正文和 HTML 引用的内嵌资源。仅实现 build 的邮件由其构造器提供正文。
+    pub(super) fn for_rendering(mail: &dyn Mailable) -> MailResult<Self> {
+        let content = mail.content()?;
+        let html = content.html.is_some() || content.view.is_some() || content.markdown.is_some();
+        if !html && content.text.is_none() && content.text_view.is_none() {
+            return mail.build().map_err(super::composition);
+        }
+        Ok(Self {
+            content: Some(Box::new(content)),
+            inline: if html {
+                mail.inline_attachments()?
+            } else {
+                Vec::new()
+            },
+            ..Self::default()
+        })
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
 
     pub(super) fn append_attachments(self, draft: &mut super::MessageDraft) {
+        // 定制器已追加延迟解析的附件时，后续附件也按相同顺序解析。
+        if !draft.attachment_sources.is_empty() {
+            draft
+                .attachment_sources
+                .extend(self.files.into_iter().map(Attachment::from));
+            draft.attachment_sources.extend(self.attachments);
+            draft.attachment_sources.extend(
+                self.inline
+                    .into_iter()
+                    .map(|item| Attachment::from(item.attachment).inline(item.content_id)),
+            );
+            return;
+        }
         draft.attachments.extend(self.files);
         draft.attachment_sources.extend(self.attachments);
         draft.inline_attachments.extend(self.inline);

@@ -276,10 +276,9 @@ async fn exercise(connection: &Connection, cipher: Cipher) -> DatabaseResult<()>
 async fn configured_exercise(config: JsonValue, cipher: Cipher) -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     store_settings(root.path(), config, cipher);
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(load_settings)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async { exercise(&Db::connection(None)?, cipher).await })
         .await
@@ -341,14 +340,13 @@ async fn sqlite_typed_encryption_through_http() {
 
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("vault.sqlite")).unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(config)
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/vault/rotate", rotate)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/vault/rotate", rotate);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async {
         let connection = Db::connection(None).unwrap();
@@ -418,15 +416,14 @@ async fn postgres_typed_encryption_through_artisan() {
             json!({"url":url,"max_connections":1}),
             Cipher::Aes256Gcm,
         );
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(load_settings)
             .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Rotation(CommandDefinition::new(
                     clap::Command::new("db:rotate-vaults"),
                 ))))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             app.handle_command(&["db:rotate-vaults".into()])

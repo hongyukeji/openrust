@@ -90,8 +90,8 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         openrust::routing::RouteGroup::new()
             .middleware(Arc::new(EnsureFeaturesAreActive::using(["signed"]))),
         |router| {
-            router.get("/protected", identity)?;
-            router.get("/protected-guest", identity)?;
+            router.get("/protected", identity);
+            router.get("/protected-guest", identity);
             Ok(())
         },
     )?;
@@ -112,7 +112,7 @@ async fn lazy_native_guard_concrete_class_morph_and_guest_scopes_are_request_loc
         ("pennant".into(), json!({"default":"array"})),
         ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:"}}})),
         ("auth".into(), json!({"defaults":{"guard":"test"},"guards":{"test":{"driver":"pennant-header"}}})),
-    ].into())).with_providers(vec![Box::new(PennantServiceProvider), Box::new(Register)]).with_routing(Routing::default().api(routes))).unwrap();
+    ].into())).with_providers(vec![Box::new(PennantServiceProvider), Box::new(Register)]).with_route_files(Routing::default().api(routes))).unwrap();
     assert_eq!(
         app.get("/api/signed").await.unwrap().assert_ok().body(),
         format!("{}|7", std::any::type_name::<Account>()).as_bytes()

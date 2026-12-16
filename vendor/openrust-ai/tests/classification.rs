@@ -111,7 +111,7 @@ async fn decisions_classify_typed_questions_and_report_use()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/classify", || async {
                     assert!(matches!(
                         Classification::of("   "),
@@ -225,7 +225,7 @@ async fn classification_fake_and_decide_use_normal_application_entry_points()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/fake-decisions", || async {
                     assert!(!Classification::is_faked().unwrap());
                     let fake = Ai::fake_classification([BTreeMap::from([(

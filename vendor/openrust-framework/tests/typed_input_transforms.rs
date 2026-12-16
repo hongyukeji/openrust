@@ -379,16 +379,16 @@ async fn confirmed_values_are_decoded_as_the_field_type() {
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.post("/register", register)?;
-    router.post("/preview", parse)?;
-    router.post("/batch", raw)?;
-    router.post("/confirm", confirm)?;
-    router.post("/confirm-count", confirm_count)?;
-    router.post("/confirm-reference", confirm_reference)?;
-    router.post("/generic-confirm", generic_case)?;
-    router.post("/dynamic-confirm", dynamic_confirmation)?;
-    router.post("/confirm-members", confirm_members)?;
-    router.get("/search-query", search_query)?;
+    router.post("/register", register);
+    router.post("/preview", parse);
+    router.post("/batch", raw);
+    router.post("/confirm", confirm);
+    router.post("/confirm-count", confirm_count);
+    router.post("/confirm-reference", confirm_reference);
+    router.post("/generic-confirm", generic_case);
+    router.post("/dynamic-confirm", dynamic_confirmation);
+    router.post("/confirm-members", confirm_members);
+    router.get("/search-query", search_query);
     Ok(())
 }
 
@@ -403,7 +403,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 })),
             ].into())
         })
-        .with_routing(Routing::default().api(api))
+        .with_route_files(Routing::default().api(api))
 }
 
 async fn post(address: SocketAddr, uri: &str, media: &str, body: &str, status: u16) -> Value {
@@ -425,9 +425,7 @@ async fn post(address: SocketAddr, uri: &str, media: &str, body: &str, status: u
 async fn field_transforms_run_before_rules_and_decoding_consumers() {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("db.sqlite")).unwrap();
-    let mut app = build(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let mut app = build(Application::configure_at(root.path().to_owned())).create();
     app.boot().await.unwrap();
     let db = app
         .make::<DatabaseManager>()

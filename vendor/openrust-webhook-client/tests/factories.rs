@@ -91,12 +91,11 @@ impl WebhookJobDispatcher for Job {
 }
 async fn application() -> (tempfile::TempDir, Arc<Application>) {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_providers(vec![Box::new(
             openrust_webhook_client::WebhookClientServiceProvider,
         )])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     (root, Arc::new(app))
 }
@@ -626,12 +625,11 @@ fn without_provider_routes() -> std::result::Result<(), openrust::routing::Routi
 #[tokio::test]
 async fn a_missing_provider_is_rejected_during_route_registration() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
-        .with_routing(
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_route_files(
             openrust::foundation::configuration::Routing::default().api(without_provider_routes),
         )
-        .create()
-        .unwrap();
+        .create();
     let error = app.boot().await.unwrap_err();
     let mut cursor: Option<&(dyn std::error::Error + 'static)> = Some(&error);
     let mut found = false;
@@ -710,7 +708,7 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
                 register(app, &seen, true, true, false);
                 Ok(())
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 openrust::support::facades::Route::webhooks(
                     "/callback",
                     WebhookRouteOptions::default().name("one"),
@@ -793,7 +791,7 @@ async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation()
                 })?;
                 Ok(())
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 openrust::support::facades::Route::webhooks(
                     "/callback",
                     WebhookRouteOptions::default().name("one"),

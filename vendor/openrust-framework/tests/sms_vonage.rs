@@ -47,9 +47,7 @@ async fn vonage_profiles_own_credentials_and_refresh_with_the_manager() {
         .with_state(requests.clone());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf()).create();
     app.boot().await.unwrap();
     let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("vonage", json!({"api_key":"wrong-global-key","api_secret":"wrong-global-secret","sms_from":"Wrong"})).unwrap();

@@ -381,7 +381,7 @@ JSON 请求更新 JSON 输入。非 JSON 的 GET 或 HEAD 更新查询数据。�
 在 `bootstrap/app.rs` 配置字段模式，或为特定请求跳过某一层中间件：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trim_strings(["rows.*.secret"])
         .skip_trim_strings_when(|request| request.is("hooks/*"))
@@ -506,7 +506,7 @@ SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
 ```rust
 use openrust::http::TrustedProxyHeaders;
 
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_proxies(&["192.0.2.10", "10.20.0.0/16"], TrustedProxyHeaders::DEFAULT)
         .expect("valid trusted proxy policy");
@@ -526,7 +526,7 @@ use openrust::http::TrustedProxyHeaders;
 应用配置了 URL 时，默认接受 `app.url` 的主机及其子域。可通过 `trust_hosts` 为原始主机和转发后的主机指定显式允许列表。模式使用不区分大小写的 PCRE 表达式，匹配去掉端口的主机名。未通过校验时，在进入路由前返回 HTTP 400。
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_hosts(&[r"^edge\.example\.com$"], true)
         .expect("valid host patterns");

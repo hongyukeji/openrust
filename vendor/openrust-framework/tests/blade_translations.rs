@@ -47,7 +47,7 @@ impl Root {
         Self(path)
     }
     async fn kernel(&self) -> Kernel {
-        let application = Application::configure(self.0.clone())
+        let application = Application::configure_at(self.0.clone())
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
@@ -55,12 +55,11 @@ impl Root {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/test", render)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         kernel

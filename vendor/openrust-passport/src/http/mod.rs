@@ -68,7 +68,7 @@ pub(crate) fn routes() -> Result<(), openrust::routing::RoutingError> {
         .load(std::sync::atomic::Ordering::Relaxed);
     Route::group(group, |router| {
         router
-            .post("/token", controllers::AccessTokenController::issue_token)?
+            .post("/token", controllers::AccessTokenController::issue_token)
             .name("token")
             .middleware_name("throttle");
         if device_enabled {
@@ -76,7 +76,7 @@ pub(crate) fn routes() -> Result<(), openrust::routing::RoutingError> {
                 .post(
                     "/device/code",
                     device_controllers::DeviceCodeController::issue,
-                )?
+                )
                 .name("device.code")
                 .middleware_name("throttle");
         }
@@ -85,34 +85,34 @@ pub(crate) fn routes() -> Result<(), openrust::routing::RoutingError> {
                 .post(
                     "/token/refresh",
                     transient_token_controller::TransientTokenController::refresh,
-                )?
+                )
                 .name("token.refresh");
             if device_enabled {
                 router
                     .get(
                         "/device",
                         device_controllers::DeviceUserCodeController::show,
-                    )?
+                    )
                     .name("device");
                 router
                     .get(
                         "/device/authorize",
                         device_controllers::DeviceAuthorizationController::authorize,
-                    )?
+                    )
                     .name("device.authorizations.authorize")
                     .block(10, 10);
                 router
                     .post(
                         "/device/authorize",
                         device_controllers::ApproveDeviceAuthorizationController::approve,
-                    )?
+                    )
                     .name("device.authorizations.approve")
                     .block(10, 10);
                 router
                     .delete(
                         "/device/authorize",
                         device_controllers::DenyDeviceAuthorizationController::deny,
-                    )?
+                    )
                     .name("device.authorizations.deny")
                     .block(10, 10);
             }
@@ -120,18 +120,18 @@ pub(crate) fn routes() -> Result<(), openrust::routing::RoutingError> {
                 .get(
                     "/authorize",
                     controllers::AuthorizationController::authorize,
-                )?
+                )
                 .name("authorizations.authorize")
                 .block(10, 10);
             router
                 .post(
                     "/authorize",
                     controllers::ApproveAuthorizationController::approve,
-                )?
+                )
                 .name("authorizations.approve")
                 .block(10, 10);
             router
-                .delete("/authorize", controllers::DenyAuthorizationController::deny)?
+                .delete("/authorize", controllers::DenyAuthorizationController::deny)
                 .name("authorizations.deny")
                 .block(10, 10);
             Ok(())

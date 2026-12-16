@@ -73,6 +73,7 @@ binding_boundary!(
     openrust::filesystem::FilesystemError,
     openrust::filesystem::FilesystemError::Unavailable
 );
+#[cfg(feature = "redis")]
 binding_boundary!(
     redis,
     openrust::redis::RedisError,
@@ -162,7 +163,7 @@ async fn config_facade_question_mark_preserves_failure_type_reporting_and_redact
                         openrust::foundation::configuration::ReportDecision::Stop
                     });
                 })
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/config", config_route)?;
                     Ok(())
                 }))
@@ -332,6 +333,7 @@ fn concrete_http_conversions_keep_the_original_source() {
     check(openrust::log::LogError::WriteFailed(Box::new(
         std::io::Error::other("log-source"),
     )));
+    #[cfg(feature = "redis")]
     check(openrust::redis::RedisError::InvalidConfiguration);
     check(http::HeaderValue::from_str("invalid\nheader").unwrap_err());
     check(std::io::Error::other("io-source"));
@@ -375,6 +377,7 @@ fn concrete_auth_conversions_keep_backend_classification() {
     check(openrust::routing::UrlError::InvalidParameter);
 }
 
+#[cfg(feature = "image")]
 binding_boundary!(
     image,
     openrust::image::Error,
@@ -468,10 +471,13 @@ fn cache_backend_conversions_preserve_domains_and_log_keeps_io() {
     let error = openrust::cache::CacheError::from(database);
     assert!(matches!(error, openrust::cache::CacheError::Backend { .. }));
     assert!(error.source().unwrap().is::<DatabaseError>());
-    let error =
-        openrust::cache::CacheError::from(openrust::redis::RedisError::InvalidConfiguration);
-    assert!(matches!(error, openrust::cache::CacheError::Backend { .. }));
-    assert!(error.source().unwrap().is::<openrust::redis::RedisError>());
+    #[cfg(feature = "redis")]
+    {
+        let error =
+            openrust::cache::CacheError::from(openrust::redis::RedisError::InvalidConfiguration);
+        assert!(matches!(error, openrust::cache::CacheError::Backend { .. }));
+        assert!(error.source().unwrap().is::<openrust::redis::RedisError>());
+    }
     let error = openrust::log::LogError::from(std::io::Error::other("log-write"));
     assert!(matches!(error, openrust::log::LogError::WriteFailed(_)));
     assert!(error.source().unwrap().is::<std::io::Error>());
@@ -495,6 +501,7 @@ fn collection_preserves_direct_data_path_errors() {
     );
 }
 
+#[cfg(feature = "image")]
 #[tokio::test]
 async fn image_path_failure_keeps_io_domain_and_http_source() {
     let root = tempfile::tempdir().unwrap();

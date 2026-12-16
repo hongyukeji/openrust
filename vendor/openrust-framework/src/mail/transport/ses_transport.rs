@@ -1,9 +1,15 @@
 use aws_config::BehaviorVersion;
+#[cfg(feature = "ses")]
 use aws_sdk_ses::{
     Client,
     config::{Credentials, Region},
     primitives::Blob,
     types::{MessageTag, RawMessage},
+};
+#[cfg(all(feature = "sesv2", not(feature = "ses")))]
+use aws_sdk_sesv2::{
+    config::{Credentials, Region},
+    primitives::Blob,
 };
 use serde::Deserialize;
 use tokio::sync::OnceCell;
@@ -27,18 +33,29 @@ pub(in crate::mail) struct SesSettings {
 #[serde(rename_all = "PascalCase")]
 struct Options {
     configuration_set_name: Option<String>,
+    #[cfg(feature = "ses")]
     from_arn: Option<String>,
+    #[cfg(feature = "ses")]
     source_arn: Option<String>,
+    #[cfg(feature = "ses")]
     return_path_arn: Option<String>,
+    #[cfg(feature = "ses")]
     tags: Option<Vec<Tag>>,
+    #[cfg(feature = "sesv2")]
     email_tags: Option<Vec<Tag>>,
+    #[cfg(feature = "sesv2")]
     from_email_address_identity_arn: Option<String>,
+    #[cfg(feature = "sesv2")]
     feedback_forwarding_email_address: Option<String>,
+    #[cfg(feature = "sesv2")]
     feedback_forwarding_email_address_identity_arn: Option<String>,
+    #[cfg(feature = "sesv2")]
     tenant_name: Option<String>,
+    #[cfg(feature = "sesv2")]
     list_management_options: Option<ListManagement>,
 }
 
+#[cfg(feature = "sesv2")]
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct ListManagement {
@@ -55,19 +72,28 @@ struct Tag {
 
 pub(in crate::mail) struct SesTransport {
     settings: SesSettings,
+    #[cfg(feature = "ses")]
     client: OnceCell<Client>,
+    #[cfg(feature = "sesv2")]
     v2_client: OnceCell<aws_sdk_sesv2::Client>,
     use_v2: bool,
 }
 
 impl SesTransport {
     pub(in crate::mail) fn new(settings: SesSettings, use_v2: bool) -> MailResult<Self> {
+        if (use_v2 && !cfg!(feature = "sesv2")) || (!use_v2 && !cfg!(feature = "ses")) {
+            return Err(transport(
+                "所选 SES 邮件驱动未编译，请启用对应的 ses 或 sesv2 功能。",
+            ));
+        }
         if settings.key.is_some() != settings.secret.is_some() {
             return Err(transport("SES key and secret must be provided together."));
         }
         Ok(Self {
             settings,
+            #[cfg(feature = "ses")]
             client: OnceCell::new(),
+            #[cfg(feature = "sesv2")]
             v2_client: OnceCell::new(),
             use_v2,
         })
@@ -94,6 +120,7 @@ impl SesTransport {
         config.load().await
     }
 
+    #[cfg(feature = "sesv2")]
     async fn send_v2(&self, message: &Email) -> MailResult<SentMessage> {
         use aws_sdk_sesv2::types::{
             Destination, EmailContent, ListManagementOptions, MessageTag, RawMessage,
@@ -192,35 +219,41 @@ impl Transport for SesTransport {
             let prepared = message.materialize().await?;
             let message = prepared.as_ref();
             message.require_body()?;
-            if self.use_v2 {
-                return self.send_v2(message).await;
+            match self.use_v2 {
+                #[cfg(feature = "sesv2")]
+                true => self.send_v2(message).await,
+                #[cfg(feature = "ses")]
+                false => {
+                    let options = &self.settings.options;
+                    let tags = message_tags(options.tags.as_deref(), message.envelope())
+                        .map(|(name, value)| MessageTag::builder().name(name).value(value).build())
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|_| transport("Invalid SES message tags."))?;
+                    let raw = RawMessage::builder()
+                        .data(Blob::new(message.formatted()))
+                        .build()
+                        .map_err(|_| transport("Could not encode the SES message."))?;
+                    let response = self
+                        .client
+                        .get_or_init(|| async { Client::new(&self.sdk_config().await) })
+                        .await
+                        .send_raw_email()
+                        .raw_message(raw)
+                        .set_source(message.mime()?.envelope().from().map(ToString::to_string))
+                        .set_destinations(Some(message.recipients()))
+                        .set_configuration_set_name(options.configuration_set_name.clone())
+                        .set_from_arn(options.from_arn.clone())
+                        .set_source_arn(options.source_arn.clone())
+                        .set_return_path_arn(options.return_path_arn.clone())
+                        .set_tags((!tags.is_empty()).then_some(tags))
+                        .send()
+                        .await
+                        .map_err(|_| transport("SES request failed."))?;
+                    receipt(response.message_id())
+                }
+                #[cfg(not(all(feature = "ses", feature = "sesv2")))]
+                _ => Err(transport("所选 SES 邮件驱动未编译。")),
             }
-            let options = &self.settings.options;
-            let tags = message_tags(options.tags.as_deref(), message.envelope())
-                .map(|(name, value)| MessageTag::builder().name(name).value(value).build())
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| transport("Invalid SES message tags."))?;
-            let raw = RawMessage::builder()
-                .data(Blob::new(message.formatted()))
-                .build()
-                .map_err(|_| transport("Could not encode the SES message."))?;
-            let response = self
-                .client
-                .get_or_init(|| async { Client::new(&self.sdk_config().await) })
-                .await
-                .send_raw_email()
-                .raw_message(raw)
-                .set_source(message.mime()?.envelope().from().map(ToString::to_string))
-                .set_destinations(Some(message.recipients()))
-                .set_configuration_set_name(options.configuration_set_name.clone())
-                .set_from_arn(options.from_arn.clone())
-                .set_source_arn(options.source_arn.clone())
-                .set_return_path_arn(options.return_path_arn.clone())
-                .set_tags((!tags.is_empty()).then_some(tags))
-                .send()
-                .await
-                .map_err(|_| transport("SES request failed."))?;
-            receipt(response.message_id())
         })
     }
 }

@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use crate::contracts::cache::Store;
 
-use super::{
-    CacheError, CacheResult, RedisStore, Value, engine::key_digest, redis_tag_set::RedisTagSet,
-};
+use super::{CacheError, CacheResult, Value, engine::key_digest};
+#[cfg(feature = "redis")]
+use super::{RedisStore, redis_tag_set::RedisTagSet};
 
 /// Tracks the generation of each tag in an ordered tag list.
 pub struct TagSet {
     pub(super) store: Arc<dyn Store>,
     names: Vec<String>,
+    #[cfg(feature = "redis")]
     pub(super) redis: Option<RedisTagSet>,
 }
 
@@ -18,10 +19,12 @@ impl TagSet {
         Self {
             store,
             names: names.iter().map(|&name| name.to_owned()).collect(),
+            #[cfg(feature = "redis")]
             redis: None,
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(super) fn redis(store: Arc<RedisStore>, names: &[&str]) -> Self {
         let redis = RedisTagSet::new(&store, names);
         let mut tags = Self::new(store, names);
@@ -34,6 +37,7 @@ impl TagSet {
     }
 
     pub async fn get_namespace(&self) -> CacheResult<String> {
+        #[cfg(feature = "redis")]
         if let Some(redis) = &self.redis {
             return redis.namespace().await;
         }
@@ -59,6 +63,7 @@ impl TagSet {
     }
 
     pub async fn tag_id(&self, name: &str) -> CacheResult<String> {
+        #[cfg(feature = "redis")]
         if let Some(redis) = &self.redis {
             return redis.tag_id(name).await;
         }
@@ -80,6 +85,7 @@ impl TagSet {
     }
 
     pub async fn reset_tag(&self, name: &str) -> CacheResult<String> {
+        #[cfg(feature = "redis")]
         if let Some(redis) = &self.redis {
             return redis.flush(name).await;
         }
@@ -91,19 +97,20 @@ impl TagSet {
     }
 
     pub async fn flush_tag(&self, name: &str) -> CacheResult<()> {
+        #[cfg(feature = "redis")]
         if let Some(redis) = &self.redis {
-            redis.flush(name).await?;
-        } else {
-            self.store.forget(&self.tag_key(name)).await?;
+            return redis.flush(name).await.map(|_| ());
         }
+        self.store.forget(&self.tag_key(name)).await?;
         Ok(())
     }
 
     pub fn tag_key(&self, name: &str) -> String {
-        self.redis.as_ref().map_or_else(
-            || format!("tag:{}:key", key_digest(name)),
-            |redis| redis.tag_key(name),
-        )
+        #[cfg(feature = "redis")]
+        if let Some(redis) = &self.redis {
+            return redis.tag_key(name);
+        }
+        format!("tag:{}:key", key_digest(name))
     }
 }
 

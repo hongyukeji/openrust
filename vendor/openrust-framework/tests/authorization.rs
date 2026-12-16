@@ -336,7 +336,7 @@ async fn start(
     Arc<AtomicUsize>,
     openrust::database::Connection,
 ) {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -350,9 +350,8 @@ async fn start(
             ]
             .into())
         })
-        .with_routing(Routing::default().api(api))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(api))
+        .create();
     app.boot().await.unwrap();
     app.container()
         .bind::<DocumentController, _>(|_| Ok(Arc::new(DocumentController)))
@@ -599,7 +598,7 @@ async fn gate_evaluated_delivers_original_arguments_and_raw_result_over_http() {
         })
     }
 
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -613,12 +612,11 @@ async fn gate_evaluated_delivers_original_arguments_and_raw_result_over_http() {
             ]
             .into())
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::get("/gate-event", probe)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let app = kernel.get_application();

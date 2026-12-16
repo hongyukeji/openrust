@@ -69,7 +69,7 @@ async fn on_demand_providers_rebuild_and_expire_with_the_application_scope()
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/build", || async {
                     let manager = Ai::manager().unwrap();
                     let regular = manager.text_provider(Some("deepseek")).unwrap();

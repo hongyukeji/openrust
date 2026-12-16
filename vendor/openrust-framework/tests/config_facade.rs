@@ -15,13 +15,12 @@ async fn config_reads_each_applications_canonical_repository() {
     let make = |name: &'static str| {
         let base = root.path().join(name);
         std::fs::create_dir(&base).unwrap();
-        Application::configure(base)
+        Application::configure_at(base)
             .with_config(|base, _| {
                 let name = base.file_name().unwrap().to_str().unwrap();
                 Ok([("app".into(), json!({"name": name, "nullable": null}))].into())
             })
             .create()
-            .unwrap()
     };
     let mut first = make("First");
     let mut second = make("Second");
@@ -91,7 +90,7 @@ async fn config_is_available_in_http_route_handlers() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"name": "HTTP application"}))].into()))
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/config", handler)?;
                 Ok(())
             }))
@@ -113,7 +112,7 @@ async fn config_defaults_and_serde_distinguish_missing_null_and_invalid_values()
     }
 
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|_, _| {
             Ok([
                 ("mail".into(), json!({"host":"localhost","port":2525})),
@@ -124,8 +123,7 @@ async fn config_defaults_and_serde_distinguish_missing_null_and_invalid_values()
             ]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.call(
         Callback::new(&[], |_| async {

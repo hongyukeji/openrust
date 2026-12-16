@@ -80,7 +80,7 @@ fn app(name: &'static str) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                 "app".into(),
                 json!({"name":name,"empty":null,"number":7,"ratio":1.5,"active":true,"map":{"mode":"test"}}),
             )].into())
-        }).with_routing(Routing::default().api(routes).commands(commands))
+        }).with_route_files(Routing::default().api(routes).commands(commands))
     })?;
     fs::write(test.root().join("name"), name)?;
     Ok(test)

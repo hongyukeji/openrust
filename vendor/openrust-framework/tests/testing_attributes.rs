@@ -25,7 +25,7 @@ struct Counter(AtomicUsize);
 
 fn application(named: bool) -> Application {
     let directory = tempfile::tempdir().unwrap();
-    Application::configure(directory.path().to_owned())
+    Application::configure_at(directory.path().to_owned())
         .with_config(if named {
             |_, _| Ok(config_values("显式测试工厂"))
         } else {
@@ -35,8 +35,8 @@ fn application(named: bool) -> Application {
             services.instance(directory);
             services.instance(Counter::default());
         })
-        .with_routing(Routing::default().routes(|router: &mut Router| {
-            router.get("/test-counter", count)?;
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/test-counter", count);
             Ok(())
         }))
         .booted_sync(|app| {
@@ -47,7 +47,6 @@ fn application(named: bool) -> Application {
             Ok(())
         })
         .create()
-        .unwrap()
 }
 
 async fn count(counter: Inject<Counter>) -> String {
@@ -150,13 +149,12 @@ async fn named_factory_with_parameter_runs_actual_http(app: Application) {
 
 fn failed_factory() -> Application {
     let directory = tempfile::tempdir().unwrap();
-    Application::configure(directory.path().to_owned())
+    Application::configure_at(directory.path().to_owned())
         .with_services(move |services| {
             services.instance(directory);
         })
         .booted_sync(|_| Err(std::io::Error::other("启动夹具失败").into()))
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = failed_factory)]

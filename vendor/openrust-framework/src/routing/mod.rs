@@ -34,7 +34,7 @@ mod static_mount;
 mod url_generator;
 mod view_controller;
 
-pub use crate::{foundation::configuration::Routing, url};
+pub use crate::{foundation::configuration::PackageRouting as Routing, url};
 pub use binding::BindingContext;
 #[doc(hidden)]
 pub use bound::{

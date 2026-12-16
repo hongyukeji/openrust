@@ -43,11 +43,10 @@ fn commands() -> Result<(), ConsoleError> {
 }
 
 fn application(path: &std::path::Path) -> Application {
-    Application::configure(path.into())
+    Application::configure_at(path.into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_routing(Routing::default().web(routes).commands(commands))
+        .with_route_files(Routing::default().web(routes).commands(commands))
         .create()
-        .unwrap()
 }
 
 type Trace = Arc<Mutex<Vec<(String, i32, String)>>>;

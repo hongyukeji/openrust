@@ -80,12 +80,12 @@ fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingErr
     type PageRoute = fn(&mut Router) -> Result<(), RoutingError>;
     let mut pages: [PageRoute; 2] = [
         |route| {
-            route.get("/articles/{post:slug}", public_pages::show)?;
-            route.post("/articles/{post:slug}", public_pages::show)?;
+            route.get("/articles/{post:slug}", public_pages::show);
+            route.post("/articles/{post:slug}", public_pages::show);
             Ok(())
         },
         |route| {
-            route.get("/admin/articles/{post}", admin_pages::show)?;
+            route.get("/admin/articles/{post}", admin_pages::show);
             Ok(())
         },
     ];
@@ -95,19 +95,19 @@ fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingErr
     for register in pages {
         register(router)?;
     }
-    router.get("/template-home", home)?;
+    router.get("/template-home", home);
     router.get("/template-links", || async {
         openrust::view::view("links", json!({"post": {"id": 12, "slug": "Red Fox"}}))
-    })?;
+    });
     router.get("/template-numeric-link", || async {
         openrust::view::view(
             "numeric-link",
             json!({"values": {"negative": -42, "fraction": 1.25, "high": u64::MAX}}),
         )
-    })?;
+    });
     router.get("/blade-links", || async {
         openrust::view::view("blade-links", json!({"name": "Taylor"}))
-    })?;
+    });
     router.get("/template-error/{case}", |request: Request| async move {
         let name = match request.route("case") {
             Some("ambiguous") => "ambiguous",
@@ -116,7 +116,7 @@ fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingErr
             _ => "missing-handler",
         };
         openrust::view::view(name, ())
-    })?;
+    });
     Ok(())
 }
 
@@ -149,7 +149,7 @@ async fn html_templates_generate_handler_urls_when_enabled() {
         std::fs::write(views.join(name), template).unwrap();
     }
     for reversed in [false, true] {
-        let app = Application::configure(directory.path().to_owned())
+        let app = Application::configure_at(directory.path().to_owned())
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
@@ -157,12 +157,11 @@ async fn html_templates_generate_handler_urls_when_enabled() {
                 )]
                 .into())
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .routes(move |router: &mut Router| template_routes(router, reversed)),
             )
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let kernel = Arc::new(kernel);
@@ -318,36 +317,36 @@ fn notice(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 }
 
 fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/jump", jump)?;
-    router.get("/invalid-header-jump", invalid_header_jump)?;
-    router.get("/notice", notice)?;
+    router.get("/jump", jump);
+    router.get("/invalid-header-jump", invalid_header_jump);
+    router.get("/notice", notice);
     Ok(())
 }
 
 fn register(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/", home)?;
-    router.get("/files/{*path}", files)?;
-    router.get("/{{tag}}/item-{id}", escaped_path)?;
+    router.get("/", home);
+    router.get("/files/{*path}", files);
+    router.get("/{{tag}}/item-{id}", escaped_path);
     router
-        .get("/archive/{year?}/{month?}", archive)?
+        .get("/archive/{year?}/{month?}", archive)
         .name("archive");
-    router.post("/archive/{year?}/{month?}", archive)?;
-    router.domain("{tenant}.example.test").group(|router| {
-        router.get("/reports/{id}", report)?;
+    router.post("/archive/{year?}/{month?}", archive);
+    router.domain("{tenant}.example.test").try_group(|router| {
+        router.get("/reports/{id}", report);
         Ok(())
     })?;
-    router.get("/articles/{post:slug}", article)?;
+    router.get("/articles/{post:slug}", article);
     router
-        .get("/secure/{id}", secured)?
+        .get("/secure/{id}", secured)
         .middleware_name("signed");
     router
-        .get("/limited/{expires?}", optional_expiry)?
+        .get("/limited/{expires?}", optional_expiry)
         .middleware_name("signed");
-    router.get("/jump-direct", jump_direct)?;
-    router.get("/invalid-jump", invalid_jump)?;
-    router.get("/a", ambiguous)?;
-    router.get("/b", ambiguous)?;
-    router.get("/links", links)?;
+    router.get("/jump-direct", jump_direct);
+    router.get("/invalid-jump", invalid_jump);
+    router.get("/a", ambiguous);
+    router.get("/b", ambiguous);
+    router.get("/links", links);
     Ok(())
 }
 
@@ -450,7 +449,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
             ].into())
         })
         .with_artisan_commands(register_console)
-        .with_routing(Routing::default().routes(register).web(web_routes))
+        .with_route_files(Routing::default().routes(register).web(web_routes))
 }
 
 async fn send(address: std::net::SocketAddr, host: &str, path: &str) -> String {
@@ -489,9 +488,7 @@ async fn exchange_raw(
 #[tokio::test]
 async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let directory = tempfile::tempdir().unwrap();
-    let app = build(Application::configure(directory.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = build(Application::configure_at(directory.path().to_owned())).create();
     let mut app = app;
     app.boot().await.unwrap();
     let routes: &RouteTable = app.routes();

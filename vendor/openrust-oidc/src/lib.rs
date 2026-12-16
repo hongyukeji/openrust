@@ -157,6 +157,6 @@ fn install_configuration<'a>(
         installation
             .publish("oidc-config", options.force, output)
             .await?;
-        installation.register_configuration("oidc")
+        installation.register_optional_configuration("oidc", "oidc")
     })
 }

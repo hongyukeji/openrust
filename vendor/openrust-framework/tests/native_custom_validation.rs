@@ -553,18 +553,18 @@ fn configure(
         ]
         .into())
     })
-    .with_routing(Routing::default().api(|router: &mut Router| {
-        router.post("/article", article)?;
-        router.post("/syntax", syntax)?;
-        router.post("/shipment", shipment)?;
-        router.post("/upload", upload)?;
-        router.post("/upload-group", upload_group)?;
-        router.post("/contact", contact)?;
-        router.post("/subscriber", subscriber)?;
-        router.post("/typed-region", typed_region)?;
-        router.post("/raw-region", raw_region)?;
-        router.post("/typed-amounts", typed_amounts)?;
-        router.post("/raw-amounts", raw_amounts)?;
+    .with_route_files(Routing::default().api(|router: &mut Router| {
+        router.post("/article", article);
+        router.post("/syntax", syntax);
+        router.post("/shipment", shipment);
+        router.post("/upload", upload);
+        router.post("/upload-group", upload_group);
+        router.post("/contact", contact);
+        router.post("/subscriber", subscriber);
+        router.post("/typed-region", typed_region);
+        router.post("/raw-region", raw_region);
+        router.post("/typed-amounts", typed_amounts);
+        router.post("/raw-amounts", raw_amounts);
         Ok(())
     }))
 }
@@ -573,9 +573,7 @@ fn configure(
 async fn field_rules_run_over_http_and_reuse_the_validator() {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("custom.sqlite")).unwrap();
-    let mut app = configure(Application::configure(root.path().into()))
-        .create()
-        .unwrap();
+    let mut app = configure(Application::configure_at(root.path().into())).create();
     app.boot().await.unwrap();
     let connection = app
         .make::<DatabaseManager>()

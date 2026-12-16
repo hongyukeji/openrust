@@ -2,11 +2,27 @@
 
 擴充套件可透過 `registrar.routing()` 追加 `web`、`api` 或未分組的 `routes`，也可以用 `assets` 掛載資源。套件路由檔案先於應用程式路由檔案執行。應用程式明確指定的 `api_prefix` 和 `health` 優先於套件預設值。
 
-在 `routes/web.rs` 宣告 Web 路由。應用程式啟動時透過 `openrust::routing::Router` 註冊這些路由及 `/up` 健康檢查。需要讀取請求的處理器接收可變的 `Request`，並傳回非同步 HTTP 結果。框架呼叫 Web 路由模組的 `register()` 時繫結目前應用程式的 Router。匯入 `openrust::support::facades::Route` 後，可以用 `Route::get("/", || view("welcome", ()))` 宣告具名檢視。
+在 `routes/web.rs` 宣告 Web 路由。框架將可變路由器傳給 `routes`。首頁與語言切換保留各自的名稱。
+
+```rust
+use openrust::routing::Router;
+
+use crate::app::http::controllers::{
+    home_controller::HomeController, locale_controller::LocaleController,
+};
+
+pub fn routes(route: &mut Router) {
+    route.get("/", HomeController::index).name("home");
+    route
+        .post("/locale", LocaleController::store)
+        .name("locale.store");
+    route.fallback(async || openrust::abort(404));
+}
+```
 
 預設應用已預留並註冊 `routes/api.rs` 與 `config/api.rs`，撰寫一般 API 不需要 Sanctum。需要 API 驗證時再執行 `./artisan install:api`，安裝 Sanctum 並向未修改的空 API 骨架加入受保護的 `/user`。既有業務路由預設保留，只有明確使用 `--force` 才覆寫；保留自訂路由檔案時，手動加入受保護入口。在 `routes/api.rs` 中定義 API 路由。應用程式從 `config/api.rs` 載入 `api.prefix`，並套用 `api` 中介軟體群組。未設定 `API_PREFIX` 時，前綴預設為 `/api`。在 `.env` 中設定 `API_PREFIX=api/admin` 可掛載至 `/api/admin`，設定 `API_PREFIX=` 可省略前綴。在 `with_routing` 中明確呼叫 `Routing::api_prefix(...)` 時，以該呼叫為準。 重複安裝時保留既有的 `config/api.rs`，包括使用 `--force` 時。
 
-在 `routes/api.rs` 的無參數 `register() -> Result<(), RoutingError>` 中使用 `Route` Facade 宣告 API 端點。路由路徑相對於 API 前綴。註冊後可鏈式呼叫 `name`、`model` 和 `middleware` 等設定方法。
+在 `routes/api.rs` 的 `pub fn routes(route: &mut Router)` 宣告 API 路由，路徑相對於 API 前綴。
 
 `{id}` 表示必填參數。在末尾參數加上 `?` 即可省略，例如 `/profiles/{id?}/{tab?}` 或 `/report/{name}.{format?}`。使用 `request.route("id")` 讀取符合的值。省略參數時傳回 `None`，也可以用路由的 `defaults` 提供字串預設值。參數後面還有必填參數或固定文字時，仍須提供該參數。
 
@@ -18,9 +34,9 @@
 
 ## HTTP 方法
 
-直接使用 `Router` 時，`router.on(&[Method::GET, Method::POST], "/multi", || "multi")?` 可一次註冊多個標準方法，GET 同時註冊 HEAD。方法清單為空或包含未支援的方法時，註冊會傳回錯誤。QUERY 等擴充方法沿用 `r#match` 或 `query`。
+直接呼叫 `Router` 的一般 HTTP 方法、`on`、`redirect` 或 `fallback` 會傳回 `&mut Route`，可串接名稱與中介軟體。無效路徑、空方法清單或不支援的方法會使應用程式啟動失敗。`try_on` 可立即傳回註冊錯誤。
 
-單一方法使用 `get`、`post`、`put`、`patch`、`delete`、`options` 或 `query`。`Route` 和 `Router` 均提供這些入口，`get` 同時接受 HEAD。門面傳回可在目前註冊範圍內設定路由的控制代碼。在註冊回呼中，每筆宣告以 `?;` 結束，最後傳回 `Ok(())`。
+以下 `Route` 門面範例使用獨立的註冊作用域，門面方法仍傳回 `Result`。
 
 ```rust
 use openrust::{http::Method, support::facades::Route};
@@ -36,7 +52,7 @@ Route::r#match(&[Method::PUT, Method::PATCH], "/profile", ProfileController::upd
 Route::any("/callback", CallbackController::handle)?;
 ```
 
-多個指定方法共用處理器時使用 `r#match`，集合包含 GET 時自動補充 HEAD。空集合回傳 `RoutingError::MissingMethods`。只有端點確實需要接受全部支援的方法時才使用 `any`，集合依序為 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、QUERY，不包含 TRACE 或 CONNECT。
+多個指定方法共用處理器時使用 `r#match`，集合包含 GET 時自動補充 HEAD。空集合回傳 `RoutingError::MissingMethods`。只有端點確實需要接受七種一般方法時才使用 `any`，集合依序為 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS，不包含 TRACE 或 CONNECT。
 
 同一方法、網域和路徑的後一次明確註冊覆蓋前一次。明確的 HEAD 優先於 GET 自動提供的 HEAD，宣告順序不影響此規則。
 
@@ -96,31 +112,25 @@ fn show_missing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 
 ## 掛載靜態目錄
 
-應用程式骨架先掛載網站公開目錄，再掛載公開儲存磁碟。目錄及 URL 前綴請見[公開檔案設定](../getting-started/configuration.md#public-files)。
+框架自動提供應用程式的 `public/` 目錄。預設將 `storage/app/public` 掛載至 `/storage`，無須修改 `routes/web.rs` 或建立符號連結。`/storage/private/local` 下的私有檔案需要有效簽章。
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
-
-`web` 和 `public` 磁碟設定在 `config/filesystems.rs`，預設根目錄分別是 `public` 和 `storage/app/public`，預設 URL 分別是 `app.url` 和 `app.url` 加 `/storage`。掛載路徑從 URL 取得，包含應用程式 URL 自帶的路徑前綴。應用程式路由優先。磁碟掛載依宣告順序查找，第一個存在的公開檔案生效。兩個掛載都拒絕符號連結，因此會跳過 `public/storage` 連結，由 `public` 磁碟直接提供檔案。只有未符合應用程式路由的 GET 和 HEAD 請求會讀取檔案，缺失檔案和目錄請求回傳 404。
+請求依序比對業務路由、最具體的儲存掛載、網站公開目錄、擴充套件資源及後備路由。若 `public/storage/photo.jpg` 和 `storage/app/public/photo.jpg` 同時存在，`/storage/photo.jpg` 僅由後者回應。掛載內檔案缺失或無權存取時傳回 404，不再查找網站目錄。
 
 靜態檔案有可用的修改時間時，回應會帶上 `Last-Modified`。GET 或 HEAD 請求可將該值放入 `If-Modified-Since` 重新驗證檔案。檔案未修改時傳回 `304 Not Modified`，回應本文為空。
 
 ## 路由組裝
 
-路由宣告需要讀取服務提供者設定的組態時，在應用程式建構器上使用 `with_routing_config(|config| ...)`。閉包會在服務提供者啟動後執行一次，並回傳 `Routing`。靜態宣告可使用 `with_routing(Routing::default()...)`。
+在 `bootstrap/app.rs` 使用 `with_routing(|routing, config| { … })`。服務提供者啟動後，框架以最終設定呼叫閉包一次。在閉包中呼叫 `routing.web(routes::web::routes)`、`routing.api(routes::api::routes)` 和 `routing.channels(routes::channels::routes)`，透過 `routing.health("/up")` 設定健康檢查。
 
 `web`、`api` 和 `routes` 每次呼叫都會依宣告順序追加一個路由檔案。簽名 Webhook 等需要自行指定中介層的端點可使用 `Routing::routes`，它不附加預設路由群組或 API 前綴。請在路由檔案中設定端點驗簽。全域中介層仍會執行。
 
 路由檔案可以接收 `&mut Router` 並直接註冊處理器。以下函式透過 `.api(api_routes)` 註冊。
 
 ```rust
-use openrust::{prelude::Router, routing::RoutingError};
+use openrust::prelude::Router;
 
-fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/status", || "ready")?;
-    Ok(())
+fn api_routes(router: &mut Router) {
+    router.get("/status", || "ready");
 }
 ```
 
@@ -214,9 +224,8 @@ async fn archive(Params(params): Params<ArchiveParams>) -> String {
     format!("{}:{:?}", params.year, params.month)
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/archive/{year}/{month?}", archive)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/archive/{year}/{month?}", archive);
 }
 ```
 
@@ -233,9 +242,8 @@ async fn file(Params(path): Params<String>) -> String {
     path
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/files/{*path}", file)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/files/{*path}", file);
 }
 ```
 
@@ -313,11 +321,11 @@ use openrust::{
 };
 
 fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/tickets/{ticket}", || "ticket")?;
+    router.get("/tickets/{ticket}", || "ticket");
     router.on(&[Method::HEAD], "/tickets/{ticket}", || {
         Response::empty(StatusCode::NO_CONTENT)
     })?;
-    router.post("/tickets/{ticket}", || "updated")?;
+    router.post("/tickets/{ticket}", || "updated");
     Ok(())
 }
 ```
@@ -327,12 +335,11 @@ fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
 佔據完整尾部路徑區段的可選參數會同時檢查省略與提供該區段的路徑。例如 GET `/reports/{year?}` 已涵蓋 GET `/reports` 和 GET `/reports/{year}`。可以為後者單獨註冊 POST，該路徑會同時支援 GET、POST 和 GET 隱含支援的 HEAD。使用自訂 PCRE 約束的路由繼續採用原生樣式比對。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{year?}", || "report")?;
-    router.post("/reports/{year}", || "saved")?;
-    Ok(())
+fn register_reports(router: &mut Router) {
+    router.get("/reports/{year?}", || "report");
+    router.post("/reports/{year}", || "saved");
 }
 ```
 
@@ -341,12 +348,11 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 同一網域內，共用同一路徑的處理器應使用一致的參數名稱。例如，同時註冊未設定路由條件的 `/profiles/{id}` 和 `/profiles/{slug}` 會導致啟動失敗，即使 HTTP 方法不同。尾部可選區段展開後的路徑也會接受這項檢查。明確的參數條件仍可依比對值區分路由。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/profiles/{id}", || "profile")?;
-    router.post("/profiles/{id}", || "saved")?;
-    Ok(())
+fn register_profiles(router: &mut Router) {
+    router.get("/profiles/{id}", || "profile");
+    router.post("/profiles/{id}", || "saved");
 }
 ```
 
@@ -357,7 +363,7 @@ fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
 ```rust
 use openrust::{
     http::{FromRequest, FromRequestParts, HttpError, Request, RequestParts},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 struct Project(String);
@@ -384,9 +390,8 @@ async fn store(Project(project): Project, Message(message): Message) -> String {
     format!("{project}: {message}")
 }
 
-fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/messages", store)?;
-    Ok(())
+fn register_messages(router: &mut Router) {
+    router.post("/messages", store);
 }
 ```
 
@@ -418,7 +423,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 use axum::extract::Extension;
 use openrust::{
     http::{AxumBody, AxumParts, RequestId},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 async fn receive(
@@ -428,9 +433,8 @@ async fn receive(
     format!("{id}: {message}")
 }
 
-fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/bridge", receive)?;
-    Ok(())
+fn register_bridge(router: &mut Router) {
+    router.post("/bridge", receive);
 }
 ```
 
@@ -493,16 +497,15 @@ fn register() -> Result<(), RoutingError> {
 接收顯式 Router 的路由檔案也可以透過 `prefix`、`domain` 或 `middleware` 開始鏈式設定群組。巢狀群組繼承外層的前綴和中介軟體，可以覆寫網域。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+fn catalog(router: &mut Router) {
     router
         .prefix("/v1")
         .prefix("/catalog")
         .domain("example.test")
         .group(|router| {
-            router.get("/status", || "catalog")?;
-            Ok(())
+            router.get("/status", || "catalog");
         })
 }
 ```
@@ -512,16 +515,15 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
 ```rust
 use openrust::{
     foundation::http::middleware::PreventRequestForgery,
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
-fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
+fn callbacks(router: &mut Router) {
     router
         .prefix("/callbacks")
         .without_middleware::<PreventRequestForgery>()
         .group(|router| {
-            router.post("/provider", verify_callback)?;
-            Ok(())
+            router.post("/provider", verify_callback);
         })
 }
 ```
@@ -530,16 +532,15 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 ### 僅繼承外層屬性的群組 {#groups-inheriting-attributes}
 
-只需繼承外層群組的屬性時，使用 `router.group(|router| { ... })`。若要新增前綴、網域或中介軟體，可使用鏈式設定。已有 `RouteGroup` 設定值時，用 `router.group_with(settings, register)` 傳入。註冊錯誤會傳給呼叫端。門面的明確設定入口仍為 `Route::group(settings, register)`。
+只需繼承外層群組的屬性時，使用 `router.group(|router| { ... })`。若要新增前綴、網域或中介軟體，可使用鏈式設定。已有 `RouteGroup` 設定值時，用 `router.group_with(settings, register)` 傳入。註冊錯誤會傳給呼叫端。門面的明確設定入口仍為 `Route::group(settings, register)`。 需要在閉包內傳遞錯誤時，使用 `try_group` 並傳回 `Result<(), RoutingError>`。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+fn register_report_routes(router: &mut Router) {
     router.prefix("/reports").group(|router| {
         router.group(|router| {
-            router.get("/summary", || "summary")?;
-            Ok(())
+            router.get("/summary", || "summary");
         })
     })
 }
@@ -592,7 +593,7 @@ fn register_limits() -> CacheResult<()> {
 
 fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new(), |router| {
-        router.get("/uploads", upload)?.middleware_name("throttle:uploads");
+        router.get("/uploads", upload).middleware_name("throttle:uploads");
         Ok(())
     })
 }
@@ -621,9 +622,9 @@ fn upload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 使用 `Router::scope_bindings()` 讓整組透過父模型解析子模型，包括預設鍵綁定。巢狀群組可呼叫 `without_scoped_bindings()`，關閉預設鍵和自訂鍵的父模型作用域。單一路由明確設定時優先套用，同層路由保留自己的設定。
 
 ```rust
-router.scope_bindings().prefix("/group-models").group(|router| {
+router.scope_bindings().prefix("/group-models").try_group(|router| {
     router
-        .get("/accounts/{account}/posts/{post}", lookup)?
+        .get("/accounts/{account}/posts/{post}", lookup)
         .model::<Account>("account")?
         .model::<Post>("post")?;
     Ok(())
@@ -655,8 +656,8 @@ async fn show_by_id(article: Article) -> String {
 }
 
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-router.get("/articles/{article}", show)?;
-router.get("/admin/articles/{article:id}", show_by_id)?;
+router.get("/articles/{article}", show);
+router.get("/admin/articles/{article:id}", show_by_id);
 # Ok(())
 # }
 
@@ -690,8 +691,8 @@ async fn show(Bound(product): Bound<Product>) -> String {
 使用 `router.redirect(from, to)` 傳回 302，`router.permanent_redirect(from, to)` 傳回 301，或透過 `router.redirect_with_status(from, to, status)` 選擇其他支援的狀態。
 
 ```rust
-router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
-router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+router.redirect("/old/{id}", "/articles/{id}?from=archive");
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}");
 ```
 
 目的地的路徑、查詢及片段可以引用來源參數。缺少 `{name?}` 時，獨佔的選用路徑區段會省略，區段內、查詢及片段中的預留位置會變成空值。字面大括號寫成 <code v-pre>{{</code> 和 <code v-pre>}}</code>。目的地範本有誤時，路由註冊傳回錯誤。

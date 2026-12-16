@@ -58,13 +58,13 @@ async fn report_and_continue() -> Result<Response, HttpError> {
 #[tokio::test]
 async fn rendered_exceptions_and_reports_are_independent_for_each_response() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.get("/wrapped", wrapped)?;
-            router.get("/silent", silent)?;
-            router.get("/report", report_and_continue)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/wrapped", wrapped);
+            router.get("/silent", silent);
+            router.get("/report", report_and_continue);
             router.get("/status-only", || {
                 Response::empty(StatusCode::INTERNAL_SERVER_ERROR)
-            })?;
+            });
             Ok(())
         }))
     })

@@ -122,6 +122,42 @@ mod application_migrations {
     include!("../database/migrations/mod.rs");
 }
 
+#[test]
+fn migration_registry_matches_discovered_files_in_order() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    const MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
+        application_migrations::entries();
+    let entries = MIGRATIONS;
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.path.ends_with("create_users_table.rs"))
+    );
+    for entry in entries {
+        assert!(root.join(entry.path).is_file(), "{}", entry.path);
+    }
+    let expected = std::fs::read_dir(root.join("database/migrations"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|file| {
+            file.path().extension().is_some_and(|ext| ext == "rs")
+                && file
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(|ch: char| ch.is_ascii_digit())
+        })
+        .count();
+    assert_eq!(entries.len(), expected);
+    assert!(entries.windows(2).all(|pair| pair[0].path < pair[1].path));
+    assert_eq!(
+        entries.iter().map(|entry| entry.path).collect::<Vec<_>>(),
+        application_migrations::entries()
+            .iter()
+            .map(|entry| entry.path)
+            .collect::<Vec<_>>()
+    );
+}
+
 async fn assert_application_migration_ledger(db: &Connection) {
     let recorded = db
         .table("migrations")
@@ -862,6 +898,7 @@ async fn mysql_fresh_wipes_the_selected_schema() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
     use openrust::redis::RedisManager;
     use std::{process::Stdio, time::Duration};
@@ -1852,7 +1889,49 @@ async fn postgres_migration_and_ledger_commit_together() {
 fn assert_generated_migration_compiles(root: &std::path::Path) {
     let executable = std::env::current_exe().unwrap();
     let dependencies = executable.parent().unwrap();
-    let framework = fs::read_dir(dependencies)
+    // Cargo 分包产物布局中，每个编译单元有独立 out。按本测试实际链接的
+    // 指纹选中框架，避免多个 feature 同时存在时误取另一份最新构建。
+    let mut paths = vec![dependencies.to_owned()];
+    let framework_dir = if dependencies.ends_with("out") {
+        let unit = dependencies.parent().unwrap();
+        let build = unit.parent().unwrap().parent().unwrap();
+        let metadata: serde_json::Value = serde_json::from_slice(
+            &fs::read(unit.join("fingerprint/test-integration-test-migrations.json")).unwrap(),
+        )
+        .unwrap();
+        let hash = metadata["deps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|dep| dep[1] == "openrust")
+            .unwrap()[3]
+            .as_u64()
+            .unwrap();
+        let fingerprint = format!("{:016x}", hash.swap_bytes());
+        let mut selected = None;
+        for package in fs::read_dir(build).unwrap().map(Result::unwrap) {
+            if !package.path().is_dir() {
+                continue;
+            }
+            for artifact in fs::read_dir(package.path()).unwrap().map(Result::unwrap) {
+                let output = artifact.path().join("out");
+                if !output.is_dir() {
+                    continue;
+                }
+                if package.file_name() == "openrust-framework"
+                    && fs::read_to_string(artifact.path().join("fingerprint/lib-openrust"))
+                        .is_ok_and(|s| s.trim() == fingerprint)
+                {
+                    selected = Some(output.clone());
+                }
+                paths.push(output);
+            }
+        }
+        selected.expect("当前迁移测试链接的框架产物")
+    } else {
+        dependencies.to_owned()
+    };
+    let framework = fs::read_dir(framework_dir)
         .unwrap()
         .map(Result::unwrap)
         .map(|entry| entry.path())
@@ -1867,6 +1946,15 @@ fn assert_generated_migration_compiles(root: &std::path::Path) {
         })
         .max_by_key(|path| path.metadata().unwrap().modified().unwrap())
         .expect("framework rlib produced by Cargo");
+    let arguments = root.join("dependencies.args");
+    fs::write(
+        &arguments,
+        paths
+            .iter()
+            .map(|dir| format!("-Ldependency={}\n", dir.display()))
+            .collect::<String>(),
+    )
+    .unwrap();
     let source = root.join("declarations.rs");
     let output = root.join("compiled");
     fs::create_dir(root.join("empty")).unwrap();
@@ -1893,8 +1981,7 @@ fn assert_generated_migration_compiles(root: &std::path::Path) {
         .arg(&source)
         .arg("--out-dir")
         .arg(&output)
-        .arg("-L")
-        .arg(format!("dependency={}", dependencies.display()))
+        .arg(format!("@{}", arguments.display()))
         .arg("--extern")
         .arg(format!("openrust={}", framework.display()))
         .output()

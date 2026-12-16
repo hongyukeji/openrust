@@ -101,7 +101,7 @@ fn fixture(root: &std::path::Path, updates: Arc<Updates>, resources: Value) -> A
     std::fs::write(extra.join("fr/other.json"), r#"{"plain":"独立文件"}"#).unwrap();
     std::fs::create_dir_all(extra.join("en")).unwrap();
     std::fs::write(extra.join("en/messages.json"), r#"{"fallback":"英语回退"}"#).unwrap();
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_providers(vec![Box::new(Register(updates, extra))])
         .booting(move |app| {
             let config = app.config()?;
@@ -111,7 +111,6 @@ fn fixture(root: &std::path::Path, updates: Arc<Updates>, resources: Value) -> A
             Ok(())
         })
         .create()
-        .unwrap()
 }
 
 fn read(localizer: &Localizer, key: &str) -> String {

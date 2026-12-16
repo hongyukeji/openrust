@@ -372,14 +372,13 @@ async fn real_http_nested_command_failure_and_recovery() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(
             Routing::default()
                 .commands(register_nested_command)
                 .web(nested_routes),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -437,10 +436,9 @@ fn real_artisan_nested_style_output_and_exit() {
 fn nested_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let app = Application::configure(std::env::var_os("NESTED_STYLE_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register_nested_command))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(std::env::var_os("NESTED_STYLE_ROOT").unwrap().into())
+        .with_route_files(Routing::default().commands(register_nested_command))
+        .create();
     let mut args = vec!["styles:nested".into(), "--no-ansi".into()];
     if std::env::var_os("NESTED_STYLE_PROGRESS").is_some() {
         args.push("--progress".into());

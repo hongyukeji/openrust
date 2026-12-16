@@ -21,7 +21,7 @@ async fn feed() -> View {
 #[tokio::test]
 async fn view_preserves_bindings_and_overrides_wire_status_and_headers() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/feed", feed)?;
             Route::get("/bad-header-name", || {
                 view("feed", ())

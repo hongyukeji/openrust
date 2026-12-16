@@ -156,12 +156,11 @@ impl Fixture {
     async fn with_environment<const N: usize>(entries: [(&str, &str); N]) -> Self {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("test.sqlite"), []).unwrap();
-        let mut app = openrust::foundation::Application::configure(root.path().into())
+        let mut app = openrust::foundation::Application::configure_at(root.path().into())
             .with_config(fixture_config)
             .with_envs(entries)
             .with_providers(vec![Box::new(PennantServiceProvider)])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let db = app.make::<DatabaseManager>().await.unwrap();
         let connection = db.connection(None).unwrap();
@@ -644,13 +643,13 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
                 .with_services(|services| {
                     services.instance(Defaults("first"));
                 })
-                .with_routing(
-                    Routing::default().api(|router: &mut openrust::routing::Router| {
+                .with_route_files(Routing::default().api(
+                    |router: &mut openrust::routing::Router| {
                         router.get("/typed-config", || async {
                             Ok::<_, openrust::Error>(
                                 feature::value(feature_store_name).await?.unwrap(),
                             )
-                        })?;
+                        });
                         router.get("/typed", || async {
                             let flag = feature::find("release_name").unwrap();
                             Ok::<_, openrust::Error>(
@@ -660,10 +659,10 @@ async fn typed_flags_run_in_http_and_isolate_memory_by_application() {
                                     .unwrap_or_default()
                                     .to_owned(),
                             )
-                        })?;
+                        });
                         Ok(())
-                    }),
-                )
+                    },
+                ))
         })
         .unwrap()
     }
@@ -800,7 +799,7 @@ async fn configured_feature_store_serves_external_flags_in_http() {
                     }
                 });
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default().api(|router: &mut openrust::routing::Router| {
                     router.get("/external", || async {
                         let team = Team {
@@ -813,7 +812,7 @@ async fn configured_feature_store_serves_external_flags_in_http() {
                         assert!(external.is_external());
                         assert_eq!(flags.all().await?["missing-remote"], false);
                         Ok::<_, openrust::Error>(flags.value(external).await?.to_string())
-                    })?;
+                    });
                     Ok(())
                 }),
             )
@@ -892,7 +891,7 @@ async fn configured_feature_store_serves_external_flags_in_http() {
 async fn configured_feature_store_fails_boot_when_missing_or_factory_fails() {
     for (store, expected) in [("missing", "未注册"), ("broken", "连接特性存储失败")] {
         let root = tempfile::tempdir().unwrap();
-        let mut app = openrust::foundation::Application::configure(root.path().into())
+        let mut app = openrust::foundation::Application::configure_at(root.path().into())
             .with_env("FEATURE_STORE", store)
             .with_providers(vec![Box::new(PennantServiceProvider)])
             .with_services(|services| {
@@ -900,8 +899,7 @@ async fn configured_feature_store_fails_boot_when_missing_or_factory_fails() {
                     Err::<RemoteFlags, _>(openrust::fail("连接特性存储失败"))
                 });
             })
-            .create()
-            .unwrap();
+            .create();
         let error = app.boot().await.unwrap_err();
         assert!(error.to_string().contains(expected), "{error}");
     }

@@ -13,6 +13,17 @@ publish = false
 name = "openrust"
 
 [features]
+sms = []
+search = []
+redis = ["dep:redis"]
+s3 = ["dep:aws-config", "dep:aws-sdk-s3"]
+sqs = ["dep:aws-config", "dep:aws-sdk-sqs"]
+sesv2 = ["dep:aws-config", "dep:aws-sdk-sesv2"]
+ses = ["dep:aws-config", "dep:aws-sdk-ses"]
+dynamodb = ["dep:aws-config", "dep:aws-sdk-dynamodb"]
+image = ["dep:jixel", "dep:gif", "dep:image", "dep:jxl-oxide", "dep:oxideav-jpegxl", "dep:oxideav-heif", "dep:oxideav-webp"]
+avif = ["image", "image/avif", "dep:imgalifier-avif", "dep:ravif"]
+grpc = ["dep:tokio-stream", "dep:tonic"]
 opentelemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
 inertia = ["dep:inertia"]
 minijinja = ["dep:minijinja"]
@@ -20,6 +31,7 @@ sanctum = []
 standalone = []
 
 [dependencies]
+imagesize = { version = "=0.15.0", default-features = false, features = ["bmp", "gif", "heif", "jpeg", "png", "webp"] }
 inertia = { package = "openrust-inertia", path = "../openrust-inertia", version = "=0.1.1", default-features = false, features = ["axum", "ssr"], optional = true }
 mago-database = "=1.23.0"
 mago-syntax = "=1.23.0"
@@ -36,13 +48,13 @@ memory-stats = { version = "1.2.0", features = ["always_use_statm"] }
 anyhow = "=1.0.104"
 argon2 = "0.6.0"
 axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "original-uri", "query", "tokio"] }
-aws-config = { version = "=1.13.4", default-features = false, features = ["rt-tokio", "default-https-client", "credentials-process"] }
+aws-config = { optional = true, version = "=1.13.4", default-features = false, features = ["rt-tokio", "default-https-client", "credentials-process"] }
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc", "non-fips"] }
-aws-sdk-dynamodb = { version = "=1.141.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
-aws-sdk-s3 = { version = "=1.162.0", default-features = false, features = ["rt-tokio", "default-https-client", "http-1x"] }
-aws-sdk-ses = { version = "=1.127.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
-aws-sdk-sesv2 = { version = "=1.150.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
-aws-sdk-sqs = { version = "=1.123.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-dynamodb = { optional = true, version = "=1.141.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-s3 = { optional = true, version = "=1.162.0", default-features = false, features = ["rt-tokio", "default-https-client", "http-1x"] }
+aws-sdk-ses = { optional = true, version = "=1.127.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-sesv2 = { optional = true, version = "=1.150.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-sqs = { optional = true, version = "=1.123.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
 base64 = "0.22.1"
 bcrypt = "0.19.3"
 bytes = "1"
@@ -66,7 +78,7 @@ fake = { version = "=5.1.0", default-features = false }
 flate2 = "=1.1.11"
 async-stream = "0.3.6"
 futures-util = { version = "0.3", default-features = false }
-gif = "=0.14.2"
+gif = { optional = true, version = "=0.14.2" }
 hex = "=0.4.3"
 hickory-resolver = { version = "=0.25.2", default-features = false, features = ["tokio", "system-config"] }
 http = "1.0"
@@ -91,21 +103,21 @@ icu_provider = "=2.4.0"
 intl = { version = "=0.6.5", default-features = false, features = ["currency", "number", "confusables", "idna"] }
 icu_locale_core = { version = "2.4", features = ["alloc"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query", "form", "multipart", "stream", "socks"] }
-image = { version = "=0.25.10", default-features = false, features = ["avif", "bmp", "gif", "jpeg", "png", "webp"] }
-imgalifier-avif = "=0.1.0"
+image = { optional = true, version = "=0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+imgalifier-avif = { optional = true, version = "=0.1.0" }
 indexmap = { version = "=2.14.2", features = ["serde"] }
 iri-string = "=0.7.14"
 infer = { version = "0.19.0", default-features = false }
-jixel = { version = "=0.5.10", default-features = false }
-jxl-oxide = { version = "=0.12.6", default-features = false, features = ["image"] }
+jixel = { optional = true, version = "=0.5.10", default-features = false }
+jxl-oxide = { optional = true, version = "=0.12.6", default-features = false, features = ["image"] }
 lettre = { version = "=0.11.24", default-features = false, features = ["builder", "pool", "smtp-transport", "tokio1-rustls-tls", "rustls-native-certs"] }
 md-5 = { version = "=0.11.0", default-features = false }
 mime_guess = "2.0.5"
 minijinja = { version = "=2.24.0", features = ["loader", "json", "urlencode", "loop_controls", "preserve_order"], optional = true }
 multer = "=4.0.0-rc.1"
-oxideav-jpegxl = { git = "https://github.com/OxideAV/oxideav-jpegxl.git", rev = "1c2f5a86a052752b0e8181f842a9d4e3460ec0e5", default-features = false }
-oxideav-heif = { version = "=0.0.13", default-features = false, features = ["registry"] }
-oxideav-webp = { version = "=0.3.1", default-features = false }
+oxideav-jpegxl = { optional = true, git = "https://github.com/OxideAV/oxideav-jpegxl.git", rev = "1c2f5a86a052752b0e8181f842a9d4e3460ec0e5", default-features = false }
+oxideav-heif = { optional = true, version = "=0.0.13", default-features = false, features = ["registry"] }
+oxideav-webp = { optional = true, version = "=0.3.1", default-features = false }
 percent-encoding = "2.3"
 html5ever = "=0.38.0"
 quick-xml = { version = "0.42", default-features = false }
@@ -117,8 +129,8 @@ regex = "1.12"
 pcre2 = "=0.2.11"
 regex-syntax = "0.8"
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing", "extra-traits"] }
-ravif = { version = "=0.13.0", default-features = false }
-redis = { version = "=1.8.0", default-features = false, features = ["cluster-async", "connection-manager", "script", "tokio-rustls-comp"] }
+ravif = { optional = true, version = "=0.13.0", default-features = false }
+redis = { optional = true, version = "=1.8.0", default-features = false, features = ["cluster-async", "connection-manager", "script", "tokio-rustls-comp"] }
 rustls = { version = "0.23", default-features = false, features = ["prefer-post-quantum", "std"] }
 rustls-native-certs = "0.8"
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -136,7 +148,7 @@ tempfile = "3.27.0"
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 url = { version = "2.5.8", features = ["serde"] }
 tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
-tokio-stream = { version = "0.1", features = ["net"] }
+tokio-stream = { optional = true, version = "0.1", features = ["net"] }
 tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime", "with-serde_json-1", "with-time-0_3", "with-uuid-1"] }
 tokio-postgres-rustls = { version = "=0.14.0", default-features = false, features = ["aws-lc-rs"] }
 tiberius = { version = "=0.13.0", default-features = false, features = ["tds73", "time", "rustls"] }
@@ -151,7 +163,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-log = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "env-filter", "tracing-log"] }
 
-tonic = { version = "~0.14.6", default-features = false, features = ["channel", "codegen", "router", "server", "tls-aws-lc"] }
+tonic = { optional = true, version = "~0.14.6", default-features = false, features = ["channel", "codegen", "router", "server", "tls-aws-lc"] }
 
 bigdecimal = "=0.4.11"
 time = { version = "0.3", features = ["formatting", "parsing", "large-dates", "macros"] }
@@ -184,3 +196,39 @@ tracing-core = { version = "0.1", default-features = false }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "images"
+required-features = ["avif"]
+
+[[test]]
+name = "image_limits"
+required-features = ["image"]
+
+[[test]]
+name = "cloud"
+required-features = ["sqs"]
+
+[[test]]
+name = "cloud_events"
+required-features = ["sqs"]
+
+[[test]]
+name = "cloud_failed_jobs"
+required-features = ["sqs"]
+
+[[test]]
+name = "filesystem_s3"
+required-features = ["s3"]
+
+[[test]]
+name = "sms_manager"
+required-features = ["sms"]
+
+[[test]]
+name = "sms_providers"
+required-features = ["sms"]
+
+[[test]]
+name = "sms_vonage"
+required-features = ["sms"]

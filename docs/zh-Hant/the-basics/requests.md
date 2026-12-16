@@ -381,7 +381,7 @@ JSON 請求更新 JSON 輸入。非 JSON 的 GET 或 HEAD 更新查詢資料。�
 在 `bootstrap/app.rs` 設定欄位模式，或為特定請求略過某一層中介層：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trim_strings(["rows.*.secret"])
         .skip_trim_strings_when(|request| request.is("hooks/*"))
@@ -506,7 +506,7 @@ SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
 ```rust
 use openrust::http::TrustedProxyHeaders;
 
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_proxies(&["192.0.2.10", "10.20.0.0/16"], TrustedProxyHeaders::DEFAULT)
         .expect("valid trusted proxy policy");
@@ -526,7 +526,7 @@ use openrust::http::TrustedProxyHeaders;
 應用程式設定了 URL 時，預設接受 `app.url` 的主機及其子網域。可透過 `trust_hosts` 為原始主機和轉送後的主機指定明確的允許清單。模式使用不區分大小寫的 PCRE 運算式，比對移除連接埠的主機名稱。驗證失敗時，在進入路由前回傳 HTTP 400。
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware
         .trust_hosts(&[r"^edge\.example\.com$"], true)
         .expect("valid host patterns");

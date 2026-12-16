@@ -65,8 +65,8 @@ async fn store(Valid(input): Valid<EmailInput>) -> String {
 #[tokio::test]
 async fn rust_email_declaration_uses_the_native_syntax_over_json_and_form() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/subscribers", store)?;
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/subscribers", store);
             Ok(())
         }))
     })

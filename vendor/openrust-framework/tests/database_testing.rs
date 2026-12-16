@@ -371,7 +371,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
                 .into())
             })
             .with_providers(vec![Box::new(InventoryProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/write", write_item)?;
                 Ok(())
             }))
@@ -946,7 +946,7 @@ async fn mysql_database_migrations_rebuilds_and_rolls_back_the_owned_schema()
     let mut test = TestApp::mysql_connections(&[("mysql", &url), ("reports", &url)], |builder| {
         builder
             .with_providers(vec![Box::new(InventoryProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/write", write_item)?;
                 Ok(())
             }))
@@ -1195,7 +1195,7 @@ async fn mysql_counts_queries_through_teardown_on_the_selected_connections()
     let mut app = TestApp::mysql_connections(&[("primary", &url), ("reports", &url)], |builder| {
         builder
             .with_providers(vec![Box::new(InventoryProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/write", write_item)?;
                 Ok(())
             }))
@@ -1417,7 +1417,7 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
     let mut app = TestApp::mysql_connections(&[("primary", &url), ("reports", &url)], |builder| {
         builder
             .with_providers(vec![Box::new(InventoryProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/write", write_item)?;
                 Ok(())
             }))
@@ -1556,7 +1556,7 @@ async fn mysql_refresh_database_prepares_once_and_retries_after_interruption()
     let mut test = TestApp::mysql(&url, |builder| {
         builder
             .with_providers(vec![Box::new(InventoryProvider)])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/write", write_item)?;
                 Ok(())
             }))

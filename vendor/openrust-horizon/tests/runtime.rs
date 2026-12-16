@@ -29,7 +29,7 @@ fn app(authorized: bool) -> TestApp {
         builder
             .with_config(|_, _| Ok(BTreeMap::from([("app".into(), json!({"locale":"en"}))])))
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(if authorized {
+            .with_route_files(Routing::default().api(if authorized {
                 authorized_routes
             } else {
                 routes
@@ -375,7 +375,7 @@ async fn same_named_master_cannot_overwrite_an_owner_or_remove_its_replacement()
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/claim", compete)?;
                 Ok(())
             }))
@@ -705,7 +705,7 @@ async fn delayed_transaction_prepares_horizon_metadata_before_commit() {
         builder
             .with_config(transport_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Horizon::tag(tags).unwrap();
                 Ok(())
             }))
@@ -811,7 +811,7 @@ async fn redis_public_transport_events_follow_writes_reservations_and_commit() {
         builder
             .with_config(transport_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(transport_routes))
+            .with_route_files(Routing::default().api(transport_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -971,7 +971,7 @@ async fn redis_public_settlement_events_follow_confirmed_operations_and_count_on
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(authorized_routes))
+            .with_route_files(Routing::default().api(authorized_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -1188,7 +1188,7 @@ async fn redis_completion_metrics_keep_hundredths_of_a_millisecond() {
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/complete", complete)?;
                 Ok(())
             }))
@@ -1306,7 +1306,7 @@ async fn redis_queue_names_and_reservation_observer_errors_preserve_delivery() {
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(authorized_routes))
+            .with_route_files(Routing::default().api(authorized_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -1468,7 +1468,7 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(authorized_routes))
+            .with_route_files(Routing::default().api(authorized_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -2251,7 +2251,7 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
         builder
             .with_config(fixture_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Horizon::silence::<Published>().unwrap();
                 Horizon::silence::<AuditListener>().unwrap();
                 Horizon::silence::<QuietJob>().unwrap();
@@ -2578,7 +2578,7 @@ async fn redis_public_failure_follows_confirmation_and_worker_failed_callback() 
                 Ok(values)
             })
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(transport_routes))
+            .with_route_files(Routing::default().api(transport_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -2759,7 +2759,7 @@ async fn native_retries_keep_transport_ids_separate_from_the_failed_payload_uuid
         builder
             .with_config(snapshot_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Horizon::tag(tags).unwrap();
                 let task = Payload::new("prepare", json!({})).unwrap();
                 let mut raw = JobPayload::new(r#"{"tags":["quiet","manual"]}"#).unwrap();
@@ -3042,7 +3042,7 @@ async fn redis_workload_preserves_grouped_waits_order_and_queue_keys() {
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(authorized_routes))
+            .with_route_files(Routing::default().api(authorized_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -3136,7 +3136,7 @@ async fn redis_jobs_outside_the_deployment_plan_keep_pending_and_lifecycle_metad
         builder
             .with_config(config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(authorized_routes))
+            .with_route_files(Routing::default().api(authorized_routes))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -3308,7 +3308,7 @@ async fn native_failure_replacement_during_lookup_preserves_the_new_delivery() {
             builder
                 .with_config(config)
                 .with_providers(vec![Box::new(HorizonServiceProvider)])
-                .with_routing(Routing::default().api(authorized_routes))
+                .with_route_files(Routing::default().api(authorized_routes))
         })
         .unwrap();
         app.boot().await.unwrap();
@@ -3510,7 +3510,7 @@ async fn redis_chain_publishes_successor_events_at_atomic_queue_boundary() {
         builder
             .with_config(transport_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 transport_routes()?;
                 Route::get("/dispatch-chain", dispatch_chain)?;
                 Ok(())
@@ -3702,7 +3702,7 @@ async fn failover_selects_deferred_target_before_commit_and_surfaces_its_write_e
         builder
             .with_config(fixture_config)
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Horizon::tag(|_| {
                     vec![format!("snapshot-{}", CALLS.fetch_add(1, Ordering::SeqCst))]
                 })

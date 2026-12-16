@@ -17,10 +17,9 @@ impl ServiceProvider for Ignore {
 }
 #[tokio::test]
 async fn ignored_routes_preserve_default_features_and_engine_binding() {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(FortifyServiceProvider), Box::new(Ignore)])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let fortify = app.make::<Fortify>().await.unwrap();
     assert!(!fortify.registers_routes());
@@ -48,10 +47,9 @@ async fn ignored_routes_preserve_default_features_and_engine_binding() {
 }
 #[tokio::test]
 async fn missing_relying_party_configuration_refuses_passkey_routes() {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(FortifyServiceProvider)])
-        .create()
-        .unwrap();
+        .create();
     let failure = app.boot().await.unwrap_err();
     let mut messages = vec![failure.to_string()];
     let mut source = std::error::Error::source(&failure);

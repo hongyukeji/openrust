@@ -10,6 +10,9 @@ publish = false
 version = 1
 providers = true
 
+[features]
+bedrock = ["openrust-ai/bedrock"]
+
 [dependencies]
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 openrust-ai = { path = "../openrust-ai" }

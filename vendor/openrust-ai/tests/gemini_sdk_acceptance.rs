@@ -119,7 +119,7 @@ async fn custom_provider_dispatches_gemini_resource_requests()
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/custom-gemini-resources", || async {
                     Ai::manager()
                         .unwrap()
@@ -305,7 +305,7 @@ async fn named_gemini_connection_supports_caches_and_batches()
                     "other":{"driver":"openai-compatible","url":"http://127.0.0.1:1/v1","key_env":"GEMINI_TEST_KEY"}
                 }})),
             ].into()))
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-sdk", || async {
                     assert!(matches!(GeminiCaches::for_connection("other"), Err(AiError::EndpointNotSupported)));
                     assert!(matches!(GeminiBatches::for_connection("other"), Err(AiError::EndpointNotSupported)));

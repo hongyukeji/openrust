@@ -182,11 +182,10 @@ async fn transport(
 }
 
 async fn server(root: &Path) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root.to_owned())
+    let app = Application::configure_at(root.to_owned())
         .with_config(configuration)
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.container().register_class(descriptor()).unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();

@@ -21,14 +21,14 @@ use crate::{
 const PROTOCOL: Protocol = Protocol::OpenAi;
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/videos", generate)?;
-    router.post("/videos/generations", generate)?;
-    router.post("/videos/edits", edit)?;
-    router.post("/videos/extensions", extend)?;
-    router.get("/videos/{id}", get)?;
-    router.get("/videos/{id}/content", content)?;
-    router.get("/videos/{operation}/{id}", get)?;
-    router.get("/videos/{operation}/{id}/content", content)?;
+    router.post("/videos", generate);
+    router.post("/videos/generations", generate);
+    router.post("/videos/edits", edit);
+    router.post("/videos/extensions", extend);
+    router.get("/videos/{id}", get);
+    router.get("/videos/{id}/content", content);
+    router.get("/videos/{operation}/{id}", get);
+    router.get("/videos/{operation}/{id}/content", content);
     Ok(())
 }
 

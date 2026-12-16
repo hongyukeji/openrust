@@ -91,10 +91,9 @@ fn register() -> Result<(), ConsoleError> {
 #[tokio::test]
 async fn explicit_row_separators_all_styles_directions_keys_and_resets_match_source() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     app.boot().await.unwrap();
     let mut failures = Vec::new();
     App::set_facade_application(Some(&app), async {
@@ -142,10 +141,9 @@ fn example(mode: &str) -> Value {
 fn separators_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     runtime.block_on(app.boot()).unwrap();
     let case = example(&std::env::var("TABLE_SEPARATORS_MODE").unwrap());
     std::process::exit(
@@ -245,10 +243,9 @@ async fn real_http_all_orientations_use_public_separator_input() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

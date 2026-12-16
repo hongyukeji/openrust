@@ -110,10 +110,10 @@ async fn account_purge_removes_soft_deleted_tokens_and_preserves_force_events_ro
         serde_json::to_vec(&settings).unwrap(),
     )
     .unwrap();
-    let mut app=Application::configure(root.path().to_path_buf()).with_config(|base,_|Ok([
+    let mut app=Application::configure_at(root.path().to_path_buf()).with_config(|base,_|Ok([
   ("app".into(),json!({"key":"s".repeat(32),"url":"http://localhost"})),
   ("database".into(),json!({"default":"purge","connections":{"purge":serde_json::from_slice::<serde_json::Value>(&std::fs::read(base.join("database.json")).unwrap()).unwrap()}})),
- ].into())).create().unwrap();
+ ].into())).create();
     app.boot().await.unwrap();
     let events = Events {
         cancel: Arc::new(AtomicBool::new(true)),

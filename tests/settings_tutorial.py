@@ -67,9 +67,9 @@ for lang in blocks:
 async fn tutorial_""" + name + """() {
  let fixture=support::Fixture::new().await;
  let root=tempfile::tempdir().unwrap();
- let mut app=Application::configure(root.path().to_owned()).with_providers(vec![
+ let mut app=Application::configure_at(root.path().to_owned()).with_providers(vec![
    Box::new(SettingsServiceProvider), Box::new(Configure {database:fixture.config.get("database").unwrap(),table:fixture.table.clone()}), Box::new(consumer::Consumer)
- ]).create().unwrap();
+ ]).create();
  app.boot().await.unwrap();
  let result: Result<(),Box<dyn std::error::Error+Send+Sync>>=app.container().scope(async {
 """ + pick(lang, "let current = settings.get().await;") + pick(lang, 'settings.lock("title").await?;') + pick(lang, "let mut transaction =") + pick(lang, "let handler = manager.on_change") + """

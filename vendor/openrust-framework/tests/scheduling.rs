@@ -733,13 +733,13 @@ async fn scheduler_artisan_fixture() {
         .into_iter()
         .map(OsString::from)
         .collect::<Vec<_>>();
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(|base, _| {
             let config: serde_json::Map<String, Value> =
                 serde_json::from_slice(&std::fs::read(base.join("config.json")).unwrap()).unwrap();
             Ok(config.into_iter().collect())
         })
-        .with_routing(Routing::default().commands(routes))
+        .with_route_files(Routing::default().commands(routes))
         .with_exceptions(|exceptions| {
             exceptions.report::<ConsoleError>(|error| {
                 if error.to_string().contains("scheduled callback error") {
@@ -748,8 +748,7 @@ async fn scheduler_artisan_fixture() {
                 ReportDecision::Stop
             });
         })
-        .create()
-        .unwrap();
+        .create();
     let status = app.handle_command(&arguments).await.unwrap();
     if status != 0 {
         std::process::exit(status);
@@ -1073,6 +1072,7 @@ async fn artisan_schedule_list_styles_columns_and_keeps_json_plain() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(feature = "redis")]
 async fn wait_for_receipts(root: &Path, count: usize) {
     timeout(Duration::from_secs(8), async {
         while std::fs::read_to_string(root.join("receipts"))
@@ -1089,6 +1089,7 @@ async fn wait_for_receipts(root: &Path, count: usize) {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() {
     let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         assert!(
@@ -1726,6 +1727,7 @@ async fn artisan_emails_scheduled_output_and_manually_runs_selected_commands() {
 }
 
 #[tokio::test]
+#[cfg(feature = "redis")]
 async fn artisan_clears_redis_schedule_mutexes_for_registered_tasks() {
     let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         assert!(std::env::var_os("REQUIRE_REDIS").is_none());

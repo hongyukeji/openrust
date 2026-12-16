@@ -172,12 +172,11 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 }
 
 fn app(root: &Path) -> (Application, Arc<Trace>) {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_event_manifest(DiscoverEvents::new(&[listeners]))
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     let trace = Arc::new(Trace::default());
     app.container().instance(trace.clone()).unwrap();
     (app, trace)

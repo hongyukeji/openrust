@@ -178,7 +178,7 @@ fn session_table(root: &Path) -> String {
 
 async fn start(root: PathBuf) -> (SocketAddr, TestServer) {
     let using_mysql = std::env::var("TEST_SESSION_MYSQL_URL").is_ok();
-    let app = Application::configure(root)
+    let app = Application::configure_at(root)
         .with_config(|base, _| {
             let mysql = std::env::var("TEST_SESSION_MYSQL_URL").ok();
             let driver = if mysql.is_some() { "database" } else { "array" };
@@ -207,9 +207,8 @@ async fn start(root: PathBuf) -> (SocketAddr, TestServer) {
                 )
             });
         })
-        .with_routing(Routing::default().web(web))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(web))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let mysql_session = if using_mysql {

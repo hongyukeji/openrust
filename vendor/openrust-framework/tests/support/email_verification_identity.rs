@@ -250,7 +250,7 @@ pub(crate) trait Flow {
     }
     fn register_routes<const K: u8>(router: &mut Router) -> Result<(), RoutingError> {
         router
-            .get("/email/verify/{id}/{hash}", fulfill::<K>)?
+            .get("/email/verify/{id}/{hash}", fulfill::<K>)
             .middleware_name("auth:api")
             .middleware_name("signed")
             .name("verification.verify");
@@ -259,10 +259,10 @@ pub(crate) trait Flow {
 }
 fn routes<const K: u8>(router: &mut Router) -> Result<(), RoutingError> {
     router
-        .get("/verification-link", links::<K>)?
+        .get("/verification-link", links::<K>)
         .middleware_name("auth:api");
     router
-        .get("/other/verify/{id}/{hash}", other::<K>)?
+        .get("/other/verify/{id}/{hash}", other::<K>)
         .middleware_name("auth:api")
         .middleware_name("signed")
         .name("verification.other");
@@ -341,17 +341,16 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
         serde_json::to_vec(&values).unwrap(),
     )
     .unwrap();
-    let mut app = Application::configure(root)
+    let mut app = Application::configure_at(root)
         .with_config(configuration)
         .with_providers(F::providers::<K>())
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut router = Router::new();
             routes::<K>(&mut router)?;
             F::register_routes::<K>(&mut router)?;
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.make::<openrust::auth::AuthManager>()
         .await

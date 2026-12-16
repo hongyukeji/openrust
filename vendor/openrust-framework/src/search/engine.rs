@@ -14,10 +14,9 @@ use crate::{
     http::HttpFuture,
 };
 
-use super::{
-    Document, Field, Index, meilisearch::Meilisearch, semantic::Embedder, turbopuffer::Turbopuffer,
-    typesense::Typesense,
-};
+use super::{Document, Index, semantic::Embedder};
+#[cfg(feature = "search")]
+use super::{Field, meilisearch::Meilisearch, turbopuffer::Turbopuffer, typesense::Typesense};
 
 /// 存储模型文档并返回搜索命中主键的驱动。
 pub trait Engine: Send + Sync + 'static {
@@ -312,8 +311,11 @@ impl EngineParameters {
 
     fn builtin(&self) -> Result<Option<Arc<dyn ErasedEngine>>> {
         match self.driver.as_str() {
+            #[cfg(feature = "search")]
             "meilisearch" => Ok(Some(Arc::new(Meilisearch::configured(self)?))),
+            #[cfg(feature = "search")]
             "typesense" => Ok(Some(Arc::new(Typesense::configured(self)?))),
+            #[cfg(feature = "search")]
             "turbopuffer" => Ok(Some(Arc::new(Turbopuffer::configured(self)?))),
             _ => Ok(None),
         }
@@ -419,6 +421,7 @@ impl Runtime {
     }
 }
 
+#[cfg(feature = "search")]
 pub(super) fn weighted_text_fields(index: &Index) -> Vec<&Field> {
     let mut fields = index
         .fields
@@ -429,6 +432,7 @@ pub(super) fn weighted_text_fields(index: &Index) -> Vec<&Field> {
     fields
 }
 
+#[cfg(feature = "search")]
 pub(super) fn http_success(
     response: crate::http::client::Response,
 ) -> Result<crate::http::client::Response> {
@@ -439,6 +443,7 @@ pub(super) fn http_success(
     }
 }
 
+#[cfg(feature = "search")]
 pub(super) fn http_found(
     response: crate::http::client::Response,
 ) -> Result<Option<crate::http::client::Response>> {

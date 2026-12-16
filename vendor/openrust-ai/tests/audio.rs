@@ -306,7 +306,7 @@ async fn custom_provider_uses_sdk_generation_entry_points()
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/custom-text-stream", || async {
                     Ai::manager()
                         .unwrap()
@@ -589,7 +589,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/audio", || async {
                     assert!(matches!(Audio::of(" "), Err(AiError::InvalidPrompt)));
                     assert!(matches!(
@@ -720,7 +720,7 @@ async fn audio_and_transcription_fakes_record_requests_with_no_provider_credenti
             builder
                 .with_providers(openrust_ai::package_providers())
                 .with_config(support::config)
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/fake-audio", || async {
                         assert!(!Audio::is_faked().unwrap());
                         assert!(!Transcription::is_faked().unwrap());

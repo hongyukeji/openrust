@@ -44,7 +44,8 @@ struct TestRoot(PathBuf);
 fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     let root = TestRoot::new("install-routes");
     let manifest = root.0.join("Cargo.toml");
-    let original = "[features]\ndefault = [\"other\"] # keep\nother = []\nsanctum = []\n";
+    let original =
+        "[features]\ndefault = [\"other\"] # keep\nother = []\nsanctum = []\ngrpc = []\n";
     fs::write(&manifest, original).unwrap();
     fs::create_dir(root.0.join("routes")).unwrap();
     fs::create_dir(root.0.join("bootstrap")).unwrap();
@@ -59,10 +60,7 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     for (path, source) in [
         (&model, "impl Authenticatable for User {\n}\n"),
         (&auth_config, include_str!("../config/auth.rs")),
-        (
-            &config_module,
-            "pub(crate) mod app;\nmod services;\n        (\"auth\".to_owned(), auth::load(env)?),\n        (\"services\".to_owned(), services::load(env)?),\n",
-        ),
+        (&config_module, include_str!("../config/mod.rs")),
     ] {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, source).unwrap();
@@ -136,7 +134,7 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     fs::write(&bootstrap, default_bootstrap).unwrap();
     fs::write(&modules, default_modules).unwrap();
     assert!(!api.exists());
-    assert!(default_bootstrap.contains(".api(routes::api::register)"));
+    assert!(default_bootstrap.contains(".api(routes::api::routes)"));
     assert!(default_modules.contains("mod api;"));
     fs::write(
         &api,
@@ -147,11 +145,11 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     )
     .unwrap();
     for (command, module, registration) in [
-        ("install:api", "api", ".api(routes::api::register)"),
+        ("install:api", "api", ".api(routes::api::routes)"),
         (
             "install:broadcasting",
             "channels",
-            ".channels(routes::channels::register)",
+            ".channels(routes::channels::routes)",
         ),
         ("install:grpc", "grpc", ".with_grpc(routes::grpc::register)"),
     ] {
@@ -162,7 +160,21 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
             String::from_utf8_lossy(&result.stderr)
         );
         let routes = root.0.join(format!("routes/{module}.rs"));
-        assert!(fs::read_to_string(&routes).unwrap().contains("fn register"));
+        assert!(
+            fs::read_to_string(&routes)
+                .unwrap()
+                .contains(if module == "grpc" {
+                    "fn register"
+                } else {
+                    "fn routes"
+                })
+        );
+        if module == "channels" {
+            assert_eq!(
+                fs::read_to_string(&routes).unwrap().replace("\r\n", "\n"),
+                include_str!("../routes/channels.rs")
+            );
+        }
         if module == "api" {
             assert!(
                 fs::read_to_string(&routes)
@@ -208,29 +220,24 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     ] {
         let source = fs::read_to_string(path).unwrap();
         assert_eq!(source.matches(statement).count(), 1);
-        assert!(source.contains("#[cfg(feature = \"sanctum\")]"));
+        assert!(!source.contains("#[cfg("));
     }
     assert_eq!(fs::read_to_string(provider).unwrap(), provider_source);
     let config_source = fs::read_to_string(auth_config).unwrap();
     assert_eq!(
         config_source
-            .matches("model!(crate::app::models::User)")
+            .matches("model!(crate::app::models::User, sanctum)")
             .count(),
         1
     );
-    assert_eq!(
-        config_source
-            .matches("#[cfg(not(feature = \"sanctum\"))]")
-            .count(),
-        1
-    );
+    assert!(!config_source.contains("model!(crate::app::models::User)"));
     let loader = fs::read_to_string(config_module).unwrap();
     assert_eq!(loader.matches("mod api;").count(), 1);
     assert_eq!(loader.matches("api::load(env)?").count(), 1);
     assert_eq!(fs::read_to_string(api_config).unwrap(), custom_config);
     assert_eq!(
         fs::read_to_string(manifest).unwrap(),
-        original.replace("[\"other\"]", "[\"other\", \"sanctum\"]")
+        original.replace("[\"other\"]", "[\"other\", \"sanctum\", \"grpc\"]")
     );
 }
 
@@ -281,13 +288,12 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
         "API_PREFIX=/api/admin/\nAPI_RESPONSE_ENVELOPE=invalid\n",
     )
     .unwrap();
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_config(|base, env| {
             assert_eq!(installed_api::load(env)?, json!({"prefix":"api/admin"}));
             web_config(base, env)
         })
-        .create()
-        .unwrap();
+        .create();
     Kernel::new(app).bootstrap().await.unwrap();
 
     fn custom_cors(root: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
@@ -351,26 +357,25 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
             Some(prefix) => routing.api_prefix(prefix),
             None => routing,
         };
-        let app = Application::configure(root.0.clone())
+        let app = Application::configure_at(root.0.clone())
             .with_config(if matches!(cors, Cors::ByHost) {
                 custom_cors
             } else {
                 api_config
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.group("api", [MiddlewareEntry::Instance(Arc::new(ApiMarker))]);
                 middleware
                     .trust_hosts(&[r"^example\.test$", r"^localhost$"], false)
                     .unwrap();
             })
-            .with_routing(routing)
+            .with_route_files(routing)
             .with_exceptions(|exceptions| {
                 exceptions.should_render_json_when(|request, _| {
                     request.is_api_path() || request.expects_json()
                 });
             })
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
@@ -1633,15 +1638,15 @@ async fn all_providers_register_before_boot_and_success_is_idempotent() {
     let root = TestRoot::new("providers");
     let events = Arc::new(Mutex::new(Vec::new()));
     let middleware_events = events.clone();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|_, _| Ok(BTreeMap::from([("app".into(), json!({"name":"test app"}))])))
         .with_providers(vec![
             Box::new(First(events.clone())),
             Box::new(Second(events.clone())),
             Box::new(Second(events.clone())),
         ])
-        .with_middleware(move |_| middleware_events.lock().unwrap().push("middleware"))
-        .with_routing(Routing::new(|app| {
+        .with_middleware(move |_, _| middleware_events.lock().unwrap().push("middleware"))
+        .with_route_files(Routing::new(|app| {
             assert_eq!(
                 &*app.container().make::<str>().unwrap(),
                 "service from second"
@@ -1654,8 +1659,7 @@ async fn all_providers_register_before_boot_and_success_is_idempotent() {
                 .push("routes");
             Ok(openrust::routing::Router::new())
         }))
-        .create()
-        .unwrap();
+        .create();
     assert_eq!(application.base_path(), root.0.canonicalize().unwrap());
     assert!(!application.is_booted());
     assert!(events.lock().unwrap().is_empty());
@@ -1676,21 +1680,22 @@ async fn all_providers_register_before_boot_and_success_is_idempotent() {
     assert_eq!(
         *events.lock().unwrap(),
         [
-            "middleware",
             "first.register",
             "second.register",
             "first.boot",
             "second.boot",
-            "routes"
+            "routes",
+            "middleware"
         ]
     );
 }
 
+#[cfg(feature = "grpc")]
 #[tokio::test]
 async fn grpc_registration_runs_after_providers_and_only_once() {
     let root = TestRoot::new("grpc-registration");
     let events = Arc::new(Mutex::new(Vec::new()));
-    let mut application = Application::configure(root.0.clone())
+    let mut application = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
@@ -1706,8 +1711,7 @@ async fn grpc_registration_runs_after_providers_and_only_once() {
             events.lock().unwrap().push("grpc.register");
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     application.boot().await.unwrap();
     application.boot().await.unwrap();
     assert_eq!(
@@ -1764,10 +1768,9 @@ fn listener_config(
 #[tokio::test]
 async fn start_bootstraps_through_the_http_kernel() {
     let root = TestRoot::new("start-before-boot");
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_providers(vec![Box::new(FailingProvider)])
-        .create()
-        .unwrap();
+        .create();
 
     let error = application.start().await.unwrap_err();
     assert!(matches!(
@@ -1785,11 +1788,10 @@ async fn failed_provider_prevents_listening_and_is_not_retried() {
         occupied.local_addr().unwrap().port().to_string(),
     )
     .unwrap();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(listener_config)
         .with_providers(vec![Box::new(FailingProvider)])
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
 
     // An occupied port would fail first if the real listener bound before bootstrap.
@@ -1830,29 +1832,15 @@ async fn welcome_route_reads_the_named_view_from_the_application_root() {
     fs::write(&welcome, "default welcome").unwrap();
     fs::write(&custom_welcome, "custom welcome").unwrap();
 
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(|base, env| {
             let mut config = web_config(base, env)?;
             config.get_mut("app").unwrap()["name"] = json!("Startup Test");
             config.get_mut("view").unwrap()["paths"] = json!(["custom-views", "resources/views"]);
             Ok(config)
         })
-        .with_routing_config(|config| {
-            let routing = Routing::default().web(web::register).api(api::register);
-            if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
-                return routing.web(web::register_inertia_fallback);
-            }
-            routing
-        })
-        .with_middleware(|middleware| {
-            middleware.web(|web| {
-                web.append(openrust::inertia::middleware(
-                    http::middleware::HandleInertiaRequests,
-                ));
-            });
-        })
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(web::routes).api(api::routes))
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
 
@@ -1945,6 +1933,13 @@ async fn public_mount_serves_files_after_application_routes() {
     fs::write(public_storage.join("avatar.png"), "public avatar").unwrap();
     fs::create_dir_all(public.join("storage")).unwrap();
     fs::write(public.join("storage/avatar.png"), "website avatar").unwrap();
+    fs::write(public.join("storage/secret.txt"), "must not fall through").unwrap();
+    fs::create_dir_all(public.join("storage/private/local")).unwrap();
+    fs::write(
+        public.join("storage/private/local/secret.txt"),
+        "must not fall through",
+    )
+    .unwrap();
     fs::write(public_storage.join("protected.txt"), "disk mount shadow").unwrap();
     fs::write(private_storage.join("secret.txt"), "private file").unwrap();
     fs::create_dir_all(root.0.join("resources/views")).unwrap();
@@ -1972,26 +1967,23 @@ async fn public_mount_serves_files_after_application_routes() {
             .unwrap();
     }
 
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(web_config)
-        .with_routing(
+        .with_route_files(
             Routing::new(|_| {
                 let mut router = Router::new();
                 router.add_route(&[Method::POST], "/post-only.txt", Arc::new(not_found))?;
                 Ok(router)
             })
             .web(|| {
-                Route::static_disk("public")?;
                 Route::get("/", || view("welcome", ()))?;
-                Route::static_disk("web")?;
                 Route::get("/protected.txt", not_found)?;
                 Route::get("/storage/protected.txt", not_found)?;
                 Route::r#static("/assets", "./public/css")
             })
             .health("/up"),
         )
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
 
@@ -2061,7 +2053,18 @@ async fn public_mount_serves_files_after_application_routes() {
         (Method::GET, "/public/logo.png", StatusCode::NOT_FOUND),
         (Method::GET, "/avatar.png", StatusCode::NOT_FOUND),
         (Method::GET, "/storage/secret.txt", StatusCode::NOT_FOUND),
+        (
+            Method::GET,
+            "/storage/private/local/secret.txt",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::POST,
+            "/storage/avatar.png",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
         (Method::GET, "/storage/linked.txt", StatusCode::NOT_FOUND),
+        (Method::HEAD, "/storage/linked.txt", StatusCode::NOT_FOUND),
         (
             Method::GET,
             "/storage/%2e%2e/private/secret.txt",
@@ -2092,45 +2095,107 @@ async fn public_mount_serves_files_after_application_routes() {
         let response = kernel.handle(&mut Request::from_parts(parts, body)).await;
         assert_eq!(response.status(), status, "{uri}");
         if status == StatusCode::METHOD_NOT_ALLOWED {
-            assert_eq!(response.headers()["allow"], "POST");
+            assert_eq!(
+                response.headers()["allow"],
+                if uri.starts_with("/storage/") {
+                    "GET, HEAD, PUT"
+                } else {
+                    "POST"
+                }
+            );
         }
     }
 
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(web_config)
-        .with_routing(Routing::default().web(web::register))
-        .create()
-        .unwrap();
-    let mut reversed = Kernel::new(application);
-    reversed.bootstrap().await.unwrap();
+        .with_route_files(Routing::default().web(web::routes))
+        .create();
+    let mut automatic = Kernel::new(application);
+    automatic.bootstrap().await.unwrap();
+    let signed = automatic
+        .get_application()
+        .scope(async {
+            openrust::storage::disk("local")
+                .unwrap()
+                .temporary_url("secret.txt", std::time::Duration::from_secs(60))
+                .await
+                .unwrap()
+        })
+        .await;
+    for (url, status) in [
+        (&signed, StatusCode::OK),
+        (&format!("{signed}&operation=upload"), StatusCode::NOT_FOUND),
+    ] {
+        let uri: axum::http::Uri = url.parse().unwrap();
+        let (parts, body) = axum::http::Request::get(uri.path_and_query().unwrap().as_str())
+            .header("host", uri.authority().unwrap().as_str())
+            .body(Body::empty())
+            .unwrap()
+            .into_parts();
+        let response = automatic
+            .handle(&mut Request::from_parts(parts, body))
+            .await;
+        assert_eq!(response.status(), status);
+        let (_, body) = response.into_parts();
+        let bytes = axum::body::to_bytes(body, 1024 * 1024).await.unwrap();
+        if status == StatusCode::OK {
+            assert_eq!(bytes, "private file");
+        } else {
+            assert!(!String::from_utf8_lossy(&bytes).contains("private file"));
+        }
+    }
     let (parts, body) = axum::http::Request::get("/storage/avatar.png")
         .header("host", "localhost")
         .body(Body::empty())
         .unwrap()
         .into_parts();
-    let response = reversed.handle(&mut Request::from_parts(parts, body)).await;
+    let response = automatic
+        .handle(&mut Request::from_parts(parts, body))
+        .await;
     assert_eq!(response.status(), StatusCode::OK);
     let (_, body) = response.into_parts();
     assert_eq!(
         axum::body::to_bytes(body, 1024).await.unwrap(),
-        "website avatar"
+        "public avatar"
     );
 
-    let app = Application::configure(root.0.clone())
+    for (path, expected) in [("/logo.png", "mag"), ("/storage/avatar.png", "ubl")] {
+        for (range, status) in [
+            ("bytes=1-3", StatusCode::PARTIAL_CONTENT),
+            ("bytes=100-101", StatusCode::RANGE_NOT_SATISFIABLE),
+        ] {
+            let (parts, body) = axum::http::Request::get(path)
+                .header("host", "localhost")
+                .header("range", range)
+                .body(Body::empty())
+                .unwrap()
+                .into_parts();
+            let response = automatic
+                .handle(&mut Request::from_parts(parts, body))
+                .await;
+            assert_eq!(response.status(), status, "{path} {range}");
+            let (parts, body) = response.into_parts();
+            assert!(parts.headers.contains_key("content-range"));
+            if status == StatusCode::PARTIAL_CONTENT {
+                assert_eq!(axum::body::to_bytes(body, 1024).await.unwrap(), expected);
+            }
+        }
+    }
+
+    let app = Application::configure_at(root.0.clone())
         .with_config(web_config)
-        .create()
-        .unwrap();
-    let mut unmounted = Kernel::new(app);
-    unmounted.bootstrap().await.unwrap();
+        .create();
+    let mut without_routes = Kernel::new(app);
+    without_routes.bootstrap().await.unwrap();
     let (parts, body) = axum::http::Request::get("/logo.png")
         .header("host", "localhost")
         .body(Body::empty())
         .unwrap()
         .into_parts();
-    let response = unmounted
+    let response = without_routes
         .handle(&mut Request::from_parts(parts, body))
         .await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.status(), StatusCode::OK);
 }
 
 #[tokio::test]
@@ -2153,11 +2218,10 @@ async fn public_mount_revalidates_get_and_head_using_file_modification_time() {
             .unwrap();
     };
     set_file("body{}", 1_700_000_000_123);
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(web_config)
-        .with_routing(Routing::default().web(web::register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(web::routes))
+        .create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
 
@@ -2220,8 +2284,6 @@ async fn public_mount_revalidates_get_and_head_using_file_modification_time() {
 
 #[tokio::test]
 async fn public_mounts_follow_the_application_and_disk_configuration() {
-    use openrust::support::facades::Route;
-
     let root = TestRoot::new("configured-mounts");
     for (directory, contents) in [
         ("assets", "application assets"),
@@ -2235,13 +2297,13 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         fs::write(directory.join("probe.txt"), contents).unwrap();
     }
     let environment = root.0.join(".env");
-    let settings = "APP_URL=http://localhost:8000\nAPP_PUBLIC_PATH=assets\nFILESYSTEM_WEB_URL=/assets\nFILESYSTEM_PUBLIC_ROOT=uploads\n";
-    let application = |register: fn() -> Result<(), openrust::routing::RoutingError>| {
-        Application::configure(root.0.clone())
+    let settings =
+        "APP_URL=http://localhost:8000\nAPP_PUBLIC_PATH=assets\nFILESYSTEM_PUBLIC_ROOT=uploads\n";
+    let application = || {
+        Application::configure_at(root.0.clone())
             .with_config(web_config)
-            .with_routing(Routing::default().web(register))
+            .with_route_files(Routing::default().web(web::routes))
             .create()
-            .unwrap()
     };
 
     async fn check(kernel: &Kernel, path: &str, expected: Option<&str>) {
@@ -2271,28 +2333,20 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         ),
     )
     .unwrap();
-    let mut kernel = Kernel::new(application(|| Route::static_disk("web")));
+    let mut kernel = Kernel::new(application());
     kernel.bootstrap().await.unwrap();
-    check(&kernel, "/assets/probe.txt", Some("application assets")).await;
-    check(&kernel, "/storage/tmp/probe.txt", None).await;
-    check(&kernel, "/storage/probe.txt", None).await;
-    let configuration = kernel.get_application().config().unwrap();
-    assert_eq!(
-        configuration.get("filesystems.disks.web.root"),
-        Some(json!(root.0.canonicalize().unwrap().join("assets")))
-    );
-    assert_eq!(
-        configuration.get("filesystems.disks.web.url"),
-        Some(json!("/assets"))
-    );
-
-    let mut kernel = Kernel::new(application(web::register));
-    kernel.bootstrap().await.unwrap();
-    check(&kernel, "/assets/probe.txt", Some("application assets")).await;
+    check(&kernel, "/probe.txt", Some("application assets")).await;
+    check(&kernel, "/assets/probe.txt", None).await;
     check(&kernel, "/storage/tmp/probe.txt", Some("public disk")).await;
     check(&kernel, "/storage/tmp-other/probe.txt", None).await;
-    check(&kernel, "/probe.txt", None).await;
     check(&kernel, "/storage/probe.txt", None).await;
+    assert!(
+        !kernel
+            .get_application()
+            .config()
+            .unwrap()
+            .has("filesystems.disks.web")
+    );
 
     for web_root in [
         "override".to_owned(),
@@ -2305,59 +2359,41 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
     ] {
         fs::write(
             &environment,
-            format!("{settings}FILESYSTEM_WEB_ROOT='{web_root}'\n"),
+            settings.replace(
+                "APP_PUBLIC_PATH=assets",
+                &format!("APP_PUBLIC_PATH='{web_root}'"),
+            ),
         )
         .unwrap();
-        let mut kernel = Kernel::new(application(web::register));
+        let mut kernel = Kernel::new(application());
         kernel.bootstrap().await.unwrap();
-        check(
-            &kernel,
-            "/assets/probe.txt",
-            Some("explicit application path"),
-        )
-        .await;
+        check(&kernel, "/probe.txt", Some("explicit application path")).await;
         assert_eq!(
             kernel.get_application().public_path(),
             root.0.canonicalize().unwrap().join("override")
-        );
-        let configuration = kernel.get_application().config().unwrap();
-        assert_eq!(
-            configuration.get("filesystems.disks.web.root"),
-            Some(json!(root.0.canonicalize().unwrap().join("override")))
         );
     }
 
     let cdn = format!("{settings}FILESYSTEM_PUBLIC_URL=https://cdn.example/media\n");
     fs::write(&environment, &cdn).unwrap();
-    let mut kernel = Kernel::new(application(web::register));
-    assert!(matches!(
-        kernel.bootstrap().await,
-        Err(BootstrapError::RoutingFailed { .. })
-    ));
+    let mut kernel = Kernel::new(application());
+    kernel.bootstrap().await.unwrap();
+    check(&kernel, "/media/probe.txt", None).await;
+    check(&kernel, "/storage/probe.txt", None).await;
 
     fs::write(
         &environment,
-        format!("{settings}FILESYSTEM_WEB_ROOT=assets\nFILESYSTEM_PUBLIC_URL=/local-media\n"),
+        format!("{settings}FILESYSTEM_PUBLIC_URL=/local-media\n"),
     )
     .unwrap();
-    let mut app = application(web::register);
+    let mut app = application();
     app.use_public_path("override");
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
-    check(
-        &kernel,
-        "/assets/probe.txt",
-        Some("explicit application path"),
-    )
-    .await;
+    check(&kernel, "/probe.txt", Some("explicit application path")).await;
     check(&kernel, "/local-media/probe.txt", Some("public disk")).await;
     check(&kernel, "/storage/probe.txt", None).await;
 
-    let configuration = kernel.get_application().config().unwrap();
-    assert_eq!(
-        configuration.get("filesystems.disks.web.root"),
-        Some(json!(root.0.canonicalize().unwrap().join("override")))
-    );
     assert_eq!(
         kernel.get_application().public_path(),
         root.0.canonicalize().unwrap().join("override")
@@ -2368,7 +2404,7 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         "APP_PORT=9081\nFILESYSTEM_PUBLIC_ROOT=uploads\n",
     )
     .unwrap();
-    let mut kernel = Kernel::new(application(web::register));
+    let mut kernel = Kernel::new(application());
     kernel.bootstrap().await.unwrap();
     let config = kernel.get_application().config().unwrap();
     assert_eq!(config.get("app.port"), Some(json!(9081)));
@@ -2378,10 +2414,7 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         Some(json!("http://localhost:9081/storage"))
     );
     check(&kernel, "/storage/probe.txt", Some("public disk")).await;
-    assert_eq!(
-        config.get("filesystems.disks.web.url"),
-        Some(json!("http://localhost:9081"))
-    );
+    assert!(!config.has("filesystems.disks.web"));
 
     #[cfg(unix)]
     {
@@ -2397,15 +2430,13 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         openrust::config::ConfigError,
     > {
         let mut configuration = web_config(base, env)?;
-        configuration.get_mut("filesystems").unwrap()["disks"]["web"]["root"] =
-            json!(base.join("assets"));
+        configuration.get_mut("app").unwrap()["public_path"] = json!(base.join("assets"));
         Ok(configuration)
     }
-    let configured = Application::configure(root.0.clone())
+    let configured = Application::configure_at(root.0.clone())
         .with_config(custom_web_config)
-        .with_routing(Routing::default().web(web::register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(web::routes))
+        .create();
     let mut kernel = Kernel::new(configured);
     kernel.bootstrap().await.unwrap();
     assert_eq!(
@@ -2419,37 +2450,36 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
         "APP_URL=https://example.test/site/\nFILESYSTEM_PUBLIC_ROOT=uploads\n",
     )
     .unwrap();
-    let mut kernel = Kernel::new(application(web::register));
+    let mut kernel = Kernel::new(application());
     kernel.bootstrap().await.unwrap();
     let configuration = kernel.get_application().config().unwrap();
-    assert_eq!(
-        configuration.get("filesystems.disks.web.url"),
-        configuration.get("app.url")
-    );
+    assert!(!configuration.has("filesystems.disks.web"));
     assert_eq!(
         configuration.get("filesystems.disks.public.url"),
         Some(json!("https://example.test/site/storage"))
     );
-    let disks = kernel
+    kernel
         .get_application()
-        .container()
-        .make::<openrust::filesystem::FilesystemManager>()
-        .unwrap();
-    assert_eq!(
-        disks.disk(Some("web")).unwrap().url("probe.txt").unwrap(),
-        "https://example.test/site/probe.txt"
-    );
-    assert_eq!(
-        disks
-            .disk(Some("public"))
-            .unwrap()
-            .url("probe.txt")
-            .unwrap(),
-        "https://example.test/site/storage/probe.txt"
-    );
-    check(&kernel, "/site/probe.txt", Some("old default")).await;
+        .scope(async {
+            let disks = kernel
+                .get_application()
+                .container()
+                .make::<openrust::filesystem::FilesystemManager>()
+                .unwrap();
+            assert!(disks.disk(Some("web")).is_err());
+            assert_eq!(
+                disks
+                    .disk(Some("public"))
+                    .unwrap()
+                    .url("probe.txt")
+                    .unwrap(),
+                "https://example.test/site/storage/probe.txt"
+            );
+        })
+        .await;
+    check(&kernel, "/site/probe.txt", None).await;
     check(&kernel, "/site/storage/probe.txt", Some("public disk")).await;
-    check(&kernel, "/probe.txt", None).await;
+    check(&kernel, "/probe.txt", Some("old default")).await;
 }
 
 #[test]
@@ -2527,15 +2557,14 @@ async fn request_urls_use_the_explicit_url_then_request_origin_then_localhost() 
             format!("APP_ENV=testing\nAPP_HOST=127.0.0.1\nAPP_PORT=0\n{explicit_url}"),
         )
         .unwrap();
-        let app = Application::configure(root.0.clone())
+        let app = Application::configure_at(root.0.clone())
             .with_config(config::load)
-            .with_routing(Routing::new(|_| {
+            .with_route_files(Routing::new(|_| {
                 let mut router = openrust::routing::Router::new();
-                router.get("/probe", probe)?;
+                router.get("/probe", probe);
                 Ok(router)
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         let listener = kernel.listen().await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -2596,16 +2625,15 @@ async fn invalid_routes_fail_bootstrap_before_the_listener_opens() {
         occupied.local_addr().unwrap().port().to_string(),
     )
     .unwrap();
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(listener_config)
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             use openrust::{contracts::routing::Registrar as _, routing::Router};
             let mut router = Router::new();
             router.add_route(&[], "/", Arc::new(unreachable_handler))?;
             Ok(router)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(application);
 
     let error = kernel.listen().await.unwrap_err();

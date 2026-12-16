@@ -85,7 +85,7 @@ fn fallback_routes() -> Result<(), openrust::routing::RoutingError> {
             .get(
                 &fortify.string("fortify.paths.login", "/login"),
                 ControllerDispatcher::new(AuthenticatedSessionController::create),
-            )?
+            )
             .middleware_name(format!(
                 "guest:{}",
                 fortify.guard().as_deref().unwrap_or("web")
@@ -99,7 +99,7 @@ fn fallback_routes() -> Result<(), openrust::routing::RoutingError> {
                 .get(
                     &fortify.string("fortify.paths.verification.notice", "/email/verify"),
                     email_receipt,
-                )?
+                )
                 .middleware_name(format!(
                     "auth:{}",
                     fortify.guard().as_deref().unwrap_or("web")
@@ -110,7 +110,7 @@ fn fallback_routes() -> Result<(), openrust::routing::RoutingError> {
             .get(
                 &fortify.string("fortify.paths.password.reset", "/reset-password/{token}"),
                 ControllerDispatcher::new(NewPasswordController::create),
-            )?
+            )
             .name("password.reset");
         Ok(())
     })
@@ -133,13 +133,13 @@ fn account_routes() -> Result<(), openrust::routing::RoutingError> {
             fortify.guard().as_deref().unwrap_or("web")
         ));
     Route::group(group, |router| {
-        router.get("/user/profile", account)?.name("user.profile");
+        router.get("/user/profile", account).name("user.profile");
         router
-            .post("/user/password/recovery", recover_local_password)?
+            .post("/user/password/recovery", recover_local_password)
             .middleware_name("throttle:6,1")
             .name("user.password.recovery");
         if fortify.string("fortify.home", "/home") == "/home" {
-            router.get("/home", account)?.name("dashboard");
+            router.get("/home", account).name("dashboard");
         }
         Ok(())
     })

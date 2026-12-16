@@ -118,12 +118,12 @@ fn configure(
                 ),
             ]))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/control/check", controls)?;
             Route::get("/normal", normal)?;
             Ok(())
         }))
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.prevent_requests_during_maintenance(["control/*"]);
         })
 }
@@ -220,7 +220,7 @@ async fn maintenance_cache_uses_repository_default_lifetime_and_follows_purge() 
         Box::pin(async { Response::json(StatusCode::OK, cache_control().await.unwrap()) })
     }
     let mut app = TestApp::create(|builder| {
-        configure(builder).with_routing(Routing::default().web(|| {
+        configure(builder).with_route_files(Routing::default().web(|| {
             Route::get("/control/cache", cache_endpoint)?;
             Ok(())
         }))

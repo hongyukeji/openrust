@@ -109,7 +109,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/custom-stream", || async {
                     agent("")
                         .stream("test")

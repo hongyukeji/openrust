@@ -201,15 +201,14 @@ fn routes() -> Result<(), RoutingError> {
     Ok(())
 }
 fn application(root: &Root, name: &'static str) -> Application {
-    Application::configure(root.0.clone())
+    Application::configure_at(root.0.clone())
         .with_config(config)
         .with_providers(vec![Box::new(Provider(name))])
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })
-        .with_routing(Routing::default().web(routes))
+        .with_route_files(Routing::default().web(routes))
         .create()
-        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,
@@ -304,9 +303,9 @@ impl ServiceProvider for DefaultEnvironmentProvider {
 async fn configured_environment_is_available_to_providers_and_isolated_across_http_apps() {
     let root = Root::new();
     let builder = || {
-        Application::configure(root.0.clone())
+        Application::configure_at(root.0.clone())
             .with_providers(vec![Box::new(DefaultEnvironmentProvider)])
-            .with_routing(Routing::default().web(routes))
+            .with_route_files(Routing::default().web(routes))
     };
     let configured = builder()
         .with_config(|_, _| {
@@ -315,9 +314,8 @@ async fn configured_environment_is_available_to_providers_and_isolated_across_ht
                 serde_json::json!({"host":"127.0.0.1","port":0,"locale":"en","env":"qa.部署"}),
             )]))
         })
-        .create()
-        .unwrap();
-    let fallback = builder().with_config(config).create().unwrap();
+        .create();
+    let fallback = builder().with_config(config).create();
     let invalid = builder()
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
@@ -325,8 +323,7 @@ async fn configured_environment_is_available_to_providers_and_isolated_across_ht
                 serde_json::json!({"env": false}),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     let error = Kernel::new(invalid).listen().await.unwrap_err();
     assert!(error.to_string().contains("app.env must be a string"));
     assert!(configured.environment(None).is_err());

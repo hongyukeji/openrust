@@ -173,15 +173,14 @@ async fn crypt_uses_each_apps_current_and_previous_keys_over_http() {
     }
 
     async fn start(root: &Path) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-        let application = Application::configure(root.to_owned())
+        let application = Application::configure_at(root.to_owned())
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/encrypt", encrypt)?;
                 Route::get("/decrypt", decrypt)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -256,7 +255,7 @@ async fn seal_request(request: Request) -> Result<Response, HttpError> {
 #[tokio::test]
 async fn application_encrypter_shares_artisan_keys_and_reports_configuration_errors() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .registered(|app| {
             let config = app.config()?;
             config.set("app.key", json!(null))?;
@@ -275,8 +274,7 @@ async fn application_encrypter_shares_artisan_keys_and_reports_configuration_err
             })?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(matches!(app.encrypter(), Err(KeyError::Missing)));
     app.boot().await.unwrap();
     assert!(matches!(app.encrypter(), Err(KeyError::Missing)));
@@ -359,10 +357,9 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
     let cache = root.path().join("storage/framework/config.json");
     std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
     std::fs::write(&cache, "invalid").unwrap();
-    let mut cached = Application::configure(root.path().into())
+    let mut cached = Application::configure_at(root.path().into())
         .with_config(encryption_config)
-        .create()
-        .unwrap();
+        .create();
     assert!(matches!(
         cached.encrypter(),
         Err(KeyError::Configuration(_))
@@ -384,11 +381,10 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
         b"cached"
     );
 
-    let mut testing = Application::configure(root.path().into())
+    let mut testing = Application::configure_at(root.path().into())
         .for_testing(root.path())
         .with_config(encryption_config)
-        .create()
-        .unwrap();
+        .create();
     let ciphertext = testing
         .encrypter()
         .unwrap()
@@ -416,7 +412,7 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
         format!("PREBOOT_STAGE_KEY={}\n", "s".repeat(32)),
     )
     .unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .with_config(encryption_config)
         .with_env("APP_PREVIOUS_KEYS", "p".repeat(32))
         .with_artisan_commands(|artisan| {
@@ -426,8 +422,7 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
             })?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert_eq!(app.encrypter().unwrap().get_key(), &[b'd'; 32]);
     let selected = app
         .command_args(["encryption:stage", "--env=preboot"])
@@ -440,15 +435,14 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
 #[tokio::test]
 async fn invalid_preboot_key_does_not_prevent_provider_from_configuring_encryption() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .replace_env([("APP_KEY", "base64:invalid!")].into_iter().collect())
         .with_config(encryption_config)
         .registered(|app| {
             app.config()?.set("app.key", json!("r".repeat(32)))?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(matches!(app.encrypter(), Err(KeyError::InvalidEncoding)));
     assert!(!app.is_booted());
     app.boot().await.unwrap();
@@ -476,7 +470,7 @@ async fn start_http_encryption(
 ) -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
     let repeated_key = |character: char| character.to_string().repeat(32);
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+    let app = Application::configure_at(root.path().into())
         .registered(move |app| {
             let config = app.config()?;
             config.set("app.key", json!(key.map(repeated_key)))?;
@@ -487,7 +481,7 @@ async fn start_http_encryption(
             config.set("app.locale", json!("en"))?;
             Ok(())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware
                 .trust_proxies(&["127.0.0.1"], openrust::http::TrustedProxyHeaders::DEFAULT)
                 .unwrap();
@@ -500,15 +494,14 @@ async fn start_http_encryption(
                 seal(request.encrypter().ok()?, StatusCode::BAD_REQUEST).ok()
             });
         })
-        .with_routing(Routing::default().routes(|| {
+        .with_route_files(Routing::default().routes(|| {
             Route::get("/seal", seal_request)?;
             Route::get("/facade", seal_facade)?;
             Route::get("/open", open_request)?;
             Route::get("/plain", || "ready")?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

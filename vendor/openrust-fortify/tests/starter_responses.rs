@@ -112,17 +112,17 @@ fn routes() -> Result<(), RoutingError> {
     Route::group(
         openrust::routing::RouteGroup::new().middleware_name("web"),
         |router| {
-            router.get("/login", login)?;
-            router.get("/register", register)?;
-            router.get("/updated", updated)?;
-            router.get("/password", password)?;
-            router.get("/confirmed", confirmed)?;
-            router.get("/mail", mail)?;
-            router.get("/two-factor", two_factor)?;
-            router.get("/logout", logout)?;
-            router.get("/verified", verified)?;
-            router.get("/reset-result", password_result)?;
-            router.get("/reset-invalid", password_result)?;
+            router.get("/login", login);
+            router.get("/register", register);
+            router.get("/updated", updated);
+            router.get("/password", password);
+            router.get("/confirmed", confirmed);
+            router.get("/mail", mail);
+            router.get("/two-factor", two_factor);
+            router.get("/logout", logout);
+            router.get("/verified", verified);
+            router.get("/reset-result", password_result);
+            router.get("/reset-invalid", password_result);
             Ok(())
         },
     )
@@ -139,14 +139,14 @@ async fn application_with_resource(kit: bool, locale: &str, custom: bool) -> Arc
     if kit {
         providers.push(Box::new(StarterKitServiceProvider));
     }
-    let mut app=Application::configure(std::env::temp_dir()).with_providers(providers)
+    let mut app=Application::configure_at(std::env::temp_dir()).with_providers(providers)
         .with_config(|_,_| Ok([
             ("app".into(),json!({"key":"a".repeat(32),"url":"http://localhost","locale":"en","supported_locales":[]})),
             ("session".into(),json!({"driver":"array","cookie":"starter_session","lottery":[0,100]})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"starter-test"}}})),
             ("fortify".into(),json!({"home":"/dashboard","features":[]})),
         ].into()))
-        .with_routing(Routing::default().api(routes)).create().unwrap();
+        .with_route_files(Routing::default().api(routes)).create();
     app.boot().await.unwrap();
     app.set_locale(locale).await.unwrap();
     if custom {
@@ -361,12 +361,11 @@ fn default_application_model_projects_casts_without_hidden_fields() {
 #[cfg(feature = "sanctum")]
 #[tokio::test]
 async fn response_only_adapter_keeps_native_sanctum_model_and_authentication_policy() {
-    let mut app = Application::configure(std::env::temp_dir())
+    let mut app = Application::configure_at(std::env::temp_dir())
         .with_providers(vec![Box::new(
             openrust_fortify::starter::StarterKitServiceProvider,
         )])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert_eq!(
         app.make::<openrust::sanctum::Sanctum>()

@@ -52,6 +52,12 @@ async fn named_and_on_demand_disks_isolate_files_and_honor_error_policy() {
         manager.disk(Some("unknown")),
         Err(FilesystemError::UnknownDisk { .. })
     ));
+    #[cfg(not(feature = "s3"))]
+    assert!(matches!(
+        manager.disk(Some("s3")),
+        Err(FilesystemError::UnsupportedOperation)
+    ));
+    #[cfg(feature = "s3")]
     assert!(matches!(
         manager.disk(Some("s3")),
         Err(FilesystemError::InvalidConfiguration)
@@ -556,17 +562,16 @@ async fn application_scope_and_public_mount_work_over_http() {
     }
 
     async fn start(root: &Sandbox) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-        let application = Application::configure(root.0.clone())
+        let application = Application::configure_at(root.0.clone())
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::static_disk("public")?;
                 Route::get("/write", write)?;
                 Route::post("/upload", upload)?;
                 Route::get("/download/{file}", download)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1018,23 +1023,26 @@ async fn repeated_separators_share_local_files_and_preserve_s3_path_prefix_text(
             .url,
         "avatars///image.png"
     );
-    let config = Repository::new(std::collections::BTreeMap::from([(
-        "filesystems".into(),
-        json!({"default":"s3","disks":{"s3":{"driver":"s3","bucket":"test-bucket","region":"us-east-1","key":"test","secret":"test","root":"tenant","url":"https://cdn.example.test/files"}}}),
-    )]));
-    let s3 = FilesystemManager::new(Arc::new(config), root.0.clone())
-        .disk(None)
-        .unwrap();
-    assert_eq!(
-        s3.path("avatars///image.png").unwrap(),
-        PathBuf::from("tenant/avatars///image.png")
-    );
-    assert_eq!(
-        s3.path("avatars///image.png").unwrap().to_string_lossy(),
-        reference["prefix_case"].as_str().unwrap()
-    );
-    assert_eq!(
-        s3.url("avatars///image.png").unwrap(),
-        "https://cdn.example.test/files/tenant/avatars///image.png"
-    );
+    #[cfg(feature = "s3")]
+    {
+        let config = Repository::new(std::collections::BTreeMap::from([(
+            "filesystems".into(),
+            json!({"default":"s3","disks":{"s3":{"driver":"s3","bucket":"test-bucket","region":"us-east-1","key":"test","secret":"test","root":"tenant","url":"https://cdn.example.test/files"}}}),
+        )]));
+        let s3 = FilesystemManager::new(Arc::new(config), root.0.clone())
+            .disk(None)
+            .unwrap();
+        assert_eq!(
+            s3.path("avatars///image.png").unwrap(),
+            PathBuf::from("tenant/avatars///image.png")
+        );
+        assert_eq!(
+            s3.path("avatars///image.png").unwrap().to_string_lossy(),
+            reference["prefix_case"].as_str().unwrap()
+        );
+        assert_eq!(
+            s3.url("avatars///image.png").unwrap(),
+            "https://cdn.example.test/files/tenant/avatars///image.png"
+        );
+    }
 }

@@ -281,7 +281,7 @@ def main():
     assert "--dry-run" in cli("install:full", "--help")
     plan = cli("install:full", "--dry-run")
     assert "user-web" in plan and "webhook-server" in plan and "database=mysql" in plan
-    assert "localization-database" in plan and "translate" in plan
+    assert "localization-database" in plan and "translate" in plan and "inertia" in plan
     assert "dry run" in plan.lower() and not env_file.exists() and before == manifest.read_bytes()
     assert all(path.read_bytes() == content for path, content in originals.items())
 
@@ -308,6 +308,11 @@ def main():
         return
 
     assert "完整初始化通过" in cli("install:full", source_entry=True)
+    for directory in ("app", "bootstrap", "config", "routes", "database"):
+        for path in (root / directory).rglob("*.rs"):
+            for line in path.read_text().splitlines():
+                code = "".join(line.split())
+                assert not ("feature=" in code and ("#[cfg" in code or "cfg!(" in code)), path
     if os.name == "nt":
         executable = root / "target" / "artisan-rebuild" / "debug" / "main.exe"
         assert executable.is_file(), executable
@@ -317,13 +322,29 @@ def main():
         assert config in completed, config
     assert re.search(rb"^APP_KEY=.+$", completed, re.M)
     installed = manifest.read_bytes()
+    manifest_data = tomllib.loads(before.decode())
     preset_features = {
-        "activitylog", "cashier", "fortify", "horizon", "localization-database",
+        "sms", "search",
+        "redis",
+        "s3",
+        "sqs",
+        "sesv2",
+        "ses",
+        "dynamodb",
+        "image", "avif", "bedrock", "ai", "ai-gateway", "chat", "content-moderation", "evm-wallet-vanity",
+        "minijinja", "opentelemetry", "tinker", "web3",
+        "activitylog", "cashier", "fortify", "grpc", "horizon", "inertia", "localization-database",
         "new-relic", "oidc", "pail", "passport", "pay", "pennant", "pulse",
         "reverb", "sanctum", "scout", "settings", "socialite", "telescope",
         "translate", "webhook-client", "webhook-server",
     }
-    original_features = set(tomllib.loads(before.decode())["features"].get("default", []))
+    # 每个官方可选包必须被完整预设实际启用，新增依赖不能静默遗漏。
+    optional = {name for name, dep in manifest_data["dependencies"].items()
+                if isinstance(dep, dict) and dep.get("optional") and name.startswith("openrust-")}
+    enabled_deps = {item[4:] for feature in preset_features for item in manifest_data["features"][feature]
+                    if item.startswith("dep:")}
+    assert optional <= enabled_deps, optional - enabled_deps
+    original_features = set(manifest_data["features"].get("default", []))
     enabled_features = set(tomllib.loads(installed.decode())["features"]["default"])
     assert enabled_features == original_features | preset_features, (
         enabled_features ^ (original_features | preset_features)
@@ -384,6 +405,9 @@ def main():
     assert sorted((root / "database/migrations").glob("*.rs")) == migration_files
     if os.name != "nt":
         assert not marker.exists()
+    # 确认安装器生成的模块、路由和配置可在关闭所有默认功能时独立编译。
+    subprocess.run([env.get("CARGO", "cargo"), "check", "--locked", "-p", "openrust",
+                    "--no-default-features"], cwd=root, env=env, check=True, timeout=900)
     print("PASS: 干净应用一键安装、单机注册登录、两个副本共享 Redis 会话、Worker 强杀恢复、迁移互斥、调度去重和幂等重跑")
 
 

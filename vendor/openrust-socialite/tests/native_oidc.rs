@@ -143,10 +143,10 @@ async fn native_oidc_routes_verify_signed_provider_claims_and_custom_direct_exch
                     .extend("custom", |_| Custom(true))
                     .extend("cleartext", |_| Custom(false));
             })
-            .with_routing(
+            .with_route_files(
                 Routing::default().web(|router: &mut openrust::routing::Router| {
-                    router.get("/auth/{name}/redirect", begin)?;
-                    router.get("/auth/{name}/callback", finish)?;
+                    router.get("/auth/{name}/redirect", begin);
+                    router.get("/auth/{name}/callback", finish);
                     Ok(())
                 }),
             )

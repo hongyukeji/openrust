@@ -131,8 +131,8 @@ async fn dashboard() -> &'static str {
 }
 
 fn web(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/sign-in", sign_in)?.middleware_name("guest");
-    router.get("/dashboard", dashboard)?.middleware_name("auth");
+    router.get("/sign-in", sign_in).middleware_name("guest");
+    router.get("/dashboard", dashboard).middleware_name("auth");
     Ok(())
 }
 ```
@@ -346,7 +346,7 @@ fn register_password_routes() -> Result<(), RoutingError> {
     Route::group(
         RouteGroup::new().middleware_name("auth").middleware_name("throttle:6,1"),
         |router| {
-            router.post("/confirm-password", confirm)?;
+            router.post("/confirm-password", confirm);
             Ok(())
         },
     )?;

@@ -253,7 +253,7 @@ def run():
         routes = generated / "routes/web.rs"
         routes.write_text(routes.read_text().replace('    Route::get("/",', '    Route::get("/fortify-acceptance-state", fortify_acceptance_state)?;\n    Route::get("/reset-password/{token}", fortify_acceptance_state).map(|_| ())?;\n    Route::name("password.reset")?;\n    Route::get("/",') + STATE_ROUTE)
         # Name the frontend reset route through the existing route builder API.
-        routes.write_text(routes.read_text().replace('    Route::get("/reset-password/{token}", fortify_acceptance_state).map(|_| ())?;\n    Route::name("password.reset")?;', '    Route::group(openrust::routing::RouteGroup::new(), |router| { router.get("/reset-password/{token}", fortify_acceptance_state)?.name("password.reset"); Ok(()) })?;'))
+        routes.write_text(routes.read_text().replace('    Route::get("/reset-password/{token}", fortify_acceptance_state).map(|_| ())?;\n    Route::name("password.reset")?;', '    Route::group(openrust::routing::RouteGroup::new(), |router| { router.get("/reset-password/{token}", fortify_acceptance_state).name("password.reset"); Ok(()) })?;'))
         if passkeys:
             routes.write_text(routes.read_text().replace('    Route::get("/fortify-acceptance-state",', '    #[cfg(feature="fortify")]\n    Route::group(openrust::routing::RouteGroup::new(), |router| { router.r#match(&[openrust::http::Method::POST], "/passkeys-acceptance-cascade", passkeys_acceptance_cascade)?; Ok(()) })?;\n    #[cfg(feature="fortify")]\n    Route::get("/passkeys-acceptance-list", passkeys_acceptance_list)?;\n    Route::get("/passkeys-acceptance-policy/{mode}", passkeys_acceptance_policy)?;\n    Route::get("/fortify-acceptance-state",') + PASSKEY_ROUTES)
         if custom_passkey:

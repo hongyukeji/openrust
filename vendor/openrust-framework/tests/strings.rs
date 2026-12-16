@@ -8,7 +8,7 @@ async fn native_string_helpers_match_the_fixed_contract_in_http_handler() {
     use openrust::{foundation::configuration::Routing, str as strings, testing::TestApp};
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || {
                 assert_eq!(String::from("UserHTTPName").snake(), "user_h_t_t_p_name");
                 assert_eq!("User Name".kebab(), "user-name");

@@ -86,7 +86,7 @@ impl Dimensions {
         if detect_type(file).0 == "svg" {
             return Ok(true);
         }
-        let Some((width, height)) = crate::image::encoded_dimensions(&file.get()) else {
+        let Some((width, height)) = crate::image_dimensions::encoded_dimensions(&file.get()) else {
             return Ok(false);
         };
         let w = f64::from(width);

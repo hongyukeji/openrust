@@ -17,7 +17,7 @@ use axum::{
     response::Response,
     routing::get,
 };
-use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _, stream};
+use futures_util::{FutureExt as _, SinkExt as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,10 +29,15 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use super::{
+    Delivery,
     channels::{ChannelBroker, Frame, Member, user_channel_id},
-    scaling::{Delivery, Message as ScalingMessage, PRESENCE_SWEEP, Publisher, Subscriber},
     signatures,
 };
+
+#[cfg(feature = "redis")]
+use super::scaling::{Message as ScalingMessage, PRESENCE_SWEEP, Publisher, Subscriber};
+#[cfg(feature = "redis")]
+use futures_util::{StreamExt as _, stream};
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_BATCH: usize = 64;
@@ -214,6 +219,7 @@ struct ServerState {
     keys: HashMap<String, Arc<App>>,
     shutdown: CancellationToken,
     sockets: TaskTracker,
+    #[cfg(feature = "redis")]
     publisher: Option<Publisher>,
 }
 
@@ -221,6 +227,7 @@ struct ServerState {
 pub struct Server {
     state: Arc<ServerState>,
     max_request_size: usize,
+    #[cfg(feature = "redis")]
     subscriber: Option<Subscriber>,
 }
 
@@ -309,9 +316,11 @@ impl Server {
                 keys,
                 shutdown: CancellationToken::new(),
                 sockets: TaskTracker::new(),
+                #[cfg(feature = "redis")]
                 publisher: None,
             }),
             max_request_size,
+            #[cfg(feature = "redis")]
             subscriber: None,
         })
     }
@@ -326,6 +335,15 @@ impl Server {
         Ok(self)
     }
 
+    #[cfg(not(feature = "redis"))]
+    pub async fn with_redis(self, _: &str, _: String, _: Duration) -> io::Result<Self> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Reverb 跨节点广播需要启用 redis 功能",
+        ))
+    }
+
+    #[cfg(feature = "redis")]
     /// Connects this listener to a shared Redis delivery channel before accepting traffic.
     pub async fn with_redis(
         mut self,
@@ -353,6 +371,7 @@ impl Server {
         let socket_shutdown = self.state.shutdown.clone();
         let sockets = self.state.sockets.clone();
         let stop_sockets = socket_shutdown.clone();
+        #[cfg(feature = "redis")]
         let redis =
             self.subscriber
                 .zip(self.state.publisher.clone())
@@ -377,6 +396,7 @@ impl Server {
                         move || presence.close_presence(),
                     ))
                 });
+        #[cfg(feature = "redis")]
         let presence = self.state.publisher.clone().map(|publisher| {
             let state = self.state.clone();
             let stop = stop_sockets.clone();
@@ -396,9 +416,11 @@ impl Server {
         stop_sockets.cancel();
         sockets.close();
         sockets.wait().await;
+        #[cfg(feature = "redis")]
         if let Some(redis) = redis {
             redis.await.map_err(io::Error::other)?;
         }
+        #[cfg(feature = "redis")]
         if let Some(presence) = presence {
             presence.await.map_err(io::Error::other)?;
         }
@@ -407,12 +429,14 @@ impl Server {
 }
 
 impl ServerState {
+    #[cfg(feature = "redis")]
     fn close_presence(&self) {
         for app in self.ids.values() {
             app.broker.close_presence();
         }
     }
 
+    #[cfg(feature = "redis")]
     async fn refresh_presence(&self, publisher: Publisher, stop: CancellationToken) {
         let mut tick = time::interval(PRESENCE_SWEEP);
         tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
@@ -450,6 +474,7 @@ impl ServerState {
         }
     }
 
+    #[cfg(feature = "redis")]
     fn deliver_cluster(&self, message: ScalingMessage) {
         let delivery = match message {
             ScalingMessage::Event(delivery) => return self.deliver(delivery),
@@ -588,6 +613,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         return;
     }
     let socket = format!("{}.{}", fastrand::u32(..), fastrand::u32(..));
+    #[cfg(feature = "redis")]
     let publisher = state.publisher.as_ref();
     let disconnected = state.shutdown.child_token();
     let (send, mut receive) = mpsc::channel(64);
@@ -673,7 +699,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                         tokio::select! {
                             biased;
                             () = disconnected.cancelled() => break Closing::Server,
-                            frame = client_message(&app, &socket, bytes, publisher, &state.debug, &mut channels) => frame,
+                            frame = client_message(&app, &socket, bytes, #[cfg(feature="redis")] publisher, &state.debug, &mut channels) => frame,
                         }
                     }
                 }
@@ -715,9 +741,12 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         }
     }
     let distributed = app.broker.remove_connection(&socket);
+    #[cfg(not(feature = "redis"))]
+    drop(distributed);
     state
         .debug
         .record(|| format!("disconnected socket={socket}"));
+    #[cfg(feature = "redis")]
     if let Some(publisher) = publisher {
         let id = &app.configuration.id;
         let socket = &socket;
@@ -804,7 +833,7 @@ async fn client_message(
     app: &App,
     socket: &str,
     input: &[u8],
-    publisher: Option<&Publisher>,
+    #[cfg(feature = "redis")] publisher: Option<&Publisher>,
     debug: &ActivityLog,
     channels: &mut HashSet<String>,
 ) -> Option<Frame> {
@@ -847,9 +876,13 @@ async fn client_message(
                         )
                     });
                 }
-                if let Some(join) = app
+                let removed = app
                     .broker
-                    .remove_subscription(socket, &subscription.channel)
+                    .remove_subscription(socket, &subscription.channel);
+                #[cfg(not(feature = "redis"))]
+                drop(removed);
+                #[cfg(feature = "redis")]
+                if let Some(join) = removed
                     && let Some(publisher) = publisher
                 {
                     publisher
@@ -860,7 +893,16 @@ async fn client_message(
             } else {
                 let name = subscription.channel.clone();
                 let full = channels.len() >= app.max_channels && !channels.contains(&name);
-                match subscribe(app, socket, subscription, publisher, full).await {
+                match subscribe(
+                    app,
+                    socket,
+                    subscription,
+                    #[cfg(feature = "redis")]
+                    publisher,
+                    full,
+                )
+                .await
+                {
                     Ok(()) => {
                         debug.record(|| {
                             format!(
@@ -875,12 +917,18 @@ async fn client_message(
                 }
             }
         }
-        event if event.starts_with("client-") => {
-            client_event(app, socket, event, message.channel, message.data, publisher)
-                .await
-                .err()
-                .map(|frame| *frame)
-        }
+        event if event.starts_with("client-") => client_event(
+            app,
+            socket,
+            event,
+            message.channel,
+            message.data,
+            #[cfg(feature = "redis")]
+            publisher,
+        )
+        .await
+        .err()
+        .map(|frame| *frame),
         event if event.starts_with("pusher:") => Some(error(4200, "Invalid message format")),
         _ => None,
     }
@@ -953,7 +1001,7 @@ async fn subscribe(
     app: &App,
     socket: &str,
     subscription: Subscription,
-    publisher: Option<&Publisher>,
+    #[cfg(feature = "redis")] publisher: Option<&Publisher>,
     full: bool,
 ) -> Result<(), Box<Frame>> {
     let channel = subscription.channel.as_str();
@@ -995,6 +1043,7 @@ async fn subscribe(
         let member = data
             .and_then(|data| serde_json::from_str::<Member>(data).ok())
             .ok_or_else(|| error(4200, "Invalid presence member"))?;
+        #[cfg(feature = "redis")]
         if let Some(publisher) = publisher {
             let join = app
                 .broker
@@ -1036,7 +1085,7 @@ async fn client_event(
     event: &str,
     channel: Option<String>,
     data: Value,
-    publisher: Option<&Publisher>,
+    #[cfg(feature = "redis")] publisher: Option<&Publisher>,
 ) -> Result<(), Box<Frame>> {
     let channel = channel.ok_or_else(|| error(4200, "Invalid message format"))?;
     let members_only = match app.configuration.client_events {
@@ -1058,6 +1107,7 @@ async fn client_event(
             "The client is not a member of the specified channel.",
         )));
     };
+    #[cfg(feature = "redis")]
     if let Some(publisher) = publisher {
         publisher
             .publish(&Delivery {
@@ -1070,9 +1120,9 @@ async fn client_event(
             })
             .await
             .map_err(|_| error(4200, "Event scaling is unavailable"))?;
-    } else {
-        app.broker.broadcast_event(&channel, &frame, Some(socket));
+        return Ok(());
     }
+    app.broker.broadcast_event(&channel, &frame, Some(socket));
     Ok(())
 }
 

@@ -19,11 +19,11 @@ const GENERATION: [TextEndpoint; 2] = [
 ];
 
 pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/cachedContents", create_route)?;
-    router.get("/cachedContents", list_route)?;
-    router.get("/cachedContents/{id}", get_route)?;
-    router.patch("/cachedContents/{id}", update_route)?;
-    router.delete("/cachedContents/{id}", delete_route)?;
+    router.post("/cachedContents", create_route);
+    router.get("/cachedContents", list_route);
+    router.get("/cachedContents/{id}", get_route);
+    router.patch("/cachedContents/{id}", update_route);
+    router.delete("/cachedContents/{id}", delete_route);
     Ok(())
 }
 

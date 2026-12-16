@@ -3319,11 +3319,10 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     std::fs::write(views.join("custom.blade.html"),
         r#"{{ $title }}:{{ $paginator->total }} @foreach ($elements as $element){{ $element->label }}@endforeach"#
     ).unwrap();
-    let mut app = Application::configure(base.path().to_path_buf())
+    let mut app = Application::configure_at(base.path().to_path_buf())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.boot().await.unwrap();
     StreamedComment::register_model_event(&app, ModelEvent::Retrieved, RejectThirdComment)?;
     app.set_fallback_locale("en").unwrap();
@@ -4420,12 +4419,11 @@ async fn styled_server_with_config(
         "simple {{ $paginator->next }}",
     )
     .unwrap();
-    let mut app = Application::configure(base.path().to_path_buf())
+    let mut app = Application::configure_at(base.path().to_path_buf())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(StyleProvider(style))])
-        .with_routing(Routing::default().api(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(routes))
+        .create();
     app.boot().await.unwrap();
     let repository = app.container().get::<dyn Repository>("config").unwrap();
     repository

@@ -35,6 +35,42 @@ async fn fixture() -> TestApp {
 const ENTRIES: &[&str] = &["resources/js/app.js", "resources/css/app.css"];
 
 #[tokio::test]
+async fn configured_public_directory_resolves_manifest_and_hot_file() {
+    let mut app = TestApp::create(|b| {
+        b.with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"env":"testing","url":"https://app.test","public_path":"frontend/dist"}),
+            )]
+            .into())
+        })
+    })
+    .unwrap();
+    let public = app.root().join("frontend/dist");
+    fs::create_dir_all(public.join("build")).unwrap();
+    fs::write(
+        public.join("build/manifest.json"),
+        include_bytes!("fixtures/vite/manifest.json"),
+    )
+    .unwrap();
+    app.boot().await.unwrap();
+    App::set_facade_application(Some(app.app()), async {
+        assert_eq!(
+            Vite::asset(ENTRIES[0], None).unwrap(),
+            "https://app.test/build/assets/app.js"
+        );
+        assert_eq!(Vite::hot_file().unwrap(), public.join("hot"));
+        fs::write(public.join("hot"), "http://localhost:5173").unwrap();
+        assert!(Vite::is_running_hot().unwrap());
+        assert_eq!(
+            Vite::asset(ENTRIES[0], None).unwrap(),
+            "http://localhost:5173/resources/js/app.js"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn production_manifest_imports_css_integrity_and_preloads_match_the_fixed_source() {
     let app = fixture().await;
     let expected = expected();
@@ -363,7 +399,7 @@ async fn actual_http_artisan_and_blade_helpers_share_public_vite_but_keep_lifecy
                 openrust::console::CommandDefinition::new(clap::Command::new("vite:probe")),
             )))
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/vite", page)?;
             Route::get("/vite-error", failure)?;
             Ok(())
@@ -510,7 +546,7 @@ async fn concurrent_real_http_requests_do_not_share_nonces_attributes_or_preload
     };
     let root = tempfile::tempdir().unwrap();
     write_build(root.path());
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -518,12 +554,11 @@ async fn concurrent_real_http_requests_do_not_share_nonces_attributes_or_preload
             )]
             .into())
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/vite", page)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let incoming = |nonce: &str| {
@@ -669,7 +704,7 @@ async fn browser_acceptance_writes_the_page_from_the_actual_http_kernel() {
             )]
             .into())
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/browser", browser_page)?;
             Ok(())
         }))

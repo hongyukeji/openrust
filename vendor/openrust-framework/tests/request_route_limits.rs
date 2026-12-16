@@ -102,8 +102,8 @@ fn layered_item(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 #[tokio::test]
 async fn tower_layer_forwards_resources_and_can_be_excluded_by_type() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|route: &mut Router| {
-            route.middleware(layer(InspectLayer)).group(|route| {
+        builder.with_route_files(Routing::default().routes(|route: &mut Router| {
+            route.middleware(layer(InspectLayer)).try_group(|route| {
                 route
                     .resource(
                         "items",
@@ -113,7 +113,7 @@ async fn tower_layer_forwards_resources_and_can_be_excluded_by_type() {
                     .without_middleware_for::<Layer<InspectLayer>>(Action::Show)
                     .register()?;
                 route
-                    .get("/excluded/{item}", layered_item)?
+                    .get("/excluded/{item}", layered_item)
                     .without_middleware_type::<InspectLayer>();
                 Ok(())
             })
@@ -186,24 +186,23 @@ async fn global_tower_layers_wrap_routes_and_routing_errors_in_declaration_order
     };
     let first = trace("first");
     let last = trace("last");
-    let mut app = TestApp::create(|builder| {
-        builder
-            .with_middleware(move |middleware| {
-                middleware
-                    .prepend((first, layer(InspectLayer)))
-                    .append(MiddlewareGroup::new().with(("global-limit", last)))
-                    .alias("global-limit", Arc::new(LimitBody::bytes(8)));
-            })
-            .with_routing(
-                Routing::default()
-                    .health("/ready")
-                    .routes(|router: &mut Router| {
-                        router.post("/items/{item}", layered_item)?;
+    let mut app =
+        TestApp::create(|builder| {
+            builder
+                .with_middleware(move |middleware, _| {
+                    middleware
+                        .prepend((first, layer(InspectLayer)))
+                        .append(MiddlewareGroup::new().with(("global-limit", last)))
+                        .alias("global-limit", Arc::new(LimitBody::bytes(8)));
+                })
+                .with_route_files(Routing::default().health("/ready").routes(
+                    |router: &mut Router| {
+                        router.post("/items/{item}", layered_item);
                         Ok(())
-                    }),
-            )
-    })
-    .unwrap();
+                    },
+                ))
+        })
+        .unwrap();
 
     for (method, path, header, status, order) in [
         ("POST", "/items/42", "x-rewrite", 200, vec!["last", "first"]),
@@ -253,7 +252,7 @@ async fn unknown_global_middleware_alias_fails_http_bootstrap() {
     use openrust::foundation::BootstrapError;
 
     let app = TestApp::create(|builder| {
-        builder.with_middleware(|middleware| {
+        builder.with_middleware(|middleware, _| {
             middleware.append("unknown-global");
         })
     })
@@ -346,13 +345,13 @@ async fn tower_retry_replays_supplied_bodies_in_global_and_web_stacks() {
                     ]
                     .into())
                 })
-                .with_middleware(move |middleware| {
+                .with_middleware(move |middleware, _| {
                     if global {
                         middleware.append(layer(RetryLayer::new(RetryUnavailable(false))));
                     }
                 })
-                .with_routing(Routing::default().web(move |router: &mut Router| {
-                    let route = router.get("/retry/{item}", retry_probe)?;
+                .with_route_files(Routing::default().web(move |router: &mut Router| {
+                    let route = router.get("/retry/{item}", retry_probe);
                     if !global {
                         route.middleware(layer(RetryLayer::new(RetryUnavailable(false))));
                     }
@@ -392,7 +391,7 @@ async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|router: &mut Router| {
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
             let layer = axum::middleware::from_fn(
                 |mut request: TowerRequest, next: TowerNext| async move {
                     let dropped = Arc::new(tokio::sync::Notify::new());
@@ -413,7 +412,7 @@ async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
                 },
             );
             router
-                .get("/probe", probe)?
+                .get("/probe", probe)
                 .middleware(openrust::http::layer(layer));
             Ok(())
         }))
@@ -478,21 +477,23 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_middleware(configure).with_routing(
-            Routing::default()
-                .routes(|route: &mut Router| {
-                    route.get("/plain", query)?;
-                    Ok(())
-                })
-                .web(|route: &mut Router| {
-                    route.get("/web", query)?;
-                    Ok(())
-                })
-                .api(|route: &mut Router| {
-                    route.get("/sample", query)?;
-                    Ok(())
-                }),
-        )
+        builder
+            .with_middleware(move |middleware, _| configure(middleware))
+            .with_route_files(
+                Routing::default()
+                    .routes(|route: &mut Router| {
+                        route.get("/plain", query);
+                        Ok(())
+                    })
+                    .web(|route: &mut Router| {
+                        route.get("/web", query);
+                        Ok(())
+                    })
+                    .api(|route: &mut Router| {
+                        route.get("/sample", query);
+                        Ok(())
+                    }),
+            )
     })
     .unwrap();
     let listed = app.artisan(["route:list", "--json", "-vv"]).await;
@@ -549,8 +550,8 @@ async fn middleware_group_replacement_keeps_first_slot_and_matches_both_layer_ty
     );
 
     let mut app = TestApp::create(move |builder| {
-        builder.with_routing(Routing::default().routes(move |route: &mut Router| {
-            route.get("/probe", || "ok")?.middleware(group.clone());
+        builder.with_route_files(Routing::default().routes(move |route: &mut Router| {
+            route.get("/probe", || "ok").middleware(group.clone());
             Ok(())
         }))
     })
@@ -596,9 +597,9 @@ async fn tower_layer_preserves_web_session_and_response_cookie() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|route: &mut Router| {
+            .with_route_files(Routing::default().web(|route: &mut Router| {
                 route
-                    .get("/layer-session", layered_session)?
+                    .get("/layer-session", layered_session)
                     .middleware((layer(InspectLayer), layer(InspectLayer)));
                 Ok(())
             }))
@@ -651,27 +652,29 @@ impl Middleware for BodyTrace {
 #[tokio::test]
 async fn resource_middlewares_compose_with_group_edits_and_action_limits() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|route: &mut Router| {
+        builder.with_route_files(Routing::default().routes(|route: &mut Router| {
             let mut common =
                 MiddlewareGroup::new().with((BodyTrace("unused"), LimitBody::bytes(4)));
             common.remove::<BodyTrace>();
             common.prepend((BodyTrace("first"), BodyTrace("second")));
-            route.middleware(BodyTrace("outer")).group(move |route| {
-                route
-                    .resource(
-                        "items",
-                        Resource::new().store(body_size).update(raw_body_size),
-                    )
-                    .middleware(common)
-                    .middleware_for(Action::Update, (LimitBody::bytes(8), BodyTrace("action")))
-                    .register()?;
-                route
-                    .resource("open", Resource::new().store(body_size))
-                    .middleware((LimitBody::bytes(4), BodyTrace("unused")))
-                    .without_middleware_for::<LimitBody>(Action::Store)
-                    .without_middleware::<BodyTrace>();
-                Ok(())
-            })?;
+            route
+                .middleware(BodyTrace("outer"))
+                .try_group(move |route| {
+                    route
+                        .resource(
+                            "items",
+                            Resource::new().store(body_size).update(raw_body_size),
+                        )
+                        .middleware(common)
+                        .middleware_for(Action::Update, (LimitBody::bytes(8), BodyTrace("action")))
+                        .register()?;
+                    route
+                        .resource("open", Resource::new().store(body_size))
+                        .middleware((LimitBody::bytes(4), BodyTrace("unused")))
+                        .without_middleware_for::<LimitBody>(Action::Store)
+                        .without_middleware::<BodyTrace>();
+                    Ok(())
+                })?;
             Ok(())
         }))
     })
@@ -864,9 +867,9 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
     let observed = Arc::new(AtomicUsize::new(0));
     let reader = observed.clone();
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             middleware.append(Arc::new(LimitBody::bytes(5)));
             middleware.append(Arc::new(LimitUploads::bytes(600)));
             middleware.group(
@@ -874,15 +877,15 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
                 [LimitBody::bytes(3).into(), ReadInMiddleware(reader).into()],
             );
         })
-        .with_routing(
-            Routing::default().api(|router: &mut Router| -> Result<(), RoutingError> {
-                router.post("/small", || "done")?.middleware("measure");
+        .with_route_files(Routing::default().api(
+            |router: &mut Router| -> Result<(), RoutingError> {
+                router.post("/small", || "done").middleware("measure");
                 router
-                    .post("/raised", body_size)?
+                    .post("/raised", body_size)
                     .middleware("measure")
                     .middleware(LimitBody::bytes(20));
-                router.post("/read", body_size)?;
-                router.post("/raw", raw_body_size)?;
+                router.post("/read", body_size);
+                router.post("/raw", raw_body_size);
                 router
                     .r#match(
                         &[openrust::http::Method::POST, openrust::http::Method::PATCH],
@@ -891,32 +894,31 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
                     )?
                     .middleware(LimitBody::bytes(80));
                 router
-                    .post("/unlimited", body_size)?
+                    .post("/unlimited", body_size)
                     .middleware(LimitBody::none());
-                router.post("/file", files)?.middleware(LimitBody::bytes(4));
+                router.post("/file", files).middleware(LimitBody::bytes(4));
                 router
-                    .post("/small-file", files)?
+                    .post("/small-file", files)
                     .middleware(LimitUploads::bytes(150));
                 router
-                    .post("/axum", json_size)?
+                    .post("/axum", json_size)
                     .middleware(LimitBody::megabytes(3));
                 router
-                    .post("/json-budget", json_document)?
+                    .post("/json-budget", json_document)
                     .middleware(LimitBody::bytes(512));
                 router
-                    .post("/json-budget-open", json_document)?
+                    .post("/json-budget-open", json_document)
                     .middleware(LimitBody::none());
                 router
-                    .post("/normalize-raised", normalized_json_document)?
+                    .post("/normalize-raised", normalized_json_document)
                     .middleware(LimitBody::megabytes(3));
                 router
-                    .post("/normalize-open", normalized_json_document)?
+                    .post("/normalize-open", normalized_json_document)
                     .middleware(LimitBody::none());
                 Ok(())
-            }),
-        )
-        .create()
-        .unwrap();
+            },
+        ))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

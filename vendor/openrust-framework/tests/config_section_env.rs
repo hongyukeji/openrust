@@ -32,10 +32,9 @@ async fn derived_sections_load_environment_defaults_and_reject_invalid_startup()
     let root = tempfile::tempdir().unwrap();
     let env_file = root.path().join(".env");
     let create = || {
-        Application::configure(root.path().to_path_buf())
+        Application::configure_at(root.path().to_path_buf())
             .discover_services(env!("CARGO_CRATE_NAME"))
             .create()
-            .unwrap()
     };
     std::fs::write(
         &env_file,

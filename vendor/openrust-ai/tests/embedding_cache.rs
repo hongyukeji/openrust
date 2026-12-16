@@ -139,7 +139,7 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                 configuration.insert("ai".into(), ai);
                 Ok(configuration)
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let targets = || {
                         [
@@ -299,7 +299,7 @@ async fn embeddings_cache_batches_partial_hits_and_separates_rebuilt_providers()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/embedding-cache", || async {
                     let initial = Embeddings::r#for(["Alpha", "Beta"])
                         .unwrap()
@@ -400,7 +400,7 @@ async fn azure_embeddings_use_the_configured_deployment_and_v1_path() -> TestRes
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/azure-embedding", || async {
                     let result = Embeddings::r#for(["Alpha", "Beta"])
                         .unwrap()

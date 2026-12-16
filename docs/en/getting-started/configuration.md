@@ -227,11 +227,11 @@ use openrust::{
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = Application::configure(std::env::current_dir()?)
+    let mut app = Application::configure_at(std::env::current_dir()?)
         .with_config(|_, _| {
             Ok([("app".into(), serde_json::json!({"env": "staging"}))].into())
         })
-        .create()?;
+        .try_create()?;
     app.boot().await?;
 
     assert_eq!(app.environment(None)?, EnvironmentResult::from("staging"));
@@ -250,16 +250,16 @@ During bootstrap the detected name is stored in the `env` service as `Arc<str>`.
 
 | Environment setting | Purpose | Default |
 |---|---|---|
-| `APP_PUBLIC_PATH` | `filesystems.disks.web.root` / `Application::public_path()` | `public` |
-| `FILESYSTEM_WEB_ROOT` | Website disk root; overrides `APP_PUBLIC_PATH` | `app.public_path` |
-| `FILESYSTEM_WEB_URL` | `filesystems.disks.web.url` | `app.url` |
+| `APP_PUBLIC_PATH` | `app.public_path` / `Application::public_path()` | `public` |
 | `FILESYSTEM_LOCAL_ROOT` | `filesystems.disks.local.root` for the private local disk | `storage/app/private` |
 | `FILESYSTEM_PUBLIC_ROOT` | `filesystems.disks.public.root` for the public local disk | `storage/app/public` |
 | `FILESYSTEM_PUBLIC_URL` | `filesystems.disks.public.url` | `app.url` with `/storage` appended |
 
-`FILESYSTEM_WEB_ROOT` overrides the website disk root; when unset, it uses `APP_PUBLIC_PATH` (default `public`). Relative paths are resolved from the application root; absolute paths are used directly. Empty or whitespace-only values fail configuration loading.
+The framework serves the application’s `public/` directory automatically. It mounts `storage/app/public` at `/storage` by default. No entry in `routes/web.rs` or symbolic link is required. Private files under `/storage/private/local` require a valid signature.
 
-When `APP_PUBLIC_PATH` is omitted, `config/app.rs` explicitly sets `app.public_path` to `public`. The `web` disk reuses that value as its default root. Configure website files under `filesystems.disks.web` and uploaded public files under `filesystems.disks.public`. The default routes mount them in that order using `Route::static_disk("web")` and `Route::static_disk("public")`. Calling `use_public_path()` before boot overrides the website directory and updates `web.root`. Relative paths use the application root. A disk mount uses the full path of its URL, so `/storage/tmp/` mounts at `/storage/tmp`. Absolute URLs must have the same origin as `app.url`. Restart the application after changing mount settings. An explicitly empty or whitespace-only `APP_PUBLIC_PATH` fails configuration loading.
+Set `APP_PUBLIC_PATH` or call `use_public_path()` before boot to override the website directory. Relative paths resolve from the application root. `FILESYSTEM_PUBLIC_ROOT` selects the public storage directory. Use a local path or same-origin URL in `FILESYSTEM_PUBLIC_URL` to change the mount path. An external CDN URL does not expose a local mount.
+
+The website directory defaults to `public/`. Set `APP_PUBLIC_PATH=frontend/dist` relative to the application root or provide an absolute path. Blank values are invalid. Calling `app.use_public_path("dist")` before boot takes precedence. HTTP, Vite hot files and manifests, and package assets published under `public/` use the same `app.public_path()`. Rebuild cached configuration with `./artisan config:cache` after changing the environment. The storage mount remains independent.
 
 ## Maintenance mode {#maintenance-mode}
 
@@ -275,7 +275,7 @@ Use `--retry` for a positive delay in seconds or a retry date, and `--refresh` t
 To check the site during maintenance, open the URL printed by `--with-secret`. The application sets a signed browser cookie valid for 12 hours and redirects to the home page when no intended session URL is available. Use `--secret` to supply your own path. The configured health path (default `/up`) stays accessible during maintenance mode. Use `with_middleware` in `bootstrap/app.rs` to leave additional endpoints available.
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.prevent_requests_during_maintenance(["status/*"]);
 })
 ```

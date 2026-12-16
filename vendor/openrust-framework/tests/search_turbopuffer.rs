@@ -70,8 +70,8 @@ fn application(base_url: &str, api_key: Option<&str>, embedding_model: Option<&s
                 let bytes = std::fs::read(root.join("search.json")).unwrap();
                 Ok(serde_json::from_slice(&bytes).unwrap())
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/ranked", ranked)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/ranked", ranked);
                 Ok(())
             }))
             .with_services(|services| {

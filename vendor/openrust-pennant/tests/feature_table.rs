@@ -122,10 +122,10 @@ async fn testing_defaults_to_application_local_memory_without_a_database() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(PennantServiceProvider)])
-            .with_routing(Routing::default().api(|router: &mut Router| {
+            .with_route_files(Routing::default().api(|router: &mut Router| {
                 router.get("/feature", || async {
                     feature::active(can_preview).await.map(openrust::http::Json)
-                })?;
+                });
                 Ok(())
             }))
     })

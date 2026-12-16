@@ -18,7 +18,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
     |
     */
     let slack = openrust::config::slack::Slack::try_from_env(env)?;
-    Ok(json!({
+    let mut values = json!({
         "wechat": {
             "web": {
                 "client_id": get(env, "WECHAT_WEB_CLIENT_ID", Value::Null)?,
@@ -104,13 +104,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
             "endpoint": get(env, "MAILGUN_ENDPOINT", Value::Null)?,
         },
         "resend": {"key": get(env, "RESEND_KEY", Value::Null)?},
-        "ses": {
-            "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
-            "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
-            "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
-            "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
-        },
-        "slack": {
+                "slack": {
             "client_id": slack.client_id,
             "client_secret": slack.client_secret,
             "signing_secret": slack.signing_secret,
@@ -121,5 +115,14 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "channel": get(env, "SLACK_BOT_USER_DEFAULT_CHANNEL", Value::Null)?,
             },
         },
-    }))
+    });
+    if openrust::foundation::starter::SES_ENABLED || openrust::foundation::starter::SESV2_ENABLED {
+        values["ses"] = json!({
+            "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
+            "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
+            "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
+            "region": get(env, "AWS_DEFAULT_REGION", "us-east-1")?,
+        });
+    }
+    Ok(values)
 }

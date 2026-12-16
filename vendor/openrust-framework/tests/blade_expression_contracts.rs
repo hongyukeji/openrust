@@ -298,14 +298,14 @@ fn http_routes(
     let mut router = openrust::routing::Router::new();
     router.get("/spread", || {
         openrust::view::view("spread", ()).with("items", vec![f64::INFINITY, f64::NAN, -0.0])
-    })?;
+    });
     router.get("/invalid", || {
         openrust::view::view("spread", ()).with("items", false)
-    })?;
+    });
     router.get("/finite", || {
         openrust::view::view("spread", ()).with("items", vec![2])
-    })?;
-    router.get("/php", || openrust::view::view("php", ()))?;
+    });
+    router.get("/php", || openrust::view::view("php", ()));
     Ok(router)
 }
 
@@ -325,13 +325,12 @@ async fn actual_http_unpacks_native_data_recovers_from_failures_and_isolates_app
             "@foreach($values as $key=>$value){{ $key }}:{{ $value }};@endforeach",
         );
         root.write("php", "@php $value = 1; @endphp");
-        let mut app = openrust::foundation::Application::configure(root.0.clone())
+        let mut app = openrust::foundation::Application::configure_at(root.0.clone())
             .with_config(http_config)
-            .with_routing(openrust::foundation::configuration::Routing::new(
+            .with_route_files(openrust::foundation::configuration::Routing::new(
                 http_routes,
             ))
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         app.make::<Factory>().await.unwrap().share("label", label);
         let mut kernel = openrust::foundation::http::Kernel::new(app);

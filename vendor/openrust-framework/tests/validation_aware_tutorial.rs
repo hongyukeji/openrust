@@ -296,11 +296,11 @@ fn trace(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 struct SharedRule(Rule);
 fn register(app: &Application) -> Result<Router, openrust::routing::RoutingError> {
     let mut r = Router::new();
-    r.post("/trace", trace)?;
-    r.post("/upload", upload)?;
-    r.post("/upload-rewrite", rewrite_upload)?;
-    r.post("/upload-literal", rewrite_upload)?;
-    r.post("/mutation", trace)?;
+    r.post("/trace", trace);
+    r.post("/upload", upload);
+    r.post("/upload-rewrite", rewrite_upload);
+    r.post("/upload-literal", rewrite_upload);
+    r.post("/mutation", trace);
     let shared = app.container().make::<SharedRule>().unwrap();
     r.post("/shared", move || {
         let rule = shared.0.clone();
@@ -311,7 +311,7 @@ fn register(app: &Application) -> Result<Router, openrust::routing::RoutingError
             .await?;
             Response::json(StatusCode::OK, data)
         }
-    })?;
+    });
     Ok(r)
 }
 async fn transport(
@@ -327,16 +327,15 @@ async fn send(address: SocketAddr, path: &str, body: &str, content: &str) -> (u1
 }
 async fn server(rule: Rule) -> (tempfile::TempDir, SocketAddr, tokio::task::JoinHandle<()>) {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::new(register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(register))
+        .create();
     app.container()
         .instance(Arc::new(SharedRule(rule)))
         .unwrap();

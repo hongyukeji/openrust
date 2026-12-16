@@ -27,7 +27,7 @@ impl IntoResponse for ReportUnavailable {
 #[tokio::test]
 async fn custom_and_native_response_values_are_accepted_by_the_http_router() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/accepted", || async { ReportAccepted(42) })?;
             Route::get("/unavailable", || {
                 Err::<ReportAccepted, _>(ReportUnavailable)
@@ -111,7 +111,7 @@ async fn borrowed_handlers_return_custom_and_request_aware_values() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/borrowed/{id}", borrowed)?;
             Route::get("/request-aware/{id}", request_aware)?;
             Ok(())

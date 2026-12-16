@@ -52,7 +52,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         Route::group(
             openrust::routing::RouteGroup::new().middleware(Arc::new(middleware)),
             |router| {
-                router.get(path, counter)?;
+                router.get(path, counter);
                 Ok(())
             },
         )?;
@@ -73,7 +73,7 @@ fn application() -> TestApp {
     TestApp::create(|builder| builder.with_config(|_, _| Ok(std::collections::BTreeMap::from([
         ("app".into(), json!({"debug":false,"locale":"en"})), ("auth".into(), json!({"defaults":{"guard":"test"},"guards":{"test":{"driver":"pennant-test"}}})), ("pennant".into(), json!({"default":"array"}))
     ]))).with_providers(vec![Box::new(PennantServiceProvider), Box::new(Definitions(Arc::new(AtomicUsize::new(0))))])
-        .with_routing(Routing::default().api(routes))).unwrap()
+        .with_route_files(Routing::default().api(routes))).unwrap()
 }
 
 #[tokio::test]

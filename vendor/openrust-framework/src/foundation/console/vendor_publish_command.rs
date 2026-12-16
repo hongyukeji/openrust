@@ -124,7 +124,8 @@ impl Command for VendorPublishCommand {
             };
             let mut timestamp = migration_publication_timestamp(app)?;
             for tag in tags {
-                let selected = paths_to_publish(&resources, provider.as_deref(), tag.as_deref());
+                let selected =
+                    paths_to_publish(app, &resources, provider.as_deref(), tag.as_deref());
                 if selected.is_empty() {
                     output.info(&format!(
                         "No publishable resources for tag [{}].",
@@ -200,14 +201,25 @@ pub(super) fn migration_publication_timestamp(
 }
 
 fn paths_to_publish(
+    app: &Application,
     resources: &[PublishableResource],
     provider: Option<&str>,
     tag: Option<&str>,
 ) -> indexmap::IndexMap<PathBuf, PublishableResource> {
+    // 保留原始发布源标识，只有网站资源的目标跟随应用公共目录。
+    let resolve = |asset: &PublishableResource| {
+        let mut target = asset.clone();
+        if !asset.migration
+            && let Ok(relative) = asset.path.strip_prefix("public")
+        {
+            target.path = app.public_path().join(relative);
+        }
+        (asset.source_path(), target)
+    };
     let group: indexmap::IndexMap<_, _> = resources
         .iter()
         .filter(|asset| tag.is_some_and(|name| name == asset.tag))
-        .map(|asset| (asset.source_path(), asset.clone()))
+        .map(resolve)
         .collect();
     if provider.is_none() && tag.is_some() {
         return group;
@@ -220,7 +232,7 @@ fn paths_to_publish(
         providers
             .entry(asset.provider)
             .or_default()
-            .insert(asset.source_path(), asset.clone());
+            .extend([resolve(asset)]);
     }
     providers
         .into_values()
@@ -628,7 +640,7 @@ pub(super) async fn publish_installation(
         .lock()
         .expect("publish registry lock")
         .clone();
-    let selected = paths_to_publish(&resources, None, Some(tag));
+    let selected = paths_to_publish(app, &resources, None, Some(tag));
     if selected.is_empty() {
         return Err(ConsoleError::new(format!(
             "Required installation resources [{tag}] are unavailable."

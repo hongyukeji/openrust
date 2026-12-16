@@ -416,7 +416,7 @@ async fn verify_write_sync(connection: Value) {
         "search":{"engine":"discard","prefix":"unused_"},
     });
     std::fs::write(root.path().join("search.json"), config.to_string()).unwrap();
-    let mut application = Application::configure(root.path().into())
+    let mut application = Application::configure_at(root.path().into())
         .with_config(|root, _| {
             let bytes = std::fs::read(root.join("search.json")).unwrap();
             Ok(serde_json::from_slice::<BTreeMap<String, Value>>(&bytes).unwrap())
@@ -457,14 +457,13 @@ async fn verify_write_sync(connection: Value) {
                 });
             }
         })
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/search-entries", create_through_http)?;
-            router.get("/search-reads", read_through_http)?;
-            router.get("/search-vectors", read_vectors_through_http)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/search-entries", create_through_http);
+            router.get("/search-reads", read_through_http);
+            router.get("/search-vectors", read_vectors_through_http);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     application.boot().await.unwrap();
     assert_eq!(recording.attempts.load(Ordering::SeqCst), 0);
     application

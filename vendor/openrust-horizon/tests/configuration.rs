@@ -111,7 +111,7 @@ async fn master_names_use_a_process_token_and_an_application_local_resolver() {
     let mut custom_app = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/master-name", custom)?;
                 Ok(())
             }))
@@ -120,7 +120,7 @@ async fn master_names_use_a_process_token_and_an_application_local_resolver() {
     let mut default_app = TestApp::create(|builder| {
         builder
             .with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/master-name", standard)?;
                 Ok(())
             }))
@@ -324,7 +324,7 @@ async fn dashboard_uses_each_applications_configured_name_as_escaped_text() {
                     .into())
                 })
                 .with_providers(vec![Box::new(HorizonServiceProvider)])
-                .with_routing(Routing::default().api(routes))
+                .with_route_files(Routing::default().api(routes))
         })
         .unwrap();
         if let Some(name) = name {
@@ -380,7 +380,7 @@ fn explicit() -> Result<(), openrust::routing::RoutingError> {
 async fn explicit_routes_take_precedence_and_automatic_routes_can_be_disabled() {
     let mut explicit = TestApp::create(|b| {
         b.with_providers(vec![Box::new(HorizonServiceProvider)])
-            .with_routing(Routing::default().api(explicit))
+            .with_route_files(Routing::default().api(explicit))
     })
     .unwrap();
     explicit
@@ -441,7 +441,7 @@ async fn configured_named_middleware_runs_on_automatically_registered_routes() {
                 ("horizon".into(), json!({"middleware":["stamp"]})),
             ]))
         })
-        .with_middleware(|m| {
+        .with_middleware(|m, _| {
             m.alias("stamp", std::sync::Arc::new(Stamp));
         })
         .with_providers(vec![Box::new(HorizonServiceProvider)])

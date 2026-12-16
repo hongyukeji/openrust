@@ -17,10 +17,9 @@ async fn application_package_version_and_env_override_do_not_change_framework_ve
         if let Some(version) = override_version {
             std::fs::write(root.join(".env"), format!("APP_VERSION={version}\n")).unwrap();
         }
-        let mut application = Application::configure(root.clone())
+        let mut application = Application::configure_at(root.clone())
             .with_config(config::load)
-            .create()
-            .unwrap();
+            .create();
         application.boot().await.unwrap();
         assert_eq!(
             application.config().unwrap().get("app.version"),
@@ -72,15 +71,14 @@ async fn http_reports_independent_application_and_framework_versions_with_cached
         .unwrap();
         for cached in [false, true] {
             let app = || {
-                Application::configure(root.clone())
+                Application::configure_at(root.clone())
                     .with_config(config::load)
-                    .with_routing(Routing::new(|_| {
+                    .with_route_files(Routing::new(|_| {
                         let mut router = Router::new();
-                        router.get("/version", version_response)?;
+                        router.get("/version", version_response);
                         Ok(router)
                     }))
                     .create()
-                    .unwrap()
             };
             if cached {
                 let output = std::process::Command::new(env!("CARGO_BIN_EXE_main"))

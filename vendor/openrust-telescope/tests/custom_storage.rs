@@ -92,7 +92,7 @@ impl EntriesRepository for Store {
 #[tokio::test]
 async fn application_can_replace_storage_contract_without_resolving_the_database_driver() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = openrust::foundation::Application::configure(root.path().into())
+    let mut app = openrust::foundation::Application::configure_at(root.path().into())
         .with_providers(vec![Box::new(TelescopeServiceProvider)])
         .with_config(|_, _| {
             Ok(std::collections::BTreeMap::from([(
@@ -100,8 +100,7 @@ async fn application_can_replace_storage_contract_without_resolving_the_database
                 serde_json::json!({"driver":"custom"}),
             )]))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let store = Arc::new(Store::default());
     app.container()
@@ -241,7 +240,7 @@ async fn initialization_commands_do_not_initialize_or_write_diagnostic_storage()
         (vec!["diagnostic:probe"], false, true, 0),
     ] {
         let root = tempfile::tempdir().unwrap();
-        let mut app = openrust::foundation::Application::configure(root.path().into())
+        let mut app = openrust::foundation::Application::configure_at(root.path().into())
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
             .with_artisan_commands(|artisan| {
                 artisan.command("diagnostic:probe", |_| {})?;
@@ -260,8 +259,7 @@ async fn initialization_commands_do_not_initialize_or_write_diagnostic_storage()
                     ("cache".into(), serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ]))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         let store = Arc::new(Store {
             fail,

@@ -101,10 +101,9 @@ async fn provider_is_lazy_scoped_and_keeps_credential_references_out_of_configur
     )
     .unwrap();
     let create = |root: std::path::PathBuf| {
-        Application::configure(root)
+        Application::configure_at(root)
             .with_providers(vec![Box::new(WebhookClientServiceProvider)])
             .create()
-            .unwrap()
     };
     let mut first = create(a.path().into());
     let mut second = create(b.path().into());

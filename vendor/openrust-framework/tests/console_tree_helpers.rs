@@ -589,10 +589,9 @@ fn tree_console_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     use std::io::Write as _;
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_trees))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_trees))
+        .create();
     let c: Value = serde_json::from_str(&std::env::var("TREE_CASE").unwrap()).unwrap();
     let mut args = vec![
         "trees:show".into(),
@@ -747,10 +746,9 @@ async fn real_http_tree_factories_cycle_errors_recover_and_parallel_requests_are
         .unwrap()["stdout"]
         .clone();
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register_trees).web(tree_routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register_trees).web(tree_routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

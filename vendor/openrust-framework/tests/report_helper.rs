@@ -46,7 +46,7 @@ async fn report_helper_continues_artisan_and_uses_its_application_handler() {
     let root = tempfile::tempdir().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
-    let code = Application::configure(root.path().into())
+    let code = Application::configure_at(root.path().into())
         .with_artisan_commands(commands)
         .with_exceptions(move |exceptions| {
             exceptions.report::<std::io::Error>(move |_| {
@@ -55,7 +55,6 @@ async fn report_helper_continues_artisan_and_uses_its_application_handler() {
             });
         })
         .create()
-        .unwrap()
         .handle_command(&[OsString::from("report:recover")])
         .await
         .unwrap();
@@ -67,12 +66,11 @@ async fn report_helper_continues_artisan_and_uses_its_application_handler() {
 #[tokio::test]
 async fn helper_keeps_shared_identity_fake_capture_and_application_isolation() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_exceptions(|exceptions| {
             exceptions.dont_report_duplicates();
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let fake = Exceptions::fake().unwrap();
@@ -98,7 +96,7 @@ async fn helper_obeys_real_duplicate_policy_without_a_fake() {
     let root = tempfile::tempdir().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_exceptions(move |exceptions| {
             exceptions
                 .dont_report_duplicates()
@@ -107,8 +105,7 @@ async fn helper_obeys_real_duplicate_policy_without_a_fake() {
                     ReportDecision::Stop
                 });
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let error = SharedException::new(std::io::Error::other("same-instance"));
@@ -160,7 +157,7 @@ async fn root_report_runs_in_http_scope_before_the_handler_continues() {
                         ReportDecision::Continue
                     });
             })
-            .with_routing(Routing::default().web(move || {
+            .with_route_files(Routing::default().web(move || {
                 Route::get("/root-report", move || {
                     Context::add("trace", "report fixture".into()).unwrap();
                     openrust::report(MissingReport);
@@ -207,7 +204,7 @@ async fn root_report_throttles_and_finishes_during_the_application_lifecycle() {
                 ReportDecision::Continue
             });
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/root-throttled", || {
                 Context::add("trace", "initial".into()).unwrap();
                 openrust::report(std::io::Error::other("first"));
@@ -229,12 +226,11 @@ async fn root_report_throttles_and_finishes_during_the_application_lifecycle() {
 #[tokio::test]
 async fn root_report_fake_matches_original_types_and_honors_registered_statuses() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_exceptions(|exceptions| {
             exceptions.status::<MissingReport>(404);
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
 
     App::set_facade_application(Some(&app), async {
@@ -255,7 +251,7 @@ async fn root_report_recovers_with_a_fake_in_throw_mode() {
     use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
 
     let mut test = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/recover-with-fake", || {
                 openrust::report(std::io::Error::other("captured recovery"));
                 "continued"

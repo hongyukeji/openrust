@@ -44,7 +44,7 @@ async fn application_middleware_observes_rendered_pages() {
     let pages = Arc::new(Mutex::new(Vec::new()));
     let observed = ObservedPages(Arc::clone(&pages));
     let mut app = TestApp::create(move |builder| {
-        builder.with_routing(Routing::default().web(move |router: &mut Router| {
+        builder.with_route_files(Routing::default().web(move |router: &mut Router| {
             router
                 .get("/observed", || {
                     inertia::render(
@@ -54,10 +54,10 @@ async fn application_middleware_observes_rendered_pages() {
                             deferred => inertia::defer(|| async { "loaded" }),
                         },
                     )
-                })?
+                })
                 .middleware(inertia::middleware(observed.clone()));
             router
-                .get("/plain", || "plain")?
+                .get("/plain", || "plain")
                 .middleware(inertia::middleware(observed.clone()));
             Ok(())
         }))
@@ -189,11 +189,11 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                 .into())
             })
             .with_head(move |config, _| { config.inertia_prop(name); })
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 let middleware: Arc<dyn HttpMiddleware> = inertia::middleware(Pages);
-                router.get("/pages", visit)?.middleware(middleware.clone());
-                router.get("/plans", plans)?.middleware(middleware.clone()).middleware(openrust::http::middleware::CacheHeaders::new().private().etag());
-                router.get("/without", visit)?;
+                router.get("/pages", visit).middleware(middleware.clone());
+                router.get("/plans", plans).middleware(middleware.clone()).middleware(openrust::http::middleware::CacheHeaders::new().private().etag());
+                router.get("/without", visit);
                 router.get("/composed", || {
                     Response::new((
                         StatusCode::ACCEPTED,
@@ -201,15 +201,15 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                             value => inertia::lazy(|| async { "ready" }),
                         }).with_view_data("heading", "Composed layout"),
                     )).with_header("x-composed", "yes")
-                })?.middleware(middleware.clone());
+                }).middleware(middleware.clone());
                 router.get("/composed-without", || {
                     Response::new((StatusCode::ACCEPTED, inertia::render("Pages/Composed", ())))
-                })?;
-                router.get("/borrowed", borrowed_page)?.middleware(middleware.clone());
-                router.get("/visits", visits)?.middleware(middleware.clone());
+                });
+                router.get("/borrowed", borrowed_page).middleware(middleware.clone());
+                router.get("/visits", visits).middleware(middleware.clone());
                 router.get("/conflict", || async {
                     inertia::render("Pages/Conflict", props! { "head.value" => "shadow" })
-                })?.middleware(middleware.clone());
+                }).middleware(middleware.clone());
                 router
                     .put("/save", || async {
                         inertia::flash("status", "saved")?;
@@ -217,7 +217,7 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                             Response::empty(StatusCode::FOUND)
                                 .header(http::header::LOCATION, "/pages".parse().unwrap()),
                         )
-                    })?
+                    })
                     .middleware(middleware);
                 Ok(())
             }))

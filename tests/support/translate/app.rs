@@ -292,7 +292,7 @@ async fn main() -> ExitCode {
     }
     run_application(|| {
         let root = Application::infer_base_path(None)?;
-        Application::configure(root)
+        Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
                 if let Some(label) = env.get_utf8("TRANSLATE_TEST_LABEL")? {
@@ -321,7 +321,7 @@ async fn main() -> ExitCode {
             .with_providers(vec![Box::new(ConsumerProvider)])
             .with_artisan_commands(commands)
             .with_migrations(migrations::entries())
-            .with_routing(
+            .with_route_files(
                 Routing::default()
                     .api(|| {
                         Route::get("/translate/{action}", route)?;
@@ -329,7 +329,7 @@ async fn main() -> ExitCode {
                     })
                     .health("/up"),
             )
-            .create()
+            .try_create()
             .map_err(Into::into)
     })
     .await

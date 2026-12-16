@@ -1,3 +1,5 @@
+#[cfg(feature = "redis")]
+use crate::redis::limiters::DurationLimiter;
 use std::sync::Arc;
 
 use ::http::{HeaderName, HeaderValue, header::RETRY_AFTER};
@@ -14,8 +16,7 @@ use crate::{
     contracts::http::Middleware,
     database::Value,
     http::{BorrowedNext, HeaderMap, HttpError, HttpFuture, Request, Response},
-    redis::limiters::DurationLimiter,
-    support::facades::{Facade, RateLimiter, Redis},
+    support::facades::{Facade, RateLimiter},
 };
 
 const LIMIT: HeaderName = HeaderName::from_static("x-ratelimit-limit");
@@ -45,6 +46,7 @@ impl Middleware for ThrottleRequests {
 
 enum Backend {
     Cache(Arc<Repository>),
+    #[cfg(feature = "redis")]
     Redis(DurationLimiter),
 }
 
@@ -52,6 +54,7 @@ impl Backend {
     async fn admit(&self, quotas: &[Quota]) -> CacheResult<Admission> {
         match self {
             Self::Cache(repository) => counters::admit(repository.as_ref(), quotas).await,
+            #[cfg(feature = "redis")]
             Self::Redis(limiter) => limiter.admit(quotas).await,
         }
     }
@@ -70,6 +73,7 @@ pub(super) async fn handle(
             .map_err(CacheError::Unavailable)?
             .named_limiter(name)
     };
+    #[cfg(feature = "redis")]
     let named_policy = named.is_some();
     let (namespace, limits) = if let Some(callback) = named {
         let policy = match callback {
@@ -90,12 +94,21 @@ pub(super) async fn handle(
         return Ok(next.run(request).await);
     }
     let backend = if redis {
-        let limiter = DurationLimiter::new(Redis::connection(None)?);
-        Backend::Redis(if named_policy {
-            limiter.for_http_policy(namespace)
-        } else {
-            limiter
-        })
+        #[cfg(not(feature = "redis"))]
+        {
+            return Err(CacheError::InvalidConfiguration.into());
+        }
+        #[cfg(feature = "redis")]
+        {
+            use crate::support::facades::Redis;
+
+            let limiter = DurationLimiter::new(Redis::connection(None)?);
+            Backend::Redis(if named_policy {
+                limiter.for_http_policy(namespace)
+            } else {
+                limiter
+            })
+        }
     } else {
         let limiter = RateLimiter::get_facade_root().map_err(CacheError::Unavailable)?;
         Backend::Cache(limiter.repository()?)

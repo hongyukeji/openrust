@@ -37,9 +37,9 @@ fn application(override_view: bool) -> TestApp {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().routes(|router: &mut Router| {
-                router.get("/mail/en", || mail("en"))?;
-                router.get("/mail/zh-hant", || mail("zh-Hant"))?;
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.get("/mail/en", || mail("en"));
+                router.get("/mail/zh-hant", || mail("zh-Hant"));
                 router.get("/mail/reset", || async {
                     let message = ResetPasswordEmail {
                         url: "https://example.test/reset?token=fixture-secret&email=test%40example.test".into(),
@@ -55,7 +55,7 @@ fn application(override_view: bool) -> TestApp {
                         "text": sent.message.get_text_body(),
                         "subject": sent.message.envelope().subject,
                     })))
-                })?;
+                });
                 Ok(())
             }))
     })

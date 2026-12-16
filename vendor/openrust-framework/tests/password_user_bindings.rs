@@ -52,13 +52,13 @@ identity!(Other, |user: &Other| user.0.0);
 
 #[tokio::test]
 async fn facade_binding_is_scoped_composable_and_applies_to_cached_brokers() {
-    let mut app=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([
+    let mut app=Application::configure_at(std::env::temp_dir()).with_config(|_,_|Ok([
         ("app".into(),json!({"key":"a".repeat(32)})),
         ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":":memory:"}}})),
         ("auth".into(),json!({"defaults":{"passwords":"users"},"providers":{"users":{"driver":"database","table":"users"},"delegated":{"driver":"binding-proxy"}},"passwords":{"users":{"driver":"cache","store":"array","provider":"users","expire":60,"throttle":0},"delegated":{"driver":"cache","store":"array","provider":"delegated","expire":60,"throttle":0}}})),
         ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
         ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
-    ].into())).create().unwrap();
+    ].into())).create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         let manager = app.make::<PasswordBrokerManager>().await.unwrap();

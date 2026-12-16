@@ -361,15 +361,14 @@ async fn custom_hash_driver_resolves_its_own_application_over_http() {
         path: &Path,
         selected: &'static str,
     ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-        let app = Application::configure(path.to_path_buf())
+        let app = Application::configure_at(path.to_path_buf())
             .with_config(config)
             .with_providers(vec![Box::new(HashDriver(selected))])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/hash", hash)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

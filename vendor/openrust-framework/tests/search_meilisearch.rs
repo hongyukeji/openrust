@@ -99,11 +99,11 @@ fn application_with_embedder(host: &str, key: &str, prefix: &str, settings: Valu
                 let bytes = std::fs::read(root.join("search.json")).unwrap();
                 Ok(serde_json::from_slice(&bytes).unwrap())
             })
-            .with_routing(Routing::default().api(|router: &mut Router| {
-                router.get("/ranked-articles", ranked_results)?;
-                router.get("/review-results", review_results)?;
-                router.get("/meaning", meaning_results)?;
-                router.get("/native-meaning", native_meaning_results)?;
+            .with_route_files(Routing::default().api(|router: &mut Router| {
+                router.get("/ranked-articles", ranked_results);
+                router.get("/review-results", review_results);
+                router.get("/meaning", meaning_results);
+                router.get("/native-meaning", native_meaning_results);
                 Ok(())
             }))
             .with_services(|services| {

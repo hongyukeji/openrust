@@ -5,6 +5,10 @@ mod live;
 mod pagination;
 mod request;
 mod session;
+mod starter;
+pub use starter::HandleInertiaRequests;
+/// 用于识别同一 Web 组中已注册的任意 Inertia 适配器。
+pub(crate) struct AdapterMarker;
 
 pub use crate::http::Response as HttpResponse;
 pub use devtools::DevToolsRecorder;
@@ -94,6 +98,10 @@ pub struct Adapter<M>(Arc<M>);
 impl<M: Middleware> HttpMiddleware for Adapter<M> {
     fn middleware_type_id(&self) -> TypeId {
         TypeId::of::<M>()
+    }
+
+    fn matches_middleware_type(&self, id: TypeId) -> bool {
+        id == TypeId::of::<M>() || id == TypeId::of::<AdapterMarker>()
     }
 
     fn middleware_type_name(&self) -> &'static str {

@@ -1,5 +1,7 @@
 # SMS
 
+Enable `sms` for both the application and workers. Without this feature the starter skips SMS configuration and the framework registers neither the driver nor its worker. The queue and cache drivers are independent. A database queue with file cache on a single machine needs no Redis or SMS-specific table.
+
 `SMS_SENDER` takes precedence over `SMS_DRIVER` and defaults to `log` when both are absent. Startup checks the default profile, its registered driver and the queue settings without contacting the provider. Invalid settings return `StartupError::Sms`.
 
 Use the native `openrust::sms` module to send a message through the application's default or named SMS profile. The recipient must include its `+` country calling code. Spaces, dashes, dots and parentheses are removed when sending.

@@ -18,6 +18,7 @@ mod chain_edit;
 mod chain_routing;
 pub mod connectors;
 pub mod console;
+#[cfg(feature = "sqs")]
 pub(crate) mod sqs_queue;
 pub use chain_edit::ChainJob;
 pub(crate) use chain_edit::ChainUpdate;
@@ -32,6 +33,7 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+#[cfg(feature = "sqs")]
 pub(crate) use job_popper::{complete_claim, reservation_stopped};
 mod typed_batch;
 mod typed_callback;
@@ -88,6 +90,7 @@ pub use queueable as __queueable;
 pub use queueable::{MissingModels, Queueable};
 mod queue_manager;
 mod queue_service_provider;
+#[cfg(feature = "redis")]
 mod redis_queue;
 mod sync_queue;
 mod unique_job;
@@ -112,6 +115,7 @@ pub use facade::QueueFacade;
 pub use queue_base::{Deduplicator, Queue};
 pub use queue_manager::{QueueManager, QueueSizes};
 pub use queue_service_provider::QueueServiceProvider;
+#[cfg(feature = "redis")]
 pub use redis_queue::RedisQueue;
 pub use sync_queue::SyncQueue;
 pub use worker::{WorkResult, Worker};

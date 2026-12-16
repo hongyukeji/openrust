@@ -3,6 +3,7 @@ pub use generated_function::{replace_generated_function, replace_generated_metho
 mod middleware;
 pub use middleware::enable_stateful_api;
 mod user_model;
+pub use super::provider_make_command::append_registration;
 pub use user_model::UserModelSource;
 
 pub(super) fn is_declarative_model(
@@ -135,7 +136,34 @@ pub fn declare_module(
     let ident =
         syn::parse_str::<syn::Ident>(name).map_err(|error| ConsoleError::new(error.to_string()))?;
     let file = syn::parse_file(source).map_err(|error| ConsoleError::new(error.to_string()))?;
+    let registration = feature.map(|package| {
+        format!("openrust::register_extension! {{ {package:?}, pub(crate) mod {name}; }}")
+    });
     for item in file.items {
+        // 按语法识别已注册的模块，允许开发者调整换行、注释和缩进。
+        if let syn::Item::Macro(call) = &item
+            && call.mac.path.segments.len() == 2
+            && call.mac.path.segments[0].ident == "openrust"
+            && call.mac.path.segments[1].ident == "register_extension"
+            && let Ok((package, module)) =
+                call.mac
+                    .parse_body_with(|input: syn::parse::ParseStream<'_>| {
+                        let package = input.parse::<syn::LitStr>()?;
+                        input.parse::<syn::Token![,]>()?;
+                        Ok((package, input.parse::<syn::ItemMod>()?))
+                    })
+            && module.ident == ident
+        {
+            if feature != Some(package.value().as_str())
+                || !call.attrs.is_empty()
+                || module.content.is_some()
+            {
+                return Err(ConsoleError::new(format!(
+                    "模块{name}已有自定义扩展声明，请核对后重试"
+                )));
+            }
+            return Ok(source.to_owned());
+        }
         if let syn::Item::Mod(module) = item
             && module.ident == ident
         {
@@ -161,10 +189,6 @@ pub fn declare_module(
     } else {
         "\n"
     };
-    let condition = feature
-        .map(|value| format!("#[cfg(feature = {value:?})]{newline}"))
-        .unwrap_or_default();
-    Ok(format!(
-        "{source}{newline}{condition}pub(crate) mod {name};{newline}"
-    ))
+    let declaration = registration.unwrap_or_else(|| format!("pub(crate) mod {name};"));
+    Ok(format!("{source}{newline}{declaration}{newline}"))
 }

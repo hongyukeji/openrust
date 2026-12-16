@@ -20,9 +20,9 @@ Register typed private channel handlers with `Routing::channels`. This registers
 
 Reverb checks `socket_id` before invoking the authorization callback. Use two nonempty groups of ASCII digits separated by a dot, up to 200 bytes in total. A malformed socket ID or an empty private or presence channel name returns 400. Public and `private-encrypted-` channels cannot be authorized here (403). Body read errors retain their HTTP status.
 
-A typed registration function takes `&mut Channels` and can register `channels.private("example-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
+A typed registration function takes `&mut Channels` and can register `channels.private("default-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
 
-For a custom authorization URL, create a `Channels` value, register its handlers, and pass it directly to `router.post("/channels/auth", channels)?.scope_bindings()`. Put the route in the appropriate middleware group. Its channel registry is scoped to that route's authorization request.
+For a custom authorization URL, create a `Channels` value, register its handlers, and pass it directly to `router.post("/channels/auth", channels).scope_bindings()`. Put the route in the appropriate middleware group. Its channel registry is scoped to that route's authorization request.
 
 Channel handlers may also receive `Inject<T>` to resolve a service from the active application container, including alongside `Params<T>`.
 

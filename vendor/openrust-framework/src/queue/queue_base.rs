@@ -72,6 +72,7 @@ impl Queue {
         Ok(())
     }
 
+    #[cfg(feature = "sqs")]
     pub(super) fn deduplicator(&self, name: &str) -> QueueResult<Deduplicator> {
         self.deduplicators
             .read()
@@ -121,6 +122,7 @@ impl Queue {
             .map_err(Into::into)
     }
 
+    #[cfg(feature = "redis")]
     pub(super) fn background_tasks(
         &self,
     ) -> Option<Arc<crate::foundation::background::BackgroundTasks>> {

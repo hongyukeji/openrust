@@ -13,7 +13,7 @@ fn replace_api(environment: &Environment) -> Result<Value, ConfigError> {
 }
 
 fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    Ok(Application::configure(std::env::current_dir()?)
+    Ok(Application::configure_at(std::env::current_dir()?)
         .with_config(|_, environment| {
             let port = environment.get_utf8("PROBE_HTTP_PORT")?.unwrap_or("0")
                 .parse::<u16>().map_err(|_| ConfigError::InvalidType {
@@ -26,11 +26,11 @@ fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
             ].into())
         })
         .discover_services(env!("CARGO_CRATE_NAME"))
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::get("/probe", || async { "configuration probe" })?;
             Ok(())
         }))
-        .create()?)
+        .try_create()?)
 }
 
 #[tokio::main(flavor = "current_thread")]

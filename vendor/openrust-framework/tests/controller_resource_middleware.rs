@@ -176,20 +176,20 @@ fn controller_web() -> Result<(), RoutingError> {
                 .get(
                     "/direct",
                     ControllerDispatcher::new(Controller::index).with_middleware("index"),
-                )?
+                )
                 .middleware_name("route")
                 .name("direct.index");
             router
                 .get(
                     "/direct/{id}",
                     ControllerDispatcher::new(Controller::show).with_middleware("show"),
-                )?
+                )
                 .name("direct.show");
             router
                 .post(
                     "/direct",
                     ControllerDispatcher::new(Controller::store).with_middleware("store"),
-                )?
+                )
                 .name("direct.store");
             router.resource(
                 "entries",
@@ -227,7 +227,7 @@ async fn controller_declarations_merge_after_route_stack_and_filter_actions_over
 async fn verify(routes: fn() -> Result<(), RoutingError>, oracle: &str) {
     let directory = tempfile::tempdir().unwrap();
     let application = || {
-        Application::configure(directory.path().to_owned())
+        Application::configure_at(directory.path().to_owned())
             .with_config(|_, _| {
                 Ok([
                     (
@@ -239,8 +239,8 @@ async fn verify(routes: fn() -> Result<(), RoutingError>, oracle: &str) {
                 .into())
             })
             .with_providers(vec![Box::new(FixtureProvider)])
-            .with_routing(Routing::default().web(routes))
-            .with_middleware(|middleware| {
+            .with_route_files(Routing::default().web(routes))
+            .with_middleware(|middleware, _| {
                 let global = Arc::new(Trace("global"));
                 middleware.alias("global", global.clone()).append(global);
                 for name in [
@@ -251,7 +251,6 @@ async fn verify(routes: fn() -> Result<(), RoutingError>, oracle: &str) {
                 }
             })
             .create()
-            .unwrap()
     };
     assert_eq!(
         application()

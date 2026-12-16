@@ -20,7 +20,7 @@ fn define_tasks(schedule: &mut Schedule) {
 ```rust
 use openrust::Application;
 
-let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
+let builder = Application::configure_at(".".into()).with_schedule(|schedule, config| {
     if config.boolean("reports.enabled").unwrap_or_default() {
         schedule.command("reports:send").hourly();
     }

@@ -24,11 +24,10 @@ fn commands() -> Result<(), ConsoleError> {
 }
 
 fn app(root: &std::path::Path) -> Application {
-    Application::configure(root.into())
+    Application::configure_at(root.into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
-        .with_routing(Routing::default().commands(commands).web(routes))
+        .with_route_files(Routing::default().commands(commands).web(routes))
         .create()
-        .unwrap()
 }
 
 #[tokio::test]
@@ -202,8 +201,8 @@ async fn real_http_named_and_line_consumers_validate_and_keep_values() {
 #[ignore = "由父消费者执行实际命令"]
 fn programmatic_arguments_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(|| {
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(|| {
             commands()?;
             Artisan::command_with(
                 "dispatch:outer {mode}",
@@ -243,8 +242,7 @@ fn programmatic_arguments_cli_driver() {
             )?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let env = std::env::var("ARTISAN_ARGUMENTS_MODE").unwrap();
     let code = rt

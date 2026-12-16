@@ -120,7 +120,7 @@ async fn http_consumer_can_replace_conversation_store()
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/notice-history", || async {
                     let owner = ConversationParticipant::new("customer", 1);
                     let other = ConversationParticipant::new("customer", 2);
@@ -1138,7 +1138,7 @@ async fn assert_conversation_history(
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/approval-fake", assert_fake_approvals)?;
                 Route::get("/mcp-approval", assert_mcp_approval)?;
                 Route::get("/child-agent-approval", assert_child_agent_approval)?;

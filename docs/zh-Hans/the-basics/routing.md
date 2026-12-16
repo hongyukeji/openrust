@@ -2,11 +2,27 @@
 
 扩展可通过 `registrar.routing()` 追加 `web`、`api` 或无分组的 `routes`，也可以用 `assets` 挂载资源。扩展路由文件先于应用路由文件执行。应用显式指定的 `api_prefix` 和 `health` 优先于扩展默认值。
 
-在 `routes/web.rs` 声明 Web 路由。应用启动时通过 `openrust::routing::Router` 注册这些路由和 `/up` 健康检查。需要读取请求的处理器接收可变的 `Request` 并返回异步 HTTP 结果。框架调用 Web 路由模块的 `register()` 时绑定当前应用的 Router。导入 `openrust::support::facades::Route` 后，可以用 `Route::get("/", || view("welcome", ()))` 声明命名视图。
+在 `routes/web.rs` 中声明 Web 路由。框架向 `routes` 传入可变路由器。首页和语言切换保留各自的名称。
+
+```rust
+use openrust::routing::Router;
+
+use crate::app::http::controllers::{
+    home_controller::HomeController, locale_controller::LocaleController,
+};
+
+pub fn routes(route: &mut Router) {
+    route.get("/", HomeController::index).name("home");
+    route
+        .post("/locale", LocaleController::store)
+        .name("locale.store");
+    route.fallback(async || openrust::abort(404));
+}
+```
 
 默认应用已经预设并注册 `routes/api.rs` 和 `config/api.rs`，编写普通 API 不需要 Sanctum。需要 API 认证时再运行 `./artisan install:api`，安装 Sanctum 并向未改动的空 API 骨架加入受保护的 `/user`。已有业务路由默认保留，只有显式 `--force` 才覆盖；保留自定义路由文件时，手动追加受保护入口。在 `routes/api.rs` 中定义 API 路由。应用从 `config/api.rs` 加载 `api.prefix`，并应用 `api` 中间件组。未设置 `API_PREFIX` 时，前缀默认为 `/api`。在 `.env` 中设置 `API_PREFIX=api/admin` 可挂载到 `/api/admin`，设置 `API_PREFIX=` 可省略前缀。在 `with_routing` 中显式调用 `Routing::api_prefix(...)` 时，以该调用为准。 重复安装时保留已有的 `config/api.rs`，包括使用 `--force` 时。
 
-在 `routes/api.rs` 的无参 `register() -> Result<(), RoutingError>` 中使用 `Route` Facade 声明 API 端点。路由路径相对于 API 前缀。注册后可链式调用 `name`、`model` 和 `middleware` 等配置方法。
+在 `routes/api.rs` 的 `pub fn routes(route: &mut Router)` 中声明 API 路由，路径相对于 API 前缀。
 
 `{id}` 表示必填参数。在末尾参数上加 `?` 即可省略它，例如 `/profiles/{id?}/{tab?}` 或 `/report/{name}.{format?}`。使用 `request.route("id")` 读取匹配值。省略参数时返回 `None`，也可以用路由的 `defaults` 提供字符串默认值。参数后面还有必填参数或固定文本时，该参数仍须提供。
 
@@ -18,9 +34,9 @@
 
 ## HTTP 方法
 
-直接使用 `Router` 时，`router.on(&[Method::GET, Method::POST], "/multi", || "multi")?` 可一次注册多个标准方法，GET 同时注册 HEAD。方法列表为空或包含不支持的方法时，注册返回错误。QUERY 等扩展方法沿用 `r#match` 或 `query`。
+直接调用 `Router` 的常规 HTTP 方法、`on`、`redirect` 或 `fallback` 会返回 `&mut Route`。可以直接链式设置名称和中间件。非法路径、空方法列表或不支持的方法会令应用启动失败。`try_on` 可立即返回注册错误。
 
-单一方法使用 `get`、`post`、`put`、`patch`、`delete`、`options` 或 `query`。`Route` 和 `Router` 均提供这些入口，`get` 同时接受 HEAD。门面返回可在当前注册作用域内配置路由的句柄。在注册回调中，每条声明以 `?;` 结束，最后返回 `Ok(())`。
+下面的 `Route` 门面示例使用独立的注册作用域，门面方法仍返回 `Result`。
 
 ```rust
 use openrust::{http::Method, support::facades::Route};
@@ -36,7 +52,7 @@ Route::r#match(&[Method::PUT, Method::PATCH], "/profile", ProfileController::upd
 Route::any("/callback", CallbackController::handle)?;
 ```
 
-多个指定方法共用处理器时使用 `r#match`，集合包含 GET 时自动补充 HEAD。空集合返回 `RoutingError::MissingMethods`。只有端点确实需要接受全部支持的方法时才使用 `any`，集合依次为 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、QUERY，不包含 TRACE 或 CONNECT。
+多个指定方法共用处理器时使用 `r#match`，集合包含 GET 时自动补充 HEAD。空集合返回 `RoutingError::MissingMethods`。只有端点确实需要接受七种常规方法时才使用 `any`，集合依次为 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS，不包含 TRACE 或 CONNECT。
 
 同一方法、域名和路径的后一次显式注册覆盖前一次。显式 HEAD 优先于 GET 自动提供的 HEAD，声明顺序不影响这一规则。
 
@@ -96,31 +112,25 @@ fn show_missing(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 
 ## 挂载静态目录
 
-应用骨架先挂载网站公共目录，再挂载公共存储磁盘。目录和 URL 前缀见[公共文件配置](../getting-started/configuration.md#public-files)。
+框架自动提供应用的 `public/` 目录。默认将 `storage/app/public` 挂载到 `/storage`，无需修改 `routes/web.rs` 或创建软链接。`/storage/private/local` 下的私有文件需要有效签名。
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
-
-`web` 和 `public` 磁盘配置在 `config/filesystems.rs`，默认根目录分别是 `public` 和 `storage/app/public`，默认 URL 分别是 `app.url` 和 `app.url` 加 `/storage`。挂载路径从 URL 提取，包含应用 URL 自带的路径前缀。应用路由优先。磁盘挂载按声明顺序查找，第一个存在的公开文件生效。两个挂载都拒绝符号链接，因此会跳过 `public/storage` 链接，由 `public` 磁盘直接提供文件。只有未匹配应用路由的 GET 和 HEAD 请求会读取文件，缺失文件和目录请求返回 404。
+请求依次匹配业务路由、最具体的存储挂载、网站公共目录、扩展包资源和兜底路由。若 `public/storage/photo.jpg` 和 `storage/app/public/photo.jpg` 同时存在，`/storage/photo.jpg` 只由后者响应。挂载内文件缺失或无权访问时返回 404，不再查找网站目录。
 
 静态文件有可用的修改时间时，响应会携带 `Last-Modified`。GET 或 HEAD 请求可以把该值放入 `If-Modified-Since` 重新验证文件。文件未修改时返回 `304 Not Modified`，响应体为空。
 
 ## 路由装配
 
-路由声明需要读取服务提供者设置的配置时，在应用构建器上使用 `with_routing_config(|config| ...)`。闭包在服务提供者启动后执行一次，并返回 `Routing`。静态声明可使用 `with_routing(Routing::default()...)`。
+在 `bootstrap/app.rs` 使用 `with_routing(|routing, config| { … })`。服务提供者启动后，框架用最终配置调用闭包一次。在闭包中调用 `routing.web(routes::web::routes)`、`routing.api(routes::api::routes)` 和 `routing.channels(routes::channels::routes)`，通过 `routing.health("/up")` 设置健康检查。
 
 `web`、`api` 和 `routes` 每次调用都会按声明顺序追加一个路由文件。签名 Webhook 等需要自行指定中间件的入口可使用 `Routing::routes`，它不附加默认路由组或 API 前缀。请在路由文件中配置端点验签。全局中间件仍会执行。
 
 路由文件可以接收 `&mut Router` 并直接注册处理器。以下函数通过 `.api(api_routes)` 注册。
 
 ```rust
-use openrust::{prelude::Router, routing::RoutingError};
+use openrust::prelude::Router;
 
-fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/status", || "ready")?;
-    Ok(())
+fn api_routes(router: &mut Router) {
+    router.get("/status", || "ready");
 }
 ```
 
@@ -214,9 +224,8 @@ async fn archive(Params(params): Params<ArchiveParams>) -> String {
     format!("{}:{:?}", params.year, params.month)
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/archive/{year}/{month?}", archive)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/archive/{year}/{month?}", archive);
 }
 ```
 
@@ -233,9 +242,8 @@ async fn file(Params(path): Params<String>) -> String {
     path
 }
 
-fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-    router.get("/files/{*path}", file)?;
-    Ok(())
+fn register(router: &mut Router) {
+    router.get("/files/{*path}", file);
 }
 ```
 
@@ -313,11 +321,11 @@ use openrust::{
 };
 
 fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/tickets/{ticket}", || "ticket")?;
+    router.get("/tickets/{ticket}", || "ticket");
     router.on(&[Method::HEAD], "/tickets/{ticket}", || {
         Response::empty(StatusCode::NO_CONTENT)
     })?;
-    router.post("/tickets/{ticket}", || "updated")?;
+    router.post("/tickets/{ticket}", || "updated");
     Ok(())
 }
 ```
@@ -327,12 +335,11 @@ fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
 占满尾部路径段的可选参数会同时检查省略与提供该段的路径。例如 GET `/reports/{year?}` 已覆盖 GET `/reports` 和 GET `/reports/{year}`。可以为后者单独注册 POST，该路径会同时支持 GET、POST 和 GET 隐式支持的 HEAD。使用自定义 PCRE 约束的路由继续采用原生模式匹配。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{year?}", || "report")?;
-    router.post("/reports/{year}", || "saved")?;
-    Ok(())
+fn register_reports(router: &mut Router) {
+    router.get("/reports/{year?}", || "report");
+    router.post("/reports/{year}", || "saved");
 }
 ```
 
@@ -341,12 +348,11 @@ fn register_reports(router: &mut Router) -> Result<(), RoutingError> {
 同一域名内，共享同一路径的处理器应使用一致的参数名。例如，同时注册未设置路由约束的 `/profiles/{id}` 和 `/profiles/{slug}` 会导致启动失败，即使 HTTP 方法不同。尾部可选段展开后的路径也接受此项检查。显式参数约束仍可按匹配值区分路由。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/profiles/{id}", || "profile")?;
-    router.post("/profiles/{id}", || "saved")?;
-    Ok(())
+fn register_profiles(router: &mut Router) {
+    router.get("/profiles/{id}", || "profile");
+    router.post("/profiles/{id}", || "saved");
 }
 ```
 
@@ -357,7 +363,7 @@ fn register_profiles(router: &mut Router) -> Result<(), RoutingError> {
 ```rust
 use openrust::{
     http::{FromRequest, FromRequestParts, HttpError, Request, RequestParts},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 struct Project(String);
@@ -384,9 +390,8 @@ async fn store(Project(project): Project, Message(message): Message) -> String {
     format!("{project}: {message}")
 }
 
-fn register_messages(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/messages", store)?;
-    Ok(())
+fn register_messages(router: &mut Router) {
+    router.post("/messages", store);
 }
 ```
 
@@ -418,7 +423,7 @@ async fn submit(Query(page): Query<Page>, Form(entry): Form<Entry>) -> String {
 use axum::extract::Extension;
 use openrust::{
     http::{AxumBody, AxumParts, RequestId},
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
 async fn receive(
@@ -428,9 +433,8 @@ async fn receive(
     format!("{id}: {message}")
 }
 
-fn register_bridge(router: &mut Router) -> Result<(), RoutingError> {
-    router.post("/bridge", receive)?;
-    Ok(())
+fn register_bridge(router: &mut Router) {
+    router.post("/bridge", receive);
 }
 ```
 
@@ -493,16 +497,15 @@ fn register() -> Result<(), RoutingError> {
 接收显式 Router 的路由文件也可以通过 `prefix`、`domain` 或 `middleware` 开始链式配置组。嵌套组继承外层的前缀和中间件，可以覆盖域名。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+fn catalog(router: &mut Router) {
     router
         .prefix("/v1")
         .prefix("/catalog")
         .domain("example.test")
         .group(|router| {
-            router.get("/status", || "catalog")?;
-            Ok(())
+            router.get("/status", || "catalog");
         })
 }
 ```
@@ -512,16 +515,15 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
 ```rust
 use openrust::{
     foundation::http::middleware::PreventRequestForgery,
-    routing::{Router, RoutingError},
+    routing::Router,
 };
 
-fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
+fn callbacks(router: &mut Router) {
     router
         .prefix("/callbacks")
         .without_middleware::<PreventRequestForgery>()
         .group(|router| {
-            router.post("/provider", verify_callback)?;
-            Ok(())
+            router.post("/provider", verify_callback);
         })
 }
 ```
@@ -530,16 +532,15 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 ### 仅继承外层属性的分组 {#groups-inheriting-attributes}
 
-只需继承外层分组的属性时，使用 `router.group(|router| { ... })`。要添加前缀、域名或中间件，可使用链式配置。已有 `RouteGroup` 配置值时，用 `router.group_with(settings, register)` 传入。注册错误会传给调用方。门面的显式配置入口仍是 `Route::group(settings, register)`。
+只需继承外层分组的属性时，使用 `router.group(|router| { ... })`。要添加前缀、域名或中间件，可使用链式配置。已有 `RouteGroup` 配置值时，用 `router.group_with(settings, register)` 传入。注册错误会传给调用方。门面的显式配置入口仍是 `Route::group(settings, register)`。 需要在闭包内传播错误时，使用 `try_group` 并返回 `Result<(), RoutingError>`。
 
 ```rust
-use openrust::routing::{Router, RoutingError};
+use openrust::routing::Router;
 
-fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
+fn register_report_routes(router: &mut Router) {
     router.prefix("/reports").group(|router| {
         router.group(|router| {
-            router.get("/summary", || "summary")?;
-            Ok(())
+            router.get("/summary", || "summary");
         })
     })
 }
@@ -592,7 +593,7 @@ fn register_limits() -> CacheResult<()> {
 
 fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new(), |router| {
-        router.get("/uploads", upload)?.middleware_name("throttle:uploads");
+        router.get("/uploads", upload).middleware_name("throttle:uploads");
         Ok(())
     })
 }
@@ -621,9 +622,9 @@ fn upload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 使用 `Router::scope_bindings()` 让整组通过父模型解析子模型，包括默认键绑定。嵌套组可调用 `without_scoped_bindings()`，关闭默认键和自定义键的父模型作用域。单条路由显式设置时优先生效，同级路由保持各自的设置。
 
 ```rust
-router.scope_bindings().prefix("/group-models").group(|router| {
+router.scope_bindings().prefix("/group-models").try_group(|router| {
     router
-        .get("/accounts/{account}/posts/{post}", lookup)?
+        .get("/accounts/{account}/posts/{post}", lookup)
         .model::<Account>("account")?
         .model::<Post>("post")?;
     Ok(())
@@ -655,8 +656,8 @@ async fn show_by_id(article: Article) -> String {
 }
 
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
-router.get("/articles/{article}", show)?;
-router.get("/admin/articles/{article:id}", show_by_id)?;
+router.get("/articles/{article}", show);
+router.get("/admin/articles/{article:id}", show_by_id);
 # Ok(())
 # }
 
@@ -690,8 +691,8 @@ async fn show(Bound(product): Bound<Product>) -> String {
 使用 `router.redirect(from, to)` 返回 302，`router.permanent_redirect(from, to)` 返回 301，或通过 `router.redirect_with_status(from, to, status)` 选择其他支持的状态。
 
 ```rust
-router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
-router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+router.redirect("/old/{id}", "/articles/{id}?from=archive");
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}");
 ```
 
 目标的路径、查询和片段可以引用来源参数。缺少 `{name?}` 时，独占的可选路径段会省略，段内、查询和片段中的占位符会变为空。字面花括号写成 <code v-pre>{{</code> 和 <code v-pre>}}</code>。目标模板有误时，路由注册返回错误。

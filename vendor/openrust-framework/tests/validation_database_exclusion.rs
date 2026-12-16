@@ -284,22 +284,21 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
     ] {
         db.statement(statement, &[]).await.unwrap();
     }
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_config(|root, _| Ok(configuration(root)))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/own", own_email)?;
-            router.post("/other-key", alternate)?;
-            router.post("/teams/{team}", team_and_form)?;
-            router.post("/tables/{team}", team_by_table)?;
-            router.post("/builder", unique_with_builder)?;
-            router.post("/builder/{mode}", unique_with_builder)?;
-            router.post("/teams/{team}/labels", assign_labels)?;
-            router.post("/tables/{team}/labels", label_by_table)?;
-            router.post("/teams/{team}/unique", unique_label_name)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/own", own_email);
+            router.post("/other-key", alternate);
+            router.post("/teams/{team}", team_and_form);
+            router.post("/tables/{team}", team_by_table);
+            router.post("/builder", unique_with_builder);
+            router.post("/builder/{mode}", unique_with_builder);
+            router.post("/teams/{team}/labels", assign_labels);
+            router.post("/tables/{team}/labels", label_by_table);
+            router.post("/teams/{team}/unique", unique_label_name);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let manager = app.make::<AuthManager>().await.unwrap();
     manager.via_request("exclusion-users", |request| {

@@ -271,7 +271,7 @@ fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
         .map_err(|source| openrust::routing::RoutingError::ContainerFailed { source })?;
     Route::group(RouteGroup::new(), |router| {
         router
-            .get("/vendor/user-starter/passkeys.js", script)?
+            .get("/vendor/user-starter/passkeys.js", script)
             .name("user.passkeys.script");
         Ok(())
     })?;
@@ -287,7 +287,7 @@ fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
                 )),
             |router| {
                 router
-                    .get("/user/passkeys", page::<M>)?
+                    .get("/user/passkeys", page::<M>)
                     .name("user.passkeys.page");
                 Ok(())
             },

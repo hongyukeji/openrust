@@ -132,7 +132,7 @@ async fn username_provider_sends_and_consumes_reset_links_by_email() {
             ].into()))
             .with_services(|services| { services.instance(ResetMembers); })
             .with_auth(|auth, _| { auth.session::<ResetMembers>(); })
-            .with_routing(Routing::default().api(|router: &mut Router| {
+            .with_route_files(Routing::default().api(|router: &mut Router| {
                 router.post("/send/{email}", async |Params(email): Params<String>| -> Result<Json<Option<String>>, HttpError> {
                     let credentials = Credentials::new([("email", email.into())], "");
                     let issued = std::sync::Mutex::new(None);
@@ -144,7 +144,7 @@ async fn username_provider_sends_and_consumes_reset_links_by_email() {
                     let token = issued.into_inner().unwrap();
                     assert_eq!(token.is_some(), result == PasswordResetStatus::ResetLinkSent);
                     Ok(Json(token))
-                })?;
+                });
                 router.post("/reset/{token}", async |Params(token): Params<String>| -> Result<Json<bool>, HttpError> {
                     let credentials = Credentials::new([("email", "member@example.test".into())], "");
                     let reset: &ResetCallback<'_> = &|user, password| {
@@ -154,7 +154,7 @@ async fn username_provider_sends_and_consumes_reset_links_by_email() {
                     };
                     let status = Password::reset(&credentials, &token, b"new fixture password", reset).await?;
                     Ok(Json(status == PasswordResetStatus::PasswordReset))
-                })?;
+                });
                 Ok(())
             }))
     }).unwrap();
@@ -201,13 +201,13 @@ async fn reset_mail_opens_the_link(marked: bool, expected_path: &str, expected_p
                 ]
                 .into())
             })
-            .with_routing(Routing::default().routes(move |router: &mut Router| {
-                router.get("/mail-reset", send_reset_fixture)?;
+            .with_route_files(Routing::default().routes(move |router: &mut Router| {
+                router.get("/mail-reset", send_reset_fixture);
                 router
-                    .get("/legacy-reset/{token}", || "legacy")?
+                    .get("/legacy-reset/{token}", || "legacy")
                     .name("password.reset");
                 if marked {
-                    router.get("/recover/{token}", reset_form)?;
+                    router.get("/recover/{token}", reset_form);
                 }
                 Ok(())
             }))
@@ -251,8 +251,8 @@ async fn password_reset_mail_uses_the_named_route_without_a_marked_handler() {
 #[tokio::test]
 async fn marked_reset_page_requires_a_token_route_parameter() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|router: &mut Router| {
-            router.get("/recover", reset_form)?;
+        builder.with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/recover", reset_form);
             Ok(())
         }))
     })
@@ -265,9 +265,7 @@ async fn marked_reset_page_requires_a_token_route_parameter() {
 }
 
 async fn database_reset_tokens(configured: serde_json::Value) {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("database.default", json!("reset")).unwrap();
@@ -395,9 +393,7 @@ async fn cache_reset_tokens_obey_redis_ttl_and_user_scope() {
         return;
     };
     let port: u16 = port.parse().unwrap();
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config

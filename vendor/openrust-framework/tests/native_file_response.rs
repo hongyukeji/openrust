@@ -18,7 +18,7 @@ fn request(method: &str, path: &str, header: &str, value: &str) -> http::Request
 #[tokio::test]
 async fn typed_file_serves_application_relative_files_conditions_ranges_and_missing_paths() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/file", || File::new("private/notes.txt"))?;
             Route::get("/attachment", || {
                 File::download("private/notes.txt")
@@ -99,7 +99,7 @@ async fn typed_file_serves_application_relative_files_conditions_ranges_and_miss
 #[tokio::test]
 async fn cloned_file_builders_keep_settings_and_header_errors() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             let report = File::download("report.txt").with_header("cache-control", "no-store");
             let named = report.clone().name("duplicate.txt");
             let invalid = report.clone().with_header("not a header", "discarded");
@@ -160,10 +160,10 @@ async fn native_response_can_compose_a_file_before_the_http_boundary_opens_it() 
 
     let mut app = TestApp::create(|builder| {
         builder
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.append(Arc::new(FileMiddleware));
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 Route::get("/late-file", || async {
                     let response = Response::new((StatusCode::ACCEPTED, File::new("late.txt")))
                         .with_header("cache-control", "no-store")
@@ -219,7 +219,7 @@ async fn tower_layers_receive_prepared_files_and_rendered_file_errors() {
     use openrust::http::{Response, layer};
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             let stamp = axum::middleware::from_fn(
                 |request: axum::extract::Request, next: axum::middleware::Next| async move {
                     let mut response = next.run(request).await;

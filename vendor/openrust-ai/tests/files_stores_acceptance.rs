@@ -11,7 +11,7 @@ async fn file_and_store_fakes_preserve_connection_and_member_scope()
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/file-store", || async {
                     assert!(!Files::is_faked().unwrap());
                     assert!(!Stores::is_faked().unwrap());

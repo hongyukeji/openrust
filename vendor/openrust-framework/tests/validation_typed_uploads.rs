@@ -97,7 +97,7 @@ async fn post(
 }
 
 async fn start_app(root: &Path) -> (reqwest::Client, String, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(|root, _| {
             Ok([
             ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -106,7 +106,7 @@ async fn start_app(root: &Path) -> (reqwest::Client, String, tokio::task::JoinHa
             })),
         ].into())
         })
-        .with_routing(Routing::default().api(|| {
+        .with_route_files(Routing::default().api(|| {
             Route::post("/upload", save)?;
             Route::post("/parse", parse)?;
             Route::post("/file-rules", save_with_file_rules)?;
@@ -114,8 +114,7 @@ async fn start_app(root: &Path) -> (reqwest::Client, String, tokio::task::JoinHa
             Route::post("/standalone-files", validate_parsed_files)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -4,6 +4,7 @@ mod api_transport;
 mod composite_transport;
 mod log_transport;
 mod sendmail_transport;
+#[cfg(any(feature = "ses", feature = "sesv2"))]
 mod ses_transport;
 mod smtp_transport;
 
@@ -13,6 +14,7 @@ pub(super) use api_transport::{ApiTransport, Provider as ApiProvider};
 pub(super) use composite_transport::CompositeTransport;
 pub use log_transport::LogTransport;
 pub(super) use sendmail_transport::SendmailTransport;
+#[cfg(any(feature = "ses", feature = "sesv2"))]
 pub(super) use ses_transport::SesTransport;
 pub use smtp_transport::SmtpTransport;
 

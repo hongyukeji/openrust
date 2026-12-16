@@ -99,8 +99,8 @@ fn validate(request:&mut Request)->HttpFuture<'_,Result<Response,HttpError>>{Box
 #[tokio::test]async fn generated_rules_execute_through_the_real_http_validator(){
  assert!(!plain::Uppercase.is_implicit());assert!(implicit::RequiredTitle.is_implicit());
 ''' + checks + '''
- let root=tempfile::tempdir().unwrap();let app=Application::configure(root.path().to_owned()).with_config(|_,_|Ok(BTreeMap::from([("app".into(),json!({"locale":"en","supported_locales":[]}))])))
- .with_routing(Routing::new(|_|{let mut r=Router::new();for path in ["/plain","/implicit","/checked","/nullable","/implicit-checked","/implicit-nullable"]{r.post(path,validate)?;}Ok(r)})).create().unwrap();
+ let root=tempfile::tempdir().unwrap();let app=Application::configure_at(root.path().to_owned()).with_config(|_,_|Ok(BTreeMap::from([("app".into(),json!({"locale":"en","supported_locales":[]}))])))
+ .with_route_files(Routing::new(|_|{let mut r=Router::new();for path in ["/plain","/implicit","/checked","/nullable","/implicit-checked","/implicit-nullable"]{r.post(path,validate);}Ok(r)})).create();
  let mut kernel=Kernel::new(app);kernel.bootstrap().await.unwrap();let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();let address=listener.local_addr().unwrap();let service=transport.with_state(Arc::new(kernel)).into_make_service();let server=tokio::spawn(async move{axum::serve(listener,service).await.unwrap()});
  for path in ["/plain","/implicit"]{for body in ["{}",r#"{"title":null}"#,r#"{"title":""}"#]{assert_eq!(send(address,"POST",path,body,"").await.0,200);}}
  for body in ["{}",r#"{"title":""}"#]{assert_eq!(send(address,"POST","/checked",body,"").await.0,200);}

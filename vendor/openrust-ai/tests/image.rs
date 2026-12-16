@@ -72,7 +72,7 @@ async fn gemini_interactions_images_require_a_successful_terminal_response()
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/gemini-interactions-image", || async {
                     let request = || {
                         Image::of("Draw a pear")
@@ -260,7 +260,7 @@ async fn image_generation_edits_and_storage(
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/images", || async {
                     assert!(matches!(Image::of("   "), Err(AiError::InvalidPrompt)));
                     assert!(matches!(

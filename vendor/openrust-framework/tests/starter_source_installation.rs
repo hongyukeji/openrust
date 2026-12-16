@@ -2,9 +2,9 @@ use openrust::foundation::console::source_edit::enable_stateful_api;
 
 #[test]
 fn stateful_api_edit_preserves_custom_middleware_and_is_idempotent() {
-    let source = "fn build() { Application::configure(base).with_middleware(|_middleware| {\n    _middleware.alias(\"custom\", value);\n}).create() }\n";
+    let source = "fn build() { Application::configure_at(base).with_middleware(|_middleware, _| {\n    _middleware.alias(\"custom\", value);\n}).create() }\n";
     let updated = enable_stateful_api(source).unwrap();
-    assert!(updated.contains("#[cfg(feature = \"sanctum\")]"));
+    assert!(!updated.contains("#[cfg(feature = \"sanctum\")]"));
     assert!(updated.contains("_middleware.stateful_api();"));
     assert!(updated.contains("_middleware.alias(\"custom\", value);"));
     syn::parse_file(&updated).unwrap();
@@ -17,7 +17,7 @@ fn stateful_api_edit_preserves_custom_middleware_and_is_idempotent() {
 fn manual_callback_and_ambiguous_middleware_are_rejected_without_source_changes() {
     for source in [
         "fn build() { builder.with_middleware(custom).create() }",
-        "fn build() { builder.with_middleware(|a|{}).with_middleware(|b|{}).create() }",
+        "fn build() { builder.with_middleware(|a, _|{}).with_middleware(|b, _|{}).create() }",
         "fn build() {}",
     ] {
         assert!(enable_stateful_api(source).is_err());
@@ -52,4 +52,16 @@ fn generated_function_edits_preserve_extra_business_routes_and_reject_custom_log
         )
         .is_err()
     );
+}
+
+#[test]
+fn extension_module_registration_survives_formatting_and_rejects_conflicts() {
+    use openrust::foundation::console::source_edit::declare_module;
+    let source =
+        "openrust::register_extension! {\n    \"fortify\", // 账户\n    pub(crate) mod user;\n}\n";
+    assert_eq!(
+        declare_module(source, "user", Some("fortify")).unwrap(),
+        source
+    );
+    assert!(declare_module(source, "user", Some("passport")).is_err());
 }

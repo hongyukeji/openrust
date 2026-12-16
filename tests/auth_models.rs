@@ -86,14 +86,13 @@ async fn stock_models_are_ready_during_registration_even_with_cached_configurati
         serde_json::to_vec(&values).unwrap(),
     )
     .unwrap();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| panic!("cached configuration must bypass the loader"))
         .with_providers(vec![
             Box::new(EarlyAuth),
             Box::new(providers::AppServiceProvider),
         ])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(app.configuration_is_cached());
 }
@@ -105,7 +104,7 @@ async fn custom_models(database: Value) {
         serde_json::to_vec(&database).unwrap(),
     )
     .unwrap();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|base, _| {
             let database =
                 serde_json::from_slice(&fs::read(base.join("database.json")).unwrap()).unwrap();
@@ -114,8 +113,7 @@ async fn custom_models(database: Value) {
                 openrust::auth::model!(custom_user::User, "custom::User"),
             ))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let auth = app.container().make::<AuthManager>().unwrap();
     let user = custom_user::User::from_state(Default::default());
@@ -170,15 +168,14 @@ async fn custom_models(database: Value) {
     // registrations and configuration still belong to their application.
     auth.register_model::<custom_user::User>("runtime::Only");
     let other_root = Directory::new();
-    let mut other = Application::configure(other_root.0.clone())
+    let mut other = Application::configure_at(other_root.0.clone())
         .with_config(|_, _| {
             Ok(configuration(
                 json!({"driver":"sqlite","database":":memory:"}),
                 "runtime::Only",
             ))
         })
-        .create()
-        .unwrap();
+        .create();
     other.boot().await.unwrap();
     let other_auth = other.container().make::<AuthManager>().unwrap();
     assert!(matches!(
@@ -217,23 +214,21 @@ async fn custom_auth_models_on_postgres() {
 #[tokio::test]
 async fn configuration_class_references_resolve_without_application_wiring() {
     let root = Directory::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             Ok(configuration(
                 json!({"driver":"sqlite","database":":memory:"}),
                 openrust::auth::model!(models::User, "fixture::StockUser"),
             ))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let auth = app.container().make::<AuthManager>().unwrap();
     assert!(auth.create_user_provider("users").is_ok());
 
     let mut stock = app::testing::configure()
         .with_env("AUTH_MODEL", "app::models::User")
-        .create()
-        .unwrap();
+        .create();
     stock.boot().await.unwrap();
     let auth = stock.container().make::<AuthManager>().unwrap();
     assert!(auth.create_user_provider("users").is_ok());
@@ -242,7 +237,7 @@ async fn configuration_class_references_resolve_without_application_wiring() {
 #[tokio::test]
 async fn ambiguous_class_names_fail_instead_of_depending_on_link_order() {
     let root = Directory::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(|_, _| {
             let first = openrust::auth::model!(models::User, "collision::User");
             let second = openrust::auth::model!(custom_user::User, "collision::User");
@@ -252,8 +247,7 @@ async fn ambiguous_class_names_fail_instead_of_depending_on_link_order() {
                 first,
             ))
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(matches!(
         app.container()

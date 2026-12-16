@@ -308,10 +308,10 @@ fn direct(r: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 async fn rp(remote: &str) -> (String, Arc<Factory>, tokio::task::JoinHandle<()>) {
-    let mut app=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([
+    let mut app=Application::configure_at(std::env::temp_dir()).with_config(|_,_|Ok([
         ("services".into(),json!({"twitter":{"client_id":"client","client_secret":"consumer + %25","redirect":"https://rp.test/callback","scope":"read"}})),
         ("app".into(),json!({"key":"k".repeat(32),"env":"testing","locale":"en"})),("session".into(),json!({"driver":"array","cookie":"one_session","lottery":[0,100]})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}}))
-    ].into())).with_providers(vec![Box::new(SocialiteServiceProvider)]).with_routing(Routing::default().web(routes)).create().unwrap();
+    ].into())).with_providers(vec![Box::new(SocialiteServiceProvider)]).with_route_files(Routing::default().web(routes)).create();
     app.boot().await.unwrap();
     let http = app.make::<Factory>().await.unwrap();
     http.fake(|_| None);

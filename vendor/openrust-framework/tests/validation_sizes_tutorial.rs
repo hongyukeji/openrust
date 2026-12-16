@@ -65,7 +65,7 @@ fn routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.post("/sizes/{index}", submit)?;
+    router.post("/sizes/{index}", submit);
     Ok(router)
 }
 async fn transport(
@@ -84,14 +84,13 @@ async fn size_rules_run_through_real_http_with_typed_scalar_and_array_inputs() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(root.path().to_owned())
-            .with_routing(Routing::new(routes))
-            .with_middleware(|middleware| {
+        Application::configure_at(root.path().to_owned())
+            .with_route_files(Routing::new(routes))
+            .with_middleware(|middleware, _| {
                 middleware.skip_trim_strings_when(|_| true);
                 middleware.convert_empty_strings_to_null(|_| true);
             })
-            .create()
-            .unwrap(),
+            .create(),
     );
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

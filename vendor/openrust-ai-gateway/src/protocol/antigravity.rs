@@ -10,16 +10,16 @@ struct Dedicated;
 pub(crate) fn routes() -> Result<(), RoutingError> {
     Route::get("/antigravity/models", models)?;
     Route::group(RouteGroup::new().prefix("/antigravity/v1"), |router| {
-        router.get("/models", models)?;
-        router.post("/messages", relay_messages)?;
-        router.post("/messages/count_tokens", count)?;
-        router.get("/usage", usage_summary::show)?;
+        router.get("/models", models);
+        router.post("/messages", relay_messages);
+        router.post("/messages/count_tokens", count);
+        router.get("/usage", usage_summary::show);
         Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/antigravity/v1beta"), |router| {
-        router.get("/models", list_gemini)?;
-        router.get("/models/{model}", show_gemini)?;
-        router.post("/models/{model}", relay_gemini)?;
+        router.get("/models", list_gemini);
+        router.get("/models/{model}", show_gemini);
+        router.post("/models/{model}", relay_gemini);
         Ok(())
     })
 }

@@ -192,10 +192,9 @@ fn commands() -> Result<(), ConsoleError> {
 #[ignore = "由父消费者执行真实 Artisan 进程"]
 fn default_helpers_cli_driver() {
     let root = tempfile::tempdir().unwrap();
-    let app = Foundation::configure(root.path().into())
-        .with_routing(Routing::default().commands(commands))
-        .create()
-        .unwrap();
+    let app = Foundation::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(commands))
+        .create();
     let args = vec![
         std::env::var("DEFAULT_HELPERS_COMMAND").unwrap().into(),
         "--no-ansi".into(),
@@ -277,10 +276,9 @@ async fn actual_http_default_and_command_specific_helpers_survive_failure() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Foundation::configure(root.path().into())
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+    let app = Foundation::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

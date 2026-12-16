@@ -121,7 +121,7 @@ impl Command for WorkCommand {
             let budget = config
                 .get("queue.memory_limit")
                 .and_then(|value| value.as_u64());
-            let mut options = WorkerOptions {
+            let options = WorkerOptions {
                 force,
                 name: args
                     .get_one::<String>("name")
@@ -163,14 +163,19 @@ impl Command for WorkCommand {
                     .and_then(|value| value.as_bool())
                     .unwrap_or(true),
             };
-            if connection
-                .clone()
-                .into_any()
-                .is_some_and(|queue| queue.is::<crate::foundation::cloud::Queue>())
-            {
-                options.memory = 0;
-                options.timed_out_exit_code = 124;
-            }
+            #[cfg(feature = "sqs")]
+            let options = {
+                let mut options = options;
+                if connection
+                    .clone()
+                    .into_any()
+                    .is_some_and(|queue| queue.is::<crate::foundation::cloud::Queue>())
+                {
+                    options.memory = 0;
+                    options.timed_out_exit_code = 124;
+                }
+                options
+            };
             let mut cadence = if once {
                 WorkerCadence {
                     single_run: true,
@@ -209,91 +214,93 @@ impl Command for WorkCommand {
                     },
                 });
             }
-            let result = crate::foundation::cloud::worker::scope(
-                &container,
-                connection.clone(),
-                &queues,
-                async {
-                    if let Some(shutdown) = input.shutdown() {
-                        let mut lost_connection = false;
-                        let result = worker
-                            .daemon_with_status(
-                                &*connection,
-                                &queues,
-                                &options,
-                                &cadence,
-                                shutdown,
-                                |event| {
-                                    lost_connection = matches!(
-                                        &event,
-                                        WorkerStatus::Stopped(event)
-                                            if event.reason == WorkerStopReason::LostConnection
-                                    );
-                                    status.write(event);
-                                },
-                            )
-                            .await;
-                        // 让应用运行器获知内嵌 Worker 已停止，交由进程管理器重新拉起。
-                        result.map(|(processed, exit_code)| {
-                            let exit_code = if lost_connection { 1 } else { exit_code };
-                            (processed, exit_code)
-                        })
-                    } else if once {
-                        let listener = crate::console::monitor_signals(shutdown.clone())
-                            .map_err(crate::queue::backend)?;
-                        let result = worker
-                            .daemon_with_status(
-                                &*connection,
-                                &queues,
-                                &options,
-                                &cadence,
-                                &shutdown,
-                                |event| status.write(event),
-                            )
-                            .await;
-                        if args.get_flag("listen-once") && matches!(result, Ok((0, 0))) {
-                            tokio::select! {
-                                _ = shutdown.cancelled() => {},
-                                _ = tokio::time::sleep(options.sleep) => {},
-                            }
-                        }
-                        listener.abort();
-                        result
-                    } else {
-                        let (signal_state, state) = watch::channel(WorkerSignalState::Running);
-                        cadence.signal_state = Some(state);
-                        let connection_name = connection.get_connection_name();
-                        let mut signals = WorkerSignals::new(
-                            &connection_name,
-                            if queues.is_empty() {
-                                connection.default_queue().to_owned()
-                            } else {
-                                queues.join(",")
-                            },
+            let run = async {
+                if let Some(shutdown) = input.shutdown() {
+                    let mut lost_connection = false;
+                    let result = worker
+                        .daemon_with_status(
+                            &*connection,
+                            &queues,
                             &options,
+                            &cadence,
+                            shutdown,
+                            |event| {
+                                lost_connection = matches!(
+                                    &event,
+                                    WorkerStatus::Stopped(event)
+                                        if event.reason == WorkerStopReason::LostConnection
+                                );
+                                status.write(event);
+                            },
                         )
+                        .await;
+                    // 让应用运行器获知内嵌 Worker 已停止，交由进程管理器重新拉起。
+                    result.map(|(processed, exit_code)| {
+                        let exit_code = if lost_connection { 1 } else { exit_code };
+                        (processed, exit_code)
+                    })
+                } else if once {
+                    let listener = crate::console::monitor_signals(shutdown.clone())
                         .map_err(crate::queue::backend)?;
-                        let run = worker.daemon_with_status(
+                    let result = worker
+                        .daemon_with_status(
                             &*connection,
                             &queues,
                             &options,
                             &cadence,
                             &shutdown,
                             |event| status.write(event),
-                        );
-                        tokio::pin!(run);
+                        )
+                        .await;
+                    if args.get_flag("listen-once") && matches!(result, Ok((0, 0))) {
                         tokio::select! {
-                            biased;
-                            () = signals.monitor(&worker, &manager, &shutdown, &signal_state) => {
-                                if terminal { app.begin_shutdown(); }
-                                run.await
-                            },
-                            result = &mut run => result,
+                            _ = shutdown.cancelled() => {},
+                            _ = tokio::time::sleep(options.sleep) => {},
                         }
                     }
-                },
-            )
-            .await;
+                    listener.abort();
+                    result
+                } else {
+                    let (signal_state, state) = watch::channel(WorkerSignalState::Running);
+                    cadence.signal_state = Some(state);
+                    let connection_name = connection.get_connection_name();
+                    let mut signals = WorkerSignals::new(
+                        &connection_name,
+                        if queues.is_empty() {
+                            connection.default_queue().to_owned()
+                        } else {
+                            queues.join(",")
+                        },
+                        &options,
+                    )
+                    .map_err(crate::queue::backend)?;
+                    let run = worker.daemon_with_status(
+                        &*connection,
+                        &queues,
+                        &options,
+                        &cadence,
+                        &shutdown,
+                        |event| status.write(event),
+                    );
+                    tokio::pin!(run);
+                    tokio::select! {
+                        biased;
+                        () = signals.monitor(&worker, &manager, &shutdown, &signal_state) => {
+                            if terminal { app.begin_shutdown(); }
+                            run.await
+                        },
+                        result = &mut run => result,
+                    }
+                }
+            };
+            #[cfg(feature = "sqs")]
+            let run = crate::foundation::cloud::worker::scope(
+                &container,
+                connection.clone(),
+                &queues,
+                run,
+            );
+            let result = run.await;
             result.map(|(_, exit_code)| exit_code).map_err(error)
         })
     }

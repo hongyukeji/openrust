@@ -243,7 +243,7 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         serde_json::to_vec(&connection).unwrap(),
     )
     .unwrap();
-    let mut app=Application::configure(root.clone()).with_config(|root,_|{let connection:serde_json::Value=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();Ok([("app".into(),json!({"key":"x".repeat(32)})),("database".into(),json!({"default":"primary","connections":{"primary":connection,"other":connection}})),("passkeys".into(),json!({"relying_party_id":"localhost","allowed_origins":["http://localhost"],"user_handle_secret":"test-secret"}))].into())}).create().unwrap();
+    let mut app=Application::configure_at(root.clone()).with_config(|root,_|{let connection:serde_json::Value=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();Ok([("app".into(),json!({"key":"x".repeat(32)})),("database".into(),json!({"default":"primary","connections":{"primary":connection,"other":connection}})),("passkeys".into(),json!({"relying_party_id":"localhost","allowed_origins":["http://localhost"],"user_handle_secret":"test-secret"}))].into())}).create();
     app.boot().await.unwrap();
     let observer = Observe::default();
     for event in [ModelEvent::Saving, ModelEvent::Deleting] {

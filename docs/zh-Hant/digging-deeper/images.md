@@ -1,5 +1,7 @@
 # 影像處理
 
+圖片處理使用 `cargo build --features image`，需要 AVIF 時使用 `--features avif`。初始化時也可選擇 `image` 或 `avif` 後重新建置。完整預設包含兩者。關閉圖片處理後，上傳檔案仍可驗證尺寸。
+
 ## 讀取影像 {#reading-images}
 
 `file()` 在轉譯、複製、繼續變換、切換格式或驅動後仍保留原始上傳檔案。

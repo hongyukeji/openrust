@@ -40,7 +40,7 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let pending = || {
                         Reranking::of(["first", "second"])
@@ -240,7 +240,7 @@ async fn native_reranking_drivers_preserve_original_indexes() -> TestResult {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/rerank", || async {
                     let documents = ["Shipping", "Exchanges", "Returns"];
                     let query = "How do I return an item?";
@@ -318,7 +318,7 @@ async fn reranking_fake_intercepts_the_sdk_and_preserves_collection_items() -> T
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/fake-rerank", || async {
                     assert!(!Reranking::is_faked().unwrap());
                     let result = RankedDocument {

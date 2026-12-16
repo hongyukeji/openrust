@@ -168,7 +168,7 @@ async fn facade_and_manager_return_the_same_default_native_instance() {
     let root = Root::new();
     let resolved = Arc::new(Mutex::new(None));
     let captured = resolved.clone();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(configuration)
         .booted_sync(move |app| {
             let manager = app.container().make::<LogManager>().unwrap();
@@ -183,8 +183,7 @@ async fn facade_and_manager_return_the_same_default_native_instance() {
             *captured.lock().unwrap() = Some((manager, facade));
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let (manager, held) = resolved.lock().unwrap().take().unwrap();
     manager.forget_channel(None);

@@ -224,7 +224,7 @@ async fn start_custom_resource(
         mail.as_object_mut().unwrap().remove("__user_devices");
         std::fs::write(root.0.join("mail-config.json"), mail.to_string()).unwrap();
     }
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_config(if profile == "api" {
             api_configuration
         } else {
@@ -239,13 +239,14 @@ async fn start_custom_resource(
             #[cfg(feature = "socialite")]
             Box::new(socialite::FixtureProvider),
         ])
-        .with_routing(openrust::foundation::configuration::Routing::default().web(fixture_routes))
-        .with_middleware(|_middleware| {
+        .with_route_files(
+            openrust::foundation::configuration::Routing::default().web(fixture_routes),
+        )
+        .with_middleware(|_middleware, _| {
             #[cfg(feature = "sanctum")]
             _middleware.stateful_api();
         })
-        .create()
-        .unwrap();
+        .create();
     let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for relative in [
         "layout.blade.html",
@@ -475,7 +476,7 @@ async fn start_custom_resource(
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
     let service = transport.with_state(kernel.clone()).into_make_service();
-    Server {
+    let server = Server {
         address,
         mailer,
         task: tokio::spawn(async move {
@@ -483,7 +484,11 @@ async fn start_custom_resource(
         }),
         _root: root,
         _kernel: kernel,
-    }
+    };
+    // 套件模型会显式选择头像字段，所有用户路由都需要已安装的迁移。
+    #[cfg(feature = "sanctum")]
+    avatar::migrate_photos(&server).await;
+    server
 }
 struct Client {
     address: SocketAddr,
@@ -1148,7 +1153,8 @@ fn session_configuration(base: &std::path::Path) -> Value {
     let encrypt = std::env::var("USER_KIT_SESSION_ENCRYPT")
         .map(|value| value == "true")
         .unwrap_or(false);
-    json!({"driver":driver,"encrypt":encrypt,"cookie":"user_session","lottery":[0,100],"table":"sessions","files":base.join("sessions"),"prefix":format!("{}:",base.file_name().unwrap().to_string_lossy())})
+    // 会话覆盖完整的三小时密码确认边界，避免先因默认两小时会话过期退出。
+    json!({"driver":driver,"lifetime":240,"encrypt":encrypt,"cookie":"user_session","lottery":[0,100],"table":"sessions","files":base.join("sessions"),"prefix":format!("{}:",base.file_name().unwrap().to_string_lossy())})
 }
 
 #[tokio::test]
@@ -2236,6 +2242,24 @@ async fn account_proofs_reject_other_users_and_token_creation_cannot_expand_pare
 async fn account_cookie_management_uses_native_session_confirmation_and_csrf() {
     use openrust::support::facades::Facade as _;
     let server = start_security("full", true, true, "api").await;
+    // 在建立会话前冻结时钟，避免把已签发的会话直接推进数年。
+    openrust::support::facades::App::set_facade_application(
+        Some(server._kernel.get_application()),
+        async {
+            let clock = server
+                ._kernel
+                .get_application()
+                .make::<openrust::support::DateFactory>()
+                .await
+                .unwrap();
+            let at = "2030-01-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
+            clock.set_test_now(Some(openrust::support::Date::from_utc(
+                at,
+                jiff::tz::TimeZone::UTC,
+            )));
+        },
+    )
+    .await;
     let mut browser = Client {
         address: server.address,
         cookies: Default::default(),
@@ -2274,23 +2298,6 @@ async fn account_cookie_management_uses_native_session_confirmation_and_csrf() {
         403
     );
     browser.csrf = csrf;
-    openrust::support::facades::App::set_facade_application(
-        Some(server._kernel.get_application()),
-        async {
-            let clock = server
-                ._kernel
-                .get_application()
-                .make::<openrust::support::DateFactory>()
-                .await
-                .unwrap();
-            let at = "2030-01-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
-            clock.set_test_now(Some(openrust::support::Date::from_utc(
-                at,
-                jiff::tz::TimeZone::UTC,
-            )));
-        },
-    )
-    .await;
     // 原生密码确认写入Session时间及套件快照，不向Cookie客户端签发PAT证明。
     assert_eq!(
         browser
@@ -5016,6 +5023,11 @@ async fn peek_auth_mail_envelope(server: &Server) -> (String, String) {
             .as_str()
             .expect("认证通知必须使用原生加密载荷");
         let clear = String::from_utf8(Crypt::decrypt_string(encrypted).unwrap()).unwrap();
+        let delivery: Value = serde_json::from_str(&clear).unwrap();
+        assert_eq!(delivery["delivery"]["channel"], "mail");
+        assert!(!clear.contains("queued-mail@example.test"));
+        let mail = delivery["payload"].as_str().expect("邮件应保持独立加密");
+        let clear = String::from_utf8(Crypt::decrypt_string(mail).unwrap()).unwrap();
         assert!(!clear.contains("producer-user"));
         assert!(!clear.contains("producer-secret"));
         job.release(std::time::Duration::ZERO).await.unwrap();
@@ -5221,8 +5233,39 @@ async fn auth_mail_queue_disabled_verification_never_queues_delayed_verification
     );
 }
 
-#[path = "../../../app/models/user.rs"]
-mod unrelated_verification_user;
+// 用独立的认证类型验证策略边界，无需再加载应用的用户模块。
+use openrust::auth::{AuthFuture, AuthResult};
+
+#[derive(Clone, openrust::auth::Authenticatable)]
+struct VerificationAdmin {
+    id: u64,
+    email: String,
+    email_verified_at: bool,
+    password: Option<openrust::hash::PasswordHash>,
+    remember_token: Option<openrust::auth::RememberToken>,
+}
+
+impl openrust::contracts::auth::MustVerifyEmail for VerificationAdmin {
+    fn has_verified_email(&self) -> bool {
+        self.email_verified_at
+    }
+
+    fn mark_email_as_verified(&mut self) -> AuthFuture<'_, AuthResult<bool>> {
+        Box::pin(async move { Ok(!std::mem::replace(&mut self.email_verified_at, true)) })
+    }
+
+    fn mark_email_as_unverified(&mut self) -> AuthFuture<'_, AuthResult<bool>> {
+        Box::pin(async move { Ok(std::mem::take(&mut self.email_verified_at)) })
+    }
+
+    fn send_email_verification_notification(&self) -> AuthFuture<'_, AuthResult<()>> {
+        Box::pin(openrust::auth::notifications::VerifyEmail::send(self))
+    }
+
+    fn get_email_for_verification(&self) -> &str {
+        &self.email
+    }
+}
 
 #[tokio::test]
 async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {
@@ -5245,10 +5288,13 @@ async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {
     let mut user = <app::models::User as Model>::new_instance(Default::default()).unwrap();
     user.set_attribute("id", DbValue::Integer(70));
     user.set_attribute("email", DbValue::Text("suite-policy@example.test".into()));
-    let mut other =
-        <unrelated_verification_user::User as Model>::new_instance(Default::default()).unwrap();
-    other.set_attribute("id", DbValue::Integer(71));
-    other.set_attribute("email", DbValue::Text("admin-policy@example.test".into()));
+    let other = VerificationAdmin {
+        id: 71,
+        email: "admin-policy@example.test".into(),
+        email_verified_at: false,
+        password: None,
+        remember_token: None,
+    };
     App::set_facade_application(Some(disabled._kernel.get_application()), async {
         VerifyEmail::create_url_using(|_| Ok("https://admin.example.test/verify".into())).unwrap();
         VerifyEmail::send(&user).await.unwrap();
@@ -5259,10 +5305,9 @@ async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {
             1,
             "其他具体用户不受套件开关影响"
         );
-        VerifyEmail::send_when::<unrelated_verification_user::User>(
-            disabled._kernel.get_application(),
-            |_| Err(openrust::auth::AuthError::Configuration("拒绝发送")),
-        )
+        VerifyEmail::send_when::<VerificationAdmin>(disabled._kernel.get_application(), |_| {
+            Err(openrust::auth::AuthError::Configuration("拒绝发送"))
+        })
         .unwrap();
         assert!(VerifyEmail::send(&other).await.is_err());
         assert_eq!(

@@ -55,7 +55,7 @@ fn app() -> TestApp {
         builder.with_config(|_,_|Ok([
             ("app".into(),serde_json::json!({"env":"testing","locale":"en","fallback_locale":"en","debug":true,"key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
             ("session".into(),serde_json::json!({"driver":"array","cookie":"assertion-session","lifetime":120}))
-        ].into())).with_middleware(|middleware| { middleware.prevent_request_forgery(["fixture"], false, false); }).with_routing(Routing::default().web(|| {
+        ].into())).with_middleware(|middleware, _| { middleware.prevent_request_forgery(["fixture"], false, false); }).with_route_files(Routing::default().web(|| {
             Route::post("/fixture",
                 fixture_response,
             )?;

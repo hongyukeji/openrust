@@ -283,10 +283,9 @@ fn style_tables_cli_driver() {
     use std::io::Write as _;
     let c: Value = serde_json::from_str(&std::env::var("STYLE_TABLE_CLI").unwrap()).unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register))
+        .create();
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(app.boot()).unwrap();
     print!("STYLE_TABLE_BEGIN");
@@ -347,10 +346,9 @@ async fn real_http_style_tables_and_definition_errors_recover_and_remain_isolate
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

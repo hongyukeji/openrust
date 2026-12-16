@@ -68,7 +68,7 @@ fn greeting(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 透過 [`app.supported_locales`](#available-locales) 設定即可限制語言、指定順序或啟用非檔案來源。需要在程式碼中覆寫設定時，在 `bootstrap/app.rs` 的 `with_middleware` 中明確指定候選：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.set_locale(&["en", "fr", "de"]).expect("語言標籤有效");
 })
 ```
@@ -210,7 +210,7 @@ Accept-Language: zh-Hans
 `locale_using` 可為目前應用程式的中介軟體實例設定同步回呼。例如優先讀取指定請求標頭，缺少時依序嘗試 URL、受保護的偏好 Cookie 與標頭協商：
 
 ```rust
-.with_middleware(|middleware| {
+.with_middleware(|middleware, _| {
     middleware.locale_using(|request| {
         Ok(request.try_header("X-Locale")?.map(str::to_owned))
     });
@@ -244,7 +244,7 @@ pub fn register() -> Result<(), RoutingError> {
             .and_then(|value| value.as_str().map(str::to_owned)))
     });
     Route::group(RouteGroup::new().middleware(Arc::new(locale)), |router| {
-        router.get("/account", || Response::from("Account"))?;
+        router.get("/account", || Response::from("Account"));
         Ok(())
     })
 }

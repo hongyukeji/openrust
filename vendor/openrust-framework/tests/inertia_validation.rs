@@ -52,13 +52,13 @@ fn fixture() -> TestApp {
                 ("app".into(), json!({"name":"Example","locale":"en","fallback_locale":"en","key":"a".repeat(32),"url":"https://example.test"})),
                 ("session".into(), json!({"driver":"array"})),
             ].into()))
-            .with_routing(Routing::default().web(|router: &mut Router| {
+            .with_route_files(Routing::default().web(|router: &mut Router| {
                 let middleware = inertia::middleware(Pages { all: false });
                 let all_messages = inertia::middleware(Pages { all: true });
-                router.get("/form", form)?.middleware(middleware.clone());
-                router.get("/signup", form)?.middleware(all_messages.clone());
-                router.post("/form", validate_email)?.middleware(middleware);
-                router.post("/signup", taken_email)?.middleware(all_messages);
+                router.get("/form", form).middleware(middleware.clone());
+                router.get("/signup", form).middleware(all_messages.clone());
+                router.post("/form", validate_email).middleware(middleware);
+                router.post("/signup", taken_email).middleware(all_messages);
                 Ok(())
             }))
     }).unwrap();

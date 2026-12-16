@@ -135,14 +135,14 @@ async fn start(
 ) {
     let root = tempfile::tempdir().unwrap();
     let trace = Arc::new(Trace::default());
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"url":"https://example.test","key":"a".repeat(32),"locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_middleware(move |m| {
+        .with_middleware(move |m, _| {
             m.prepend_to_priority_list(
                 [TypeId::of::<SubstituteBindings>()],
                 TypeId::of::<Defaults>(),
@@ -152,7 +152,7 @@ async fn start(
                 m.priority([TypeId::of::<SubstituteBindings>()]);
             }
         })
-        .with_routing(Routing::new(|app| {
+        .with_route_files(Routing::new(|app| {
             let mut r = Router::new();
             let trace = app.container().make::<Trace>().unwrap();
             let binding_trace = trace.clone();
@@ -163,19 +163,18 @@ async fn start(
                     Ok(Some(true))
                 })
             });
-            r.get("/check/{id}", inspect)?
+            r.get("/check/{id}", inspect)
                 .middleware(Arc::new(After(trace.clone())))
                 .middleware(Arc::new(SubstituteBindings))
                 .middleware(Arc::new(Defaults(trace)));
             r.get("/{locale}/articles/{article}", || {
                 Response::empty(StatusCode::NO_CONTENT)
-            })?
+            })
             .name("article")
             .set_action("ArticleController@show")?;
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     app.container().instance(trace.clone()).unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();

@@ -127,9 +127,7 @@ async fn sibling_overlays_restore_outer_fields_after_error_cancellation_and_pani
 
 #[tokio::test]
 async fn application_tasks_use_distinct_repository_instances() {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let container = app.container();
     assert!(container.make::<Repository>().is_err());
@@ -207,7 +205,7 @@ async fn native_context_facade_macros_share_request_fields_without_leaking_hidde
         testing::TestApp,
     };
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || {
                 assert!(Context::missing_hidden("token").unwrap());
                 Context::add_many(fields("public", json!("visible"))).unwrap();
@@ -267,7 +265,7 @@ async fn native_context_values_and_captured_scope_share_http_lifecycle() {
     assert!(Context::current().is_none());
     assert!(std::panic::catch_unwind(context::all).is_err());
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || async {
                 assert!(!context::has("tenant"));
                 let scope = Context::current().unwrap();
@@ -342,7 +340,7 @@ async fn native_once_shares_values_errors_and_inflight_work_per_http_request() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || async {
                 let scope = context::Context::current().unwrap();
                 let other = tokio::spawn(scope.scope(count()));
@@ -480,7 +478,7 @@ async fn once_attribute_memoizes_arguments_patterns_and_associated_functions() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || async {
                 let names = || ("Ada".to_owned(), "Lovelace".to_owned());
                 assert_eq!(lookup(1, names()).await.unwrap(), "1: Ada Lovelace");
@@ -523,7 +521,7 @@ async fn application_scope_boots_once_and_exposes_services_and_routes() {
     let root = tempfile::tempdir().unwrap();
     let boots = Arc::new(AtomicUsize::new(0));
     let boot_counter = boots.clone();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -534,7 +532,7 @@ async fn application_scope_boots_once_and_exposes_services_and_routes() {
         .with_services(|services| {
             services.instance(42_u64);
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/status", status)?;
             Ok(())
         }))
@@ -542,8 +540,7 @@ async fn application_scope_boots_once_and_exposes_services_and_routes() {
             boot_counter.fetch_add(1, Ordering::SeqCst);
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert!(!app.is_booted());
 
     let mut borrowed = String::new();
@@ -581,14 +578,13 @@ async fn application_scope_does_not_invoke_its_callback_when_boot_fails() {
 
     let root = tempfile::tempdir().unwrap();
     let create = || {
-        Application::configure(root.path().to_owned())
+        Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Err(ConfigError::UnknownMacro(
                     "scope configuration probe".into(),
                 ))
             })
             .create()
-            .unwrap()
     };
     let app = create();
     let mut entered = false;
@@ -621,7 +617,7 @@ async fn application_scope_creates_a_fresh_context_and_restores_http_scope() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
+        builder.with_route_files(Routing::default().web(|| {
             Route::get("/", || async {
                 let app = App::get_facade_root().unwrap();
                 let request_scope = context::Context::current().unwrap();
@@ -739,7 +735,7 @@ async fn native_context_artisan_fixture() {
         context::get("value").unwrap()
     }
     let root = std::path::PathBuf::from(std::env::var_os("CONTEXT_ARTISAN_ROOT").unwrap());
-    let app = Application::configure(root.clone())
+    let app = Application::configure_at(root.clone())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_artisan_commands(|artisan| {
             artisan.command_with(
@@ -786,8 +782,7 @@ async fn native_context_artisan_fixture() {
             )?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     assert_eq!(
         app.handle_command(&["context:probe".into()]).await.unwrap(),
         0

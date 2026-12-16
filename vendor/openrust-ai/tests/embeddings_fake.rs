@@ -22,7 +22,7 @@ fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                 )]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/has-fake", || async {
                     Response::json(
                         StatusCode::OK,

@@ -40,10 +40,10 @@ fn register() -> Result<(), RoutingError> {
         |router| {
             router.group_with(RouteGroup::new().name("reports."), |router| {
                 router
-                    .get("/reports/{id?}", report)?
+                    .get("/reports/{id?}", report)
                     .name("show")
                     .defaults("id", "7");
-                router.post("/reports/{id?}", report)?.name("update");
+                router.post("/reports/{id?}", report).name("update");
                 Ok(())
             })
         },
@@ -51,7 +51,7 @@ fn register() -> Result<(), RoutingError> {
     Route::group(
         RouteGroup::new().domain("other.test").prefix("admin"),
         |router| {
-            router.get("/reports/{id?}", report)?.defaults("id", "99");
+            router.get("/reports/{id?}", report).defaults("id", "99");
             Ok(())
         },
     )?;
@@ -129,7 +129,7 @@ async fn cached_and_invalid_indexes_preserve_http_routing() {
 }
 
 fn configure(root: &Path) -> Application {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|_, _| {
             Ok([
                 (
@@ -140,14 +140,13 @@ fn configure(root: &Path) -> Application {
             ]
             .into())
         })
-        .with_routing(
+        .with_route_files(
             Routing::default()
                 .web(register)
                 .web(register_callbacks)
                 .routes(register_catalog),
         )
         .create()
-        .unwrap()
 }
 
 async fn check_routes(root: &Path, cached: bool) {
@@ -235,8 +234,8 @@ fn register_catalog(router: &mut Router) -> Result<(), RoutingError> {
         .prefix("/v1")
         .prefix("/catalog")
         .domain("example.test")
-        .group(|router| {
-            router.get("/status", || "catalog")?;
+        .try_group(|router| {
+            router.get("/status", || "catalog");
             Ok(())
         })
 }
@@ -245,10 +244,10 @@ fn register_callbacks(router: &mut Router) -> Result<(), RoutingError> {
     router
         .prefix("/callbacks")
         .without_middleware::<PreventRequestForgery>()
-        .group(|router| {
-            router.post("/provider", || "callback")?;
+        .try_group(|router| {
+            router.post("/provider", || "callback");
             Ok(())
         })?;
-    router.post("/normal", || "normal")?;
+    router.post("/normal", || "normal");
     Ok(())
 }

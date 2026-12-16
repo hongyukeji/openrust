@@ -154,7 +154,7 @@ async fn chat_page_renders_every_bundled_locale() {
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
             })
             .with_providers(vec![Box::new(ChatServiceProvider)])
-            .with_routing(Routing::default().web(|| register_login("/login")))
+            .with_route_files(Routing::default().web(|| register_login("/login")))
     })
     .unwrap();
     app.boot().await.unwrap();
@@ -225,7 +225,7 @@ async fn chat_routes_are_registered_only_when_enabled() {
                     .into())
                 })
                 .with_providers(providers)
-                .with_routing(Routing::default().web(match login_path {
+                .with_route_files(Routing::default().web(match login_path {
                     Some("/login") => || register_login("/login"),
                     Some("/auth/login") => || register_login("/auth/login"),
                     Some(_) => || register_login("/accounts/sign-in"),

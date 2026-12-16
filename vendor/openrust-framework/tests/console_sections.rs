@@ -357,10 +357,10 @@ fn section_handles_cannot_cross_outputs_and_bound_style_retains_own_configuratio
 #[ignore = "由真实Artisan父消费者驱动"]
 fn sections_cli_fixture() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let mut app = Application::configure(std::env::var_os("TABLE_SECTIONS_ROOT").unwrap().into())
-        .with_routing(Routing::default().commands(register))
-        .create()
-        .unwrap();
+    let mut app =
+        Application::configure_at(std::env::var_os("TABLE_SECTIONS_ROOT").unwrap().into())
+            .with_route_files(Routing::default().commands(register))
+            .create();
     runtime.block_on(app.boot()).unwrap();
     let args = [
         "tables:sections".into(),
@@ -439,10 +439,9 @@ async fn real_http_section_append_and_invalid_output_recover() {
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(register).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(register).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

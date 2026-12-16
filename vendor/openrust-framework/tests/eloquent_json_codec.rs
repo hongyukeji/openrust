@@ -83,9 +83,7 @@ impl Model for Record {
 }
 
 async fn application(config: &Document, marker: Option<&'static str>) -> (Application, Connection) {
-    let mut app = Application::configure(std::env::temp_dir())
-        .create()
-        .unwrap();
+    let mut app = Application::configure_at(std::env::temp_dir()).create();
     app.boot().await.unwrap();
     let container = app.container();
     let repository = container.get::<dyn Repository>("config").unwrap();

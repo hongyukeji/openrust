@@ -142,15 +142,9 @@ pub(super) fn load(
         */
         "migrations": {"table": "migrations", "update_date_on_publish": true},
 
-        /*
-        |--------------------------------------------------------------------------
-        | Redis 连接
-        |--------------------------------------------------------------------------
-        |
-        | 默认连接使用 REDIS_DB。未设置 REDIS_CACHE_DB 时，缓存连接沿用 REDIS_DB。
-        |
-        */
-        "redis": {
+    });
+    if openrust::foundation::starter::REDIS_ENABLED {
+        config["redis"] = json!({
             "client": get(env, "REDIS_CLIENT", "redis")?,
             "options": {
                 "cluster": get(env, "REDIS_CLUSTER", "redis")?,
@@ -159,8 +153,8 @@ pub(super) fn load(
             },
             "default": redis_connection(env, "REDIS_DB", 0)?,
             "cache": redis_connection(env, "REDIS_CACHE_DB", get(env, "REDIS_DB", 0)?)?,
-        },
-    });
+        });
+    }
     let connections = config["connections"].as_object_mut().unwrap();
     if default == "postgres" {
         connections.insert(default.into(), connections["pgsql"].clone());

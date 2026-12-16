@@ -1,6 +1,9 @@
 use std::sync::{Arc, RwLock};
 use std::{future::Future, io, path::PathBuf, time::SystemTime};
 
+#[cfg(feature = "s3")]
+use super::{AwsS3V3Adapter, TemporaryDownloadUrl};
+#[cfg(feature = "s3")]
 use aws_sdk_s3::operation::{
     get_object::builders::GetObjectFluentBuilder, put_object::builders::PutObjectFluentBuilder,
 };
@@ -9,9 +12,9 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use crate::http::{HeaderMap, Response, UploadedFile};
 
 use super::{
-    AwsS3V3Adapter, FilesystemError, FilesystemFuture, FilesystemReader, FilesystemResult,
-    LocalFilesystemAdapter, TemporaryDownloadUrl, TemporaryUploadUrl, TemporaryUploadUrlOptions,
-    TemporaryUrlOptions, Visibility, WriteOptions, download::OpenedFile, is_staging_name,
+    FilesystemError, FilesystemFuture, FilesystemReader, FilesystemResult, LocalFilesystemAdapter,
+    TemporaryUploadUrl, TemporaryUploadUrlOptions, TemporaryUrlOptions, Visibility, WriteOptions,
+    download::OpenedFile, is_staging_name,
 };
 
 type TemporaryUrlBuilder<Options, Output> = dyn for<'a> Fn(&'a str, SystemTime, Options) -> FilesystemFuture<'a, FilesystemResult<Output>>
@@ -33,6 +36,7 @@ pub struct FilesystemAdapter {
 
 enum Driver {
     Local(LocalFilesystemAdapter),
+    #[cfg(feature = "s3")]
     S3(Box<AwsS3V3Adapter>),
     Custom(Arc<dyn crate::contracts::filesystem::Cloud>),
 }
@@ -56,6 +60,7 @@ impl FilesystemAdapter {
         }
     }
 
+    #[cfg(feature = "s3")]
     pub(super) fn s3(
         driver: AwsS3V3Adapter,
         throw: bool,
@@ -123,10 +128,21 @@ impl FilesystemAdapter {
         }
     }
 
+    fn is_s3(&self) -> bool {
+        #[cfg(feature = "s3")]
+        {
+            matches!(self.driver, Driver::S3(_))
+        }
+        #[cfg(not(feature = "s3"))]
+        {
+            false
+        }
+    }
+
     pub fn provides_temporary_urls(&self) -> bool {
         self.signed_route.is_some()
             || matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
-            || matches!(self.driver, Driver::S3(_))
+            || self.is_s3()
             || self
                 .temporary_url_builder
                 .read()
@@ -137,7 +153,7 @@ impl FilesystemAdapter {
     pub fn provides_temporary_upload_urls(&self) -> bool {
         self.signed_route.is_some()
             || matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
-            || matches!(self.driver, Driver::S3(_))
+            || self.is_s3()
             || self
                 .temporary_upload_url_builder
                 .read()
@@ -210,6 +226,7 @@ impl FilesystemAdapter {
                 }
                 self.temporary_local_url(path, expiration, false)
             }
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.temporary_url(path, expiration, options).await,
         }
     }
@@ -246,11 +263,13 @@ impl FilesystemAdapter {
                     headers: HeaderMap::new(),
                 })
             }
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.temporary_upload_url(path, expiration, options).await,
         }
     }
 
     /// Presigns an S3 GET with SDK options. The disk supplies the bucket and key.
+    #[cfg(feature = "s3")]
     pub async fn temporary_download_request(
         &self,
         path: &str,
@@ -260,6 +279,7 @@ impl FilesystemAdapter {
         validate_path(path)?;
         let expiration = expiration.into().time();
         match &self.driver {
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => {
                 disk.temporary_download_request(path, expiration, configure)
                     .await
@@ -269,6 +289,7 @@ impl FilesystemAdapter {
     }
 
     /// Presigns an S3 PUT with SDK options. The disk supplies the bucket and key.
+    #[cfg(feature = "s3")]
     pub async fn temporary_upload_request(
         &self,
         path: &str,
@@ -278,6 +299,7 @@ impl FilesystemAdapter {
         validate_path(path)?;
         let expiration = expiration.into().time();
         match &self.driver {
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => {
                 disk.temporary_upload_request(path, expiration, configure)
                     .await
@@ -360,11 +382,13 @@ impl FilesystemAdapter {
         validate_path(path)?;
         Ok(match &self.driver {
             Driver::Local(disk) => disk.root().join(path),
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => PathBuf::from(disk.key(path)),
             Driver::Custom(disk) => PathBuf::from(disk.path(path)?),
         })
     }
 
+    #[cfg(feature = "image")]
     pub fn image(
         self: &Arc<Self>,
         path: impl Into<String>,
@@ -412,6 +436,7 @@ impl FilesystemAdapter {
                     Ok(from == to)
                 }
             }
+            #[cfg(feature = "s3")]
             (Driver::S3(a), Driver::S3(b)) => Ok(a.same_object(path, b, destination)),
             (Driver::Custom(a), Driver::Custom(b)) => Ok(Arc::ptr_eq(a, b) && path == destination),
             _ => Ok(false),
@@ -433,6 +458,7 @@ impl FilesystemAdapter {
         source.rename(path.into(), destination.into()).await
     }
 
+    #[cfg(feature = "s3")]
     pub(crate) async fn copy_from_disk(
         &self,
         source: &Self,
@@ -440,6 +466,7 @@ impl FilesystemAdapter {
         destination: &str,
     ) -> FilesystemResult<bool> {
         match (&self.driver, &source.driver) {
+            #[cfg(feature = "s3")]
             (Driver::S3(target), Driver::S3(origin)) => {
                 target.copy_from(origin, path, destination).await
             }
@@ -455,6 +482,7 @@ impl FilesystemAdapter {
         if let Driver::Custom(disk) = &self.driver {
             return self.or_default(disk.copy(from, to).await);
         }
+        #[cfg(feature = "s3")]
         if let Driver::S3(disk) = &self.driver {
             return self.or_default(disk.copy(from, to).await.map(|()| true));
         }
@@ -604,6 +632,7 @@ impl FilesystemAdapter {
     pub(crate) fn public_url(&self, path: &str) -> FilesystemResult<String> {
         validate_path(path)?;
         self.check_mount(path)?;
+        #[cfg(feature = "s3")]
         if let Driver::S3(disk) = &self.driver {
             return disk.url(path, self.url.as_deref());
         }
@@ -619,7 +648,14 @@ impl FilesystemAdapter {
             .collect::<Vec<_>>()
             .join("/");
         let url = format!("{}/{encoded}", base.trim_end_matches('/'));
-        Ok(if base.starts_with('/') {
+        Ok(if base.starts_with('/') && self.nested_mounts.is_some() {
+            // 挂载点是从站点根开始的完整路径，应用子目录已经包含在内。
+            let root = crate::url::to("/");
+            let origin = url::Url::parse(&root)
+                .map_err(|_| FilesystemError::InvalidConfiguration)?
+                .origin();
+            format!("{}{url}", origin.ascii_serialization())
+        } else if base.starts_with('/') {
             crate::url::to(&url)
         } else {
             url
@@ -636,6 +672,7 @@ impl FilesystemAdapter {
                 Some(base) => format!("{}/{path}", base.trim_end_matches('/')),
                 None => format!("/storage/{}", path.strip_prefix("public/").unwrap_or(path)),
             }),
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.url(path, self.url.as_deref()),
             Driver::Custom(disk) => match self.url.as_deref() {
                 Some(base) => Ok(format!("{}/{path}", base.trim_end_matches('/'))),
@@ -692,6 +729,7 @@ impl FilesystemAdapter {
                     last_modified: metadata.modified().ok(),
                 })
             }
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.metadata(path).await,
             Driver::Custom(disk) => Ok(crate::storage::Metadata {
                 size: disk.size(path).await?,
@@ -761,6 +799,7 @@ impl FilesystemAdapter {
                     reader: Box::new(reader.take(count)),
                 }
             }
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.open_range(path, range).await?,
             Driver::Custom(disk) => OpenedFile {
                 last_modified: None,
@@ -804,6 +843,7 @@ impl FilesystemAdapter {
                 .read(path.into())
                 .await
                 .map(|reader| (Box::new(reader) as FilesystemReader, None)),
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk
                 .open(path)
                 .await
@@ -947,6 +987,7 @@ impl FilesystemAdapter {
                 return super::custom_filesystem::write(disk.as_ref(), path, reader, options).await;
             }
             Driver::Local(disk) => disk.write(path.into(), reader, options.visibility).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.write(path, reader, options.visibility).await,
         };
         result.map(|()| true)
@@ -957,7 +998,9 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.exists(path.into(), None).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) if disk.file_exists(path).await? => Ok(true),
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.directory_exists(path).await,
             Driver::Custom(disk) => disk.exists(path).await,
         }
@@ -972,6 +1015,7 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.exists(path.into(), Some(false)).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.file_exists(path).await,
             Driver::Custom(disk) => disk.file_exists(path).await,
         }
@@ -982,6 +1026,7 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.exists(path.into(), Some(true)).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.directory_exists(path).await,
             Driver::Custom(disk) => disk.directory_exists(path).await,
         }
@@ -1010,6 +1055,7 @@ impl FilesystemAdapter {
         directories: bool,
     ) -> crate::stream::BoxStream<'a, FilesystemResult<String>> {
         match &self.driver {
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.entries(path, recursive, directories),
             Driver::Local(disk) => disk.entries(path.to_owned(), recursive, directories),
             Driver::Custom(disk) => disk.list_entries(path, recursive, directories),
@@ -1031,6 +1077,7 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.list(path.to_owned(), recursive, directories).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => {
                 use crate::stream::TryStreamExt as _;
                 let mut entries: Vec<_> = disk
@@ -1051,6 +1098,7 @@ impl FilesystemAdapter {
         if let Driver::Custom(disk) = &self.driver {
             return self.or_default(disk.make_directory(path).await);
         }
+        #[cfg(feature = "s3")]
         if let Driver::S3(disk) = &self.driver {
             return self.or_default(disk.make_directory(path).await.map(|()| true));
         }
@@ -1066,6 +1114,7 @@ impl FilesystemAdapter {
         if let Driver::Custom(disk) = &self.driver {
             return self.or_default(disk.delete_directory(path).await);
         }
+        #[cfg(feature = "s3")]
         if let Driver::S3(disk) = &self.driver {
             return self.or_default(disk.delete_directory(path).await.map(|()| true));
         }
@@ -1084,6 +1133,7 @@ impl FilesystemAdapter {
         let result = match &self.driver {
             Driver::Custom(_) => unreachable!("自定义驱动已处理"),
             Driver::Local(disk) => disk.delete(path.into()).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.delete(path).await,
         };
         self.or_default(result.map(|()| true))
@@ -1094,6 +1144,7 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.get_visibility(path.into()).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.get_visibility(path).await,
             Driver::Custom(disk) => disk.get_visibility(path).await,
         }
@@ -1112,6 +1163,7 @@ impl FilesystemAdapter {
         let result = match &self.driver {
             Driver::Custom(_) => unreachable!("自定义驱动已处理"),
             Driver::Local(disk) => disk.set_visibility(path.into(), visibility).await,
+            #[cfg(feature = "s3")]
             Driver::S3(disk) => disk.set_visibility(path, visibility).await,
         };
         self.or_default(result.map(|()| true))

@@ -113,7 +113,7 @@ fn handler_resources(route: &mut Router) -> Result<(), RoutingError> {
         .parameters([("records", "id")])
         .middleware_for(Action::Show, ResourceTrace)
         .register()?;
-    route.get("/resource-link", resource_link)?;
+    route.get("/resource-link", resource_link);
     Ok(())
 }
 
@@ -141,7 +141,7 @@ async fn handler_resources_keep_action_order_identity_and_group_options() {
     assert!(entries[5].action.ends_with("::resource_item"));
 
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(handler_resources))
+        builder.with_route_files(Routing::default().routes(handler_resources))
     })
     .unwrap();
     app.artisan(["route:list", "--json"])
@@ -179,7 +179,7 @@ async fn handler_resources_keep_action_order_identity_and_group_options() {
 #[tokio::test]
 async fn deferred_resource_configuration_errors_stop_application_boot() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().routes(|route: &mut Router| {
+        builder.with_route_files(Routing::default().routes(|route: &mut Router| {
             resource!(self::handlers::member).single();
             Ok(())
         }))
@@ -561,12 +561,11 @@ fn web_config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Conf
 async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
     let temp = tempfile::tempdir().unwrap();
     let application = || {
-        Application::configure(temp.path().to_owned())
+        Application::configure_at(temp.path().to_owned())
             .with_config(web_config)
             .with_providers(vec![Box::new(FixtureProvider)])
-            .with_routing(Routing::default().web(web))
+            .with_route_files(Routing::default().web(web))
             .create()
-            .unwrap()
     };
     assert_eq!(
         application()
@@ -720,10 +719,10 @@ fn resource_options(router: &mut Router) -> Result<(), RoutingError> {
             json!({"action": "Closure", "parameters": []}),
         )
     };
-    router.get("/early/photos/popular", supplemental)?;
+    router.get("/early/photos/popular", supplemental);
     router.resource("early/photos", resource().only(&[Show]))?;
     router.resource("late/photos", resource().only(&[Show]))?;
-    router.get("/late/photos/popular", supplemental)?;
+    router.get("/late/photos/popular", supplemental);
     Ok(())
 }
 
@@ -761,12 +760,11 @@ fn options_facade() -> Result<(), RoutingError> {
 async fn resource_route_options_keep_static_priority_and_nested_parameters_over_tcp() {
     let temp = tempfile::tempdir().unwrap();
     let application = || {
-        Application::configure(temp.path().to_owned())
+        Application::configure_at(temp.path().to_owned())
             .with_config(web_config)
             .with_providers(vec![Box::new(FixtureProvider)])
-            .with_routing(Routing::default().web(options_facade))
+            .with_route_files(Routing::default().web(options_facade))
             .create()
-            .unwrap()
     };
     assert_eq!(
         application()
@@ -835,12 +833,10 @@ impl openrust::routing::InvokableController for Photos {
 #[test]
 fn invokable_dispatcher_registers_a_controller_type_without_a_method_pointer() {
     let mut router = Router::new();
-    router
-        .post(
-            "/provision",
-            openrust::routing::ControllerDispatcher::<Photos>::invokable(),
-        )
-        .unwrap();
+    router.post(
+        "/provision",
+        openrust::routing::ControllerDispatcher::<Photos>::invokable(),
+    );
     let routes = router.get_routes();
     assert_eq!(routes.len(), 1);
     assert_eq!(routes[0].action, std::any::type_name::<Photos>());

@@ -7,25 +7,25 @@ use openrust::{
 use serde_json::json;
 
 fn duplicate(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{year?}/{month?}", || "optional report")?;
-    router.get("/reports/{year}", || "specific report")?;
+    router.get("/reports/{year?}/{month?}", || "optional report");
+    router.get("/reports/{year}", || "specific report");
     Ok(())
 }
 
 fn duplicate_root(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/{page?}", || "optional page")?;
-    router.get("/", || "root")?;
+    router.get("/{page?}", || "optional page");
+    router.get("/", || "root");
     Ok(())
 }
 
 fn valid(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/reports/{year?}/{month?}", || "report")?;
-    router.post("/reports/{year}", || "save")?;
-    router.get("/mixed/{lang?}/page", || "middle segment")?;
-    router.get("/mixed/page", || "literal")?;
-    router.get("/up/{tail?}", || "optional health path")?;
+    router.get("/reports/{year?}/{month?}", || "report");
+    router.post("/reports/{year}", || "save");
+    router.get("/mixed/{lang?}/page", || "middle segment");
+    router.get("/mixed/page", || "literal");
+    router.get("/up/{tail?}", || "optional health path");
     router.group_with(RouteGroup::new().domain("staff.example.test"), |router| {
-        router.get("/reports/{year}", || "staff report")?;
+        router.get("/reports/{year}", || "staff report");
         Ok(())
     })?;
     Ok(())
@@ -41,11 +41,10 @@ async fn detects_a_path_shared_by_trailing_optional_and_required_routes() {
         ),
         (duplicate_root, "/"),
     ] {
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().routes(routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().routes(routes))
+            .create();
         let BootstrapError::RoutingFailed { source } = app.boot().await.unwrap_err() else {
             panic!("expected route registration error");
         };
@@ -61,7 +60,7 @@ async fn distinct_methods_and_domains_can_use_an_expanded_path() {
     let fixture = TestApp::create(|builder| {
         builder
             .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-            .with_routing(Routing::default().routes(valid).health("/up"))
+            .with_route_files(Routing::default().routes(valid).health("/up"))
     })
     .unwrap();
     let app = fixture.app();
@@ -107,10 +106,8 @@ async fn distinct_methods_and_domains_can_use_an_expanded_path() {
 #[tokio::test]
 async fn standalone_router_preserves_required_route_priority_for_the_same_method() {
     let mut router = Router::new();
-    router
-        .get("/reports/{year?}/{month?}", || "optional report")
-        .unwrap();
-    router.get("/reports/{year}", || "specific report").unwrap();
+    router.get("/reports/{year?}/{month?}", || "optional report");
+    router.get("/reports/{year}", || "specific report");
     let mut request = Request::from(
         axum::http::Request::get("/reports/2026")
             .body(Body::empty())

@@ -153,7 +153,7 @@ fn show(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 fn register(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/articles/{article}", show)?.set_action(SHOW)?;
+    router.get("/articles/{article}", show).set_action(SHOW)?;
     Ok(())
 }
 

@@ -118,18 +118,11 @@ Artisan 可以创建或移除 `filesystems.links` 配置的链接。默认链接
 
 #### 提供本地文件（OpenRust 扩展）
 
-默认 `routes/web.rs` 按以下顺序挂载：
+框架自动提供应用的 `public/` 目录。默认将 `storage/app/public` 挂载到 `/storage`，无需修改 `routes/web.rs` 或创建软链接。`/storage/private/local` 下的私有文件需要有效签名。
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
+用 `APP_PUBLIC_PATH` 指定网站目录，或启动前调用 `use_public_path()` 覆盖。相对路径按应用根目录解析。`FILESYSTEM_PUBLIC_ROOT` 决定公开存储的目录。`FILESYSTEM_PUBLIC_URL` 可使用站内路径或同源地址改变挂载路径，外部 CDN 地址不额外挂载本地目录。
 
-`web` 磁盘描述网站目录，根目录默认是 `public`，URL 默认是 `app.url`。在 `config/filesystems.rs` 中通过 `FILESYSTEM_WEB_ROOT` 和 `FILESYSTEM_WEB_URL` 覆盖默认值。`FILESYSTEM_WEB_ROOT` 优先指定网站磁盘根目录；未设置时使用 `APP_PUBLIC_PATH`（默认 `public`）。相对路径基于应用根目录，绝对路径直接使用。空字符串或全空白值会导致配置加载失败。应用使用 `web.root` 作为 `public_path()`；启动前调用 `use_public_path()` 会覆盖目录并同步 `web.root`。两个挂载统一使用 `static_disk`，读取本地磁盘根目录，并从 `url` 提取完整挂载路径。例如，`FILESYSTEM_PUBLIC_URL=/storage/tmp/` 将 `storage/app/public/photo.jpg` 暴露在 `/storage/tmp/photo.jpg`。绝对 URL 必须与 `app.url` 同源，协议、主机或有效端口不同会导致 HTTP 引导失败。
-
-两个磁盘挂载在 Unix 上都要求文件公开且各级目录可遍历，并拒绝符号链接、写入临时文件及具有多个硬链接的文件。如果 `public/storage` 是符号链接，`web` 磁盘会跳过它，由 `public` 磁盘直接从其配置的根目录提供文件。
-
-应用路由优先于静态文件。静态挂载按声明顺序查找，文件不存在时继续查找后续挂载。默认顺序下，同为 `/storage/photo.jpg` 时，`public/storage/photo.jpg` 优先于 `storage/app/public/photo.jpg`。服务支持 GET、HEAD、MIME 类型、`Last-Modified` 和 `If-Modified-Since`。不列出目录，拒绝路径穿越及逃逸挂载根目录的符号链接。缺失文件使用应用的正常 404 策略。
+请求依次匹配业务路由、最具体的存储挂载、网站公共目录、扩展包资源和兜底路由。若 `public/storage/photo.jpg` 和 `storage/app/public/photo.jpg` 同时存在，`/storage/photo.jpg` 只由后者响应。挂载内文件缺失或无权访问时返回 404，不再查找网站目录。
 
 参阅[路由](../the-basics/routing.md#挂载静态目录)和[公共文件配置](../getting-started/configuration.md#公共文件)。
 

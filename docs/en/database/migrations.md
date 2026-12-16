@@ -26,7 +26,7 @@ pub(crate) const fn entries() -> &'static [MigrationEntry] {
 }
 ```
 
-Paths are relative to the Cargo manifest. The macro discovers and sorts migration files. The application passes `database::migrations::entries()` to `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
+Paths are relative to the Cargo manifest. The macro discovers and sorts migration files. The application passes `migrations()` to `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
 
 Repeated `with_migrations` calls append groups. If two application migrations have the same filename stem, even in different directories, `try_create()` returns `StartupError::Migrations` listing all duplicate names. `create()` still returns a `Result`. Provider and route checks run during asynchronous `boot()`.
 
@@ -52,7 +52,7 @@ The default application embeds its schema snapshots when Cargo builds the binary
 ```rust
 use openrust::{database::schema, foundation::Application};
 
-let builder = Application::configure(base_path)
+let builder = Application::configure_at(base_path)
     .with_schema(schema!("database/schema"));
 ```
 

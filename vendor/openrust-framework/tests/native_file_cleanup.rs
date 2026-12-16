@@ -14,7 +14,7 @@ async fn suppress_body(request: &mut Request, next: BorrowedNext<'_>) -> Respons
 #[tokio::test]
 async fn disposable_files_remain_for_headers_and_errors_but_are_removed_after_sending() {
     let mut app = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().api(|| {
+        builder.with_route_files(Routing::default().api(|| {
             Route::get("/export", || {
                 File::download("disposable.txt").delete_after_send()
             })?;

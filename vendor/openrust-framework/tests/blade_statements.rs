@@ -132,7 +132,7 @@ fn routes(
     _: &openrust::foundation::Application,
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
-    router.get("/case/{id}", http_case)?;
+    router.get("/case/{id}", http_case);
     Ok(router)
 }
 fn http_case(
@@ -176,14 +176,13 @@ fn config(
 #[tokio::test]
 async fn actual_http_preserves_outputs_errors_json_html_and_recovery() {
     let root = Root::new();
-    let mut app = openrust::foundation::Application::configure(root.0.clone())
+    let mut app = openrust::foundation::Application::configure_at(root.0.clone())
         .with_config(config)
-        .with_routing(openrust::foundation::configuration::Routing::new(routes))
+        .with_route_files(openrust::foundation::configuration::Routing::new(routes))
         .with_exceptions(|e| {
             e.should_render_json_when(|r, _| r.expects_json());
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     use openrust::contracts::{container::Container as _, foundation::Application as _};
     configure(&app.container().make::<Factory>().unwrap());

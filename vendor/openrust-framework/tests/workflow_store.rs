@@ -106,7 +106,7 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/start-link", || async {
                     let id = ReplayWorkflow.start().await?;
                     let link = workflow::resume_url("replay-approval", 2u32)?.to_string();
@@ -267,10 +267,9 @@ async fn workflow_worker_artisan_fixture() {
     use std::{ffi::OsString, path::PathBuf};
 
     let root = PathBuf::from(std::env::var_os("WORKFLOW_WORKER_FIXTURE").unwrap());
-    let app = openrust::Application::configure(root)
+    let app = openrust::Application::configure_at(root)
         .with_config(workflow_worker_config)
-        .create()
-        .unwrap();
+        .create();
     let arguments = [
         "queue:work",
         "database",
@@ -769,7 +768,7 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
                 schedule.command_args("workflow:recover", []).every_minute();
                 Ok(())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/timed-start", || async {
                     let id = TimedWorkflow.start().claim("timed-inbox").await?;
                     assert_eq!(
@@ -866,7 +865,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         builder
             .with_config(workflow_worker_config)
             .with_migrations(MIGRATIONS)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/start-worker", || async {
                     let id = ReplayWorkflow.start().on_queue("workflow").await?;
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
@@ -1386,7 +1385,7 @@ async fn workflow_default_registration_and_failed_hook_resolve_services() {
             .with_services(|services| {
                 services.instance(Cleanup::default());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/workflow-cleanup", || async {
                     let id = CleanupWorkflow { order: 42 }.start().await?;
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
@@ -1894,7 +1893,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
                     config.insert("queue".into(), json!({"default":"sync"}));
                     Ok(config)
                 })
-                .with_routing(Routing::default().web(|| {
+                .with_route_files(Routing::default().web(|| {
                     Route::get("/start-fake", || async {
                         let id = FakeWorkflow { value: 42 }.start().await?;
                         Ok::<_, openrust::Error>(openrust::http::Response::json(
@@ -2012,7 +2011,7 @@ async fn workflow_public_start_and_resume_dispatch_through_queue() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/workflow-start", || async {
                     let Started::New(id) = ReplayWorkflow
                         .start()
@@ -2089,7 +2088,7 @@ async fn workflow_advance_replays_steps_and_waits_in_http_consumer() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/workflow-advance", || async {
                     let store = workflow::store().await?;
                     let id = RunId::generate();
@@ -2185,7 +2184,7 @@ async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/workflow-operations", || async {
                     let store = workflow::store().await?;
                     let now = Timestamp::now();
@@ -2636,7 +2635,7 @@ async fn memory_store_is_shared_by_application_http_consumers() {
             .with_services(|services| {
                 services.instance(MemoryStore::default());
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/start", |store: Inject<MemoryStore>| async move {
                     let id = RunId::generate();
                     store.create(run(id, Timestamp::now())).await?;
@@ -2702,7 +2701,7 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
                     }
                 });
             })
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/start-named", || async {
                     store()
                         .await?

@@ -118,18 +118,11 @@ Create or remove the links configured in `filesystems.links` with Artisan. The d
 
 #### Serving local files (OpenRust extension)
 
-The default `routes/web.rs` contains these mounts, in this order:
+The framework serves the application’s `public/` directory automatically. It mounts `storage/app/public` at `/storage` by default. No entry in `routes/web.rs` or symbolic link is required. Private files under `/storage/private/local` require a valid signature.
 
-```rust
-Route::static_disk("web")?;
-Route::static_disk("public")?;
-```
+Set `APP_PUBLIC_PATH` or call `use_public_path()` before boot to override the website directory. Relative paths resolve from the application root. `FILESYSTEM_PUBLIC_ROOT` selects the public storage directory. Use a local path or same-origin URL in `FILESYSTEM_PUBLIC_URL` to change the mount path. An external CDN URL does not expose a local mount.
 
-The `web` disk describes the website directory, with its root defaulting to `public` and its URL to `app.url`. Set `FILESYSTEM_WEB_ROOT` and `FILESYSTEM_WEB_URL` to override those defaults in `config/filesystems.rs`. `FILESYSTEM_WEB_ROOT` overrides the website disk root; when unset, it uses `APP_PUBLIC_PATH` (default `public`). Relative paths are resolved from the application root; absolute paths are used directly. Empty or whitespace-only values fail configuration loading. The application uses `web.root` for `public_path()`; calling `use_public_path()` before boot overrides the directory and updates `web.root`. Both mounts use `static_disk`, which reads the local disk root and derives the complete mount path from its `url`. For example, `FILESYSTEM_PUBLIC_URL=/storage/tmp/` exposes `storage/app/public/photo.jpg` at `/storage/tmp/photo.jpg`. Absolute URLs must have the same origin as `app.url`. A different scheme, host or effective port fails HTTP bootstrap.
-
-Both disk mounts require public files and traversable directories on Unix, and reject symbolic links, temporary files and files with multiple hard links. If `public/storage` is a symbolic link, the `web` disk skips it and the `public` disk serves files directly from its configured root.
-
-Application routes take precedence over static files. Static mounts are searched in declaration order and fall through when a file is missing. With the default order, `public/storage/photo.jpg` wins over `storage/app/public/photo.jpg` at `/storage/photo.jpg`. The server supports GET and HEAD, MIME types, `Last-Modified` and `If-Modified-Since`. It does not list directories, and rejects traversal and symlinks escaping the mount root. Missing files use the application's normal 404 policy.
+Requests try application routes, the most specific storage mount, the public directory, package assets and finally the fallback. When both `public/storage/photo.jpg` and `storage/app/public/photo.jpg` exist, only the latter serves `/storage/photo.jpg`. A missing or unauthorized file in the mount returns 404 without falling back to the public directory.
 
 See [routing](../the-basics/routing.md#mounting-a-static-directory) and [public file configuration](../getting-started/configuration.md#public-files).
 

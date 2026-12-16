@@ -70,10 +70,9 @@ impl Listener for Recorder {
 #[tokio::test]
 async fn native_command_events_keep_input_output_exit_code_and_exception_boundaries() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().into())
+    let mut app = Application::configure_at(root.path().into())
         .with_artisan_commands(commands)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let dispatcher = app.make::<openrust::events::Dispatcher>().await.unwrap();
     let trace = Arc::new(Mutex::new(Vec::new()));

@@ -799,12 +799,11 @@ async fn transport(
 }
 
 async fn server(root: &Root) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
-    let application = Application::configure(root.0.clone())
+    let application = Application::configure_at(root.0.clone())
         .with_config(config)
         .with_exceptions(configure_exceptions)
-        .with_routing(Routing::default().web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().web(routes))
+        .create();
     let mut kernel = Kernel::new(application);
     let listener = kernel.listen().await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -1038,12 +1037,11 @@ fn console_routes() -> Result<(), ConsoleError> {
 async fn artisan_logs_to_file_and_stderr() {
     const CHILD_ROOT: &str = "TEST_LOG_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
-        let application = Application::configure(PathBuf::from(root))
+        let application = Application::configure_at(PathBuf::from(root))
             .with_config(config)
             .with_exceptions(configure_exceptions)
-            .with_routing(Routing::default().commands(console_routes))
-            .create()
-            .unwrap();
+            .with_route_files(Routing::default().commands(console_routes))
+            .create();
         assert_eq!(
             application
                 .handle_command(&["log:probe".into()])

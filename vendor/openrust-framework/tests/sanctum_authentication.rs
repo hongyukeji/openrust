@@ -279,28 +279,28 @@ fn api() -> Result<(), RoutingError> {
     Route::group(
         RouteGroup::new().middleware_name("auth:restricted"),
         |router| {
-            router.get("/restricted", whoami)?;
+            router.get("/restricted", whoami);
             Ok(())
         },
     )?;
     Route::group(
         RouteGroup::new().middleware_name("auth:sanctum"),
         |router| {
-            router.get("/user", whoami)?;
-            router.get("/typed-user", typed_user)?;
+            router.get("/user", whoami);
+            router.get("/typed-user", typed_user);
             router
-                .get("/all", whoami)?
+                .get("/all", whoami)
                 .middleware_name("abilities:read,write");
             router
-                .get("/any", whoami)?
+                .get("/any", whoami)
                 .middleware_name("ability:write,read");
             router
-                .get("/scopes", whoami)?
+                .get("/scopes", whoami)
                 .middleware_name("scopes:read,write");
             router
-                .get("/scope", whoami)?
+                .get("/scope", whoami)
                 .middleware_name("scope:write,read");
-            router.post("/user", whoami)?;
+            router.post("/user", whoami);
             Ok(())
         },
     )
@@ -413,7 +413,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
     if custom_csrf {
         std::fs::write(root.path().join("custom-csrf"), "").unwrap();
     }
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|root, _| Ok([
             ("app".into(), json!({"key":"a".repeat(32),"debug":true,"locale":"en"})),
             ("session".into(), json!({"driver":"array","cookie":"sanctum_test","lottery":[0,100],"same_site":"strict","http_only":false})),
@@ -427,14 +427,14 @@ async fn verify_with_fingerprints<const KEY: u8>(
                 "providers":{"users":{"driver":"eloquent","model":"SanctumUser"}}
             })),
         ].into()))
-        .with_middleware(move |middleware| {
+        .with_middleware(move |middleware, _| {
             // app.url 用于验证 SPA 域名，实际 HTTP 监听在回环地址。
             middleware.trust_hosts(&[r"^127\.0\.0\.1$"], false).unwrap();
             if stateful { middleware.stateful_api(); }
             middleware.alias("custom-csrf", Arc::new(CustomCsrf));
         })
-        .with_routing(Routing::default().api(api).web(web::<KEY>))
-        .create().unwrap();
+        .with_route_files(Routing::default().api(api).web(web::<KEY>))
+        .create();
     app.boot().await.unwrap();
     let config = app.container().get::<dyn Repository>("config").unwrap();
     config.set("database.default", json!("fixture")).unwrap();
@@ -930,7 +930,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
         );
         transaction.roll_back(None).await.unwrap();
         transaction_connection
-            .table(&tokens.get_table())
+            .table(tokens.get_table())
             .r#where("tokenable_type", "=", "transaction_owner")
             .delete()
             .await
@@ -1670,9 +1670,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
                 .is_none()
         );
         let prune_events = TokenEvents::default();
-        let mut console = Application::configure(root.path().to_path_buf())
-            .create()
-            .unwrap();
+        let mut console = Application::configure_at(root.path().to_path_buf()).create();
         console.boot().await.unwrap();
         prune_events.register::<KEY>(&console);
         let config = console.container().get::<dyn Repository>("config").unwrap();
@@ -1763,7 +1761,7 @@ mod installed_api_routes;
 #[tokio::test]
 async fn sanctum_checks_configured_request_guard_without_a_session() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().canonicalize().unwrap())
+    let mut app = Application::configure_at(root.path().canonicalize().unwrap())
         .with_config(|_, _| {
             Ok([
                 ("app".into(), json!({"locale":"en"})),
@@ -1780,9 +1778,8 @@ async fn sanctum_checks_configured_request_guard_without_a_session() {
             ]
             .into())
         })
-        .with_routing(Routing::default().api(installed_api_routes::register))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().api(installed_api_routes::routes))
+        .create();
     app.boot().await.unwrap();
     let auth = app.container().make::<AuthManager>().unwrap();
     auth.via_request("trusted-header", |request| {
@@ -1867,7 +1864,7 @@ async fn acting_as_isolated_to_test_app_and_selected_guard() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().api(|| {
+            .with_route_files(Routing::default().api(|| {
                 api()?;
                 Route::get("/default", whoami)?;
                 Route::get("/token-ability", token_ability)?;

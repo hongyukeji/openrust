@@ -239,10 +239,9 @@ fn actual_artisan_node_factories_propagate_failures_and_exit_codes() {
 fn tree_nodes_cli_driver() {
     use openrust::foundation::{Application, configuration::Routing};
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(command))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(command))
+        .create();
     let mut args = vec!["trees:nodes".into(), "--no-ansi".into()];
     if std::env::var("TREE_NODES_FAIL").unwrap() == "1" {
         args.push("--fail".into());
@@ -286,10 +285,9 @@ async fn real_http_nodes_factory_error_recovers_and_parallel_requests_remain_iso
         kernel.handle_transport(request).await
     }
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
-        .with_routing(Routing::default().commands(command).web(routes))
-        .create()
-        .unwrap();
+    let app = Application::configure_at(root.path().into())
+        .with_route_files(Routing::default().commands(command).web(routes))
+        .create();
     let mut kernel = openrust::foundation::http::Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -185,7 +185,7 @@ fn submit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 }
 fn routes(_: &Application) -> Result<Router, openrust::routing::RoutingError> {
     let mut router = Router::new();
-    router.post("/email", submit)?;
+    router.post("/email", submit);
     Ok(router)
 }
 async fn transport(
@@ -200,7 +200,7 @@ async fn serve(
 ) -> (SocketAddr, JoinHandle<()>, tempfile::TempDir, Arc<Factory>) {
     use axum::handler::Handler as _;
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -208,13 +208,12 @@ async fn serve(
             )]
             .into())
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.skip_trim_strings_when(|_| true);
             middleware.convert_empty_strings_to_null(|_| true);
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     app.boot().await.unwrap();
     let factory = app.make::<Factory>().await.unwrap();
     factory.fake_dns_lookups(fake);

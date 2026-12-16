@@ -230,23 +230,22 @@ async fn send(
 #[tokio::test]
 async fn any_of_matches_fixed_php_scalar_and_field_groups_over_real_http() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
+    let app = Application::configure_at(root.path().to_owned())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"locale":"en","supported_locales":[]}),
             )]))
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
-            r.post("/case/{index}", validate)?;
-            r.post("/files", files)?;
-            r.post("/probe", probe)?;
-            r.post("/mixed", mixed)?;
+            r.post("/case/{index}", validate);
+            r.post("/files", files);
+            r.post("/probe", probe);
+            r.post("/mixed", mixed);
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -356,20 +355,19 @@ async fn any_of_children_use_the_mysql_factory_and_write_presence_connection() {
     let root = tempfile::tempdir().unwrap();
     let base = root.path().join(&prefix);
     std::fs::create_dir(&base).unwrap();
-    let app = Application::configure(base)
+    let app = Application::configure_at(base)
         .with_config(|base, _| {
             Ok(database_config(
                 &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })
-        .with_routing(Routing::new(|_| {
+        .with_route_files(Routing::new(|_| {
             let mut r = Router::new();
-            r.post("/database", database)?;
+            r.post("/database", database);
             Ok(r)
         }))
-        .create()
-        .unwrap();
+        .create();
     let (address, server) = serve(app).await;
     for (body, status) in [
         (r#"{"value":1}"#, 200),

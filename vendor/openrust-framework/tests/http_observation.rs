@@ -68,15 +68,15 @@ fn slow(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/ok", ok)?.name("observed");
-    router.get("/matched/{id}", ok)?.name("observed.parameter");
-    router.get("/error", error)?;
-    router.get("/stream", stream)?;
-    router.get("/slow", slow)?;
-    router.post("/diagnostic", diagnostic)?;
-    router.get("/query-diagnostic", query_diagnostic)?;
-    router.get("/query-diagnostic-owned", query_diagnostic_owned)?;
-    router.get("/database-error-location", database_error_location)?;
+    router.get("/ok", ok).name("observed");
+    router.get("/matched/{id}", ok).name("observed.parameter");
+    router.get("/error", error);
+    router.get("/stream", stream);
+    router.get("/slow", slow);
+    router.post("/diagnostic", diagnostic);
+    router.get("/query-diagnostic", query_diagnostic);
+    router.get("/query-diagnostic-owned", query_diagnostic_owned);
+    router.get("/database-error-location", database_error_location);
     Ok(router)
 }
 
@@ -255,7 +255,7 @@ async fn request_debug_and_observed_payload_mask_validation_credentials() {
 #[tokio::test]
 async fn managed_database_error_reports_query_location_over_tcp() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok([
                 (
@@ -272,9 +272,8 @@ async fn managed_database_error_reports_query_location_over_tcp() {
             ]
             .into())
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);
@@ -402,7 +401,7 @@ fn request_debug_does_not_poll_an_unread_body() {
     assert!(!debug.contains("name=visible"));
 }
 async fn kernel() -> (Kernel, Arc<Dispatcher>) {
-    let app = Application::configure(std::env::temp_dir())
+    let app = Application::configure_at(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -410,9 +409,8 @@ async fn kernel() -> (Kernel, Arc<Dispatcher>) {
             )]
             .into())
         })
-        .with_routing(Routing::new(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::new(routes))
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let events = kernel

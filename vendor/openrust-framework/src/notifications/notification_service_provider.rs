@@ -3,7 +3,6 @@ use std::sync::Arc;
 use crate::{
     container::ServiceKey,
     contracts::{
-        config::Repository,
         container::Container as _,
         notifications::{Dispatcher, Factory},
     },
@@ -25,9 +24,10 @@ impl ServiceProvider for NotificationServiceProvider {
             let container = app.container_handle();
             container
                 .singleton_named("notifications", |_| Ok(Arc::new(ChannelManager::default())))?;
+            #[cfg(feature = "sms")]
             container.singleton::<super::sms::SmsManager, _>(|container| {
                 Ok(Arc::new(super::sms::SmsManager::new(
-                    container.get::<dyn Repository>("config")?,
+                    container.get::<dyn crate::contracts::config::Repository>("config")?,
                 )))
             })?;
             container.alias("notifications", ServiceKey::typed::<ChannelManager>())?;
@@ -50,6 +50,7 @@ impl ServiceProvider for NotificationServiceProvider {
                 SendQueuedNotifications::NAME,
                 Arc::new(SendQueuedNotifications),
             )?;
+            #[cfg(feature = "sms")]
             container.make::<QueueManager>()?.register(
                 super::sms::NativeSmsDelivery::NAME,
                 Arc::new(super::sms::NativeSmsDelivery),

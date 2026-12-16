@@ -151,7 +151,7 @@ async fn http_unset_keeps_null_presence_and_restores_request_scoped_locale() {
             )]
             .into())
         })
-        .with_routing(
+        .with_route_files(
             openrust::foundation::configuration::Routing::default().web(|| {
                 openrust::support::facades::Route::get("/clear", clear_locale)?;
                 Ok(())
@@ -190,7 +190,9 @@ async fn artisan_uses_array_access_without_dropping_null_keys() {
         .purpose("验收配置下标入口")
     }
     let mut app = TestApp::create(|b| {
-        b.with_routing(openrust::foundation::configuration::Routing::default().commands(commands))
+        b.with_route_files(
+            openrust::foundation::configuration::Routing::default().commands(commands),
+        )
     })
     .unwrap();
     app.artisan(["fixture:config-offsets"])

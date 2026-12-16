@@ -401,6 +401,7 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
     Ok(())
 }
 
+#[cfg(feature = "bedrock")]
 #[tokio::test]
 async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), TestError> {
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";

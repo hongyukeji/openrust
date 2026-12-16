@@ -369,10 +369,9 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
 async fn run(config_json: JsonValue) -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     store_config(root.path(), config_json);
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(config)
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let events = Arc::new(AtomicUsize::new(0));
     for event in [
@@ -428,14 +427,13 @@ async fn sqlite_model_write_values_through_http() {
         root.path(),
         json!({"driver":"sqlite","database":"updates.sqlite"}),
     );
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(config)
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.patch("/document", update)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.patch("/document", update);
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     app.scope(async { seed(&Db::connection(None).unwrap()).await.unwrap() })
         .await;
@@ -497,15 +495,14 @@ async fn postgres_model_write_values_through_artisan() {
         let url = std::env::var("TEST_NEUTRAL_ARTISAN_POSTGRES_URL").unwrap();
         let root = tempfile::tempdir().unwrap();
         store_config(root.path(), json!({"url":url,"max_connections":2}));
-        let mut app = Application::configure(root.path().to_path_buf())
+        let mut app = Application::configure_at(root.path().to_path_buf())
             .with_config(config)
             .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Probe(CommandDefinition::new(clap::Command::new(
                     "db:update-model-values",
                 )))))
             })
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert_eq!(
             app.handle_command(&["db:update-model-values".into()])

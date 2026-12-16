@@ -77,7 +77,7 @@ async fn seed_items() -> ProviderResult {
 }
 
 fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
-    Application::configure(root.to_path_buf())
+    Application::configure_at(root.to_path_buf())
         .replace_env(Env::from_iter([
             ("APP_ENV", "testing"),
             ("TEST_DATABASE_URL", url),
@@ -95,7 +95,7 @@ fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> App
             ]
             .into())
         })
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router.get("/items", || async {
                 Ok::<_, HttpError>(Json(
                     Db::connection(None)?
@@ -103,7 +103,7 @@ fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> App
                         .count_column("*")
                         .await?,
                 ))
-            })?;
+            });
             Ok(())
         }))
         .with_migrations(migrations)
@@ -127,7 +127,7 @@ fn connection(app: &Application) -> Connection {
 
 async fn run_slot(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> String {
     __with_application(
-        fixture(root, url, migrations).create().unwrap(),
+        fixture(root, url, migrations).create(),
         "mysql_slot",
         async |app| {
             MakesHttpRequests::get(&app, "/items")
@@ -176,7 +176,7 @@ async fn reuses_mysql_and_rebuilds_after_implicit_commit_or_changed_build() {
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
     assert_seed_calls(root.path(), 1);
 
-    let app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
+    let app = fixture(root.path(), &url, MIGRATIONS).create();
     __with_application(app, "mysql_implicit_commit", async |app| {
         let database = connection(&app);
         assert_eq!(database.get_database_name(), first);
@@ -241,7 +241,7 @@ async fn simultaneous_and_externally_busy_slots_are_not_reassigned() {
     let barrier = Arc::new(tokio::sync::Barrier::new(2));
     let run = || {
         let barrier = barrier.clone();
-        let app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
+        let app = fixture(root.path(), &url, MIGRATIONS).create();
         __with_application(app, "parallel_mysql_slot", async move |app| {
             let database = connection(&app);
             assert_eq!(
@@ -299,8 +299,7 @@ async fn already_resolved_connection_preserves_ephemeral_cleanup() {
     let root = tempfile::tempdir().unwrap();
     let app = fixture(root.path(), &url, MIGRATIONS)
         .with_providers(vec![Box::new(ResolvesConnectionEarly)])
-        .create()
-        .unwrap();
+        .create();
     let name = __with_application(app, "resolved_mysql", async |app| {
         MakesHttpRequests::get(&app, "/items")
             .await
@@ -324,7 +323,7 @@ async fn killed_process_rolls_back_and_releases_mysql_slot() {
     let Some(url) = mysql_url() else { return };
     const CHILD_ROOT: &str = "MYSQL_SLOT_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT).map(PathBuf::from) {
-        let app = fixture(&root, &url, MIGRATIONS).create().unwrap();
+        let app = fixture(&root, &url, MIGRATIONS).create();
         __with_application(app, "terminated_mysql_slot", async |app| {
             let database = connection(&app);
             database
@@ -391,7 +390,7 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
         ))
         .await
         .unwrap();
-    let mut app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
+    let mut app = fixture(root.path(), &url, MIGRATIONS).create();
     let failure = app.boot().await.unwrap_err();
     let mut source: Option<&dyn std::error::Error> = Some(&failure);
     let mut identity_error = false;

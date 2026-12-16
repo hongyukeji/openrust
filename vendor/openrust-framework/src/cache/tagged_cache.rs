@@ -3,9 +3,11 @@ use std::{num::NonZeroU64, ops::Deref, sync::Arc};
 use crate::contracts::cache::{LockProvider, Store};
 
 use super::{
-    CacheError, CacheFuture, CacheResult, RedisStore, Repository, TagSet, Value,
-    engine::key_digest, memoized_store::MemoizedStore, redis_tagged_cache::RedisTaggedCache,
+    CacheError, CacheFuture, CacheResult, Repository, TagSet, Value, engine::key_digest,
+    memoized_store::MemoizedStore,
 };
+#[cfg(feature = "redis")]
+use super::{RedisStore, redis_tagged_cache::RedisTaggedCache};
 
 /// A cache repository scoped to an ordered list of tags.
 pub struct TaggedCache {
@@ -24,6 +26,7 @@ impl TaggedCache {
         }
     }
 
+    #[cfg(feature = "redis")]
     pub(super) fn redis(store: Arc<RedisStore>, names: &[&str]) -> Self {
         let tags = Arc::new(TagSet::redis(store, names));
         Self {
@@ -58,16 +61,24 @@ impl TaggedCache {
 
     /// Removes stale references from the selected Redis tags without clearing live values.
     pub async fn flush_stale(&self) -> CacheResult<bool> {
-        self.tags
-            .redis
-            .as_ref()
-            .ok_or(CacheError::StaleTagPruningUnsupported)?
-            .prune_selected()
-            .await?;
-        Ok(true)
+        #[cfg(not(feature = "redis"))]
+        {
+            Err(CacheError::StaleTagPruningUnsupported)
+        }
+        #[cfg(feature = "redis")]
+        {
+            self.tags
+                .redis
+                .as_ref()
+                .ok_or(CacheError::StaleTagPruningUnsupported)?
+                .prune_selected()
+                .await?;
+            Ok(true)
+        }
     }
 
     pub async fn tagged_item_key(&self, key: &str) -> CacheResult<String> {
+        #[cfg(feature = "redis")]
         if let Some(redis) = &self.tags.redis {
             return redis.item_key(key).await;
         }

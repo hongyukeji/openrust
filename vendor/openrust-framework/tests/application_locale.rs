@@ -63,7 +63,7 @@ impl Root {
         Self(path)
     }
     async fn kernel(&self, recorder: Arc<Recorder>) -> Kernel {
-        let application = Application::configure(self.0.clone())
+        let application = Application::configure_at(self.0.clone())
             .with_config(|_, env| {
                 Ok(BTreeMap::from([(
                     "app".into(),
@@ -73,11 +73,11 @@ impl Root {
                     }),
                 )]))
             })
-            .with_middleware(|middleware| {
+            .with_middleware(|middleware, _| {
                 middleware.set_locale(&[]).unwrap();
             })
             .with_providers(vec![Box::new(Observer(recorder))])
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/default", defaults)?;
                 Route::get("/invalid", invalid)?;
                 Route::get("/parent", parent_override)?;
@@ -87,8 +87,7 @@ impl Root {
                 Route::get("/greeting/{locale}", greeting)?;
                 Ok(())
             }))
-            .create()
-            .unwrap();
+            .create();
         let mut kernel = Kernel::new(application);
         kernel.bootstrap().await.unwrap();
         kernel
@@ -281,7 +280,7 @@ async fn tutorial_language_switches_are_isolated_between_requests_and_applicatio
 #[tokio::test]
 async fn application_instance_and_facade_share_locale_and_fallback_state() {
     let root = Root::new("en");
-    let application = Application::configure(root.0.clone()).create().unwrap();
+    let application = Application::configure_at(root.0.clone()).create();
     let mut kernel = Kernel::new(application);
     kernel.bootstrap().await.unwrap();
     let application = kernel.get_application();

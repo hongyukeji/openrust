@@ -31,17 +31,17 @@ pub(super) fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
     };
     Route::group(web(RouteGroup::new()), |router| {
         router
-            .get("/user/api-tokens", index::<M>)?
+            .get("/user/api-tokens", index::<M>)
             .name("user.api-tokens.index");
         Ok(())
     })?;
     let group = web(RouteGroup::new().middleware(std::sync::Arc::new(BusinessJson)));
     Route::group(group, |router| {
         router
-            .post("/user/api-tokens", store::<M>)?
+            .post("/user/api-tokens", store::<M>)
             .name("user.api-tokens.store");
         router
-            .delete("/user/api-tokens/{token}", destroy::<M>)?
+            .delete("/user/api-tokens/{token}", destroy::<M>)
             .name("user.api-tokens.destroy");
         Ok(())
     })

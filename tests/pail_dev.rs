@@ -89,14 +89,13 @@ async fn defaults_use_loaded_provider_identity_and_do_not_freeze_early_absence()
     let root = Root::new();
     let other = Root::new();
     let early = Arc::new(Mutex::new(Vec::new()));
-    let app = Application::configure(root.0.clone())
+    let app = Application::configure_at(root.0.clone())
         .with_providers(vec![
             Box::new(Early(early.clone())),
             Box::new(PailServiceProvider),
         ])
-        .create()
-        .unwrap();
-    let other = Application::configure(other.0.clone()).create().unwrap();
+        .create();
+    let other = Application::configure_at(other.0.clone()).create();
     assert!(!app.provider_is_loaded(type_name::<PailServiceProvider>()));
     let ((status, entries), (_, absent)) = tokio::join!(list(&app, &[]), list(&other, &[]));
     assert_eq!(status, 0);
@@ -151,13 +150,12 @@ async fn logs_obey_default_vendor_user_priorities_and_shared_filters() {
         "user",
     ] {
         let root = Root::new();
-        let app = Application::configure(root.0.clone())
+        let app = Application::configure_at(root.0.clone())
             .with_providers(vec![
                 Box::new(PailServiceProvider),
                 Box::new(Configure(mode)),
             ])
-            .create()
-            .unwrap();
+            .create();
         let (status, entries) = list(&app, &[]).await;
         assert_eq!(status, 0, "{mode}");
         match mode {
@@ -233,10 +231,9 @@ async fn loaded_provider_marks_successful_registration_before_boot_and_survives_
         } else {
             Box::new(Lazy { fail, boot_fail })
         };
-        let mut app = Application::configure(root.0.clone())
+        let mut app = Application::configure_at(root.0.clone())
             .with_providers(vec![provider])
-            .create()
-            .unwrap();
+            .create();
         app.boot().await.unwrap();
         assert!(!app.provider_is_loaded(type_name::<Lazy>()));
         assert!(app.make::<u32>().await.is_err());
@@ -301,21 +298,19 @@ impl ServiceProvider for RegistrationFailure {
 #[tokio::test]
 async fn failed_eager_and_cancelled_deferred_registrations_are_not_marked_loaded() {
     let root = Root::new();
-    let mut app = Application::configure(root.0.clone())
+    let mut app = Application::configure_at(root.0.clone())
         .with_providers(vec![
             Box::new(PailServiceProvider),
             Box::new(RegistrationFailure),
         ])
-        .create()
-        .unwrap();
+        .create();
     assert!(app.boot().await.is_err());
     assert!(app.provider_is_loaded(type_name::<PailServiceProvider>()));
     assert!(!app.provider_is_loaded(type_name::<RegistrationFailure>()));
     let other = Root::new();
-    let mut app = Application::configure(other.0.clone())
+    let mut app = Application::configure_at(other.0.clone())
         .with_providers(vec![Box::new(CancelledRegistration)])
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(100), app.make::<String>())

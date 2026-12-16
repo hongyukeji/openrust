@@ -57,8 +57,8 @@ async fn store(Valid(price): Valid<StorePrice>) -> Json<Value> {
 fn application(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
         .with_config(|_, _| Ok([("app".into(), json!({"env":"testing", "locale":"en"}))].into()))
-        .with_routing(Routing::default().api(|router: &mut Router| {
-            router.post("/prices", store)?;
+        .with_route_files(Routing::default().api(|router: &mut Router| {
+            router.post("/prices", store);
             Ok(())
         }))
 }
@@ -66,9 +66,7 @@ fn application(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[tokio::test]
 async fn typed_numeric_rules_distinguish_place_value_over_http() {
     let root = tempfile::tempdir().unwrap();
-    let app = application(Application::configure(root.path().to_owned()))
-        .create()
-        .unwrap();
+    let app = application(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let kernel = Arc::new(kernel);

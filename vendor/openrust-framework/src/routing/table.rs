@@ -41,9 +41,13 @@ impl RouteTable {
         if let Some(handler) = handler_id {
             #[cfg(feature = "minijinja")]
             if !self.handlers.contains_key(&handler) {
-                let suffixes = handler.name.as_bytes().windows(2).enumerate().filter_map(
-                    |(index, separator)| (separator == b"::").then(|| &handler.name[index + 2..]),
-                );
+                let suffixes = handler
+                    .name
+                    .as_bytes()
+                    .windows(2)
+                    .enumerate()
+                    .filter(|(_, separator)| *separator == b"::")
+                    .map(|(index, _)| &handler.name[index + 2..]);
                 for name in std::iter::once(handler.name).chain(suffixes) {
                     self.handler_names.entry(name).or_default().push(handler);
                 }

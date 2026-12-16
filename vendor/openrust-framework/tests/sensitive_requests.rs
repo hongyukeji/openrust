@@ -47,28 +47,27 @@ fn respond(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 #[tokio::test]
 async fn sensitive_routes_are_marked_before_global_middleware_and_do_not_leak_scope() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_path_buf())
+    let app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
                 json!({"env":"testing","locale":"en"}),
             )]))
         })
-        .with_middleware(|middleware| {
+        .with_middleware(|middleware, _| {
             middleware.append(Arc::new(InspectEarly));
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::group(openrust::routing::RouteGroup::new(), |router| {
                 router
-                    .get("/reset/{token}", respond)?
+                    .get("/reset/{token}", respond)
                     .middleware_name("sensitive");
                 Ok(())
             })?;
             Route::get("/ordinary", respond)?;
             Ok(())
         }))
-        .create()
-        .unwrap();
+        .create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     for path in ["/reset/SECRET?code=PRIVATE", "/ordinary", "/reset/OTHER"] {

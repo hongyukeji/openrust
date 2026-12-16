@@ -75,7 +75,7 @@ async fn lang_facade_can_add_literal_json_without_resolving_the_underlying_local
         support::facades::{App, Facade as _, Lang},
     };
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure(root.path().to_path_buf())
+    let mut app = Application::configure_at(root.path().to_path_buf())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -83,8 +83,7 @@ async fn lang_facade_can_add_literal_json_without_resolving_the_underlying_local
             )]
             .into())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app), async {
         Lang::add_json_lines(
@@ -154,7 +153,7 @@ async fn literal_runtime_defaults_survive_configured_source_refresh_and_release(
         r#"{"Sentence. With dots.":"file", "File only":"file retained"}"#,
     )
     .unwrap();
-    let mut app = Application::configure(root.path().to_owned())
+    let mut app = Application::configure_at(root.path().to_owned())
         .with_providers(vec![Box::new(Register)])
         .booting(|app| {
             let config = app.config()?;
@@ -166,8 +165,7 @@ async fn literal_runtime_defaults_survive_configured_source_refresh_and_release(
             )?;
             Ok(())
         })
-        .create()
-        .unwrap();
+        .create();
     app.boot().await.unwrap();
     let localizer = app.make::<Localizer>().await.unwrap();
     localizer

@@ -17,7 +17,7 @@ fn suffix() -> &'static str {
 
 fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
     let root = Application::infer_source_base_path(env!("CARGO_MANIFEST_DIR"))?;
-    Ok(Application::configure(root)
+    Ok(Application::configure_at(root)
         .with_config(|_, env| {
             Ok(std::collections::BTreeMap::from([(
                 "app".into(),
@@ -29,11 +29,11 @@ fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
             )]))
         })
         .with_packages(compiled::PACKAGES)
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::get("/native", render)?;
             Ok(())
         }))
-        .create()?)
+        .try_create()?)
 }
 
 fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

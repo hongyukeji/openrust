@@ -121,7 +121,7 @@ fn endpoint(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.get("/memo", endpoint)?;
+    router.get("/memo", endpoint);
     Ok(router)
 }
 
@@ -175,10 +175,10 @@ async fn redis_memoized_cache_expires_between_http_requests_and_worker_jobs() {
         return;
     };
     let mut fixture =
-        TestApp::create(|builder| builder.with_routing(Routing::new(routes))).unwrap();
+        TestApp::create(|builder| builder.with_route_files(Routing::new(routes))).unwrap();
     let mut kernel = Kernel::new(
-        Application::configure(fixture.root().to_owned())
-            .with_routing(Routing::new(routes))
+        Application::configure_at(fixture.root().to_owned())
+            .with_route_files(Routing::new(routes))
             .with_config(|base, _| {
                 let port = std::fs::read_to_string(base.join("redis-port")).unwrap();
                 Ok([
@@ -190,7 +190,7 @@ async fn redis_memoized_cache_expires_between_http_requests_and_worker_jobs() {
                     }})),
                 ].into())
             })
-            .create().unwrap(),
+            .create(),
     );
     std::fs::write(fixture.root().join("redis-port"), &port).unwrap();
     kernel.bootstrap().await.unwrap();

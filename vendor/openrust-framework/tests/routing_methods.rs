@@ -28,19 +28,19 @@ fn last(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn router_routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
-    router.post("/router/post/{id}", echo)?.name("create");
-    router.put("/router/put/{id}", echo)?;
-    router.patch("/router/patch/{id}", echo)?;
-    router.delete("/router/delete/{id}", echo)?;
-    router.options("/router/options/{id}", echo)?;
+    router.post("/router/post/{id}", echo).name("create");
+    router.put("/router/put/{id}", echo);
+    router.patch("/router/patch/{id}", echo);
+    router.delete("/router/delete/{id}", echo);
+    router.options("/router/options/{id}", echo);
     router.query("/router/query/{id}", echo)?;
-    router.get("/router/get/{id}", echo)?;
+    router.get("/router/get/{id}", echo);
     router.r#match(
         &[Method::from_bytes(b"post").unwrap()],
         "/router/lower/{id}",
         echo,
     )?;
-    router.any("/router/any/{id}", echo)?;
+    router.any("/router/any/{id}", echo);
     Ok(router)
 }
 
@@ -103,7 +103,7 @@ fn facade_routes() -> Result<(), RoutingError> {
 }
 
 fn application(root: &std::path::Path) -> Application {
-    Application::configure(root.to_owned())
+    Application::configure_at(root.to_owned())
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
@@ -111,9 +111,8 @@ fn application(root: &std::path::Path) -> Application {
             )]
             .into())
         })
-        .with_routing(Routing::new(router_routes).api(facade_routes))
+        .with_route_files(Routing::new(router_routes).api(facade_routes))
         .create()
-        .unwrap()
 }
 
 async fn transport(
@@ -157,7 +156,7 @@ async fn distinct_method_registration_orders_survive_route_cache() {
             assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
             assert_eq!(
                 response.parts().headers["allow"],
-                "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, QUERY"
+                "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"
             );
         }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -198,11 +197,11 @@ async fn distinct_method_registration_orders_survive_route_cache() {
                     .send()
                     .await
                     .unwrap();
-                if method == "TRACE" {
+                if matches!(method, "TRACE" | "QUERY") {
                     assert_eq!(response.status(), 405);
                     assert_eq!(
                         response.headers()["allow"],
-                        "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, QUERY"
+                        "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"
                     );
                 } else {
                     assert_eq!(response.status(), 200);
@@ -292,7 +291,7 @@ fn dedicated_methods_preserve_registration_errors_and_caller() {
     ));
     let mut router = Router::new();
     assert!(matches!(
-        router.post("/{invalid", echo),
+        router.try_on(&[openrust::http::Method::POST], "/{invalid", echo),
         Err(RoutingError::InvalidUri { .. })
     ));
     assert!(matches!(
@@ -300,7 +299,7 @@ fn dedicated_methods_preserve_registration_errors_and_caller() {
         Err(RoutingError::MissingMethods)
     ));
     let line = line!() + 1;
-    router.post("/x", echo).unwrap().name("create");
+    router.post("/x", echo).name("create");
     let info = &router.get_routes()[0];
     assert_eq!(info.path, format!("{}:{line}", file!()));
     assert_eq!(info.name.as_deref(), Some("create"));

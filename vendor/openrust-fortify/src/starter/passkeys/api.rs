@@ -520,7 +520,7 @@ pub(super) fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
                 ),
                 ("/auth/passkeys", login::<M>, "user.api.passkey.login"),
             ] {
-                let route = router.post(path, action)?;
+                let route = router.post(path, action);
                 if !throttle.is_empty() {
                     route.middleware_name(format!("throttle:{throttle}"));
                 }
@@ -528,7 +528,7 @@ pub(super) fn routes<M: HasApiTokens + TwoFactorAuthenticatable + Clone>()
             }
             macro_rules! route {
                 ($method:ident,$path:expr,$action:ident,$name:expr) => {
-                    let route = router.$method($path, $action::<M>)?;
+                    let route = router.$method($path, $action::<M>);
                     route.middleware_name("auth:sanctum").middleware(Arc::new(
                         crate::starter::client_middleware::UserModel::<M>::new(),
                     ));

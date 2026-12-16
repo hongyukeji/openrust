@@ -75,12 +75,11 @@ fn commands() -> Result<(), ConsoleError> {
 }
 
 fn application(root: &Path) -> Application {
-    let app = Application::configure(root.into())
+    let app = Application::configure_at(root.into())
         .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_event_manifest(DiscoverEvents::new(&[listeners]))
-        .with_routing(Routing::default().commands(commands).web(routes))
-        .create()
-        .unwrap();
+        .with_route_files(Routing::default().commands(commands).web(routes))
+        .create();
     use openrust::contracts::{container::Container as _, foundation::Application as _};
     app.container()
         .instance(Arc::new(Attempts::default()))

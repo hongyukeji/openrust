@@ -15,7 +15,6 @@ fn application() -> Application {
     app::testing::configure()
         .with_env("APP_NAME", "Example Application")
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = application)]
@@ -54,7 +53,7 @@ fn application_with_head() -> Application {
         .with_head(|settings, _| {
             settings.defaults(Head::new().title_template("%s | Example").canonical());
         })
-        .with_routing(Routing::default().routes(|router: &mut Router| {
+        .with_route_files(Routing::default().routes(|router: &mut Router| {
             router
                 .get("/article", || {
                     head::merge(Head::new().title("About"));
@@ -64,7 +63,6 @@ fn application_with_head() -> Application {
             Ok(())
         }))
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = application_with_head)]
@@ -123,7 +121,7 @@ fn catalog_application() -> Application {
         .with_head(|settings, _| {
             settings.defaults(Head::new().description("Application description"));
         })
-        .with_routing(Routing::default().web(|| {
+        .with_route_files(Routing::default().web(|| {
             Route::with_head(Head::new().meta("section", "Catalog")).group(|| {
                 Route::get("/catalog", || view("head-demo", ()))?
                     .with_head(Head::new().exact_title("Catalog"))?;
@@ -131,7 +129,6 @@ fn catalog_application() -> Application {
             })
         }))
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = catalog_application)]

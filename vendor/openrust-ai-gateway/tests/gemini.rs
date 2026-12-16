@@ -1392,7 +1392,7 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
         builder
             .with_providers(providers)
             .with_config(config)
-            .with_routing(Routing::default().web(|| {
+            .with_route_files(Routing::default().web(|| {
                 Route::get("/sdk-gemini", || async {
                     let response = agent("Please reply.")
                         .with_messages([

@@ -36,7 +36,6 @@ fn file_sqlite_application() -> Application {
     app::testing::configure()
         .with_env("DB_DATABASE", "database/database.sqlite")
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = file_sqlite_application)]
@@ -67,7 +66,7 @@ async fn add_author() -> ProviderResult {
 }
 
 fn application_with_author() -> Application {
-    app::testing::configure().seed(add_author).create().unwrap()
+    app::testing::configure().seed(add_author).create()
 }
 
 #[openrust::test(app = application_with_author)]
@@ -110,7 +109,6 @@ fn application_with_baseline() -> Application {
         .seed_once(baseline_author)
         .seed(baseline_author)
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = application_with_baseline)]
@@ -180,7 +178,6 @@ fn mysql_test_application() -> Application {
         .with_env("DB_CONNECTION", "mysql")
         .with_env("DB_URL", std::env::var("TEST_MYSQL_URL").unwrap())
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = mysql_test_application)]
@@ -267,7 +264,6 @@ fn postgres_test_application() -> Application {
         .with_env("DB_CONNECTION", "pgsql")
         .with_env("DB_URL", std::env::var("TEST_POSTGRES_URL").unwrap())
         .create()
-        .unwrap()
 }
 
 #[openrust::test(app = postgres_test_application)]

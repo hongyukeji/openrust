@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "sms")]
 use serde_json::Value;
 
 /// The outcome of a provider submission, before carrier confirmation.
@@ -65,6 +66,7 @@ impl SmsSubmission {
         true
     }
 
+    #[cfg(feature = "sms")]
     pub(in crate::notifications) fn from_response(provider: &str, response: &Value) -> Self {
         let ids = match provider {
             "telnyx" => response.pointer("/data/id").into_iter().collect(),

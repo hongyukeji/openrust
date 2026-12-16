@@ -8,7 +8,7 @@ use crate::{
 
 use super::{
     FilesystemAdapter, FilesystemManager, FilesystemResult, LocalDiskConfig, LocalPermissions,
-    S3DiskConfig, WriteOptions,
+    WriteOptions,
 };
 
 /// Resolves storage disks in the current application scope.
@@ -89,7 +89,8 @@ impl Storage {
         Self::get_facade_root()?.build_with_permissions(config, permissions)
     }
 
-    pub fn build_s3(config: S3DiskConfig) -> FilesystemResult<Arc<FilesystemAdapter>> {
+    #[cfg(feature = "s3")]
+    pub fn build_s3(config: super::S3DiskConfig) -> FilesystemResult<Arc<FilesystemAdapter>> {
         Self::get_facade_root()?.build_s3(config)
     }
 
