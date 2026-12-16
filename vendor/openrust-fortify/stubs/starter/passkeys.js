@@ -1,453 +1,506 @@
-function e(e) {
-	let t = new Uint8Array(e), n = "";
-	for (let e of t) n += String.fromCharCode(e);
-	return btoa(n).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+// node_modules/@simplewebauthn/browser/esm/helpers/bufferToBase64URLString.js
+function bufferToBase64URLString(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let str = "";
+  for (const charCode of bytes) {
+    str += String.fromCharCode(charCode);
+  }
+  const base64String = btoa(str);
+  return base64String.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
-function t(e) {
-	let t = e.replace(/-/g, "+").replace(/_/g, "/"), n = (4 - t.length % 4) % 4, r = t.padEnd(t.length + n, "="), i = atob(r), a = new ArrayBuffer(i.length), o = new Uint8Array(a);
-	for (let e = 0; e < i.length; e++) o[e] = i.charCodeAt(e);
-	return a;
+
+// node_modules/@simplewebauthn/browser/esm/helpers/base64URLStringToBuffer.js
+function base64URLStringToBuffer(base64URLString) {
+  const base64 = base64URLString.replace(/-/g, "+").replace(/_/g, "/");
+  const padLength = (4 - base64.length % 4) % 4;
+  const padded = base64.padEnd(base64.length + padLength, "=");
+  const binary = atob(padded);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return buffer;
 }
-function n() {
-	return r.stubThis(globalThis?.PublicKeyCredential !== void 0 && typeof globalThis.PublicKeyCredential == "function");
+
+// node_modules/@simplewebauthn/browser/esm/helpers/browserSupportsWebAuthn.js
+function browserSupportsWebAuthn() {
+  return _browserSupportsWebAuthnInternals.stubThis(globalThis?.PublicKeyCredential !== void 0 && typeof globalThis.PublicKeyCredential === "function");
 }
-var r = { stubThis: (e) => e };
-function i(e) {
-	let { id: n } = e;
-	return {
-		...e,
-		id: t(n),
-		transports: e.transports
-	};
-}
-function a(e) {
-	return e === "localhost" || /^((xn--[a-z0-9-]+|[a-z0-9]+(-[a-z0-9]+)*)\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/i.test(e);
-}
-var o = class extends Error {
-	constructor({ message: e, code: t, cause: n, name: r }) {
-		super(e, { cause: n }), Object.defineProperty(this, "code", {
-			enumerable: !0,
-			configurable: !0,
-			writable: !0,
-			value: void 0
-		}), this.name = r ?? n.name, this.code = t;
-	}
+var _browserSupportsWebAuthnInternals = {
+  stubThis: (value) => value
 };
-function s({ error: e, options: t }) {
-	let { publicKey: n } = t;
-	if (!n) throw Error("options was missing required publicKey property");
-	if (e.name === "AbortError") {
-		if (t.signal instanceof AbortSignal) return new o({
-			message: "Registration ceremony was sent an abort signal",
-			code: "ERROR_CEREMONY_ABORTED",
-			cause: e
-		});
-	} else if (e.name === "ConstraintError") {
-		if (n.authenticatorSelection?.requireResidentKey === !0) return new o({
-			message: "Discoverable credentials were required but no available authenticator supported it",
-			code: "ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT",
-			cause: e
-		});
-		if (t.mediation === "conditional" && n.authenticatorSelection?.userVerification === "required") return new o({
-			message: "User verification was required during automatic registration but it could not be performed",
-			code: "ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE",
-			cause: e
-		});
-		if (n.authenticatorSelection?.userVerification === "required") return new o({
-			message: "User verification was required but no available authenticator supported it",
-			code: "ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT",
-			cause: e
-		});
-	} else if (e.name === "InvalidStateError") return new o({
-		message: "The authenticator was previously registered",
-		code: "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED",
-		cause: e
-	});
-	else if (e.name === "NotAllowedError") return new o({
-		message: e.message,
-		code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
-		cause: e
-	});
-	else if (e.name === "NotSupportedError") return n.pubKeyCredParams.filter((e) => e.type === "public-key").length === 0 ? new o({
-		message: "No entry in pubKeyCredParams was of type \"public-key\"",
-		code: "ERROR_MALFORMED_PUBKEYCREDPARAMS",
-		cause: e
-	}) : new o({
-		message: "No available authenticator supported any of the specified pubKeyCredParams algorithms",
-		code: "ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG",
-		cause: e
-	});
-	else if (e.name === "SecurityError") {
-		let t = globalThis.location.hostname;
-		if (!a(t)) return new o({
-			message: `${globalThis.location.hostname} is an invalid domain`,
-			code: "ERROR_INVALID_DOMAIN",
-			cause: e
-		});
-		if (n.rp.id !== t) return new o({
-			message: `The RP ID "${n.rp.id}" is invalid for this domain`,
-			code: "ERROR_INVALID_RP_ID",
-			cause: e
-		});
-	} else if (e.name === "TypeError") {
-		if (n.user.id.byteLength < 1 || n.user.id.byteLength > 64) return new o({
-			message: "User ID was not between 1 and 64 characters",
-			code: "ERROR_INVALID_USER_ID_LENGTH",
-			cause: e
-		});
-	} else if (e.name === "UnknownError") return new o({
-		message: "The authenticator was unable to process the specified options, or could not create a new credential",
-		code: "ERROR_AUTHENTICATOR_GENERAL_ERROR",
-		cause: e
-	});
-	return e;
+
+// node_modules/@simplewebauthn/browser/esm/helpers/toPublicKeyCredentialDescriptor.js
+function toPublicKeyCredentialDescriptor(descriptor) {
+  const { id } = descriptor;
+  return {
+    ...descriptor,
+    id: base64URLStringToBuffer(id),
+    /**
+     * `descriptor.transports` is an array of our `AuthenticatorTransportFuture` that includes newer
+     * transports that TypeScript's DOM lib is ignorant of. Convince TS that our list of transports
+     * are fine to pass to WebAuthn since browsers will recognize the new value.
+     */
+    transports: descriptor.transports
+  };
 }
-var c = new class {
-	constructor() {
-		Object.defineProperty(this, "controller", {
-			enumerable: !0,
-			configurable: !0,
-			writable: !0,
-			value: void 0
-		});
-	}
-	createNewAbortSignal() {
-		if (this.controller) {
-			let e = /* @__PURE__ */ Error("Cancelling existing WebAuthn API call for new one");
-			e.name = "AbortError", this.controller.abort(e);
-		}
-		let e = new AbortController();
-		return this.controller = e, e.signal;
-	}
-	cancelCeremony() {
-		if (this.controller) {
-			let e = /* @__PURE__ */ Error("Manually cancelling existing WebAuthn API call");
-			e.name = "AbortError", this.controller.abort(e), this.controller = void 0;
-		}
-	}
-}(), l = ["cross-platform", "platform"];
-function u(e) {
-	if (e && !(l.indexOf(e) < 0)) return e;
+
+// node_modules/@simplewebauthn/browser/esm/helpers/isValidDomain.js
+function isValidDomain(hostname) {
+  return (
+    // Consider localhost valid as well since it's okay wrt Secure Contexts
+    hostname === "localhost" || // Support punycode (ACE) or ascii labels and domains
+    /^((xn--[a-z0-9-]+|[a-z0-9]+(-[a-z0-9]+)*)\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/i.test(hostname)
+  );
 }
-async function d(r) {
-	!r.optionsJSON && r.challenge && (console.warn("startRegistration() was not called correctly. It will try to continue with the provided options, but this call should be refactored to use the expected call structure instead. See https://simplewebauthn.dev/docs/packages/browser#typeerror-cannot-read-properties-of-undefined-reading-challenge for more information."), r = { optionsJSON: r });
-	let { optionsJSON: a, useAutoRegister: o = !1 } = r;
-	if (!n()) throw Error("WebAuthn is not supported in this browser");
-	let l = {
-		...a,
-		challenge: t(a.challenge),
-		user: {
-			...a.user,
-			id: t(a.user.id)
-		},
-		excludeCredentials: a.excludeCredentials?.map(i)
-	}, d = {};
-	o && (d.mediation = "conditional"), d.publicKey = l, d.signal = c.createNewAbortSignal();
-	let p;
-	try {
-		p = await navigator.credentials.create(d);
-	} catch (e) {
-		throw s({
-			error: e,
-			options: d
-		});
-	}
-	if (!p) throw Error("Registration was not completed");
-	let { id: m, rawId: h, response: g, type: _ } = p, v;
-	typeof g.getTransports == "function" && (v = g.getTransports());
-	let y;
-	if (typeof g.getPublicKeyAlgorithm == "function") try {
-		y = g.getPublicKeyAlgorithm();
-	} catch (e) {
-		f("getPublicKeyAlgorithm()", e);
-	}
-	let b;
-	if (typeof g.getPublicKey == "function") try {
-		let t = g.getPublicKey();
-		t !== null && (b = e(t));
-	} catch (e) {
-		f("getPublicKey()", e);
-	}
-	let x;
-	if (typeof g.getAuthenticatorData == "function") try {
-		x = e(g.getAuthenticatorData());
-	} catch (e) {
-		f("getAuthenticatorData()", e);
-	}
-	return {
-		id: m,
-		rawId: e(h),
-		response: {
-			attestationObject: e(g.attestationObject),
-			clientDataJSON: e(g.clientDataJSON),
-			transports: v,
-			publicKeyAlgorithm: y,
-			publicKey: b,
-			authenticatorData: x
-		},
-		type: _,
-		clientExtensionResults: p.getClientExtensionResults(),
-		authenticatorAttachment: u(p.authenticatorAttachment)
-	};
+
+// node_modules/@simplewebauthn/browser/esm/helpers/webAuthnError.js
+var WebAuthnError = class extends Error {
+  constructor({ message, code, cause, name }) {
+    super(message, { cause });
+    Object.defineProperty(this, "code", {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value: void 0
+    });
+    this.name = name ?? cause.name;
+    this.code = code;
+  }
+};
+
+// node_modules/@simplewebauthn/browser/esm/helpers/identifyRegistrationError.js
+function identifyRegistrationError({ error, options }) {
+  const { publicKey } = options;
+  if (!publicKey) {
+    throw Error("options was missing required publicKey property");
+  }
+  if (error.name === "AbortError") {
+    if (options.signal instanceof AbortSignal) {
+      return new WebAuthnError({
+        message: "Registration ceremony was sent an abort signal",
+        code: "ERROR_CEREMONY_ABORTED",
+        cause: error
+      });
+    }
+  } else if (error.name === "ConstraintError") {
+    if (publicKey.authenticatorSelection?.requireResidentKey === true) {
+      return new WebAuthnError({
+        message: "Discoverable credentials were required but no available authenticator supported it",
+        code: "ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT",
+        cause: error
+      });
+    } else if (
+      // @ts-ignore: `mediation` doesn't yet exist on CredentialCreationOptions but it's possible as of Sept 2024
+      options.mediation === "conditional" && publicKey.authenticatorSelection?.userVerification === "required"
+    ) {
+      return new WebAuthnError({
+        message: "User verification was required during automatic registration but it could not be performed",
+        code: "ERROR_AUTO_REGISTER_USER_VERIFICATION_FAILURE",
+        cause: error
+      });
+    } else if (publicKey.authenticatorSelection?.userVerification === "required") {
+      return new WebAuthnError({
+        message: "User verification was required but no available authenticator supported it",
+        code: "ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT",
+        cause: error
+      });
+    }
+  } else if (error.name === "InvalidStateError") {
+    return new WebAuthnError({
+      message: "The authenticator was previously registered",
+      code: "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED",
+      cause: error
+    });
+  } else if (error.name === "NotAllowedError") {
+    return new WebAuthnError({
+      message: error.message,
+      code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
+      cause: error
+    });
+  } else if (error.name === "NotSupportedError") {
+    const validPubKeyCredParams = publicKey.pubKeyCredParams.filter((param) => param.type === "public-key");
+    if (validPubKeyCredParams.length === 0) {
+      return new WebAuthnError({
+        message: 'No entry in pubKeyCredParams was of type "public-key"',
+        code: "ERROR_MALFORMED_PUBKEYCREDPARAMS",
+        cause: error
+      });
+    }
+    return new WebAuthnError({
+      message: "No available authenticator supported any of the specified pubKeyCredParams algorithms",
+      code: "ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG",
+      cause: error
+    });
+  } else if (error.name === "SecurityError") {
+    const effectiveDomain = globalThis.location.hostname;
+    if (!isValidDomain(effectiveDomain)) {
+      return new WebAuthnError({
+        message: `${globalThis.location.hostname} is an invalid domain`,
+        code: "ERROR_INVALID_DOMAIN",
+        cause: error
+      });
+    } else if (publicKey.rp.id !== effectiveDomain) {
+      return new WebAuthnError({
+        message: `The RP ID "${publicKey.rp.id}" is invalid for this domain`,
+        code: "ERROR_INVALID_RP_ID",
+        cause: error
+      });
+    }
+  } else if (error.name === "TypeError") {
+    if (publicKey.user.id.byteLength < 1 || publicKey.user.id.byteLength > 64) {
+      return new WebAuthnError({
+        message: "User ID was not between 1 and 64 characters",
+        code: "ERROR_INVALID_USER_ID_LENGTH",
+        cause: error
+      });
+    }
+  } else if (error.name === "UnknownError") {
+    return new WebAuthnError({
+      message: "The authenticator was unable to process the specified options, or could not create a new credential",
+      code: "ERROR_AUTHENTICATOR_GENERAL_ERROR",
+      cause: error
+    });
+  }
+  return error;
 }
-function f(e, t) {
-	console.warn(`The browser extension that intercepted this WebAuthn API call incorrectly implemented ${e}. You should report this error to them.\n`, t);
+
+// node_modules/@simplewebauthn/browser/esm/helpers/webAuthnAbortService.js
+var BaseWebAuthnAbortService = class {
+  constructor() {
+    Object.defineProperty(this, "controller", {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value: void 0
+    });
+  }
+  createNewAbortSignal() {
+    if (this.controller) {
+      const abortError = new Error("Cancelling existing WebAuthn API call for new one");
+      abortError.name = "AbortError";
+      this.controller.abort(abortError);
+    }
+    const newController = new AbortController();
+    this.controller = newController;
+    return newController.signal;
+  }
+  cancelCeremony() {
+    if (this.controller) {
+      const abortError = new Error("Manually cancelling existing WebAuthn API call");
+      abortError.name = "AbortError";
+      this.controller.abort(abortError);
+      this.controller = void 0;
+    }
+  }
+};
+var WebAuthnAbortService = new BaseWebAuthnAbortService();
+
+// node_modules/@simplewebauthn/browser/esm/helpers/toAuthenticatorAttachment.js
+var attachments = ["cross-platform", "platform"];
+function toAuthenticatorAttachment(attachment) {
+  if (!attachment) {
+    return;
+  }
+  if (attachments.indexOf(attachment) < 0) {
+    return;
+  }
+  return attachment;
 }
-function p() {
-	if (!n()) return m.stubThis(new Promise((e) => e(!1)));
-	let e = globalThis.PublicKeyCredential;
-	return e?.isConditionalMediationAvailable === void 0 ? m.stubThis(new Promise((e) => e(!1))) : m.stubThis(e.isConditionalMediationAvailable());
+
+// node_modules/@simplewebauthn/browser/esm/methods/startRegistration.js
+async function startRegistration(options) {
+  if (!options.optionsJSON && options.challenge) {
+    console.warn("startRegistration() was not called correctly. It will try to continue with the provided options, but this call should be refactored to use the expected call structure instead. See https://simplewebauthn.dev/docs/packages/browser#typeerror-cannot-read-properties-of-undefined-reading-challenge for more information.");
+    options = { optionsJSON: options };
+  }
+  const { optionsJSON, useAutoRegister = false } = options;
+  if (!browserSupportsWebAuthn()) {
+    throw new Error("WebAuthn is not supported in this browser");
+  }
+  const publicKey = {
+    ...optionsJSON,
+    challenge: base64URLStringToBuffer(optionsJSON.challenge),
+    user: {
+      ...optionsJSON.user,
+      id: base64URLStringToBuffer(optionsJSON.user.id)
+    },
+    excludeCredentials: optionsJSON.excludeCredentials?.map(toPublicKeyCredentialDescriptor)
+  };
+  const createOptions = {};
+  if (useAutoRegister) {
+    createOptions.mediation = "conditional";
+  }
+  createOptions.publicKey = publicKey;
+  createOptions.signal = WebAuthnAbortService.createNewAbortSignal();
+  let credential;
+  try {
+    credential = await navigator.credentials.create(createOptions);
+  } catch (err) {
+    throw identifyRegistrationError({ error: err, options: createOptions });
+  }
+  if (!credential) {
+    throw new Error("Registration was not completed");
+  }
+  const { id, rawId, response, type } = credential;
+  let transports = void 0;
+  if (typeof response.getTransports === "function") {
+    transports = response.getTransports();
+  }
+  let responsePublicKeyAlgorithm = void 0;
+  if (typeof response.getPublicKeyAlgorithm === "function") {
+    try {
+      responsePublicKeyAlgorithm = response.getPublicKeyAlgorithm();
+    } catch (error) {
+      warnOnBrokenImplementation("getPublicKeyAlgorithm()", error);
+    }
+  }
+  let responsePublicKey = void 0;
+  if (typeof response.getPublicKey === "function") {
+    try {
+      const _publicKey = response.getPublicKey();
+      if (_publicKey !== null) {
+        responsePublicKey = bufferToBase64URLString(_publicKey);
+      }
+    } catch (error) {
+      warnOnBrokenImplementation("getPublicKey()", error);
+    }
+  }
+  let responseAuthenticatorData;
+  if (typeof response.getAuthenticatorData === "function") {
+    try {
+      responseAuthenticatorData = bufferToBase64URLString(response.getAuthenticatorData());
+    } catch (error) {
+      warnOnBrokenImplementation("getAuthenticatorData()", error);
+    }
+  }
+  return {
+    id,
+    rawId: bufferToBase64URLString(rawId),
+    response: {
+      attestationObject: bufferToBase64URLString(response.attestationObject),
+      clientDataJSON: bufferToBase64URLString(response.clientDataJSON),
+      transports,
+      publicKeyAlgorithm: responsePublicKeyAlgorithm,
+      publicKey: responsePublicKey,
+      authenticatorData: responseAuthenticatorData
+    },
+    type,
+    clientExtensionResults: credential.getClientExtensionResults(),
+    authenticatorAttachment: toAuthenticatorAttachment(credential.authenticatorAttachment)
+  };
 }
-var m = { stubThis: (e) => e };
-function h({ error: e, options: t }) {
-	let { publicKey: n } = t;
-	if (!n) throw Error("options was missing required publicKey property");
-	if (e.name === "AbortError") {
-		if (t.signal instanceof AbortSignal) return new o({
-			message: "Authentication ceremony was sent an abort signal",
-			code: "ERROR_CEREMONY_ABORTED",
-			cause: e
-		});
-	} else if (e.name === "NotAllowedError") return new o({
-		message: e.message,
-		code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
-		cause: e
-	});
-	else if (e.name === "SecurityError") {
-		let t = globalThis.location.hostname;
-		if (!a(t)) return new o({
-			message: `${globalThis.location.hostname} is an invalid domain`,
-			code: "ERROR_INVALID_DOMAIN",
-			cause: e
-		});
-		if (n.rpId !== t) return new o({
-			message: `The RP ID "${n.rpId}" is invalid for this domain`,
-			code: "ERROR_INVALID_RP_ID",
-			cause: e
-		});
-	} else if (e.name === "UnknownError") return new o({
-		message: "The authenticator was unable to process the specified options, or could not create a new assertion signature",
-		code: "ERROR_AUTHENTICATOR_GENERAL_ERROR",
-		cause: e
-	});
-	return e;
+function warnOnBrokenImplementation(methodName, cause) {
+  console.warn(`The browser extension that intercepted this WebAuthn API call incorrectly implemented ${methodName}. You should report this error to them.
+`, cause);
 }
-async function g(r) {
-	!r.optionsJSON && r.challenge && (console.warn("startAuthentication() was not called correctly. It will try to continue with the provided options, but this call should be refactored to use the expected call structure instead. See https://simplewebauthn.dev/docs/packages/browser#typeerror-cannot-read-properties-of-undefined-reading-challenge for more information."), r = { optionsJSON: r });
-	let { optionsJSON: a, useBrowserAutofill: o = !1, verifyBrowserAutofillInput: s = !0 } = r;
-	if (!n()) throw Error("WebAuthn is not supported in this browser");
-	let l;
-	a.allowCredentials?.length !== 0 && (l = a.allowCredentials?.map(i));
-	let d = {
-		...a,
-		challenge: t(a.challenge),
-		allowCredentials: l
-	}, f = {};
-	if (o) {
-		if (!await p()) throw Error("Browser does not support WebAuthn autofill");
-		if (document.querySelectorAll("input[autocomplete$='webauthn']").length < 1 && s) throw Error("No <input> with \"webauthn\" as the only or last value in its `autocomplete` attribute was detected");
-		f.mediation = "conditional", d.allowCredentials = [];
-	}
-	f.publicKey = d, f.signal = c.createNewAbortSignal();
-	let m;
-	try {
-		m = await navigator.credentials.get(f);
-	} catch (e) {
-		throw h({
-			error: e,
-			options: f
-		});
-	}
-	if (!m) throw Error("Authentication was not completed");
-	let { id: g, rawId: _, response: v, type: y } = m, b;
-	return v.userHandle && (b = e(v.userHandle)), {
-		id: g,
-		rawId: e(_),
-		response: {
-			authenticatorData: e(v.authenticatorData),
-			clientDataJSON: e(v.clientDataJSON),
-			signature: e(v.signature),
-			userHandle: b
-		},
-		type: y,
-		clientExtensionResults: m.getClientExtensionResults(),
-		authenticatorAttachment: u(m.authenticatorAttachment)
-	};
+
+// node_modules/@simplewebauthn/browser/esm/helpers/browserSupportsWebAuthnAutofill.js
+function browserSupportsWebAuthnAutofill() {
+  if (!browserSupportsWebAuthn()) {
+    return _browserSupportsWebAuthnAutofillInternals.stubThis(new Promise((resolve) => resolve(false)));
+  }
+  const globalPublicKeyCredential = globalThis.PublicKeyCredential;
+  if (globalPublicKeyCredential?.isConditionalMediationAvailable === void 0) {
+    return _browserSupportsWebAuthnAutofillInternals.stubThis(new Promise((resolve) => resolve(false)));
+  }
+  return _browserSupportsWebAuthnAutofillInternals.stubThis(globalPublicKeyCredential.isConditionalMediationAvailable());
 }
-var _ = class extends Error {
-	constructor(e, t) {
-		super(e), this.name = "PasskeyError", t && "cause" in t && (this.cause = t.cause);
-	}
-}, v = class extends _ {
-	constructor(e) {
-		super("Passkeys are not supported in this browser.", e), this.name = "NotSupportedError";
-	}
-}, y = class extends _ {
-	constructor(e) {
-		super("The passkey operation was cancelled.", e), this.name = "UserCancelledError";
-	}
-}, b = class extends _ {
-	constructor(e) {
-		super("This device is already registered as a passkey.", e), this.name = "PasskeyExistsError";
-	}
-}, x = class extends _ {
-	constructor(e, t) {
-		super(e), this.name = "ServerError", this.status = t;
-	}
-}, S = class extends _ {
-	constructor(e, t) {
-		super(`Passkeys can't be used on ${e ?? "this domain"}. For local development, use localhost.`, t), this.name = "InvalidDomainError";
-	}
-}, C = class extends _ {
-	constructor(e, t, n) {
-		super(t ? `The passkey request was redirected to ${e} instead of returning JSON.` : `The passkey request to ${e} did not return JSON.`, n), this.name = "UnexpectedResponseError", this.url = e, this.redirected = t;
-	}
-}, w = (e) => {
-	if (e instanceof _) return e;
-	if (!(e instanceof Error)) return new _("An unknown error occurred.", { cause: e });
-	if (T(e)) return new S(D(), { cause: e });
-	switch (e.name) {
-		case "NotAllowedError": return new y({ cause: e });
-		case "InvalidStateError": return new b({ cause: e });
-		case "NotSupportedError": return new v({ cause: e });
-		default: return new _(e.message, { cause: e });
-	}
-}, T = (e) => E(e) === "ERROR_INVALID_DOMAIN", E = (e) => "code" in e && typeof e.code == "string" ? e.code : void 0, D = () => typeof globalThis.location?.hostname == "string" && globalThis.location.hostname.length > 0 ? globalThis.location.hostname : void 0, O = {}, k = (e) => {
-	O = {
-		...O,
-		...e,
-		fetch: {
-			...O.fetch,
-			...e.fetch,
-			headers: {
-				...O.fetch?.headers,
-				...e.fetch?.headers
-			}
-		}
-	};
-}, A = () => typeof document > "u" ? null : j() || M(), j = () => {
-	let e = document.querySelector("meta[name=\"csrf-token\"]");
-	if (!e) return null;
-	let t = e.getAttribute("content");
-	return t ? {
-		header: "X-CSRF-TOKEN",
-		value: t
-	} : null;
-}, M = () => {
-	let e = document.cookie.split("; ").find((e) => e.startsWith("XSRF-TOKEN="));
-	if (!e) return null;
-	let t = e.slice(11);
-	return t ? {
-		header: "X-XSRF-TOKEN",
-		value: decodeURIComponent(t)
-	} : null;
-}, N = async (e) => {
-	let t = await fetch(e, {
-		method: "GET",
-		headers: {
-			Accept: "application/json",
-			...O.fetch?.headers
-		},
-		credentials: O.fetch?.credentials ?? "same-origin"
-	});
-	return t.ok || await I(t), F(t);
-}, P = async (e, t) => {
-	let n = A(), r = {
-		"Content-Type": "application/json",
-		Accept: "application/json",
-		...O.fetch?.headers
-	};
-	n && (r[n.header] = n.value);
-	let i = await fetch(e, {
-		method: "POST",
-		headers: r,
-		credentials: O.fetch?.credentials ?? "same-origin",
-		body: JSON.stringify(t)
-	});
-	return i.ok || await I(i), F(i);
-}, F = async (e) => {
-	try {
-		return await e.json();
-	} catch (t) {
-		throw new C(e.url, e.redirected, { cause: t });
-	}
-}, I = async (e) => {
-	let t = `Request failed with status ${e.status}`;
-	try {
-		let n = await e.json();
-		n && typeof n == "object" && "message" in n && typeof n.message == "string" && (t = n.message);
-	} catch {}
-	throw new x(t, e.status);
-}, L = (e) => (typeof e == "function" ? e() : e) ?? !1, R = {
-	registerOptions: "/user/passkeys/options",
-	registerStore: "/user/passkeys",
-	verifyOptions: "/passkeys/login/options",
-	verifySubmit: "/passkeys/login"
-}, z = {
-	configure(e) {
-		k(e);
-	},
-	isSupported() {
-		return n();
-	},
-	async isAutofillSupported() {
-		return p();
-	},
-	async register(e) {
-		if (!this.isSupported()) throw new v();
-		this.cancel();
-		try {
-			let t = B(e, {
-				options: R.registerOptions,
-				submit: R.registerStore
-			}), { options: n } = await N(t.optionsRoute), r = await d({ optionsJSON: n }), i = {
-				name: e.name,
-				credential: r
-			};
-			return await P(t.submitRoute, i);
-		} catch (e) {
-			throw w(e);
-		}
-	},
-	async verify(e = {}) {
-		if (!this.isSupported()) throw new v();
-		this.cancel();
-		try {
-			let t = B(e, {
-				options: R.verifyOptions,
-				submit: R.verifySubmit
-			}), { options: n } = await N(t.optionsRoute), r = {
-				credential: await g({ optionsJSON: n }),
-				remember: L(e.remember)
-			};
-			return await P(t.submitRoute, r);
-		} catch (e) {
-			throw w(e);
-		}
-	},
-	async autofill(e = {}) {
-		if (this.isSupported() && await this.isAutofillSupported()) try {
-			let t = B(e, {
-				options: R.verifyOptions,
-				submit: R.verifySubmit
-			}), { options: n } = await N(t.optionsRoute), r = {
-				credential: await g({
-					optionsJSON: n,
-					useBrowserAutofill: !0
-				}),
-				remember: L(e.remember)
-			};
-			return await P(t.submitRoute, r);
-		} catch (e) {
-			if (e instanceof Error && ["AbortError", "NotAllowedError"].includes(e.name)) return;
-			throw w(e);
-		}
-	},
-	cancel() {
-		c.cancelCeremony();
-	}
-}, B = (e, t) => ({
-	optionsRoute: e.routes?.options ?? t.options,
-	submitRoute: e.routes?.submit ?? t.submit
-});
-export { S as InvalidDomainError, v as NotSupportedError, _ as PasskeyError, b as PasskeyExistsError, z as Passkeys, x as ServerError, C as UnexpectedResponseError, y as UserCancelledError, R as defaultRoutes, g as startAuthentication, d as startRegistration };
+var _browserSupportsWebAuthnAutofillInternals = {
+  stubThis: (value) => value
+};
+
+// node_modules/@simplewebauthn/browser/esm/helpers/identifyAuthenticationError.js
+function identifyAuthenticationError({ error, options }) {
+  const { publicKey } = options;
+  if (!publicKey) {
+    throw Error("options was missing required publicKey property");
+  }
+  if (error.name === "AbortError") {
+    if (options.signal instanceof AbortSignal) {
+      return new WebAuthnError({
+        message: "Authentication ceremony was sent an abort signal",
+        code: "ERROR_CEREMONY_ABORTED",
+        cause: error
+      });
+    }
+  } else if (error.name === "NotAllowedError") {
+    return new WebAuthnError({
+      message: error.message,
+      code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
+      cause: error
+    });
+  } else if (error.name === "SecurityError") {
+    const effectiveDomain = globalThis.location.hostname;
+    if (!isValidDomain(effectiveDomain)) {
+      return new WebAuthnError({
+        message: `${globalThis.location.hostname} is an invalid domain`,
+        code: "ERROR_INVALID_DOMAIN",
+        cause: error
+      });
+    } else if (publicKey.rpId !== effectiveDomain) {
+      return new WebAuthnError({
+        message: `The RP ID "${publicKey.rpId}" is invalid for this domain`,
+        code: "ERROR_INVALID_RP_ID",
+        cause: error
+      });
+    }
+  } else if (error.name === "UnknownError") {
+    return new WebAuthnError({
+      message: "The authenticator was unable to process the specified options, or could not create a new assertion signature",
+      code: "ERROR_AUTHENTICATOR_GENERAL_ERROR",
+      cause: error
+    });
+  }
+  return error;
+}
+
+// node_modules/@simplewebauthn/browser/esm/methods/startAuthentication.js
+async function startAuthentication(options) {
+  if (!options.optionsJSON && options.challenge) {
+    console.warn("startAuthentication() was not called correctly. It will try to continue with the provided options, but this call should be refactored to use the expected call structure instead. See https://simplewebauthn.dev/docs/packages/browser#typeerror-cannot-read-properties-of-undefined-reading-challenge for more information.");
+    options = { optionsJSON: options };
+  }
+  const { optionsJSON, useBrowserAutofill = false, verifyBrowserAutofillInput = true } = options;
+  if (!browserSupportsWebAuthn()) {
+    throw new Error("WebAuthn is not supported in this browser");
+  }
+  let allowCredentials;
+  if (optionsJSON.allowCredentials?.length !== 0) {
+    allowCredentials = optionsJSON.allowCredentials?.map(toPublicKeyCredentialDescriptor);
+  }
+  const publicKey = {
+    ...optionsJSON,
+    challenge: base64URLStringToBuffer(optionsJSON.challenge),
+    allowCredentials
+  };
+  const getOptions = {};
+  if (useBrowserAutofill) {
+    if (!await browserSupportsWebAuthnAutofill()) {
+      throw Error("Browser does not support WebAuthn autofill");
+    }
+    const eligibleInputs = document.querySelectorAll("input[autocomplete$='webauthn']");
+    if (eligibleInputs.length < 1 && verifyBrowserAutofillInput) {
+      throw Error('No <input> with "webauthn" as the only or last value in its `autocomplete` attribute was detected');
+    }
+    getOptions.mediation = "conditional";
+    publicKey.allowCredentials = [];
+  }
+  getOptions.publicKey = publicKey;
+  getOptions.signal = WebAuthnAbortService.createNewAbortSignal();
+  let credential;
+  try {
+    credential = await navigator.credentials.get(getOptions);
+  } catch (err) {
+    throw identifyAuthenticationError({ error: err, options: getOptions });
+  }
+  if (!credential) {
+    throw new Error("Authentication was not completed");
+  }
+  const { id, rawId, response, type } = credential;
+  let userHandle = void 0;
+  if (response.userHandle) {
+    userHandle = bufferToBase64URLString(response.userHandle);
+  }
+  return {
+    id,
+    rawId: bufferToBase64URLString(rawId),
+    response: {
+      authenticatorData: bufferToBase64URLString(response.authenticatorData),
+      clientDataJSON: bufferToBase64URLString(response.clientDataJSON),
+      signature: bufferToBase64URLString(response.signature),
+      userHandle
+    },
+    type,
+    clientExtensionResults: credential.getClientExtensionResults(),
+    authenticatorAttachment: toAuthenticatorAttachment(credential.authenticatorAttachment)
+  };
+}
+
+// index.js
+var defaultRoutes = {
+  registerOptions: "/user/passkeys/options",
+  registerStore: "/user/passkeys",
+  verifyOptions: "/passkeys/login/options",
+  verifySubmit: "/passkeys/login"
+};
+var settings = {};
+var pending;
+async function send(path, signal, data) {
+  const url = new URL(path, location.href);
+  if (url.origin !== location.origin) throw new Error("\u901A\u884C\u5BC6\u94A5\u8BF7\u6C42\u5FC5\u987B\u540C\u6E90");
+  const headers = new Headers(settings.headers);
+  headers.set("Accept", "application/json");
+  if (data) {
+    headers.set("Content-Type", "application/json");
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+    const cookie = document.cookie.split(/;\s*/).find((v) => v.startsWith("XSRF-TOKEN="));
+    if (!headers.has("X-CSRF-TOKEN") && !headers.has("X-XSRF-TOKEN")) {
+      if (token) headers.set("X-CSRF-TOKEN", token);
+      else if (cookie) headers.set("X-XSRF-TOKEN", decodeURIComponent(cookie.slice(11)));
+    }
+  }
+  const response = await fetch(url, {
+    method: data ? "POST" : "GET",
+    body: JSON.stringify(data),
+    headers,
+    signal,
+    credentials: settings.credentials ?? "same-origin",
+    redirect: "error"
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(error?.message || `HTTP ${response.status}`), { status: response.status });
+  }
+  return response.json();
+}
+function cancel() {
+  pending?.abort();
+  WebAuthnAbortService.cancelCeremony();
+}
+async function perform(register, { routes = {}, name, remember = false } = {}, autofill = false) {
+  if (!browserSupportsWebAuthn()) throw new DOMException("\u6D4F\u89C8\u5668\u4E0D\u652F\u6301\u901A\u884C\u5BC6\u94A5", "NotSupportedError");
+  cancel();
+  const controller = new AbortController();
+  pending = controller;
+  const { signal } = controller;
+  try {
+    const options = routes.options ?? (register ? defaultRoutes.registerOptions : defaultRoutes.verifyOptions);
+    const submit = routes.submit ?? (register ? defaultRoutes.registerStore : defaultRoutes.verifySubmit);
+    const { options: optionsJSON } = await send(options, signal);
+    signal.throwIfAborted();
+    const credential = register ? await startRegistration({ optionsJSON }) : await startAuthentication({ optionsJSON, useBrowserAutofill: autofill });
+    signal.throwIfAborted();
+    return await send(submit, signal, register ? { name, credential } : {
+      credential,
+      remember: typeof remember === "function" ? remember() : remember
+    });
+  } finally {
+    if (pending === controller) pending = void 0;
+  }
+}
+var Passkeys = {
+  configure({ fetch: fetch2 = {} }) {
+    settings = { ...settings, ...fetch2, headers: { ...settings.headers, ...fetch2.headers } };
+  },
+  isSupported: browserSupportsWebAuthn,
+  isAutofillSupported: browserSupportsWebAuthnAutofill,
+  register: (options) => perform(true, options),
+  verify: (options) => perform(false, options),
+  async autofill(options) {
+    if (!browserSupportsWebAuthn() || !await browserSupportsWebAuthnAutofill()) return;
+    try {
+      return await perform(false, options, true);
+    } catch (error) {
+      if (!["AbortError", "NotAllowedError"].includes(error.name)) throw error;
+    }
+  },
+  cancel
+};
+export {
+  Passkeys,
+  defaultRoutes,
+  startAuthentication,
+  startRegistration
+};

@@ -98,10 +98,10 @@ Set `fortify.passkeys.relying_party_id`, `allowed_origins`, `user_handle_secret`
 
 Routes inherit Fortify's configured prefix, domain, middleware and guard. Registration and deletion require recent password confirmation by default; `fortify-options.passkeys.confirm_password=false` disables that management gate. The generated `passkeys` named limiter allows ten requests per minute per session for options and per credential ID for submissions. The package adds no GET listing route: use the native `user.passkeys().get_results(&user).await?` relationship in your authenticated application controller, returning only fields your interface needs.
 
-Use version 0.4.1 of the JavaScript client shown below to perform WebAuthn operations.
+Use version `openrust-passkeys-client` 0.1.0 of the JavaScript client shown below to perform WebAuthn operations.
 
 ```js
-import { Passkeys } from '@laravel/passkeys';
+import { Passkeys } from '/vendor/user-starter/passkeys.js';
 await Passkeys.register({ name: 'My device' });
 await Passkeys.verify({ remember: true });
 await Passkeys.verify({ routes: {

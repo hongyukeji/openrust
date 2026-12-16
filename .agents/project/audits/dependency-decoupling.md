@@ -1,5 +1,9 @@
 # 上游品牌依赖脱钩验收
 
+## Fortify
+
+接续 6bc09217b。移除原 @laravel/passkeys 0.4.1 浏览器包，重写同源请求逻辑，使用 @simplewebauthn/browser 13.3.0 和 esbuild 0.27.2。隔离包执行 npm install --offline、npm run build。Chrome 虚拟 CTAP2 认证器运行 tests/local_passkeys.mjs，真实生成注册和两次断言，模拟服务端检查 CSRF、登录、确认、取消和 403。三语文档构建及 check_fortify.mjs 的 / 和 /docs/ 通过。未验证实体密钥和实际 Rust 端密码学校验。
+
 ## Inertia 与预验证
 
 接续 c163772b2。React、Core、Vite 3.8.0 与 Precognition 2.1.1 的 npm 发布包均为 MIT，具体来源和校验值见四个本地包 NOTICE.md。原 React 和 Core 的两条 laravel-precognition 路径均改由 openrust-precognition-client 提供。隔离目录 npm --prefix resources/js ci --offline、types:inertia、build:ssr、vite_delivery.mjs --inertia 均通过。tests/local_precognition.mjs 使用 Chrome 和隔离的 Playwright 1.57.0、esbuild 0.27.2，浏览器请求和模拟响应覆盖指定字段、204、422、AbortController 取消与普通表单提交。原 2.0.0 客户端仅供独立协议夹具。

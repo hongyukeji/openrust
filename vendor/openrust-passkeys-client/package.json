@@ -1,0 +1,13 @@
+{
+    "name": "openrust-passkeys-client",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "license": "MIT",
+    "exports": "./index.js",
+    "scripts": {
+        "build": "esbuild index.js --bundle --format=esm --outfile=../openrust-fortify/stubs/starter/passkeys.js"
+    },
+    "dependencies": { "@simplewebauthn/browser": "13.3.0" },
+    "devDependencies": { "esbuild": "0.27.2" }
+}

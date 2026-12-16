@@ -98,10 +98,10 @@ Passkeys API 支援註冊憑證、登入及確認密碼。`fortify:install` 發�
 
 路由沿用 Fortify 的前綴、網域、中介軟體與 Guard。註冊與刪除預設要求近期密碼確認；`fortify-options.passkeys.confirm_password=false` 可關閉此管理門檻。產生的 `passkeys` 具名限流對選項按 Session、對提交按憑證 ID 每分鐘允許十次。套件未提供 GET 清單路由：在應用已認證的控制器使用原生關係 `user.passkeys().get_results(&user).await?`，只回傳介面所需欄位。
 
-使用下方範例中的 JavaScript 用戶端 0.4.1 執行 WebAuthn 操作。
+使用下方範例中的 JavaScript 用戶端 `openrust-passkeys-client` 0.1.0 執行 WebAuthn 操作。
 
 ```js
-import { Passkeys } from '@laravel/passkeys';
+import { Passkeys } from '/vendor/user-starter/passkeys.js';
 await Passkeys.register({ name: 'My device' });
 await Passkeys.verify({ remember: true });
 await Passkeys.verify({ routes: {
