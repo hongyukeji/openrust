@@ -541,15 +541,23 @@ impl Middleware for DisconnectSession {
 
 #[tokio::test]
 async fn disconnected_http_request_leaves_file_session_writable() {
-    verify_disconnected_http_session("file").await;
+    verify_disconnected_http_session("file", None).await;
 }
 
 #[tokio::test]
 async fn disconnected_http_request_leaves_database_session_writable() {
-    verify_disconnected_http_session("database").await;
+    verify_disconnected_http_session("database", None).await;
 }
 
-async fn verify_disconnected_http_session(driver: &'static str) {
+#[cfg(feature = "redis")]
+#[tokio::test]
+#[ignore = "需要通过 TEST_REDIS_PORT 提供独立 Redis 实例"]
+async fn disconnected_http_request_leaves_redis_session_writable() {
+    let port = std::env::var("TEST_REDIS_PORT").unwrap().parse().unwrap();
+    verify_disconnected_http_session("redis", Some(port)).await;
+}
+
+async fn verify_disconnected_http_session(driver: &'static str, redis_port: Option<u16>) {
     use openrust::contracts::foundation::Application as _;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -568,7 +576,20 @@ async fn verify_disconnected_http_session(driver: &'static str) {
     });
     let mut application = openrust::Application::configure_at(root.to_owned())
         .with_env("DISCONNECT_SESSION_DRIVER", driver)
+        .with_env(
+            "DISCONNECT_REDIS_PORT",
+            redis_port.unwrap_or_default().to_string(),
+        )
         .with_config(|root, env| {
+            let mut database = json!({"default":"sqlite","connections":{"sqlite":{
+                "driver":"sqlite","database":root.join("disconnect.sqlite")
+            }}});
+            if let Some(port) = env
+                .get_utf8("DISCONNECT_REDIS_PORT")?
+                .and_then(|value| value.parse::<u16>().ok().filter(|port| *port != 0))
+            {
+                database["redis"] = json!({"default":{"host":"127.0.0.1","port":port}});
+            }
             Ok([
                 (
                     "app".into(),
@@ -578,11 +599,10 @@ async fn verify_disconnected_http_session(driver: &'static str) {
                     "session".into(),
                     json!({"driver":env.get_utf8("DISCONNECT_SESSION_DRIVER")?}),
                 ),
+                ("database".into(), database),
                 (
-                    "database".into(),
-                    json!({"default":"sqlite","connections":{"sqlite":{
-                        "driver":"sqlite","database":root.join("disconnect.sqlite")
-                    }}}),
+                    "cache".into(),
+                    json!({"stores":{"redis":{"driver":"redis","connection":"default"}}}),
                 ),
             ]
             .into())

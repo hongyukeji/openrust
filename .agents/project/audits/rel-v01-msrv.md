@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，`4483afbbf` 加本批回归，使用 WSL2 Ubuntu 24.04、Rust 1.99.0 和锁定依赖。守卫 `rel-v01-linux-session-redis` 启动隔离 Docker Redis 8，执行 `cargo test --locked -p openrust --features redis --test router_groups -- --include-ignored`，11 项通过。客户端在中间件借用 Redis 会话后断开真实 TCP 连接，服务端释放请求。使用原 Cookie 的后续请求读到断连前的持久值，写入新值并在下一次请求中读回。默认 feature 的同一测试目标也通过 10 项。Redis 容器已回收。日志 `target/tmp/rel-v01-linux-tools/{router-redis,router-disconnect}.log`。
+
 2026-12-17，`acb0bb260` 加本批回归，守卫 `rel-v01-linux-router-groups` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust --test router_groups`，10 项通过。新增 SQLite 数据库会话使用隔离文件及会话表，复用真实 TCP 断连流程。服务端释放断开的请求，原 Cookie 在随后请求中读到先前持久值，写入的新值也能在下一请求读回。日志 `target/tmp/rel-v01-linux-tools/router-disconnect.log`。Redis 会话仍待复验。
 
 2026-12-17，`8f6edb0b9` 加本批回归，WSL2 Ubuntu 24.04，Rust 1.99.0 与锁定依赖。守卫 `rel-v01-linux-router-groups` 运行 `cargo test --locked -p openrust --test router_groups`，9 项通过。新增用例由真实 TCP 客户端发起请求，等中间件借用文件会话并写入后断开连接。服务端确认请求已释放，使用原 Cookie 的新请求读到原持久值，再写入并由下一次请求读回。数据库和 Redis 会话驱动的连接中断复验仍待补齐。日志 `target/tmp/rel-v01-linux-tools/router-disconnect.log`。
