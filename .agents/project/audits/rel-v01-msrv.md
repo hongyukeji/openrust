@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 65f192236，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_testing --test testing_refresh_database -- --test-threads=1。MySQL 8.4 强制 TLS、PostgreSQL 18 独占实例和 SQLite，16 + 24 项全过。迁移管理会话后修复默认线程栈溢出、SQLite 文件占用和重复播种污染，实测 HTTP、Artisan、保存点、异常回收与原库隔离。未调大线程栈。最终日志 target/tmp/rel-p0-manage-65f1-7.log。
+
 基于已推送 d22f2c363，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test testing_mysql_slots --test testing_postgres_slots -- --test-threads=1。MySQL 8.4 强制 TLS 5 项，PostgreSQL 18 6 项，TEST_MYSQL_URL、TEST_POSTGRES_URL 和 REQUIRE 开关，均通过。独立原生连接验证当前库、占用避让、异常退出回滚释放、所有权变化拒绝及重建。日志 target/tmp/rel-p0-slots-d22f.log。仅测试消费者变化，无公开接口变更。
 
 基于已推送 4a1ca7fcc，Windows x64 rel-p0-1990，cargo +1.99.0 build --locked --config profile.dev.debug=0 -p openrust-framework --lib 通过；cargo +1.99.0 tree --locked -p openrust-framework --edges normal,build --prefix none 仅见三库原生驱动，不含 SQLx。相同工具链和锁文件 test，database_sql、database_query_template、database_typed_cursor_observation、database_typed_query 串行定向 25 项通过。SQLite、MySQL 8.4 TLS、PostgreSQL 18，覆盖 HTTP / Artisan 事务游标、可空参数、数组、二进制结果、断连与缓存失效。日志 target/tmp/rel-p0-row-{build,tree,test}-4a1.log。三语内容、rustfmt --check、git diff --check 通过。范围限框架默认生产依赖；测试和扩展依赖另验。

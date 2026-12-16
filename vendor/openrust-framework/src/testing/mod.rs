@@ -82,7 +82,8 @@ pub async fn __with_application<T>(
             .boot()
             .await
             .unwrap_or_else(|error| panic!("测试应用启动失败：{error}"));
-        let test = run(application.share());
+        // HTTP 和 Artisan 组合测试的 Future 较大，避免在各层事务作用域间按值传递。
+        let test = Box::pin(run(application.share()));
         application
             .scope(RefreshDatabase::run(&application, test))
             .await

@@ -4,6 +4,8 @@
 
 用 `TestApp::sqlite` 为每个测试应用创建自己的 SQLite 文件。夹具在 Provider 注册阶段替换数据库连接并选择 SQLite。文件位于测试根目录内，并行测试使用各自的数据。
 
+检查临时目录是否已删除前，先调用 `test.close().await?`，等待应用连接池关闭和 SQLite 工作线程释放文件句柄。直接丢弃测试应用不会等待工作线程退出。
+
 ### 自动迁移 SQLite 测试数据库 {#automatic-sqlite-refresh}
 
 默认应用测试工厂通过构建器调用 `refresh_database()`。应用引导时，已注册的迁移在该应用的私有 SQLite 内存数据库上执行。使用 `#[openrust::test]` 声明的应用测试在事务内运行，测试结束时回滚写入。

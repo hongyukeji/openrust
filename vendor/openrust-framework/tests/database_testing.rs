@@ -27,7 +27,8 @@ use openrust::{
     },
 };
 use serde_json::json;
-use sqlx::{Connection as _, MySqlConnection};
+#[path = "support/slot_session.rs"]
+mod slot_session;
 
 struct CreateItems;
 
@@ -339,10 +340,10 @@ async fn migrations_and_seeders_only_change_their_own_sqlite_fixture()
     second.assert_database_count("items", 1).await?;
     first.assert_database_count("items", 2).await?;
 
-    drop(first);
+    first.close().await?;
     assert!(!first_root.exists());
     assert!(second_root.join("testing.sqlite").is_file());
-    drop(second);
+    second.close().await?;
     assert!(!second_root.exists());
     Ok(())
 }
@@ -375,12 +376,13 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
                 Ok(())
             }))
     };
-    let mut test = TestApp::create(configure)?;
-    let mut observer = TestApp::create(configure)?;
+    let url = std::env::var("TEST_MYSQL_URL")?;
+    let mut test = TestApp::mysql(&url, configure).await?;
     test.artisan(["migrate", "--seed"])
         .await
         .assert_successful();
-    let external = observer.database().await?;
+    let owned = test.database().await?;
+    let external = slot_session::session(&url, Some(owned.get_database_name())).await;
 
     test.database_transaction(|test| {
         Box::pin(async {
@@ -502,7 +504,8 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
         }
     }
     assert_eq!(external.table("items").count_column("*").await?, 1);
-    Ok(())
+    external.close().await;
+    test.close().await
 }
 
 fn write_item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -541,7 +544,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     let admin_url = url::Url::parse(&url)?;
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
-    let mut server = MySqlConnection::connect(&url).await?;
+    let server = slot_session::session(&url, None).await;
     let (first, second) = tokio::join!(
         TestApp::mysql(admin_url.as_str(), configure),
         TestApp::mysql(admin_url.as_str(), configure)
@@ -568,7 +571,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
         .assert_successful();
     first.assert_database_count("items", 1).await?;
     first.close().await?;
-    assert!(!schema_exists(&mut server, &first_name).await?);
+    assert!(!schema_exists(&server, &first_name).await?);
     assert!(
         tokio::time::timeout(
             std::time::Duration::from_secs(3),
@@ -577,24 +580,22 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
         .await?
         .is_err()
     );
-    assert!(schema_exists(&mut server, &second_name).await?);
+    assert!(schema_exists(&server, &second_name).await?);
 
     let mut selected = url::Url::parse(&url)?;
     selected.set_path(&format!("/{second_name}"));
-    let foreign = MySqlConnection::connect(selected.as_str()).await?;
+    let foreign = slot_session::session(selected.as_str(), None).await;
     let busy = second.close().await.unwrap_err();
     assert!(busy.to_string().contains("busy"), "{busy}");
-    assert!(schema_exists(&mut server, &second_name).await?);
-    foreign.close().await?;
+    assert!(schema_exists(&server, &second_name).await?);
+    foreign.close().await;
 
     let mut changed = TestApp::mysql(admin_url.as_str(), configure).await?;
     let connection = changed.database().await?;
     let name = connection.get_database_name().to_owned();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP PROCEDURE `{name}`.`fixture_owner`"
-    )))
-    .execute(&mut server)
-    .await?;
+    server
+        .unprepared(&format!("DROP PROCEDURE `{name}`.`fixture_owner`"))
+        .await?;
     connection.disconnect();
     assert!(connection.select("SELECT 1", &[]).await.is_err());
     let rejected = changed.close().await.unwrap_err();
@@ -602,7 +603,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
         rejected.to_string().contains("ownership marker"),
         "{rejected}"
     );
-    assert!(schema_exists(&mut server, &name).await?);
+    assert!(schema_exists(&server, &name).await?);
     Ok(())
 }
 
@@ -666,8 +667,8 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     .await??;
     let receipt = journal.path().join(format!("{name}.json"));
     let original = fs::read(&receipt)?;
-    let mut server = MySqlConnection::connect(&url).await?;
-    assert!(schema_exists(&mut server, &name).await?);
+    let server = slot_session::session(&url, None).await;
+    assert!(schema_exists(&server, &name).await?);
     let held = TestApp::recover_mysql(admin_url.as_str(), &receipt)
         .await
         .unwrap_err();
@@ -675,17 +676,18 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
 
     let mut selected = url::Url::parse(&url)?;
     selected.set_path(&format!("/{name}"));
-    let foreign = MySqlConnection::connect(selected.as_str()).await?;
+    let foreign = slot_session::session(selected.as_str(), None).await;
     child.kill().await?;
     assert!(!child.wait().await?.success());
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let free: Option<i64> = sqlx::query_scalar("SELECT IS_FREE_LOCK(?)")
+            let free = server
+                .query("SELECT IS_FREE_LOCK(?)")
                 .bind(&name)
-                .fetch_one(&mut server)
+                .scalar::<i64>()
                 .await?;
             if free == Some(1) {
-                return Ok::<_, sqlx::Error>(());
+                return Ok::<_, openrust::database::DatabaseError>(());
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
@@ -695,12 +697,12 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         .await
         .unwrap_err();
     assert!(busy.to_string().contains("busy"), "{busy}");
-    foreign.close().await?;
+    foreign.close().await;
     assert_eq!(fs::read(&receipt)?, original);
-    assert!(schema_exists(&mut server, &name).await?);
+    assert!(schema_exists(&server, &name).await?);
 
-    sqlx::raw_sql("CREATE USER 'fixture_no_schema'@'%' IDENTIFIED BY 'test-only'")
-        .execute(&mut server)
+    server
+        .unprepared("CREATE USER 'fixture_no_schema'@'%' IDENTIFIED BY 'test-only'")
         .await?;
     let mut restricted = admin_url.clone();
     restricted.set_username("fixture_no_schema").unwrap();
@@ -714,8 +716,8 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         "{invisible}"
     );
     assert_eq!(fs::read(&receipt)?, original);
-    sqlx::raw_sql("DROP USER 'fixture_no_schema'@'%'")
-        .execute(&mut server)
+    server
+        .unprepared("DROP USER 'fixture_no_schema'@'%'")
         .await?;
 
     let mut altered: serde_json::Value = serde_json::from_slice(&original)?;
@@ -735,7 +737,7 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         rejected.to_string().contains("ownership marker"),
         "{rejected}"
     );
-    assert!(receipt.exists() && schema_exists(&mut server, &name).await?);
+    assert!(receipt.exists() && schema_exists(&server, &name).await?);
 
     let mut independent =
         TestApp::mysql_with_recovery(admin_url.as_str(), journal.path(), configure).await?;
@@ -744,8 +746,8 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     assert!(independent_receipt.exists());
     fs::write(&receipt, &original)?;
     TestApp::recover_mysql(admin_url.as_str(), &receipt).await?;
-    assert!(!receipt.exists() && !schema_exists(&mut server, &name).await?);
-    assert!(schema_exists(&mut server, &other_name).await?);
+    assert!(!receipt.exists() && !schema_exists(&server, &name).await?);
+    assert!(schema_exists(&server, &other_name).await?);
     // Replay a receipt left behind after the database was already dropped.
     fs::write(&receipt, original)?;
     #[cfg(unix)]
@@ -757,18 +759,20 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     TestApp::recover_mysql(admin_url.as_str(), &receipt).await?;
     assert!(!receipt.exists());
     independent.close().await?;
-    assert!(!independent_receipt.exists() && !schema_exists(&mut server, &other_name).await?);
+    assert!(!independent_receipt.exists() && !schema_exists(&server, &other_name).await?);
     Ok(())
 }
 
-async fn schema_exists(server: &mut MySqlConnection, name: &str) -> Result<bool, sqlx::Error> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT CAST(COUNT(*) AS SIGNED) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?",
-    )
-    .bind(name)
-    .fetch_one(server)
-    .await?;
-    Ok(count != 0)
+async fn schema_exists(
+    server: &openrust::database::Connection,
+    name: &str,
+) -> openrust::database::DatabaseResult<bool> {
+    Ok(server
+        .query("SELECT EXISTS (SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?)")
+        .bind(name)
+        .scalar::<bool>()
+        .await?
+        .unwrap())
 }
 
 #[tokio::test]
@@ -1263,8 +1267,8 @@ async fn mysql_query_count_mismatch_still_cleans_up_the_fixture()
         error.to_string(),
         "Expected 3 database queries on the [mysql] connection. 0 occurred."
     );
-    let mut server = MySqlConnection::connect(&url).await?;
-    assert!(!schema_exists(&mut server, &name).await?);
+    let server = slot_session::session(&url, None).await;
+    assert!(!schema_exists(&server, &name).await?);
 
     let mut dropped = TestApp::mysql(&url, |builder| builder).await?;
     dropped.expects_database_query_count(0, None).await?;
@@ -1516,12 +1520,10 @@ async fn mysql_multi_connection_setup_failure_unwinds_opened_sessions()
         .connection(Some("unavailable"))?
         .get_database_name()
         .to_owned();
-    let mut server = MySqlConnection::connect(&url).await?;
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP PROCEDURE `{name}`.`fixture_owner`"
-    )))
-    .execute(&mut server)
-    .await?;
+    let server = slot_session::session(&url, None).await;
+    server
+        .unprepared(&format!("DROP PROCEDURE `{name}`.`fixture_owner`"))
+        .await?;
     assert!(
         app.database_transaction_on::<()>(&["primary", "unavailable"], |_| {
             Box::pin(async { panic!("partial transaction setup must not run the callback") })
@@ -1539,8 +1541,8 @@ async fn mysql_multi_connection_setup_failure_unwinds_opened_sessions()
             .to_string()
             .contains("ownership marker")
     );
-    assert!(!schema_exists(&mut server, &primary_name).await?);
-    assert!(schema_exists(&mut server, &name).await?);
+    assert!(!schema_exists(&server, &primary_name).await?);
+    assert!(schema_exists(&server, &name).await?);
     Ok(())
 }
 

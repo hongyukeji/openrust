@@ -211,8 +211,18 @@ impl TestApp {
         let truncation = self.finish_truncation().await;
         let queries = self.query_counts.finish().map_err(Into::into);
         let automatic = RefreshDatabase::release(self.app()).await;
+        // Windows 删除测试目录前，需要等 SQLite 工作线程释放文件句柄。
+        let shutdown =
+            if let Some(manager) = self.app().container_handle().built::<DatabaseManager>() {
+                tokio::time::timeout(self.app().shutdown_timeout(), manager.shutdown())
+                    .await
+                    .map_err(Into::into)
+            } else {
+                Ok(())
+            };
         let mysql = std::mem::take(&mut self.mysql);
         drop(self);
+        let automatic = finish_database_work(automatic, shutdown);
         let cleanup = finish_database_work(automatic, close_mysql(mysql).await.map_err(Into::into));
         let resets = finish_database_work(migration, truncation);
         let checks = finish_database_work(resets, queries);

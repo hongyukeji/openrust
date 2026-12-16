@@ -4,6 +4,8 @@
 
 Use `TestApp::sqlite` to give each test application its own SQLite file. During provider registration the fixture replaces the configured connections and selects SQLite. The file lives under the test root, so tests can run in parallel with independent data.
 
+Call `test.close().await?` before checking that the temporary directory is gone. This waits for the application’s pools to close and the SQLite worker to release its file handle. Dropping the fixture alone does not wait for the worker.
+
 ### Automatic SQLite migration {#automatic-sqlite-refresh}
 
 The application test factory adds `refresh_database()` to its builder. It runs the registered migrations during boot on the application’s private in-memory SQLite database. Tests declared with `#[openrust::test]` run inside a transaction that rolls back their writes at the end.

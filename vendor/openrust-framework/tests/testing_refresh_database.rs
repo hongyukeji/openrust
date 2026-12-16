@@ -851,15 +851,15 @@ fn mysql_source(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, 
     .into())
 }
 
-async fn schema_exists(db: &mut sqlx::MySqlConnection, schema: &str) -> bool {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?",
-    )
-    .bind(schema)
-    .fetch_one(db)
-    .await
-    .unwrap()
-        > 0
+#[path = "support/slot_session.rs"]
+mod slot_session;
+async fn schema_exists(db: &openrust::database::Connection, schema: &str) -> bool {
+    db.query("SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)")
+        .bind(schema)
+        .scalar::<bool>()
+        .await
+        .unwrap()
+        .unwrap()
 }
 
 #[tokio::test]
@@ -868,18 +868,17 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    use sqlx::Connection as _;
-    let mut db = sqlx::MySqlConnection::connect(&url).await.unwrap();
-    let original: String = sqlx::query_scalar("SELECT DATABASE()")
-        .fetch_one(&mut db)
+    let db = slot_session::session(&url, None).await;
+    let original = db
+        .query("SELECT DATABASE()")
+        .scalar::<String>()
         .await
+        .unwrap()
         .unwrap();
     let original_catalog = || {
-        sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'test_records'",
-        )
+        db.query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'test_records'").scalar::<i64>()
     };
-    let existing = original_catalog().fetch_one(&mut db).await.unwrap();
+    let existing = original_catalog().await.unwrap().unwrap();
     let root = tempfile::tempdir().unwrap();
     let app = configure(root.path())
         .with_config(mysql_source)
@@ -891,7 +890,7 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
     let owned = __with_application(app, "auto_mysql", async |app| {
         let owned = connection(&app).get_database_name().to_owned();
         assert_ne!(owned, original);
-        assert!(schema_exists(&mut db, &owned).await);
+        assert!(schema_exists(&db, &owned).await);
         MakesHttpRequests::get(&app, "/records")
             .await
             .assert_json_exact(1);
@@ -908,11 +907,8 @@ async fn automatic_refresh_creates_and_removes_its_own_mysql_schema() {
         owned
     })
     .await;
-    assert!(!schema_exists(&mut db, &owned).await);
-    assert_eq!(
-        original_catalog().fetch_one(&mut db).await.unwrap(),
-        existing
-    );
+    assert!(!schema_exists(&db, &owned).await);
+    assert_eq!(original_catalog().await.unwrap().unwrap(), existing);
     let mut production = configure(root.path())
         .with_config(mysql_source)
         .with_env("APP_ENV", "production")
@@ -931,8 +927,7 @@ async fn automatic_mysql_cleanup_runs_on_boot_failure_and_test_panic() {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    use sqlx::Connection as _;
-    let mut db = sqlx::MySqlConnection::connect(&url).await.unwrap();
+    let db = slot_session::session(&url, None).await;
     let root = tempfile::tempdir().unwrap();
     for (boot_failure, boot_panic, diagnostic) in [
         (false, false, "测试故意失败"),
@@ -968,7 +963,7 @@ async fn automatic_mysql_cleanup_runs_on_boot_failure_and_test_panic() {
         .await
         .unwrap_err();
         assert!(panic.to_string().contains(diagnostic));
-        assert!(!schema_exists(&mut db, recorded.get().unwrap()).await);
+        assert!(!schema_exists(&db, recorded.get().unwrap()).await);
     }
 }
 
@@ -993,11 +988,12 @@ fn postgres_source(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value
     .into())
 }
 
-async fn postgres_database_exists(db: &mut sqlx::PgConnection, name: &str) -> bool {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)")
+async fn postgres_database_exists(db: &openrust::database::Connection, name: &str) -> bool {
+    db.query("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)")
         .bind(name)
-        .fetch_one(db)
+        .scalar::<bool>()
         .await
+        .unwrap()
         .unwrap()
 }
 
@@ -1030,18 +1026,17 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    use sqlx::Connection as _;
-    let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
-    let original: String = sqlx::query_scalar("SELECT current_database()")
-        .fetch_one(&mut db)
+    let db = slot_session::session(&url, None).await;
+    let original = db
+        .query("SELECT current_database()")
+        .scalar::<String>()
         .await
+        .unwrap()
         .unwrap();
     let original_table = || {
-        sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'test_records')",
-        )
+        db.query("SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'test_records')").scalar::<bool>()
     };
-    let existed = original_table().fetch_one(&mut db).await.unwrap();
+    let existed = original_table().await.unwrap().unwrap();
     let root = tempfile::tempdir().unwrap();
 
     let app = configure(root.path())
@@ -1053,7 +1048,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
     let owned = __with_application(app, "auto_postgres", async |app| {
         let owned = connection(&app).get_database_name().to_owned();
         assert_ne!(owned, original);
-        assert!(postgres_database_exists(&mut db, &owned).await);
+        assert!(postgres_database_exists(&db, &owned).await);
         MakesHttpRequests::get(&app, "/records")
             .await
             .assert_json_exact(1);
@@ -1071,8 +1066,8 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
         owned
     })
     .await;
-    assert!(!postgres_database_exists(&mut db, &owned).await);
-    assert_eq!(original_table().fetch_one(&mut db).await.unwrap(), existed);
+    assert!(!postgres_database_exists(&db, &owned).await);
+    assert_eq!(original_table().await.unwrap().unwrap(), existed);
 
     let mut fixture = openrust::testing::TestApp::create(|builder| {
         builder
@@ -1128,21 +1123,19 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
     config
         .set("database.connections.pgsql.database", name.clone().into())
         .unwrap();
-    let marker: String = sqlx::query_scalar(
+    let marker: String = db.query(
         "SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_catalog.pg_database WHERE datname = $1",
     )
     .bind(&name)
-    .fetch_one(&mut db)
-    .await
+    .scalar::<String>().await.unwrap()
     .unwrap();
     assert!(name.strip_prefix("test_db_").is_some_and(|suffix| {
         suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
     }));
     assert!(marker.len() == 32 && marker.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+    db.unprepared(&format!(
         "COMMENT ON DATABASE \"{name}\" IS 'different ownership marker'"
-    )))
-    .execute(&mut db)
+    ))
     .await
     .unwrap();
     connection.disconnect();
@@ -1152,12 +1145,9 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
             .await
             .is_err()
     );
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "COMMENT ON DATABASE \"{name}\" IS '{marker}'"
-    )))
-    .execute(&mut db)
-    .await
-    .unwrap();
+    db.unprepared(&format!("COMMENT ON DATABASE \"{name}\" IS '{marker}'"))
+        .await
+        .unwrap();
     connection.disconnect();
     assert!(
         connection
@@ -1166,7 +1156,7 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
             .is_ok()
     );
     fixture.close().await.unwrap();
-    assert!(!postgres_database_exists(&mut db, &name).await);
+    assert!(!postgres_database_exists(&db, &name).await);
 }
 
 #[tokio::test]
@@ -1175,8 +1165,7 @@ async fn automatic_postgres_cleanup_runs_when_baseline_seeding_fails() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    use sqlx::Connection as _;
-    let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
+    let db = slot_session::session(&url, None).await;
     let root = tempfile::tempdir().unwrap();
     let name = Arc::new(std::sync::OnceLock::new());
     let output = name.clone();
@@ -1202,7 +1191,7 @@ async fn automatic_postgres_cleanup_runs_when_baseline_seeding_fails() {
     .await
     .unwrap_err();
     assert!(failure.to_string().contains("探针播种失败"));
-    assert!(!postgres_database_exists(&mut db, name.get().unwrap()).await);
+    assert!(!postgres_database_exists(&db, name.get().unwrap()).await);
 }
 
 struct PackageRecords;

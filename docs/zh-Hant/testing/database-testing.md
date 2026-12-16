@@ -4,6 +4,8 @@
 
 用 `TestApp::sqlite` 為每個測試應用程式建立自己的 SQLite 檔案。夾具在 Provider 註冊階段替換資料庫連線並選擇 SQLite。檔案位於測試根目錄內，平行測試使用各自的資料。
 
+檢查暫存目錄是否已刪除前，先呼叫 `test.close().await?`，等待應用程式連線池關閉及 SQLite 工作執行緒釋放檔案控制代碼。直接捨棄測試應用程式不會等待工作執行緒結束。
+
 ### 自動遷移 SQLite 測試資料庫 {#automatic-sqlite-refresh}
 
 預設應用程式測試工廠透過建構器呼叫 `refresh_database()`。應用程式引導時，已註冊的遷移在該應用程式的獨立 SQLite 記憶體資料庫中執行。使用 `#[openrust::test]` 宣告的應用程式測試在交易內執行，測試結束時回復寫入。

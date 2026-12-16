@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：托管测试库和自动刷新改用独立原生管理连接，TestApp::close 等待已构建的连接池关闭，测试回调在进入事务前装箱。三库 40 项通过，继续核对 Worker 断连上报及开发依赖。
+
 LR-03：测试槽位已改为独立原生管理会话，MySQL、PostgreSQL 共 11 项通过。余下 database_testing、testing_refresh_database 及 queue_worker 的 SQLx 测试调用。
 
 LR-03：框架默认生产依赖树无 SQLx，三库 25 项通过。后续迁移 database_testing、testing_refresh_database、测试槽位和 queue_worker 的 SQLx 测试消费者，核对其他包与工作区补丁。
