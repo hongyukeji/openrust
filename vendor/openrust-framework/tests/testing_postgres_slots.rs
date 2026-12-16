@@ -25,7 +25,9 @@ use openrust::{
     testing::{__with_application, MakesHttpRequests},
 };
 use serde_json::json;
-use sqlx::{Connection as _, PgConnection, postgres::PgConnectOptions};
+#[path = "support/slot_session.rs"]
+mod slot_session;
+use slot_session::session;
 
 struct ItemMigration;
 
@@ -221,18 +223,13 @@ async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
     cleanup(url, &database).await;
 }
 
-async fn raw_slot(url: &str, database: &str) -> PgConnection {
-    let options = url.parse::<PgConnectOptions>().unwrap().database(database);
-    PgConnection::connect_with(&options).await.unwrap()
-}
-
 async fn cleanup(url: &str, database: &str) {
     assert!(database.strip_prefix("test_db_").is_some_and(|suffix| {
         suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
     }));
-    let mut admin = PgConnection::connect(url).await.unwrap();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{database}\"")))
-        .execute(&mut admin)
+    let admin = session(url, None).await;
+    admin
+        .unprepared(&format!("DROP DATABASE \"{database}\""))
         .await
         .unwrap();
 }
@@ -245,12 +242,11 @@ async fn reuses_postgres_and_rebuilds_dirty_or_changed_baselines() {
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
     assert_seed_calls(root.path(), 1);
 
-    let mut raw = raw_slot(&url, &first).await;
-    sqlx::raw_sql("DELETE FROM __test_database_refresh; INSERT INTO slot_items (id) VALUES (99);")
-        .execute(&mut raw)
+    let raw = session(&url, Some(&first)).await;
+    raw.unprepared("DELETE FROM __test_database_refresh; INSERT INTO slot_items (id) VALUES (99);")
         .await
         .unwrap();
-    raw.close().await.unwrap();
+    raw.close().await;
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
     assert_seed_calls(root.path(), 2);
     assert_eq!(run_slot(root.path(), &url, CHANGED).await, first);
@@ -287,18 +283,20 @@ async fn simultaneous_and_externally_busy_slots_are_not_reassigned() {
     .unwrap();
     assert_ne!(left, right);
     let first = run_slot(root.path(), &url, MIGRATIONS).await;
-    let mut external = raw_slot(&url, &first).await;
+    let external = session(&url, Some(&first)).await;
     let next = run_slot(root.path(), &url, MIGRATIONS).await;
     assert_ne!(next, first);
     assert!([&left, &right].contains(&&next));
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM slot_items")
-            .fetch_one(&mut external)
+        external
+            .query("SELECT count(*) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         1
     );
-    external.close().await.unwrap();
+    external.close().await;
     assert_seed_calls(root.path(), 2);
     cleanup(&url, &left).await;
     cleanup(&url, &right).await;
@@ -330,13 +328,14 @@ async fn already_resolved_connection_preserves_ephemeral_cleanup() {
         connection(&app).get_database_name().to_owned()
     })
     .await;
-    let mut admin = PgConnection::connect(&url).await.unwrap();
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)")
-            .bind(name)
-            .fetch_one(&mut admin)
-            .await
-            .unwrap();
+    let admin = session(&url, None).await;
+    let exists: bool = admin
+        .query("SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)")
+        .bind(name)
+        .scalar::<bool>()
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!exists);
 }
 
@@ -381,16 +380,16 @@ async fn killed_process_rolls_back_and_releases_postgres_slot() {
     .unwrap();
     child.kill().await.unwrap();
     assert!(!child.wait().await.unwrap().success());
-    let mut admin = PgConnection::connect(&url).await.unwrap();
+    let admin = session(&url, None).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let idle: bool = sqlx::query_scalar(
-                "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = $1)",
-            )
-            .bind(&first)
-            .fetch_one(&mut admin)
-            .await
-            .unwrap();
+            let idle: bool = admin
+                .query("SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = $1)")
+                .bind(&first)
+                .scalar::<bool>()
+                .await
+                .unwrap()
+                .unwrap();
             if idle {
                 break;
             }
@@ -409,21 +408,13 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
     let Some(url) = postgres_url() else { return };
     let root = tempfile::tempdir().unwrap();
     let first = run_slot(root.path(), &url, MIGRATIONS).await;
-    let mut admin = PgConnection::connect(&url).await.unwrap();
-    let marker: String = sqlx::query_scalar(
-        "SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1",
-    )
-    .bind(&first)
-    .fetch_one(&mut admin)
-    .await
-    .unwrap();
+    let admin = session(&url, None).await;
+    let marker: String = admin.query("SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1").bind(&first).scalar::<String>().await.unwrap().unwrap();
     assert!(marker.len() == 32 && marker.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "COMMENT ON DATABASE \"{first}\" IS 'changed'"
-    )))
-    .execute(&mut admin)
-    .await
-    .unwrap();
+    admin
+        .unprepared(&format!("COMMENT ON DATABASE \"{first}\" IS 'changed'"))
+        .await
+        .unwrap();
     let mut app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
     let failure = app.boot().await.unwrap_err();
     let mut source: Option<&dyn std::error::Error> = Some(&failure);
@@ -437,22 +428,21 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
     }
     assert!(identity_error, "{failure:?}");
     drop(app);
-    let mut raw = raw_slot(&url, &first).await;
+    let raw = session(&url, Some(&first)).await;
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM slot_items")
-            .fetch_one(&mut raw)
+        raw.query("SELECT count(*) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         1
     );
-    raw.close().await.unwrap();
+    raw.close().await;
     assert_seed_calls(root.path(), 1);
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "COMMENT ON DATABASE \"{first}\" IS '{marker}'"
-    )))
-    .execute(&mut admin)
-    .await
-    .unwrap();
+    admin
+        .unprepared(&format!("COMMENT ON DATABASE \"{first}\" IS '{marker}'"))
+        .await
+        .unwrap();
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
     cleanup(&url, &first).await;
 }

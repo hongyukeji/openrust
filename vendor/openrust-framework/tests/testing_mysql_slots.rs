@@ -24,7 +24,9 @@ use openrust::{
     testing::{__with_application, MakesHttpRequests},
 };
 use serde_json::json;
-use sqlx::{Connection as _, MySqlConnection, mysql::MySqlConnectOptions};
+#[path = "support/slot_session.rs"]
+mod slot_session;
+use slot_session::session;
 
 struct ItemMigration;
 
@@ -155,21 +157,13 @@ fn assert_seed_calls(root: &Path, count: usize) {
     );
 }
 
-async fn raw_slot(url: &str, database: &str) -> MySqlConnection {
-    let options = url
-        .parse::<MySqlConnectOptions>()
-        .unwrap()
-        .database(database);
-    MySqlConnection::connect_with(&options).await.unwrap()
-}
-
 async fn cleanup(url: &str, database: &str) {
     assert!(database.strip_prefix("test_db_").is_some_and(|suffix| {
         suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
     }));
-    let mut admin = MySqlConnection::connect(url).await.unwrap();
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE `{database}`")))
-        .execute(&mut admin)
+    let admin = session(url, None).await;
+    admin
+        .unprepared(&format!("DROP DATABASE `{database}`"))
         .await
         .unwrap();
 }
@@ -201,41 +195,39 @@ async fn reuses_mysql_and_rebuilds_after_implicit_commit_or_changed_build() {
         );
     })
     .await;
-    let mut raw = raw_slot(&url, &first).await;
+    let raw = session(&url, Some(&first)).await;
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
-            .fetch_one(&mut raw)
+        raw.query("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         1,
     );
     // 使用独立驱动会话模拟外部操作在隐式提交时留下的真实槽位状态。
-    sqlx::raw_sql("START TRANSACTION; DELETE FROM __test_database_refresh; INSERT INTO slot_items (id) VALUES (99); CREATE TABLE committed_ddl (id INTEGER PRIMARY KEY); ROLLBACK")
-        .execute(&mut raw).await.unwrap();
+    raw.unprepared("START TRANSACTION; DELETE FROM __test_database_refresh; INSERT INTO slot_items (id) VALUES (99); CREATE TABLE committed_ddl (id INTEGER PRIMARY KEY); ROLLBACK").await.unwrap();
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
-            .fetch_one(&mut raw)
+        raw.query("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         2,
     );
     assert_eq!(
-        sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) FROM __test_database_refresh"
-        )
-        .fetch_one(&mut raw)
-        .await
-        .unwrap(),
+        raw.query("SELECT CAST(COUNT(*) AS SIGNED) FROM __test_database_refresh")
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap(),
         0,
     );
-    raw.close().await.unwrap();
+    raw.close().await;
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
-    let mut raw = raw_slot(&url, &first).await;
-    let ddl_exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'committed_ddl')",
-    ).fetch_one(&mut raw).await.unwrap();
+    let raw = session(&url, Some(&first)).await;
+    let ddl_exists: bool = raw.query("SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'committed_ddl')").scalar::<bool>().await.unwrap().unwrap();
     assert!(!ddl_exists);
-    raw.close().await.unwrap();
+    raw.close().await;
     assert_seed_calls(root.path(), 2);
     assert_eq!(run_slot(root.path(), &url, CHANGED).await, first);
     assert_seed_calls(root.path(), 3);
@@ -271,18 +263,20 @@ async fn simultaneous_and_externally_busy_slots_are_not_reassigned() {
     .unwrap();
     assert_ne!(left, right);
     let first = run_slot(root.path(), &url, MIGRATIONS).await;
-    let mut external = raw_slot(&url, &first).await;
+    let external = session(&url, Some(&first)).await;
     let next = run_slot(root.path(), &url, MIGRATIONS).await;
     assert_ne!(next, first);
     assert!([&left, &right].contains(&&next));
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
-            .fetch_one(&mut external)
+        external
+            .query("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         1
     );
-    external.close().await.unwrap();
+    external.close().await;
     assert_seed_calls(root.path(), 2);
     cleanup(&url, &left).await;
     cleanup(&url, &right).await;
@@ -314,14 +308,14 @@ async fn already_resolved_connection_preserves_ephemeral_cleanup() {
         connection(&app).get_database_name().to_owned()
     })
     .await;
-    let mut admin = MySqlConnection::connect(&url).await.unwrap();
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?)",
-    )
-    .bind(name)
-    .fetch_one(&mut admin)
-    .await
-    .unwrap();
+    let admin = session(&url, None).await;
+    let exists: bool = admin
+        .query("SELECT EXISTS (SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?)")
+        .bind(name)
+        .scalar::<bool>()
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!exists);
 }
 
@@ -366,16 +360,10 @@ async fn killed_process_rolls_back_and_releases_mysql_slot() {
     .unwrap();
     child.kill().await.unwrap();
     assert!(!child.wait().await.unwrap().success());
-    let mut admin = MySqlConnection::connect(&url).await.unwrap();
+    let admin = session(&url, None).await;
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let idle: bool = sqlx::query_scalar(
-                "SELECT NOT EXISTS (SELECT 1 FROM performance_schema.threads WHERE TYPE = 'FOREGROUND' AND PROCESSLIST_DB = ?)",
-            )
-            .bind(&first)
-            .fetch_one(&mut admin)
-            .await
-            .unwrap();
+            let idle: bool = admin.query("SELECT NOT EXISTS (SELECT 1 FROM performance_schema.threads WHERE TYPE = 'FOREGROUND' AND PROCESSLIST_DB = ?)").bind(&first).scalar::<bool>().await.unwrap().unwrap();
             if idle {
                 break;
             }
@@ -394,17 +382,15 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
     let Some(url) = mysql_url() else { return };
     let root = tempfile::tempdir().unwrap();
     let first = run_slot(root.path(), &url, MIGRATIONS).await;
-    let mut admin = MySqlConnection::connect(&url).await.unwrap();
-    let marker: String = sqlx::query_scalar(
-        "SELECT ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_NAME = 'fixture_owner'",
-    ).bind(&first).fetch_one(&mut admin).await.unwrap();
+    let admin = session(&url, None).await;
+    let marker: String = admin.query("SELECT ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_NAME = 'fixture_owner'").bind(&first).scalar::<String>().await.unwrap().unwrap();
     assert!(marker.len() == 32 && marker.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "ALTER PROCEDURE `{first}`.`fixture_owner` COMMENT 'changed'"
-    )))
-    .execute(&mut admin)
-    .await
-    .unwrap();
+    admin
+        .unprepared(&format!(
+            "ALTER PROCEDURE `{first}`.`fixture_owner` COMMENT 'changed'"
+        ))
+        .await
+        .unwrap();
     let mut app = fixture(root.path(), &url, MIGRATIONS).create().unwrap();
     let failure = app.boot().await.unwrap_err();
     let mut source: Option<&dyn std::error::Error> = Some(&failure);
@@ -418,22 +404,23 @@ async fn rejects_changed_database_identity_without_modifying_its_rows() {
     }
     assert!(identity_error, "{failure:?}");
     drop(app);
-    let mut raw = raw_slot(&url, &first).await;
+    let raw = session(&url, Some(&first)).await;
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
-            .fetch_one(&mut raw)
+        raw.query("SELECT CAST(COUNT(*) AS SIGNED) FROM slot_items")
+            .scalar::<i64>()
             .await
+            .unwrap()
             .unwrap(),
         1
     );
-    raw.close().await.unwrap();
+    raw.close().await;
     assert_seed_calls(root.path(), 1);
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "ALTER PROCEDURE `{first}`.`fixture_owner` COMMENT '{marker}'"
-    )))
-    .execute(&mut admin)
-    .await
-    .unwrap();
+    admin
+        .unprepared(&format!(
+            "ALTER PROCEDURE `{first}`.`fixture_owner` COMMENT '{marker}'"
+        ))
+        .await
+        .unwrap();
     assert_eq!(run_slot(root.path(), &url, MIGRATIONS).await, first);
     cleanup(&url, &first).await;
 }

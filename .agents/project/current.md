@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：测试槽位已改为独立原生管理会话，MySQL、PostgreSQL 共 11 项通过。余下 database_testing、testing_refresh_database 及 queue_worker 的 SQLx 测试调用。
+
 LR-03：框架默认生产依赖树无 SQLx，三库 25 项通过。后续迁移 database_testing、testing_refresh_database、测试槽位和 queue_worker 的 SQLx 测试消费者，核对其他包与工作区补丁。
 
 LR-03：移除旧物理租约、SQLx 事务游标和类型化查询执行分支，修复零行更新和删除的 sticky 路由。Windows 三库定向 25 项通过；后续查 DriverRow、value、错误转换及依赖。
