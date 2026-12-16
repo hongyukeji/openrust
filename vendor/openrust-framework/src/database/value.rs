@@ -4,7 +4,7 @@ use std::{
 };
 
 use sqlx::{
-    Column as _, Row as _, TypeInfo as _, ValueRef as _,
+    Column as _, Row as _,
     mysql::MySqlRow,
     postgres::{PgRow, PgTypeKind, PgValueFormat, PgValueRef},
 };
@@ -543,41 +543,6 @@ impl LazyRow {
             .map_err(|error| DatabaseError::RowDecode(Arc::clone(error)))
     }
 }
-
-macro_rules! decode_row {
-    ($function:ident, $row:ty, $decode:expr, $kind:expr) => {
-        pub(super) fn $function(row: $row) -> DatabaseResult<Row> {
-            let mut values = Vec::with_capacity(row.len());
-            let mut cursor_kinds = Vec::new();
-            for (index, column) in row.columns().iter().enumerate() {
-                let raw = row
-                    .try_get_raw(index)
-                    .map_err(DatabaseError::driver("decode"))?;
-                let value = if raw.is_null() {
-                    Value::Null
-                } else {
-                    let kind = raw.type_info();
-                    let value = $decode(&row, index, kind.name())?;
-                    if let Some(cursor_kind) = ($kind)(kind.name()) {
-                        cursor_kinds.push((index, cursor_kind));
-                    }
-                    value
-                };
-                values.push((column.name().to_owned(), value));
-            }
-            Ok(Row(
-                RowStorage::Materialized(
-                    values,
-                    (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
-                ),
-                false,
-            ))
-        }
-    };
-}
-
-decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql);
-decode_row!(postgres, PgRow, postgres_value, CursorValueKind::postgres);
 
 pub(super) fn postgres_text(
     oid: Option<u32>,

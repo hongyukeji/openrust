@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：移除旧物理租约、SQLx 事务游标和类型化查询执行分支，修复零行更新和删除的 sticky 路由。Windows 三库定向 25 项通过；后续查 DriverRow、value、错误转换及依赖。
+
 LR-03：MySQL 和 PostgreSQL 普通 SQLx 池已删除，Rust 1.99 实测 14 项通过。继续移除 PhysicalConnection 旧变体、Lease、查询和事务中的 SQLx 分支，见 audits/rel-v01-msrv.md。
 
 LR-03：Schema 快照及跨库查询移除 SQLx 端点转换，修复 Windows 嵌入快照显示路径，Rust 1.99 定向 3 项通过。下一步迁移普通连接池与相关类型化查询消费者。

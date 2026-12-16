@@ -62,6 +62,8 @@ PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具�
 
 MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。請從連線設定、URL 和 `read`、`write`、`direct` 覆寫項目移除 `native_driver=false`。框架會在建立連線池前拒絕該選項。
 
+型別化查詢的 `update()` 或 `delete()` 影響零列時，不會讓後續讀取切換到寫入端，也不會清除先前寫入的黏著狀態。請直接使用框架的 `QueryResult`，不再轉換 SQLx 驅動程式結果。
+
 匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。
 
 請從 PostgreSQL 連線設定和 URL 中移除 `emulate_prepares`。設為 `true` 會傳回設定錯誤。需要無名陳述式時，使用原生驅動程式並設定 `statement_cache_capacity=0`，參數仍單獨繫結。啟用 `pooled=true` 時須移除 `native_driver=false`，否則連線設定會遭拒。

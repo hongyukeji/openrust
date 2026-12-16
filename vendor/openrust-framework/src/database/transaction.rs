@@ -175,14 +175,6 @@ pub(super) fn mysql_aborts_transaction(code: u16, mariadb: bool) -> bool {
     code == 1213 || (mariadb && code == 1020)
 }
 
-pub(super) fn sqlx_mysql_aborts_transaction(error: &sqlx::Error, mariadb: bool) -> bool {
-    error.as_database_error().is_some_and(|error| {
-        error
-            .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-            .is_some_and(|error| mysql_aborts_transaction(error.number(), mariadb))
-    })
-}
-
 fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
     use super::{Driver, ErrorKind};
 
@@ -1242,7 +1234,7 @@ impl Transaction {
                 physical.validate(sql, true).map_err(locate)?;
                 let started = Instant::now();
                 let declared = cursor::PostgresCursor::declare(
-                    self, &mut physical, sql, cursor::CursorBindings::Dynamic(bindings),
+                    self, &mut physical, sql, bindings,
                 ).await;
                 if declared.is_err() {
                     bindings.record_execution(started.elapsed());

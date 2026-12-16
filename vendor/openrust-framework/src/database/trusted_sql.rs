@@ -21,14 +21,6 @@ impl SqlStr {
             Text::Shared(sql) => sql,
         }
     }
-
-    pub(super) fn for_sqlx(&self) -> sqlx::SqlStr {
-        use sqlx::SqlSafeStr as _;
-        match &self.0 {
-            Text::Literal(sql) => sqlx::SqlSafeStr::into_sql_str(*sql),
-            Text::Shared(sql) => sqlx::AssertSqlSafe(sql.clone()).into_sql_str(),
-        }
-    }
 }
 
 impl Deref for SqlStr {

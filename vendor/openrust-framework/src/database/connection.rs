@@ -1,5 +1,4 @@
-use futures_util::{Stream, TryStreamExt as _, future::Either};
-use sqlx::SqlSafeStr as _;
+use futures_util::TryStreamExt as _;
 use std::{
     future::Future,
     sync::{
@@ -9,17 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use sqlx::{
-    Connection as _, Database, Execute as _, Executor as _, MySql, Postgres, Statement as _,
-    pool::PoolConnection,
-};
-
-use sqlx_core::transaction::TransactionManager;
-
 use crate::{
     contracts::{
         container::Container as _,
-        database::LostConnectionDetector as _,
         events::{Dispatcher as _, Listener},
     },
     events::{Delivery, Dispatcher, EventContext},
@@ -27,8 +18,8 @@ use crate::{
 };
 
 use super::{
-    Bindings, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-    LostConnectionDetector, QueryInfo, QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
+    Bindings, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, QueryInfo,
+    QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
     bindings::{PreparedBindings, render_query},
     connection_pools::{ConnectionPools, PoolGeneration},
     events::{
@@ -39,7 +30,6 @@ use super::{
     test_events,
     test_transaction::{self, QueryPhysical},
     transaction::{self, BeginCallback},
-    value,
 };
 
 pub(super) type BeforeExecutingCallback = Arc<
@@ -149,9 +139,7 @@ impl ConnectionScope {
 
 pub(super) enum PhysicalConnection {
     NativeSqlite(Box<super::sqlite_native::Lease>),
-    Mysql(Lease<MySql>),
     NativeMysql(Box<super::mysql_native::Lease>),
-    Postgres(Lease<Postgres>),
     NativePostgres(Box<super::postgres_native::Lease>),
     SqlServer(Box<super::sql_server::Lease>),
 }
@@ -161,93 +149,6 @@ pub(super) struct QueryLease<T = QueryPhysical> {
     pub generation: Option<Arc<PoolGeneration>>,
     pub(super) role: QueryRole,
     wait: Duration,
-}
-
-pub(super) struct Lease<D: Database> {
-    pub(super) connection: PoolConnection<D>,
-    dirty: bool,
-    retire: bool,
-    mariadb: bool,
-}
-
-impl<D: Database> Lease<D> {
-    pub(super) fn finish<T>(&mut self, result: Result<T, sqlx::Error>) -> Result<T, sqlx::Error> {
-        self.dirty = result.as_ref().err().is_some_and(|error| {
-            !matches!(error, sqlx::Error::Database(_))
-                || (D::NAME == "MySQL"
-                    && (super::transaction::sqlx_mysql_aborts_transaction(error, self.mariadb)
-                        || LostConnectionDetector.caused_by_lost_connection(error)))
-        });
-        result
-    }
-
-    pub(super) fn start(&mut self) -> DatabaseResult<()> {
-        if self.dirty {
-            return Err(DatabaseError::TransactionInterrupted);
-        }
-        self.dirty = true;
-        Ok(())
-    }
-
-    pub(super) fn cursor_parts(&mut self) -> (&mut D::Connection, &mut bool) {
-        (&mut self.connection, &mut self.dirty)
-    }
-
-    async fn control(
-        &mut self,
-        operation: &'static str,
-        command: TransactionCommand,
-    ) -> DatabaseResult<Option<String>> {
-        use sqlx_core::transaction::{
-            begin_ansi_transaction_sql, commit_ansi_transaction_sql, rollback_ansi_transaction_sql,
-        };
-        let depth = D::TransactionManager::get_transaction_depth(&self.connection);
-        self.start()?;
-        let result = match command {
-            TransactionCommand::Begin => {
-                D::TransactionManager::begin(&mut self.connection, None).await
-            }
-            TransactionCommand::BeginImmediate => {
-                D::TransactionManager::begin(
-                    &mut self.connection,
-                    Some(sqlx::AssertSqlSafe("BEGIN IMMEDIATE").into_sql_str()),
-                )
-                .await
-            }
-            TransactionCommand::Commit => D::TransactionManager::commit(&mut self.connection).await,
-            TransactionCommand::RollBack => {
-                D::TransactionManager::rollback(&mut self.connection).await
-            }
-        };
-        self.finish(result)
-            .map_err(DatabaseError::driver(operation))?;
-        let sql = match command {
-            TransactionCommand::Begin => begin_ansi_transaction_sql(depth),
-            TransactionCommand::BeginImmediate => return Ok(Some("BEGIN IMMEDIATE".into())),
-            TransactionCommand::Commit | TransactionCommand::RollBack if depth == 0 => {
-                return Ok(None);
-            }
-            TransactionCommand::Commit => commit_ansi_transaction_sql(depth),
-            TransactionCommand::RollBack => rollback_ansi_transaction_sql(depth),
-        };
-        Ok(Some(sql.as_str().to_owned()))
-    }
-}
-
-impl<D: Database> Drop for Lease<D> {
-    fn drop(&mut self) {
-        let depth = D::TransactionManager::get_transaction_depth(&self.connection);
-        if self.retire || (matches!(D::NAME, "MySQL" | "PostgreSQL") && (self.dirty || depth > 0)) {
-            // Discard unfinished protocol exchanges and active transactions before pooling.
-            self.connection.close_on_drop();
-        } else if D::NAME == "SQLite" {
-            // The worker runs queued rollbacks before the pool's health check.
-            // A cancelled commit/rollback may consume one queued command for its acknowledgement.
-            for _ in 0..depth + usize::from(self.dirty) {
-                D::TransactionManager::start_rollback(&mut self.connection);
-            }
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -316,336 +217,14 @@ impl Pool {
     }
 }
 
-macro_rules! bind {
-    ($query:expr, $values:expr, $unsigned:expr) => {{
-        let mut query = $query;
-        for value in $values {
-            query = match value {
-                Value::Null => query.bind(None::<&str>),
-                Value::Bool(value) => query.bind(*value),
-                Value::Integer(value) => query.bind(*value),
-                Value::Unsigned(value) => query.bind($unsigned(*value)?),
-                Value::Real(value) => query.bind(*value),
-                Value::Text(value) => query.bind(value.as_str()),
-                Value::Bytes(value) => query.bind(value.as_slice()),
-                Value::Json(value) => query.bind(sqlx::types::Json(value)),
-                Value::RawJson(value) => query.bind(sqlx::types::Json(value.0.as_ref())),
-                Value::InvalidJson(_) => Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"))?,
-            };
-        }
-        query
-    }};
-}
-
-fn bind_postgres<'a, 'b: 'a>(
-    statement: &'a sqlx::postgres::PgStatement,
-    values: impl Iterator<Item = &'b Value>,
-) -> DatabaseResult<sqlx::query::Query<'a, Postgres, sqlx::postgres::PgArguments>> {
-    fn integer_binding<T: TryFrom<i64>>(value: i64) -> DatabaseResult<T> {
-        T::try_from(value).map_err(|_| DatabaseError::InvalidQuery("PostgreSQL integer parameter"))
-    }
-
-    let types = match statement.parameters() {
-        Some(sqlx::Either::Left(types)) => types,
-        _ => &[],
-    };
-    let mut query = statement.query();
-    for (position, value) in values.enumerate() {
-        let kind = types.get(position).map(sqlx::TypeInfo::name);
-        if matches!(kind, Some("TEXT" | "VARCHAR" | "BPCHAR" | "NAME")) {
-            // 按服务端推断的参数类型编码；整数的二进制字节不能直接作为 UTF-8 文本发送。
-            let text = match value {
-                Value::Null => None,
-                Value::Text(value) => Some(value.clone()),
-                Value::Integer(value) => Some(value.to_string()),
-                Value::Unsigned(value) => Some(value.to_string()),
-                Value::Real(value) => Some(value.to_string()),
-                Value::Bool(value) => Some(u8::from(*value).to_string()),
-                Value::Json(value) => Some(value.to_string()),
-                Value::RawJson(value) => Some(value.0.get().to_owned()),
-                Value::InvalidJson(_) => {
-                    return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
-                }
-                Value::Bytes(value) => Some(
-                    String::from_utf8(value.clone())
-                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL text parameter"))?,
-                ),
-            };
-            query = query.bind(text);
-            continue;
-        }
-        if kind == Some("UUID") {
-            let uuid = match value {
-                Value::Null => None,
-                Value::Text(value) => Some(
-                    uuid::Uuid::parse_str(value)
-                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL UUID 参数无效"))?,
-                ),
-                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL UUID 参数类型无效")),
-            };
-            query = query.bind(uuid);
-            continue;
-        }
-        if kind == Some("NUMERIC") {
-            let decimal = match value {
-                Value::Null => None,
-                Value::Integer(value) => Some(bigdecimal::BigDecimal::from(*value)),
-                Value::Unsigned(value) => Some(bigdecimal::BigDecimal::from(*value)),
-                Value::Real(value) if value.is_finite() => Some(
-                    value
-                        .to_string()
-                        .parse::<bigdecimal::BigDecimal>()
-                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL numeric parameter"))?,
-                ),
-                Value::Text(value) => Some(
-                    value
-                        .trim()
-                        .parse::<bigdecimal::BigDecimal>()
-                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL numeric parameter"))?,
-                ),
-                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL numeric parameter")),
-            };
-            query = query.bind(decimal);
-            continue;
-        }
-        if matches!(kind, Some("FLOAT4" | "FLOAT8")) {
-            // 重载函数可把整数绑定推断为浮点参数，按服务端类型传输其二进制格式。
-            let float = match value {
-                Value::Null => None,
-                Value::Integer(value) => Some(*value as f64),
-                Value::Unsigned(value) => Some(*value as f64),
-                Value::Real(value) => Some(*value),
-                Value::Text(value) => Some(
-                    value
-                        .trim()
-                        .parse::<f64>()
-                        .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL 浮点参数无效"))?,
-                ),
-                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL 浮点参数无效")),
-            };
-            query = if kind == Some("FLOAT4") {
-                query.bind(float.map(|value| value as f32))
-            } else {
-                query.bind(float)
-            };
-            continue;
-        }
-        if kind == Some("DATE") {
-            let date = match value {
-                Value::Null => None,
-                Value::Text(value) => Some(
-                    time::Date::parse(
-                        value,
-                        time::macros::format_description!("[year]-[month]-[day]"),
-                    )
-                    .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL date parameter"))?,
-                ),
-                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL date parameter")),
-            };
-            query = query.bind(date);
-            continue;
-        }
-        if kind == Some("TIME") {
-            let time = match value {
-                Value::Null => None,
-                Value::Text(value) => {
-                    let format = if value.contains('.') {
-                        time::macros::format_description!("[hour]:[minute]:[second].[subsecond]")
-                    } else {
-                        time::macros::format_description!("[hour]:[minute]:[second]")
-                    };
-                    Some(
-                        time::Time::parse(value, format).map_err(|_| {
-                            DatabaseError::InvalidQuery("PostgreSQL time parameter")
-                        })?,
-                    )
-                }
-                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL time parameter")),
-            };
-            query = query.bind(time);
-            continue;
-        }
-        if kind == Some("TIMESTAMP") {
-            let timestamp = match value {
-                Value::Null => None,
-                Value::Text(value) => {
-                    let format = if value.contains('.') {
-                        time::macros::format_description!(
-                            "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond]"
-                        )
-                    } else {
-                        time::macros::format_description!(
-                            "[year]-[month]-[day] [hour]:[minute]:[second]"
-                        )
-                    };
-                    let parsed = time::PrimitiveDateTime::parse(value, format)
-                        .or_else(|_| {
-                            time::OffsetDateTime::parse(
-                                value,
-                                &time::format_description::well_known::Rfc3339,
-                            )
-                            // 无时区列遵循PostgreSQL语义：保留文本的本地日期时间，忽略偏移。
-                            .map(|date| time::PrimitiveDateTime::new(date.date(), date.time()))
-                        })
-                        .map_err(|_| {
-                            DatabaseError::InvalidQuery("PostgreSQL timestamp parameter")
-                        })?;
-                    Some(parsed)
-                }
-                _ => {
-                    return Err(DatabaseError::InvalidQuery(
-                        "PostgreSQL timestamp parameter",
-                    ));
-                }
-            };
-            query = query.bind(timestamp);
-            continue;
-        }
-        if kind == Some("TIMESTAMPTZ") {
-            let invalid =
-                || DatabaseError::InvalidQuery("PostgreSQL timestamp with time zone parameter");
-            let timestamp = match value {
-                Value::Null => None,
-                Value::Text(value) => {
-                    let instant = value.parse::<jiff::Timestamp>().map_err(|_| invalid())?;
-                    Some(
-                        time::OffsetDateTime::from_unix_timestamp_nanos(instant.as_nanosecond())
-                            .map_err(|_| invalid())?,
-                    )
-                }
-                _ => return Err(invalid()),
-            };
-            query = query.bind(timestamp);
-            continue;
-        }
-        let integer = match value {
-            Value::Integer(value) => Some(*value),
-            Value::Text(value) if matches!(kind, Some("INT2" | "INT4" | "INT8")) => Some(
-                value
-                    .trim()
-                    .parse::<i64>()
-                    .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL integer parameter"))?,
-            ),
-            Value::Unsigned(value) => Some(
-                i64::try_from(*value)
-                    .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL integer parameter"))?,
-            ),
-            _ => None,
-        };
-        if let Some(value) = integer {
-            query = match kind {
-                Some("INT2") => query.bind(integer_binding::<i16>(value)?),
-                Some("INT4") => query.bind(integer_binding::<i32>(value)?),
-                _ => query.bind(value),
-            };
-        } else {
-            query = bind!(query, [value], postgres_unsigned);
-        }
-    }
-    Ok(query)
-}
-
-macro_rules! bind_statement {
-    ($statement:ident, $values:ident, postgres) => {
-        bind_postgres(&$statement, $values)?
-    };
-    ($statement:ident, $values:ident, mysql) => {
-        bind!($statement.query(), $values, Ok::<u64, DatabaseError>)
-    };
-}
-
-fn postgres_unsigned(value: u64) -> DatabaseResult<i64> {
-    i64::try_from(value).map_err(|_| DatabaseError::InvalidQuery("PostgreSQL integer parameter"))
-}
-
-fn validate_bindings(statement: &impl sqlx::Statement, actual: usize) -> DatabaseResult<()> {
-    let expected = statement.parameters().map(|parameters| match parameters {
-        sqlx::Either::Left(types) => types.len(),
-        sqlx::Either::Right(count) => count,
-    });
-    match expected {
-        Some(expected) if expected != actual => {
-            Err(DatabaseError::InvalidBindings { expected, actual })
-        }
-        _ => Ok(()),
-    }
-}
-
-macro_rules! prepare_query {
-    ($lease:ident, $sql:ident, $bindings:ident) => {{
-        $lease.start()?;
-        let prepared = $lease
-            .connection
-            .prepare(sqlx::AssertSqlSafe($sql).into_sql_str())
-            .await;
-        let statement = $lease
-            .finish(prepared)
-            .map_err(DatabaseError::driver("prepare"))?;
-        validate_bindings(&statement, $bindings.len())?;
-        statement
-    }};
-}
-
-macro_rules! execute_query {
-    ($lease:ident, $sql:ident, $bindings:ident, $binding:ident, $method:ident, $operation:literal, $persistent:expr) => {{
-        let statement = prepare_query!($lease, $sql, $bindings);
-        let query = bind_statement!(statement, $bindings, $binding).persistent($persistent);
-        $lease.start()?;
-        let result = query.$method(&mut *$lease.connection).await;
-        $lease
-            .finish(result)
-            .map_err(DatabaseError::driver($operation))?
-    }};
-}
-
-macro_rules! cursor_rows {
-    ($lease:ident, $sql:ident, $bindings:ident, $binding:ident, $decode:path, $persistent:expr, $resumable:expr) => {
-        async_stream::try_stream! {
-            let statement = async {
-                Ok::<_, DatabaseError>(prepare_query!($lease, $sql, $bindings))
-            }.await?;
-            let query = (|| Ok::<_, DatabaseError>(bind_statement!(statement, $bindings, $binding)))()?;
-            let query = query.persistent($persistent);
-            $lease.start()?;
-            let result = {
-                let mut rows = query.fetch(&mut *$lease.connection);
-                loop {
-                    match rows.try_next().await {
-                        Ok(Some(row)) => {
-                            if $resumable {
-                                // 驱动已应答，后续操作可按连接协议清理尚未消费的结果。
-                                $lease.dirty = false;
-                            }
-                            yield $decode(row)?;
-                        }
-                        Ok(None) => break Ok(()),
-                        Err(error) => break Err(error),
-                    }
-                }
-            };
-            $lease.finish(result).map_err(DatabaseError::driver("cursor"))?;
-        }
-    };
-}
-
 macro_rules! query {
-    ($self:ident, $sql:ident, $bindings:ident, $method:ident, $operation:literal, $map:expr, $mysql_map:expr, $pg_map:expr, $native_pg:expr, $tds:expr) => {{
+    ($self:ident, $sql:ident, $bindings:ident, $method:ident, $native_pg:expr, $tds:expr) => {{
         let prepared = $self.prepare($sql, $bindings.into())?;
         let $sql = prepared.sql.as_ref();
         let $bindings = prepared.values();
         match $self {
             Self::NativeSqlite(lease) => Box::pin(lease.$method($sql, $bindings)).await,
             Self::NativeMysql(lease) => Box::pin(lease.$method($sql, $bindings)).await,
-            Self::Mysql(lease) => {
-                let result =
-                    execute_query!(lease, $sql, $bindings, mysql, $method, $operation, true);
-                $map(result, $mysql_map)
-            }
-            Self::Postgres(lease) => {
-                let result =
-                    execute_query!(lease, $sql, $bindings, postgres, $method, $operation, true);
-                $map(result, $pg_map)
-            }
             Self::NativePostgres(lease) => {
                 Box::pin($native_pg(lease, $sql, $bindings, prepared.native_types)).await
             }
@@ -659,34 +238,12 @@ pub(super) struct StatementResult {
     pub(super) insert_id: Value,
 }
 
-async fn compile_postgres_positional(
-    lease: &mut Lease<Postgres>,
-    prepared: PreparedBindings<'_>,
-    operation: &'static str,
-) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
-    let sql = prepared.sql.as_ref();
-    let values = prepared.values();
-    let statement = prepare_query!(lease, sql, values);
-    let arguments = bind_postgres(&statement, values)?
-        .take_arguments()
-        .map_err(|source| DatabaseError::driver(operation)(sqlx::Error::Encode(source)))?
-        .unwrap_or_default();
-    Ok((sql.to_owned(), arguments))
-}
-
 impl PhysicalConnection {
     pub(super) async fn clear_postgres_statements(&mut self) -> DatabaseResult<()> {
         if let Self::NativePostgres(lease) = self {
             return lease.clear_statements();
         }
-        let Self::Postgres(lease) = self else {
-            return Ok(());
-        };
-        lease.start()?;
-        let result = lease.connection.clear_cached_statements().await;
-        lease
-            .finish(result)
-            .map_err(DatabaseError::driver("clear PostgreSQL statements"))
+        Ok(())
     }
 
     pub(super) fn prepare<'a>(
@@ -694,11 +251,10 @@ impl PhysicalConnection {
         sql: &'a str,
         bindings: Bindings<'a>,
     ) -> DatabaseResult<PreparedBindings<'a>> {
-        if matches!(self, Self::Postgres(..) | Self::NativePostgres(_)) {
+        if matches!(self, Self::NativePostgres(_)) {
             return bindings.prepare_postgres(sql);
         }
-        let prepared =
-            bindings.prepare(sql, matches!(self, Self::Mysql(_) | Self::NativeMysql(_)))?;
+        let prepared = bindings.prepare(sql, matches!(self, Self::NativeMysql(_)))?;
         Ok(if matches!(self, Self::SqlServer(_)) {
             prepared.sql_server()
         } else if matches!(self, Self::NativeMysql(_)) {
@@ -718,14 +274,12 @@ impl PhysicalConnection {
 
     pub(super) async fn control_statement(
         &mut self,
-        operation: &'static str,
+        _operation: &'static str,
         command: TransactionCommand,
     ) -> DatabaseResult<Option<String>> {
         match self {
             Self::NativeSqlite(lease) => Box::pin(lease.control(command)).await,
-            Self::Mysql(lease) => lease.control(operation, command).await,
             Self::NativeMysql(lease) => Box::pin(lease.control(command)).await,
-            Self::Postgres(lease) => lease.control(operation, command).await,
             Self::NativePostgres(lease) => Box::pin(lease.control(command)).await,
             Self::SqlServer(lease) => Box::pin(lease.control(command)).await,
         }
@@ -734,9 +288,7 @@ impl PhysicalConnection {
     pub(super) fn retire_on_drop(&mut self, retire: bool) {
         match self {
             Self::NativeSqlite(lease) => lease.retire = retire,
-            Self::Mysql(lease) => lease.retire = retire,
             Self::NativeMysql(lease) => lease.retire = retire,
-            Self::Postgres(lease) => lease.retire = retire,
             Self::NativePostgres(lease) => lease.retire = retire,
             Self::SqlServer(lease) => lease.retire = retire,
         }
@@ -745,14 +297,6 @@ impl PhysicalConnection {
     pub(super) fn in_transaction(&self) -> bool {
         match self {
             Self::NativeSqlite(lease) => lease.depth > 0,
-            Self::Mysql(lease) => {
-                <MySql as Database>::TransactionManager::get_transaction_depth(&lease.connection)
-                    > 0
-            }
-            Self::Postgres(lease) => {
-                <Postgres as Database>::TransactionManager::get_transaction_depth(&lease.connection)
-                    > 0
-            }
             Self::NativePostgres(lease) => lease.depth > 0,
             Self::NativeMysql(lease) => lease.depth > 0,
             Self::SqlServer(lease) => lease.depth > 0,
@@ -762,9 +306,7 @@ impl PhysicalConnection {
     pub(super) fn interrupted(&self) -> bool {
         match self {
             Self::NativeSqlite(lease) => lease.dirty,
-            Self::Mysql(lease) => lease.dirty,
             Self::NativeMysql(lease) => lease.dirty,
-            Self::Postgres(lease) => lease.dirty,
             Self::NativePostgres(lease) => lease.dirty,
             Self::SqlServer(lease) => lease.dirty,
         }
@@ -774,41 +316,14 @@ impl PhysicalConnection {
         &'a mut self,
         prepared: &'a PreparedBindings<'_>,
         resumable: bool,
-    ) -> impl Stream<Item = DatabaseResult<Row>> + Send + 'a {
+    ) -> DatabaseCursor<'a, Row> {
         let sql = prepared.sql.as_ref();
         let bindings = prepared.values();
         match self {
-            Self::Mysql(lease) => Either::Left(cursor_rows!(
-                lease,
-                sql,
-                bindings,
-                mysql,
-                value::mysql,
-                true,
-                resumable
-            )),
-            Self::Postgres(lease) => Either::Right(Either::Left(cursor_rows!(
-                lease,
-                sql,
-                bindings,
-                postgres,
-                value::postgres,
-                true,
-                resumable
-            ))),
-            Self::NativePostgres(lease) => Either::Right(Either::Right(Either::Left(
-                lease.cursor(sql, bindings, prepared.native_types)
-                    as super::DatabaseCursor<'_, Row>,
-            ))),
-            Self::NativeSqlite(lease) => Either::Right(Either::Right(Either::Right(Either::Left(
-                lease.cursor(sql, bindings, resumable),
-            )))),
-            Self::NativeMysql(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
-                lease.cursor(sql, bindings, resumable),
-            )))),
-            Self::SqlServer(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
-                Box::pin(lease.cursor(sql, bindings)) as super::DatabaseCursor<'_, Row>,
-            )))),
+            Self::NativePostgres(lease) => lease.cursor(sql, bindings, prepared.native_types),
+            Self::NativeSqlite(lease) => lease.cursor(sql, bindings, resumable),
+            Self::NativeMysql(lease) => lease.cursor(sql, bindings, resumable),
+            Self::SqlServer(lease) => Box::pin(lease.cursor(sql, bindings)),
         }
     }
 
@@ -843,80 +358,14 @@ impl PhysicalConnection {
                 }
             }
         }
-        let Self::Postgres(lease) = self else {
-            return Ok(false);
-        };
-        let prepared = bindings.prepare_postgres(sql)?;
-        lease
-            .control("begin cursor savepoint", TransactionCommand::Begin)
-            .await?;
-        let declaration = async {
-            let (sql, arguments) =
-                compile_postgres_positional(lease, prepared, "bind cursor").await?;
-            declare_postgres_cursor(lease, name, &sql, arguments).await
-        }
-        .await;
-        finish_postgres_cursor_declaration(lease, declaration).await
-    }
-
-    pub(super) async fn compile_postgres_arguments(
-        &mut self,
-        sql: &str,
-        bindings: &[Value],
-        use_prepared: bool,
-    ) -> DatabaseResult<(String, sqlx::postgres::PgArguments)> {
-        let Self::Postgres(lease) = self else {
-            return Err(DatabaseError::InvalidQuery("需要 PostgreSQL 查询连接"));
-        };
-        let prepared = Bindings::from(bindings).prepare_postgres(sql)?;
-        if !use_prepared {
-            return Ok((prepared.sql.into_owned(), Default::default()));
-        }
-        compile_postgres_positional(lease, prepared, "bind typed query").await
-    }
-
-    pub(super) async fn try_declare_native_postgres_cursor(
-        &mut self,
-        name: &str,
-        sql: &str,
-        arguments: sqlx::postgres::PgArguments,
-    ) -> DatabaseResult<bool> {
-        let Self::Postgres(lease) = self else {
-            return Ok(false);
-        };
-        lease
-            .control("begin cursor savepoint", TransactionCommand::Begin)
-            .await?;
-        let declaration = declare_postgres_cursor(lease, name, sql, arguments).await;
-        finish_postgres_cursor_declaration(lease, declaration).await
-    }
-
-    pub(super) async fn postgres_cursor_command(
-        &mut self,
-        sql: &str,
-    ) -> DatabaseResult<Vec<sqlx::postgres::PgRow>> {
-        let Self::Postgres(lease) = self else {
-            return Err(DatabaseError::UnsupportedOperation("PostgreSQL 游标"));
-        };
-        lease.start()?;
-        let result = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .persistent(false)
-            .fetch_all(&mut *lease.connection)
-            .await;
-        lease
-            .finish(result)
-            .map_err(DatabaseError::driver("cursor"))
+        Ok(false)
     }
 
     pub(super) async fn postgres_cursor_rows(&mut self, sql: &str) -> DatabaseResult<Vec<Row>> {
         if let Self::NativePostgres(lease) = self {
             return lease.cursor_command(sql, std::iter::empty(), &[]).await;
         }
-        self.postgres_cursor_command(sql)
-            .await?
-            .into_iter()
-            .map(value::postgres)
-            .collect()
+        Err(DatabaseError::InvalidQuery("需要 PostgreSQL 游标连接"))
     }
 
     pub(super) async fn select<'a>(
@@ -929,10 +378,6 @@ impl PhysicalConnection {
             sql,
             bindings,
             fetch_all,
-            "select",
-            |rows: Vec<_>, decode| rows.into_iter().map(decode).collect(),
-            value::mysql,
-            value::postgres,
             super::postgres_native::Lease::fetch_all,
             super::sql_server::Lease::fetch_all
         )
@@ -947,18 +392,7 @@ impl PhysicalConnection {
             let prepared = Bindings::from(bindings).prepare(sql, true)?;
             return Box::pin(lease.column_names(&prepared.sql)).await;
         }
-        let Self::Mysql(lease) = self else {
-            return Err(DatabaseError::InvalidQuery("需要 MySQL 投影元数据"));
-        };
-        let prepared = Bindings::from(bindings).prepare(sql, true)?;
-        let sql = prepared.sql.as_ref();
-        let values = prepared.values();
-        let statement = prepare_query!(lease, sql, values);
-        Ok(statement
-            .columns()
-            .iter()
-            .map(|column| sqlx::Column::name(column).to_owned())
-            .collect())
+        Err(DatabaseError::InvalidQuery("需要 MySQL 投影元数据"))
     }
 
     pub(super) async fn postgres_projection_names<'a>(
@@ -973,14 +407,6 @@ impl PhysicalConnection {
             Self::NativePostgres(lease) => {
                 Box::pin(lease.column_names(sql, values, prepared.native_types)).await
             }
-            Self::Postgres(lease) => {
-                let statement = prepare_query!(lease, sql, values);
-                Ok(statement
-                    .columns()
-                    .iter()
-                    .map(|column| sqlx::Column::name(column).to_owned())
-                    .collect())
-            }
             _ => Err(DatabaseError::InvalidQuery("需要 PostgreSQL 投影元数据")),
         }
     }
@@ -993,17 +419,6 @@ impl PhysicalConnection {
         if let Self::NativeMysql(lease) = self {
             let prepared = bindings.prepare(sql, true)?;
             return Box::pin(lease.column_names(&prepared.sql)).await;
-        }
-        if let Self::Mysql(lease) = self {
-            let prepared = bindings.prepare(sql, true)?;
-            let sql = prepared.sql.as_ref();
-            let values = prepared.values();
-            let statement = prepare_query!(lease, sql, values);
-            return Ok(statement
-                .columns()
-                .iter()
-                .map(|column| sqlx::Column::name(column).to_owned())
-                .collect());
         }
         let prepared = bindings.prepare(sql, false)?;
         match self {
@@ -1020,9 +435,6 @@ impl PhysicalConnection {
         if let Self::NativeMysql(lease) = self {
             let prepared = bindings.prepare(sql, true)?;
             return Box::pin(lease.result_sets(&prepared.sql, prepared.values())).await;
-        }
-        if let Self::Mysql(lease) = self {
-            return mysql_result_sets(lease, bindings.prepare(sql, true)?).await;
         }
         let prepared = bindings.prepare(sql, false)?;
         let sql = prepared.sql.as_ref();
@@ -1043,10 +455,6 @@ impl PhysicalConnection {
             sql,
             bindings,
             fetch_optional,
-            "select",
-            |row: Option<_>, decode| row.map(decode).transpose(),
-            value::mysql,
-            value::postgres,
             super::postgres_native::Lease::fetch_optional,
             super::sql_server::Lease::fetch_optional
         )
@@ -1071,15 +479,7 @@ impl PhysicalConnection {
                     .collect(),
             );
         }
-        let Self::Mysql(lease) = self else {
-            return Err(DatabaseError::UnsupportedOperation("selectResultSets"));
-        };
-        let prepared = bindings.into().prepare(sql, true)?;
-        Ok(mysql_result_sets(lease, prepared)
-            .await?
-            .into_iter()
-            .map(|(_, rows)| rows)
-            .collect())
+        Err(DatabaseError::UnsupportedOperation("selectResultSets"))
     }
 
     pub(super) async fn affecting_statement<'a>(
@@ -1102,122 +502,18 @@ impl PhysicalConnection {
             sql,
             bindings,
             execute,
-            "execute",
-            |result, map: fn(_) -> StatementResult| Ok(map(result)),
-            |result: sqlx::mysql::MySqlQueryResult| StatementResult {
-                affected: result.rows_affected(),
-                insert_id: i64::try_from(result.last_insert_id())
-                    .map_or_else(|_| Value::Unsigned(result.last_insert_id()), Value::Integer,),
-            },
-            |result: sqlx::postgres::PgQueryResult| StatementResult {
-                affected: result.rows_affected(),
-                insert_id: Value::Null,
-            },
             super::postgres_native::Lease::statement,
             super::sql_server::Lease::statement
         )
     }
 
     pub(super) async fn unprepared(&mut self, sql: &str) -> DatabaseResult<bool> {
-        async fn execute<D: Database>(lease: &mut Lease<D>, sql: &str) -> DatabaseResult<bool>
-        where
-            for<'a> &'a mut D::Connection: sqlx::Executor<'a, Database = D>,
-        {
-            lease.start()?;
-            let result = sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-                .execute(&mut *lease.connection)
-                .await;
-            lease
-                .finish(result)
-                .map(|_| true)
-                .map_err(DatabaseError::driver("execute"))
-        }
         match self {
             Self::NativeSqlite(lease) => Box::pin(lease.raw(sql)).await,
-            Self::Mysql(lease) => execute(lease, sql).await,
             Self::NativeMysql(lease) => Box::pin(lease.raw(sql)).await,
-            Self::Postgres(lease) => execute(lease, sql).await,
             Self::NativePostgres(lease) => Box::pin(lease.raw(sql)).await,
             Self::SqlServer(lease) => Box::pin(lease.raw(sql)).await,
         }
-    }
-}
-
-async fn mysql_result_sets(
-    lease: &mut Lease<MySql>,
-    prepared: PreparedBindings<'_>,
-) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
-    let sql = prepared.sql.as_ref();
-    let bindings = prepared.values();
-    let statement = prepare_query!(lease, sql, bindings);
-    let query = bind!(statement.query(), bindings, Ok::<u64, DatabaseError>);
-    lease.start()?;
-    let mut sets = Vec::new();
-    let mut rows = Vec::new();
-    let result = {
-        let mut packets = (&mut *lease.connection).fetch_many(query);
-        loop {
-            match packets.try_next().await {
-                Ok(Some(sqlx::Either::Right(row))) => rows.push(value::mysql(row)?),
-                Ok(Some(sqlx::Either::Left(result))) => sets.push((
-                    StatementResult {
-                        affected: result.rows_affected(),
-                        insert_id: if result.last_insert_id() == 0 {
-                            Value::Null
-                        } else {
-                            Value::Unsigned(result.last_insert_id())
-                        },
-                    },
-                    std::mem::take(&mut rows),
-                )),
-                Ok(None) => break Ok(sets),
-                Err(error) => break Err(error),
-            }
-        }
-    };
-    lease
-        .finish(result)
-        .map_err(DatabaseError::driver("select result sets"))
-}
-
-async fn declare_postgres_cursor(
-    lease: &mut Lease<sqlx::Postgres>,
-    name: &str,
-    sql: &str,
-    arguments: sqlx::postgres::PgArguments,
-) -> DatabaseResult<()> {
-    let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {sql}");
-    lease.start()?;
-    let result = sqlx::query_with(sqlx::AssertSqlSafe(sql.as_str()), arguments)
-        .persistent(false)
-        .execute(&mut *lease.connection)
-        .await;
-    lease
-        .finish(result)
-        .map_err(DatabaseError::driver("declare cursor"))?;
-    Ok(())
-}
-
-async fn finish_postgres_cursor_declaration(
-    lease: &mut Lease<sqlx::Postgres>,
-    declaration: DatabaseResult<()>,
-) -> DatabaseResult<bool> {
-    if lease.dirty {
-        return declaration.map(|()| true);
-    }
-    let command = if declaration.is_ok() {
-        TransactionCommand::Commit
-    } else {
-        TransactionCommand::RollBack
-    };
-    if let Err(error) = lease.control("finish cursor savepoint", command).await {
-        lease.dirty = true;
-        return Err(error);
-    }
-    match declaration {
-        Ok(()) => Ok(true),
-        Err(error) if error.as_server_error().is_some() => Ok(false),
-        Err(error) => Err(error),
     }
 }
 
@@ -1630,12 +926,10 @@ impl Connection {
                 }) if !Arc::ptr_eq(&generation, &self.pools.generation()?) => continue,
                 result => {
                     return result.map(|mut physical| {
-                        if self.is_mariadb() {
-                            match &mut physical {
-                                PhysicalConnection::Mysql(lease) => lease.mariadb = true,
-                                PhysicalConnection::NativeMysql(lease) => lease.mariadb = true,
-                                _ => {}
-                            }
+                        if self.is_mariadb()
+                            && let PhysicalConnection::NativeMysql(lease) = &mut physical
+                        {
+                            lease.mariadb = true;
                         }
                         QueryLease {
                             physical,

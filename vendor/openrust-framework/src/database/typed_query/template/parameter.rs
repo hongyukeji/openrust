@@ -5,13 +5,7 @@ use std::{
 
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
-use sqlx::{
-    Database, Encode, MySql, Postgres, Type,
-    encode::IsNull,
-    error::BoxDynError,
-    postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
-    types::Json as SqlJson,
-};
+type BoxDynError = Box<dyn std::error::Error + Send + Sync>;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
 use uuid::Uuid;
@@ -24,8 +18,6 @@ use crate::{
     },
     numeric::Decimal,
 };
-
-use super::{Query, QueryState, TypedQuery};
 
 /// 由驱动编码的查询参数。每个分支保留空值所对应的 SQL 类型。
 #[non_exhaustive]
@@ -55,7 +47,7 @@ pub enum QueryValue<'a> {
     Uuid(Option<Uuid>),
     Vector(Option<&'a [f32]>),
     #[doc(hidden)]
-    Invalid(sqlx::error::BoxDynError),
+    Invalid(BoxDynError),
 }
 
 impl QueryValue<'_> {
@@ -433,80 +425,11 @@ impl QueryParameter for Value {
 
 pub(super) const UNSIGNED_OVERFLOW: &str = "无符号参数超出驱动的有符号整数范围";
 
-fn bind_signed<'a, DB>(query: TypedQuery<'a, DB>, value: Option<u64>) -> TypedQuery<'a, DB>
-where
-    DB: Database,
-    for<'v> Option<i64>: Encode<'v, DB> + Type<DB>,
-{
-    match value.map(i64::try_from).transpose() {
-        Ok(signed) => query.encode(signed),
-        Err(_) => bind_invalid(query, UNSIGNED_OVERFLOW.into()),
-    }
-}
-
-fn bind_invalid<DB: Database>(
-    mut query: TypedQuery<'_, DB>,
-    error: sqlx::error::BoxDynError,
-) -> TypedQuery<'_, DB> {
-    if query.arguments.is_ok() {
-        query.arguments = Err(sqlx::Error::Encode(error));
-    }
-    query
-}
-
 pub(super) fn mysql_timestamp(value: Option<OffsetDateTime>) -> Option<PrimitiveDateTime> {
     value.map(|value| {
         let utc = value.to_offset(UtcOffset::UTC);
         PrimitiveDateTime::new(utc.date(), utc.time())
     })
-}
-
-fn uuid_text(value: Option<Uuid>) -> Option<String> {
-    value.map(|id| id.to_string())
-}
-
-#[derive(Clone, Debug)]
-struct PgInferred<T>(T);
-
-#[derive(Debug)]
-struct PgText<T>(T);
-
-impl<T> Type<Postgres> for PgText<T> {
-    fn type_info() -> PgTypeInfo {
-        PgTypeInfo::with_oid(Oid(0))
-    }
-}
-
-impl<T: AsRef<str>> Encode<'_, Postgres> for PgText<T> {
-    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        buffer.write_text_argument(self.0.as_ref())
-    }
-}
-
-impl<T> Type<Postgres> for PgInferred<T> {
-    fn type_info() -> PgTypeInfo {
-        // OID 0 让服务器按表达式或列的类型推断参数。
-        PgTypeInfo::with_oid(Oid(0))
-    }
-}
-
-impl<'v, T: Encode<'v, Postgres>> Encode<'v, Postgres> for PgInferred<T> {
-    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        self.0.encode_by_ref(buffer)
-    }
-
-    fn size_hint(&self) -> usize {
-        self.0.size_hint()
-    }
-}
-
-#[derive(Clone, Debug)]
-struct PgVector<T>(T);
-
-impl<T> Type<Postgres> for PgVector<T> {
-    fn type_info() -> PgTypeInfo {
-        PgTypeInfo::with_name("vector")
-    }
 }
 
 pub(super) fn postgres_vector(components: &[f32]) -> Result<Vec<u8>, BoxDynError> {
@@ -519,30 +442,6 @@ pub(super) fn postgres_vector(components: &[f32]) -> Result<Vec<u8>, BoxDynError
         bytes.extend_from_slice(&component.to_be_bytes());
     }
     Ok(bytes)
-}
-
-impl<T: AsRef<[f32]>> Encode<'_, Postgres> for PgVector<T> {
-    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        buffer.extend_from_slice(&postgres_vector(self.0.as_ref())?);
-        Ok(IsNull::No)
-    }
-}
-
-fn bind_postgres_vector<'a>(
-    query: TypedQuery<'a, Postgres>,
-    value: Option<&[f32]>,
-) -> TypedQuery<'a, Postgres> {
-    query.encode(value.map(PgVector))
-}
-
-fn bind_mariadb_vector<'a>(
-    query: TypedQuery<'a, MySql>,
-    value: Option<&[f32]>,
-) -> TypedQuery<'a, MySql> {
-    match encode_mariadb_vector(query.source.connection().is_mariadb(), value) {
-        Ok(value) => query.encode(value),
-        Err(error) => bind_invalid(query, error),
-    }
 }
 
 pub(super) fn encode_mariadb_vector(
@@ -564,70 +463,4 @@ pub(super) fn encode_mariadb_vector(
         })
         .transpose()
         .map_err(Into::into)
-}
-
-macro_rules! driver_value {
-    ($query:expr, $value:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $enum:expr, $vector:expr) => {
-        match $value {
-            QueryValue::Bool(value) => ($query).encode(value),
-            QueryValue::SmallInteger(value) => ($query).encode(value),
-            QueryValue::Integer(value) => ($query).encode(value),
-            QueryValue::BigInteger(value) => ($query).encode(value),
-            QueryValue::Unsigned(value) => ($integer)($query, value),
-            QueryValue::Float(value) => ($query).encode(value),
-            QueryValue::Double(value) => ($query).encode(value),
-            QueryValue::Text(value) => ($query).encode(value),
-            QueryValue::OwnedText(value) | QueryValue::Ulid(value) => ($query).encode(value),
-            QueryValue::Enum(value) => ($query).encode(($enum)(value)),
-            QueryValue::Bytes(value) => ($query).encode(value),
-            QueryValue::Json(value) => ($query).encode(value.map(SqlJson)),
-            QueryValue::RawJson(value) => ($query).encode(SqlJson(value.0)),
-            QueryValue::Decimal(value) => ($query).encode(($decimal)(value)),
-            QueryValue::Date(value) => ($query).encode(value),
-            QueryValue::Time(value) => ($query).encode(value),
-            QueryValue::DateTime(value) => ($query).encode(value),
-            QueryValue::Timestamp(value) => ($query).encode(($timestamp)(value)),
-            QueryValue::Uuid(value) => ($query).encode(($uuid)(value)),
-            QueryValue::Vector(value) => ($vector)($query, value),
-            QueryValue::TextArray(_) => bind_invalid($query, "文本数组需要 PostgreSQL 查询".into()),
-            QueryValue::Invalid(error) => bind_invalid($query, error),
-        }
-    };
-}
-
-pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>) -> Query<'a> {
-    match query.0 {
-        QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
-        QueryState::Postgres(query) => match value {
-            QueryValue::TextArray(value) => query.encode(value),
-            QueryValue::Text(value) => query.encode(value.map(PgText)),
-            QueryValue::Ulid(value) | QueryValue::Enum(value) => query.encode(value.map(PgText)),
-            QueryValue::Json(value) => query.encode(value.map(|value| PgInferred(SqlJson(value)))),
-            QueryValue::RawJson(value) => query.encode(PgInferred(SqlJson(value.0))),
-            value => driver_value!(
-                query,
-                value,
-                bind_signed,
-                std::convert::identity,
-                std::convert::identity,
-                std::convert::identity,
-                std::convert::identity,
-                bind_postgres_vector
-            ),
-        }
-        .into(),
-        QueryState::MySql(query) => driver_value!(
-            query,
-            value,
-            TypedQuery::encode,
-            std::convert::identity,
-            mysql_timestamp,
-            uuid_text,
-            std::convert::identity,
-            bind_mariadb_vector
-        )
-        .into(),
-        QueryState::NativePositional(_) => unreachable!("原生 SQLite 绑定在查询入口处理"),
-        failure @ QueryState::Failed(_) => Query(failure),
-    }
 }

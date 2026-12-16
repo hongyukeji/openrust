@@ -62,6 +62,8 @@ PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使
 
 MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。请从连接配置、URL 和 `read`、`write`、`direct` 覆盖项移除 `native_driver=false`。框架会在创建连接池前拒绝该选项。
 
+类型化查询的 `update()` 或 `delete()` 影响零行时，不会让后续读取切换到写库，也不会清除之前写入产生的粘性状态。请直接使用框架的 `QueryResult`，不再转换 SQLx 驱动结果。
+
 导出和恢复 Schema 快照要求使用原生写连接。MySQL 和 MariaDB 跨连接子查询的两端都要使用原生驱动，且服务器端点必须匹配。
 
 请从 PostgreSQL 连接配置和 URL 中删除 `emulate_prepares`。设置为 `true` 会返回配置错误。需要无名语句时，使用原生驱动并设置 `statement_cache_capacity=0`，参数仍单独绑定。启用 `pooled=true` 时须移除 `native_driver=false`，否则连接配置会被拒绝。

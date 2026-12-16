@@ -210,7 +210,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     std::fs::File::create(&reader).unwrap();
     let manager = manager(
         root.path(),
-        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "native_driver": false}),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}}),
     );
     let connection = manager.connection(None)?;
     let replica = manager.connection(Some("main::read"))?;
@@ -245,6 +245,14 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     assert_eq!(connection.query(sql).scalar::<i64>().await?, Some(20));
     assert_eq!(
         connection
+            .query("DELETE FROM routed_probe WHERE id = 99")
+            .delete()
+            .await?,
+        0
+    );
+    assert_eq!(connection.query(sql).scalar::<i64>().await?, Some(20));
+    assert_eq!(
+        connection
             .query("UPDATE routed_probe SET value = ? WHERE id = 1")
             .bind(11_i64)
             .update()
@@ -254,7 +262,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     assert_eq!(connection.query(sql).scalar::<i64>().await?, Some(11));
     let read_through = self::manager(
         root.path(),
-        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false, "native_driver": false}),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false}),
     );
     let read_through = read_through.connection(None)?;
     read_through
@@ -271,7 +279,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
     let root = tempfile::tempdir().unwrap();
     let manager = manager(
         root.path(),
-        json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
+        json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1}),
     );
     let db = manager.connection(None)?;
     assert!(
@@ -426,7 +434,10 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
             1,
         )
         .await;
-    assert!(matches!(rolled_back, Err(DatabaseError::Driver { .. })));
+    assert!(matches!(
+        rolled_back.unwrap_err().original(),
+        DatabaseError::Sqlite { .. }
+    ));
     assert_eq!(
         db.query("SELECT COUNT(*) FROM typed_probe")
             .scalar::<i64>()

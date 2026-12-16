@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 28df448b0，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework，database_sql、database_query_template、database_typed_cursor_observation、database_typed_query 定向 25 项。SQLite、MySQL 8.4 强制 TLS、PostgreSQL 18，覆盖 HTTP / Artisan 事务游标、提前释放、重试、类型化数组与二进制、模板缓存失效和可空参数。首轮端点切换连接失败一次，串行发现零行更新错误切写库与旧 SQLite 错误断言，修复后串行和并行各 25 项通过。日志 target/tmp/rel-p0-physical-28df{,-2,-3,-4}.log。三语内容、rustfmt --check、git diff --check 通过；首次切换失败未稳定复现。行解码及错误适配仍有 SQLx 引用。
+
+LR-03 迁移影响（28df448b0）：移除不可构造的 SQLx 物理租约、事务控制和类型化查询执行分支。框架消费者沿用 Query、Row、QueryResult、ResultSet，使用原生驱动和中立绑定；SQLx 专用查询结果转换不再提供。
+
 基于已推送 28234e0a1，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib 和受影响的 10 个集成测试目标，--include-ignored 定向 14 项通过。MySQL 8.4 强制 TLS、PostgreSQL 18，含 TEST_DATABASE_ENDPOINT_URL、TEST_ELOQUENT_MYSQL_URL 和 REQUIRE 开关。覆盖连接拒绝与脱敏、旧配置拒绝、快照账本、过期、满载、故障切换、跨库回滚、二进制结果集、模型时间精度。首次触线持锁清理 30801772544 字节后重编；以补齐环境的 target/tmp/rel-p0-pool-int-2823-3.log 为准。三语内容、rustfmt --check 和 git diff --check 通过。未验 MariaDB、Unix socket、全套 TLS；旧物理租约变体仍有 dead_code 警告。
 
 LR-03 迁移影响（28234e0a1）：MySQL、MariaDB、PostgreSQL 顶层 native_driver=false 在解析连接时拒绝，取消 SQLx 普通连接池。移除该选项，使用 mysql_async 或 tokio-postgres；原双驱动验收迁移至原生查询、缓存、连接寿命和失败路径。底层 SQLx 类型和依赖另行清理。
