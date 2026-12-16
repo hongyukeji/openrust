@@ -2,7 +2,7 @@
 
 2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
 
-Windows x64 在 `927d63f36` 从空库连续通过完整安装、双副本会话、故障恢复、幂等重跑和关闭默认功能编译。最终候选制品和交互式安装按发布矩阵继续。见[安装账本](audits/00-03/init-full.md)。
+Windows x64 在 `927d63f36` 从空库连续通过完整安装、双副本会话、故障恢复、幂等重跑和关闭默认功能编译。已安装应用通过原生 ConPTY 交互式配置与 SQLite 迁移，干净快照交互首装和最终制品按发布矩阵继续。见[安装账本](audits/00-03/init-full.md)。
 
 2026-12-17，依赖脱钩已接续至 `main`，详见[专项验收](audits/dependency-decoupling.md)。纯 npm 本地包不属于 Cargo 工作区，分发骨架须保留这些目录和 `resources/js/.npmrc`。
 

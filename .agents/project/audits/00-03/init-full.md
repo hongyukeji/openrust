@@ -2,6 +2,8 @@
 
 ## 2026-12-17 · Windows x64 完整安装验收
 
+在 `927d63f36` 已安装隔离应用上补验 Windows 原生 ConPTY。使用同一 Rust 1.99.0 应用制品、构建守卫 `rel-v01-e19` 和隔离安装的 pywinpty 3.0.2，通过 `target/tmp/rel-v01-conpty/install.py` 启动真实 `artisan install:init`。输入广播扩展、中文应用名、SQLite 和数据库队列与缓存并确认。命令退出 0，环境文件保存了选项并保留原密钥，独立只读查询确认 SQLite 生成迁移和业务表。终端日志位于 `target/tmp/rel-full-735/install-init-conpty.log`。干净快照交互首装及最终制品留待发布复验。
+
 快照 `927d63f36` 在 Windows x64 使用 Rust 1.99.0、锁定依赖、构建守卫 `rel-v01-e19`、独占 MySQL 8.4 和 Redis 8。Cargo.lock SHA256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。干净源码先构建默认 `main`，再运行 `tests/init_full_acceptance.py`，全程退出 0。覆盖 43 项完整预设重编译、空库迁移、注册登录、双副本共享会话、头像异步清理、双因素恢复码及动态口令、构建工具缺失、迁移互斥、Worker 强杀恢复、调度去重及幂等重跑。生成应用关闭默认 feature 后的 `cargo check --locked --no-default-features` 通过。命令日志位于 `target/tmp/rel-full-735/init-full-commands.log`，专用容器已停止。交互式安装、最终候选制品和其他目标平台按各自验收范围跟踪。
 
 远端 `c3125f58e` 干净快照在 Windows x64 使用 Rust 1.99.0、锁定依赖、守卫 `rel-v01-e19` 和独占 MySQL 8.4、Redis 8，完成空库 `install:full`、扩展重编和迁移、双副本 HTTP 与认证检查、Redis Worker 及头像物理清理。首次验收到重跑阶段时仍调用默认二进制，Redis 队列配置使其在构建前提前失败。修复夹具后，在同一已安装应用和重新迁移的空库中分段验证了缺少 Cargo 时的真实构建失败、迁移互斥、Worker 恢复、调度去重和幂等重跑。配置、清单及定制路由的字节比较通过。最终快照仍需连续运行完整脚本及关闭默认功能的编译检查。命令日志位于 `target/tmp/rel-full-735/init-full-commands.log`。
