@@ -112,6 +112,19 @@ pub(super) async fn connect(
     options: mysql_async::Opts,
     ssl_mode: SslMode,
 ) -> mysql_async::Result<Conn> {
+    // Windows 主线程栈较小，握手不与 Artisan 迁移共用调用栈。超时或取消时中止握手。
+    #[cfg(windows)]
+    {
+        let task = tokio::spawn(handshake(options, ssl_mode));
+        tokio_util::task::AbortOnDropHandle::new(task)
+            .await
+            .map_err(std::io::Error::other)?
+    }
+    #[cfg(not(windows))]
+    handshake(options, ssl_mode).await
+}
+
+async fn handshake(options: mysql_async::Opts, ssl_mode: SslMode) -> mysql_async::Result<Conn> {
     crate::tls::install_crypto_provider();
     if matches!(ssl_mode, SslMode::Prefer) {
         match Conn::new(options.clone()).await {

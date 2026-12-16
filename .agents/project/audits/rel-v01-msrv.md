@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 eff9abef8，Windows x64，rel-p0-1990，独立包宿主 cargo +1.99.0 build --offline --locked --config profile.dev.debug=0，默认关闭与 --features package。原 migrate 与 migrate:install 均复现退出 3221225725，拒连端口正常返回 1。Windows 将新建 MySQL 连接握手放入取消时中止的 Tokio 任务，未调整栈及 TLS 策略。Docker MySQL 8.4 require_secure_transport=1，空库 migrate --force 成功，服务端日志确认建表和写入迁移账本，migrate:rollback 后仅 migrations 空表；拒连正常返回 1。PROBE_MYSQL_URL 下 verify.py 两版宿主全过（含 HTTP、包发现、发布、SQLite、MySQL，target/tmp/rel-p0-1990/package-b774/eff-full.log）。未验握手中途取消及最终 Release。
+
 基于 b774ee931，Windows x64 Rust 1.99.0，守卫 rel-p0-1990，独立 tests/fixtures/package 工作区按 README 从主锁离线解析，--locked --config profile.dev.debug=0。默认无扩展、--features package 两版宿主，verify.py 在空 PATH 下实测 HTTP、Artisan、资源覆盖和发布、损坏与过期缓存、SQLite 迁移回滚通过；--workspace --features package-probe-app/package 的服务隔离和别名测试通过。修复事件派发和 404 渲染在默认主线程栈溢出，未调大栈。日志 target/tmp/rel-p0-1990/package-b774/{local6,tests7}.log。另加 PROBE_MYSQL_URL 时独立 MySQL 8.4 强制 TLS migrate --force 退出 3221225725（verify6.log），未建表，P0 未闭合。该夹具不代替安装器全新安装。
 
 基于已推送 131eaf3aa，Windows x64，Rust 1.99.0 --locked，Docker PostgreSQL 18。python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin 两项通过（target/tmp/rel-p0-postgres-131-1.log）。保持未监听回环端口直至验收结束；仅该写端时 Artisan schema:dump 返回 1 且无残留文件，混合拒连端与双向 TLS 正常端时迁移、导出、清库、SQL 和归档恢复通过。候选随机排序，未断言每次均先访问故障端。

@@ -1,6 +1,6 @@
 # 当前交接
 
-独立包 Windows 默认关闭及显式启用路径、SQLite 和 HTTP 404 已验。下一批优先定位 MySQL 独立宿主迁移栈溢出；重建隔离库并以 PROBE_MYSQL_URL 重跑 verify.py。原夹具锁文件已恢复。
+Windows 独立包 MySQL 迁移栈溢出已修复，强制 TLS 迁移回滚及双宿主 verify.py 通过，已恢复夹具锁并回收容器。继续握手取消、安装器全新应用与 Unix Worker 关停。
 
 LR-03：PostgreSQL 多写端双向 TLS 验收已包含拒连对照，独立包及 Unix 领取期间关停待验。
 
