@@ -1923,10 +1923,10 @@ async fn unix_socket_requires_a_supported_platform_before_pool_acquisition() {
 async fn mysql_socket_driver_respects_transport_and_tls() {
     let root = Root::new();
     for (mode, native, expected) in [
-        ("disabled", true, true),
-        ("disabled", false, false),
-        ("preferred", true, false),
-        ("required", true, false),
+        ("disabled", true, None),
+        ("disabled", false, Some("native_driver")),
+        ("preferred", true, Some("unix_socket")),
+        ("required", true, Some("unix_socket")),
     ] {
         let db = manager(
             &root,
@@ -1935,8 +1935,13 @@ async fn mysql_socket_driver_respects_transport_and_tls() {
                 "native_driver": native, "ssl_mode": mode
             }}}),
         );
-        let local = db.connection(Some("local")).unwrap();
-        assert_eq!(local.uses_native_driver(), expected, "{mode}");
+        let local = db.connection(Some("local"));
+        match expected {
+            None => assert!(local.unwrap().uses_native_driver()),
+            Some(key) => assert!(
+                matches!(local, Err(DatabaseError::InvalidConfiguration(option)) if option == key)
+            ),
+        }
     }
 }
 

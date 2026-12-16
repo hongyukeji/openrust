@@ -1213,9 +1213,11 @@ fn mysql(
     };
     let mut hosts = mysql_hosts(config)?;
     fastrand::shuffle(&mut hosts);
-    if config.boolean("native_driver", true)?
-        && super::super::mysql_native::supports_native(&options)
-    {
+    let native = config.boolean("native_driver", true)?;
+    if !super::super::mysql_native::supports_native(&options) {
+        return Err(invalid("unix_socket"));
+    }
+    if native {
         let credentials = mysql_credentials(config, root)?;
         let cache_capacity =
             mysql_statement_cache_capacity(config, mysql_async::DEFAULT_STMT_CACHE_SIZE as u64)?;
@@ -1250,12 +1252,8 @@ fn mysql(
         }
         return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
     }
-    if mysql_test_owner.is_some() {
-        return Err(invalid(if config.boolean("native_driver", true)? {
-            "unix_socket"
-        } else {
-            "native_driver"
-        }));
+    if mysql_test_owner.is_some() || options.socket.is_some() {
+        return Err(invalid("native_driver"));
     }
     let options = mysql_sqlx_options(config, root, &options)?;
     let pools = hosts
@@ -1372,9 +1370,6 @@ fn mysql_sqlx_options(
     }
     if let Some((cert, key)) = mysql_ssl_identity(config, root)? {
         options = options.ssl_client_cert(cert).ssl_client_key(key);
-    }
-    if let Some(socket) = &endpoint.socket {
-        options = options.socket(socket);
     }
     if matches!(ssl_mode, MySqlSslMode::VerifyCa) {
         crate::tls::install_crypto_provider();

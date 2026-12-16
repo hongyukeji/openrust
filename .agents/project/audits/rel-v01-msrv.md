@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 44b9dfe5c，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_migrations --test database_sql -- --include-ignored artisan_mysql_creation unix_socket_requires mysql_socket_driver`。Docker MySQL 8.4 强制安全传输，Artisan 建库与 Windows 拒绝套接字 2/2 通过，日志 target/tmp/rel-p0-sock-44b9.log。Unix 专用 mysql_socket_driver 未命中，待 Unix 实机验证。三语内容、rustfmt、git diff --check 通过。
+
+LR-03 迁移影响（44b9dfe5c）：MySQL/MariaDB 普通连接取消 Unix 套接字的 SQLx 回退，建库统一原生。套接字需 Unix UTF-8 路径、显式 ssl_mode=disabled 和原生驱动；需要 TLS 时改用 TCP。显式 SQLx TCP 业务查询另行迁移。
+
 基于已推送 0286c8e9d，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_testing --test testing_refresh_database -- --test-threads=1 managed_mysql mysql_recovers_a_fixture automatic_mysql automatic_refresh_creates_and_removes_its_own_mysql mysql_test_transaction_shares compiled_artisan_seeding_uses`，REQUIRE_MYSQL=1 与 TEST_MYSQL_URL。恢复误删的 owns_admin 后，Docker MySQL 8.4.13 强制安全传输，8/8 通过：旧配置拒绝、并发隔离、进程强杀恢复、HTTP 与 Artisan 事务、保存点、失败清理及基线。结束时两个 test_db_ 库均无会话锁及活动连接，随独占容器回收。日志 target/tmp/rel-p0-my-owner-0286-2.log。三语内容、rustfmt、git diff --check 通过；未验 Unix 套接字。
 
 LR-03 迁移影响（0286c8e9d）：受管 MySQL 测试库、refresh_database 及恢复回执仅使用 mysql_async。移除 native_driver=false，原生不支持的套接字配置改用 TCP；普通应用连接另行迁移。

@@ -34,7 +34,7 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 
 MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。应用配置通过 `DB_URL` 设置连接的 `url`，由其提供驱动和连接凭据。应用的 MySQL 连接默认要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 启用证书与主机名验证，也可在连接配置中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 校验证书链和服务器名称。`verify_ca` 校验证书链。
 
-MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。在 Unix 上，套接字路径为 UTF-8 且显式设置 `ssl_mode=disabled` 时，默认使用 `mysql_async`。其他套接字配置仍使用 SQLx。
+MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。Unix 套接字连接必须使用原生驱动、UTF-8 路径并显式设置 `ssl_mode=disabled`。需要 TLS 时请使用 TCP。
 
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空 `unix_socket`。
 

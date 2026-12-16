@@ -3,10 +3,7 @@ use std::time::Duration;
 use mysql_async::{
     ClientIdentity, Conn, DriverError, OptsBuilder, SslOpts, prelude::Queryable as _,
 };
-use sqlx::{
-    Connection as _,
-    mysql::{MySqlConnectOptions, MySqlConnection, MySqlSslMode},
-};
+use sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
 
 use super::{DatabaseError, DatabaseResult, Row, Value, migrations::SchemaCredentials};
 use crate::config::database::SslMode;
@@ -79,9 +76,8 @@ pub(super) async fn create_database(
     sql: &str,
 ) -> DatabaseResult<()> {
     tokio::time::timeout(timeout, async {
-        // 建库不借用业务连接池；仅在原生驱动无法保留套接字配置时回退。
         if !supports_native(selected) {
-            return create_with_sqlx(selected, credentials, sql).await;
+            return Err(DatabaseError::InvalidConfiguration("unix_socket"));
         }
         let options = connect_options(selected, credentials);
         let mut session = connect(options.into(), selected.ssl_mode)
@@ -157,40 +153,6 @@ pub(super) async fn connect(
     } else {
         Conn::new(options).await
     }
-}
-
-async fn create_with_sqlx(
-    selected: &Endpoint,
-    credentials: &SchemaCredentials,
-    sql: &str,
-) -> DatabaseResult<()> {
-    let mut options = MySqlConnectOptions::new()
-        .host(selected.host.as_str())
-        .port(selected.port)
-        .username(selected.username.as_str())
-        .password(&credentials.password)
-        .charset(selected.charset.as_str())
-        .ssl_mode(sqlx_ssl(selected.ssl_mode));
-    if let Some(socket) = selected.socket.as_ref() {
-        options = options.socket(socket);
-    }
-    if let Some(ca) = &credentials.ssl_ca {
-        options = options.ssl_ca(ca);
-    }
-    if let Some((cert, key)) = &credentials.ssl_identity {
-        options = options.ssl_client_cert(cert).ssl_client_key(key);
-    }
-    if let Some(collation) = selected.collation.as_deref() {
-        options = options.collation(collation);
-    }
-    let mut session = MySqlConnection::connect_with(&options)
-        .await
-        .map_err(DatabaseError::driver("connect without database"))?;
-    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-        .execute(&mut session)
-        .await
-        .map_err(DatabaseError::driver("create database"))?;
-    Ok(())
 }
 
 fn error(operation: &'static str) -> impl FnOnce(mysql_async::Error) -> DatabaseError {

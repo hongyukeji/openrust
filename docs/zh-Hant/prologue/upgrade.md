@@ -62,6 +62,8 @@ PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具�
 
 請從 PostgreSQL 連線設定和 URL 中移除 `emulate_prepares`。設為 `true` 會傳回設定錯誤。需要無名陳述式時，使用原生驅動程式並設定 `statement_cache_capacity=0`，參數仍單獨繫結。啟用 `pooled=true` 時須移除 `native_driver=false`，否則連線設定會遭拒。
 
+MySQL / MariaDB: Unix 通訊端連線必須使用原生驅動程式、UTF-8 路徑並明確設定 `ssl_mode=disabled`。需要 TLS 時請使用 TCP。
+
 SQLite 僅使用 `rusqlite`。請移除 `DB_SQLITE_NATIVE_DRIVER` 和 SQLite 連線設定及 URL 中的 `native_driver`。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
 將 `transaction.typed_query::<DB>(sql)` 改為 `transaction.query(sql)`，透過框架 `QueryParameter` 繫結參數。PostgreSQL 整數範圍可用 `int4range($1, $2)` 和兩個 `i32` 參數建構。

@@ -62,6 +62,8 @@ PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使
 
 请从 PostgreSQL 连接配置和 URL 中删除 `emulate_prepares`。设置为 `true` 会返回配置错误。需要无名语句时，使用原生驱动并设置 `statement_cache_capacity=0`，参数仍单独绑定。启用 `pooled=true` 时须移除 `native_driver=false`，否则连接配置会被拒绝。
 
+MySQL / MariaDB: Unix 套接字连接必须使用原生驱动、UTF-8 路径并显式设置 `ssl_mode=disabled`。需要 TLS 时请使用 TCP。
+
 SQLite 仅使用 `rusqlite`。请移除 `DB_SQLITE_NATIVE_DRIVER` 和 SQLite 连接配置及 URL 中的 `native_driver`。原生 SQLite 错误可通过 `DatabaseError::Sqlite` 处理，常见约束错误可用与驱动无关的判断方法。 [SQLite 配置](../database/getting-started.md#configuration)
 
 将 `transaction.typed_query::<DB>(sql)` 改为 `transaction.query(sql)`，通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。

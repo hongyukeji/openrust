@@ -34,7 +34,7 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 
 For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. The application’s MySQL connection requires TLS by default. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
-MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. On Unix, socket connections with a UTF-8 path and explicit `ssl_mode=disabled` use `mysql_async` by default. Other socket configurations still use SQLx.
+MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. On Unix, socket connections require the native driver, a UTF-8 path and explicit `ssl_mode=disabled`. Use TCP for TLS.
 
 On other platforms, a nonempty `unix_socket` is invalid for MySQL, MariaDB and PostgreSQL.
 
