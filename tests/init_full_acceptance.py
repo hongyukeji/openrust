@@ -1,6 +1,7 @@
 """验收真正的 init:full、单机访问和两个应用副本。服务由外部夹具提供。"""
 import argparse
 import base64
+import hmac
 import html
 import http.cookiejar
 import json
@@ -102,7 +103,16 @@ def verify_avatar(client, first, second, password, root, cli):
     request(client, second, avatar, 404)
 
 
-def verify_two_factor(client, first, second, password):
+def totp(secret, step):
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    digest = hmac.digest(key, step.to_bytes(8, "big"), "sha1")
+    offset = digest[-1] & 15
+    number = int.from_bytes(digest[offset:offset + 4], "big") & 0x7fffffff
+    return f"{number % 1000000:06d}"
+
+
+def verify_two_factor(client, first, second, account):
+    password = account["password"]
     _, profile = request(client, first, "/user/profile", 200)
     token = csrf(profile)
     two_factor = "/user/two-factor-authentication"
@@ -114,6 +124,26 @@ def verify_two_factor(client, first, second, password):
     _, body = request(client, second, codes, 200, method="GET")
     recovery = json.loads(body)["data"]["recovery_codes"]
     assert len(recovery) == len(set(recovery)) == 8
+    _, body = request(client, second, "/user/two-factor-secret-key", 200, method="GET")
+    secret = json.loads(body)["data"]["secretKey"]
+    step = int(time.time()) // 30
+    request(client, first, "/user/confirmed-two-factor-authentication", 200,
+            data={"code": totp(secret, step)}, csrf=token)
+
+    guest = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    _, login = request(guest, first, "/login", 200)
+    _, body = request(guest, first, "/login", 200, csrf=csrf(login),
+                      data={"email": account["email"], "password": password})
+    assert json.loads(body)["data"]["two_factor"] is True
+    challenge = "/two-factor-challenge"
+    _, form = request(guest, second, challenge, 200)
+    request(guest, second, challenge, 422, data={"code": "invalid"}, csrf=csrf(form))
+    request(guest, first, "/user/profile", 401, method="GET")
+    # 绑定时的口令已使用，等待下一个时间窗口。
+    time.sleep(max(0, (step + 1) * 30 + 1 - time.time()))
+    request(guest, second, challenge, 200, data={"code": totp(secret, int(time.time()) // 30)}, csrf=csrf(form))
+    assert request(guest, first, "/user/profile", 200)[0] == first + "/user/profile"
+    request(client, second, "/user/confirm-password", 201, data={"password": password}, csrf=token)
     request(client, second, two_factor, 200, method="DELETE", data={}, csrf=token)
     request(client, first, "/user/confirm-password", 201, data={"password": password}, csrf=token)
     _, body = request(client, first, codes, 200, method="GET")
@@ -336,7 +366,7 @@ def main():
     enabled = env | {"USER_TWO_FACTOR": "true"}
     with replica(root, executable, enabled, port(), "factor-first") as first, \
             replica(root, executable, enabled, port(), "factor-second") as second:
-        verify_two_factor(opener, first, second, account["password"])
+        verify_two_factor(opener, first, second, account)
 
     # 不存在的 Cargo 模拟构建工具失败。已安装的文件与用户定制仍可复用。
     extra = "\n// Preserve existing application customization.\n"

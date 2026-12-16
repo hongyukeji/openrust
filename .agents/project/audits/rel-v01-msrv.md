@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+00763c50a + 本批测试，Windows x64 复用上轮 Rust 1.99 安装应用，新 MySQL 8.4 TLS 库 artisan migrate 44 项，Redis 8。独立运行 tests/init_full_acceptance.py 的 verify_two_factor 通过：临时账号绑定 TOTP，新 Cookie 会话凭密码获得挑战，副本二提交无效格式返回 422，副本一资料 JSON 401。下一时间窗有效口令返回 200，副本一资料页 200；随后停用并确认恢复码为空。本批未重跑其余安装步骤。
+
 2026-12-16，ece14febe + 本批测试，Cargo.lock SHA256 04828BD5D276875ABE9CF6377A5B94E039F1B2EBEFF6BE09886EFF3FE23D1C49，Windows x64 Rust 1.99.0 --locked dev debug=0，守卫 rel-p0-1990，MySQL 8.4 TLS + Redis 8。干净快照 tests/init_full_acceptance.py 连续退出 0：空库 init:full、双副本会话、头像、双因素开关和恢复码、跨进程消费、强杀恢复、迁移互斥、调度去重、重跑保持定制。头像删除 202 后文件仍在，queue:work database --queue=user-resources --once 执行清理后原文件消失，第二副本 GET 404。日志 target/tmp/ifdad/{bootstrapEce,init-full-commands}.log。非最终 Release 快照。
 
 5820a137f 后 Windows 安装应用双副本实测：默认 USER_TWO_FACTOR=false，POST 404 符合配置。显式 true 时独立执行 tests/init_full_acceptance.py 的 verify_two_factor，启用成功，跨副本读恢复码先返回 423，重新确认密码后获得 8 个不同恢复码，停用后返回空数组，MySQL 核对 secret、recovery_codes 两列均 NULL。未覆盖动态口令挑战和从空库连续执行。
