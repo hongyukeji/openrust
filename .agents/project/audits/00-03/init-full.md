@@ -2,6 +2,10 @@
 
 ## 2026-12-17 · Windows x64 完整安装预检
 
+干净快照 `4d36df10c` 使用 Rust 1.99.0、`--locked`、独占 MySQL 8.4 和 Redis 8 运行完整验收。Redis 预检通过，写入 Redis 配置后旧二进制执行 `config:clear` 因缺少 Redis 队列驱动而启动失败。本批在写入环境文件时生成缺失的应用密钥，并复用配置缓存清理逻辑。叠加修复后复跑，确认写入有效格式的 `APP_KEY`，选定扩展完成首次编译并进入资源发布。Fortify 随后拒绝替换其判定为已定制的 `routes` 函数，完整安装及迁移待继续验证。日志位于 `target/tmp/rel-full-735/init-full-commands.log`。
+
+干净的 `064ac3f7d` 快照复现 Redis 预检的 Cargo 无法替换正在执行的 `main.exe`（Windows 错误 5）。Redis 预检现与安装后重编译复用 Windows 独立目标目录选择。隔离快照叠加本批两份源码后，在 Windows x64 使用 Rust 1.99.0、`--locked`、构建守卫 `rel-v01-e19`、独占 MySQL 8.4 和 Redis 8 完成默认应用构建及 `tests/init_full_acceptance.py --preflight-only`，全部预检和拒绝路径通过。完整预设安装与重跑待复验。
+
 第二次运行沿用了中断后已注入测试命令的快照。重复注入导致 Redis 预检子进程编译报 E0428/E0252。验收脚本现于变更文件或连接服务之前拒绝这类快照。用原失败快照通过构建守卫实测退出码为 1，启动文件 SHA256 保持一致。完整安装须重新导出干净源码运行。
 
 基于远端快照 `735aeb67d`，通过构建守卫 `rel-v01-e19` 在隔离源码用 Rust 1.99.0 执行 `cargo build --locked --config profile.dev.debug=0 -p openrust --bin main`，默认应用构建通过。用独占 MySQL 8.4 和 Redis 8 运行 `tests/init_full_acceptance.py`，命令发现、帮助、预览、非法驱动、生产确认、缺少数据库和数据库拒连检查已走过。Redis 拒连预检尚未返回时，构建守卫在可用空间 31,998,881,792 字节处停止验收并持锁清理，释放 29,530,243,072 字节。应用未生成 `.env`，完整预设尚未写入。日志为 `target/tmp/rel-full-735/init-full-commands.log` 与 `target/tmp/build-guard-events.jsonl`。专用容器已停止。下一次使用清理后的构建目录和空库，从干净快照连续复跑。

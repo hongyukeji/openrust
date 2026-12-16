@@ -13,7 +13,7 @@ use crate::{
         Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
         ConsoleFuture, Input, Output,
     },
-    contracts::foundation::Application as _,
+    contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
 };
 use std::{
@@ -382,16 +382,29 @@ impl Command for InitCommand {
                 let origin = format!("http://localhost:{}", value(&values, "APP_PORT", "8000"));
                 values.insert("APP_URL".to_owned(), origin);
             }
-            if key_missing(&values) {
-                values.insert("APP_KEY".to_owned(), String::new());
-            }
             let generate_key = key_missing(&values);
+            let generated_key = if generate_key {
+                if std::env::var_os("APP_KEY").is_some() {
+                    return Err(ConsoleError::new(
+                        "请先清除或修正进程环境中空的 APP_KEY，再重新初始化",
+                    ));
+                }
+                let cipher = value(&values, "APP_CIPHER", "AES-256-CBC")
+                    .parse::<crate::encryption::Cipher>()
+                    .map_err(|_| ConsoleError::new("Unsupported APP_CIPHER."))?;
+                Some(super::key_generate_command::generate_encoded_key(cipher)?)
+            } else {
+                None
+            };
             for (key, previous) in overrides {
                 if let Some(previous) = previous {
                     values.insert(key, previous);
                 } else {
                     values.remove(&key);
                 }
+            }
+            if let Some(key) = &generated_key {
+                values.insert("APP_KEY".to_owned(), key.to_string());
             }
             let updated = update_environment(&source, &values)?;
             if env_path.exists() {
@@ -429,23 +442,13 @@ impl Command for InitCommand {
                     .await
                     .map_err(|error| ConsoleError::new(error.to_string()))?;
             }
-            // Clear cached configuration and generate a missing APP_KEY before package boot.
-            let current =
-                std::env::current_exe().map_err(|error| ConsoleError::new(error.to_string()))?;
-            run(
-                &current,
-                &root,
-                &["config:clear", "--no-interaction"],
-                environment.as_deref(),
-            )?;
-            if generate_key {
-                run(
-                    &current,
-                    &root,
-                    &["key:generate", "--no-interaction"],
-                    environment.as_deref(),
-                )?;
-            }
+            // 已写入的连接可能依赖新启用的驱动，不能用旧二进制再次启动应用。
+            let cache_path = app
+                .container()
+                .get::<PathBuf>("config.cache.path")
+                .map_err(|error| ConsoleError::new(error.to_string()))?;
+            crate::config::cache::ConfigurationCache::clear(&cache_path)
+                .map_err(|error| ConsoleError::new(error.to_string()))?;
             let registry = app
                 .make::<super::installation::ExtensionInstallers>()
                 .await
@@ -1321,26 +1324,28 @@ async fn verify_connections(
                         )
                 })
                 .collect();
-            let mut child = tokio::process::Command::new(
+            let mut command = tokio::process::Command::new(
                 std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()),
-            )
-            .current_dir(root)
-            .args([
-                "run",
-                "--locked",
-                "--quiet",
-                "--features",
-                "redis",
-                "--",
-                "artisan",
-                "install:verify",
-                "redis",
-                if full { "full" } else { "ping" },
-            ])
-            .stdin(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|_| ConsoleError::new("无法启动 Redis 预检"))?;
+            );
+            command
+                .current_dir(root)
+                .args(["run", "--locked", "--quiet", "--features", "redis"]);
+            #[cfg(windows)]
+            command
+                .arg("--target-dir")
+                .arg(super::install_routes_command::windows_rebuild_target(root)?);
+            let mut child = command
+                .args([
+                    "--",
+                    "artisan",
+                    "install:verify",
+                    "redis",
+                    if full { "full" } else { "ping" },
+                ])
+                .stdin(std::process::Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|_| ConsoleError::new("无法启动 Redis 预检"))?;
             let mut input = child
                 .stdin
                 .take()

@@ -10,7 +10,7 @@ use crate::{
         ConsoleFuture, Input, Output, confirm_production,
     },
     contracts::{container::Container as _, foundation::Application as _},
-    encryption::{Crypt, Encrypter, configured_cipher},
+    encryption::{Cipher, Crypt, Encrypter, configured_cipher},
     foundation::Application,
     support::facades::Facade,
 };
@@ -36,9 +36,7 @@ impl Command for KeyGenerateCommand {
                 .configuration_repository()
                 .map_err(console_error)?;
             let cipher = configured_cipher(config.as_ref()).map_err(console_error)?;
-            let key = Zeroizing::new(Encrypter::generate_key(cipher).map_err(console_error)?);
-            let encoded = Zeroizing::new(STANDARD.encode(&*key));
-            let key = Zeroizing::new(format!("base64:{}", encoded.as_str()));
+            let key = generate_encoded_key(cipher)?;
             let matches = input.matches();
             if matches.get_flag("show") {
                 output.comment(key.as_str());
@@ -87,6 +85,12 @@ impl Command for KeyGenerateCommand {
 
 fn console_error(error: impl std::fmt::Display) -> ConsoleError {
     ConsoleError::new(error.to_string())
+}
+
+pub(super) fn generate_encoded_key(cipher: Cipher) -> Result<Zeroizing<String>, ConsoleError> {
+    let key = Zeroizing::new(Encrypter::generate_key(cipher).map_err(console_error)?);
+    let encoded = Zeroizing::new(STANDARD.encode(&*key));
+    Ok(Zeroizing::new(format!("base64:{}", encoded.as_str())))
 }
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {

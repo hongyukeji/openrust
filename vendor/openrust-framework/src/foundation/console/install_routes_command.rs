@@ -276,21 +276,10 @@ pub(super) fn build_application(root: &Path) -> Result<std::path::PathBuf, Conso
             "--message-format=json-render-diagnostics",
         ])
         .stderr(std::process::Stdio::inherit());
-    // Windows 会锁定当前执行文件。规范化路径后再比较，以兼容扩展长度路径和目录别名。
     #[cfg(windows)]
-    let target = {
-        let primary = root.join("target/artisan-rebuild");
-        let current = std::env::current_exe()
-            .and_then(fs::canonicalize)
-            .map_err(|error| ConsoleError::new(error.to_string()))?;
-        if fs::canonicalize(&primary).is_ok_and(|primary| current.starts_with(primary)) {
-            root.join("target/artisan-rebuild-next")
-        } else {
-            primary
-        }
-    };
-    #[cfg(windows)]
-    command.arg("--target-dir").arg(&target);
+    command
+        .arg("--target-dir")
+        .arg(windows_rebuild_target(root)?);
     let built = command.output().map_err(|error| {
         ConsoleError::new(format!(
             "Could not rebuild and run pending migrations: {error}"
@@ -337,6 +326,20 @@ pub(super) fn build_application(root: &Path) -> Result<std::path::PathBuf, Conso
         ));
     };
     Ok(executable.clone())
+}
+
+#[cfg(windows)]
+pub(super) fn windows_rebuild_target(root: &Path) -> Result<std::path::PathBuf, ConsoleError> {
+    // Windows 会锁定当前执行文件。规范化路径后再比较，以兼容扩展长度路径和目录别名。
+    let primary = root.join("target/artisan-rebuild");
+    let current = std::env::current_exe()
+        .and_then(fs::canonicalize)
+        .map_err(|error| ConsoleError::new(error.to_string()))?;
+    if fs::canonicalize(&primary).is_ok_and(|primary| current.starts_with(primary)) {
+        Ok(root.join("target/artisan-rebuild-next"))
+    } else {
+        Ok(primary)
+    }
 }
 
 fn confirm_migrations() -> Result<bool, ConsoleError> {

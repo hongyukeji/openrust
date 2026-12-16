@@ -2,9 +2,11 @@
 
 2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
 
+Windows 完整安装已通过 Redis 预检、环境写入和扩展首次编译。下一处阻塞是资源安装期间对生成 `routes` 函数的定制判定，见[安装账本](audits/00-03/init-full.md)。
+
 2026-12-17，依赖脱钩已接续至 `main`，详见[专项验收](audits/dependency-decoupling.md)。纯 npm 本地包不属于 Cargo 工作区，分发骨架须保留这些目录和 `resources/js/.npmrc`。
 
-Windows x64 的 `735aeb67d` 默认应用锁定构建通过。完整安装在 Redis 预检阶段触及磁盘停线，守卫已清理。按[安装账本](audits/00-03/init-full.md#2026-12-17--windows-x64-完整安装预检)在有足够空间的干净快照继续复跑。
+Windows x64 从干净快照复现并修复 Redis 预检锁定正在运行的 `main.exe`。Rust 1.99.0 锁定构建和完整安装预检通过。按[安装账本](audits/00-03/init-full.md#2026-12-17--windows-x64-完整安装预检)继续完整安装和重跑。
 
 延迟 Provider 的启动配置已按登记顺序加入配置阶段，Windows x64 定向 21 项通过。已推送快照 `a6b83d8ef` 的配置缓存与启动回调 5 项通过。剩余完整预设和最终平台矩阵按 REL-V01 复验。见[骨架账本](audits/00-02/lr-01-macos-skeleton.md)。
 
