@@ -1,5 +1,9 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## Windows x64 完整预设锁定依赖
+
+2026-12-17，基于 `fea962455` 源码与已验收安装器的生成内容，冻结完整预设清单。Cargo.toml SHA256 为 `96FC5E2167CEC92D3C346D97F50BB8B96972038E37296BB3AD4CCCC551F315F3`，Cargo.lock SHA256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。使用 Rust 1.99.0 经守卫 `rel-win-full-graph` 执行 `cargo tree --locked --offline --target x86_64-pc-windows-msvc --edges normal,build --features standalone`，记录 836 个唯一依赖图节点，均声明许可。反向图确认 `sqlx 0.9.0` 由 EVM 钱包靓号扩展引入，锁定图中存在 `sqlx-core` 和 `sqlx-sqlite`。日志 `target/tmp/rel-win-full-fea/dependencies.log`。完整制品的许可随附继续验收。
+
 ## Windows x64 默认独立部署归档
 
 同一归档以守卫 `rel-win-default-cache` 补验生产环境缓存。从独立工作目录执行 `config:cache` 与 `route:cache`，确认产物写在解包目录的 `storage/framework/config.json` 和 `storage/framework/cache/routes.json`。使用缓存启动时健康检查和欢迎页均为 200。执行 `route:clear` 和 `config:clear` 后，`route:list --json` 与生成缓存前一致。日志 `target/tmp/rel-win-full-fea/default-package/verify-cache-retry.log`。
