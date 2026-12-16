@@ -10,8 +10,8 @@ use std::{
 };
 
 use sqlx::{
-    Connection as _, Database, Execute as _, Executor as _, MySql, MySqlPool, PgPool, Postgres,
-    Statement as _, pool::PoolConnection,
+    Connection as _, Database, Execute as _, Executor as _, MySql, Postgres, Statement as _,
+    pool::PoolConnection,
 };
 
 use sqlx_core::transaction::TransactionManager;
@@ -62,9 +62,7 @@ pub(super) enum BeforeExecutingHook {
 #[derive(Clone)]
 pub(super) enum Pool {
     NativeSqlite(super::sqlite_native::Pool),
-    Mysql(Arc<[MySqlPool]>),
     NativeMysql(Arc<[super::mysql_native::Pool]>),
-    Postgres(PgPool),
     NativePostgres(super::postgres_native::Pool),
     SqlServer(super::sql_server::Pool),
 }
@@ -173,22 +171,6 @@ pub(super) struct Lease<D: Database> {
 }
 
 impl<D: Database> Lease<D> {
-    async fn acquire(pool: &sqlx::Pool<D>) -> DatabaseResult<Self> {
-        super::native::checkout_pool(pool)
-            .await
-            .map(Self::new)
-            .map_err(DatabaseError::driver("connect"))
-    }
-
-    fn new(connection: PoolConnection<D>) -> Self {
-        Self {
-            connection,
-            dirty: false,
-            retire: false,
-            mariadb: false,
-        }
-    }
-
     pub(super) fn finish<T>(&mut self, result: Result<T, sqlx::Error>) -> Result<T, sqlx::Error> {
         self.dirty = result.as_ref().err().is_some_and(|error| {
             !matches!(error, sqlx::Error::Database(_))
@@ -280,10 +262,8 @@ impl Pool {
     pub(super) fn drained(&self) -> bool {
         match self {
             Self::NativeSqlite(pool) => pool.drained(),
-            Self::Postgres(pool) => pool.size() == 0,
             Self::NativePostgres(pool) => pool.drained(),
             Self::SqlServer(pool) => pool.drained(),
-            Self::Mysql(pools) => pools.iter().all(|pool| pool.size() == 0),
             Self::NativeMysql(pools) => pools.iter().all(|pool| pool.drained()),
         }
     }
@@ -291,14 +271,8 @@ impl Pool {
     pub(super) async fn wait_closed(&self) {
         match self {
             Self::NativeSqlite(pool) => pool.close().await,
-            Self::Postgres(pool) => pool.close().await,
             Self::NativePostgres(pool) => pool.wait_closed().await,
             Self::SqlServer(pool) => pool.wait_closed().await,
-            Self::Mysql(pools) => {
-                for pool in pools.iter() {
-                    pool.close().await;
-                }
-            }
             Self::NativeMysql(pools) => {
                 for pool in pools.iter() {
                     pool.wait_closed().await;
@@ -308,20 +282,10 @@ impl Pool {
     }
 
     pub(super) fn retire(&self) {
-        fn retire<D: Database>(pool: &sqlx::Pool<D>) {
-            // close() marks the pool closed immediately. Awaiting it would wait for active leases.
-            drop(pool.close());
-            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-                let pool = pool.clone();
-                runtime.spawn(async move { pool.close().await });
-            }
-        }
         match self {
             Self::NativeSqlite(pool) => pool.retire(),
-            Self::Postgres(pool) => retire(pool),
             Self::NativePostgres(pool) => pool.retire(),
             Self::SqlServer(pool) => pool.retire(),
-            Self::Mysql(pools) => pools.iter().for_each(retire),
             Self::NativeMysql(pools) => pools.iter().for_each(super::mysql_native::Pool::retire),
         }
     }
@@ -331,18 +295,12 @@ impl Pool {
             Self::NativeSqlite(pool) => Ok(PhysicalConnection::NativeSqlite(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
-            Self::Postgres(pool) => Ok(PhysicalConnection::Postgres(Lease::acquire(pool).await?)),
             Self::NativePostgres(pool) => Ok(PhysicalConnection::NativePostgres(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
             Self::SqlServer(pool) => Ok(PhysicalConnection::SqlServer(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
-            Self::Mysql(pools) => super::native::checkout_pools(pools)
-                .await
-                .map(Lease::new)
-                .map(PhysicalConnection::Mysql)
-                .map_err(DatabaseError::driver("connect")),
             Self::NativeMysql(pools) => {
                 let (last, alternatives) = pools.split_last().expect("至少配置了一个写库池");
                 for pool in alternatives {

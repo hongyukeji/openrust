@@ -93,8 +93,7 @@ async fn exercise(
         "database".into(),
         json!({"default":"main","connections":{"main":{
             "url":url.as_str(),"max_connections":1,"acquire_timeout":acquire_timeout,
-            "statement_cache_capacity":statement_cache_capacity,
-            "native_driver":statement_cache_capacity == 0
+            "statement_cache_capacity":statement_cache_capacity
         }}}),
     )]));
     let connection = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
@@ -191,15 +190,15 @@ async fn postgres_pool_reaps_idle_and_expired_connections() -> DatabaseResult<()
     };
     let directory = tempfile::tempdir().unwrap();
     let observer = lifetime_connection(json!({"url":url}), directory.path())?;
-    for native_driver in [false, true] {
+    {
         let mut idle_url = url::Url::parse(&url).unwrap();
         idle_url.query_pairs_mut().append_pair("idle_timeout", "1");
         let idle = lifetime_connection(
-            json!({"url":idle_url.as_str(), "native_driver":native_driver, "max_connections":1, "max_lifetime":null}),
+            json!({"url":idle_url.as_str(), "max_connections":1, "max_lifetime":null}),
             directory.path(),
         )?;
         let lifetime = lifetime_connection(
-            json!({"url":url, "native_driver":native_driver, "max_connections":1, "idle_timeout":null, "max_lifetime":1}),
+            json!({"url":url, "max_connections":1, "idle_timeout":null, "max_lifetime":1}),
             directory.path(),
         )?;
         let idle_pid = idle
@@ -262,19 +261,13 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
-    for native_driver in [false, true] {
-        mysql_pool_lifetime(&url, directory.path(), native_driver).await?;
-    }
+    mysql_pool_lifetime(&url, directory.path()).await?;
     Ok(())
 }
 
-async fn mysql_pool_lifetime(
-    url: &str,
-    directory: &std::path::Path,
-    native_driver: bool,
-) -> DatabaseResult<()> {
+async fn mysql_pool_lifetime(url: &str, directory: &std::path::Path) -> DatabaseResult<()> {
     let idle = lifetime_connection(
-        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null,"native_driver":native_driver}),
+        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null}),
         directory,
     )?;
     let mut lifetime_url = url::Url::parse(url).unwrap();
@@ -282,7 +275,7 @@ async fn mysql_pool_lifetime(
         .query_pairs_mut()
         .append_pair("max_lifetime", "1");
     let lifetime = lifetime_connection(
-        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null,"native_driver":native_driver}),
+        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null}),
         directory,
     )?;
     let idle_id = idle

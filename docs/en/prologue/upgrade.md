@@ -60,9 +60,7 @@ PostgreSQL now uses the native driver by default. Pooled connections use unnamed
 
 For pooled PostgreSQL connections, `native_driver=true` no longer enables named statements by itself. Set a positive `statement_cache_capacity` only if the pooler supports named statements.
 
-Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL parser rejects this option before opening a connection. Remove `native_driver=false` from `read`, `write` and PostgreSQL `direct` overrides as well. Every candidate in an endpoint list must pass this check.
-
-To let migrations create a missing server database, remove `native_driver=false` from the top-level connection settings. Migrations reject a legacy writer before asking for confirmation.
+MySQL and MariaDB use `mysql_async`; PostgreSQL uses `tokio-postgres`. Remove `native_driver=false` from connection settings, URLs and `read`, `write` or `direct` overrides. The framework rejects this option before creating a pool.
 
 Schema dumps and restores require native writers. For MySQL and MariaDB subqueries across connections, use native drivers on both connections with matching server endpoints.
 

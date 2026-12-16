@@ -60,9 +60,7 @@ PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使
 
 池化 PostgreSQL 连接不再因显式设置 `native_driver=true` 而启用具名语句。只有在连接池支持具名语句时，才将 `statement_cache_capacity` 设为正数。
 
-请从 MySQL、MariaDB 和 PostgreSQL 连接 URL 中移除 `native_driver=false`。解析器会在打开连接之前拒绝此选项。同时从 `read`、`write` 和 PostgreSQL 的 `direct` 覆盖配置中移除 `native_driver=false`。端点列表中的每个候选项都必须通过此检查。
-
-如需在迁移时自动创建缺失的服务端数据库，请移除连接顶层的 `native_driver=false`。迁移会在询问是否建库前拒绝旧写连接。
+MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。请从连接配置、URL 和 `read`、`write`、`direct` 覆盖项移除 `native_driver=false`。框架会在创建连接池前拒绝该选项。
 
 导出和恢复 Schema 快照要求使用原生写连接。MySQL 和 MariaDB 跨连接子查询的两端都要使用原生驱动，且服务器端点必须匹配。
 

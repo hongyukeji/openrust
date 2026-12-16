@@ -5,18 +5,11 @@ use std::{
 };
 
 use serde_json::{Map, Value};
-use sqlx::{
-    mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode},
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
 
 use super::super::{
     Connection, DatabaseError, DatabaseResult, configuration_url_parser,
     connection::Pool,
-    connection_pools::{
-        ConnectionPools, PoolEndpoint, PoolGeneration, PoolGroup, PoolLifetime,
-        ping_sqlx_connection,
-    },
+    connection_pools::{ConnectionPools, PoolEndpoint, PoolGeneration, PoolGroup, PoolLifetime},
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
@@ -230,16 +223,14 @@ fn resolve(
     let primary_write = &writers[0];
     let prefix = primary_write.string("prefix", "")?;
     let grammar = match &writer.first().pool {
-        Pool::Mysql(_) | Pool::NativeMysql(_)
-            if primary_write.string("driver", "")? == "mariadb" =>
-        {
+        Pool::NativeMysql(_) if primary_write.string("driver", "")? == "mariadb" => {
             Grammar::mariadb(prefix)
         }
-        Pool::Mysql(_) | Pool::NativeMysql(_) => {
+        Pool::NativeMysql(_) => {
             Grammar::mysql(prefix, primary_write.boolean("use_upsert_alias", false)?)
         }
         Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
-        Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
+        Pool::NativePostgres(_) => Grammar::postgres(prefix)
             .with_truncate_cascade(primary_write.boolean("cascade_on_truncate", true)?),
         Pool::SqlServer(_) => Grammar::sql_server(prefix),
     };
@@ -269,12 +260,12 @@ fn resolve(
         Ok((!value.is_empty()).then(|| value.to_owned()))
     };
     let table_options = match &writer.first().pool {
-        Pool::Mysql(_) | Pool::NativeMysql(_) => TableOptions {
+        Pool::NativeMysql(_) => TableOptions {
             charset: configured("charset")?,
             collation: configured("collation")?,
             engine: configured("engine")?,
         },
-        Pool::Postgres(..) | Pool::NativePostgres(_) => TableOptions {
+        Pool::NativePostgres(_) => TableOptions {
             charset: configured("charset")?,
             ..TableOptions::default()
         },
@@ -293,7 +284,7 @@ fn resolve(
             let url = write_options.string("sqlite_url", "")?;
             writers.len() == 1 && !sqlite_read_only(write_options, url)?
         }
-        Pool::Mysql(_) | Pool::NativeMysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
+        Pool::NativeMysql(_) | Pool::NativePostgres(_) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
                 && writers.iter().all(|options| {
                     options.0.get("database").and_then(Value::as_str) == Some(database.as_str())
@@ -302,10 +293,7 @@ fn resolve(
         _ => false,
     };
     let creation_database = (role != Some(QueryRole::Read) && can_create).then(|| database.clone());
-    let postgres_dont_drop = if matches!(
-        writer.first().pool,
-        Pool::Postgres(..) | Pool::NativePostgres(_)
-    ) {
+    let postgres_dont_drop = if matches!(writer.first().pool, Pool::NativePostgres(_)) {
         match write_options.0.get("dont_drop") {
             None | Some(Value::Null) => vec!["spatial_ref_sys".into()].into(),
             Some(Value::Array(tables)) => tables
@@ -323,10 +311,7 @@ fn resolve(
     } else {
         Arc::default()
     };
-    let postgres_schemas = if matches!(
-        writer.first().pool,
-        Pool::Postgres(..) | Pool::NativePostgres(_)
-    ) {
+    let postgres_schemas = if matches!(writer.first().pool, Pool::NativePostgres(_)) {
         let options = write_options;
         let username = options.string("username", "root")?;
         postgres_search_path(options)?
@@ -687,32 +672,20 @@ fn invalid(key: &'static str) -> DatabaseError {
     DatabaseError::InvalidConfiguration(key)
 }
 
-struct PostgresPreparation {
-    cache_capacity: usize,
-    native: bool,
-}
-
-impl PostgresPreparation {
-    fn from_config(config: &Options) -> DatabaseResult<Self> {
-        let pooled = config.boolean("pooled", false)?;
-        let native = config.boolean("native_driver", true)?;
-        // SQLx 在缓存容量为零时仍可能使用具名语句，不能用于无名事务池。
-        if pooled && !native {
-            return Err(invalid("native_driver"));
-        }
-        // 原生事务池默认使用无名语句，驱动选择不能隐式启用具名语句。
-        let default_capacity = if pooled { 0 } else { 100 };
-        let cache_capacity =
-            usize::try_from(config.integer("statement_cache_capacity", default_capacity)?)
-                .map_err(|_| invalid("statement_cache_capacity"))?;
-        if config.boolean("emulate_prepares", false)? {
-            return Err(invalid("emulate_prepares"));
-        }
-        Ok(Self {
-            cache_capacity,
-            native,
-        })
+fn postgres_cache_capacity(config: &Options) -> DatabaseResult<usize> {
+    let pooled = config.boolean("pooled", false)?;
+    if !config.boolean("native_driver", true)? {
+        return Err(invalid("native_driver"));
     }
+    // 原生事务池默认使用无名语句，驱动选择不能隐式启用具名语句。
+    let default_capacity = if pooled { 0 } else { 100 };
+    let cache_capacity =
+        usize::try_from(config.integer("statement_cache_capacity", default_capacity)?)
+            .map_err(|_| invalid("statement_cache_capacity"))?;
+    if config.boolean("emulate_prepares", false)? {
+        return Err(invalid("emulate_prepares"));
+    }
+    Ok(cache_capacity)
 }
 
 fn postgres(
@@ -725,50 +698,20 @@ fn postgres(
     let database = config.string("database", "openrust")?.to_owned();
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
-    let preparation = PostgresPreparation::from_config(config)?;
-    if owner.is_some() && !preparation.native {
-        return Err(invalid("native_driver"));
+    let capacity = postgres_cache_capacity(config)?;
+    let mut pool = super::super::postgres_native::Pool::new(
+        native_postgres_options(config, root)?,
+        max,
+        timeout,
+        lifetime,
+        init_sql,
+        capacity,
+    );
+    if let Some(owner) = owner {
+        pool = pool.with_test_owner(owner);
+        owner.attach(pool.clone());
     }
-    if preparation.native {
-        let mut pool = super::super::postgres_native::Pool::new(
-            native_postgres_options(config, root)?,
-            max,
-            timeout,
-            lifetime,
-            init_sql,
-            preparation.cache_capacity,
-        );
-        if let Some(owner) = owner {
-            pool = pool.with_test_owner(owner);
-            owner.attach(pool.clone());
-        }
-        return Ok((database, Pool::NativePostgres(pool)));
-    }
-    let options = postgres_connect_options(config, root, &preparation)?;
-    let mut pool = PgPoolOptions::new()
-        .max_connections(max)
-        .acquire_timeout(timeout)
-        .idle_timeout(lifetime.idle_timeout)
-        .max_lifetime(lifetime.max_lifetime)
-        .test_before_acquire(false)
-        .before_acquire(|connection, _| {
-            Box::pin(ping_sqlx_connection::<sqlx::Postgres>(connection))
-        });
-    if !init_sql.is_empty() {
-        pool = pool.after_connect(move |connection, _| {
-            let statements = init_sql.clone();
-            Box::pin(async move {
-                for sql in &*statements {
-                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                        .execute(&mut *connection)
-                        .await?;
-                }
-                Ok(())
-            })
-        });
-    }
-    let pool = pool.connect_lazy_with(options);
-    Ok((database, Pool::Postgres(pool)))
+    Ok((database, Pool::NativePostgres(pool)))
 }
 
 fn native_postgres_options(
@@ -823,49 +766,6 @@ fn postgres_quoted_search_path(config: &Options) -> DatabaseResult<String> {
         .map(|schema| Grammar::postgres("").quote(&schema))
         .collect::<DatabaseResult<Vec<_>>>()?
         .join(","))
-}
-
-fn postgres_connect_options(
-    config: &Options,
-    root: &Path,
-    preparation: &PostgresPreparation,
-) -> DatabaseResult<PgConnectOptions> {
-    let database = config.string("database", "openrust")?;
-    let host = config.string("host", "127.0.0.1")?;
-    let port = u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?;
-    let sslmode = postgres_ssl_mode(config)?
-        .as_str()
-        .parse()
-        .map_err(|_| invalid("sslmode"))?;
-    let path = postgres_quoted_search_path(config)?;
-    let mut options = PgConnectOptions::new()
-        .host(host)
-        .port(port)
-        .username(config.string("username", "root")?)
-        .password(config.string("password", "")?)
-        .database(database)
-        .ssl_mode(sslmode)
-        .options([("search_path", path)])
-        .options_raw(config.string("startup_options", "")?);
-    if let Some(socket) = unix_socket(config, root)? {
-        options = options.socket(socket);
-    }
-    if let Some(name) = config
-        .0
-        .get("application_name")
-        .filter(|value| !value.is_null())
-    {
-        options =
-            options.application_name(name.as_str().ok_or_else(|| invalid("application_name"))?);
-    }
-    if let Some(certificate) = postgres_ssl_ca(config, root)? {
-        options = options.ssl_root_cert(certificate);
-    }
-    if let Some((cert, key)) = postgres_identity(config, root)? {
-        options = options.ssl_client_cert(cert).ssl_client_key(key);
-    }
-    options = options.statement_cache_capacity(preparation.cache_capacity);
-    Ok(options)
 }
 
 fn postgres_search_path(options: &Options) -> DatabaseResult<Vec<String>> {
@@ -1215,81 +1115,40 @@ fn mysql(
     };
     let mut hosts = mysql_hosts(config)?;
     fastrand::shuffle(&mut hosts);
-    let native = config.boolean("native_driver", true)?;
+    if !config.boolean("native_driver", true)? {
+        return Err(invalid("native_driver"));
+    }
     if !super::super::mysql_native::supports_native(&options) {
         return Err(invalid("unix_socket"));
     }
-    if native {
-        let credentials = mysql_credentials(config, root)?;
-        let cache_capacity =
-            mysql_statement_cache_capacity(config, mysql_async::DEFAULT_STMT_CACHE_SIZE as u64)?;
-        let found_rows = config.boolean("found_rows", false)?;
-        let mut pools = Vec::with_capacity(hosts.len());
-        for host in hosts {
-            let selected = options.clone().host(host);
-            let native = super::super::mysql_native::connect_options(&selected, &credentials)
-                .db_name(selected.database.as_deref())
-                .stmt_cache_size(cache_capacity)
-                .client_found_rows(found_rows)
-                .setup(
-                    std::iter::once("SET time_zone = '+00:00'".to_owned())
-                        .chain(std::iter::once(format!("SET SESSION sql_mode = '{mode}'")))
-                        .chain(init_sql.iter().cloned())
-                        // mysql_async 0.37 从列表末尾取出并执行 setup 语句。
-                        .rev()
-                        .collect::<Vec<_>>(),
-                );
-            let mut pool = super::super::mysql_native::Pool::new(
-                native.into(),
-                selected,
-                max,
-                timeout,
-                lifetime,
+    let credentials = mysql_credentials(config, root)?;
+    let cache_capacity =
+        mysql_statement_cache_capacity(config, mysql_async::DEFAULT_STMT_CACHE_SIZE as u64)?;
+    let found_rows = config.boolean("found_rows", false)?;
+    let mut pools = Vec::with_capacity(hosts.len());
+    for host in hosts {
+        let selected = options.clone().host(host);
+        let native = super::super::mysql_native::connect_options(&selected, &credentials)
+            .db_name(selected.database.as_deref())
+            .stmt_cache_size(cache_capacity)
+            .client_found_rows(found_rows)
+            .setup(
+                std::iter::once("SET time_zone = '+00:00'".to_owned())
+                    .chain(std::iter::once(format!("SET SESSION sql_mode = '{mode}'")))
+                    .chain(init_sql.iter().cloned())
+                    // mysql_async 0.37 从列表末尾取出并执行 setup 语句。
+                    .rev()
+                    .collect::<Vec<_>>(),
             );
-            if let Some(owner) = mysql_test_owner {
-                pool = pool.with_test_owner(owner);
-                owner.attach(pool.clone());
-            }
-            pools.push(pool);
+        let mut pool =
+            super::super::mysql_native::Pool::new(native.into(), selected, max, timeout, lifetime);
+        if let Some(owner) = mysql_test_owner {
+            pool = pool.with_test_owner(owner);
+            owner.attach(pool.clone());
         }
-        return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
+        pools.push(pool);
     }
-    if mysql_test_owner.is_some() || options.socket.is_some() {
-        return Err(invalid("native_driver"));
-    }
-    let options = mysql_sqlx_options(config, root, &options)?;
-    let pools = hosts
-        .into_iter()
-        .map(|host| {
-            let init_sql = init_sql.clone();
-            MySqlPoolOptions::new()
-                .max_connections(max)
-                .acquire_timeout(timeout)
-                .idle_timeout(lifetime.idle_timeout)
-                .max_lifetime(lifetime.max_lifetime)
-                .test_before_acquire(false)
-                .after_connect(move |connection, _| {
-                    let statements = init_sql.clone();
-                    Box::pin(async move {
-                        sqlx::query("SET SESSION sql_mode = ?")
-                            .bind(mode)
-                            .execute(&mut *connection)
-                            .await?;
-                        for sql in &*statements {
-                            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                                .execute(&mut *connection)
-                                .await?;
-                        }
-                        Ok(())
-                    })
-                })
-                .before_acquire(|connection, _| {
-                    Box::pin(ping_sqlx_connection::<sqlx::MySql>(connection))
-                })
-                .connect_lazy_with(options.clone().host(host))
-        })
-        .collect();
-    Ok((database.to_owned(), Pool::Mysql(pools)))
+    Ok((database.to_owned(), Pool::NativeMysql(pools.into())))
 }
 
 fn mysql_hosts(config: &Options) -> DatabaseResult<Vec<&str>> {
@@ -1345,40 +1204,6 @@ fn mysql_connect_options(
     })
 }
 
-fn mysql_sqlx_options(
-    config: &Options,
-    root: &Path,
-    endpoint: &super::super::mysql_native::Endpoint,
-) -> DatabaseResult<MySqlConnectOptions> {
-    let ssl_mode = super::super::mysql_native::sqlx_ssl(endpoint.ssl_mode);
-    let mut options = MySqlConnectOptions::new()
-        .host(&endpoint.host)
-        .port(endpoint.port)
-        .username(&endpoint.username)
-        .password(config.string("password", "")?)
-        .charset(&endpoint.charset)
-        .found_rows(config.boolean("found_rows", false)?)
-        .statement_cache_capacity(mysql_statement_cache_capacity(config, 100)?)
-        .pipes_as_concat(false)
-        .ssl_mode(ssl_mode);
-    if let Some(database) = &endpoint.database {
-        options = options.database(database);
-    }
-    if let Some(collation) = &endpoint.collation {
-        options = options.collation(collation);
-    }
-    if let Some(ca) = mysql_ssl_ca(config, root)? {
-        options = options.ssl_ca(ca);
-    }
-    if let Some((cert, key)) = mysql_ssl_identity(config, root)? {
-        options = options.ssl_client_cert(cert).ssl_client_key(key);
-    }
-    if matches!(ssl_mode, MySqlSslMode::VerifyCa) {
-        crate::tls::install_crypto_provider();
-    }
-    Ok(options)
-}
-
 pub(crate) enum TestDatabaseConfiguration {
     Sqlite(Map<String, Value>),
     Mysql(Map<String, Value>, Box<MySqlTestConnectOptions>),
@@ -1421,9 +1246,7 @@ pub(crate) fn test_database_configuration(
         if config.string("database", "")?.is_empty() {
             return Err(invalid("database"));
         }
-        if !PostgresPreparation::from_config(&config)?.native {
-            return Err(invalid("native_driver"));
-        }
+        postgres_cache_capacity(&config)?;
         let options = native_postgres_options(&config, root)?;
         return Ok(Some(TestDatabaseConfiguration::Postgres(
             config.0,

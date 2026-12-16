@@ -629,11 +629,10 @@ async fn decimal_template_preserves_scale_on_database_roundtrip() -> DatabaseRes
     let mut configs = vec![json!({"url":"sqlite::memory:"})];
     match std::env::var("TEST_TYPED_POSTGRES_URL") {
         Ok(url) => {
-            for (cache, native) in [(100, true), (100, false), (0, true)] {
+            for cache in [100, 0] {
                 configs.push(json!({
                     "url":url,
                     "statement_cache_capacity":cache,
-                    "native_driver":native
                 }));
             }
         }
@@ -859,18 +858,15 @@ async fn postgres_cached_select_refreshes_after_external_schema_change() -> Data
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
-    for native in [false, true] {
-        exercise_postgres_schema_change(&url, native).await?;
-    }
-    Ok(())
+    exercise_postgres_schema_change(&url).await
 }
 
-async fn exercise_postgres_schema_change(url: &str, native: bool) -> DatabaseResult<()> {
+async fn exercise_postgres_schema_change(url: &str) -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let config = Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"reader","connections":{
-            "reader":{"url":url,"max_connections":1,"statement_cache_capacity":100,"native_driver":native},
+            "reader":{"url":url,"max_connections":1,"statement_cache_capacity":100},
             "migration":{"url":url,"max_connections":1}
         }}),
     )]));
@@ -914,18 +910,15 @@ async fn postgres_cached_select_recovers_from_server_deallocation() -> DatabaseR
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
-    for native in [false, true] {
-        exercise_postgres_server_deallocation(&url, native).await?;
-    }
-    Ok(())
+    exercise_postgres_server_deallocation(&url).await
 }
 
-async fn exercise_postgres_server_deallocation(url: &str, native: bool) -> DatabaseResult<()> {
+async fn exercise_postgres_server_deallocation(url: &str) -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let config = Arc::new(Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"main","connections":{"main":{
-            "url":url, "max_connections":1, "statement_cache_capacity":100, "native_driver":native
+            "url":url, "max_connections":1, "statement_cache_capacity":100
         }}}),
     )])));
     let db = DatabaseManager::new(config, directory.path()).connection(None)?;

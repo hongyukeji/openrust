@@ -60,9 +60,7 @@ PostgreSQL 預設使用原生驅動程式。集區連線預設使用無名陳述
 
 PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具名陳述式。只有在連線集區支援具名陳述式時，才將 `statement_cache_capacity` 設為正數。
 
-請從 MySQL、MariaDB 和 PostgreSQL 連線 URL 中移除 `native_driver=false`。解析器會在開啟連線前拒絕此選項。同時從 `read`、`write` 和 PostgreSQL 的 `direct` 覆寫設定中移除 `native_driver=false`。端點清單中的每個候選項都必須通過此檢查。
-
-如需在遷移時自動建立缺少的伺服器資料庫，請移除連線頂層的 `native_driver=false`。遷移會在詢問是否建庫前拒絕舊寫入連線。
+MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。請從連線設定、URL 和 `read`、`write`、`direct` 覆寫項目移除 `native_driver=false`。框架會在建立連線池前拒絕該選項。
 
 匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。
 

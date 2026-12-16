@@ -97,8 +97,8 @@ async fn postgres_binary_temporal_errors_are_local_to_the_column() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
-    for native in [false, true] {
-        let db = connection(json!({"url":url, "native_driver":native}));
+    {
+        let db = connection(json!({"url":url}));
         let row = db
             .query(
                 "SELECT DATE 'infinity' AS bad_date, TIMESTAMP '-infinity' AS bad_stamp,

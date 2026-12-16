@@ -1252,9 +1252,9 @@ async fn legacy_snapshot_rejection_preserves_empty_ledger() {
     std::fs::write(directory.join("mysql-schema.sql"), "SELECT 1;").unwrap();
     let url = std::env::var("TEST_MYSQL_URL").unwrap();
     let manager = Arc::new(DatabaseManager::new(Arc::new(Repository::new([(
-        "database".into(), json!({"default":"mysql","connections":{"mysql":{"url":url,"native_driver":false}}})
+        "database".into(), json!({"default":"mysql","connections":{"fixture":{"url":url},"mysql":{"url":url,"native_driver":false}}})
     )].into())), root.path()));
-    let db = manager.connection(None).unwrap();
+    let db = manager.connection(Some("fixture")).unwrap();
     let migrator = Migrator::new(
         manager,
         Arc::new(MigrationRegistry(&[])),
@@ -1264,7 +1264,7 @@ async fn legacy_snapshot_rejection_preserves_empty_ledger() {
     db.unprepared("CREATE TABLE snapshot_guard_history (id INT PRIMARY KEY, migration VARCHAR(255), batch INT)").await.unwrap();
     assert!(matches!(
         migrator.run(None, &[], RunOptions::default()).await,
-        Err(DatabaseError::UnsupportedSchema(_))
+        Err(DatabaseError::InvalidConfiguration("native_driver"))
     ));
     assert_eq!(
         db.table("snapshot_guard_history")

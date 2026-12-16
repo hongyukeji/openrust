@@ -459,11 +459,8 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    for native in [true, false] {
-        let pool = manager(
-            root.path(),
-            json!({"url":url,"native_driver":native,"max_connections":1}),
-        );
+    {
+        let pool = manager(root.path(), json!({"url":url,"max_connections":1}));
         let connection = pool.connection(None)?;
         assert_eq!(
             connection
@@ -533,10 +530,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
             json!(["a", null])
         );
     }
-    let manager = manager(
-        root.path(),
-        json!({"url": url, "native_driver":false,"max_connections":1}),
-    );
+    let manager = manager(root.path(), json!({"url": url,"max_connections":1}));
     let db = manager.connection(None)?;
     assert_eq!(
         db.query("SELECT 42").scalar::<ProbeId>().await?,
@@ -618,10 +612,7 @@ async fn postgres_query_bindings_preserve_types_through_cache_and_cursors() -> D
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let manager = manager(
-        root.path(),
-        json!({"url": url, "native_driver": false, "max_connections": 1}),
-    );
+    let manager = manager(root.path(), json!({"url": url, "max_connections": 1}));
     let connection = manager.connection(None)?;
     let db = connection;
     let sql = "SELECT pg_typeof($1)::text";
@@ -701,8 +692,8 @@ async fn postgres_result_sets_use_framework_rows() -> DatabaseResult<()> {
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    for native in [true, false] {
-        let manager = manager(root.path(), json!({"url":url,"native_driver":native}));
+    {
+        let manager = manager(root.path(), json!({"url":url}));
         let db = manager.connection(None)?;
         let mut tx = db.begin_transaction().await?;
         let sets = tx
@@ -734,7 +725,7 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
     let native = manager(root.path(), json!({"url": url, "max_connections": 1}));
     let manager = manager(
         root.path(),
-        json!({"url": url, "max_connections": 1, "native_driver": false}),
+        json!({"url": url, "max_connections": 1, "statement_cache_capacity": 0}),
     );
     let db = manager.connection(None)?;
     assert!(

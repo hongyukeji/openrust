@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 28234e0a1，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib 和受影响的 10 个集成测试目标，--include-ignored 定向 14 项通过。MySQL 8.4 强制 TLS、PostgreSQL 18，含 TEST_DATABASE_ENDPOINT_URL、TEST_ELOQUENT_MYSQL_URL 和 REQUIRE 开关。覆盖连接拒绝与脱敏、旧配置拒绝、快照账本、过期、满载、故障切换、跨库回滚、二进制结果集、模型时间精度。首次触线持锁清理 30801772544 字节后重编；以补齐环境的 target/tmp/rel-p0-pool-int-2823-3.log 为准。三语内容、rustfmt --check 和 git diff --check 通过。未验 MariaDB、Unix socket、全套 TLS；旧物理租约变体仍有 dead_code 警告。
+
+LR-03 迁移影响（28234e0a1）：MySQL、MariaDB、PostgreSQL 顶层 native_driver=false 在解析连接时拒绝，取消 SQLx 普通连接池。移除该选项，使用 mysql_async 或 tokio-postgres；原双驱动验收迁移至原生查询、缓存、连接寿命和失败路径。底层 SQLx 类型和依赖另行清理。
+
 基于已推送 a4ecf0618，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_migrations --test database_query_writes -- --include-ignored legacy_snapshot_rejection mysql_qualifies_subqueries compiled_schema_is_resolved。MySQL 8.4 强制 TLS，TEST_MYSQL_URL、REQUIRE_MYSQL=1。首次 Windows 嵌入快照显示路径混用分隔符，修正后 3 项通过：SQLite 应用嵌入快照优先、旧写池拒绝且保留空迁移表、跨库查询和事务回滚及混用拒绝。日志 target/tmp/rel-p0-schema-a4ec{,-2}.log。三语内容、rustfmt --check 和 git diff --check 通过。未实测服务端快照外部客户端。
 
 LR-03 迁移影响（a4ecf0618）：Schema 快照导入导出要求原生写连接，MySQL 跨连接子查询仅比较原生端点；移除连接顶层 native_driver=false。恢复前必须先拒绝不支持的写端，保留原有迁移表。

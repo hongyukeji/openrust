@@ -1868,11 +1868,10 @@ async fn model_date_casts_use_the_mysql_connection_precision() {
         assert!(std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
         return;
     };
-    for native in [true, false] {
-        let mut settings = Json::try_from(ConnectionConfig::new(&url).time_precision(3)).unwrap();
-        settings["native_driver"] = native.into();
+    {
+        let settings = Json::try_from(ConnectionConfig::new(&url).time_precision(3)).unwrap();
         let db = connect_with_timezone(settings, "UTC");
-        assert_eq!(db.uses_native_driver(), native);
+        assert!(db.uses_native_driver());
         db.statement("DROP TABLE IF EXISTS cast_records", &[])
             .await
             .unwrap();

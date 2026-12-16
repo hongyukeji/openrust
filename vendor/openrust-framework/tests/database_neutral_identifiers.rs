@@ -207,11 +207,11 @@ async fn postgres_neutral_identifiers() -> DatabaseResult<()> {
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    for (capacity, native) in [(100, false), (0, true), (100, true)] {
+    for capacity in [0, 100] {
         exercise(
             &connection(
                 root.path(),
-                json!({"url":url,"max_connections":1,"statement_cache_capacity":capacity,"native_driver":native}),
+                json!({"url":url,"max_connections":1,"statement_cache_capacity":capacity}),
             )?,
             true,
         )

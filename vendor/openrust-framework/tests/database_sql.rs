@@ -91,11 +91,11 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
                 "pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
                           "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
             "typed_pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
-                      "acquire_timeout":12,"sslmode":"disable","native_driver":false,"password":"private-fixture"},
+                      "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
                 "native_mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
                           "acquire_timeout":12,"password":"private-fixture"},
                 "mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
-                          "acquire_timeout":12,"native_driver":false,"password":"private-fixture"}
+                          "acquire_timeout":12,"password":"private-fixture"}
             }
         }),
     );
@@ -143,7 +143,7 @@ async fn saturated_network_pools_wait_for_an_existing_lease() {
             &root,
             json!({
                 "default":"main",
-                "connections":{"main":{"url":url,"native_driver":false,"max_connections":1,"acquire_timeout":8}}
+                "connections":{"main":{"url":url,"max_connections":1,"acquire_timeout":8}}
             }),
         );
         let connection = manager.connection(None).unwrap();
@@ -672,13 +672,9 @@ async fn postgres_typed_options_apply_tls_and_startup_settings() {
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        for native in [true, false] {
-            let db = if native {
-                Db::default_connection().unwrap()
-            } else {
-                Db::connection(Some("compat")).unwrap()
-            };
-            assert_eq!(db.uses_native_driver(), native);
+        {
+            let db = Db::default_connection().unwrap();
+            assert!(db.uses_native_driver());
             let sql = "SELECT current_setting('application_name') AS name, current_setting('statement_timeout') AS timeout, current_schema()::text AS schema, ssl, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()";
             let row = db.select_one(sql, &[]).await.unwrap().unwrap();
             assert_eq!(row.get("name"), Some(&"typed connection".into()));
@@ -724,9 +720,9 @@ async fn postgres_typed_options_use_the_configured_unix_socket() {
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        for name in ["socket_native", "socket_compat"] {
-            let db = Db::connection(Some(name)).unwrap();
-            assert_eq!(db.uses_native_driver(), name == "socket_native");
+        {
+            let db = Db::connection(Some("socket_native")).unwrap();
+            assert!(db.uses_native_driver());
             assert_eq!(
                 db.scalar("SELECT inet_client_addr() IS NULL", &[])
                     .await
@@ -751,20 +747,19 @@ async fn configured_time_precision_truncates_typed_values_and_sets_schema_defaul
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    let make = |native| {
-        let mut configuration = serde_json::Value::try_from(
+    let make = || {
+        let configuration = serde_json::Value::try_from(
             ConnectionConfig::new(&url)
                 .time_precision(3)
                 .max_connections(1),
         )
         .unwrap();
-        configuration["native_driver"] = serde_json::Value::Bool(native);
         configuration
     };
     let manager = manager(
         &root,
         json!({"connections": {
-            "native": make(true), "compat": make(false),
+            "native": make(),
             "invalid": {"url":url,"time_precision":7},
         }}),
     );
@@ -773,7 +768,8 @@ async fn configured_time_precision_truncates_typed_values_and_sets_schema_defaul
         Err(DatabaseError::InvalidConfiguration("time_precision"))
     ));
     assert!(serde_json::Value::try_from(ConnectionConfig::new(&url).time_precision(7)).is_err());
-    for name in ["native", "compat"] {
+    {
+        let name = "native";
         let db = manager.connection(Some(name)).unwrap();
         let mut schema = db.get_schema_builder();
         schema.drop_if_exists("precision_probe").await.unwrap();
@@ -854,14 +850,14 @@ async fn framework_time_types_bind_across_database_drivers() {
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    for native in [true, false] {
-        let mut settings = serde_json::Value::try_from(
+    {
+        let settings = serde_json::Value::try_from(
             ConnectionConfig::new(&url)
                 .time_precision(3)
                 .max_connections(1),
         )
         .unwrap();
-        settings["native_driver"] = native.into();
+
         let db = manager(
             &root,
             json!({"default": "probe", "connections": {"probe": settings}}),
@@ -945,10 +941,10 @@ async fn managed_unsigned_bindings_follow_driver_integer_limits() {
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    for native in [true, false] {
-        let mut settings =
+    {
+        let settings =
             serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
-        settings["native_driver"] = native.into();
+
         let db = manager(
             &root,
             json!({"default": "probe", "connections": {"probe": settings}}),
@@ -1020,10 +1016,10 @@ async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    for native in [true, false] {
-        let mut settings =
+    {
+        let settings =
             serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
-        settings["native_driver"] = native.into();
+
         let db = manager(
             &root,
             json!({"default": "probe", "connections": {"probe": settings}}),
@@ -1072,11 +1068,11 @@ async fn postgres_read_only_writer_retires_without_implicit_query_replay() {
         return;
     };
     let root = Root::new();
-    for native in [true, false] {
+    {
         let db = manager(
             &root,
             json!({"default":"writer","connections":{"writer":{
-                "url":url,"max_connections":1,"native_driver":native
+                "url":url,"max_connections":1
             }}}),
         )
         .connection(None)
@@ -1141,11 +1137,11 @@ async fn constraint_errors_are_distinct_after_application_conversion() {
     }
     let root = Root::new();
     for url in urls {
-        for native in [true, false] {
+        {
             let db = manager(
                 &root,
                 json!({"default":"probe","connections":{"probe":{
-                    "url":url,"max_connections":1,"native_driver":native
+                    "url":url,"max_connections":1
                 }}}),
             )
             .connection(None)
@@ -1212,7 +1208,7 @@ async fn constraint_errors_are_distinct_after_application_conversion() {
                         openrust::db::is_check_violation(&error)
                     ],
                     expected,
-                    "{} native={native}: {error:?}",
+                    "{}: {error:?}",
                     db.get_driver_name()
                 );
             }
@@ -1231,10 +1227,10 @@ async fn managed_query_failures_report_query_context_and_preserve_driver_errors(
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    for native in [true, false] {
-        let mut settings =
+    {
+        let settings =
             serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
-        settings["native_driver"] = native.into();
+
         let db = manager(
             &root,
             json!({"default": "probe", "connections": {"probe": settings}}),
@@ -1307,10 +1303,10 @@ async fn managed_insert_id_follows_returning_and_auto_increment_contracts() {
         "sqlite:database/database.sqlite?mode=rwc".to_owned()
     });
     let root = Root::new();
-    for native in [true, false] {
-        let mut settings =
+    {
+        let settings =
             serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
-        settings["native_driver"] = native.into();
+
         let db = manager(
             &root,
             json!({"default": "probe", "connections": {"probe": settings}}),
@@ -1408,7 +1404,7 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
             .append_pair("application_name", "endpoint-writer");
     }
     let root = Root::new();
-    let make = |native, read| {
+    let make = |read| {
         let configuration = ConnectionConfig::new(base.as_str())
             .acquire_timeout(Duration::from_millis(450))
             .sticky(false)
@@ -1419,20 +1415,18 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
                     Host::Url(good_write.to_string()),
                 ],
             });
-        let mut value = serde_json::Value::try_from(configuration).unwrap();
-        value["native_driver"] = serde_json::Value::Bool(native);
-        value
+        serde_json::Value::try_from(configuration).unwrap()
     };
     let read = Endpoint::hosts([invalid.clone(), endpoint]);
     let manager = manager(
         &root,
         json!({"connections": {
-            "native": make(true, read.clone()),
-            "compat": make(false, read),
-            "unavailable": make(true, Endpoint::hosts([invalid.clone()])),
+            "native": make(read),
+            "unavailable": make(Endpoint::hosts([invalid.clone()])),
         }}),
     );
-    for name in ["native", "compat"] {
+    {
+        let name = "native";
         let write_selector = format!("{name}::write");
         let writer = manager.connection(write_selector.as_str()).unwrap();
         let connection = manager.connection(Some(name)).unwrap();
@@ -1634,7 +1628,6 @@ fn postgres_typed_options_config(
     };
     let mut connections = json!({
         "native": config(options.clone(), true),
-        "compat": config(options.clone(), false),
         "no_key": config(no_key, true),
         "no_identity": config(no_identity, true),
         "wrong_name": config(wrong_name, true),
@@ -1653,7 +1646,6 @@ fn postgres_typed_options_config(
             .database(url.path().trim_start_matches('/'))
             .ssl_mode(SslMode::Disable);
         connections["socket_native"] = config(options.clone(), true);
-        connections["socket_compat"] = config(options, false);
     }
     Ok(BTreeMap::from([
         ("app".into(), json!({"locale":"en", "fallback_locale":"en"})),
@@ -1681,13 +1673,11 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
     app.boot().await.unwrap();
     let driver = url::Url::parse(&url).unwrap().scheme().to_owned();
     app.scope(async {
-        for (name, cached, native) in [
-            ("native", "native_cached", true),
-            ("compat", "compat_cached", false),
-        ] {
+        {
+            let (name, cached) = ("native", "native_cached");
             let db = Db::connection(Some(name)).unwrap();
             assert_eq!(db.get_driver_name(), driver);
-            assert_eq!(db.uses_native_driver(), native);
+            assert!(db.uses_native_driver());
             assert_eq!(
                 db.scalar("SELECT @@character_set_connection", &[])
                     .await
@@ -1833,9 +1823,7 @@ fn mysql_typed_tls_config(
             "database".into(),
             json!({"default":"native","connections":{
                 "native": config(identity.clone(), true)?,
-                "compat": config(identity.clone(), false)?,
                 "native_cached": config(identity.clone().statement_cache_capacity(8), true)?,
-                "compat_cached": config(identity.clone().statement_cache_capacity(8), false)?,
                 "no_identity": config(options, true)?,
                 "wrong_host": config(identity.clone().host("localhost"), true)?,
                 "incomplete": config(cert, true)?,
@@ -1859,7 +1847,6 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
         |mode, native| mysql_typed_config(driver, options.clone().ssl_mode(mode), native).unwrap();
     let mut connections = json!({
             "native": config(SslMode::Prefer, true),
-            "compat": config(SslMode::Prefer, false),
             "disabled": config(SslMode::Disable, true),
             "required": config(SslMode::Require, true),
     });
@@ -1873,7 +1860,7 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
         connections["socket"] = mysql_typed_config(driver, options, true).unwrap();
     }
     let db = manager(&root, json!({"connections": connections}));
-    for name in ["native", "compat", "disabled"] {
+    for name in ["native", "disabled"] {
         assert_mysql_tls(&db.connection(Some(name)).unwrap(), false).await;
     }
     if socket.is_some() {
@@ -1895,12 +1882,12 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
 async fn unix_socket_requires_a_supported_platform_before_pool_acquisition() {
     let root = Root::new();
     for driver in ["mysql", "mariadb", "pgsql"] {
-        for native in [true, false] {
+        {
             let db = manager(
                 &root,
                 json!({"connections":{
-                    "local":{"driver":driver, "database":"fixture", "unix_socket":"db.sock", "native_driver":native},
-                    "tcp":{"driver":driver, "database":"fixture", "unix_socket":"", "native_driver":native}
+                    "local":{"driver":driver, "database":"fixture", "unix_socket":"db.sock"},
+                    "tcp":{"driver":driver, "database":"fixture", "unix_socket":""}
                 }}),
             );
             assert!(
@@ -1908,12 +1895,9 @@ async fn unix_socket_requires_a_supported_platform_before_pool_acquisition() {
                     db.connection(Some("local")),
                     Err(DatabaseError::InvalidConfiguration("unix_socket"))
                 ),
-                "{driver} native={native}"
+                "{driver}"
             );
-            assert_eq!(
-                db.connection(Some("tcp")).unwrap().uses_native_driver(),
-                native
-            );
+            assert!(db.connection(Some("tcp")).unwrap().uses_native_driver());
         }
     }
 }
@@ -2050,12 +2034,10 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
     );
     let connection = databases.connection(None).unwrap();
     assert!(connection.uses_native_driver());
-    assert!(
-        !databases
-            .connection(Some("compat"))
-            .unwrap()
-            .uses_native_driver()
-    );
+    assert!(matches!(
+        databases.connection(Some("compat")),
+        Err(DatabaseError::InvalidConfiguration("native_driver"))
+    ));
     let bytes = Value::Bytes(vec![0, 255, 16]);
     let row = connection
         .select_one(
@@ -3727,12 +3709,12 @@ async fn mariadb_snapshot_conflict_retries_only_the_outer_transaction() {
         return;
     };
     let root = Root::new();
-    for native in [true, false] {
+    {
         let databases = manager(
             &root,
             json!({"default":"writer","connections":{
-                "writer":{"url":url,"native_driver":native,"max_connections":1},
-                "competitor":{"url":url,"native_driver":native,"max_connections":1}
+                "writer":{"url":url,"max_connections":1},
+                "competitor":{"url":url,"max_connections":1}
             }}),
         );
         let writer = databases.connection(None).unwrap();
@@ -3974,65 +3956,31 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
     };
     // The fixture presents a certificate with an IP SAN for 127.0.0.1 only.
     let root = Root::new();
-    let connect = |url: &str, native_driver: bool| {
+    let connect = |url: &str| {
         manager(
             &root,
-            json!({"default":"mysql","connections":{"mysql":{"url":url,"native_driver":native_driver}}}),
+            json!({"default":"mysql","connections":{"mysql":{"url":url}}}),
         )
         .connection(None)
         .unwrap()
     };
-    assert_eq!(
-        connect(&url, false).scalar("SELECT 1", &[]).await.unwrap(),
-        1.into()
-    );
-
     let mut mismatch = url::Url::parse(&url).unwrap();
     mismatch.set_host(Some("localhost")).unwrap();
-    let error = connect(mismatch.as_str(), false)
-        .scalar("SELECT 1", &[])
-        .await
-        .unwrap_err();
-    let DatabaseError::Io {
-        source: io_error, ..
-    } = error
-    else {
-        panic!("expected a TLS handshake I/O error, got {error}");
-    };
-    assert!(matches!(
-        io_error
-            .get_ref()
-            .and_then(|source| source.downcast_ref::<rustls::Error>()),
-        Some(rustls::Error::InvalidCertificate(
-            rustls::CertificateError::NotValidForName
-                | rustls::CertificateError::NotValidForNameContext { .. }
-        ))
-    ));
-
-    let matching_identity = connect(&url, true);
+    let matching_identity = connect(&url);
     assert!(matching_identity.uses_native_driver());
     assert_eq!(
         matching_identity.scalar("SELECT 1", &[]).await.unwrap(),
         1.into()
     );
     assert!(matches!(
-        connect(mismatch.as_str(), true)
-            .scalar("SELECT 1", &[])
-            .await,
+        connect(mismatch.as_str()).scalar("SELECT 1", &[]).await,
         Err(DatabaseError::Mysql { .. })
     ));
 
     mismatch
         .query_pairs_mut()
         .append_pair("ssl-mode", "verify_ca");
-    assert_eq!(
-        connect(mismatch.as_str(), false)
-            .scalar("SELECT 1", &[])
-            .await
-            .unwrap(),
-        1.into()
-    );
-    let ca_only = connect(mismatch.as_str(), true);
+    let ca_only = connect(mismatch.as_str());
     assert!(ca_only.uses_native_driver());
     assert_eq!(ca_only.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
 
@@ -4040,9 +3988,7 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
         .expect("the MySQL TLS fixture must supply an unrelated CA");
     mismatch.query_pairs_mut().append_pair("ssl-ca", &wrong_ca);
     assert!(matches!(
-        connect(mismatch.as_str(), true)
-            .scalar("SELECT 1", &[])
-            .await,
+        connect(mismatch.as_str()).scalar("SELECT 1", &[]).await,
         Err(DatabaseError::Mysql { .. })
     ));
 }

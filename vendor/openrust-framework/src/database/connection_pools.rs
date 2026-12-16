@@ -57,18 +57,6 @@ impl PoolTime {
     }
 }
 
-pub(super) async fn ping_sqlx_connection<DB: sqlx::Database>(
-    connection: &mut DB::Connection,
-) -> Result<bool, sqlx::Error> {
-    use sqlx::Connection as _;
-
-    // 返回错误让 SQLx 直接丢弃连接，跳过关闭握手并在剩余获取时间内重连。
-    tokio::time::timeout(CHECKOUT_PING_TIMEOUT, connection.ping())
-        .await
-        .map_err(|_| sqlx::Error::PoolTimedOut)??;
-    Ok(true)
-}
-
 /// The physical pools for one generation of a logical connection.
 pub(super) struct PoolGeneration {
     pub writer: PoolGroup,

@@ -49,9 +49,6 @@ impl MissingDatabase {
             {
                 "create database"
             }
-            (Self::Mysql, Pool::Mysql(_)) | (Self::Postgres, Pool::Postgres(_)) => {
-                return Err(DatabaseError::InvalidConfiguration("native_driver"));
-            }
             _ => return Ok(None),
         };
         let target = connection.grammar.quote(connection.get_database_name())?;

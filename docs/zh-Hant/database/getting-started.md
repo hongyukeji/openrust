@@ -36,9 +36,7 @@ MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATAB
 
 MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢、交易和遷移。Unix 通訊端連線必須使用原生驅動程式、UTF-8 路徑並明確設定 `ssl_mode=disabled`。需要 TLS 時請使用 TCP。
 
-請從 MySQL、MariaDB 和 PostgreSQL 連線 URL 中移除 `native_driver=false`。解析器會在開啟連線前拒絕此選項。同時從 `read`、`write` 和 PostgreSQL 的 `direct` 覆寫設定中移除 `native_driver=false`。端點清單中的每個候選項都必須通過此檢查。
-
-如需在遷移時自動建立缺少的伺服器資料庫，請移除連線頂層的 `native_driver=false`。遷移會在詢問是否建庫前拒絕舊寫入連線。
+MySQL 和 MariaDB 使用 `mysql_async`，PostgreSQL 使用 `tokio-postgres`。請從連線設定、URL 和 `read`、`write`、`direct` 覆寫項目移除 `native_driver=false`。框架會在建立連線池前拒絕該選項。
 
 匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。
 
@@ -99,7 +97,7 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 需要讓同一工作階段的後續請求讀到最近寫入的資料時，在 `web` 群組的 `StartSession` 後加入 `openrust::http::middleware::PreventStaleDatabaseReads::default()`。預設連線寫入後兩秒內，讀取使用寫入端。唯讀請求不會延長時間。用 `PreventStaleDatabaseReads::new(std::time::Duration::from_secs(5))` 改為五秒，傳入 `Duration::ZERO` 則關閉。
 
 
-MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `DatabaseError::ConnectionRefused { endpoint, .. }` 取得主機和連接埠或通訊端路徑。原生驅動程式直接回報拒絕結果。SQLx 空連線池建立連線超過三秒且取得時限允許時會檢查端點。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
+MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `DatabaseError::ConnectionRefused { endpoint, .. }` 取得主機和連接埠或通訊端路徑。原生驅動程式直接回報拒絕結果。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
 
 透過 `error.original()` 比對 `DatabaseError::Pool { reason, .. }`，無須檢查 SQLx 錯誤。`PoolError::TimedOut` 表示取得連線逾時，`PoolError::Closed` 表示連線池已關閉。
 
@@ -113,11 +111,11 @@ MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `Databas
 
 用 `db::is_lost_connection(&error)` 判斷應用程式錯誤是否來自中斷或無法繼續服務的連線。`Query` 預設不重送失敗陳述式。僅在交易外且陳述式可安全重複執行時呼叫 `retry_on_lost_connection()`。
 
-MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。
+MySQL、MariaDB 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。
 
 PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL 中按秒設定 `idle_timeout` 和 `max_lifetime`，預設分別為 600 秒與 1800 秒。在連線設定中將欄位設為 `null` 即可停用對應限制。記憶體 SQLite 會保持連線開啟以保留資料庫內容。
 
-原生驅動程式和 SQLx 驅動程式都會將主機休眠的時間計入這兩項限制。進行中的交易會保留連線，直到交易結束。
+原生驅動程式會將主機休眠的時間計入這兩項限制。進行中的交易會保留連線，直到交易結束。
 
 在 PostgreSQL、MySQL、MariaDB 或 SQLite 的連線設定中設置 `init_sql`，可在每次建立實體連線時執行可信 SQL。依執行順序提供 SQL 字串陣列。所有陳述式成功後，連線池才會借出連線。等待連線、建立連線及執行這些陳述式共用同一個 `acquire_timeout`。
 
@@ -260,7 +258,7 @@ PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 
 
 使用 `db::Value::json(value)` 明確以 JSON 繫結可序列化的值。例如 `db::Value::json(vec![1_u8, 2])` 繫結的是 `[1,2]`，而非二進位資料。序列化失敗時，執行查詢會回傳錯誤。
 
-SQLite 型別化 SQL 將時間戳記轉為 UTC 並明確寫入 `+00:00`，例如 `2024-02-29T23:30:00.120+00:00`。本機日期時間保留原值，不附加時區偏移。原生驅動程式和 SQLx 均在格式化前依設定截斷小數秒。
+SQLite 型別化 SQL 將時間戳記轉為 UTC 並明確寫入 `+00:00`，例如 `2024-02-29T23:30:00.120+00:00`。本機日期時間保留原值，不附加時區偏移。原生驅動程式在格式化前依設定截斷小數秒。
 
 PostgreSQL 二進位解碼會拒絕無限日期和時間戳記、超出支援範圍的日期時間以及 `TIME '24:00:00'`。使用 `try_get` 處理欄位解碼錯誤；如需保留字面值，請在 SQL 中明確轉換為文字。
 

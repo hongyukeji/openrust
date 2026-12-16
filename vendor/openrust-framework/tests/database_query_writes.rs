@@ -2692,12 +2692,6 @@ async fn mysql_qualifies_subqueries_from_another_schema_without_executing_the_in
         .set_password(Some("unused-inner-password"))
         .unwrap();
     let catalog = connection(json!({"url":catalog_url.as_str()}));
-    let legacy = connection(json!({"url":catalog_url.as_str(),"native_driver":false}));
-    assert!(matches!(
-        db.table("q_cross_catalog")
-            .where_exists(&mut legacy.table("COLUMNS")),
-        Err(DatabaseError::InvalidQuery("subquery connection"))
-    ));
     db.unprepared("CREATE TABLE q_cross_catalog (column_name VARCHAR(40) PRIMARY KEY); INSERT INTO q_cross_catalog VALUES ('column_name'), ('unlisted'); CREATE TABLE q_cross_catalog_archive (name VARCHAR(40))").await.unwrap();
 
     let mut source = catalog

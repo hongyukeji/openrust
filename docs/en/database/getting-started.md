@@ -36,9 +36,7 @@ For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DAT
 
 MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. On Unix, socket connections require the native driver, a UTF-8 path and explicit `ssl_mode=disabled`. Use TCP for TLS.
 
-Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL parser rejects this option before opening a connection. Remove `native_driver=false` from `read`, `write` and PostgreSQL `direct` overrides as well. Every candidate in an endpoint list must pass this check.
-
-To let migrations create a missing server database, remove `native_driver=false` from the top-level connection settings. Migrations reject a legacy writer before asking for confirmation.
+MySQL and MariaDB use `mysql_async`; PostgreSQL uses `tokio-postgres`. Remove `native_driver=false` from connection settings, URLs and `read`, `write` or `direct` overrides. The framework rejects this option before creating a pool.
 
 Schema dumps and restores require native writers. For MySQL and MariaDB subqueries across connections, use native drivers on both connections with matching server endpoints.
 
@@ -99,7 +97,7 @@ Selects normally use the reader. Writes and transactions use the writer. The def
 For reads in later requests from the same session, append `openrust::http::middleware::PreventStaleDatabaseReads::default()` to the `web` group after `StartSession`. A write on the default connection directs reads to its writer for two seconds. Read-only requests do not extend the window. Use `PreventStaleDatabaseReads::new(std::time::Duration::from_secs(5))` for five seconds or `Duration::ZERO` to disable it.
 
 
-When MySQL or PostgreSQL refuses a connection, match `error.original()` against `DatabaseError::ConnectionRefused { endpoint, .. }` to read the host and port or socket path. Native drivers report the refusal directly. An empty SQLx pool still connecting after three seconds probes the endpoint when the acquisition deadline permits. A busy pool waits for a lease within `acquire_timeout`.
+When MySQL or PostgreSQL refuses a connection, match `error.original()` against `DatabaseError::ConnectionRefused { endpoint, .. }` to read the host and port or socket path. Native drivers report the refusal directly. A busy pool waits for a lease within `acquire_timeout`.
 
 Match `error.original()` against `DatabaseError::Pool { reason, .. }` instead of inspecting SQLx errors. `PoolError::TimedOut` means the acquisition deadline elapsed; `PoolError::Closed` means the pool was closed.
 
@@ -113,11 +111,11 @@ For SQLite, MySQL and PostgreSQL, use `db::is_unique_violation(&error)`, `db::is
 
 `db::is_lost_connection(&error)` checks an application error for a failed or unusable connection. A `Query` does not replay a failed statement by default. Outside a transaction, call `retry_on_lost_connection()` only when the statement is safe to repeat.
 
-MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
+MySQL and MariaDB check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
 
 For PostgreSQL, MySQL, MariaDB, and file-backed SQLite, set `idle_timeout` and `max_lifetime` in seconds in a named connection or its URL. The defaults are 600 and 1800 seconds. Set either key to `null` in the connection configuration to disable that limit. In-memory SQLite keeps its connection open to preserve the database.
 
-Native and SQLx drivers count elapsed time during host sleep toward both limits. An active transaction keeps its connection until it finishes.
+Native drivers count elapsed time during host sleep toward both limits. An active transaction keeps its connection until it finishes.
 
 Use `init_sql` in a PostgreSQL, MySQL, MariaDB, or SQLite connection configuration to run trusted SQL on each new physical connection. Provide an array of SQL statements in execution order. The pool lends the connection after all statements succeed. The same `acquire_timeout` covers waiting for a connection, connecting, and running these statements.
 
@@ -260,7 +258,7 @@ When `SUM` returns PostgreSQL `NUMERIC` or MySQL `DECIMAL`, `scalar::<i64>()` ac
 
 Use `db::Value::json(value)` to bind a serializable value explicitly as JSON. For example, `db::Value::json(vec![1_u8, 2])` binds `[1,2]` instead of binary data. Serialization failures are reported when the query executes.
 
-SQLite typed SQL stores instants in UTC with an explicit `+00:00` offset, for example `2024-02-29T23:30:00.120+00:00`. Local date-time values keep their wall time without an offset. Both the native and SQLx drivers truncate fractional seconds before formatting.
+SQLite typed SQL stores instants in UTC with an explicit `+00:00` offset, for example `2024-02-29T23:30:00.120+00:00`. Local date-time values keep their wall time without an offset. The native driver truncates fractional seconds before formatting.
 
 PostgreSQL binary decoding rejects infinite dates and timestamps, values outside the supported calendar range, and `TIME '24:00:00'`. Use `try_get` to handle the column error or cast the value to text in SQL if you need its literal representation.
 

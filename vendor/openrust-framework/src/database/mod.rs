@@ -530,19 +530,6 @@ impl DatabaseError {
                 query: None,
             },
             sqlx::Error::PoolTimedOut => Self::pool_timeout(operation),
-            sqlx::Error::Io(source)
-                if let Some(endpoint) = source
-                    .get_ref()
-                    .and_then(|source| source.downcast_ref::<native::RefusedEndpoint>())
-                    .map(|refused| refused.endpoint.clone()) =>
-            {
-                Self::ConnectionRefused {
-                    operation,
-                    endpoint,
-                    source: Box::new(source),
-                    query: None,
-                }
-            }
             sqlx::Error::Encode(source) => Self::Encode {
                 operation,
                 source,

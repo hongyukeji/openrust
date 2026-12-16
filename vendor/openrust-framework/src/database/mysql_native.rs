@@ -3,7 +3,6 @@ use std::time::Duration;
 use mysql_async::{
     ClientIdentity, Conn, DriverError, OptsBuilder, SslOpts, prelude::Queryable as _,
 };
-use sqlx::mysql::MySqlSslMode;
 
 use super::{DatabaseError, DatabaseResult, Row, Value, migrations::SchemaCredentials};
 use crate::config::database::SslMode;
@@ -25,16 +24,6 @@ impl Endpoint {
     pub(super) fn host(mut self, host: &str) -> Self {
         self.host = host.to_owned();
         self
-    }
-}
-
-pub(super) fn sqlx_ssl(mode: SslMode) -> MySqlSslMode {
-    match mode {
-        SslMode::Disable => MySqlSslMode::Disabled,
-        SslMode::Allow | SslMode::Prefer => MySqlSslMode::Preferred,
-        SslMode::Require => MySqlSslMode::Required,
-        SslMode::VerifyCa => MySqlSslMode::VerifyCa,
-        SslMode::VerifyFull => MySqlSslMode::VerifyIdentity,
     }
 }
 
