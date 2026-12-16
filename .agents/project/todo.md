@@ -149,7 +149,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 #### 输入、会话与公开测试
 
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。
-- [ ] LR-02：三库运行 native_user_provider，复验改密后用户消失、重新启用与会话失效。
+- [ ] LR-02：`native_user_provider` 已在三库通过改密后用户不可用、重新启用与旧会话失效的定向复验。调试测试使用 16 MiB 线程栈，继续排查默认测试线程栈溢出。[最低工具链账本](audits/rel-v01-msrv.md)
 - [x] LR-02：数组会话已复验 Context::scope 子任务、请求借用取消、旧上下文撤销及再次借用。文件、SQLite 数据库和 Redis 会话均通过真实连接断开及后续读写恢复。[最低工具链账本](audits/rel-v01-msrv.md)
 - [ ] LR-02：运行 context_session_remains_writable_after_scheduling_cleanup；核对独立任务上下文、不同请求、其他用户、多设备和保存失败不清理。
 - [ ] LR-02：运行 router_groups 的 flash_key_lists_are_validated_before_expiring_session_data，核对两轮保存与恢复。

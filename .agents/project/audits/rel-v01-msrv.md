@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，基于 `97d553fcf` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust-framework --test native_user_provider`。SQLite 首轮在调试测试线程默认栈上溢出。诊断复验仅对测试进程设置 `RUST_MIN_STACK=16777216`，经守卫 `rel-v01-native-user-provider` 分别在 SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 通过，覆盖类型化会话守卫、改密后用户不可用及恢复后旧会话仍失效。默认测试线程栈的失败继续排查。日志 `target/tmp/rel-v01-linux-tools/native-user-provider{,-retry}.log`。
+
 2026-12-17，`4483afbbf` 加本批回归，使用 WSL2 Ubuntu 24.04、Rust 1.99.0 和锁定依赖。守卫 `rel-v01-linux-session-redis` 启动隔离 Docker Redis 8，执行 `cargo test --locked -p openrust --features redis --test router_groups -- --include-ignored`，11 项通过。客户端在中间件借用 Redis 会话后断开真实 TCP 连接，服务端释放请求。使用原 Cookie 的后续请求读到断连前的持久值，写入新值并在下一次请求中读回。默认 feature 的同一测试目标也通过 10 项。Redis 容器已回收。日志 `target/tmp/rel-v01-linux-tools/{router-redis,router-disconnect}.log`。
 
 2026-12-17，`acb0bb260` 加本批回归，守卫 `rel-v01-linux-router-groups` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust --test router_groups`，10 项通过。新增 SQLite 数据库会话使用隔离文件及会话表，复用真实 TCP 断连流程。服务端释放断开的请求，原 Cookie 在随后请求中读到先前持久值，写入的新值也能在下一请求读回。日志 `target/tmp/rel-v01-linux-tools/router-disconnect.log`。Redis 会话仍待复验。
