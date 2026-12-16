@@ -866,6 +866,9 @@ impl Application {
         } = http;
         let container = Arc::new(Container::default());
         container
+            .instance(Arc::new(super::Inspiring::default()))
+            .expect("控制台引语初始未绑定");
+        container
             .instance(Arc::new(super::background::BackgroundTasks::default()))
             .expect("后台任务状态初始未绑定");
         container

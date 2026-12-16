@@ -22,10 +22,10 @@ pub(super) fn is_declarative_model(
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write as _},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
-use crate::console::ConsoleError;
+use crate::console::{ConsoleError, generator_command::write_generated};
 
 pub fn lock_manifest(root: &Path) -> Result<File, ConsoleError> {
     let manifest_path = root.join("Cargo.toml");
@@ -191,4 +191,91 @@ pub fn declare_module(
     };
     let declaration = registration.unwrap_or_else(|| format!("pub(crate) mod {name};"));
     Ok(format!("{source}{newline}{declaration}{newline}"))
+}
+
+pub(super) struct ModuleEdit {
+    path: PathBuf,
+    previous: Option<String>,
+    updated: String,
+}
+
+impl ModuleEdit {
+    pub(super) fn apply(self) -> Result<(), ConsoleError> {
+        match self.previous {
+            Some(previous) => replace(&self.path, &previous, &self.updated),
+            None => write_generated(&self.path, self.updated.as_bytes(), false)
+                .map_err(|error| file_error(&self.path, error)),
+        }
+    }
+}
+
+pub(super) fn module_declaration(
+    path: &Path,
+    module: &str,
+    required: bool,
+    exported: bool,
+) -> Result<Option<ModuleEdit>, ConsoleError> {
+    let previous = match fs::read_to_string(path) {
+        Ok(source) => Some(source),
+        Err(error) if !required && error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(file_error(path, error)),
+    };
+    let statement = if exported {
+        format!("pub(crate) mod {module};")
+    } else {
+        format!("mod {module};")
+    };
+    let contents = previous.as_deref().unwrap_or_default();
+    let parsed = syn::parse_file(contents)
+        .map_err(|err| ConsoleError::new(format!("{}: {err}", path.display())))?;
+    for item in parsed.items {
+        let syn::Item::Mod(item) = item else { continue };
+        if item.ident.to_string().trim_start_matches("r#") != module.trim_start_matches("r#") {
+            continue;
+        }
+        if item.content.is_some()
+            || item.attrs.iter().any(|attr| {
+                ["path", "cfg", "cfg_attr"]
+                    .iter()
+                    .any(|key| attr.path().is_ident(key))
+            })
+            || (exported
+                && !matches!(item.vis, syn::Visibility::Public(_))
+                && !matches!(&item.vis,syn::Visibility::Restricted(vis) if vis.path.is_ident("crate")))
+        {
+            return Err(ConsoleError::new(format!(
+                "{} 已有自定义模块 {module}，请先核对声明与可见性。",
+                path.display()
+            )));
+        }
+        return Ok(None);
+    }
+    let newline = if contents.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let separator = if contents.is_empty() || contents.ends_with('\n') {
+        ""
+    } else {
+        newline
+    };
+    let updated = format!("{contents}{separator}{statement}{newline}");
+    Ok(Some(ModuleEdit {
+        path: path.to_owned(),
+        previous,
+        updated,
+    }))
+}
+
+pub(super) fn module_identifier(module: &str) -> String {
+    match module {
+        "abstract" | "as" | "async" | "await" | "become" | "box" | "break" | "const"
+        | "continue" | "do" | "dyn" | "else" | "enum" | "extern" | "false" | "final" | "fn"
+        | "for" | "gen" | "if" | "impl" | "in" | "let" | "loop" | "macro" | "match" | "move"
+        | "mut" | "override" | "priv" | "pub" | "ref" | "return" | "static" | "struct"
+        | "trait" | "true" | "try" | "type" | "typeof" | "unsafe" | "unsized" | "use"
+        | "virtual" | "where" | "while" | "yield" => format!("r#{module}"),
+        _ => module.to_owned(),
+    }
 }

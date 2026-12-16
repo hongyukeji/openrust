@@ -1,5 +1,5 @@
 use std::{
-    fs, io,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -15,7 +15,9 @@ use crate::{
     foundation::Application,
 };
 
-use super::source_edit::{file_error, lock_manifest, read, replace};
+use super::source_edit::{
+    file_error, lock_manifest, module_declaration, module_identifier, read, replace,
+};
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(ProviderMakeCommand(CommandDefinition::new(
@@ -98,7 +100,7 @@ fn generate(root: &Path, name: &str, force: bool) -> Result<PathBuf, ConsoleErro
                 directory.display()
             )));
         }
-        if let Some(change) = module_declaration(&path, identifier, index == 0)? {
+        if let Some(change) = module_declaration(&path, identifier, index == 0, true)? {
             changes.push(change);
         }
         directory.push(module);
@@ -241,80 +243,4 @@ pub fn append_registration(
         );
     }
     Ok(updated)
-}
-
-struct ModuleEdit {
-    path: PathBuf,
-    previous: Option<String>,
-    updated: String,
-}
-
-impl ModuleEdit {
-    fn apply(self) -> Result<(), ConsoleError> {
-        match self.previous {
-            Some(previous) => replace(&self.path, &previous, &self.updated),
-            None => write_generated(&self.path, self.updated.as_bytes(), false)
-                .map_err(|error| file_error(&self.path, error)),
-        }
-    }
-}
-
-fn module_declaration(
-    path: &Path,
-    module: &str,
-    required: bool,
-) -> Result<Option<ModuleEdit>, ConsoleError> {
-    let previous = match fs::read_to_string(path) {
-        Ok(source) => Some(source),
-        Err(error) if !required && error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(file_error(path, error)),
-    };
-    let private = format!("mod {module};");
-    let statement = format!("pub(crate) {private}");
-    let public = format!("pub {private}");
-    let contents = previous.as_deref().unwrap_or_default();
-    if contents
-        .lines()
-        .any(|line| matches!(line.trim(), text if text == statement || text == public))
-    {
-        return Ok(None);
-    }
-    let custom = [format!("mod {module} "), format!("mod {module}{{")];
-    if contents.lines().any(|line| {
-        line.trim().ends_with(&private)
-            || custom.iter().any(|pattern| line.trim().contains(pattern))
-    }) {
-        return Err(ConsoleError::new(format!(
-            "{} has a custom declaration for {module}. Make the module visible to bootstrap/providers.rs.",
-            path.display()
-        )));
-    }
-    let newline = if contents.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let separator = if contents.is_empty() || contents.ends_with('\n') {
-        ""
-    } else {
-        newline
-    };
-    let updated = format!("{contents}{separator}{statement}{newline}");
-    Ok(Some(ModuleEdit {
-        path: path.to_owned(),
-        previous,
-        updated,
-    }))
-}
-
-fn module_identifier(module: &str) -> String {
-    match module {
-        "abstract" | "as" | "async" | "await" | "become" | "box" | "break" | "const"
-        | "continue" | "do" | "dyn" | "else" | "enum" | "extern" | "false" | "final" | "fn"
-        | "for" | "gen" | "if" | "impl" | "in" | "let" | "loop" | "macro" | "match" | "move"
-        | "mut" | "override" | "priv" | "pub" | "ref" | "return" | "static" | "struct"
-        | "trait" | "true" | "try" | "type" | "typeof" | "unsafe" | "unsized" | "use"
-        | "virtual" | "where" | "while" | "yield" => format!("r#{module}"),
-        _ => module.to_owned(),
-    }
 }

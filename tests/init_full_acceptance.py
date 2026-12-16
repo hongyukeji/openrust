@@ -242,13 +242,15 @@ def main():
     artifacts = root.parent / ("coordination-" + signature)
     artifacts.mkdir()
     env.update(INIT_TEST_ARTIFACTS=str(artifacts), REDIS_QUEUE_RETRY_AFTER="2")
-    console = root / "routes/console.rs"
+    console = root / "bootstrap/app.rs"
     original_console = console.read_text()
-    register = "pub(crate) fn register() -> Result<(), ConsoleError> {\n"
-    assert original_console.count(register) == 1
+    anchor = "    Application::configure()"
+    assert original_console.count(anchor) == 1
     if not args.preflight_only:
-        console.write_text(original_console.replace(register, register + "    init_full_acceptance_commands()?;\n", 1)
-                           + '\ninclude!("../tests/support/init_full_console.rs");\n')
+        console.write_text(original_console.replace(
+            anchor, anchor + "\n        .with_routing(|routing, _| { routing.commands(init_full_acceptance_commands); })", 1
+        ) + '\nuse openrust::{console::ConsoleError, support::facades::Artisan};\n'
+            + 'include!("../tests/support/init_full_console.rs");\n')
 
     # 安装器及其子进程遇到任何 Docker/Compose 调用都失败，夹具自身从进程外准备服务。
     if os.name != "nt":

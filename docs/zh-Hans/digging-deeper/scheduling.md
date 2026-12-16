@@ -4,14 +4,16 @@
 
 ## 定义调度
 
-在 `routes/console.rs` 等参与编译的应用模块中，用 `#[schedule::tasks]` 定义调度任务。应用骨架会自动发现这些函数。定义需要读取已装配的应用配置时，将 `&dyn openrust::contracts::config::Repository` 作为第二个参数。
+在 `app/console/mod.rs` 等参与编译的应用模块中，用 `#[schedule::tasks]` 定义调度任务。应用骨架会自动发现这些函数。定义需要读取已装配的应用配置时，将 `&dyn openrust::contracts::config::Repository` 作为第二个参数。
+
+默认模块已安排每小时运行一次 `inspire`。直接修改已有函数，避免重复调度。用 `./artisan schedule:list --json` 核对清单，每分钟运行 `./artisan schedule:run` 执行到期任务。
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn define_tasks(schedule: &mut Schedule) {
-    schedule.command("inspire").name("hourly-quote").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 
@@ -27,22 +29,15 @@ let builder = Application::configure_at(".".into()).with_schedule(|schedule, con
 });
 ```
 
-任务注册需要返回错误时，可以在现有 Artisan 路由注册函数中调用 `Schedule::configure`，也可以在应用 Builder 上调用 `with_schedule_fallible`。
+如需传播任务注册错误，使用 `with_schedule_fallible`。
 
 ```rust
-use openrust::{console::ConsoleError, support::facades::Schedule};
+use openrust::Application;
 
-pub(crate) fn register() -> Result<(), ConsoleError> {
-    Schedule::configure(|schedule| {
-        schedule
-            .command("inspire")
-            .daily_at("08:30")?
-            .timezone(openrust::support::Date::timezone("Asia/Shanghai").expect("known IANA time zone"))
-            .without_overlapping();
-
-        Ok(())
-    })
-}
+let builder = Application::configure().with_schedule_fallible(|schedule| {
+    schedule.command("reports:send").daily_at("08:30")?.without_overlapping();
+    Ok(())
+});
 ```
 
 用 `call` 登记可重复执行的异步函数或闭包，返回 `()` 或 `openrust::Result<()>`。回调可接收 `Inject<T>` 和 `Section<T>`，调度器在每次执行时从应用解析参数。接收 `&Application` 和 `&mut Output` 的回调使用 `call_with_output`。

@@ -20,9 +20,6 @@ use openrust::{
     view::view,
 };
 
-#[path = "../routes/console.rs"]
-mod application_console;
-
 struct Greet(CommandDefinition);
 
 impl Command for Greet {
@@ -147,7 +144,7 @@ async fn artisan_facade_preserves_arguments_errors_exit_status_and_output() {
             .to_string()
             .contains("No active Artisan application")
     );
-    let app = Application::configure_at(std::env::current_dir().unwrap())
+    let app = app::configure()
         .with_artisan_commands(|commands| {
             commands.add_command(Box::new(Greet(CommandDefinition::new(
                 clap::Command::new("greet")
@@ -161,7 +158,6 @@ async fn artisan_facade_preserves_arguments_errors_exit_status_and_output() {
                 clap::Command::new("queued-probe"),
             ))))
         })
-        .with_route_files(Routing::default().commands(application_console::register))
         .create();
     let mut kernel = Kernel::new(app, Artisan::new());
     let mut output = Output::default();
@@ -545,4 +541,87 @@ async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_cal
         .unwrap();
     assert!(kernel.call("greet", &unrelated, None).await.is_err());
     assert_eq!(PHASE.load(Ordering::Relaxed), 4);
+}
+
+#[derive(clap::Parser)]
+#[command(name = "inspire")]
+struct OverrideQuote;
+
+#[openrust::console::command]
+impl OverrideQuote {
+    async fn handle(self, console: &mut openrust::console::Console) {
+        console.line("custom quote");
+    }
+}
+
+#[tokio::test]
+async fn command_and_schedule_callbacks_are_local_and_install_after_discovery() {
+    use std::{cell::RefCell, rc::Rc};
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let commands_order = Rc::clone(&order);
+    let schedule_order = Rc::clone(&order);
+    let mut application = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_commands(move |commands, _: &openrust::config::Config| {
+                commands_order.borrow_mut().push("commands");
+                commands.add::<OverrideQuote>();
+            })
+            .with_schedule(move |schedule, _: &openrust::config::Config| {
+                schedule_order.borrow_mut().push("schedule");
+                schedule.command("inspire").name("custom").daily();
+            })
+    })
+    .unwrap();
+    assert_eq!(*order.borrow(), ["commands", "schedule"]);
+    fn send_sync<T: Send + Sync>(_: &T) {}
+    send_sync(application.app());
+    application
+        .artisan(["inspire"])
+        .await
+        .assert_successful()
+        .expects_output("custom quote");
+    let output = application.artisan(["schedule:list", "--json"]).await;
+    output.assert_successful();
+    let tasks: Vec<serde_json::Value> = serde_json::from_str(&output.stdout).unwrap();
+    assert_eq!(
+        tasks
+            .iter()
+            .filter(|task| task["description"] == "custom")
+            .count(),
+        1
+    );
+    assert_eq!(*order.borrow(), ["commands", "schedule"]);
+}
+
+// 固定版骨架的函数命令示例，仅替换包名。
+mod official {
+    use openrust::console::{Console, command};
+    use openrust::container::Inject;
+    use openrust::foundation::Inspiring;
+
+    /// Display an inspiring quote...
+    #[command("inspire")]
+    async fn inspire(console: &mut Console, inspiring: Inject<Inspiring>) {
+        console.line(inspiring.quote());
+    }
+}
+
+#[tokio::test]
+async fn official_inspire_uses_application_quotes() {
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_commands(|commands, _| {
+                commands.discover(env!("CARGO_CRATE_NAME"));
+            })
+            .with_services(|services| {
+                services.instance(openrust::foundation::Inspiring::new([
+                    "fixed quote".to_owned()
+                ]));
+            })
+    })
+    .unwrap();
+    app.artisan(["inspire"])
+        .await
+        .assert_successful()
+        .expects_output("fixed quote");
 }

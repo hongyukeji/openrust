@@ -247,7 +247,7 @@ Gemini 用戶端使用 `/v1beta` API，透過 `x-goog-api-key` 提交下游 Key�
 
 不超過 8 MiB 的 JSONL 可用 `Files::put`，也可透過 `POST /upload/v1beta/files` 啟動工作階段後一次送出 `upload, finalize`。較大的檔案使用回傳的上傳 URL 逐片傳送 `upload`，以 `X-Goog-Upload-Offset` 指定位元組偏移。中斷後傳送 `query`，從 `X-Goog-Upload-Size-Received` 指示的位置繼續。最後一片可用 `upload, finalize`，也可在全部上傳後以檔案總位元組數為偏移傳送空的 `finalize`。閘道每個檔案最多接收 32 MiB，每次請求最多 8 MiB，每個檔案最多 256 片。分片保存在私有 `local` 磁碟，多程序部署時共用該磁碟。持同一 Key 將回傳的 `files/input-…` 填入 `batch.inputConfig.fileName`。透過 `/v1beta/{fileName}` 可讀取中繼資料或刪除暫存檔案。閘道驗證檔案並套用設定的限額，再將 JSONL 上傳至選定連線。批次工作受理後即可刪除暫存檔案。
 
-上傳工作階段與暫存檔案各保留 48 小時，暫存檔案從上傳完成起計時。用 `./artisan ai:gateway:batch-files:prune --pretend` 預覽清理，移除 `--pretend` 即可分批清理到期檔案和中繼資料。在 `routes/console.rs` 登記同一命令即可定時清理。
+上傳工作階段與暫存檔案各保留 48 小時，暫存檔案從上傳完成起計時。用 `./artisan ai:gateway:batch-files:prune --pretend` 預覽清理，移除 `--pretend` 即可分批清理到期檔案和中繼資料。在 `app/console/mod.rs` 登記同一命令即可定時清理。
 
 ```rust
 Schedule::configure(|schedule| {

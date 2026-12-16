@@ -4,14 +4,16 @@ Call `task::Ticks::validate()` before installing a group of process-local ticks 
 
 ## Defining schedules
 
-Define scheduled tasks with `#[schedule::tasks]` in a compiled application module such as `routes/console.rs`. The application skeleton discovers these functions automatically. If a function needs the resolved application configuration, add a second parameter of type `&dyn openrust::contracts::config::Repository`.
+Define scheduled tasks with `#[schedule::tasks]` in a compiled application module such as `app/console/mod.rs`. The application skeleton discovers these functions automatically. If a function needs the resolved application configuration, add a second parameter of type `&dyn openrust::contracts::config::Repository`.
+
+The default module schedules `inspire` hourly. Edit the existing function to avoid scheduling it twice. Check the result with `./artisan schedule:list --json`. Run `./artisan schedule:run` every minute to execute due tasks.
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn define_tasks(schedule: &mut Schedule) {
-    schedule.command("inspire").name("hourly-quote").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 
@@ -27,22 +29,15 @@ let builder = Application::configure_at(".".into()).with_schedule(|schedule, con
 });
 ```
 
-Use `Schedule::configure` within the existing Artisan route registration, or `with_schedule_fallible` on the application builder, when task registration returns an error.
+Use `with_schedule_fallible` to propagate errors from task registration.
 
 ```rust
-use openrust::{console::ConsoleError, support::facades::Schedule};
+use openrust::Application;
 
-pub(crate) fn register() -> Result<(), ConsoleError> {
-    Schedule::configure(|schedule| {
-        schedule
-            .command("inspire")
-            .daily_at("08:30")?
-            .timezone(openrust::support::Date::timezone("Asia/Shanghai").expect("known IANA time zone"))
-            .without_overlapping();
-
-        Ok(())
-    })
-}
+let builder = Application::configure().with_schedule_fallible(|schedule| {
+    schedule.command("reports:send").daily_at("08:30")?.without_overlapping();
+    Ok(())
+});
 ```
 
 Use `call` with a reusable async function or closure that returns `()` or `openrust::Result<()>`. Its arguments can include `Inject<T>` and `Section<T>`. The scheduler resolves them from the application each time the task runs. Use `call_with_output` for callbacks that take `&Application` and `&mut Output`.

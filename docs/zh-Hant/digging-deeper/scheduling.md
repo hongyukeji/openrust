@@ -4,14 +4,16 @@
 
 ## 定義排程
 
-在 `routes/console.rs` 等參與編譯的應用程式模組中，用 `#[schedule::tasks]` 定義排程任務。應用程式骨架會自動探索這些函式。定義需要讀取已組裝的應用程式設定時，將 `&dyn openrust::contracts::config::Repository` 作為第二個參數。
+在 `app/console/mod.rs` 等參與編譯的應用程式模組中，用 `#[schedule::tasks]` 定義排程任務。應用程式骨架會自動探索這些函式。定義需要讀取已組裝的應用程式設定時，將 `&dyn openrust::contracts::config::Repository` 作為第二個參數。
+
+預設模組已安排每小時執行一次 `inspire`。直接修改現有函式，避免重複排程。用 `./artisan schedule:list --json` 核對清單，每分鐘執行 `./artisan schedule:run` 處理到期任務。
 
 ```rust
 use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
-fn define_tasks(schedule: &mut Schedule) {
-    schedule.command("inspire").name("hourly-quote").hourly();
+fn schedule(schedule: &mut Schedule) {
+    schedule.command("inspire").hourly();
 }
 ```
 
@@ -27,22 +29,15 @@ let builder = Application::configure_at(".".into()).with_schedule(|schedule, con
 });
 ```
 
-任務註冊需要傳回錯誤時，可在既有 Artisan 路由註冊函式中呼叫 `Schedule::configure`，也可在應用程式 Builder 上呼叫 `with_schedule_fallible`。
+如需傳遞任務註冊錯誤，使用 `with_schedule_fallible`。
 
 ```rust
-use openrust::{console::ConsoleError, support::facades::Schedule};
+use openrust::Application;
 
-pub(crate) fn register() -> Result<(), ConsoleError> {
-    Schedule::configure(|schedule| {
-        schedule
-            .command("inspire")
-            .daily_at("08:30")?
-            .timezone(openrust::support::Date::timezone("Asia/Shanghai").expect("known IANA time zone"))
-            .without_overlapping();
-
-        Ok(())
-    })
-}
+let builder = Application::configure().with_schedule_fallible(|schedule| {
+    schedule.command("reports:send").daily_at("08:30")?.without_overlapping();
+    Ok(())
+});
 ```
 
 用 `call` 登記可重複執行的非同步函式或閉包，傳回 `()` 或 `openrust::Result<()>`。回呼可接收 `Inject<T>` 和 `Section<T>`，排程器在每次執行時從應用程式解析參數。接收 `&Application` 和 `&mut Output` 的回呼使用 `call_with_output`。

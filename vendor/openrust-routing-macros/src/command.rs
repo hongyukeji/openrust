@@ -31,6 +31,20 @@ impl Parse for Options {
 
 pub(crate) fn expand(args: TokenStream, item: syn::Item) -> Result<TokenStream> {
     let options: Options = syn::parse2(args)?;
+    let mut item = item;
+    match &mut item {
+        syn::Item::Fn(function) => console_lifetime(&mut function.sig),
+        syn::Item::Impl(block) => {
+            for item in &mut block.items {
+                if let syn::ImplItem::Fn(method) = item
+                    && method.sig.ident == "handle"
+                {
+                    console_lifetime(&mut method.sig);
+                }
+            }
+        }
+        _ => {}
+    }
     match item {
         syn::Item::Fn(function) => expand_function(options, function),
         syn::Item::Impl(block) => expand_impl(options, block),
@@ -38,6 +52,22 @@ pub(crate) fn expand(args: TokenStream, item: syn::Item) -> Result<TokenStream> 
             item,
             "命令宏需要异步函数或结构体的 impl 块",
         )),
+    }
+}
+
+// 异步函数参数中的 Console 借用输出流，补全省略的生命周期。
+fn console_lifetime(signature: &mut syn::Signature) {
+    for input in &mut signature.inputs {
+        if let FnArg::Typed(argument) = input
+            && let Type::Reference(reference) = argument.ty.as_mut()
+            && reference.mutability.is_some()
+            && let Type::Path(path) = reference.elem.as_mut()
+            && let Some(segment) = path.path.segments.last_mut()
+            && (segment.ident == "Console" || segment.ident == "CommandIo")
+            && segment.arguments.is_none()
+        {
+            segment.arguments = syn::PathArguments::AngleBracketed(syn::parse_quote!(<'_>));
+        }
     }
 }
 

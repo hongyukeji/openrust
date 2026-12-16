@@ -247,7 +247,7 @@ Gemini 客户端使用 `/v1beta` API，通过 `x-goog-api-key` 提交下游 Key�
 
 不超过 8 MiB 的 JSONL 可用 `Files::put`，也可通过 `POST /upload/v1beta/files` 启动会话后一次发送 `upload, finalize`。较大的文件用返回的上传 URL 逐片发送 `upload`，用 `X-Goog-Upload-Offset` 指定字节偏移。中断后发送 `query`，从 `X-Goog-Upload-Size-Received` 指示的位置继续。最后一片可用 `upload, finalize`，也可在全部上传后以文件总字节数为偏移发送空的 `finalize`。网关每个文件最多接收 32 MiB，每次请求最多 8 MiB，每个文件最多 256 片。分片保存在私有 `local` 磁盘，多进程部署时共用该磁盘。持同一 Key 将返回的 `files/input-…` 填入 `batch.inputConfig.fileName`。通过 `/v1beta/{fileName}` 可读取元数据或删除暂存文件。网关核验文件并应用配置的限额，再将 JSONL 上传到选定连接。批任务受理后即可删除暂存文件。
 
-上传会话与暂存文件各保留 48 小时，暂存文件从上传完成起计时。用 `./artisan ai:gateway:batch-files:prune --pretend` 预览清理，去掉 `--pretend` 即可分批清理过期文件和元数据。在 `routes/console.rs` 登记同一命令可定时清理。
+上传会话与暂存文件各保留 48 小时，暂存文件从上传完成起计时。用 `./artisan ai:gateway:batch-files:prune --pretend` 预览清理，去掉 `--pretend` 即可分批清理过期文件和元数据。在 `app/console/mod.rs` 登记同一命令可定时清理。
 
 ```rust
 Schedule::configure(|schedule| {

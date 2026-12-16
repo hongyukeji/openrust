@@ -540,8 +540,17 @@ fn artisan_generates_commands_and_preserves_existing_source() {
         1
     );
     let original = fs::read_to_string(&path).unwrap();
-    assert!(original.contains("pub struct SendReport"));
-    assert!(original.contains("pub(crate) const COMMAND"));
+    assert!(original.contains("async fn send_report()"));
+    assert!(original.contains(r#"#[command("app:send-report")]"#));
+    let modules = root.0.join("app/console/commands");
+    assert_eq!(
+        fs::read_to_string(modules.join("mod.rs")).unwrap(),
+        "mod reports;\n"
+    );
+    assert_eq!(
+        fs::read_to_string(modules.join("reports/mod.rs")).unwrap(),
+        "mod send_report;\n"
+    );
     let success = results
         .iter()
         .find(|result| result.status.success())
@@ -562,6 +571,16 @@ fn artisan_generates_commands_and_preserves_existing_source() {
             .unwrap()
             .contains(r#""reports:send""#)
     );
+
+    assert_eq!(
+        fs::read_to_string(modules.join("reports/mod.rs")).unwrap(),
+        "mod send_report;\n"
+    );
+    assert_eq!(run(&["Reports", "--force"]).status.code(), Some(1));
+    assert_eq!(run(&["Reports/SendReport/Child"]).status.code(), Some(1));
+    fs::write(modules.join("mod.rs"), "mod reports;\nmod custom {}\n").unwrap();
+    assert_eq!(run(&["Custom"]).status.code(), Some(1));
+    assert!(!modules.join("custom.rs").exists());
 
     for arguments in [
         &["../Escape"][..],
@@ -843,7 +862,8 @@ fn artisan_publishes_stubs_used_by_source_generators() {
     );
     assert_eq!(fs::read_dir(&stubs).unwrap().count(), 1);
     let original = fs::read_to_string(&console).unwrap();
-    assert!(original.contains("{{class}}"));
+    assert!(original.contains("async fn {{function}}()"));
+    assert!(original.contains(r#"#[command("{{command}}")]"#));
     fs::write(&console, "// preserved\n").unwrap();
 
     let outcomes = std::thread::scope(|scope| {

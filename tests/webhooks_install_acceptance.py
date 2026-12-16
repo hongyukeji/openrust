@@ -139,14 +139,16 @@ def install_roundtrip_fixture():
         ".with_middleware(|middleware, _| {\n"
         "            middleware.append(std::sync::Arc::new(crate::app::providers::installed_webhooks::AwaitShutdownRelease));\n",
     )
-    replace_fixture_source("routes/api.rs", '    Route::get("/", ApiController::index)',
-                           '    Route::get("/", ApiController::index)?;\n    crate::app::providers::installed_webhooks::routes()')
-    command_entry = source / "app/console/commands/installed_webhooks.rs"
-    command_entry.write_text(
-        "use openrust::console::{Application as Artisan, ConsoleError};\n\n"
-        "pub(crate) const COMMAND: fn(&mut Artisan) -> Result<(), ConsoleError> =\n"
-        "    crate::app::providers::installed_webhooks::commands;\n"
+    replace_fixture_source(
+        "bootstrap/app.rs", "    Application::configure()",
+        "    Application::configure()\n        .with_artisan_commands(crate::app::providers::installed_webhooks::commands)",
     )
+    replace_fixture_source(
+        "routes/api.rs", "pub fn routes(route: &mut Router) {",
+        "pub fn routes(route: &mut Router) -> Result<(), openrust::routing::RoutingError> {",
+    )
+    replace_fixture_source("routes/api.rs", "    route.get(\"/\", ApiController::index);",
+                           "    route.get(\"/\", ApiController::index);\n    crate::app::providers::installed_webhooks::routes()")
     with (source / "config/webhook_client.rs").open("a") as config:
         config.write("""
 pub(crate) fn installed_fixture(env: &Environment) -> Result<Value, ConfigError> {

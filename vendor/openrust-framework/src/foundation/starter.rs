@@ -175,9 +175,7 @@ macro_rules! application_defaults {
                     .with_providers(self::providers::providers())
                     .discover_services(env!("CARGO_CRATE_NAME"))
                     .with_seeders($app::database::seeders::entries())
-                    .with_artisan_commands($app::app::console::commands::register)
-                    .with_route_files($crate::foundation::configuration::Routing::default()
-                        .commands($app::routes::console::register))
+
             })
         }
     };

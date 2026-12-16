@@ -351,7 +351,7 @@ fn artisan_localizes_help_and_errors_without_changing_command_identifiers() {
             help.contains(options) && help.contains("--format") && help.contains("artisan list")
         );
         let failure = artisan_in(&["inspire", "--wrong"], locale, None);
-        assert_eq!(failure.status.code(), Some(1));
+        assert_eq!(failure.status.code(), Some(2));
         assert!(failure.stdout.is_empty());
         assert!(String::from_utf8_lossy(&failure.stderr).contains(invalid));
     }
@@ -490,4 +490,18 @@ fn artisan_publishes_consumable_catalogs_without_replacing_bcp47_resources() {
                 .is_err()
         );
     }
+}
+
+#[test]
+fn artisan_discovers_one_hourly_inspire_task() {
+    let output = artisan(&["schedule:list", "--json"]);
+    assert!(output.status.success());
+    let tasks: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    let quotes: Vec<_> = tasks
+        .iter()
+        .filter(|task| task["description"] == "inspire")
+        .collect();
+    assert_eq!(quotes.len(), 1);
+    assert_eq!(quotes[0]["expression"], "0 * * * *");
+    assert!(quotes[0]["command"].as_str().unwrap().ends_with(" inspire"));
 }

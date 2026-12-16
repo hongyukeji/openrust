@@ -2,7 +2,7 @@
 
 ## Application directories
 
-The root `main.rs` connects Tokio to `app::configure().try_create()`. The `app` library entry in `lib.rs` shares that assembly with the test factory in `testing.rs`. `Cargo.toml` and `Cargo.lock` define the application, workspace and locked dependencies. Application code is in `app/`, compiled configuration loaders in `config/`, and Web and console declarations in `routes/`.
+The root `main.rs` connects Tokio to `app::configure().try_create()`. The `app` library entry in `lib.rs` shares that assembly with the test factory in `testing.rs`. `Cargo.toml` and `Cargo.lock` define the application, workspace and locked dependencies. Application code is in `app/`, compiled configuration loaders in `config/`, and Web, API and channel declarations in `routes/`.
 
 The framework lives in `vendor/openrust-framework/`. Views are in `resources/views/`, website files in `public/`, and the public storage disk in `storage/app/public/`. Tests belong in the root application's or the owning crate's `tests/` directory.
 
@@ -18,9 +18,9 @@ The framework lives in `vendor/openrust-framework/`. Views are in `resources/vie
 
 The application’s `bootstrap/` directory contains the declarations used to construct the application.
 
-`bootstrap/app.rs` declares configuration, routes, middleware and console commands. `bootstrap/mod.rs` exposes the application factory to the library entry point. `bootstrap/providers.rs` lists the application’s [service providers](../architecture-concepts/providers.md#registering-providers).
+`bootstrap/app.rs` declares configuration, routes and middleware. `bootstrap/mod.rs` exposes the application factory to the library entry point. `bootstrap/providers.rs` lists the application’s [service providers](../architecture-concepts/providers.md#registering-providers).
 
-The bootstrap declares Web, API and console routes and the health path with `with_routing`. Rust uses the `Routing` builder for these options and registers compiled configuration, providers and commands through `with_config`, `with_providers_config` and `with_artisan_commands`.
+Use `with_routing` for Web, API, channels and the health path. Put application commands in `app/console/commands/` and define the schedule in `app/console/mod.rs`.
 
 For the order in which the framework uses these declarations, see the [request lifecycle](../architecture-concepts/lifecycle.md).
 ## Application Builder Hooks

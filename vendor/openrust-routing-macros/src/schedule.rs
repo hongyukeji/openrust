@@ -15,9 +15,11 @@ pub(crate) fn expand(function: ItemFn) -> Result<TokenStream> {
         ));
     }
     let name = &signature.ident;
+    let schedule = syn::Ident::new("schedule", proc_macro2::Span::mixed_site());
+    let config = syn::Ident::new("config", proc_macro2::Span::mixed_site());
     let call = match signature.inputs.len() {
-        1 => quote!(#name(schedule)),
-        2 => quote!(#name(schedule, config)),
+        1 => quote!(#name(#schedule)),
+        2 => quote!(#name(#schedule, #config)),
         _ => {
             return Err(Error::new_spanned(
                 signature,
@@ -37,7 +39,7 @@ pub(crate) fn expand(function: ItemFn) -> Result<TokenStream> {
             ::openrust::schedule::__Registration {
                 crate_name: ::core::env!("CARGO_CRATE_NAME"),
                 name: || ::std::any::type_name_of_val(&#name),
-                define: |schedule, config| #call,
+                define: |#schedule, #config| #call,
             }
         }
     })

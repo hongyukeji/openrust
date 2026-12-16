@@ -13,7 +13,10 @@ use crate::{
     support::Str,
 };
 
-use super::test_make_command;
+use super::{
+    source_edit::{file_error, lock_source, module_declaration, module_identifier},
+    test_make_command,
+};
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(ConsoleMakeCommand(CommandDefinition::new(
@@ -66,10 +69,54 @@ impl Command for ConsoleMakeCommand {
                 .to_owned();
             let force = input.matches().get_flag("force");
             let code = self.get_stub(app, input)?;
-            tokio::task::spawn_blocking(move || write_generated(&path, code.as_bytes(), force))
-                .await
-                .map_err(|error| ConsoleError::new(error.to_string()))?
-                .map_err(|error| ConsoleError::new(format!("{}: {error}", relative.display())))?;
+            let root = app.base_path().to_owned();
+            let name = command_type(input).to_owned();
+            tokio::task::spawn_blocking(move || {
+                let _lock = lock_source(&root)?;
+                let mut directory = root.join("app/console/commands");
+                let mut changes = Vec::new();
+                let mut parts = validated_parts(&name)?.peekable();
+                while let Some(part) = parts.next() {
+                    let module = snake_case(part);
+                    let child = directory.join(&module);
+                    let conflict = if parts.peek().is_some() {
+                        child.with_extension("rs")
+                    } else {
+                        child.join("mod.rs")
+                    };
+                    if conflict
+                        .try_exists()
+                        .map_err(|error| file_error(&conflict, error))?
+                    {
+                        return Err(ConsoleError::new(format!(
+                            "模块路径冲突：{}",
+                            conflict.display()
+                        )));
+                    }
+                    if let Some(edit) = module_declaration(
+                        &directory.join("mod.rs"),
+                        &module_identifier(&module),
+                        false,
+                        false,
+                    )? {
+                        changes.push(edit);
+                    }
+                    directory = child;
+                }
+                if changes.is_empty()
+                    || std::fs::read(&path).ok().as_deref() != Some(code.as_bytes())
+                {
+                    write_generated(&path, code.as_bytes(), force)
+                        .map_err(|error| file_error(&path, error))?;
+                }
+                for edit in changes.into_iter().rev() {
+                    edit.apply()?;
+                }
+                Ok::<_, ConsoleError>(())
+            })
+            .await
+            .map_err(|error| ConsoleError::new(error.to_string()))?
+            .map_err(|error| ConsoleError::new(format!("{}: {error}", relative.display())))?;
             output.info(&format!(
                 "Console command [{}] created successfully.",
                 relative.display()
@@ -130,6 +177,7 @@ impl GeneratorCommand for ConsoleMakeCommand {
         Ok(Cow::Owned(
             template
                 .replace("{{class}}", class)
+                .replace("{{function}}", &module_identifier(&snake_case(class)))
                 .replace("{{command}}", &command),
         ))
     }

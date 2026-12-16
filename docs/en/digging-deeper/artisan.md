@@ -6,9 +6,9 @@ A hand-written Clap command implements `console::Command` with `async fn handle(
 
 Within an application scope, `openrust::console::commands()` returns an independent Clap definition. Before Artisan initializes it includes built-in and static commands. After initialization it also includes dynamically registered commands. Use `find_subcommand("route:list")` to look up a command without running it.
 
-Use `builder.with_commands(|commands, _config| { commands.add::<Inspire>(); })` to register typed commands after providers have registered. Callbacks run in order with the final configuration. For an existing one-argument callback that needs the live Artisan registry, change `with_commands(register)` to `with_artisan_commands(register)`. It still runs when Artisan initializes.
+Use `builder.with_commands(|commands, _| { commands.add::<PublishPost>(); })` to register a command struct. Callbacks run in declaration order after startup configuration is finalized. For dynamic registration during Artisan initialization, use `with_artisan_commands`.
 
-Derive `clap::Parser` on a command struct, annotate its inherent `impl` with `#[openrust::console::command]`, and define `async fn handle(self)`. Register it with `builder.with_services(|r| { r.commands().add::<Inspire>(); })`. Each invocation parses a fresh value. The handler can also take `&mut Console` and injected services.
+Derive `clap::Parser` on a command struct, annotate its inherent `impl` with `#[openrust::console::command]`, and define `async fn handle(self)`. Register it with `builder.with_services(|r| { r.commands().add::<PublishPost>(); })`. Each invocation parses a fresh value. The handler can also take `&mut Console` and injected services.
 
 Use `registrar.commands().discover(env!("CARGO_CRATE_NAME"))` to discover only command functions. Repeated discovery of the same crate in one application has no effect. Application boot checks these static definitions without starting Artisan. Dynamic registrations are checked when Artisan initializes.
 
@@ -34,17 +34,17 @@ The Console Kernel [boots the application](../architecture-concepts/lifecycle.md
 ./artisan inspire
 ```
 
-The default console routes register `inspire`. Running `./artisan inspire` prints a randomly selected quote and its author, then exits with status 0.
+Running `./artisan inspire` prints a randomly selected quote and its author, then exits with status 0.
 
-It uses the 41 quotes from the framework baseline. In a color terminal, the quote appears in bold and the attribution in gray. Redirected output is plain text by default. Use `--ansi` to force styles or `--no-ansi` to disable them.
+In a color terminal, the quote appears in bold and the attribution in gray. Redirected output is plain text by default. Use `--ansi` to force styles or `--no-ansi` to disable them.
 
 On Windows, use `artisan.bat`. The compiled application accepts the same commands through `main artisan`.
 
 Listing and help exit with status 0. An unknown command exits with status 1. An invalid option or a missing required argument exits with status 2. A `Planned` entry has help and exits with status 1 when invoked. Some retained entries follow Laravel PHP command names. An enabled extension can replace a placeholder or add its own commands to the list.
 
-Commands generated under `app/console/commands` are registered when the application is built. Use `with_artisan_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
+Artisan discovers functions marked with `#[command]` in compiled application modules. The generator updates each relevant `mod.rs`. Declare hand-written modules with `mod`.
 
-In `routes/console.rs`, import `openrust::support::facades::Artisan`. `Artisan::command("inspire", …)` registers the closure with the console bound while `register()` runs and `purpose()` sets the description shown by Artisan help and list. The closure receives the command’s output and returns normally with exit status 0.
+The example in `app/console/commands/inspire.rs` receives `Inject<Inspiring>`. Run `./artisan inspire` to print a quote. Its hourly schedule lives in `app/console/mod.rs`.
 
 `Application::handle_command` calls the Console Kernel’s `handle` and `terminate` methods. After boot, the kernel loads deferred providers and registers the command catalog, built-in commands and application commands before dispatch.
 
@@ -399,7 +399,7 @@ Use `make:command` for a new command file. Define its arguments and options befo
 
 A destructive command can call `openrust::console::confirm_to_proceed(production, input.matches())?` and proceed only when it returns `true`. Set `production` from the application environment or the command’s confirmation condition. The shared localized prompt defaults to refusal; non-interactive input refuses, and a declared `--force` flag bypasses confirmation.
 
-Create a command from a source checkout. The generated type implements the Artisan command contract.
+Generate an asynchronous command function from a source checkout.
 
 ```sh
 ./artisan make:command SendReport
@@ -408,11 +408,11 @@ Create a command from a source checkout. The generated type implements the Artis
 
 The first command writes `app/console/commands/send_report.rs` with the signature `app:send-report`. The second writes a command under the `reports` module and sets its signature explicitly. Use `-f` or `--force` to replace an existing file.
 
-Set up the command in the generated `handle` method and rebuild. The default stub declares a `COMMAND` registrar, so the build discovers the file under `app/console/commands` and adds it to Artisan automatically. Run `./artisan app:send-report` or `./artisan help app:send-report` after compilation.
+Edit the generated function and rebuild. Run `./artisan app:send-report` or `./artisan help app:send-report`. If a module conflicts with a file or an inline declaration, resolve the conflict before retrying.
 
-To customize generated code, add `stubs/console.rs.stub` at the application root. The generator substitutes `{{class}}` and `{{command}}`.
+To customize the template, create `stubs/console.rs.stub`. Use `{{class}}` for the type name, `{{function}}` for the Rust function identifier and `{{command}}` for the CLI name.
 
-Keep the top-level `COMMAND` registrar in a custom stub to use automatic discovery. Existing files with no registrar can keep their explicit modules and registration. The source configuration `COMMANDS` in `build.rs` can include additional application command directories.
+Keep the command attribute on the generated function. Rebuild and restart any long-running processes that need the new command.
 
 ### Generating an accompanying test {#generating-an-accompanying-test}
 
@@ -511,7 +511,7 @@ async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut
 }
 ```
 
-The build discovers default command files and any extra directories listed in `COMMANDS`. To register a type from another module, bind it in a provider and add `with_command::<Type>()` to the application builder. Multiple calls register multiple types. `with_artisan_commands` still accepts an explicit registrar.
+Register command structs explicitly with `with_commands(|commands, _| { commands.add::<PublishPost>(); })`. Both `with_commands` and `with_schedule` run synchronously during application creation with the final startup configuration. Artisan installs the declarations after discovery.
 
 Use `with_commands_config` when registration needs application configuration. Its callback receives the Artisan registry and the configuration after providers have run. An application command can replace a package command with the same name. If both builder methods are called, the last registrar wins.
 
@@ -2330,7 +2330,7 @@ Invalid text arrays are rejected before rendering. An error cannot leave a parti
 
 ### Custom console components {#custom-console-components}
 
-Register compiled constructors in your application's Provider. Each dynamic call constructs a new `RenderableComponent`, gives it the original output context, awaits `render` and then releases the instance. The constructor is shared within its application's `ComponentRegistry`; the mutable component instance is not shared. Register `BadgeProvider` in the normal Provider list and `register_custom_components` in console routes.
+Register compiled constructors in your application's Provider. Each dynamic call constructs a new `RenderableComponent`, gives it the original output context, awaits `render` and then releases the instance. The constructor is shared within its application's `ComponentRegistry`; the mutable component instance is not shared. Register `BadgeProvider` in the normal Provider list and use `routing.commands(register_custom_components)` in the routing callback.
 
 ```rust
 use openrust::{

@@ -104,6 +104,17 @@ impl Commands {
         self
     }
 
+    /// 在自动发现之后合入应用显式声明，保留同名覆盖和冲突诊断。
+    pub(crate) fn extend(&self, commands: Self) {
+        let mut source = commands.0.lock().expect("命令声明锁中毒");
+        let mut target = self.0.lock().expect("命令声明锁中毒");
+        target.crates.extend(source.crates.drain());
+        target.registered.append(&mut source.registered);
+        if target.conflict.is_none() {
+            target.conflict = source.conflict.take();
+        }
+    }
+
     pub(crate) fn install(&self, artisan: &mut Application) -> Result<(), ConsoleError> {
         let registry = self.0.lock().expect("命令声明锁中毒");
         if let Some(message) = &registry.conflict {

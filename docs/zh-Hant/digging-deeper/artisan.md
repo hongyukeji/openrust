@@ -6,9 +6,9 @@
 
 在應用程式作用域內，`openrust::console::commands()` 會傳回獨立的 Clap 定義副本。Artisan 初始化前可查看內建命令與靜態宣告，初始化後還可查看動態註冊的命令。呼叫 `find_subcommand("route:list")` 即可查詢命令，不會執行它。
 
-使用 `builder.with_commands(|commands, _config| { commands.add::<Inspire>(); })` 在 Provider 註冊後宣告型別化命令。多個回呼依序執行，讀取最終設定。依賴 Artisan 執行階段註冊表的單參數回呼請從 `with_commands(register)` 遷移到 `with_artisan_commands(register)`，仍在 Artisan 初始化時執行。
+使用 `builder.with_commands(|commands, _| { commands.add::<PublishPost>(); })` 註冊結構體命令。回呼在啟動設定定稿後依宣告順序同步執行。需要在 Artisan 初始化時動態註冊命令，可使用 `with_artisan_commands`。
 
-結構體命令衍生 `clap::Parser`，在固有 `impl` 上標註 `#[openrust::console::command]`，並定義 `async fn handle(self)`。使用 `builder.with_services(|r| { r.commands().add::<Inspire>(); })` 註冊。每次呼叫都會重新解析參數。處理方法還可以接收 `&mut Console` 和注入的服務。
+結構體命令衍生 `clap::Parser`，在固有 `impl` 上標註 `#[openrust::console::command]`，並定義 `async fn handle(self)`。使用 `builder.with_services(|r| { r.commands().add::<PublishPost>(); })` 註冊。每次呼叫都會重新解析參數。處理方法還可以接收 `&mut Console` 和注入的服務。
 
 擴充套件可呼叫 `registrar.commands().discover(env!("CARGO_CRATE_NAME"))` 只探索命令函式。同一應用程式重複探索同一 crate 不會重複註冊。應用程式啟動時檢查這些靜態宣告，不觸發 Artisan 啟動事件。動態註冊的命令在 Artisan 初始化時檢查。
 
@@ -34,17 +34,17 @@ Console Kernel [引導應用程式](../architecture-concepts/lifecycle.md)後分
 ./artisan inspire
 ```
 
-預設控制台路由登記了 `inspire`。執行 `./artisan inspire` 會隨機輸出一則引言及其作者，結束代碼為 0。
+執行 `./artisan inspire` 會隨機輸出一則引言及其作者，結束代碼為 0。
 
-名言庫與固定版框架一致，共 41 則。支援色彩的終端機會將正文顯示為粗體、署名顯示為灰色。重新導向時預設輸出純文字。可以用 `--ansi` 強制開啟樣式，或用 `--no-ansi` 關閉。
+支援色彩的終端機會將正文顯示為粗體、署名顯示為灰色。重新導向時預設輸出純文字。可以用 `--ansi` 強制開啟樣式，或用 `--no-ansi` 關閉。
 
 Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 接收相同的命令。
 
 清單和說明成功時傳回結束代碼 0。未知命令傳回 1。無法辨識的選項或缺少必要引數傳回 2。標示為 `Planned` 的項目可以檢視說明，執行時傳回 1。部分保留項目沿用 Laravel PHP 的命令名稱。啟用擴充套件後，套件可取代預留項目，也可在清單中註冊自己的命令。
 
-產生到 `app/console/commands` 的命令在建置時註冊。需要明確註冊時，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中宣告 `routes/console.rs` 的控制台路由。應用程式命令可以取代同名預留項目。
+Artisan 自動探索應用程式已編譯模組中標有 `#[command]` 的函式。產生器會更新各層 `mod.rs`。手寫命令檔案時，請用 `mod` 宣告模組。
 
-`routes/console.rs` 匯入 `openrust::support::facades::Artisan`，透過 `Artisan::command("inspire", …)` 向 `register()` 執行期間繫結的主控台註冊閉包，透過 `purpose()` 設定說明和命令清單中的描述。閉包接收命令輸出物件，正常傳回時結束代碼為 0。
+範例命令 `app/console/commands/inspire.rs` 透過 `Inject<Inspiring>` 取得引語。執行 `./artisan inspire` 查看輸出。每小時執行一次的排程定義在 `app/console/mod.rs`。
 
 `Application::handle_command` 呼叫 Console Kernel 的 `handle` 和 `terminate`。Kernel 完成引導後載入延遲 Provider，再登記命令清單、框架內建命令和應用程式命令，最後分派。
 
@@ -399,7 +399,7 @@ Fortify 安裝驗證動作、應用程式 Provider、設定和遷移；初始化
 
 破壞性命令可呼叫 `openrust::console::confirm_to_proceed(production, input.matches())?`，僅在回傳 `true` 時繼續。`production` 由應用程式環境或命令確認條件決定。共用的多語提示預設拒絕，非互動輸入拒絕；命令宣告的 `--force` 可略過確認。
 
-在原始碼目錄產生命令。產生的型別實作 Artisan 命令契約。
+在應用程式原始碼目錄產生非同步命令函式。
 
 ```sh
 ./artisan make:command SendReport
@@ -408,11 +408,11 @@ Fortify 安裝驗證動作、應用程式 Provider、設定和遷移；初始化
 
 第一條命令寫入 `app/console/commands/send_report.rs`，命令簽章為 `app:send-report`。第二條在 `reports` 模組下產生命令並指定簽章。使用 `-f` 或 `--force` 覆寫既有檔案。
 
-在產生的 `handle` 方法填寫命令邏輯，然後重新建置。預設範本宣告 `COMMAND` 註冊入口，建置時自動探索 `app/console/commands` 下的檔案並註冊至 Artisan。編譯完成後可執行 `./artisan app:send-report` 或 `./artisan help app:send-report`。
+在產生的函式中填寫業務邏輯，重新建置後執行 `./artisan app:send-report` 或 `./artisan help app:send-report`。若出現同名檔案或內嵌模組衝突，先核對宣告再重試。
 
-在應用程式根目錄放置 `stubs/console.rs.stub` 可自訂產生內容。產生器替換 `{{class}}` 和 `{{command}}`。
+在應用程式根目錄建立 `stubs/console.rs.stub` 可自訂範本。用 `{{class}}` 表示型別名稱、`{{function}}` 表示 Rust 函式識別字、`{{command}}` 表示命令列名稱。
 
-自訂範本保留頂層的 `COMMAND` 註冊入口即可參與自動探索。缺少該入口的舊檔案可沿用明確的模組與註冊。可在 `build.rs` 的 `COMMANDS` 中新增應用程式命令目錄。
+自訂範本需保留函式上的命令屬性。重新建置後，重新啟動需要使用新命令的常駐程序。
 
 ### 產生配套測試 {#generating-an-accompanying-test}
 
@@ -511,7 +511,7 @@ async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut
 }
 ```
 
-建置時探索預設目錄及 `COMMANDS` 指定的額外目錄。註冊其他模組中的型別時，在 Provider 中綁定該型別，再於應用程式建構器呼叫 `with_command::<Type>()`。可多次呼叫以登記多個型別。`with_artisan_commands` 也接受明確的註冊函式。
+結構體命令透過 `with_commands(|commands, _| { commands.add::<PublishPost>(); })` 明確註冊。`with_commands` 和 `with_schedule` 在建立應用程式時同步讀取最終啟動設定，命令與任務在自動探索後組裝。
 
 註冊命令時需要讀取應用程式設定，可使用 `with_commands_config`。回呼會收到 Artisan 登錄表及 Provider 執行後的設定。應用程式命令可以取代同名套件命令。若兩個建構器方法皆有呼叫，以最後設定的註冊器為準。
 
@@ -2330,7 +2330,7 @@ fn register_dynamic_components() -> Result<(), ConsoleError> {
 
 ### 自訂控制台元件 {#custom-console-components}
 
-在應用程式 Provider 中註冊編譯後的建構器。每次動態呼叫都新建 `RenderableComponent`，借出原輸出上下文，等待 `render` 後釋放實例。建構器由所屬應用程式的 `ComponentRegistry` 共用，可變元件實例不共用。將 `BadgeProvider` 加入一般 Provider 清單，將 `register_custom_components` 接入控制台路由。
+在應用程式 Provider 中註冊編譯後的建構器。每次動態呼叫都新建 `RenderableComponent`，借出原輸出上下文，等待 `render` 後釋放實例。建構器由所屬應用程式的 `ComponentRegistry` 共用，可變元件實例不共用。將 `BadgeProvider` 加入一般 Provider 清單，在路由回呼中呼叫 `routing.commands(register_custom_components)`。
 
 ```rust
 use openrust::{

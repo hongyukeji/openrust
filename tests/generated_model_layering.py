@@ -57,20 +57,11 @@ pub(crate) fn run() -> openrust::http::HttpFuture<'static, Result<String, HttpEr
     })
 }
 '''
-COMMAND = '''use openrust::{console::{Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output}, foundation::Application};
-struct Probe(CommandDefinition);
-impl Command for Probe {
-    fn definition(&self) -> &CommandDefinition { &self.0 }
-    fn handle<'a>(&'a self, _: &'a Application, _: &'a Input, output: &'a mut Output) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
-        Box::pin(async move {
-            let value = crate::app::services::layering_probe::run().await.map_err(|e| ConsoleError::new(e.to_string()))?;
-            output.write_raw(&value).map_err(|e| ConsoleError::new(e.to_string()))?;
-            Ok(0)
-        })
-    }
-}
-pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
-    artisan.add_command(Box::new(Probe(CommandDefinition::new(clap::Command::new("layering:probe")))))
+COMMAND = '''#[openrust::console::command("layering:probe")]
+async fn probe(console: &mut openrust::console::Console) -> openrust::Result<()> {
+    let value = crate::app::services::layering_probe::run().await?;
+    console.line(value);
+    Ok(())
 }
 '''
 EXPECTED = {'table': 'layering_probes', 'custom': 'custom-stub', 'field': 'email', 'user': 'retained', 'verified': True, 'sensitive_hidden': True, 'misplaced_hidden_rejected': True}
@@ -245,16 +236,14 @@ def exercise(generated, build, http, cli, command):
     registry = services / 'mod.rs'
     registry.write_text(registry.read_text() + '\npub(crate) mod layering_probe;\n')
     (services / 'layering_probe.rs').write_text(SERVICE)
-    (generated / 'app/console/commands/mod.rs').write_text(COMMAND)
+    with (generated / 'app/console/commands/mod.rs').open('a') as module:
+        module.write('\n' + COMMAND)
     # 安装器保留已有 API 文件，显式挂载受 Sanctum 保护的验收路由。
     api = generated / 'routes/api.rs'
-    api.write_text(api.read_text().replace('    Route::get("/",', '''    Route::get_with("/layering-private", ApiController::index, |route| {
-        route.middleware_name("auth:sanctum");
-        Ok(())
-    })?;
-    Route::get("/",''', 1))
+    api.write_text(api.read_text().replace('    route.get("/",', '''    route.get("/layering-private", ApiController::index).middleware_name("auth:sanctum");
+    route.get("/",''', 1))
     routes = generated / 'routes/web.rs'
-    routes.write_text(routes.read_text().replace('    Route::get("/",', '    Route::get("/layering-probe", layering_probe)?;\n    Route::get("/",', 1) + '''
+    routes.write_text(routes.read_text().replace('    route.get("/",', '    route.get("/layering-probe", layering_probe);\n    route.get("/",', 1) + '''
 fn layering_probe(_: &mut openrust::http::Request) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
     Box::pin(async { Ok(openrust::http::Response::from(crate::app::services::layering_probe::run().await?)) })
 }

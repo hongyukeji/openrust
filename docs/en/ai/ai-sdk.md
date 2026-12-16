@@ -247,7 +247,7 @@ Set tariffs for the named batch connection and public model to the appropriate b
 
 For JSONL files up to 8 MiB, use `Files::put` or start a Gemini resumable session at `POST /upload/v1beta/files` and send one `upload, finalize` request. For larger files, use the returned upload URL and send `upload` requests with `X-Goog-Upload-Offset` in bytes. After a disconnect, send `query` and continue at `X-Goog-Upload-Size-Received`. Finish with `upload, finalize` on the last part, or send `finalize` at the total size after all parts arrive. The gateway accepts up to 32 MiB per file, 8 MiB per request and 256 parts. It stores the parts on the private `local` disk, which gateway processes must share. Use the returned `files/input-…` as `batch.inputConfig.fileName` with the same Key. Read metadata or delete the staged file at `/v1beta/{fileName}`. The gateway verifies the file and applies configured limits before it uploads the JSONL to the selected connection. The staged file can be removed after the gateway accepts the batch.
 
-Upload sessions and staged files expire after 48 hours. The file retention window starts when the upload finishes. Run `./artisan ai:gateway:batch-files:prune --pretend` to preview cleanup. Run the same command without `--pretend` to remove expired files and metadata in bounded batches. Schedule it from `routes/console.rs` for automatic cleanup.
+Upload sessions and staged files expire after 48 hours. The file retention window starts when the upload finishes. Run `./artisan ai:gateway:batch-files:prune --pretend` to preview cleanup. Run the same command without `--pretend` to remove expired files and metadata in bounded batches. Schedule it from `app/console/mod.rs` for automatic cleanup.
 
 ```rust
 Schedule::configure(|schedule| {

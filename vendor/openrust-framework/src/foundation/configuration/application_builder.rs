@@ -34,6 +34,8 @@ use crate::{
 type StartupConfiguration<T> = Box<dyn FnOnce(&mut T, &crate::config::Config)>;
 
 enum StartupCallback {
+    Commands(usize, StartupConfiguration<crate::console::Commands>),
+    Schedule(usize, StartupConfiguration<crate::schedule::Schedule>),
     Auth(usize, StartupConfiguration<crate::auth::AuthConfig>),
     Routing(StartupConfiguration<crate::routing::Routing>),
     Middleware(StartupConfiguration<Middleware>),
@@ -341,16 +343,14 @@ impl ApplicationBuilder {
     }
     /// 使用最终应用配置声明计划任务。
     pub fn with_schedule(
-        self,
-        configure: impl FnOnce(&mut crate::schedule::Schedule, &dyn Repository) + Send + Sync + 'static,
+        mut self,
+        configure: impl FnOnce(&mut crate::schedule::Schedule, &crate::config::Config) + 'static,
     ) -> Self {
-        self.registered(move |app| {
-            let config = app.configuration_repository()?;
-            let mut schedule = crate::schedule::Schedule::default();
-            configure(&mut schedule, config.as_ref());
-            app.append_schedule(schedule);
-            Ok(())
-        })
+        let index = self.lifecycle[0].len();
+        self.lifecycle[0].push(LifecycleCallback::Sync(Box::new(|_| Ok(()))));
+        self.startup
+            .push(StartupCallback::Schedule(index, Box::new(configure)));
+        self
     }
 
     /// 在 Artisan 注册阶段声明任务，并传播配置错误。
@@ -554,14 +554,14 @@ impl ApplicationBuilder {
 
     /// 在服务提供者注册后，按应用最终配置声明命令。多次调用按顺序生效。
     pub fn with_commands(
-        self,
-        configure: impl FnOnce(&mut crate::console::Commands, &dyn Repository) + Send + Sync + 'static,
+        mut self,
+        configure: impl FnOnce(&mut crate::console::Commands, &crate::config::Config) + 'static,
     ) -> Self {
-        self.registered(move |app| {
-            let config = app.configuration_repository()?;
-            configure(&mut app.shared.static_commands.clone(), config.as_ref());
-            Ok(())
-        })
+        let index = self.lifecycle[0].len();
+        self.lifecycle[0].push(LifecycleCallback::Sync(Box::new(|_| Ok(()))));
+        self.startup
+            .push(StartupCallback::Commands(index, Box::new(configure)));
+        self
     }
 
     /// Registers application commands when Artisan starts.
@@ -669,6 +669,24 @@ impl ApplicationBuilder {
                 |config| {
                     for callback in callbacks {
                         match callback {
+                            StartupCallback::Commands(index, apply) => {
+                                let mut commands = crate::console::Commands::default();
+                                apply(&mut commands, config);
+                                app.shared.lifecycle.lock().expect("应用生命周期锁中毒")[0]
+                                    [index] = LifecycleCallback::Sync(Box::new(move |app| {
+                                    app.shared.static_commands.extend(commands);
+                                    Ok(())
+                                }));
+                            }
+                            StartupCallback::Schedule(index, apply) => {
+                                let mut schedule = crate::schedule::Schedule::default();
+                                apply(&mut schedule, config);
+                                app.shared.lifecycle.lock().expect("应用生命周期锁中毒")[0]
+                                    [index] = LifecycleCallback::Sync(Box::new(move |app| {
+                                    app.append_schedule(schedule);
+                                    Ok(())
+                                }));
+                            }
                             StartupCallback::Auth(index, apply) => {
                                 let mut auth = crate::auth::AuthConfig::default();
                                 apply(&mut auth, config);

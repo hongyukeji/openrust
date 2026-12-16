@@ -6,9 +6,9 @@
 
 在应用作用域内，`openrust::console::commands()` 返回独立的 Clap 定义副本。Artisan 初始化前可查看内置命令和静态声明，初始化后还可查看动态注册的命令。调用 `find_subcommand("route:list")` 即可查询命令，不会执行它。
 
-使用 `builder.with_commands(|commands, _config| { commands.add::<Inspire>(); })` 在 Provider 注册后声明类型化命令。多个回调按顺序执行，读取最终配置。依赖 Artisan 运行时注册表的单参数回调请从 `with_commands(register)` 迁到 `with_artisan_commands(register)`，执行时点仍是 Artisan 初始化。
+使用 `builder.with_commands(|commands, _| { commands.add::<PublishPost>(); })` 注册结构体命令。回调在启动配置定稿后按声明顺序同步执行。需要在 Artisan 初始化时动态注册命令，可使用 `with_artisan_commands`。
 
-结构体命令派生 `clap::Parser`，在固有 `impl` 上标注 `#[openrust::console::command]`，并定义 `async fn handle(self)`。使用 `builder.with_services(|r| { r.commands().add::<Inspire>(); })` 注册。每次调用都会重新解析参数。处理方法还可以接收 `&mut Console` 和注入的服务。
+结构体命令派生 `clap::Parser`，在固有 `impl` 上标注 `#[openrust::console::command]`，并定义 `async fn handle(self)`。使用 `builder.with_services(|r| { r.commands().add::<PublishPost>(); })` 注册。每次调用都会重新解析参数。处理方法还可以接收 `&mut Console` 和注入的服务。
 
 扩展可以调用 `registrar.commands().discover(env!("CARGO_CRATE_NAME"))` 只发现命令函数。同一应用重复发现同一 crate 不会重复注册。应用启动时检查这些静态声明，不触发 Artisan 启动事件。动态注册的命令在 Artisan 初始化时检查。
 
@@ -34,17 +34,17 @@ Console Kernel [引导应用](../architecture-concepts/lifecycle.md)后分派 Ar
 ./artisan inspire
 ```
 
-默认控制台路由注册了 `inspire`。执行 `./artisan inspire` 会随机输出一条引言及其作者，退出码为 0。
+执行 `./artisan inspire` 会随机输出一条引言及其作者，退出码为 0。
 
-名言库与固定版框架一致，共 41 条。支持颜色的终端会将正文显示为粗体、署名显示为灰色。重定向时默认输出纯文本。可以用 `--ansi` 强制开启样式，或用 `--no-ansi` 关闭。
+支持颜色的终端会将正文显示为粗体、署名显示为灰色。重定向时默认输出纯文本。可以用 `--ansi` 强制开启样式，或用 `--no-ansi` 关闭。
 
 Windows 上使用 `artisan.bat`。编译后的应用通过 `main artisan` 接收相同的命令。
 
 列表和帮助成功时返回退出码 0。未知命令返回 1。无法识别的选项或缺少必填参数返回 2。标记为 `Planned` 的条目可以查看帮助，执行时返回 1。部分保留条目沿用 Laravel PHP 的命令名。启用扩展后，扩展可以替换占位项，也可以在列表中注册自己的命令。
 
-生成到 `app/console/commands` 的命令在构建时注册。需要显式注册时，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中声明 `routes/console.rs` 的控制台路由。应用命令可以替换同名占位项。
+Artisan 自动发现应用已编译模块中标有 `#[command]` 的函数。生成器会更新各级 `mod.rs`。手写命令文件时，请用 `mod` 声明模块。
 
-`routes/console.rs` 导入 `openrust::support::facades::Artisan`，通过 `Artisan::command("inspire", …)` 向 `register()` 执行期间绑定的控制台注册闭包，通过 `purpose()` 设置帮助和命令列表中的说明。闭包接收命令输出对象，正常返回时退出码为 0。
+示例命令 `app/console/commands/inspire.rs` 通过 `Inject<Inspiring>` 获取引语。运行 `./artisan inspire` 查看输出。每小时执行一次的调度定义在 `app/console/mod.rs`。
 
 `Application::handle_command` 调用 Console Kernel 的 `handle` 和 `terminate`。Kernel 完成引导后加载延迟 Provider，再登记命令清单、框架内置命令和应用命令，最后分派。
 
@@ -399,7 +399,7 @@ Fortify 安装认证动作、应用 Provider、配置和迁移；初始化新生
 
 破坏性命令可调用 `openrust::console::confirm_to_proceed(production, input.matches())?`，仅在返回 `true` 时继续。`production` 由应用环境或命令确认条件决定。复用的多语提示默认拒绝，非交互输入拒绝；命令声明的 `--force` 可跳过确认。
 
-在源码检出目录生成命令。生成的类型实现 Artisan 命令契约。
+在应用源码目录生成异步命令函数。
 
 ```sh
 ./artisan make:command SendReport
@@ -408,11 +408,11 @@ Fortify 安装认证动作、应用 Provider、配置和迁移；初始化新生
 
 第一条命令写入 `app/console/commands/send_report.rs`，命令签名为 `app:send-report`。第二条在 `reports` 模块下生成命令并显式指定签名。使用 `-f` 或 `--force` 覆盖已有文件。
 
-在生成的 `handle` 方法中填写命令逻辑，然后重新构建。默认模板声明 `COMMAND` 注册入口，构建时自动发现 `app/console/commands` 下的文件并注册到 Artisan。编译完成后可运行 `./artisan app:send-report` 或 `./artisan help app:send-report`。
+在生成的函数中填写业务逻辑，重新构建后执行 `./artisan app:send-report` 或 `./artisan help app:send-report`。若出现同名文件或内联模块冲突，先核对声明再重试。
 
-在应用根目录放置 `stubs/console.rs.stub` 可自定义生成内容。生成器替换 `{{class}}` 和 `{{command}}`。
+在应用根目录创建 `stubs/console.rs.stub` 可自定义模板。用 `{{class}}` 表示类型名、`{{function}}` 表示 Rust 函数标识符、`{{command}}` 表示命令行名称。
 
-自定义模板保留顶层的 `COMMAND` 注册入口即可参与自动发现。没有这个入口的旧文件可以沿用显式模块和注册。可在 `build.rs` 的 `COMMANDS` 中添加应用命令目录。
+自定义模板需保留函数上的命令属性。重新构建后，重启需要使用新命令的常驻进程。
 
 ### 生成配套测试 {#generating-an-accompanying-test}
 
@@ -511,7 +511,7 @@ async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut
 }
 ```
 
-构建时发现默认目录和 `COMMANDS` 指定的额外目录。注册其他模块中的类型时，在 Provider 中绑定该类型，然后在应用构建器调用 `with_command::<Type>()`。可多次调用以登记多个类型。`with_artisan_commands` 同样支持显式注册函数。
+结构体命令通过 `with_commands(|commands, _| { commands.add::<PublishPost>(); })` 显式注册。`with_commands` 和 `with_schedule` 在创建应用时同步读取最终启动配置，命令和任务在自动发现后装配。
 
 注册命令时需要读取应用配置，可使用 `with_commands_config`。回调接收 Artisan 注册表和 Provider 执行后的配置。应用命令可以替换同名套件命令。两个构建器方法均有调用时，以最后设置的注册器为准。
 
@@ -2330,7 +2330,7 @@ fn register_dynamic_components() -> Result<(), ConsoleError> {
 
 ### 自定义控制台组件 {#custom-console-components}
 
-在应用 Provider 中注册编译后的构造器。每次动态调用都新建 `RenderableComponent`，借出原输出上下文，等待 `render` 后释放实例。构造器由所属应用的 `ComponentRegistry` 共享，可变组件实例不共享。将 `BadgeProvider` 加入正常 Provider 清单，将 `register_custom_components` 接入控制台路由。
+在应用 Provider 中注册编译后的构造器。每次动态调用都新建 `RenderableComponent`，借出原输出上下文，等待 `render` 后释放实例。构造器由所属应用的 `ComponentRegistry` 共享，可变组件实例不共享。将 `BadgeProvider` 加入正常 Provider 清单，在路由回调中调用 `routing.commands(register_custom_components)`。
 
 ```rust
 use openrust::{

@@ -68,24 +68,33 @@ const QUOTES: &[&str] = &[
     "We must ship. - Taylor Otwell",
 ];
 
-/// Selects and formats an inspirational quote for the console.
-pub struct Inspiring;
+/// 可由应用替换的控制台引语集合。
+#[derive(Debug, Clone)]
+pub struct Inspiring {
+    quotes: Vec<String>,
+}
+
+impl Default for Inspiring {
+    fn default() -> Self {
+        Self::new(QUOTES.iter().copied().map(String::from))
+    }
+}
 
 impl Inspiring {
-    pub fn quote() -> String {
-        let quote = Self::quotes()[fastrand::usize(..QUOTES.len())];
-        Self::format_for_console(quote)
+    #[track_caller]
+    pub fn new(quotes: impl IntoIterator<Item = String>) -> Self {
+        let quotes: Vec<_> = quotes.into_iter().collect();
+        assert!(!quotes.is_empty(), "至少需要一条引语");
+        Self { quotes }
     }
 
-    pub fn quotes() -> &'static [&'static str] {
-        QUOTES
+    #[must_use]
+    pub fn quote(&self) -> &str {
+        &self.quotes[fastrand::usize(..self.quotes.len())]
     }
 
-    fn format_for_console(quote: &str) -> String {
-        // the framework takes the first two fields from explode('-').
-        let mut fields = quote.split('-').map(str::trim);
-        let text = fields.next().expect("quote text");
-        let author = fields.next().expect("quote author");
-        format!("\n  <options=bold>“ {text} ”</>\n  <fg=gray>— {author}</>\n")
+    #[must_use]
+    pub fn quotes(&self) -> &[String] {
+        &self.quotes
     }
 }
