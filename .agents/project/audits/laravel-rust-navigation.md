@@ -90,3 +90,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
 | Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。服务替换启动顺序和测试时钟仍有差异。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
+
+## 首发三语站点复验
+
+2026-12-17，在 `304778dff` 上通过构建守卫 `rel-v01-docs-main` 运行文档构建、`check_browser.mjs` 与 `check_scope.mjs`。三语各 117 个导航章节及 119 个 Markdown 文件通过内容检查。`/` 和 `/docs/` 下的桌面与移动端共 12 组通过，每个挂载路径均逐章渲染并验证 6,705 个正文到导航章节的锚点链接。此批覆盖最新的完整预设部署说明。最终候选及逐章消费者证据继续按 P0-11 验收。
