@@ -1,4 +1,4 @@
-// Browser acceptance invoked by the Reverb transport test with pinned client packages.
+// 外部 Echo 客户端仅从 REVERB_ECHO_MODULES 隔离目录加载，验证协议互操作。
 import assert from "node:assert/strict";
 import { createHash, createHmac, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";

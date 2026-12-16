@@ -5,9 +5,14 @@ const root = process.env.PRECOGNITION_BROWSER_ROOT;
 assert(root, 'Set PRECOGNITION_BROWSER_ROOT to the pinned npm fixture');
 const { chromium } = await import(pathToFileURL(`${root}/node_modules/playwright/index.mjs`));
 const { build } = await import(pathToFileURL(`${root}/node_modules/esbuild/lib/main.js`));
-const pkg = JSON.parse(await readFile(`${root}/node_modules/laravel-precognition/package.json`, 'utf8'));
-assert.equal(pkg.version, '2.0.0');
-const bundle = await build({stdin:{contents:'import {client, createValidator} from "laravel-precognition"; window.precognition = {client, createValidator};', resolveDir:root},bundle:true,write:false,format:'iife',platform:'browser'});
+// 外部包仅用于固定协议对照，交付客户端从隔离应用的 resources/js 解析。
+const local = process.env.PRECOGNITION_APP_JS;
+const resolveDir = local || root;
+const name = local ? 'openrust-precognition-client' : 'laravel-precognition';
+const pkg = JSON.parse(await readFile(`${resolveDir}/node_modules/${name}/package.json`, 'utf8'));
+assert.equal(pkg.name, name);
+assert.equal(pkg.version, local ? '2.1.1' : '2.0.0');
+const bundle = await build({stdin:{contents:`import {client, createValidator} from "${name}"; window.precognition = {client, createValidator};`, resolveDir},bundle:true,write:false,format:'iife',platform:'browser'});
 const browser = await chromium.launch({headless:true,executablePath:process.env.DOCS_BROWSER_PATH});
 try {
     const page = await browser.newPage({locale:'en-US'});
