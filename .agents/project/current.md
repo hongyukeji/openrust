@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows x64 已修复默认应用的 Rust 1.99.0 全目标编译阻塞，本地化实跑 4 项通过。P0-00 已列出默认与完整安装的候选验收组合。P0-01 继续复验最新整合源码和完整预设，P0-02 继续核对延迟 Provider。见[最低工具链账本](audits/rel-v01-msrv.md)和[候选验收矩阵](todo.md#rel-v01-candidate-matrix)。
+
 安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。
 
 EXT-01 至 EXT-10 已完成 macOS 验收，核心管理命令与 43 个官方可选扩展的安装、停用、重编、重装证据见[安装账本](audits/00-03/init-full.md#ext-01-至-ext-10-验收结果)。Linux 生产和 Windows 发布验收继续按 REL-V01。
