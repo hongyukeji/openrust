@@ -218,7 +218,6 @@ def main():
     assert root.parent.parent.parent.name == "target", "请从项目 target/tmp 的隔离源码运行"
     target = Path(os.environ["CARGO_TARGET_DIR"])
     executable = target / "debug" / ("main.exe" if os.name == "nt" else "main")
-    bootstrap_executable = executable
     env_file = root / ".env"
     event_log = root.parent / "init-full-commands.log"
     assert not env_file.exists(), "验收需要干净的应用源码"
@@ -270,8 +269,7 @@ def main():
         if source_entry and os.name != "nt":
             prefix = [str(root / "artisan")]
         else:
-            binary = bootstrap_executable if args[0] == "install:full" else executable
-            prefix = [str(binary), "artisan"]
+            prefix = [str(executable), "artisan"]
         command = [*prefix, *args]
         output = subprocess.run(command, cwd=root, env=env | (changes or {}), stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=900)
@@ -404,6 +402,7 @@ def main():
     customized = web_routes.read_text() + extra
     web_routes.write_text(customized)
     interrupted = cli("install:full", status=None, changes={"CARGO": str(artifacts / "missing-cargo")})
+    assert "Could not rebuild and run pending migrations" in interrupted, interrupted
     assert "完整初始化通过" not in interrupted
     assert env_file.read_bytes() == completed and web_routes.read_text() == customized
 

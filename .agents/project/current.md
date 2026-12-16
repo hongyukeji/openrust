@@ -2,7 +2,7 @@
 
 2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
 
-Windows 完整安装已通过 Redis 预检、环境写入和扩展首次编译。Fortify 标准 Sanctum 路由识别已修复，资源安装定向 16 项通过，继续从空库复验完整安装及重跑。见[安装账本](audits/00-03/init-full.md)。
+Windows x64 的空库完整安装和已安装应用的失败恢复、幂等重跑分段通过。修复验收脚本后续调用仍走默认二进制的问题，最终快照继续连续复跑。见[安装账本](audits/00-03/init-full.md)。
 
 2026-12-17，依赖脱钩已接续至 `main`，详见[专项验收](audits/dependency-decoupling.md)。纯 npm 本地包不属于 Cargo 工作区，分发骨架须保留这些目录和 `resources/js/.npmrc`。
 
