@@ -1,5 +1,6 @@
 //! Native Fortify providers, session authentication and application extension contracts.
 #![forbid(unsafe_code)]
+#![recursion_limit = "256"]
 
 pub mod contracts;
 mod error;

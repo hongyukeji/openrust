@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64，基于 dad5f46b9，守卫 rel-p0-1990，Rust 1.99.0 --locked，dev debug=0，MySQL 8.4 强制 TLS 和 Redis 8。默认 main 冷编译通过。完整预设启用 21 个 feature，先后在 Fortify 头像上传和应用 User 处理器的布局计算触及深度 130。两 crate 编译递归限制与框架对齐到 256 后，在已中断的隔离安装目录重跑 init:full 两次，HTTP、Artisan、Redis Worker 自检均通过，.env 和 Cargo.toml 哈希不变，if_migrations 均为 44 条。日志 target/tmp/ifdad/{bootstrap,init-full-commands,retry3,retry4,retry5}.log。未代替从空库全流程、多副本故障恢复和头像行为验收。
+
 Windows x64，de8e15d65，隔离源码 target/tmp/ifde8/app，Rust 1.99.0，MySQL 8.4 强制 TLS 与 Redis 8。init_full_acceptance.py 完整流程在启用 21 个 feature 后重编译触及 32 GB 停线，首次清理发现 PID 38468，未删除；退出后重新持锁清理释放 25491730432 字节，可用 63295840256 字节。日志 target/tmp/ifde8/init-full-commands.log。未通过完整安装。守卫新增停线后短时复查，python -B -X utf8 tests/build_guard_test.py 16 项通过、9 项跳过，覆盖短暂占用退出、持续占用拒绝及 Windows Job 子进程回收。
 
 Windows x64，隔离源码 3d2dfe779 加本批验收脚本，沿用 36cb7c1b0 的 Rust 1.99.0 --locked 默认应用（两提交之间仅验收脚本与账本变更）。rel-p0-1990 守卫下运行 target/tmp/if3d/app/tests/init_full_acceptance.py --preflight-only，独立 Docker MySQL 8.4 强制 TLS 与 Redis 8。实际 Artisan 预览通过，驱动冲突、生产环境未授权、缺少 MySQL 配置、MySQL 和 Redis 拒连均返回 1 且匹配对应错误；未生成 .env，清单、bootstrap/app.rs 及已有路由不变。日志 target/tmp/if3d/init-full-commands.log。未执行完整安装与多副本恢复。

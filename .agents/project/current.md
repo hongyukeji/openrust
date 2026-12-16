@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows init:full 的 Fortify 与应用类型布局编译阻塞已修复，隔离目录 target/tmp/ifdad/app 中断后重跑两次通过，专用容器已回收。继续使用干净源码和新库跑 tests/init_full_acceptance.py 全流程。
+
 init:full 在完整预设重编译时触及停线，已持锁清理并回收专用容器。守卫等待退出后再次核对进程，持续占用仍拒绝清理。下轮先重建默认 main，再从新隔离目录和空库重跑；ifde8/app 已被安装器修改。
 
 init:full 预检已验，新增 --preflight-only。完整安装需使用干净快照和独立 MySQL、Redis，去掉该开关，核对重编译、登录、队列及多副本恢复。专用预检容器已回收。
