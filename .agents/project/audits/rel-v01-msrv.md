@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 a4ecf0618，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_migrations --test database_query_writes -- --include-ignored legacy_snapshot_rejection mysql_qualifies_subqueries compiled_schema_is_resolved。MySQL 8.4 强制 TLS，TEST_MYSQL_URL、REQUIRE_MYSQL=1。首次 Windows 嵌入快照显示路径混用分隔符，修正后 3 项通过：SQLite 应用嵌入快照优先、旧写池拒绝且保留空迁移表、跨库查询和事务回滚及混用拒绝。日志 target/tmp/rel-p0-schema-a4ec{,-2}.log。三语内容、rustfmt --check 和 git diff --check 通过。未实测服务端快照外部客户端。
+
+LR-03 迁移影响（a4ecf0618）：Schema 快照导入导出要求原生写连接，MySQL 跨连接子查询仅比较原生端点；移除连接顶层 native_driver=false。恢复前必须先拒绝不支持的写端，保留原有迁移表。
+
 基于已推送 1d9d1e74d，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_sql --test database_migrations -- --include-ignored creation_prompts_before_migrating missing_database_rejects_legacy postgres_missing_database_selects postgres_creation_requires_confirmation。MySQL 8.4 强制 TLS、PostgreSQL 18 独占 Docker 实例，5 项通过（旧写池拒绝、直连选择、确认重试、两库 Artisan 建库迁移）。database_sql 仅编译，类型化双向 TLS 和 MariaDB 实例未验。日志 target/tmp/rel-p0-create-1d9d.log。三语内容、rustfmt、git diff --check 通过。
 
 LR-03 迁移影响（1d9d1e74d）：仅原生写连接可在迁移时自动创建缺失的服务端数据库。旧 SQLx 写池不再推导维护凭据；移除顶层 native_driver=false。已有库普通查询的旧池尚待移除。

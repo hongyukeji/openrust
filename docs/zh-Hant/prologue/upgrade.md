@@ -64,6 +64,8 @@ PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具�
 
 如需在遷移時自動建立缺少的伺服器資料庫，請移除連線頂層的 `native_driver=false`。遷移會在詢問是否建庫前拒絕舊寫入連線。
 
+匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。
+
 請從 PostgreSQL 連線設定和 URL 中移除 `emulate_prepares`。設為 `true` 會傳回設定錯誤。需要無名陳述式時，使用原生驅動程式並設定 `statement_cache_capacity=0`，參數仍單獨繫結。啟用 `pooled=true` 時須移除 `native_driver=false`，否則連線設定會遭拒。
 
 請從應用程式環境中移除 `DB_MYSQL_NATIVE_DRIVER`。MySQL 和 MariaDB 預設使用原生驅動程式。

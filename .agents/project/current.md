@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：Schema 快照及跨库查询移除 SQLx 端点转换，修复 Windows 嵌入快照显示路径，Rust 1.99 定向 3 项通过。下一步迁移普通连接池与相关类型化查询消费者。
+
 LR-03：迁移自动建库移除 SQLx 维护连接推导。Rust 1.99 Windows 两库实测等 5 项通过，见 audits/rel-v01-msrv.md。继续处理顶层旧池和 Schema 消费者。
 
 read/write/direct 候选覆盖已禁止切换至 SQLx，MySQL 实库故障切换与事务通过，见 [账本](audits/rel-v01-msrv.md)。顶层结构化驱动选择仍待处理。

@@ -29,9 +29,9 @@ pub(super) fn ensure_supported(connection: &Connection) -> DatabaseResult<()> {
                 .pools
                 .generation()?
                 .writer
-                .first()
-                .schema_credentials
-                .is_none())
+                .0
+                .iter()
+                .any(|endpoint| endpoint.schema_credentials.is_none()))
     {
         return Err(UNSUPPORTED);
     }
@@ -168,42 +168,22 @@ impl<'a> SchemaState<'a> {
         credentials: &'a SchemaCredentials,
         mariadb: bool,
     ) -> DatabaseResult<Self> {
-        if let Pool::NativeMysql(pools) = pool {
-            let (last, others) = pools.split_last().expect("configured MySQL pools");
-            for pool in others {
-                if pool.acquire().await.is_ok() {
-                    return Ok(Self {
-                        options: pool.connect_options(),
-                        credentials,
-                        mariadb,
-                    });
-                }
-            }
-            last.acquire().await?;
-            return Ok(Self {
-                options: last.connect_options(),
-                credentials,
-                mariadb,
-            });
-        }
-        let Pool::Mysql(pools) = pool else {
+        let Pool::NativeMysql(pools) = pool else {
             return Err(UNSUPPORTED);
         };
         let (last, others) = pools.split_last().expect("configured MySQL pools");
         for pool in others {
             if pool.acquire().await.is_ok() {
                 return Ok(Self {
-                    options: Arc::new(Endpoint::from_sqlx(&pool.connect_options())),
+                    options: pool.connect_options(),
                     credentials,
                     mariadb,
                 });
             }
         }
-        last.acquire()
-            .await
-            .map_err(DatabaseError::driver("connect"))?;
+        last.acquire().await?;
         Ok(Self {
-            options: Arc::new(Endpoint::from_sqlx(&last.connect_options())),
+            options: last.connect_options(),
             credentials,
             mariadb,
         })

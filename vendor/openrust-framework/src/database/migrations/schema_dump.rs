@@ -26,7 +26,7 @@ impl SchemaDumps {
                 continue;
             };
             let file = SchemaFile {
-                path: Path::new("database/schema").join(name),
+                path: PathBuf::from(format!("database/schema/{name}")),
                 bytes: Cow::Borrowed(bytes),
             };
             if archive {

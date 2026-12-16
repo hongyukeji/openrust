@@ -40,6 +40,8 @@ Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL pa
 
 To let migrations create a missing server database, remove `native_driver=false` from the top-level connection settings. Migrations reject a legacy writer before asking for confirmation.
 
+Schema dumps and restores require native writers. For MySQL and MariaDB subqueries across connections, use native drivers on both connections with matching server endpoints.
+
 On other platforms, a nonempty `unix_socket` is invalid for MySQL, MariaDB and PostgreSQL.
 
 ### MariaDB {#mariadb}

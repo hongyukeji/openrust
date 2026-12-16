@@ -467,10 +467,10 @@ fn build_endpoint_group(
         };
         if writer {
             match &endpoint.pool {
-                Pool::Mysql(_) | Pool::NativeMysql(_) => {
+                Pool::NativeMysql(_) => {
                     endpoint.schema_credentials = Some(mysql_credentials(options, root)?);
                 }
-                Pool::Postgres(..) | Pool::NativePostgres(_) => {
+                Pool::NativePostgres(_) => {
                     endpoint.schema_credentials =
                         Some(super::super::migrations::SchemaCredentials {
                             password: options.string("password", "")?.to_owned(),

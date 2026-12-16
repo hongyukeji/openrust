@@ -1244,6 +1244,41 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
 }
 
 #[tokio::test]
+#[ignore = "仅在独占的临时 MySQL 实例上验证快照拒绝"]
+async fn legacy_snapshot_rejection_preserves_empty_ledger() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("database/schema");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("mysql-schema.sql"), "SELECT 1;").unwrap();
+    let url = std::env::var("TEST_MYSQL_URL").unwrap();
+    let manager = Arc::new(DatabaseManager::new(Arc::new(Repository::new([(
+        "database".into(), json!({"default":"mysql","connections":{"mysql":{"url":url,"native_driver":false}}})
+    )].into())), root.path()));
+    let db = manager.connection(None).unwrap();
+    let migrator = Migrator::new(
+        manager,
+        Arc::new(MigrationRegistry(&[])),
+        "snapshot_guard_history".into(),
+        root.path().to_owned(),
+    );
+    db.unprepared("CREATE TABLE snapshot_guard_history (id INT PRIMARY KEY, migration VARCHAR(255), batch INT)").await.unwrap();
+    assert!(matches!(
+        migrator.run(None, &[], RunOptions::default()).await,
+        Err(DatabaseError::UnsupportedSchema(_))
+    ));
+    assert_eq!(
+        db.table("snapshot_guard_history")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+    db.unprepared("DROP TABLE snapshot_guard_history")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn compiled_schema_is_resolved_by_the_application_before_the_disk_snapshot() {
     use openrust::{
         contracts::{container::Container as _, foundation::Application as _},

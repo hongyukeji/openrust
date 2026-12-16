@@ -40,6 +40,8 @@ MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢
 
 如需在遷移時自動建立缺少的伺服器資料庫，請移除連線頂層的 `native_driver=false`。遷移會在詢問是否建庫前拒絕舊寫入連線。
 
+匯出和還原 Schema 快照需要使用原生寫入連線。MySQL 和 MariaDB 跨連線子查詢的兩端都要使用原生驅動程式，且伺服器端點必須相符。
+
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空的 `unix_socket`。
 
 ### MariaDB {#mariadb}

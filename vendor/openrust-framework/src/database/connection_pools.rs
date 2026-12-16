@@ -180,16 +180,6 @@ impl PoolGeneration {
 impl Pool {
     fn mysql_options(&self) -> Option<Vec<Arc<super::mysql_native::Endpoint>>> {
         match self {
-            Self::Mysql(pools) => Some(
-                pools
-                    .iter()
-                    .map(|pool| {
-                        Arc::new(super::mysql_native::Endpoint::from_sqlx(
-                            &pool.connect_options(),
-                        ))
-                    })
-                    .collect(),
-            ),
             Self::NativeMysql(pools) => Some(
                 pools
                     .iter()
