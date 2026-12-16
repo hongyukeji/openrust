@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows 完整安装已通过 Redis 预检、环境写入和扩展首次编译。下一处阻塞是资源安装期间对生成 `routes` 函数的定制判定，见[安装账本](audits/00-03/init-full.md)。
+
 2026-12-17，依赖脱钩已接续至 `main`，详见[专项验收](audits/dependency-decoupling.md)。纯 npm 本地包不属于 Cargo 工作区，分发骨架须保留这些目录和 `resources/js/.npmrc`。
 
 Windows x64 从干净快照复现并修复 Redis 预检锁定正在运行的 `main.exe`。Rust 1.99.0 锁定构建和完整安装预检通过。按[安装账本](audits/00-03/init-full.md#2026-12-17--windows-x64-完整安装预检)继续完整安装和重跑。
