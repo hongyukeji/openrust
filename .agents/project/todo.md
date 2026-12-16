@@ -85,7 +85,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 以下归并早期首发 P0 与 LR-03 的多轮记录。框架的 SQLx 连接池、租约、类型化查询和服务端驱动替换已由[最低工具链账本](audits/rel-v01-msrv.md)覆盖。可选 EVM 钱包仍依赖 SQLx SQLite，保留相应补丁。旧版对照见[阶段证据](audits/todo-2026-12-16.md#记录-651)。
 
 - [ ] P0-01 以 Rust 1.99.0 锁定构建时复核 AI 的 `conversations` 与 `tools` 测试目标。较早工具链的[递归深度问题](audits/todo-2026-12-16.md#旧工具链与平台背景)仅作回归线索。
-- [ ] P0-03 / LR-03 在 Unix 实测 MySQL 原生套接字、握手和无效 TLS 组合，覆盖普通应用、受管测试库、Artisan 建库、迁移与快照恢复。回归 TCP TLS、IPv6、连接池并发换代、建库超时、断连与真实主从切换。按候选组合补 MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。
+- [ ] P0-03 / LR-03 已在 WSL2 实测 MySQL 原生 Unix 套接字查询、TCP 明文回退和无效 TLS 组合。继续验收普通应用、受管测试库、Artisan 建库、迁移与快照恢复，以及 TCP TLS、IPv6、连接池并发换代、建库超时、断连与真实主从切换。按候选组合补 MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。见[最低工具链账本](audits/rel-v01-msrv.md)。
 - [ ] P0-04 / LR-04 在 Unix 复验 Worker 领取期间关停，覆盖多节点和实际驱动。保留 [Windows x64 四后端证据](audits/rel-v01-msrv.md)与[本地领取交接](audits/todo-2026-12-16.md#记录-1129)。托管 SQS 和 Agent 按外部条件验收。
 - [ ] P0-07 / P0-10 Windows 使用新安装命令复验默认空 feature、独立宿主及完整预设，覆盖双副本会话、头像异步清理、双因素恢复码与动态口令挑战。核对测试目标、真实作业、关停和恢复，沿用[历史分段实测](audits/rel-v01-msrv.md)。
 

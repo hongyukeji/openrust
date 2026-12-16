@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-17，从 `main` 的 `6006f322b` 接续。三语文档构建和版本快照测试通过，Edge 在根路径及 `/docs/` 的三语桌面和移动验收通过。P0-03 使用 WSL2 Rust 1.99.0 实跑 MySQL 8.4 原生 Unix 套接字、TCP 明文回退及 TLS 拒绝两项。继续 Artisan 建库、迁移、快照与原生平台验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
 
 Windows x64 在 `927d63f36` 从空库连续通过完整安装、双副本会话、故障恢复、幂等重跑和关闭默认功能编译。已安装应用和干净快照都通过原生 ConPTY 交互安装与 SQLite 迁移，最终制品按发布矩阵继续。见[安装账本](audits/00-03/init-full.md)。
