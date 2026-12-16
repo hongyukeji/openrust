@@ -2010,6 +2010,26 @@ fn mysql_typed_config(
 }
 
 #[tokio::test]
+async fn endpoint_candidates_reject_legacy_driver_before_selection() {
+    let root = Root::new();
+    for driver in ["mysql", "mariadb", "pgsql"] {
+        for role in ["read", "write"] {
+            let db = manager(
+                &root,
+                json!({"connections":{"main":{
+                    "driver":driver, "database":"fixture",
+                    (role):[{"host":"first"}, {"host":"second", "native_driver":false}]
+                }}}),
+            );
+            assert!(matches!(
+                db.connection(Some("main")),
+                Err(DatabaseError::InvalidConfiguration("native_driver"))
+            ));
+        }
+    }
+}
+
+#[tokio::test]
 async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
     let Ok(url) = std::env::var("TEST_MYSQL_NATIVE_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL_NATIVE").is_none());
@@ -2023,7 +2043,8 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
             "connections": {
                 "main": { "url": url, "max_connections": 1 },
             "compat": { "url": url, "native_driver": false },
-            "mixed": { "url": url, "native_driver": true, "read": { "native_driver": false } }
+            "mixed": { "url": url, "native_driver": true, "read": { "native_driver": false } },
+            "split": { "url": url, "read": { "native_driver": true } }
             }
         }),
     );
@@ -2084,8 +2105,12 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].try_get::<u64>("id").unwrap(), u64::MAX);
-    let mixed = databases.connection(Some("mixed")).unwrap();
-    let sets = mixed
+    assert!(matches!(
+        databases.connection(Some("mixed")),
+        Err(DatabaseError::InvalidConfiguration("native_driver"))
+    ));
+    let split = databases.connection(Some("split")).unwrap();
+    let sets = split
         .query("SELECT title FROM native_pool_probe WHERE id = ?")
         .bind(u64::MAX)
         .select_result_sets()

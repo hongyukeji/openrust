@@ -36,7 +36,7 @@ For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DAT
 
 MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. On Unix, socket connections require the native driver, a UTF-8 path and explicit `ssl_mode=disabled`. Use TCP for TLS.
 
-Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL parser rejects this option before opening a connection.
+Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL parser rejects this option before opening a connection. Remove `native_driver=false` from `read`, `write` and PostgreSQL `direct` overrides as well. Every candidate in an endpoint list must pass this check.
 
 On other platforms, a nonempty `unix_socket` is invalid for MySQL, MariaDB and PostgreSQL.
 

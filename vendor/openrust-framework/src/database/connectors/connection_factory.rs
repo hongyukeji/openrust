@@ -526,19 +526,29 @@ fn merge(
     role: &'static str,
 ) -> DatabaseResult<Options> {
     let mut options = base.clone();
-    let selected = match override_config {
+    let candidates = match override_config {
         None | Some(Value::Null) => return Ok(Options(options)),
-        Some(Value::Array(configs)) if !configs.is_empty() => {
-            let index = fastrand::usize(..configs.len());
-            configs
-                .into_iter()
-                .nth(index)
-                .ok_or_else(|| invalid(role))?
-        }
-        Some(config) => config,
+        Some(Value::Array(configs)) if !configs.is_empty() => configs,
+        Some(Value::Array(_)) => return Err(invalid(role)),
+        Some(config) => vec![config],
     };
-    let selected = configuration_url_parser::parse(selected)?;
-    options.extend(selected);
+    // 校验全部候选，避免旧驱动配置只在随机选中时才报错。
+    let index = fastrand::usize(..candidates.len());
+    for (position, candidate) in candidates.into_iter().enumerate() {
+        let candidate = configuration_url_parser::parse(candidate)?;
+        if matches!(
+            base.get("driver").and_then(Value::as_str),
+            Some("mysql" | "mariadb" | "pgsql")
+        ) && !matches!(
+            candidate.get("native_driver"),
+            None | Some(Value::Null | Value::Bool(true))
+        ) {
+            return Err(invalid("native_driver"));
+        }
+        if position == index {
+            options.extend(candidate);
+        }
+    }
     Ok(Options(options))
 }
 

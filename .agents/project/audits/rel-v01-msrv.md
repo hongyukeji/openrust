@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 95efdfd9d，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_sql -- endpoint_candidates native_mysql_queries_and_transactions postgres_missing_database_selects`。TEST_MYSQL_NATIVE_URL 与 REQUIRE_MYSQL_NATIVE=1，MySQL 8.4 TLS 事务与结果集、候选拒绝、PostgreSQL 模拟缺库直连选择 3 项通过。首轮故障切换缺变量不计，另用 TEST_DATABASE_ENDPOINT_URL 与 REQUIRE_DATABASE_ENDPOINT=1 复跑 server_endpoint_candidates 通过，共 4 项。日志 target/tmp/rel-p0-endpoint-95ef{,-2}.log。三语内容、rustfmt、git diff --check 通过。
+
+LR-03 迁移影响（95efdfd9d）：MySQL、MariaDB、PostgreSQL 的 read、write 和 PostgreSQL direct 覆盖项不再接受 native_driver=false，所有随机候选必须通过解析。移除覆盖项中的旧开关；顶层 SQLx 分支另行处理。
+
 基于已推送 6db520d8b，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework，database_query_template、database_typed_cursor_observation、config_section_replacement 定向共 6 项通过。MySQL 8.4 强制 TLS 与 PostgreSQL 18，TEST_TYPED_*_URL、TEST_DATABASE_CLOUD_URL 和对应 REQUIRE 开关。首次原生 INSERT RETURNING 提前释放游标后事务中断，修复后同事务读回两行；另验预备语句、数组、MySQL 游标、云凭据规范化和 PostgreSQL HTTP 认证成败。日志 target/tmp/rel-p0-url-6db5-2.log、rel-p0-cloud-6db5.log。未验 MariaDB 实例。
 
 LR-03 迁移影响（6db520d8b）：MySQL、MariaDB 与 PostgreSQL 连接 URL 不再接受 native_driver=false，删除此参数并使用原生绑定。迁移数组、游标和云凭据消费者。结构化连接配置的旧驱动分支仍需单独清理。

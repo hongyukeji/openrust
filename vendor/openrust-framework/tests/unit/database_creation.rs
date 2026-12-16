@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use sqlx::postgres::PgSslMode;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
@@ -169,6 +168,13 @@ fn assert_postgres_database_creation_target(missing: MissingDatabase, native_dri
         )),
         ".",
     );
+    if !native_driver {
+        assert!(matches!(
+            manager.migration_connection(None),
+            Err(DatabaseError::InvalidConfiguration("native_driver"))
+        ));
+        return;
+    }
     let direct = manager.migration_connection(None).unwrap();
     let Some(DatabaseCreation::Server { generation, sql }) = missing.prepare(&direct).unwrap()
     else {
@@ -176,18 +182,7 @@ fn assert_postgres_database_creation_target(missing: MissingDatabase, native_dri
     };
     assert_eq!(sql, "create database \"app\"\"quoted\"");
     let writer = generation.writer.last();
-    match &writer.pool {
-        Pool::NativePostgres(_) if native_driver => {}
-        Pool::Postgres(pool) if !native_driver => {
-            let selected = pool.connect_options();
-            assert_eq!(selected.get_host(), "direct");
-            assert_eq!(selected.get_port(), 5433);
-            assert_eq!(selected.get_username(), "migrator");
-            assert!(matches!(selected.get_ssl_mode(), PgSslMode::Require));
-            assert_eq!(selected.get_database(), Some("app\"quoted"));
-        }
-        _ => panic!("迁移写入端点的 PostgreSQL 驱动与配置不符"),
-    }
+    assert!(matches!(&writer.pool, Pool::NativePostgres(_)));
     let target = writer.postgres_schema_target.as_ref().unwrap();
     assert_eq!(target.host, "direct");
     assert_eq!(target.port, 5433);

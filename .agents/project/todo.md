@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：URL 旧驱动选项已拒绝，结构化连接配置、SQLx 租约和类型化查询仍待迁移。
+LR-03：URL 和读写、直连端点覆盖已拒绝旧驱动选项，顶层结构化连接配置、SQLx 租约和类型化查询仍待迁移。
 
 LR-03：原生 MySQL 与 PostgreSQL 槽位复用、故障恢复已验。普通应用配置 DB_MYSQL_NATIVE_DRIVER 已移除，显式 SQLx TCP 连接仍待清理。
 
