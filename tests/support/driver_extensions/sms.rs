@@ -1,14 +1,13 @@
 //! 自定义短信供应商的完整 Provider 示例。
+
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     http::HttpFuture,
-    notifications::{
-        NotificationError, NotificationFuture, NotificationResult,
-        sms::{SmsDriver, SmsManager, SmsMessage},
-    },
+    notifications::{NotificationError, NotificationFuture, NotificationResult},
     support::{ProviderResult, ServiceProvider, facades::Http},
 };
+use openrust_sms::{SmsDriver, SmsManager, SmsMessage};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 

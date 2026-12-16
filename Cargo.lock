@@ -6746,6 +6746,7 @@ dependencies = [
  "openrust-reverb",
  "openrust-scout",
  "openrust-settings",
+ "openrust-sms",
  "openrust-socialite",
  "openrust-telescope",
  "openrust-tinker",
@@ -7020,6 +7021,7 @@ dependencies = [
  "openrust-blade-compiler",
  "openrust-inertia",
  "openrust-routing-macros",
+ "openrust-sms",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -7372,6 +7374,27 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "uuid 1.29.2",
+]
+
+[[package]]
+name = "openrust-sms"
+version = "0.0.0"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "http",
+ "jiff 0.2.46",
+ "openrust-framework",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
  "uuid 1.29.2",
 ]
 

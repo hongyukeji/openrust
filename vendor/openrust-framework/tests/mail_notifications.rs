@@ -54,7 +54,6 @@ use openrust::{
 use serde_json::{Value as Json, json};
 
 #[test]
-#[cfg(feature = "sms")]
 fn mail_and_sms_spans_report_each_stage_without_message_data() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -75,7 +74,6 @@ fn mail_and_sms_spans_report_each_stage_without_message_data() {
 
 #[tokio::test]
 #[ignore = "由独立进程安装全局追踪订阅器"]
-#[cfg(feature = "sms")]
 async fn notification_span_subscriber_fixture() {
     use std::{collections::BTreeMap, fmt::Debug};
     use tokio::io::AsyncWriteExt as _;
@@ -163,7 +161,9 @@ async fn notification_span_subscriber_fixture() {
             .await
             .unwrap();
     });
-    let mut application = app(&root.0);
+    let mut application = app_builder(&root.0)
+        .with_providers(vec![Box::new(openrust_sms::SmsServiceProvider)])
+        .create();
     application.boot().await.unwrap();
     application.config().unwrap().set("sms", json!({
         "default":"tele",
@@ -191,13 +191,13 @@ async fn notification_span_subscriber_fixture() {
                     .await
                     .is_err()
             );
-            let sms = openrust::sms::to("+15555550123")
+            let sms = openrust_sms::sms::to("+15555550123")
                 .send("private-sent-sms")
                 .await
                 .unwrap();
             assert_eq!(sms.id(), Some("test-message"));
             assert!(
-                openrust::sms::to("+15555550123")
+                openrust_sms::sms::to("+15555550123")
                     .send("private-rejected-sms")
                     .await
                     .is_err()

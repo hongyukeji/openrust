@@ -1,13 +1,15 @@
 # SMS
 
+Enable the official SMS extension by adding `"sms"` to the application’s `[features].default` in `Cargo.toml`, or select SMS in `./artisan install:init`. `./artisan install:full` includes it. The extension loads its own configuration and registers its notification channel and Worker handler. The queue connection and delivery cache are independently configurable.
+
 Enable `sms` for both the application and workers. Without this feature the starter skips SMS configuration and the framework registers neither the driver nor its worker. The queue and cache drivers are independent. A database queue with file cache on a single machine needs no Redis or SMS-specific table.
 
-`SMS_SENDER` takes precedence over `SMS_DRIVER` and defaults to `log` when both are absent. Startup checks the default profile, its registered driver and the queue settings without contacting the provider. Invalid settings return `StartupError::Sms`.
+`SMS_SENDER` takes precedence over `SMS_DRIVER` and defaults to `log` when both are absent. Startup checks the default profile, its registered driver and the queue settings without contacting the provider. Invalid settings stop startup with an error from the SMS provider.
 
-Use the native `openrust::sms` module to send a message through the application's default or named SMS profile. The recipient must include its `+` country calling code. Spaces, dashes, dots and parentheses are removed when sending.
+Use the native `openrust_sms::sms` module to send a message through the application's default or named SMS profile. The recipient must include its `+` country calling code. Spaces, dashes, dots and parentheses are removed when sending.
 
 ```rust
-use openrust::sms::{self, Message};
+use openrust_sms::sms::{self, Message};
 
 let result = sms::to("+1 (555) 555-0123")
     .sender("log")
@@ -22,7 +24,8 @@ For native senders supporting per-message sender settings, `Message::from` takes
 Use `queue` to dispatch an encrypted text message to a Worker. Set `SMS_QUEUE_CONNECTION` and `SMS_QUEUE` to select the default SMS queue, or override them on the pending message. The queue receives the message after the current database transaction commits.
 
 ```rust
-use openrust::{sms, time::ToSpan};
+use openrust::time::ToSpan;
+use openrust_sms::sms;
 
 sms::to("+15555550123")
     .queue("Your order shipped.")
@@ -42,7 +45,7 @@ fake.assert_sent_where(|message| message.to() == "+15555550123");
 
 The unified SMS API uses the named-driver design described in [file storage](filesystem.md). Just as `Storage::disk` selects a named disk backed by a registered driver, `Sms::driver` selects a named SMS profile backed by a registered provider driver. Multiple profiles can use the same driver with different settings.
 
-The application supplies the default `log` profile in `config/sms.rs`. If a custom configuration loader replaces the SMS settings, it must provide both `default` and the selected entry under `drivers`; missing settings produce an error.
+The extension supplies the default `log` profile. If a custom configuration loader replaces the SMS settings, it must provide both `default` and the selected entry under `drivers`; missing settings produce an error.
 
 ## Driver Lifecycle {#sms-driver-lifecycle}
 
@@ -77,7 +80,7 @@ Set `SMS_SENDER` in the application's environment to select the default profile.
 Use the default profile for routine sends. Select a profile by name when the application needs a particular provider or account.
 
 ```rust
-use openrust::support::facades::Sms;
+use openrust_sms::Sms;
 
 Sms::send_text("+85255550123", "Your order has shipped.").await?;
 
@@ -185,7 +188,7 @@ SMS_TENCENT_SDK_APP_ID=your-app-id
 SMS_TENCENT_SIGN_NAME="Your Brand"
 ```
 
-Add this fragment to `drivers.tencent` in `config/sms.rs`. Set `id` to your approved template ID.
+Add this fragment to `drivers.tencent` in the `sms` configuration section. Set `id` to your approved template ID.
 
 ```rust
 "templates": {
@@ -219,7 +222,7 @@ SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
 SMS_TWILIO_FROM=+12025550100
 ```
 
-Add this fragment to `drivers.twilio` in `config/sms.rs`. Replace the example ID with your Twilio Content SID.
+Add this fragment to `drivers.twilio` in the `sms` configuration section. Replace the example ID with your Twilio Content SID.
 
 ```rust
 "templates": {
@@ -239,7 +242,7 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage text messages
 
-Set `SMS_SENDER=vonage` and supply the Vonage credentials and sender identity. Each named profile stores its own `api_key`, `api_secret`, `from`, and optional `endpoint` in `config/sms.rs`. Unicode encoding is selected automatically. Set `client_reference` and `status_callback` on the profile when needed.
+Set `SMS_SENDER=vonage` and supply the Vonage credentials and sender identity. Each named profile stores its own `api_key`, `api_secret`, `from`, and optional `endpoint` in the `sms` configuration section. Unicode encoding is selected automatically. Set `client_reference` and `status_callback` on the profile when needed.
 
 ```dotenv
 SMS_SENDER=vonage
@@ -254,7 +257,7 @@ Sms::send_text("+12025550123", "Your order has shipped.").await?;
 
 ## Notifications and Workers
 
-The `sms` notification channel is registered by default. Use `ChannelManager::extend` with `SmsChannel::using("aliyun")` when a channel should use a fixed profile. Implement `to_sms` and return a `SmsMessage` for text, an approved provider template, or a configured business template. The channel passes the number from `NotificationRoute::Sms` under the `sms` route key to this method.
+The SMS extension registers the `sms` notification channel. Use `ChannelManager::extend` with `SmsChannel::using("aliyun")` when a channel should use a fixed profile. Implement `to_sms` and return a `SmsMessage` for text, an approved provider template, or a configured business template. The channel passes the number from `NotificationRoute::Sms` under the `sms` route key to this method.
 
 ```rust
 impl Notification for LoginCode {
@@ -299,13 +302,13 @@ In a service provider’s `register` hook, resolve `SmsManager` and call `extend
 The following complete text-only driver uses the shared HTTP client and registers an `example` factory. Place it in an application provider module and add `ExampleSmsProvider` to `bootstrap/providers.rs`. Replace the endpoint protocol and receipt validation for your provider; this example does not send supplier-approved templates.
 
 ```rust
+use openrust_sms::{SmsDriver, SmsManager, SmsMessage};
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     http::HttpFuture,
     notifications::{
         NotificationError, NotificationFuture, NotificationResult,
-        sms::{SmsDriver, SmsManager, SmsMessage},
     },
     support::{ProviderResult, ServiceProvider, facades::Http},
 };
@@ -370,10 +373,10 @@ fn failure(message: &'static str) -> NotificationError {
 }
 ```
 
-Add a named profile to `drivers` in `config/sms.rs`, for example `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`. Keep secrets in environment-backed configuration. Send with the named profile:
+Add a named profile to `drivers` in the `sms` configuration section, for example `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`. Keep secrets in environment-backed configuration. Send with the named profile:
 
 ```rust
-use openrust::{notifications::sms::SmsMessage, support::facades::Sms};
+use openrust_sms::{Sms, SmsMessage};
 
 let receipt = Sms::driver("example_primary")?
     .send(SmsMessage::new("+12025550123", "Hello")?)

@@ -28,9 +28,10 @@ use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     support::{
         ProviderResult, ServiceProvider,
-        facades::{Route, Sms, Storage},
+        facades::{Route, Storage},
     },
 };
+use openrust_sms::Sms;
 use serde_json::json;
 use std::{
     error::Error,
@@ -151,6 +152,7 @@ async fn main() -> ExitCode {
             })
             .with_providers(vec![
                 Box::new(StorageProvider),
+                Box::new(openrust_sms::SmsServiceProvider),
                 Box::new(sms::ExampleSmsProvider),
                 #[cfg(feature = "pay")]
                 Box::new(openrust_pay::PayServiceProvider),

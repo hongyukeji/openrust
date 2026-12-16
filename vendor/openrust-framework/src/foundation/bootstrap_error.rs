@@ -49,7 +49,6 @@ pub enum BootstrapError {
     Session(String),
     Mail(String),
     Broadcast(String),
-    Sms(String),
     Hashing(String),
     Features(String),
     ProviderRegistrationFailed {
@@ -106,7 +105,6 @@ impl fmt::Display for BootstrapError {
             Self::Session(message) => write!(f, "会话配置无效：{message}"),
             Self::Mail(message) => write!(f, "邮件配置无效：{message}"),
             Self::Broadcast(message) => write!(f, "广播配置无效：{message}"),
-            Self::Sms(message) => write!(f, "短信配置无效：{message}"),
             Self::Hashing(message) => write!(f, "密码哈希配置无效：{message}"),
             Self::Features(message) => write!(f, "功能开关配置无效：{message}"),
             Self::ProviderRegistrationFailed { name, source, .. } => {

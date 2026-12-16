@@ -1,10 +1,10 @@
-use crate::{container::ServiceKey, support::facades::Facade};
+use openrust::{container::ServiceKey, support::facades::Facade};
 
 use super::{
     NotificationResult, QueuedSmsStatus, SmsManager, SmsSender, SmsSubmission, SmsSubmissionStatus,
     delivery,
 };
-use crate::notifications::sms_delivery::SmsDelivery;
+use crate::sms_delivery::SmsDelivery;
 
 /// Resolves SMS drivers for the current application.
 pub struct Sms;

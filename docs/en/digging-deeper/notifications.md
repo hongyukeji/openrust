@@ -171,7 +171,7 @@ Use `./artisan make:notification InvoicePaid --markdown=mail.invoice.paid` to ge
 
 ## SMS {#sms-notifications}
 
-Use the `sms` channel, return `SmsMessage` from `to_sms`, and route the number with `NotificationRoute::Sms`. Select Vonage or another provider through a named profile in `config/sms.rs`. See [SMS](sms.md) for configuration, templates, custom providers, and Worker delivery.
+Use the `sms` channel, return `SmsMessage` from `to_sms`, and route the number with `NotificationRoute::Sms`. Select Vonage or another provider through a named profile in the `sms` configuration section. See [SMS](sms.md) for configuration, templates, custom providers, and Worker delivery.
 
 ### Custom SMS providers {#custom-sms-providers}
 
@@ -195,7 +195,7 @@ For typed Slack and custom channels, use `notification::to(&recipient).send(noti
 
 For `notification::Mail`, implement `ReceivesMail::mail_address` on the recipient and `ToMail::mail` on the notification. Returning `None` skips only email. The address is appended to the mailable’s recipients. Queued mail uses the mailer’s connection and queue unless overridden, and dispatch waits for the transaction to commit.
 
-Apply `#[openrust::notification]` to an inherent implementation. The default order is `mail`, `sms`, then `slack` and `#[via(Channel)]` methods in declaration order. Implement `ReceivesSms::sms_number` on the recipient. Returning `None` skips only SMS. The `sms` method may return text or an `sms::Message`. Queued SMS uses the same encrypted delivery job as direct SMS queueing.
+Apply `#[openrust::notification]` to an inherent implementation. The default order is `mail`, `sms`, then `slack` and `#[via(Channel)]` methods in declaration order. Implement `Receives<SmsNotification>::route` on the recipient. Returning `None` skips only SMS. The `sms` method may return text or an `sms::Message`. Queued SMS uses the same encrypted delivery job as direct SMS queueing.
 
 Keep `let notices = notification::fake();` in scope to intercept typed notifications. Use `notices.assert_sent_to::<InvoicePaid>(&user)` or inspect `notices.sent::<InvoicePaid>()`. Queued records appear only after commit. Dropping the guard restores the previous recorder or real delivery. `ToMail` must return a `'static` mailable.
 

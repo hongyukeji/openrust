@@ -52,13 +52,13 @@ impl SmsFailure {
         }
     }
 
-    pub(in crate::notifications) fn can_retry_submission(&self) -> bool {
+    pub(crate) fn can_retry_submission(&self) -> bool {
         self.kind == SmsFailureKind::Retryable && self.definitely_not_accepted
     }
 
-    pub fn from_notification(error: &crate::notifications::NotificationError) -> Option<&Self> {
+    pub fn from_notification(error: &openrust::notifications::NotificationError) -> Option<&Self> {
         match error {
-            crate::notifications::NotificationError::Delivery { source } => {
+            openrust::notifications::NotificationError::Delivery { source } => {
                 source.downcast_ref::<Self>()
             }
             _ => None,

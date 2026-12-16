@@ -10,14 +10,14 @@ use futures_util::future::BoxFuture;
 
 use crate::{
     Result, fail,
-    notifications::sms::{Sms as SmsFacade, SmsMessage},
-    queue::DispatchOptions,
-    support::facades::Facade,
-    time::Moment,
+    openrust::queue::DispatchOptions,
+    openrust::support::facades::Facade,
+    openrust::time::Moment,
+    transport::{Sms as SmsFacade, SmsMessage},
 };
 
 /// 字符串形式的电话号码，发送时校验并规范化为 E.164。
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PhoneNumber(String);
 
 impl PhoneNumber {
@@ -92,6 +92,7 @@ impl PartialEq<&str> for PhoneNumber {
 /// 发送前的短信正文及可选发送方。
 #[derive(Debug, Clone)]
 #[must_use]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Message {
     text: String,
     from: Option<String>,
@@ -113,7 +114,7 @@ impl Message {
     fn render(self, to: &PhoneNumber, default_from: Option<String>) -> Result<Sms> {
         let to = to.normalized()?;
         let message = Sms {
-            id: crate::str::uuid7().to_string(),
+            id: openrust::str::uuid7().to_string(),
             to,
             text: self.text,
             from: self.from.or(default_from),
@@ -212,7 +213,7 @@ impl PendingSms {
         PendingQueue {
             sms: self,
             message: message.into(),
-            options: crate::queue::Placement::default(),
+            options: openrust::queue::Placement::default(),
             caller: Location::caller(),
         }
     }
@@ -229,13 +230,7 @@ impl PreparedSms {
         options: DispatchOptions,
         display_name: Option<&'static str>,
     ) -> Result<()> {
-        crate::notifications::sms::queue_native(
-            Some(self.sender),
-            self.message,
-            options,
-            display_name,
-        )
-        .await
+        crate::transport::queue_native(Some(self.sender), self.message, options, display_name).await
     }
 
     pub(crate) async fn send(self) -> Result<SentSms> {
@@ -259,7 +254,7 @@ impl PreparedSms {
 pub struct PendingQueue {
     sms: PendingSms,
     message: Message,
-    options: crate::queue::Placement,
+    options: openrust::queue::Placement,
     caller: &'static Location<'static>,
 }
 
@@ -317,7 +312,7 @@ impl IntoFuture for PendingSend {
 
 fn require_context(caller: &'static Location<'static>) {
     assert!(
-        crate::support::facades::current_container().is_some(),
+        SmsFacade::get_facade_root().is_ok(),
         "短信发送需要应用上下文（调用位置 {caller}）"
     );
 }

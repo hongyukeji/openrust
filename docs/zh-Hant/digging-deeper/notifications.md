@@ -171,7 +171,7 @@ let response = mail.to_response().await?;
 
 ## 簡訊 {#sms-notifications}
 
-使用 `sms` 管道，在 `to_sms` 中回傳 `SmsMessage`，並透過 `NotificationRoute::Sms` 指定號碼。在 `config/sms.rs` 中按具名設定選擇 Vonage 或其他供應商。設定、範本、自訂供應商和 Worker 投遞見[簡訊](sms.md)。
+使用 `sms` 管道，在 `to_sms` 中回傳 `SmsMessage`，並透過 `NotificationRoute::Sms` 指定號碼。在短信扩展配置中按具名設定選擇 Vonage 或其他供應商。設定、範本、自訂供應商和 Worker 投遞見[簡訊](sms.md)。
 
 ### 自訂簡訊供應商 {#custom-sms-providers}
 
@@ -195,7 +195,7 @@ let response = mail.to_response().await?;
 
 使用 `notification::Mail` 時，接收者實作 `ReceivesMail::mail_address`，通知實作 `ToMail::mail`。回傳 `None` 僅略過郵件。電子郵件地址會加入郵件原有的收件人清單。未明確覆寫時，佇列郵件沿用郵件器的連線和佇列，並在交易提交後派送。
 
-在固有實作上使用 `#[openrust::notification]`。預設先處理 `mail` 和 `sms`，再依宣告順序處理 `slack` 和 `#[via(Channel)]` 方法。接收者實作 `ReceivesSms::sms_number`，回傳 `None` 時僅略過簡訊。`sms` 方法可回傳文字或 `sms::Message`。佇列簡訊沿用直接排入佇列時的加密投遞工作。
+在固有實作上使用 `#[openrust::notification]`。預設先處理 `mail` 和 `sms`，再依宣告順序處理 `slack` 和 `#[via(Channel)]` 方法。接收者實作 `Receives<SmsNotification>::route`，回傳 `None` 時僅略過簡訊。`sms` 方法可回傳文字或 `sms::Message`。佇列簡訊沿用直接排入佇列時的加密投遞工作。
 
 保留 `let notices = notification::fake();` 以攔截型別化通知。以 `notices.assert_sent_to::<InvoicePaid>(&user)` 斷言接收者，或透過 `notices.sent::<InvoicePaid>()` 查看訊息。佇列通知在交易提交後才可見。釋放替身會恢復上一層記錄器或實際投遞。`ToMail` 須回傳符合 `'static` 的郵件物件。
 

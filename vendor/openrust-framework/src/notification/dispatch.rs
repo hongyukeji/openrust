@@ -1,8 +1,7 @@
 // 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
-use super::{__Deliver, Channel, Receives, ToChannel};
+use super::{Channel, Receives, ToChannel};
 use super::{Mail, ReceivesMail, ToMail};
-#[cfg(feature = "sms")]
-use super::{ReceivesSms, Sms, ToSms};
+
 use crate::{Result, time::Moment};
 use futures_util::future::BoxFuture;
 use std::{
@@ -66,8 +65,6 @@ pub trait Notification<N>: Send + Sync + Sized + 'static {
 pub trait Delivers<T, N>: sealed::Channel<T, N> {}
 
 impl<T: ToMail<N>, N: ReceivesMail> Delivers<T, N> for Mail {}
-#[cfg(feature = "sms")]
-impl<T: ToSms<N>, N: ReceivesSms> Delivers<T, N> for Sms {}
 
 impl<C: Channel, T: ToChannel<C, N>, N: Receives<C>> Delivers<T, N> for C {}
 
@@ -246,7 +243,7 @@ async fn deliver<N: Sync, T: Notification<N>>(
             deliveries.extend(prepare(&notification, recipient, messages.as_mut())?);
         }
         if let Some(mut record) = messages
-            && (record.mail.is_some() || record.has_sms() || !record.channels.is_empty())
+            && (record.mail.is_some() || !record.channels.is_empty())
         {
             if let Some(placement) = &placement {
                 placement.validate(&record)?;
@@ -283,12 +280,6 @@ impl Placement {
             mailer.apply_queue_defaults(&mut options);
             queue.route_chain_step(&options)?;
         }
-        #[cfg(feature = "sms")]
-        if record.has_sms() {
-            let mut options = self.clone().into_options();
-            crate::support::facades::Sms::get_facade_root()?.apply_queue_defaults(&mut options)?;
-            queue.route_chain_step(&options)?;
-        }
         if !record.channels.is_empty() {
             queue.route_chain_step(&self.clone().into_options())?;
         }
@@ -298,11 +289,10 @@ impl Placement {
 
 mod sealed {
     use super::super::fake::ChannelMessage;
-    use super::{__Deliver, BoxFuture, Placement, Receives, Result, Selected, ToChannel};
+    use super::{BoxFuture, Placement, Receives, Result, Selected, ToChannel};
     use super::{Mail, ReceivesMail, ToMail};
     use super::{Messages, Route};
-    #[cfg(feature = "sms")]
-    use super::{ReceivesSms, Sms, ToSms};
+
     use std::sync::Arc;
 
     pub(super) type Prepared =
@@ -364,41 +354,6 @@ mod sealed {
         }
     }
 
-    #[cfg(feature = "sms")]
-    impl<T: ToSms<N>, N: ReceivesSms> Channel<T, N> for Sms {
-        const NAME: &'static str = "sms";
-        fn route(recipient: &N) -> Route {
-            Route::Sms(recipient.sms_number())
-        }
-
-        fn prepare(
-            notification: &T,
-            recipient: &N,
-            record: Option<&mut Messages>,
-        ) -> Result<Option<Prepared>> {
-            let Some(number) = recipient.sms_number() else {
-                return Ok(None);
-            };
-            let message = crate::sms::to(number).prepare(notification.sms(recipient)?.into())?;
-            if let Some(record) = record {
-                record.sms = Some(message.message);
-                return Ok(None);
-            }
-            Ok(Some(Box::new(move |placement| {
-                Box::pin(async move {
-                    match placement {
-                        Some(placement) => {
-                            message
-                                .queue(placement.into_options(), Some(std::any::type_name::<T>()))
-                                .await
-                        }
-                        None => message.send().await.map(drop),
-                    }
-                })
-            })))
-        }
-    }
-
     impl<C: super::Channel, T: ToChannel<C, N>, N: Receives<C>> Channel<T, N> for C {
         const NAME: &'static str = C::NAME;
         fn route(recipient: &N) -> Route {
@@ -430,19 +385,13 @@ mod sealed {
                     let Some(placement) = placement else {
                         return C::send(route, message).await;
                     };
-                    let job = __Deliver::<C>::new(route, message)?;
-                    let mut pending =
-                        crate::queue::dispatch(job).display_name(std::any::type_name::<T>());
-                    if let Some(connection) = placement.connection {
-                        pending = pending.on_connection(connection);
-                    }
-                    if let Some(queue) = placement.queue {
-                        pending = pending.on_queue(queue);
-                    }
-                    if let Some(delay) = placement.delay {
-                        pending = pending.delay(delay);
-                    }
-                    pending.await.map(drop)
+                    C::queue(
+                        route,
+                        message,
+                        placement.into_options(),
+                        std::any::type_name::<T>(),
+                    )
+                    .await
                 })
             })))
         }
@@ -451,16 +400,6 @@ mod sealed {
     pub trait Channels<T, N> {
         fn add_all(selected: &mut Selected<T, N>);
         fn routes(recipient: &N) -> Vec<Route>;
-    }
-
-    #[cfg(feature = "sms")]
-    impl<T: ToSms<N>, N: ReceivesSms> Channels<T, N> for Sms {
-        fn add_all(selected: &mut Selected<T, N>) {
-            selected.push::<Self>();
-        }
-        fn routes(recipient: &N) -> Vec<Route> {
-            vec![<Self as Channel<T, N>>::route(recipient)]
-        }
     }
 
     impl<T: ToMail<N>, N: ReceivesMail> Channels<T, N> for Mail {

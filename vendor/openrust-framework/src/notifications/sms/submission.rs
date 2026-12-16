@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "sms")]
-use serde_json::Value;
 
 /// The outcome of a provider submission, before carrier confirmation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -33,6 +31,16 @@ pub enum SmsDeliveryStatus {
 }
 
 impl SmsSubmission {
+    /// 创建通知事件使用的短信回执。
+    pub fn new(provider: String, status: SmsSubmissionStatus, message_ids: Vec<String>) -> Self {
+        Self {
+            provider,
+            status,
+            message_ids,
+            delivery_statuses: BTreeMap::new(),
+        }
+    }
+
     /// Applies a verified terminal receipt for a message belonging to this submission.
     /// Returns false for another provider, an unknown ID, or a conflicting terminal outcome.
     pub fn record_delivery(
@@ -64,48 +72,5 @@ impl SmsSubmission {
             self.status = SmsSubmissionStatus::Delivered;
         }
         true
-    }
-
-    #[cfg(feature = "sms")]
-    pub(in crate::notifications) fn from_response(provider: &str, response: &Value) -> Self {
-        let ids = match provider {
-            "telnyx" => response.pointer("/data/id").into_iter().collect(),
-            "aliyun" => response
-                .get("BizId")
-                .or_else(|| response.get("MessageId"))
-                .into_iter()
-                .collect(),
-            "tencent" => response
-                .pointer("/Response/SendStatusSet/0/SerialNo")
-                .into_iter()
-                .collect(),
-            "twilio" | "yunpian" => response.get("sid").into_iter().collect(),
-            "vonage" => response["messages"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|message| message.get("message-id"))
-                .collect(),
-            _ => Vec::new(),
-        };
-        Self {
-            provider: provider.into(),
-            status: if provider == "log" {
-                SmsSubmissionStatus::Logged
-            } else if provider == "twilio" && response["status"] == "delivered" {
-                SmsSubmissionStatus::Delivered
-            } else {
-                SmsSubmissionStatus::Accepted
-            },
-            message_ids: ids
-                .into_iter()
-                .filter_map(|id| {
-                    id.as_str()
-                        .map(str::to_owned)
-                        .or_else(|| id.as_u64().map(|id| id.to_string()))
-                })
-                .collect(),
-            delivery_statuses: BTreeMap::new(),
-        }
     }
 }

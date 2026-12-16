@@ -141,7 +141,6 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         "view",
     ];
     for (enabled, key) in [
-        (starter::SMS_ENABLED, "sms"),
         (starter::SEARCH_ENABLED, "search"),
         (starter::IMAGE_ENABLED, "images"),
         (starter::GRPC_ENABLED, "grpc"),
@@ -182,11 +181,13 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         defaults.keys().map(String::as_str).collect::<Vec<_>>(),
         keys
     );
-    if starter::SMS_ENABLED {
-        assert_eq!(defaults["sms"]["default"], "log");
-        assert_eq!(defaults["sms"]["drivers"]["log"]["driver"], "log");
-        assert_eq!(defaults["sms"]["drivers"]["aliyun"]["market"], "auto");
-        assert!(defaults["sms"]["drivers"]["aliyun"]["access_key_id"].is_null());
+    #[cfg(feature = "sms")]
+    {
+        let sms = openrust_sms::configuration::load(&environment).unwrap();
+        assert_eq!(sms["default"], "log");
+        assert_eq!(sms["drivers"]["log"]["driver"], "log");
+        assert_eq!(sms["drivers"]["aliyun"]["market"], "auto");
+        assert!(sms["drivers"]["aliyun"]["access_key_id"].is_null());
     }
     assert_eq!(defaults["auth"]["defaults"]["guard"], "web");
     assert_eq!(
@@ -495,24 +496,14 @@ fn application_configuration_loads_all_sections_and_typed_overrides() {
         configured["mail"]["mailers"]["smtp"]["local_domain"],
         "localhost"
     );
-    if starter::SMS_ENABLED {
-        assert_eq!(configured["sms"]["default"], "tencent");
-        assert_eq!(
-            configured["sms"]["drivers"]["aliyun"]["access_key_id"],
-            "global-id"
-        );
-        assert_eq!(
-            configured["sms"]["drivers"]["aliyun"]["market"],
-            "international"
-        );
-        assert_eq!(
-            configured["sms"]["drivers"]["tencent"]["market"],
-            "international"
-        );
-        assert_eq!(
-            configured["sms"]["drivers"]["tencent"]["region"],
-            "ap-hongkong"
-        );
+    #[cfg(feature = "sms")]
+    {
+        let sms = openrust_sms::configuration::load(&environment).unwrap();
+        assert_eq!(sms["default"], "tencent");
+        assert_eq!(sms["drivers"]["aliyun"]["access_key_id"], "global-id");
+        assert_eq!(sms["drivers"]["aliyun"]["market"], "international");
+        assert_eq!(sms["drivers"]["tencent"]["market"], "international");
+        assert_eq!(sms["drivers"]["tencent"]["region"], "ap-hongkong");
     }
     assert_eq!(configured["session"]["lifetime"], 90);
     assert_eq!(configured["session"]["secure"], false);

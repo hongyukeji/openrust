@@ -4,15 +4,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
-    Result,
-    contracts::queue::JobHandler,
-    database::{DatabaseError, Db},
-    notifications::{
-        NotificationResult, channels::ChannelResponse, delivery, new_id,
-        send_queued_notifications::stop_sms, sms_delivery::SmsTicket,
-    },
-    queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture, QueueResult},
-    support::facades::{Crypt, Facade, Queue},
+    NotificationResult, Result,
+    channel::stop_sms,
+    delivery, new_id,
+    openrust::contracts::queue::JobHandler,
+    openrust::database::{DatabaseError, Db},
+    openrust::notifications::channels::ChannelResponse,
+    openrust::queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture, QueueResult},
+    openrust::support::facades::{Crypt, Facade, Queue},
+    sms_delivery::SmsTicket,
 };
 
 use super::{QueuedSmsStatus as Status, Sms, SmsMessage};
@@ -29,10 +29,10 @@ struct Job {
     encrypted_message: String,
 }
 
-pub(in crate::notifications) struct NativeSmsDelivery;
+pub(crate) struct NativeSmsDelivery;
 
 impl NativeSmsDelivery {
-    pub(in crate::notifications) const NAME: &'static str = "sms.deliver.v1";
+    pub(crate) const NAME: &'static str = "sms.deliver.v1";
 }
 
 impl super::SmsManager {
@@ -40,10 +40,10 @@ impl super::SmsManager {
         if options.connection.is_none() {
             options.connection = self
                 .queue_setting("sms.queue_connection")
-                .map_err(crate::fail)?;
+                .map_err(openrust::fail)?;
         }
         if options.queue.is_none() {
-            options.queue = self.queue_setting("sms.queue").map_err(crate::fail)?;
+            options.queue = self.queue_setting("sms.queue").map_err(openrust::fail)?;
         }
         Ok(())
     }
@@ -64,7 +64,7 @@ pub(crate) async fn queue_native(
         Db::after_commit(move || async move {
             let delay = options
                 .delay
-                .map(crate::queue::Delay::remaining)
+                .map(openrust::queue::Delay::remaining)
                 .unwrap_or_default();
             recording.queued(message, connection, queue_name, delay);
             Ok(())
@@ -107,16 +107,19 @@ async fn dispatch_native(
             encrypted_message,
         })?,
     )?
-    .with_options(crate::queue::delivery::options());
+    .with_options(openrust::queue::delivery::options());
     if let Some(name) = display_name {
         payload = payload.with_display_name(name.into());
     }
-    crate::log::context::Context::scope(
+    openrust::log::context::Context::scope(
         Queue::dispatch(payload, options, None),
         Default::default(),
-        [(crate::log::context::SENSITIVE_DATA.to_owned(), json!(true))]
-            .into_iter()
-            .collect(),
+        [(
+            openrust::log::context::SENSITIVE_DATA.to_owned(),
+            json!(true),
+        )]
+        .into_iter()
+        .collect(),
     )
     .await??;
     Ok(())
@@ -138,8 +141,11 @@ impl JobHandler for NativeSmsDelivery {
 }
 
 async fn deliver(context: &mut JobContext<'_>, payload: &Payload) -> NotificationResult<()> {
-    crate::log::context::Context::add_hidden(crate::log::context::SENSITIVE_DATA, json!(true))
-        .map_err(delivery)?;
+    openrust::log::context::Context::add_hidden(
+        openrust::log::context::SENSITIVE_DATA,
+        json!(true),
+    )
+    .map_err(delivery)?;
     let job: Job = serde_json::from_value(payload.data().clone()).map_err(|error| {
         context.fail_without_retry();
         delivery(error)

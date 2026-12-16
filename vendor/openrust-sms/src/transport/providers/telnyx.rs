@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use url::Url;
 
-use crate::notifications::{NotificationFuture, NotificationResult, delivery};
+use crate::{NotificationFuture, NotificationResult, delivery};
 
 use super::{SmsDriver, SmsFailure, SmsMessage, endpoint, rejected, request, setting, unknown};
 
@@ -68,7 +68,7 @@ impl SmsDriver for Telnyx {
                 let status = response.status().as_u16();
                 #[cfg(feature = "opentelemetry")]
                 if !response.status().is_success() {
-                    crate::foundation::observability::notification_rejected("Telnyx", status);
+                    openrust::foundation::observability::notification_rejected("Telnyx", status);
                 }
                 let pending = status == 409
                     && response.json::<Value>().is_ok_and(|body| {

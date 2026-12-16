@@ -1,11 +1,10 @@
+use openrust_sms::SmsManager;
 use std::sync::{Arc, Mutex};
 
 use axum::{Router, extract::State, response::IntoResponse};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use http::HeaderMap;
-use openrust::{
-    contracts::config::Repository, foundation::Application, notifications::sms::SmsManager,
-};
+use openrust::{contracts::config::Repository, foundation::Application};
 use serde_json::json;
 
 type Requests = Arc<Mutex<Vec<(String, String, String)>>>;
@@ -47,7 +46,9 @@ async fn vonage_profiles_own_credentials_and_refresh_with_the_manager() {
         .with_state(requests.clone());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure_at(root.path().to_path_buf()).create();
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_providers(openrust_sms::package_providers())
+        .create();
     app.boot().await.unwrap();
     let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("vonage", json!({"api_key":"wrong-global-key","api_secret":"wrong-global-secret","sms_from":"Wrong"})).unwrap();

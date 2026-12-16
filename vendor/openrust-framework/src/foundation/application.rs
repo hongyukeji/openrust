@@ -1843,12 +1843,6 @@ impl Application {
                 .make::<crate::mail::MailManager>()?
                 .validate_drivers(&queues)
                 .map_err(BootstrapError::Mail)?;
-            #[cfg(feature = "sms")]
-            self.shared
-                .container
-                .make::<crate::notifications::sms::SmsManager>()?
-                .validate(&queues)
-                .map_err(BootstrapError::Sms)?;
             self.shared
                 .container
                 .make::<crate::hashing::HashManager>()

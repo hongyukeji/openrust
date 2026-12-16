@@ -46,11 +46,6 @@ impl Default for ChannelManager {
                         Arc::new(DatabaseChannel) as Arc<dyn Channel>,
                     ),
                     ("slack".into(), Arc::new(SlackChannel) as Arc<dyn Channel>),
-                    #[cfg(feature = "sms")]
-                    (
-                        "sms".into(),
-                        Arc::new(super::channels::SmsChannel::default()) as Arc<dyn Channel>,
-                    ),
                 ]
                 .into(),
             ),

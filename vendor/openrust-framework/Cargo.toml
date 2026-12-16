@@ -13,7 +13,6 @@ publish = false
 name = "openrust"
 
 [features]
-sms = []
 search = []
 redis = ["dep:redis"]
 s3 = ["dep:aws-config", "dep:aws-sdk-s3"]
@@ -189,6 +188,7 @@ path = "tests/concurrency_defer.rs"
 harness = false
 
 [dev-dependencies]
+openrust-sms = { path = "../openrust-sms" }
 # 只在开发图中解析本地补丁的测试依赖。
 rav1e = { version = "=0.8.1", default-features = false, features = ["test-support"] }
 tower = { version = "0.5.3", features = ["retry"] }
@@ -220,15 +220,3 @@ required-features = ["sqs"]
 [[test]]
 name = "filesystem_s3"
 required-features = ["s3"]
-
-[[test]]
-name = "sms_manager"
-required-features = ["sms"]
-
-[[test]]
-name = "sms_providers"
-required-features = ["sms"]
-
-[[test]]
-name = "sms_vonage"
-required-features = ["sms"]

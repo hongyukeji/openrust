@@ -38,7 +38,7 @@ impl Event for NotificationEvent {
 }
 
 #[derive(Deserialize, Serialize)]
-pub(super) struct Delivery {
+pub struct QueuedNotification {
     pub(super) id: String,
     pub(super) kind: String,
     pub(super) channel: String,
@@ -51,7 +51,7 @@ pub(super) struct Delivery {
     pub(super) guard: Option<NotificationQueueGuard>,
 }
 
-impl Delivery {
+impl QueuedNotification {
     fn event(
         &self,
         name: &'static str,
@@ -70,14 +70,14 @@ impl Delivery {
         }
     }
 
-    pub(super) async fn skipped(&self) -> NotificationResult<()> {
+    pub async fn skipped(&self) -> NotificationResult<()> {
         Events::dispatch(self.event("NotificationSkipped", None, None))
             .await
             .map_err(delivery)?;
         Ok(())
     }
 
-    pub(super) async fn send(
+    pub async fn send(
         &self,
         operation: impl Future<Output = NotificationResult<Option<ChannelResponse>>>,
     ) -> NotificationResult<()> {
@@ -88,7 +88,7 @@ impl Delivery {
         }
     }
 
-    pub(super) async fn can_send(&self) -> NotificationResult<bool> {
+    pub async fn can_send(&self) -> NotificationResult<bool> {
         let before = Events::until(self.event("NotificationSending", None, None))
             .await
             .map_err(delivery)?;
@@ -100,7 +100,7 @@ impl Delivery {
         Ok(!denied)
     }
 
-    pub(super) async fn complete(
+    pub async fn complete(
         &self,
         result: NotificationResult<Option<ChannelResponse>>,
     ) -> NotificationResult<()> {
@@ -306,7 +306,7 @@ impl<'a> NotificationSender<'a> {
         }
         let driver = self.manager.channel(Some(channel))?;
         let locale = self.preferred_locale(recipient, notification)?;
-        let delivery = Delivery {
+        let delivery = QueuedNotification {
             id: notification.id.clone(),
             kind: notification.kind().into(),
             channel: channel.into(),
@@ -328,12 +328,12 @@ impl<'a> NotificationSender<'a> {
                         SendQueuedNotifications::dispatch(
                             &delivery,
                             notification.inner.queue_subject_type(),
-                            payload,
+                            driver.prepare_queued_payload(payload).await?,
                             options,
                             notification.inner.queue_job_options(recipient, channel),
                             notification.inner.queue_middleware(recipient, channel),
                             notification.inner.should_encrypt(recipient, channel),
-                            driver.is_sms(),
+                            driver.queue_format(),
                             transaction,
                         )
                         .await?;

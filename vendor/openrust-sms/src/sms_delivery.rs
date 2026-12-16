@@ -4,16 +4,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    cache::{Cache, CacheError, Value as CacheValue},
-    contracts::cache::Store,
-    support::facades::Config,
+    openrust::cache::{Cache, CacheError, Value as CacheValue},
+    openrust::contracts::cache::Store,
+    openrust::support::facades::Config,
 };
 
 use super::{
-    NotificationResult,
-    channels::ChannelResponse,
-    delivery, new_id,
-    sms::{SmsFailure, SmsFailureKind, SmsSubmission},
+    NotificationResult, delivery, new_id,
+    openrust::notifications::channels::ChannelResponse,
+    transport::{SmsFailure, SmsFailureKind, SmsSubmission},
 };
 
 /// 已持久化的队列短信投递状态。

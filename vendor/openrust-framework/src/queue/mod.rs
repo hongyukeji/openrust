@@ -260,7 +260,7 @@ pub enum Delay {
 }
 
 impl Delay {
-    pub(crate) fn remaining(self) -> Duration {
+    pub fn remaining(self) -> Duration {
         match self {
             Self::For(duration) => duration,
             Self::Until(at) => crate::time::Moment::from(at).remaining(),
@@ -616,7 +616,7 @@ impl Payload {
         self.subject_type = Some(subject_type.into());
         self
     }
-    pub(crate) fn with_display_name(mut self, name: String) -> Self {
+    pub fn with_display_name(mut self, name: String) -> Self {
         self.display_name = Some(name);
         self
     }

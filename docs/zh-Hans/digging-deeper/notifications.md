@@ -171,7 +171,7 @@ let response = mail.to_response().await?;
 
 ## 短信 {#sms-notifications}
 
-使用 `sms` 渠道，在 `to_sms` 中返回 `SmsMessage`，并通过 `NotificationRoute::Sms` 指定号码。在 `config/sms.rs` 中按具名配置选择 Vonage 或其他供应商。配置、模板、自定义供应商和 Worker 投递见[短信](sms.md)。
+使用 `sms` 渠道，在 `to_sms` 中返回 `SmsMessage`，并通过 `NotificationRoute::Sms` 指定号码。在短信扩展配置中按具名配置选择 Vonage 或其他供应商。配置、模板、自定义供应商和 Worker 投递见[短信](sms.md)。
 
 ### 自定义短信供应商 {#custom-sms-providers}
 
@@ -195,7 +195,7 @@ let response = mail.to_response().await?;
 
 使用 `notification::Mail` 时，接收人实现 `ReceivesMail::mail_address`，通知实现 `ToMail::mail`。返回 `None` 仅跳过邮件。邮箱地址会追加到邮件原有的收件人列表。未显式覆盖时，队列邮件沿用邮件器的连接和队列，并在事务提交后派发。
 
-在固有实现上使用 `#[openrust::notification]`。默认先处理 `mail` 和 `sms`，再按声明顺序处理 `slack` 和 `#[via(Channel)]` 方法。接收人实现 `ReceivesSms::sms_number`，返回 `None` 时仅跳过短信。`sms` 方法可返回文本或 `sms::Message`。队列短信复用直接排队时的加密投递任务。
+在固有实现上使用 `#[openrust::notification]`。默认先处理 `mail` 和 `sms`，再按声明顺序处理 `slack` 和 `#[via(Channel)]` 方法。接收人实现 `Receives<SmsNotification>::route`，返回 `None` 时仅跳过短信。`sms` 方法可返回文本或 `sms::Message`。队列短信复用直接排队时的加密投递任务。
 
 保留 `let notices = notification::fake();` 以拦截类型化通知。用 `notices.assert_sent_to::<InvoicePaid>(&user)` 断言接收人，或通过 `notices.sent::<InvoicePaid>()` 查看消息。队列通知在事务提交后才可见。释放替身会恢复上一层记录器或真实投递。`ToMail` 须返回满足 `'static` 的邮件对象。
 

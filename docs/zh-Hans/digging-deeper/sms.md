@@ -1,13 +1,15 @@
 # 短信
 
+在应用 `Cargo.toml` 的 `[features].default` 中添加 `"sms"`，或通过 `./artisan install:init` 选装短信。完整安装 `./artisan install:full` 已包含此扩展。扩展自行加载短信配置并注册通知渠道和 Worker 处理器。队列连接和投递缓存可独立配置。
+
 应用与 Worker 都需启用 `sms`。关闭时骨架跳过短信配置，框架不注册发送驱动与短信任务处理器。队列和缓存分别选择驱动，单机使用数据库队列与文件缓存即可，无需 Redis 或短信专用表。
 
-`SMS_SENDER` 优先于 `SMS_DRIVER`，均未设置时使用 `log`。启动时检查默认配置、驱动注册和队列配置，不联系短信供应商。配置无效时返回 `StartupError::Sms`。
+`SMS_SENDER` 优先于 `SMS_DRIVER`，均未设置时使用 `log`。启动时检查默认配置、驱动注册和队列配置，不联系短信供应商。配置无效时返回 SMS Provider 错误。
 
-通过原生 `openrust::sms` 模块使用应用的默认或具名短信配置发送消息。收件号码须带 `+` 和国家代码，发送时会移除空格、连字符、点和括号。
+通过原生 `openrust_sms::sms` 模块使用应用的默认或具名短信配置发送消息。收件号码须带 `+` 和国家代码，发送时会移除空格、连字符、点和括号。
 
 ```rust
-use openrust::sms::{self, Message};
+use openrust_sms::sms::{self, Message};
 
 let result = sms::to("+1 (555) 555-0123")
     .sender("log")
@@ -22,7 +24,8 @@ let result = sms::to("+1 (555) 555-0123")
 通过 `queue` 将加密的文本短信派发给 Worker。使用 `SMS_QUEUE_CONNECTION` 与 `SMS_QUEUE` 配置短信默认队列，也可在待派发短信上覆盖。当前数据库事务提交后才派发短信。
 
 ```rust
-use openrust::{sms, time::ToSpan};
+use openrust::time::ToSpan;
+use openrust_sms::sms;
 
 sms::to("+15555550123")
     .queue("Your order shipped.")
@@ -42,7 +45,7 @@ fake.assert_sent_where(|message| message.to() == "+15555550123");
 
 统一短信 API 使用与[文件存储](filesystem.md)相同的具名驱动设计。`Storage::disk` 按名称选择由已注册驱动支持的磁盘，`Sms::driver` 同样按名称选择由已注册供应商驱动支持的短信配置。多个配置可以复用同一驱动，并分别设置参数。
 
-应用在 `config/sms.rs` 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。
+应用在 `sms` 配置段 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。
 
 ## 驱动生命周期 {#sms-driver-lifecycle}
 
@@ -77,7 +80,7 @@ let sender = Sms::driver("aliyun")?;
 日常发送使用默认配置。业务需要指定某个供应商或账号时，可以直接传入配置名。
 
 ```rust
-use openrust::support::facades::Sms;
+use openrust_sms::Sms;
 
 Sms::send_text("+85255550123", "Your order has shipped.").await?;
 
@@ -185,7 +188,7 @@ SMS_TENCENT_SDK_APP_ID=your-app-id
 SMS_TENCENT_SIGN_NAME="Your Brand"
 ```
 
-把下面的字段加到 `config/sms.rs` 的 `drivers.tencent`，将 `id` 换成审核通过的模板 ID。
+把下面的字段加到 `sms` 配置段 的 `drivers.tencent`，将 `id` 换成审核通过的模板 ID。
 
 ```rust
 "templates": {
@@ -219,7 +222,7 @@ SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
 SMS_TWILIO_FROM=+12025550100
 ```
 
-把下面的字段加到 `config/sms.rs` 的 `drivers.twilio`，将示例 ID 换成你的 Twilio Content SID。
+把下面的字段加到 `sms` 配置段 的 `drivers.twilio`，将示例 ID 换成你的 Twilio Content SID。
 
 ```rust
 "templates": {
@@ -239,7 +242,7 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage 发送纯文本
 
-设置 `SMS_SENDER=vonage` 并填写 Vonage 凭据及发送身份。每个具名配置在 `config/sms.rs` 中独立设置 `api_key`、`api_secret`、`from` 和可选的 `endpoint`。驱动自动选择 Unicode 编码。需要业务跟踪标识或送达回执地址时，在配置中设置 `client_reference` 和 `status_callback`。
+设置 `SMS_SENDER=vonage` 并填写 Vonage 凭据及发送身份。每个具名配置在 `sms` 配置段 中独立设置 `api_key`、`api_secret`、`from` 和可选的 `endpoint`。驱动自动选择 Unicode 编码。需要业务跟踪标识或送达回执地址时，在配置中设置 `client_reference` 和 `status_callback`。
 
 ```dotenv
 SMS_SENDER=vonage
@@ -254,7 +257,7 @@ Sms::send_text("+12025550123", "您的订单已发货。").await?;
 
 ## 通知和 Worker
 
-`sms` 通知渠道已默认注册。需要固定具名配置时，可用 `ChannelManager::extend` 注册 `SmsChannel::using("aliyun")`。实现 `to_sms` 并返回 `SmsMessage`，统一提供纯文本、供应商审核模板或配置中的业务模板。渠道从 `sms` 路由键下的 `NotificationRoute::Sms` 获取号码，并传给该方法。
+短信扩展注册 `sms` 通知渠道。需要固定具名配置时，可用 `ChannelManager::extend` 注册 `SmsChannel::using("aliyun")`。实现 `to_sms` 并返回 `SmsMessage`，统一提供纯文本、供应商审核模板或配置中的业务模板。渠道从 `sms` 路由键下的 `NotificationRoute::Sms` 获取号码，并传给该方法。
 
 ```rust
 impl Notification for LoginCode {
@@ -299,13 +302,13 @@ impl Notification for LoginCode {
 下面是使用共享 HTTP 客户端的完整纯文本驱动，注册 `example` 工厂。放入应用 Provider 模块，在 `bootstrap/providers.rs` 加入 `ExampleSmsProvider`。接入实际供应商时替换端点协议与回执校验；示例不发送供应商审核模板。
 
 ```rust
+use openrust_sms::{SmsDriver, SmsManager, SmsMessage};
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     http::HttpFuture,
     notifications::{
         NotificationError, NotificationFuture, NotificationResult,
-        sms::{SmsDriver, SmsManager, SmsMessage},
     },
     support::{ProviderResult, ServiceProvider, facades::Http},
 };
@@ -370,10 +373,10 @@ fn failure(message: &'static str) -> NotificationError {
 }
 ```
 
-在 `config/sms.rs` 的 `drivers` 中增加具名配置，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。密钥由环境配置提供。按名称发送：
+在 `sms` 配置段 的 `drivers` 中增加具名配置，例如 `"example_primary": {"driver":"example", "endpoint":"https://sms.example/api/messages"}`。密钥由环境配置提供。按名称发送：
 
 ```rust
-use openrust::{notifications::sms::SmsMessage, support::facades::Sms};
+use openrust_sms::{Sms, SmsMessage};
 
 let receipt = Sms::driver("example_primary")?
     .send(SmsMessage::new("+12025550123", "Hello")?)

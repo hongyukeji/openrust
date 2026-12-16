@@ -1,3 +1,4 @@
+use openrust_sms::{Sms, SmsChannel, SmsDriver, SmsManager, SmsMessage, SmsTemplate};
 #[path = "../config_app.rs"]
 mod app;
 #[path = "../../../config/mod.rs"]
@@ -25,13 +26,11 @@ use openrust::{
     notifications::{
         ChannelManager, Notifiable, Notification, NotificationError, NotificationFuture,
         NotificationResult, NotificationRoute,
-        channels::SmsChannel,
-        sms::{SmsDriver, SmsManager, SmsMessage, SmsTemplate},
     },
     queue::DispatchOptions,
     support::{
         ProviderResult, ServiceProvider,
-        facades::{Config, Http, Notification as Notify, Sms},
+        facades::{Config, Http, Notification as Notify},
     },
 };
 use serde_json::{Value, json};
@@ -49,7 +48,7 @@ async fn main() -> ExitCode {
         Application::configure_at(root)
             .with_config(|path, env| {
                 let mut config = config::load(path, env)?;
-                let sms = config.get_mut("sms").expect("SMS configuration");
+                let sms = config.entry("sms".into()).or_insert(openrust_sms::configuration::load(env)?);
                 sms["drivers"]["primary"] = json!({
                     "driver": "demo-alpha",
                     "endpoint": env.get_utf8("SMS_ALPHA_URL")?,
@@ -95,7 +94,7 @@ async fn main() -> ExitCode {
                 }
                 Ok(config)
             })
-            .with_providers(vec![Box::new(SmsServiceProvider)])
+            .with_providers(vec![Box::new(openrust_sms::SmsServiceProvider), Box::new(SmsServiceProvider)])
             .with_migrations(migrations::entries())
             .with_artisan_commands(register_commands)
             .try_create()

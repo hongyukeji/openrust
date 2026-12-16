@@ -106,8 +106,6 @@ mod sanctum_service_provider;
 pub mod schedule;
 pub mod search;
 pub mod session;
-#[cfg(feature = "sms")]
-pub mod sms;
 pub mod storage;
 pub mod str;
 pub mod stream;

@@ -35,8 +35,6 @@ pub use crate::log::Log;
 pub use crate::log::context::Context;
 pub use crate::mail::Mail;
 pub use crate::notifications::NotificationFacade as Notification;
-#[cfg(feature = "sms")]
-pub use crate::notifications::sms::Sms;
 pub use crate::pipeline::Pipeline;
 pub use crate::process::ProcessFacade as Process;
 pub use crate::queue::QueueFacade as Queue;

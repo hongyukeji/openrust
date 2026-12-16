@@ -24,12 +24,6 @@ impl ServiceProvider for NotificationServiceProvider {
             let container = app.container_handle();
             container
                 .singleton_named("notifications", |_| Ok(Arc::new(ChannelManager::default())))?;
-            #[cfg(feature = "sms")]
-            container.singleton::<super::sms::SmsManager, _>(|container| {
-                Ok(Arc::new(super::sms::SmsManager::new(
-                    container.get::<dyn crate::contracts::config::Repository>("config")?,
-                )))
-            })?;
             container.alias("notifications", ServiceKey::typed::<ChannelManager>())?;
             container
                 .singleton::<dyn Factory, _>(|container| Ok(container.make::<ChannelManager>()?))?;
@@ -49,11 +43,6 @@ impl ServiceProvider for NotificationServiceProvider {
             container.make::<QueueManager>()?.register(
                 SendQueuedNotifications::NAME,
                 Arc::new(SendQueuedNotifications),
-            )?;
-            #[cfg(feature = "sms")]
-            container.make::<QueueManager>()?.register(
-                super::sms::NativeSmsDelivery::NAME,
-                Arc::new(super::sms::NativeSmsDelivery),
             )?;
             self.publishes(
                 app,

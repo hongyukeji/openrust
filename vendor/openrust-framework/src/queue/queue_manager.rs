@@ -782,10 +782,7 @@ impl QueueManager {
         Ok((configured.queue.get_connection_name(), queue.into()))
     }
 
-    pub(crate) fn route_chain_step(
-        &self,
-        options: &DispatchOptions,
-    ) -> QueueResult<(String, String)> {
+    pub fn route_chain_step(&self, options: &DispatchOptions) -> QueueResult<(String, String)> {
         self.route_delivery(options.connection.as_deref(), options.queue.as_deref())
     }
 

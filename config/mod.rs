@@ -23,7 +23,6 @@ mod search;
 mod server;
 mod services;
 mod session;
-mod sms;
 mod view;
 
 /*
@@ -75,9 +74,6 @@ pub(crate) fn load(
     }
     if openrust::foundation::starter::INERTIA_ENABLED {
         values.insert("inertia".to_owned(), inertia::load(env)?);
-    }
-    if openrust::foundation::starter::SMS_ENABLED {
-        values.insert("sms".to_owned(), sms::load(env)?);
     }
     if openrust::foundation::starter::SEARCH_ENABLED {
         values.insert("search".to_owned(), search::load(env)?);

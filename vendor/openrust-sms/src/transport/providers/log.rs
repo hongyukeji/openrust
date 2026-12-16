@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
 use crate::{
-    log::{Log, LogContext},
-    notifications::{NotificationFuture, NotificationResult, delivery},
+    NotificationFuture, NotificationResult, delivery,
+    openrust::log::{Log, LogContext},
 };
 
 use super::super::{SmsDriver, SmsMessage, international_number};

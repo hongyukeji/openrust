@@ -5,7 +5,7 @@ use std::{
 };
 
 use super::{Sms, SmsFacade};
-use crate::{support::facades::Facade, time::ExactDuration};
+use openrust::{support::facades::Facade, time::ExactDuration};
 
 #[derive(Default)]
 pub(crate) struct Fakes(Mutex<Vec<Arc<Recording>>>);

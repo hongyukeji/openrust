@@ -28,7 +28,7 @@ impl Placement {
         )?)
     }
 
-    pub(crate) fn into_options(self) -> DispatchOptions {
+    pub fn into_options(self) -> DispatchOptions {
         DispatchOptions {
             connection: self.connection,
             queue: self.queue,

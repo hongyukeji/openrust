@@ -1,3 +1,4 @@
+use openrust_sms::{QueuedSmsStatus, Sms, SmsDriver, SmsManager, SmsMessage, sms};
 use std::sync::{
     Arc, Barrier,
     atomic::{AtomicUsize, Ordering},
@@ -7,11 +8,7 @@ use openrust::{
     container::Callback,
     contracts::config::Repository,
     foundation::Application,
-    notifications::{
-        NotificationFuture, NotificationResult,
-        sms::{SmsDriver, SmsManager, SmsMessage},
-    },
-    support::facades::Sms,
+    notifications::{NotificationFuture, NotificationResult},
 };
 use serde_json::{Value, json};
 
@@ -25,7 +22,7 @@ async fn native_telnyx_uses_message_id_and_checks_provider_confirmation() {
         http::{HeaderMap, StatusCode},
         response::IntoResponse,
     };
-    use openrust::sms;
+    use openrust_sms::sms;
     type Requests = Arc<std::sync::Mutex<Vec<(String, Value)>>>;
     async fn receive(
         State(requests): State<Requests>,
@@ -99,9 +96,20 @@ mod native_sms_migration {
 
 #[tokio::test]
 async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
-    use openrust::{database::Db, sms, testing::TestApp, time::ToSpan};
-    let mut app = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
-    let mut other = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
+    use openrust::{database::Db, testing::TestApp, time::ToSpan};
+    use openrust_sms::sms;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_sms::package_providers())
+            .with_config(native_sms_config)
+    })
+    .unwrap();
+    let mut other = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_sms::package_providers())
+            .with_config(native_sms_config)
+    })
+    .unwrap();
     app.boot().await.unwrap();
     other.boot().await.unwrap();
     let outer = app.app().scope(async { sms::fake() }).await;
@@ -175,10 +183,16 @@ async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
 #[tokio::test]
 async fn native_sms_resolves_sender_defaults_before_recording_and_validates_context() {
     use futures_util::FutureExt;
-    use openrust::{sms, testing::TestApp};
+    use openrust::testing::TestApp;
+    use openrust_sms::sms;
     use std::panic::AssertUnwindSafe;
 
-    let mut app = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_sms::package_providers())
+            .with_config(native_sms_config)
+    })
+    .unwrap();
     app.boot().await.unwrap();
     let config = app
         .app()
@@ -271,8 +285,6 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
     };
     use openrust::{
         database::{Db, Value as DbValue, migrations::MigrationEntry},
-        notifications::sms::QueuedSmsStatus,
-        sms,
         testing::TestApp,
     };
     type Requests = Arc<std::sync::Mutex<Vec<String>>>;
@@ -313,6 +325,7 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
         &native_sms_migration::Definition,
     )];
     let mut app = TestApp::create(|builder| {
+        let builder = builder.with_providers(openrust_sms::package_providers());
         builder
             .with_config(native_sms_config)
             .with_migrations(MIGRATIONS)
@@ -411,8 +424,6 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
 async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
     use openrust::{
         database::{Db, Value as DbValue, migrations::MigrationEntry},
-        notifications::sms::{QueuedSmsStatus, Sms},
-        sms,
         testing::TestApp,
     };
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
@@ -420,6 +431,7 @@ async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
         &native_sms_migration::Definition,
     )];
     let mut app = TestApp::create(|builder| {
+        let builder = builder.with_providers(openrust_sms::package_providers());
         builder
             .with_config(native_sms_config)
             .with_migrations(MIGRATIONS)
@@ -533,6 +545,7 @@ async fn run_native_sms_worker(root: &std::path::Path) {
 async fn native_sms_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("NATIVE_SMS_WORKER_ROOT").unwrap());
     let app = Application::configure_at(root)
+        .with_providers(openrust_sms::package_providers())
         .with_config(native_sms_config)
         .create();
     let args = [
@@ -555,8 +568,8 @@ impl SmsDriver for Driver {
 
 #[tokio::test]
 async fn native_sms_validates_and_normalizes_before_using_the_named_sender() {
-    use openrust::sms::{self, Message, PhoneNumber};
     use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
+    use openrust_sms::sms::{self, Message, PhoneNumber};
 
     #[derive(Default)]
     struct Recorded(std::sync::Mutex<Vec<(String, String, Option<String>)>>);
@@ -573,7 +586,7 @@ async fn native_sms_validates_and_normalizes_before_using_the_named_sender() {
             })
         }
     }
-    let mut app = TestApp::create(|builder| builder
+    let mut app = TestApp::create(|builder| builder.with_providers(openrust_sms::package_providers())
         .with_config(|_, _| Ok([
             ("app".into(), json!({"locale":"en"})),
             ("sms".into(), json!({"default":"log","drivers":{"log":{"driver":"log"},"alerts":{"driver":"recording"}}})),
@@ -616,7 +629,9 @@ async fn application() -> (
     Arc<SmsManager>,
 ) {
     let root = tempfile::tempdir().unwrap();
-    let mut app = Application::configure_at(root.path().to_path_buf()).create();
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_providers(openrust_sms::package_providers())
+        .create();
     app.boot().await.unwrap();
     let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("sms", json!({"default":"primary","drivers":{

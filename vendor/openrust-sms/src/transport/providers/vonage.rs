@@ -4,10 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use url::Url;
 
-use crate::{
-    notifications::{NotificationFuture, NotificationResult, delivery},
-    support::facades::Http,
-};
+use crate::{NotificationFuture, NotificationResult, delivery, openrust::support::facades::Http};
 
 use super::super::{SmsDriver, SmsFailure, SmsFailureKind, SmsMessage, international_number};
 

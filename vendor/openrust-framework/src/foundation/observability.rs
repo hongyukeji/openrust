@@ -26,11 +26,11 @@ tokio::task_local! {
 }
 
 #[cfg(feature = "opentelemetry")]
-pub(crate) fn notification_rejected(provider: &'static str, status: u16) {
+pub fn notification_rejected(provider: &'static str, status: u16) {
     let _ = REJECTION.try_with(|slot| slot.set(Some((provider, status))));
 }
 
-pub(crate) async fn trace_notification<T, E: Error + 'static>(
+pub async fn trace_notification<T, E: Error + 'static>(
     span: tracing::Span,
     operation: impl Future<Output = Result<T, E>>,
 ) -> Result<T, E> {

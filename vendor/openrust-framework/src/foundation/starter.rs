@@ -124,9 +124,6 @@ pub const S3_ENABLED: bool = cfg!(feature = "s3");
 /// 是否编译 Redis 驱动。
 pub const REDIS_ENABLED: bool = cfg!(feature = "redis");
 
-/// 是否启用 sms 扩展。
-pub const SMS_ENABLED: bool = cfg!(feature = "sms");
-
 /// 是否启用 search 扩展。
 pub const SEARCH_ENABLED: bool = cfg!(feature = "search");
 

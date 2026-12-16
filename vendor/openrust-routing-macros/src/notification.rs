@@ -79,7 +79,7 @@ pub(crate) fn expand(mut implementation: ItemImpl) -> syn::Result<TokenStream> {
         .iter()
         .map(|(message, _)| match message {
             Message::Mail => quote!(::openrust::notification::Mail),
-            Message::Sms => quote!(::openrust::notification::Sms),
+            Message::Sms => quote!(::openrust_sms::SmsNotification),
             Message::Via(channel) => channel.clone(),
         })
         .collect();
@@ -92,7 +92,10 @@ pub(crate) fn expand(mut implementation: ItemImpl) -> syn::Result<TokenStream> {
         .map(|(message, mut method)| {
             let to = match message {
                 Message::Mail => quote!(ToMail<#notifiable>),
-                Message::Sms => quote!(ToSms<#notifiable>),
+                Message::Sms => {
+                    method.sig.ident = syn::Ident::new("message", method.sig.ident.span());
+                    quote!(ToChannel<::openrust_sms::SmsNotification, #notifiable>)
+                }
                 Message::Via(channel) => {
                     method.sig.ident = syn::Ident::new("message", method.sig.ident.span());
                     quote!(ToChannel<#channel, #notifiable>)

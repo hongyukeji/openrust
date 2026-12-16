@@ -12,6 +12,7 @@ DRIVERS = {
     **AWS,
     "bedrock": {"aws-config", "aws-sdk-bedrock", "aws-sdk-bedrockruntime"},
     "inertia": {"openrust-inertia", "openrust-inertia-macros"},
+    "sms": {"openrust-sms"},
     "redis": {"redis"},
     "grpc": {"tonic"},
     "image": IMAGE,

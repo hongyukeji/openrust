@@ -416,7 +416,7 @@ impl RequestBuilder {
         self
     }
 
-    pub(crate) fn redact_request_payload_only(mut self) -> Self {
+    pub fn redact_request_payload_only(mut self) -> Self {
         self.redact_payload = true;
         self
     }

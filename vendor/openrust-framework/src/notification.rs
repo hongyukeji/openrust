@@ -31,26 +31,37 @@ pub trait ReceivesMail {
     fn mail_address(&self) -> Option<crate::mail::Address>;
 }
 
-#[cfg(feature = "sms")]
-#[derive(Debug, Clone, Copy)]
-pub struct Sms;
-
-#[cfg(feature = "sms")]
-pub trait ToSms<N> {
-    fn sms(&self, notifiable: &N) -> Result<impl Into<crate::sms::Message>>;
-}
-
-#[cfg(feature = "sms")]
-pub trait ReceivesSms {
-    fn sms_number(&self) -> Option<crate::sms::PhoneNumber>;
-}
-
 pub trait Channel: Copy + Send + Sync + 'static {
     const NAME: &'static str;
     type Route: Serialize + DeserializeOwned + Send + Sync + 'static;
     type Message: Serialize + DeserializeOwned + Send + Sync + 'static;
 
     fn send(route: Self::Route, message: Self::Message) -> impl Future<Output = Result<()>> + Send;
+
+    fn queue(
+        route: Self::Route,
+        message: Self::Message,
+        options: crate::queue::DispatchOptions,
+        subject: &'static str,
+    ) -> impl Future<Output = Result<()>> + Send {
+        async move {
+            let job = __Deliver::<Self>::new(route, message)?;
+            let mut pending = crate::queue::dispatch(job).display_name(subject);
+            if let Some(connection) = options.connection {
+                pending = pending.on_connection(connection);
+            }
+            if let Some(queue) = options.queue {
+                pending = pending.on_queue(queue);
+            }
+            if let Some(delay) = options.delay {
+                pending = match delay {
+                    crate::queue::Delay::For(duration) => pending.delay(duration),
+                    crate::queue::Delay::Until(time) => pending.delay(time),
+                };
+            }
+            pending.await.map(drop)
+        }
+    }
 
     fn check(_message: &Self::Message) -> Result<()> {
         Ok(())

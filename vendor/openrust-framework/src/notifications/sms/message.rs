@@ -9,14 +9,14 @@ use super::{NotificationResult, delivery};
 pub struct SmsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     id: Option<String>,
-    pub(super) to: String,
+    to: String,
     content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) template: Option<SmsTemplate>,
+    template: Option<SmsTemplate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) template_name: Option<String>,
+    template_name: Option<String>,
 }
 
 /// A provider-approved template and the values used to fill it.
@@ -106,14 +106,12 @@ impl SmsMessage {
         self.id.as_deref()
     }
 
-    #[cfg(feature = "sms")]
-    pub(crate) fn with_id(mut self, id: String) -> Self {
+    pub fn with_id(mut self, id: String) -> Self {
         self.id = Some(id);
         self
     }
 
-    #[cfg(feature = "sms")]
-    pub(crate) fn ensure_id(&mut self) {
+    pub fn ensure_id(&mut self) {
         self.id.get_or_insert_with(message_id);
     }
 
@@ -127,18 +125,25 @@ impl SmsMessage {
         self.from.as_deref()
     }
 
-    #[cfg(feature = "sms")]
-    pub(crate) fn with_from(mut self, from: Option<String>) -> NotificationResult<Self> {
+    pub fn with_from(mut self, from: Option<String>) -> NotificationResult<Self> {
         self.from = from;
         self.validate()?;
         Ok(self)
+    }
+
+    pub fn take_configured_template_name(&mut self) -> Option<String> {
+        self.template_name.take()
+    }
+
+    pub fn approved_template_mut(&mut self) -> Option<&mut SmsTemplate> {
+        self.template.as_mut()
     }
 
     pub fn approved_template(&self) -> Option<&SmsTemplate> {
         self.template.as_ref()
     }
 
-    pub(in crate::notifications) fn validate(&self) -> NotificationResult<()> {
+    pub fn validate(&self) -> NotificationResult<()> {
         international_number(&self.to)?;
         if self
             .from
@@ -165,12 +170,11 @@ impl SmsMessage {
     }
 }
 
-#[cfg(feature = "sms")]
 fn message_id() -> String {
     crate::str::uuid7().to_string()
 }
 
-pub(in crate::notifications) fn international_number(number: &str) -> NotificationResult<&str> {
+pub fn international_number(number: &str) -> NotificationResult<&str> {
     let number = number.trim();
     let digits = number.strip_prefix('+').unwrap_or(number);
     if !(7..=15).contains(&digits.len())

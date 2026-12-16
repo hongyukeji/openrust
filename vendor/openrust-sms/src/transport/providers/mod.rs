@@ -13,9 +13,10 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    http::client::{RequestBuilder, Response},
-    notifications::{NotificationResult, channels::secure_endpoint, delivery},
-    support::facades::Http,
+    NotificationFuture, NotificationResult, delivery,
+    openrust::http::client::{RequestBuilder, Response},
+    openrust::notifications::channels::secure_endpoint,
+    openrust::support::facades::Http,
 };
 
 use super::{SmsDriver, SmsFailure, SmsFailureKind, SmsManager, SmsMessage};
@@ -65,10 +66,7 @@ struct RoutedDriver {
 }
 
 impl SmsDriver for RoutedDriver {
-    fn send(
-        &self,
-        message: SmsMessage,
-    ) -> crate::notifications::NotificationFuture<'_, NotificationResult<Value>> {
+    fn send(&self, message: SmsMessage) -> NotificationFuture<'_, NotificationResult<Value>> {
         Box::pin(async move {
             let digits = self.restriction.number(message.to())?;
             let market = Market::from_digits(&digits);
@@ -213,8 +211,8 @@ fn request() -> NotificationResult<RequestBuilder> {
         .max_response_bytes(64 * 1024))
 }
 
-pub(in crate::notifications) fn checked_response(
-    result: crate::http::client::Result<Response>,
+pub(crate) fn checked_response(
+    result: openrust::http::client::Result<Response>,
 ) -> NotificationResult<Response> {
     let response =
         result.map_err(|_| unknown("The SMS request failed; submission status may be unknown."))?;
@@ -236,9 +234,7 @@ pub(in crate::notifications) fn checked_response(
     Ok(response)
 }
 
-pub(in crate::notifications) fn unknown(
-    reason: &'static str,
-) -> crate::notifications::NotificationError {
+pub(crate) fn unknown(reason: &'static str) -> openrust::notifications::NotificationError {
     delivery(SmsFailure::new(
         SmsFailureKind::SubmissionUnknown,
         None,
@@ -246,11 +242,14 @@ pub(in crate::notifications) fn unknown(
     ))
 }
 
-fn rejected(reason: &'static str, code: Option<&str>) -> crate::notifications::NotificationError {
+fn rejected(
+    reason: &'static str,
+    code: Option<&str>,
+) -> openrust::notifications::NotificationError {
     delivery(SmsFailure::new(SmsFailureKind::Rejected, code, reason))
 }
 
-fn response(result: crate::http::client::Result<Response>) -> NotificationResult<Value> {
+fn response(result: openrust::http::client::Result<Response>) -> NotificationResult<Value> {
     checked_response(result)?
         .json()
         .map_err(|_| unknown("The SMS provider returned an invalid JSON response."))

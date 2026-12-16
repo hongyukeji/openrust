@@ -1,7 +1,7 @@
 use serde_json::Value;
 use url::{Url, form_urlencoded};
 
-use crate::notifications::{NotificationFuture, NotificationResult, delivery};
+use crate::{NotificationFuture, NotificationResult, delivery};
 
 use super::super::{SmsDriver, SmsMessage, SmsTemplateParameters};
 use super::{Market, rejected, request, required, response, rpc_endpoint, unknown};

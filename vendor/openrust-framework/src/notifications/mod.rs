@@ -16,8 +16,6 @@ mod notification_service_provider;
 mod send_queued_notifications;
 pub mod slack;
 pub mod sms;
-#[cfg(feature = "sms")]
-mod sms_delivery;
 
 use std::{error::Error, future::Future, pin::Pin};
 
@@ -28,7 +26,7 @@ pub use facade::NotificationFacade;
 pub use notifiable::Notifiable;
 pub use notification::{Notification, NotificationQueueGuard};
 pub use notification_fake::{NotificationFake, NotificationTarget, RecordedNotification};
-pub use notification_sender::{NotificationEvent, NotificationSender};
+pub use notification_sender::{NotificationEvent, NotificationSender, QueuedNotification};
 pub use notification_service_provider::NotificationServiceProvider;
 pub use send_queued_notifications::SendQueuedNotifications;
 

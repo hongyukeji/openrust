@@ -61,7 +61,7 @@ path = "main.rs"
 doc = false
 
 [features]
-sms = ["openrust/sms"]
+sms = ["dep:openrust-sms"]
 search = ["openrust/search"]
 redis = ["openrust/redis", "openrust-telescope?/redis", "openrust-reverb?/redis"]
 s3 = ["openrust/s3"]
@@ -73,7 +73,7 @@ image = ["openrust/image"]
 avif = ["image", "openrust/avif"]
 grpc = ["openrust/grpc"]
 inertia = ["openrust/inertia"]
-opentelemetry = ["openrust/opentelemetry"]
+opentelemetry = ["openrust/opentelemetry", "openrust-sms?/opentelemetry"]
 minijinja = ["openrust/minijinja"]
 standalone = ["openrust/standalone"]
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
@@ -107,6 +107,7 @@ scout = ["dep:openrust-scout"]
 telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope"]
 
 [dependencies]
+openrust-sms = { path = "vendor/openrust-sms", optional = true }
 jiff = { version = "=0.2.46", features = ["serde"] }
 clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "vendor/openrust-framework" }

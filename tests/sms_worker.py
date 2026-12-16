@@ -103,13 +103,13 @@ def queued_payloads(backend, queue_name, encrypted=False):
     jobs = [json.loads(row) for row in wire.splitlines()]
     if backend == "redis":
         jobs = [json.loads(job["payload"]) for job in jobs]
-    return wire, [job["data"] if encrypted else job["data"]["sms_delivery"]["job"]["payload"] for job in jobs]
+    return wire, [job["data"] if encrypted else job["data"]["payload"]["message"] for job in jobs]
 
 
 def queued_ticket(backend, wire):
     envelope = json.loads(wire.splitlines()[0])
     job = json.loads(envelope["payload"]) if backend == "redis" else envelope
-    return job, job["data"]["sms_delivery"]["ticket"]["id"]
+    return job, job["data"]["payload"]["ticket"]["id"]
 
 
 def delivery_state(binary, env, delivery_id):
@@ -710,7 +710,7 @@ def check_hardened_worker(binary, backend, env, receipts, endpoint):
     for message in messages[1:]:
         run(artisan + ["sms:demo", number, message], env)
     wire, jobs = queued_payloads(backend, queue, encrypted=True)
-    assert len(jobs) == 3 and all(job.get("encrypted_sms_delivery") for job in jobs)
+    assert len(jobs) == 3 and all(job.get("encrypted_delivery") for job in jobs)
     assert all(value not in wire for value in (number, *messages, "shared-worker-secret"))
     worker = env | {"SMS_TEST_LISTENER_FAIL": "1"}
     log = Path(env["APP_BASE_PATH"]) / "storage/logs/app.log"
@@ -727,7 +727,7 @@ def check_hardened_worker(binary, backend, env, receipts, endpoint):
     assert receipts.empty()
     failure = database_rows(database_container(),
         f"SELECT payload FROM failed_jobs WHERE queue = '{queue}'")
-    assert failure.count("encrypted_sms_delivery") == 2 and all(value not in failure for value in (number, *messages))
+    assert failure.count("encrypted_delivery") == 2 and all(value not in failure for value in (number, *messages))
     print(f"{backend}: encrypted payloads, redacted HTTP event, response loss and unproven HTTP 429 stop without retry", flush=True)
 
 
@@ -784,7 +784,7 @@ def check_crash_recovery(binary, backend, env, receipts, provider, endpoint):
                     run(artisan + ["queue:work", "database", "--once", "--tries=3"],
                         options | {"DB_QUEUE": replay_queue})
                     failure = database_rows(db, f"SELECT payload FROM failed_jobs WHERE uuid = '{replay_uuid}'")
-                    assert json.loads(failure)["data"]["sms_delivery"]["ticket"]["id"] == delivery_id
+                    assert json.loads(failure)["data"]["payload"]["ticket"]["id"] == delivery_id
                     assert receipts.empty(), "Concurrent replay submitted the SMS again"
                 process.kill()
                 assert process.wait(timeout=5) == -9
@@ -836,7 +836,7 @@ def check_missing_delivery(binary, backend, env, receipts):
     assert receipts.empty()
     assert delivery_state(binary, env, delivery_id) is None
     failure = database_rows(db, f"SELECT payload FROM failed_jobs WHERE uuid = '{job['uuid']}'")
-    assert json.loads(failure)["data"]["sms_delivery"]["ticket"]["id"] == delivery_id
+    assert json.loads(failure)["data"]["payload"]["ticket"]["id"] == delivery_id
     print(f"{backend}: missing durable cache record blocked original job and manual replay", flush=True)
 
 

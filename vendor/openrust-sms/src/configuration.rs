@@ -1,9 +1,21 @@
 use openrust::config::{ConfigError, Environment, Value};
 use serde_json::json;
 
-use super::env::get;
+fn get(env: &Environment, key: &str, default: impl Into<Value>) -> Result<Value, ConfigError> {
+    let default = default.into();
+    Ok(match env.get_utf8(key)? {
+        None => default,
+        Some(value)
+            if default.is_null()
+                && (value.eq_ignore_ascii_case("null") || value.eq_ignore_ascii_case("(null)")) =>
+        {
+            Value::Null
+        }
+        Some(value) => Value::from(value),
+    })
+}
 
-pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
+pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     Ok(json!({
         /*
         |--------------------------------------------------------------------------

@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-use crate::contracts::config::Repository;
+use openrust::contracts::config::Repository;
 
 use super::{NotificationResult, SmsDriver, SmsSender, delivery, providers};
 
@@ -22,7 +22,7 @@ pub struct SmsManager {
 }
 
 impl SmsManager {
-    pub(in crate::notifications) fn new(config: Arc<dyn Repository>) -> Self {
+    pub(crate) fn new(config: Arc<dyn Repository>) -> Self {
         let manager = Self {
             native_fakes: Default::default(),
             config,
@@ -45,7 +45,7 @@ impl SmsManager {
         self
     }
 
-    pub(crate) fn validate(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
+    pub(crate) fn validate(&self, queues: &openrust::queue::QueueManager) -> Result<(), String> {
         self.select_profile(None)
             .map_err(|error| error.to_string())?;
         if let Some(connection) = self.queue_setting("sms.queue_connection")?

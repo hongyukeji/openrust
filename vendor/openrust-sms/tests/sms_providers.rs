@@ -1,3 +1,6 @@
+use openrust_sms::{
+    Sms, SmsChannel, SmsDeliveryStatus, SmsMessage, SmsSubmissionStatus, SmsTemplate,
+};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -10,11 +13,9 @@ use openrust::{
     container::Callback,
     foundation::Application,
     notifications::{
-        Notifiable, Notification, NotificationResult, NotificationRoute,
-        channels::{Channel, SmsChannel},
-        sms::{SmsDeliveryStatus, SmsMessage, SmsSubmissionStatus, SmsTemplate},
+        Notifiable, Notification, NotificationResult, NotificationRoute, channels::Channel,
     },
-    support::facades::{Notification as Notify, Sms},
+    support::facades::Notification as Notify,
 };
 use serde_json::{Value, json};
 
@@ -200,6 +201,7 @@ async fn sms_builtin_drivers_use_the_provider_protocol_and_market() {
     }}});
     std::fs::write(root.path().join("config.json"), config.to_string()).unwrap();
     let mut app = Application::configure_at(root.path().into())
+        .with_providers(openrust_sms::package_providers())
         .with_config(|base, _| {
             Ok(serde_json::from_slice(&std::fs::read(base.join("config.json")).unwrap()).unwrap())
         })
