@@ -3,11 +3,10 @@ members = ["app", "package"]
 resolver = "3"
 
 [patch.crates-io]
+mysql_async = { path = "../../../../mysql_async" }
+tokio-postgres = { path = "../../../../tokio-postgres" }
 reqwest = { path = "../../../../reqwest" }
 pcre2 = { path = "../../../../pcre2" }
 rav1e = { path = "../../../../rav1e" }
 imgalifier-avif = { path = "../../../../imgalifier-avif" }
-sqlx-sqlite = { path = "../../../../sqlx-sqlite" }
-sqlx-core = { path = "../../../../sqlx-core" }
 crypto-glue = { path = "../../../../crypto-glue" }
-sqlx-mysql = { path = "../../../../sqlx-mysql" }

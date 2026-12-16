@@ -421,6 +421,8 @@ fn register_sync_observer() -> QueueResult<()> {
 
 `JobAttempted` 在該次嘗試的其他事件之後派發，提供 `successful()`、選用的例外訊息，以及實際開始執行時的毫秒耗時。事件攜帶唯讀工作快照。`JobProcessing` 監聽器出錯時按工作重試策略處理。其他監聽器出錯則交由應用程式例外處理器，並保留佇列操作的結果。
 
+Worker 安排重試時會記錄錯誤日誌，不再向例外處理器重複報告。資料庫或 Redis 斷線仍會回報，即使自訂偵測器允許 Worker 繼續執行。
+
 `JobTimedOut` 提供設定的逾時值。OpenRust 取消非同步工作 future，並套用 Worker 的重試策略，包括 `fail_on_timeout`。
 
 逾時導致任務最終失敗時，型別化任務的 `failed` 和直接任務鏈的 `catch` 回呼可用 `error.downcast_ref::<queue::JobTimedOut>()` 取得錯誤，再呼叫 `after()` 讀取實際生效的時限。此錯誤與 `queue::events::JobTimedOut` 事件是不同型別。

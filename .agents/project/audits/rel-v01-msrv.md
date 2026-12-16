@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 6a4d82f68，Windows x64，rel-p0-1990，Docker MySQL 8.4 强制 TLS，REQUIRE_WORKER_MYSQL=1。cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test queue_worker -- artisan_worker_mysql_retries_failures_and_hydrates_context --exact 通过（81.93s，target/tmp/rel-p0-worker-6a4-4.log）。真实 Artisan 子进程两次 KILL CONNECTION，各报告一次原生错误；默认退出后新 Worker 排空，覆盖策略继续消费。普通重试不重复上报，主动释放为 released。框架 cargo tree --locked 普通、构建及开发依赖均无 SQLx。三语内容检查通过；Redis、独立包运行另验。
+
 基于已推送 65f192236，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_testing --test testing_refresh_database -- --test-threads=1。MySQL 8.4 强制 TLS、PostgreSQL 18 独占实例和 SQLite，16 + 24 项全过。迁移管理会话后修复默认线程栈溢出、SQLite 文件占用和重复播种污染，实测 HTTP、Artisan、保存点、异常回收与原库隔离。未调大线程栈。最终日志 target/tmp/rel-p0-manage-65f1-7.log。
 
 基于已推送 d22f2c363，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test testing_mysql_slots --test testing_postgres_slots -- --test-threads=1。MySQL 8.4 强制 TLS 5 项，PostgreSQL 18 6 项，TEST_MYSQL_URL、TEST_POSTGRES_URL 和 REQUIRE 开关，均通过。独立原生连接验证当前库、占用避让、异常退出回滚释放、所有权变化拒绝及重建。日志 target/tmp/rel-p0-slots-d22f.log。仅测试消费者变化，无公开接口变更。

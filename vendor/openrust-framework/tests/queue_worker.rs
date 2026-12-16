@@ -1655,7 +1655,7 @@ fn application(root: &Path) -> Application {
                 println!("queue-policy:reported");
                 ReportDecision::Stop
             });
-            exceptions.report::<sqlx::Error>(|_| {
+            exceptions.report::<mysql_async::Error>(|_| {
                 println!("lost-report:mysql");
                 ReportDecision::Continue
             });
@@ -2153,7 +2153,7 @@ async fn exercise(redis: Option<u16>, database_url: Option<&str>) {
 
 async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, cluster: bool) {
     let id = format!("{:016x}", fastrand::u64(..));
-    let root = TempRoot(std::env::temp_dir().join(format!("openrust-worker-{id}")));
+    let root = TempRoot(std::env::temp_dir().join(format!("queue-worker-{id}")));
     std::fs::create_dir_all(&root.0).unwrap();
     let default_queue = if redis.is_some() && !cluster {
         "redis"
@@ -2179,7 +2179,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         "app": {"locale": "en"},
         "database": {
             "default": "worker", "connections": {"worker":db_config, "models":model_config},
-            "redis": {"options":{"prefix":format!("openrust-worker:{id}:")}, "default":{"port":redis.unwrap_or(6379)}}
+            "redis": {"options":{"prefix":format!("queue-worker:{id}:")}, "default":{"port":redis.unwrap_or(6379)}}
         },
         "cache": {"default":if redis.is_some() {"redis"} else {"file"},"stores":{"redis":{"driver":"redis"},"file":{"driver":"file","path":"control-cache"}}},
         "queue": {
@@ -3007,7 +3007,8 @@ async fn verify_job_attempt_events(
         let stdout = String::from_utf8(output.stdout).unwrap();
         if mode.ends_with("-error") {
             let report = format!("attempt-report:attempt-event:{mode}");
-            assert!(stdout.contains(&report), "{stdout}");
+            let expected = usize::from(mode != "preflight-error");
+            assert_eq!(stdout.matches(&report).count(), expected, "{stdout}");
         }
         if kind == "timeout" {
             assert!(stdout.contains("long-job:timeout:1"), "{stdout}");
@@ -3756,7 +3757,7 @@ async fn verify_max_exceptions(
     }
     assert_eq!(attempts.len(), 2);
     for history in attempts.values() {
-        assert_eq!(history, &["success", "released_after_exception", "failed"]);
+        assert_eq!(history, &["released", "released_after_exception", "failed"]);
     }
     assert_eq!(
         db.table("failed_jobs").count_column("*").await.unwrap(),
@@ -4134,7 +4135,7 @@ async fn verify_mysql_disconnect(
             .unwrap()
             .unwrap();
         assert!(worker.wait().await.unwrap().success(), "{output}");
-        assert!(output.contains("lost-report:mysql"), "{output}");
+        assert_eq!(output.matches("lost-report:mysql").count(), 1, "{output}");
         let rows = json_lines(&output);
         let stop = rows.last().unwrap();
         assert_eq!(stop["exit_code"], 0);

@@ -47,8 +47,6 @@ imgalifier-avif = { path = "vendor/imgalifier-avif" }
 sqlx-sqlite = { path = "vendor/sqlx-sqlite" }
 sqlx-core = { path = "vendor/sqlx-core" }
 crypto-glue = { path = "vendor/crypto-glue" }
-sqlx-mysql = { path = "vendor/sqlx-mysql" }
-sqlx-postgres = { path = "vendor/sqlx-postgres" }
 tokio-postgres = { path = "vendor/tokio-postgres" }
 mysql_async = { path = "vendor/mysql_async" }
 

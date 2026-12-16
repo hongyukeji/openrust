@@ -764,8 +764,10 @@ impl Worker {
             .await;
         }
         if !attempt.handled_failure
-            && !matches!(result, Ok(WorkResult::Retrying))
             && let Some(error) = attempt.cause.as_ref()
+            // 普通重试只记日志；连接故障仍须上报，是否停机由应用策略决定。
+            && (!matches!(result, Ok(WorkResult::Retrying))
+                || crate::database::LostConnectionDetector.caused_by_lost_connection(error))
         {
             self.report_worker_error(error).await;
         }

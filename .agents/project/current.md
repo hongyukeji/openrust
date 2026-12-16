@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：框架已移除 SQLx 开发依赖，Worker 重试时仍报告原生断连，MySQL 强制 TLS 子进程回归通过。独立包夹具同步原生补丁，待验；继续 Redis 与类型化 TLS。
+
 LR-03：托管测试库和自动刷新改用独立原生管理连接，TestApp::close 等待已构建的连接池关闭，测试回调在进入事务前装箱。三库 40 项通过，继续核对 Worker 断连上报及开发依赖。
 
 LR-03：测试槽位已改为独立原生管理会话，MySQL、PostgreSQL 共 11 项通过。余下 database_testing、testing_refresh_database 及 queue_worker 的 SQLx 测试调用。

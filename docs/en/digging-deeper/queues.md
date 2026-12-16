@@ -421,6 +421,8 @@ Listen for `JobProcessing` before the job runs and `JobProcessed` after it retur
 
 `JobAttempted` follows the other events for the attempt. It exposes `successful()`, an optional exception message, and the elapsed milliseconds if execution began. Events carry a read-only job snapshot. A `JobProcessing` listener error follows the normal retry policy. The worker reports errors from the other listeners through the application's exception handler and preserves the queue operation's result.
 
+When the worker schedules a retry, it logs the error without reporting it again to the exception handler. It still reports database and Redis disconnects, even if a custom detector lets the worker continue.
+
 `JobTimedOut` includes the configured timeout. OpenRust cancels the async job future and applies the worker retry policy, including `fail_on_timeout`.
 
 When a timeout ends a job permanently, its typed `failed` callback and the direct chain’s `catch` callback can use `error.downcast_ref::<queue::JobTimedOut>()` and call `after()` to read the effective time limit. This error is distinct from the `queue::events::JobTimedOut` event.
