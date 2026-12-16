@@ -222,6 +222,10 @@ def main():
     env_file = root / ".env"
     event_log = root.parent / "init-full-commands.log"
     assert not env_file.exists(), "验收需要干净的应用源码"
+    console = root / "bootstrap/app.rs"
+    original_console = console.read_text(encoding="utf-8")
+    fixture_include = 'include!("../tests/support/init_full_console.rs");'
+    assert fixture_include not in original_console, "上次验收已修改启动入口，请从干净源码快照重跑"
     web_port = port()
     signature = "initfull" + uuid.uuid4().hex[:10]
     database_url = os.environ["TEST_MYSQL_URL"]
@@ -242,15 +246,13 @@ def main():
     artifacts = root.parent / ("coordination-" + signature)
     artifacts.mkdir()
     env.update(INIT_TEST_ARTIFACTS=str(artifacts), REDIS_QUEUE_RETRY_AFTER="2")
-    console = root / "bootstrap/app.rs"
-    original_console = console.read_text()
     anchor = "    Application::configure()"
     assert original_console.count(anchor) == 1
     if not args.preflight_only:
         console.write_text(original_console.replace(
             anchor, anchor + "\n        .with_routing(|routing, _| { routing.commands(init_full_acceptance_commands); })", 1
         ) + '\nuse openrust::{console::ConsoleError, support::facades::Artisan};\n'
-            + 'include!("../tests/support/init_full_console.rs");\n')
+            + fixture_include + '\n', encoding="utf-8")
 
     # 安装器及其子进程遇到任何 Docker/Compose 调用都失败，夹具自身从进程外准备服务。
     if os.name != "nt":
