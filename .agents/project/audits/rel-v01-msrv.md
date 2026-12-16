@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 3ebc5ca20，Windows x64，rel-p0-1990，Rust 1.99.0 --locked，database_sql 默认 feature。守卫内运行 tests/mysql_tls_smoke.py --client-bin target/tmp/rel-p0-client/mysql-8.4.8-winx64/bin 和 tests/postgres_tls_smoke.py --client-bin target/tmp/rel-p0-client/pgsql/bin。Docker MySQL 8.4 双向 TLS 通过；PostgreSQL 18 首轮 migrate:install 报 database connect failed，底层原因未确认。测试移除快照专用 400ms 连接限制，改用默认值；原建库两组缓存均为零，现分别设 8、0 并查 pg_prepared_statements 验证。重建隔离实例连续两轮各 2 项通过，覆盖双向 TLS、建库、缺身份拒绝导出、SQL 和 PostgreSQL 归档恢复。日志 target/tmp/rel-p0-mysql-3eb-1.log、rel-p0-postgres-3eb-{1,2,3}.log。未覆盖多端点拒连及 Unix 套接字。
+
 源码 27eff64c16ff23a331beca94145c71ca58ed5598（已推送），Cargo.lock SHA256 04828bd5d276875abe9cf6377a5b94e039f1b2ebeff6be09886eff3fe23d1c49，Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test queue_worker，默认 feature。
 
 - REQUIRE_QUEUE_REDIS=1，Docker Redis 8.12.0 单机与 SQLite：artisan_worker_{redis,database}_retries_failures_and_hydrates_context 两项通过（81.39s）。HTTP 派发、真实 Artisan 子进程、预约失效、重试及上下文恢复；代理中断 BLPOP，验证上报、默认 lost_connection 零任务退出及覆盖后继续处理一个任务。日志 target/tmp/rel-p0-redis-27e.log。

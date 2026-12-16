@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：Windows 原生 MySQL、PostgreSQL 双向 TLS 建库与快照通过。修正 PostgreSQL 建库测试重复关闭缓存，增加服务端实证。继续独立包、Unix 关停及多端点验证。
+
 LR-03：27eff64c1 已推送，Windows 最低工具链补验 SQLite、Redis Worker 和三主节点 Redis 限流通过，专用容器和网络已回收。Unix 领取期间关停仍需原生验证。
 
 LR-03：框架已移除 SQLx 开发依赖，Worker 重试时仍报告原生断连，MySQL 强制 TLS 子进程回归通过。独立包夹具同步原生补丁，待验；继续 Redis 与类型化 TLS。

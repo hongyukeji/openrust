@@ -1516,6 +1516,13 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
             .scope(async { Db::connection(Some(name)).unwrap() })
             .await;
         assert!(created.uses_native_driver());
+        let prepared = created
+            .query("SELECT count(*) FROM pg_prepared_statements")
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(prepared > 0, name == "create_native", "{name}");
         assert!(
             created
                 .get_schema_builder()
@@ -1615,8 +1622,7 @@ fn postgres_typed_options_config(
     let mut no_identity = no_key.clone();
     no_identity.ssl_client_cert = None;
     let wrong_name = options.clone().host("localhost");
-    let snapshot = ConnectionConfig::postgres(options.clone().options("-c statement_timeout=1300"))
-        .acquire_timeout(Duration::from_millis(400));
+    let snapshot = ConnectionConfig::postgres(options.clone().options("-c statement_timeout=1300"));
     let snapshot = if let Ok(refused) = std::env::var("TEST_POSTGRES_TYPED_REFUSED_PORT") {
         let host = url.host_str().unwrap();
         snapshot.write(Endpoint::hosts([
@@ -1634,7 +1640,7 @@ fn postgres_typed_options_config(
         "plain": config(options.clone().ssl_mode(SslMode::Disable), true),
         "allow": config(options.clone().ssl_mode(SslMode::Allow), true),
         "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
-        "create_native": config(options.clone().options("-c statement_timeout=1300").database("typed_creation_native"), true),
+        "create_native": config(options.clone().options("-c statement_timeout=1300").statement_cache_capacity(8).database("typed_creation_native"), true),
         "create_uncached": config(options.clone().options("-c statement_timeout=1300").statement_cache_capacity(0).database("typed_creation_uncached"), true),
     });
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
