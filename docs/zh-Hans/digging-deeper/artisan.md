@@ -370,13 +370,15 @@ async fn capture_report() -> Result<(i32, Output), ConsoleError> {
 
 ## 应用初始化 {#complete-installation}
 
-在源码项目运行 `./artisan init`，Windows 使用 `artisan.bat init`。向导读取已有值，引导应用、数据库、缓存、Session 和队列设置，密码隐藏输入，连接检查通过后保存。无交互模式读取项目环境。当前初始化支持 SQLite、MySQL／MariaDB 和 PostgreSQL，以及本地／数据库／Redis 服务和日志／SMTP 邮件和内置短信供应商。API 使用 Sanctum，同时安装频道和 gRPC 注册。Reverb 包自动安装，是否随主应用启动由 REVERB_ENABLED 控制；仅生成缺失的 Reverb 凭据，保留已有值。初始化默认安装全部已支持扩展，应用骨架本身仍保持轻量。
+运行 `./artisan list install` 查看安装命令。使用 `install:init` 交互选择功能，或准备好 MySQL 和 Redis 后执行 `install:full` 非交互安装[完整预设](../getting-started/installation.md)。两个入口均可加 `--dry-run` 查看计划。
+
+在源码项目运行 `./artisan install:init`，Windows 使用 `artisan.bat install:init`。向导读取已有值，引导应用、数据库、缓存、Session 和队列设置，密码隐藏输入，连接检查通过后保存。无交互模式读取项目环境。当前初始化支持 SQLite、MySQL／MariaDB 和 PostgreSQL，以及本地／数据库／Redis 服务和日志／SMTP 邮件和内置短信供应商。API 使用 Sanctum，同时安装频道和 gRPC 注册。Reverb 包自动安装，是否随主应用启动由 REVERB_ENABLED 控制；仅生成缺失的 Reverb 凭据，保留已有值。初始化默认安装全部已支持扩展，应用骨架本身仍保持轻量。
 
 ```sh
-./artisan init --dry-run
-./artisan init
-./artisan init --no-interaction
-./artisan init --extensions=api --no-interaction
+./artisan install:init --dry-run
+./artisan install:init
+./artisan install:init --no-interaction
+./artisan install:init --extensions=api --no-interaction
 ```
 
 `--extensions=all` 是默认集合和向导推荐项，也可选择 `api,broadcasting,reverb,grpc,passport,fortify,passkeys,socialite,precognition,oidc,sso`。`api` 安装 Sanctum；`passport` 自动补选 `api`，`passkeys` 补选 Fortify，`sso` 补选 OIDC 和 Fortify，`reverb` 补选广播频道。后续运行可补装扩展，已配置 Reverb 时须纳入选择。API `/user` 路由保留 `auth:sanctum`，Passport 使用独立 `api` 守卫；已有不兼容守卫会保留并报告冲突。

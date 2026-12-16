@@ -16,7 +16,7 @@ Telescope 将应用诊断信息写入独立数据库表，并提供需要授权�
 
 每个 `watchers.<Name>Watcher.enabled` 开关对应 `TELESCOPE_<NAME>_WATCHER` 环境变量；复合名称用下划线，如 `TELESCOPE_CLIENT_REQUEST_WATCHER`。发布的配置包含各 Watcher 选项。`only_paths`、`ignore_paths`、`ignore_commands` 限制采集范围，路径匹配不含开头斜杠。暂停状态与监控标签使用应用配置的缓存。
 
-`init` 及其内部命令 `init:resources` 默认不采集，避免在数据库和包资源准备完成前访问诊断存储。
+`install:init`、`install:full` 及其内部命令 `install:resources` 默认不采集，避免在数据库和包资源准备完成前访问诊断存储。
 
 ## 授权与过滤 {#authorization}
 

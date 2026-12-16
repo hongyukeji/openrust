@@ -1,5 +1,7 @@
 # 当前交接
 
+安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。
+
 LR-03：已从交付树移除废弃 SQLx MySQL 和 PostgreSQL 源码，钱包仍使用 SQLx SQLite。三库类型化查询已复验。继续 Unix 套接字和 Worker 领取期间关停实测。
 
 Windows x64 空库 init:full 至幂等重跑连续通过，含数据库 Worker 物理清理头像及 HTTP 404。新增动态口令跨副本挑战独立通过，待最终快照平台验收。

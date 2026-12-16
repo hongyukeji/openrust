@@ -1,4 +1,4 @@
-"""验收真正的 init:full、单机访问和两个应用副本。服务由外部夹具提供。"""
+"""验收真正的 install:full、单机访问和两个应用副本。服务由外部夹具提供。"""
 import argparse
 import base64
 import hmac
@@ -177,7 +177,7 @@ def verify_coordination(root, executable, env, cli):
         try:
             wait_for_artifact(artifacts / "migration-ready", lock)
             assert "already running" in cli("migrate", "--isolated=12", "--no-interaction", status=12)
-            interrupted = cli("init:full", status=None)
+            interrupted = cli("install:full", status=None)
             assert "already running" in interrupted and "完整初始化通过" not in interrupted
         finally:
             (artifacts / "migration-release").touch()
@@ -261,7 +261,7 @@ def main():
         if source_entry and os.name != "nt":
             prefix = [str(root / "artisan")]
         else:
-            binary = bootstrap_executable if args[0] == "init:full" else executable
+            binary = bootstrap_executable if args[0] == "install:full" else executable
             prefix = [str(binary), "artisan"]
         command = [*prefix, *args]
         output = subprocess.run(command, cwd=root, env=env | (changes or {}), stdin=subprocess.DEVNULL,
@@ -277,16 +277,16 @@ def main():
     before = manifest.read_bytes()
     protected = [root / "bootstrap/app.rs", *sorted((root / "routes").glob("*.rs"))]
     originals = {path: path.read_bytes() for path in protected}
-    assert "init:full" in cli("list")
-    assert "--dry-run" in cli("init:full", "--help")
-    plan = cli("init:full", "--dry-run")
+    assert "install:full" in cli("list")
+    assert "--dry-run" in cli("install:full", "--help")
+    plan = cli("install:full", "--dry-run")
     assert "user-web" in plan and "webhook-server" in plan and "database=mysql" in plan
     assert "localization-database" in plan and "translate" in plan
     assert "dry run" in plan.lower() and not env_file.exists() and before == manifest.read_bytes()
     assert all(path.read_bytes() == content for path, content in originals.items())
 
     def reject(changes, expected):
-        result = cli("init:full", status=1, changes=changes)
+        result = cli("install:full", status=1, changes=changes)
         assert expected in result, result
         assert not env_file.exists() and before == manifest.read_bytes()
         assert all(path.read_bytes() == content for path, content in originals.items())
@@ -304,10 +304,10 @@ def main():
                "Redis connection check failed")
     if args.preflight_only:
         assert console.read_text() == original_console
-        print("PASS: init:full 预检及失败隔离")
+        print("PASS: install:full 预检及失败隔离")
         return
 
-    assert "完整初始化通过" in cli("init:full", source_entry=True)
+    assert "完整初始化通过" in cli("install:full", source_entry=True)
     if os.name == "nt":
         executable = root / "target" / "artisan-rebuild" / "debug" / "main.exe"
         assert executable.is_file(), executable
@@ -356,9 +356,9 @@ def main():
 
         # 与应用相同配置的独立进程跨进程派发并消费指定的 Redis 队列。
         token = "01" + uuid.uuid4().hex[:24].upper()
-        cli("init:verify", "enqueue", token, changes={"APP_PORT": str(web_port)})
+        cli("install:verify", "enqueue", token, changes={"APP_PORT": str(web_port)})
         cli("queue:work", "redis", f"--queue=openrust:init:{token}", "--once", changes={"APP_PORT": second.rsplit(":", 1)[1]})
-        cli("init:verify", "check", token)
+        cli("install:verify", "check", token)
         verify_avatar(opener, first, second, account["password"], root, cli)
         _, profile = request(opener, first, "/user/profile", 200)
         request(opener, first, "/user/two-factor-authentication", 404, data={}, csrf=csrf(profile))
@@ -373,12 +373,12 @@ def main():
     web_routes = root / "routes/web.rs"
     customized = web_routes.read_text() + extra
     web_routes.write_text(customized)
-    interrupted = cli("init:full", status=None, changes={"CARGO": str(artifacts / "missing-cargo")})
+    interrupted = cli("install:full", status=None, changes={"CARGO": str(artifacts / "missing-cargo")})
     assert "完整初始化通过" not in interrupted
     assert env_file.read_bytes() == completed and web_routes.read_text() == customized
 
     verify_coordination(root, executable, env, cli)
-    assert "完整初始化通过" in cli("init:full")
+    assert "完整初始化通过" in cli("install:full")
     assert web_routes.read_text() == customized
     assert env_file.read_bytes() == completed and manifest.read_bytes() == installed
     assert sorted((root / "database/migrations").glob("*.rs")) == migration_files

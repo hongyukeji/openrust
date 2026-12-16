@@ -6,7 +6,7 @@
 
 ## 启用与配置 {#configuration}
 
-运行 `./artisan init --extensions=webhook-client --no-interaction` 启用此包并执行迁移。使用 `--extensions=webhook-client,webhook-server` 可同时安装接收和发送包，也可在同一列表中加入应用需要的其他扩展。已使用标准 `all` 配置初始化的应用，可再单独执行 Webhook 安装命令。
+运行 `./artisan install:init --extensions=webhook-client --no-interaction` 启用此包并执行迁移。使用 `--extensions=webhook-client,webhook-server` 可同时安装接收和发送包，也可在同一列表中加入应用需要的其他扩展。已使用标准 `all` 配置初始化的应用，可再单独执行 Webhook 安装命令。
 
 将 `webhook-client` 加入根应用 `[features].default`，保留已有 feature，包发现会注册 `WebhookClientServiceProvider`。其他应用也可直接依赖 crate 并注册该 Provider。注册与启动不查询数据库、不联系供应商。
 

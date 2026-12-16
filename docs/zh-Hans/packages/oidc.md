@@ -8,7 +8,7 @@
 cargo +1.99.0 build --locked --features oidc --bin main
 ```
 
-启用包时 `oidc.providers` 默认为空。需要显式选用 `work` 示例时，运行 `./artisan vendor:publish --tag=oidc-config`，在 `config/mod.rs` 的模块声明和配置映射中分别加入 `mod oidc;` 与 `("oidc".to_owned(), oidc::load(env)?),`，然后重新构建；也可显式执行 `init --extensions=oidc` 发布并登记该模板。发布默认保留已有文件，传入 `--force` 才覆盖。
+启用包时 `oidc.providers` 默认为空。需要显式选用 `work` 示例时，运行 `./artisan vendor:publish --tag=oidc-config`，在 `config/mod.rs` 的模块声明和配置映射中分别加入 `mod oidc;` 与 `("oidc".to_owned(), oidc::load(env)?),`，然后重新构建；也可显式执行 `install:init --extensions=oidc` 发布并登记该模板。发布默认保留已有文件，传入 `--force` 才覆盖。
 
 ## 供应商配置 {#configuration}
 

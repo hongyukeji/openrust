@@ -41,7 +41,7 @@ def verify(binary, enabled):
         cached = artisan("config:show", "reverb", overrides={"REVERB_SERVER_PORT": "invalid"})
         assert "9123" in cached
         # Published Rust configuration is generated only after an explicit command.
-        artisan("init:resources", "--extensions=oidc,reverb")
+        artisan("install:resources", "--extensions=oidc,reverb")
         loader = root / "config/mod.rs"
         installed = loader.read_text()
         for name in ["oidc", "reverb"]:
@@ -51,7 +51,7 @@ def verify(binary, enabled):
         custom = root / "config/oidc.rs"
         custom.write_text(custom.read_text() + "\n// application customization\n")
         preserved = custom.read_bytes()
-        artisan("init:resources", "--extensions=oidc,reverb")
+        artisan("install:resources", "--extensions=oidc,reverb")
         assert custom.read_bytes() == preserved
         assert loader.read_text() == installed
         # A generic vendor publication does not silently alter the compiled loader.

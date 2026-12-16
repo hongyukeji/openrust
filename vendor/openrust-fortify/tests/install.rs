@@ -269,7 +269,16 @@ pub(crate) struct User {
     let installed = root.read(path);
     assert!(installed.contains("#[model(table = \"users\", hidden = [\"two_factor_secret\", \"two_factor_recovery_codes\"],)]"));
     assert!(!installed.contains("derive(Clone)"));
-    assert_eq!(installed.matches("#[serde(skip)]").count(), 2);
+    assert_eq!(installed.matches("#[serde(skip)]").count(), 5);
+    for field in [
+        "password",
+        "remember_token",
+        "two_factor_secret",
+        "two_factor_recovery_codes",
+        "two_factor_confirmed_at",
+    ] {
+        assert!(installed.contains(&format!("#[serde(skip)]\n    pub {field}:")));
+    }
     assert!(installed.contains("impl openrust_fortify::TwoFactorAuthenticatable for User {}"));
     assert_eq!(
         kernel
@@ -317,7 +326,7 @@ async fn user_web_preset_registers_optional_resources_and_preserves_edits() {
             kernel
                 .handle(
                     &[
-                        "init:resources".into(),
+                        "install:resources".into(),
                         "--extensions=user-web,api,fortify".into(),
                         "--no-interaction".into()
                     ],
@@ -398,7 +407,7 @@ async fn user_web_preset_registers_optional_resources_and_preserves_edits() {
         kernel
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-web,api,fortify".into(),
                     "--force".into()
                 ],
@@ -423,7 +432,7 @@ async fn api_user_preset_keeps_email_landing_without_full_ui() {
         kernel
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-api,api,fortify".into()
                 ],
                 &mut output
@@ -459,7 +468,7 @@ async fn conflicting_user_presets_fail_before_publishing() {
         kernel
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-web,user-api".into()
                 ],
                 &mut output
@@ -491,7 +500,7 @@ async fn user_preset_extends_a_previously_installed_fortify_provider_list() {
         root.user_kernel()
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-web,api,fortify".into()
                 ],
                 &mut output
@@ -527,7 +536,7 @@ async fn user_preset_rejects_unknown_provider_layout_before_publishing() {
         root.user_kernel()
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-api,api,fortify".into()
                 ],
                 &mut output
@@ -553,7 +562,7 @@ async fn user_preset_keeps_the_public_api_information_route_and_adds_authenticat
             root.user_kernel()
                 .handle(
                     &[
-                        "init:resources".into(),
+                        "install:resources".into(),
                         "--extensions=user-api,api,fortify".into()
                     ],
                     &mut output
@@ -578,7 +587,7 @@ async fn user_preset_preserves_current_password_and_registration_actions() {
     assert_eq!(
         kernel
             .handle(
-                &["init:resources".into(), "--extensions=fortify".into()],
+                &["install:resources".into(), "--extensions=fortify".into()],
                 &mut output
             )
             .await,
@@ -595,7 +604,7 @@ async fn user_preset_preserves_current_password_and_registration_actions() {
             kernel
                 .handle(
                     &[
-                        "init:resources".into(),
+                        "install:resources".into(),
                         "--extensions=user-web,api,fortify".into()
                     ],
                     &mut output
@@ -655,7 +664,7 @@ async fn user_resource_inline_module_is_rejected_before_user_files_are_modified(
         root.user_kernel()
             .handle(
                 &[
-                    "init:resources".into(),
+                    "install:resources".into(),
                     "--extensions=user-api,api,fortify".into()
                 ],
                 &mut output
@@ -675,7 +684,7 @@ async fn deletion_action_wiring_survives_first_repeat_and_forced_resource_instal
     let mut kernel = root.user_kernel();
     for force in [false, false, true] {
         let mut args = vec![
-            "init:resources".into(),
+            "install:resources".into(),
             "--extensions=user-web,api,fortify".into(),
             "--no-interaction".into(),
         ];
@@ -711,7 +720,7 @@ async fn api_passkeys_publish_local_client_without_management_views_and_preserve
     let root = Root::new();
     let mut kernel = root.user_kernel();
     let args = vec![
-        "init:resources".into(),
+        "install:resources".into(),
         "--extensions=user-api,api,fortify,passkeys".into(),
         "--no-interaction".into(),
     ];
@@ -776,7 +785,7 @@ async fn user_resource_preflight_rejects_colliding_prefix_before_user_files_are_
     let result = kernel
         .handle(
             &[
-                "init:resources".into(),
+                "install:resources".into(),
                 "--extensions=user-web,api,fortify".into(),
                 "--no-interaction".into(),
             ],

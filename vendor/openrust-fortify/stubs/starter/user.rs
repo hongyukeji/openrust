@@ -9,7 +9,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         | 用户套件与认证功能
         |--------------------------------------------------------------------------
         |
-        | 套件由 artisan init 显式安装。完整网页与仅 API 使用同一认证后端。
+        | 套件由 artisan install:init 显式安装。完整网页与仅 API 使用同一认证后端。
         | 注册和邮箱验证默认开启，2FA 与 Passkeys 由开发者按需启用。
         |
         */

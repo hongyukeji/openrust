@@ -227,9 +227,9 @@ async fn management_commands_use_their_independently_bound_repositories() {
 #[tokio::test]
 async fn initialization_commands_do_not_initialize_or_write_diagnostic_storage() {
     for (arguments, ignored, fail, status) in [
-        (vec!["init", "--dry-run"], true, false, 1),
+        (vec!["install:init", "--dry-run"], true, false, 1),
         (
-            vec!["init:resources", "--extensions", "api"],
+            vec!["install:resources", "--extensions", "api"],
             true,
             false,
             1,

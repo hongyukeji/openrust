@@ -6,7 +6,7 @@ The optional `openrust-webhook-client` package supplies named configuration, typ
 
 ## Enable and configure {#configuration}
 
-Run `./artisan init --extensions=webhook-client --no-interaction` to enable this package and apply its migrations. Select `--extensions=webhook-client,webhook-server` to install both packages together. Add other application extensions to the same list as needed. For an application initialized with the standard `all` profile, run the Webhook command afterward.
+Run `./artisan install:init --extensions=webhook-client --no-interaction` to enable this package and apply its migrations. Select `--extensions=webhook-client,webhook-server` to install both packages together. Add other application extensions to the same list as needed. For an application initialized with the standard `all` profile, run the Webhook command afterward.
 
 Add `webhook-client` to the root application’s `[features].default` list, preserving existing features; package discovery registers `WebhookClientServiceProvider`. Other applications may depend on the crate and register that provider directly. Registration and boot do not query a database or contact a supplier.
 

@@ -37,7 +37,7 @@ cp "$(rustc +1.99.0 --print sysroot)/share/doc/rust/COPYRIGHT-library.html" rele
 
 ### 使用已有 MySQL 和 Redis 完整初始化
 
-新应用配置 MySQL 和 Redis 连接后，在源码目录执行一次 `./artisan init:full`。Windows 使用 `artisan.bat init:full`。命令构建应用，以互斥方式执行迁移，并验证 HTTP、Artisan 和 Redis Worker。连接配置和只读预览见[安装指南](installation.md#complete-initialization)。
+新应用配置 MySQL 和 Redis 连接后，在源码目录执行一次 `./artisan install:full`。Windows 使用 `artisan.bat install:full`。命令构建应用，以互斥方式执行迁移，并验证 HTTP、Artisan 和 Redis Worker。连接配置和只读预览见[安装指南](installation.md#complete-initialization)。
 
 单机和多副本使用同一份应用产物。同一部署的各个进程共享 MySQL、Redis、Redis 键前缀和 `APP_KEY`。需要跨副本访问的文件使用共享存储。发布多个副本时协调迁移和调度，由部署层配置负载均衡及 TLS。
 

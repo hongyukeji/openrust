@@ -157,8 +157,8 @@ def run():
         env.pop(key, None)
 
     def cli(*args, success=True):
-        result = subprocess.run([str(binary), "artisan", *args], cwd=generated, env=env, capture_output=True, timeout=900 if args[0] == "init" else 30)
-        if args[0] == "init":
+        result = subprocess.run([str(binary), "artisan", *args], cwd=generated, env=env, capture_output=True, timeout=900 if args[0] == "install:init" else 30)
+        if args[0] == "install:init":
             with (source.parent / "init-auth-steps.log").open("ab") as log:
                 log.write(("RUN " + " ".join(args) + "\n").encode() + result.stdout + result.stderr)
         if success:
@@ -181,11 +181,11 @@ def run():
                             QUEUE_CONNECTION="sync", SMS_DRIVER="log", REVERB_ENABLED="false")
             settings.pop("APP_BASE_PATH", None)
             settings.pop("APP_KEY", None)
-            # Generate APP_KEY through init, then read it from the application's own file.
+            # Generate APP_KEY through install:init, then read it from the application's own file.
             env.pop("APP_KEY")
             (generated / ".env").write_text("\n".join(key + "=" + json.dumps(value) for key, value in settings.items()) + "\n")
             (generated / ".env").chmod(0o600)
-            result = cli("init", "--no-interaction")
+            result = cli("install:init", "--no-interaction")
             (source.parent / "init-auth-first.log").write_text(result)
             assert "Application initialized" in result and "Loading selected package installers" in result
             assert "external configuration pending" in result
@@ -213,7 +213,7 @@ def run():
             assert '"driver": "passport"' in (generated / "config/auth.rs").read_text()
             assert '"views":false' in (generated / "config/fortify.rs").read_text()
             assert '"email-verification"' in (generated / "config/fortify.rs").read_text()
-            for command in [("init", "--no-interaction"), ("init", "--force", "--without-migration", "--no-interaction"),
+            for command in [("install:init", "--no-interaction"), ("install:init", "--force", "--without-migration", "--no-interaction"),
                             ("passport:install", "--without-migration-prompt", "--no-interaction"), ("fortify:install",)]:
                 result = cli(*command)
                 if "--without-migration" in command:
@@ -223,17 +223,17 @@ def run():
             auth = generated / "config/auth.rs"
             original_auth = auth.read_text()
             auth.write_text(original_auth.replace('"driver": "passport"', '"driver": "session"'))
-            cli("init", "--extensions=passport", "--no-interaction", success=False)
+            cli("install:init", "--extensions=passport", "--no-interaction", success=False)
             assert '"api": {"driver": "session"' in auth.read_text()
             auth.write_text(original_auth)
             key = generated / "storage/oauth-public.key"
             saved_key = key.read_bytes(); saved_mode = key.stat().st_mode & 0o777; key.unlink()
-            cli("init", "--extensions=passport", "--force", "--no-interaction", success=False)
+            cli("install:init", "--extensions=passport", "--force", "--no-interaction", success=False)
             assert not key.exists()
             key.write_bytes(saved_key)
             key.chmod(saved_mode)
             assert identity() == retained
-            print("init default all: bootstrap/final build/migrate; pristine HTTP; repeat/force/key/migration preservation; individual installers; guard conflict and incomplete pair PASS", flush=True)
+            print("install:init default all: bootstrap/final build/migrate; pristine HTTP; repeat/force/key/migration preservation; individual installers; guard conflict and incomplete pair PASS", flush=True)
         assert "Install all of the Fortify resources" in cli("fortify:install", "--help")
         cli("fortify:install", "--force", success=False)
         assert "Fortify scaffolding installed successfully." in cli("fortify:install")

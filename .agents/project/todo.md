@@ -1,8 +1,10 @@
 # 项目待办
 
-P0 init:full：Windows x64 空库安装、双副本会话、头像读写及异步清理、双因素恢复码、故障恢复、迁移互斥、调度去重及幂等重跑连续通过。动态口令挑战独立通过，待最终发布快照复验。
+- [x] LR-01 安装命令统一到 `install:init` 和 `install:full`。复用安装引擎，验收命令列表、帮助、旧名拒绝、交互选择、预检、干净安装、单机、双副本与重跑。见[安装账本](audits/00-03/init-full.md)。
 
-P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握手中途取消和超时、默认关闭、显式启用、包发现、发布与 SQLite 已验。默认源码全新构建、初始化、Worker 重启及 HTTP 已验；安装器及 init:full 另验。
+P0 install:full：此前 Windows x64 以旧入口 init:full 验证空库安装、双副本会话、头像读写及异步清理、双因素恢复码、故障恢复、迁移互斥、调度去重及幂等重跑连续通过。动态口令挑战独立通过，待最终发布快照复验。
+
+P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握手中途取消和超时、默认关闭、显式启用、包发现、发布与 SQLite 已验。默认源码全新构建、初始化、Worker 重启及 HTTP 已验；安装器及 install:full 另验。
 
 P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连、Redis 集群限流、Windows MySQL 与 PostgreSQL 类型化双向 TLS 建库及快照、PostgreSQL 混合拒连写端已验。补验 Unix 领取期间关停。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
 
@@ -24,9 +26,9 @@ LR-03：原生事务池的显式驱动选择与默认值已统一；继续处理
 
 P0 Worker：Windows x64 四后端进程恢复已验；保留 Unix 专属分支、多节点、最终平台 Release 复验，见 [最低工具链](audits/rel-v01-msrv.md)。
 
-P0：默认空 feature 的 Windows x64 源码安装、迁移与启动已验，见 [最低工具链](audits/rel-v01-msrv.md)。保留 init:full、Worker 在途任务恢复、最终平台 Release 和交付制品验收。
+P0：默认空 feature 的 Windows x64 源码安装、迁移与启动已验，见 [最低工具链](audits/rel-v01-msrv.md)。保留 install:full、Worker 在途任务恢复、最终平台 Release 和交付制品验收。
 
-P0 LR-03：三库 Artisan 初始化写端点已验。继续全新应用安装到启动、init:full、服务端驱动 SQLx 池迁移。
+P0 LR-03：三库 Artisan 初始化写端点已验。继续全新应用安装到启动、install:full、服务端驱动 SQLx 池迁移。
 
 P0 LR-03：框架 SQLite 初始化和依赖迁移已验，继续 MySQL/PostgreSQL 初始化检查、连接池和独立安装实测。可选钱包扩展的 SQLx SQLite 依赖另行处理。
 

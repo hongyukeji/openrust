@@ -1,4 +1,4 @@
-"""在独立源码快照中验收 init 的环境文件写入；禁止传入工作树或已有部署。"""
+"""在独立源码快照中验收 install:init 的环境文件写入；禁止传入工作树或已有部署。"""
 import argparse
 import os
 from pathlib import Path
@@ -23,14 +23,14 @@ def main():
                         'MAIL_FROM_NAME="${APP_NAME}" # preserve reference\n')
     runtime = {k: v for k, v in os.environ.items() if not k.startswith(('APP_', 'DB_', 'MAIL_', 'CACHE_', 'SESSION_', 'QUEUE_', 'GRPC_', 'REVERB_'))}
     runtime.update(APP_BASE_PATH=str(source))
-    subprocess.run([str(args.binary.resolve()), 'artisan', 'init', '--extensions=grpc',
+    subprocess.run([str(args.binary.resolve()), 'artisan', 'install:init', '--extensions=grpc',
                     '--without-migration', '--no-interaction'], cwd=source, env=runtime, check=True)
     text = env_path.read_text()
     assert 'MAIL_FROM_NAME="${APP_NAME}" # preserve reference\n' in text
     assert text.count('APP_KEY=base64:') == 1
     assert 'APP_NAME="Environment init"\n' in text
     assert env_path.with_name('.env.lock').is_file()
-    print('PASS: real init preserves references, generates a key, rebuilds and clears configuration cache')
+    print('PASS: real install:init preserves references, generates a key, rebuilds and clears configuration cache')
 
 
 if __name__ == '__main__':

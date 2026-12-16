@@ -32,7 +32,7 @@ pub(super) fn api_prefix_startup_error(
 ) -> Option<ConsoleError> {
     if !arguments
         .iter()
-        .any(|argument| argument == "init" || argument == "init:full")
+        .any(|argument| argument == "install:init" || argument == "install:full")
     {
         return None;
     }
@@ -46,8 +46,8 @@ pub(super) fn api_prefix_startup_error(
         .ok()?;
     let (command, matches) = matches.subcommand()?;
     let full = match command {
-        "init" => false,
-        "init:full" => true,
+        "install:init" => false,
+        "install:full" => true,
         _ => return None,
     };
     let extensions = Extensions::selected(matches, full).ok()?;
@@ -60,8 +60,8 @@ pub(super) fn api_prefix_startup_error(
 }
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
-    let mut syntax =
-        clap::Command::new("init").about("Configure, install and initialize the application");
+    let mut syntax = clap::Command::new("install:init")
+        .about("Configure, install and initialize the application");
     for (name, help) in [
         (
             "force",
@@ -96,7 +96,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .help("安装用户套件：full 完整网页与用户 API，api 仅用户 API 和必要邮件落地页"),
     );
     artisan.add_command(Box::new(InitCommand(CommandDefinition::new(syntax), false)))?;
-    let full = clap::Command::new("init:full")
+    let full = clap::Command::new("install:full")
         .about("使用已有 MySQL 和 Redis 非交互式初始化完整应用")
         .arg(
             clap::Arg::new("dry-run")
@@ -113,7 +113,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(InitCommand(CommandDefinition::new(full), true)))?;
     full::register(artisan)?;
     artisan.add_command(Box::new(ResourcesCommand(CommandDefinition::new(
-        clap::Command::new("init:resources")
+        clap::Command::new("install:resources")
             .hide(true)
             .arg(
                 clap::Arg::new("extensions")
@@ -463,7 +463,7 @@ impl Command for InitCommand {
                         extensions.names.join(",")
                     };
                     let mut args = vec![
-                        "init:resources",
+                        "install:resources",
                         "--extensions",
                         &selection,
                         "--no-interaction",
@@ -1366,7 +1366,7 @@ async fn install_resources(
         .await
         .map_err(|error| ConsoleError::new(error.to_string()))?;
     // Resolve every required service before publishing any package resources.
-    let services = extensions.services().into_iter().map(|name| registry.get(name).ok_or_else(|| ConsoleError::new(format!("The {name} installer is unavailable. Enable the corresponding application feature and package discovery, then retry init.")))).collect::<Result<Vec<_>, _>>()?;
+    let services = extensions.services().into_iter().map(|name| registry.get(name).ok_or_else(|| ConsoleError::new(format!("The {name} installer is unavailable. Enable the corresponding application feature and package discovery, then retry install:init.")))).collect::<Result<Vec<_>, _>>()?;
     for service in services {
         service(
             installation,

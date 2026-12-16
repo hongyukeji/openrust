@@ -1,5 +1,16 @@
 # Artisan 完整初始化验收
 
+## 2026-12-16 · 安装命令统一
+
+基于 `3dbc52fc9` 的独立 macOS 源码快照，只纳入命令改名和对应测试、文档。当前使用 `install:init` 交互选择功能，`install:full` 安装非交互完整预设。内部资源和探测子命令随之调整。以下历史记录中的旧名仅用于追溯当时的运行结果。
+
+- `cargo test --locked -p openrust --test init` 通过 24 项。真实进程 `artisan list install`、`help install:init`、`help install:full` 和 `install:init --extensions=grpc --dry-run` 均退出 0。旧入口 `init`、`init:full` 直接运行、加 `--dry-run` 或通过 help 查询均退出 1，环境文件未变化，未获取安装锁。
+- 独立伪终端执行 `artisan install:init`，选择 grpc，完成 12 次提示并核对计划，在应用前取消，退出 1，未创建 .env。
+- `cargo build --locked -p openrust --bin main` 后由外部夹具准备空 MySQL 8.4.13 和 Redis 8.12.2。执行 `python3 -B tests/mysql_acceptance.py -- python3 -B tests/init_full_acceptance.py` 通过。覆盖命令发现、预检失败隔离、真实 `./artisan install:full`、重新编译、单机注册登录、双副本共享会话、头像清理、动态口令、Worker 强杀恢复、迁移互斥、调度去重及幂等重跑。安装器未调用 Docker 或 Compose，未发送外部付费请求。
+- 独立快照通过全仓格式检查和涉及的库及测试目标的严格 Clippy。Telescope 的 custom_storage 通过 4 项，Fortify 的 install 通过 16 项，包含逐字段核对密码、记住登录令牌及三个双因素认证字段的序列化排除规则。
+- 独立快照扩大全目标检查时，Fortify 的 starter_ui.rs 第 5224 行重复加载用户模型，框架的 database_sql.rs 第 801 行触发 let_and_return。两处修正属于另批在途工作。包含该批改动的工作区快照通过 cargo clippy --workspace --all-targets --locked -- -D warnings 和 24 项安装测试，不能据此认定本次独立提交已通过全仓严格检查。
+- Windows 终端脚本同步改名，未在 Windows 上重跑。未以本轮结果替代其他分支或未提交骨架的验收。
+
 交付契约见[完整初始化计划](../../plans/archive/init-full.md)。该入口复用 OpenRust 的源码安装器、包发现、原生迁移和 Redis 锁。独立 HTTP、Artisan 与 Worker 子进程使用最终应用产物验证基础链路。安装步骤延续[历史初始化验收](init.md)中的配置优先级、资源发布、失败重跑和迁移隔离契约。
 
 `--dry-run` 的只读边界从 Artisan 运行开始。源码入口 `./artisan` 使用既有 `cargo run` 启动命令，首次运行可能生成 CLI 编译产物。预览自身不写应用配置或脚手架，也不连接外部服务。

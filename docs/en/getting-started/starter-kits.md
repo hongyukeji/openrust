@@ -7,9 +7,9 @@ The explicit user starter installs native Fortify actions, safe resources, Blade
 ## Available entry points {#available-entry-points}
 
 ```shell
-./artisan init --starter-kit=full --extensions=api,fortify
+./artisan install:init --starter-kit=full --extensions=api,fortify
 # Headless APIs, with minimal browser pages for email links:
-./artisan init --starter-kit=api --extensions=api,fortify
+./artisan install:init --starter-kit=api --extensions=api,fortify
 ```
 
 Run from a configured application with its database and mail settings. The command publishes resources, registers providers, rebuilds and offers migrations. In automation use `--no-interaction` after configuring the environment. `all` does not implicitly install the user starter. Choose one preset.
@@ -547,7 +547,7 @@ Without external files, the API returns204 and the HTML form redirects to login.
 
 ## User-kit passkey pages {#user-passkey-pages}
 
-Install the full user kit together with the optional passkeys extension: `./artisan init --starter-kit=full --extensions=api,fortify,passkeys`. Keep `USER_PASSKEYS=true` in the application environment, configure the public `APP_URL` and the relying party / allowed origins in `config/passkeys.rs`, then run the generated migrations. Production needs HTTPS; localhost is suitable for local development. This feature uses the fixed native passkey actions and a locally bundled client, without a runtime CDN or npm installation. Keep the published `public/vendor/user-starter/passkeys.NOTICE` with the bundle.
+Install the full user kit together with the optional passkeys extension: `./artisan install:init --starter-kit=full --extensions=api,fortify,passkeys`. Keep `USER_PASSKEYS=true` in the application environment, configure the public `APP_URL` and the relying party / allowed origins in `config/passkeys.rs`, then run the generated migrations. Production needs HTTPS; localhost is suitable for local development. This feature uses the fixed native passkey actions and a locally bundled client, without a runtime CDN or npm installation. Keep the published `public/vendor/user-starter/passkeys.NOTICE` with the bundle.
 
 The account page links to `/user/passkeys`. Confirm your identity, enter a device name and register a passkey. The login and confirmation pages offer a passkey button. A passkey login still requires TOTP or a recovery code when two-factor authentication is enabled. Enrollment and deletion use the same user transaction and recent confirmation policy as other sensitive account changes. Revoking the passkey that confirmed the session invalidates that confirmation on the next sensitive request. Passwordless accounts must confirm with a bound passkey or safely establish a local password through the email reset flow; the UI does not skip confirmation.
 
@@ -555,7 +555,7 @@ The bundled client uses the native `/user/passkeys/options`, `/user/passkeys`, `
 
 ## Passkeys for Token Clients {#user-passkey-api}
 
-Install `./artisan init --starter-kit=api --extensions=api,fortify,passkeys` for an API-only application, or use the full preset. Set `USER_PASSKEYS=true`, a valid public `APP_URL` and relying party settings, then migrate. Keep a non-empty API prefix when enabling passkeys, because the native session routes reserve `/user/passkeys`. `/api/admin` is supported through `API_PREFIX`. The client and its NOTICE are published for both presets; `vendor:publish --tag=user-kit-passkeys-client` is also available. Repeat installation keeps edits; explicit `--force` replaces selected resources.
+Install `./artisan install:init --starter-kit=api --extensions=api,fortify,passkeys` for an API-only application, or use the full preset. Set `USER_PASSKEYS=true`, a valid public `APP_URL` and relying party settings, then migrate. Keep a non-empty API prefix when enabling passkeys, because the native session routes reserve `/user/passkeys`. `/api/admin` is supported through `API_PREFIX`. The client and its NOTICE are published for both presets; `vendor:publish --tag=user-kit-passkeys-client` is also available. Repeat installation keeps edits; explicit `--force` replaces selected resources.
 
 The routes below follow the API prefix and return the regular ApiResult envelope. Enrollment and deletion require `account:update` and a recent `factors` proof; listing requires `account:read`. Confirmation binds its result to the current credential and requested purpose. Options and submissions use an opaque, expiring, single-use `challenge` handle; full server state stays in the existing challenge store. The credential ID, public key and JSON proof metadata never become private authenticator keys. Do not put credentials or challenges in URLs.
 
@@ -631,7 +631,7 @@ Normal application `lang/<locale>.json` files can override native error sentence
 
 ## Third-party accounts {#user-socialite}
 
-Install the optional integration with `./artisan init --starter-kit=full --extensions=api,fortify,socialite`; replace `full` with `api` for token clients without account pages. In the application's Cargo default features retain `fortify`, `sanctum` and `socialite` alongside existing features. The installed kit adds its Socialite feature forwarding; standalone Socialite does not install the user kit.
+Install the optional integration with `./artisan install:init --starter-kit=full --extensions=api,fortify,socialite`; replace `full` with `api` for token clients without account pages. In the application's Cargo default features retain `fortify`, `sanctum` and `socialite` alongside existing features. The installed kit adds its Socialite feature forwarding; standalone Socialite does not install the user kit.
 
 Edit the generated `config/user.rs` group:
 
@@ -712,7 +712,7 @@ Before registering the kit's user routes, its Provider validates the selected av
 
 These checks inspect local configuration and construct existing adapters; they do not send email, upload objects or contact OAuth providers to prove production credentials. Source layout checks run before the corresponding installer edits. Rust configuration added by installation takes effect after rebuilding; if boot or migration fails, fix the reported configuration and rerun the command. Preserve the generated files for review rather than treating a partial installation as ready.
 
-Use `./artisan init --starter-kit=full --extensions=api,fortify` on macOS/Linux. In Windows CMD or PowerShell, use `.\artisan.bat init --starter-kit=full --extensions=api,fortify`; replace `full` with `api` for the API preset. Both launchers use the same command and providers. See [resource cleanup](#resource-cleanup) for the required Worker command.
+Use `./artisan install:init --starter-kit=full --extensions=api,fortify` on macOS/Linux. In Windows CMD or PowerShell, use `.\artisan.bat install:init --starter-kit=full --extensions=api,fortify`; replace `full` with `api` for the API preset. Both launchers use the same command and providers. See [resource cleanup](#resource-cleanup) for the required Worker command.
 
 A valid `APP_KEY` provided only by the process environment is used for validation and skips key generation. The installer never copies that deployment secret into `.env`. Unset an empty process variable before asking the installer to generate a key. Process overrides for `APP_CIPHER` and `APP_PREVIOUS_KEYS` are validated as part of the same encryption configuration and are also kept out of `.env`.
 

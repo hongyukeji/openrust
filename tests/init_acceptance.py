@@ -1,4 +1,4 @@
-"""隔离源码中验证 init、重复执行和初始化后的真实 HTTP；由 mysql_acceptance.py 提供数据库。"""
+"""隔离源码中验证 install:init、重复执行和初始化后的真实 HTTP；由 mysql_acceptance.py 提供数据库。"""
 import json
 import hashlib
 import re
@@ -99,7 +99,7 @@ def main():
     initial_binary = Path(os.environ['INIT_BINARY'])
     initial_extensions = ['--extensions=api,broadcasting,reverb,grpc'] if os.environ.get('INIT_TEST_INTEGRATIONS') else ['--extensions=api']
     with (stage / 'init.log').open('w') as log:
-        subprocess.run([str(initial_binary), 'artisan', 'init', '--no-interaction', *initial_extensions], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
+        subprocess.run([str(initial_binary), 'artisan', 'install:init', '--no-interaction', *initial_extensions], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     if initial_extensions == ['--extensions=api']:
         assert not (source / 'routes/channels.rs').exists()
         assert not (source / 'routes/grpc.rs').exists()
@@ -119,7 +119,7 @@ def main():
     with (source / '.env').open('a') as changed:
         changed.write('\nAPI_PREFIX=api/admin\n')
     with (stage / 'repeat.log').open('w') as log:
-        subprocess.run([str(binary), 'artisan', 'init', '--extensions=api,broadcasting,reverb,grpc', '--force', '--no-interaction'], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
+        subprocess.run([str(binary), 'artisan', 'install:init', '--extensions=api,broadcasting,reverb,grpc', '--force', '--no-interaction'], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     assert (source / 'routes/channels.rs').is_file()
     assert (source / 'routes/grpc.rs').is_file()
     assert key_lines == [line for line in (source / '.env').read_text().splitlines() if line.startswith('APP_KEY=')]
@@ -128,7 +128,7 @@ def main():
     assert 'API_PREFIX=api' in (source / '.env').read_text()
     if os.environ.get('INIT_TEST_INTERACTIVE'):
         master, slave = pty.openpty()
-        interactive = subprocess.Popen([str(binary), 'artisan', 'init'], cwd=source, env=runtime, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        interactive = subprocess.Popen([str(binary), 'artisan', 'install:init'], cwd=source, env=runtime, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         os.close(slave)
         deadline = time.monotonic() + 120
         transcript = bytearray()
@@ -152,7 +152,7 @@ def main():
                     pending = b''
                     answers += 1
             interactive.wait(timeout=10)
-            assert interactive.returncode == 0, 'interactive init failed'
+            assert interactive.returncode == 0, 'interactive install:init failed'
             assert answers >= 16, answers
             assert b'DB_PASSWORD [Enter keeps existing value]' in transcript
             (stage / 'interactive.log').write_bytes(transcript)
@@ -168,7 +168,7 @@ def main():
     try:
         (source / '.env').write_text(saved_env + '\nDB_PREFIX=' + 'x' * 100 + '\n')
         with (stage / 'migration-failure.log').open('w') as log:
-            failure = subprocess.run([str(binary), 'artisan', 'init', '--extensions=api,broadcasting,reverb,grpc', '--no-interaction'], cwd=source, env=runtime, stdout=log, stderr=subprocess.STDOUT)
+            failure = subprocess.run([str(binary), 'artisan', 'install:init', '--extensions=api,broadcasting,reverb,grpc', '--no-interaction'], cwd=source, env=runtime, stdout=log, stderr=subprocess.STDOUT)
         assert failure.returncode != 0, 'migration failure must not be reported as successful initialization'
         assert (source / 'routes/api.rs').is_file()
         assert migrations == sorted((source / 'database/migrations').glob('*.rs'))
@@ -180,7 +180,7 @@ def main():
     (source / '.env.acceptance').write_text(selected)
     (source / '.env.acceptance').chmod(0o600)
     with (stage / 'selected-environment.log').open('w') as log:
-        subprocess.run([str(binary),'artisan','init','--extensions=api,broadcasting,reverb,grpc','--env=acceptance','--force','--no-interaction'],cwd=source,env=runtime,stdout=log,stderr=subprocess.STDOUT,check=True)
+        subprocess.run([str(binary),'artisan','install:init','--extensions=api,broadcasting,reverb,grpc','--env=acceptance','--force','--no-interaction'],cwd=source,env=runtime,stdout=log,stderr=subprocess.STDOUT,check=True)
     assert (source / '.env').read_bytes()==default_environment
     selected_keys=[line for line in (source / '.env.acceptance').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert len(selected_keys)==1 and selected_keys[0]!='APP_KEY='
@@ -247,7 +247,7 @@ def main():
                         received += ws.recv(8192)
                     assert b'pusher:connection_established' in received
                 print('PASS: embedded Reverb WebSocket 101 / connection_established, generated credentials preserved; SMTP connection checks without sending mail')
-            print('PASS: init -> migrations -> repeated init preserves key and migrations -> cargo run -> /up 200, / 200, /api/admin/user 401')
+            print('PASS: install:init -> migrations -> repeated install:init preserves key and migrations -> cargo run -> /up 200, / 200, /api/admin/user 401')
         finally:
             os.killpg(process.pid, signal.SIGINT)
             try:

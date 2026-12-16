@@ -7,9 +7,9 @@
 ## 可用入口 {#available-entry-points}
 
 ```shell
-./artisan init --starter-kit=full --extensions=api,fortify
+./artisan install:init --starter-kit=full --extensions=api,fortify
 # 仅 API，并保留邮件链接所需的最小网页：
-./artisan init --starter-kit=api --extensions=api,fortify
+./artisan install:init --starter-kit=api --extensions=api,fortify
 ```
 
 先配置应用数据库和邮件。命令发布资源、注册 Provider、重建并处理迁移；自动化可在配置完成后使用 `--no-interaction`。`all` 不会自动安装用户套件，两种预设只能选择一种。
@@ -547,7 +547,7 @@ openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::Us
 
 ## 用户套件通行密钥页面 {#user-passkey-pages}
 
-完整用户套件与可选通行密钥扩展一起安装：`./artisan init --starter-kit=full --extensions=api,fortify,passkeys`。应用环境保留 `USER_PASSKEYS=true`，设置公开 `APP_URL`，在 `config/passkeys.rs` 配置依赖方和允许的来源，再执行生成的迁移。生产环境需要 HTTPS，本地开发可用 localhost。此功能复用固定版本的原生通行密钥动作及本地打包客户端，不依赖运行时 CDN 或 npm 安装；请随客户端保留发布的 `public/vendor/user-starter/passkeys.NOTICE`。
+完整用户套件与可选通行密钥扩展一起安装：`./artisan install:init --starter-kit=full --extensions=api,fortify,passkeys`。应用环境保留 `USER_PASSKEYS=true`，设置公开 `APP_URL`，在 `config/passkeys.rs` 配置依赖方和允许的来源，再执行生成的迁移。生产环境需要 HTTPS，本地开发可用 localhost。此功能复用固定版本的原生通行密钥动作及本地打包客户端，不依赖运行时 CDN 或 npm 安装；请随客户端保留发布的 `public/vendor/user-starter/passkeys.NOTICE`。
 
 账户页提供 `/user/passkeys` 入口。确认身份后填写设备名称并注册通行密钥，登录页和身份确认页也提供通行密钥按钮。启用双因素认证时，通行密钥登录仍需完成 TOTP 或恢复码验证。注册和撤销共用用户事务及敏感操作的近期确认策略；撤销本次确认所用的通行密钥后，下次敏感请求要求重新确认。无本地密码账户必须通过已绑定的通行密钥确认，或通过邮件重置流程安全设置本地密码，页面不会跳过确认。
 
@@ -555,7 +555,7 @@ openrust_fortify::starter::deletion::delete_users_using::<crate::app::models::Us
 
 ## 无会话客户端的通行密钥 {#user-passkey-api}
 
-API-only 应用安装 `./artisan init --starter-kit=api --extensions=api,fortify,passkeys`，也可以选择完整预设。设置 `USER_PASSKEYS=true`、有效的公开 `APP_URL` 和依赖方配置后执行迁移。启用通行密钥时保留非空 API 前缀，原生会话路由已占用 `/user/passkeys`；可通过 `API_PREFIX` 使用 `/api/admin`。两种预设都会发布客户端和 NOTICE，也可执行 `vendor:publish --tag=user-kit-passkeys-client`；重复安装保留定制文件，显式 `--force` 覆盖所选资源。
+API-only 应用安装 `./artisan install:init --starter-kit=api --extensions=api,fortify,passkeys`，也可以选择完整预设。设置 `USER_PASSKEYS=true`、有效的公开 `APP_URL` 和依赖方配置后执行迁移。启用通行密钥时保留非空 API 前缀，原生会话路由已占用 `/user/passkeys`；可通过 `API_PREFIX` 使用 `/api/admin`。两种预设都会发布客户端和 NOTICE，也可执行 `vendor:publish --tag=user-kit-passkeys-client`；重复安装保留定制文件，显式 `--force` 覆盖所选资源。
 
 以下路径跟随 API 前缀，使用常规 ApiResult 封装。注册和删除要求 `account:update` 及近期 `factors` 证明，列表要求 `account:read`。确认结果绑定当前认证凭据与指定用途。获取选项和提交结果通过不透明、限时、单次使用的 `challenge` 关联，完整服务器状态保留在既有挑战仓储中；凭据 ID、公钥和 JSON 证明元数据均不是认证器私钥。凭据和挑战不能放入 URL。
 
@@ -631,7 +631,7 @@ export async function removePasskey(token, id) {
 
 ## 第三方账户 {#user-socialite}
 
-使用 `./artisan init --starter-kit=full --extensions=api,fortify,socialite` 安装可选接线；仅令牌客户端将 `full` 改为 `api`，不生成账户管理页面。在应用 Cargo 默认特性中保留 `fortify`、`sanctum`、`socialite` 和已有特性。套件安装时接通自己的 Socialite 特性转发；单独启用 Socialite 不会安装用户套件。
+使用 `./artisan install:init --starter-kit=full --extensions=api,fortify,socialite` 安装可选接线；仅令牌客户端将 `full` 改为 `api`，不生成账户管理页面。在应用 Cargo 默认特性中保留 `fortify`、`sanctum`、`socialite` 和已有特性。套件安装时接通自己的 Socialite 特性转发；单独启用 Socialite 不会安装用户套件。
 
 编辑生成的 `config/user.rs` 分组：
 
@@ -712,7 +712,7 @@ Eloquent 模型主键可以使用整数、UUID 或 ULID，认证标识也可以�
 
 这些检查读取本地配置并构造已有适配器，不通过发送邮件、上传对象或访问 OAuth 供应商来证明生产凭据有效。源码布局检查在对应安装编辑前执行；安装新增的 Rust 配置在重建后生效。如果启动或迁移失败，按提示修正配置后重新执行，保留生成文件以便核对，不把部分安装当作已就绪。
 
-macOS／Linux 使用 `./artisan init --starter-kit=full --extensions=api,fortify`。Windows CMD 或 PowerShell 使用 `.\artisan.bat init --starter-kit=full --extensions=api,fortify`；仅 API 预设将 `full` 改为 `api`。两个启动器使用同一命令及 Provider。必要的 Worker 启动方式见[资源清理](#resource-cleanup)。
+macOS／Linux 使用 `./artisan install:init --starter-kit=full --extensions=api,fortify`。Windows CMD 或 PowerShell 使用 `.\artisan.bat install:init --starter-kit=full --extensions=api,fortify`；仅 API 预设将 `full` 改为 `api`。两个启动器使用同一命令及 Provider。必要的 Worker 启动方式见[资源清理](#resource-cleanup)。
 
 仅通过进程环境提供的有效 `APP_KEY` 参与校验并跳过密钥生成，安装器不会将这项部署秘密复制到 `.env`。进程变量为空时，先取消该变量再让安装器生成密钥。 `APP_CIPHER`、`APP_PREVIOUS_KEYS` 的进程覆盖也按同一加密配置校验，不写回 `.env`。
 

@@ -36,7 +36,7 @@ Unix 上獨立執行的 `reverb:start` 會嘗試將開啟檔案數的軟上限�
 
 在應用程式 `Cargo.toml` 的 `[features].default` 清單中加入 `reverb`，保留已有功能。此功能註冊 Reverb Provider、`reverb` 廣播驅動程式與 Artisan 命令。原始碼命令使用 `./artisan`。
 
-套件本身提供預設伺服器設定，啟用 feature 不會產生 `config/reverb.rs`。需要應用覆寫時執行 `./artisan vendor:publish --tag=reverb-config`，在 `config/mod.rs` 的模組宣告與設定映射中分別加入 `mod reverb;` 與 `("reverb".to_owned(), reverb::load(env)?),`，然後重新建置。明確執行 `init --extensions=reverb` 會發布並登記此設定；重複初始化保留既有自訂，除非傳入 `--force`。
+套件本身提供預設伺服器設定，啟用 feature 不會產生 `config/reverb.rs`。需要應用覆寫時執行 `./artisan vendor:publish --tag=reverb-config`，在 `config/mod.rs` 的模組宣告與設定映射中分別加入 `mod reverb;` 與 `("reverb".to_owned(), reverb::load(env)?),`，然後重新建置。明確執行 `install:init --extensions=reverb` 會發布並登記此設定；重複初始化保留既有自訂，除非傳入 `--force`。
 
 使用 `REVERB_APP_ID`、`REVERB_APP_KEY` 和 `REVERB_APP_SECRET` 設定監聽端與發佈端共用的憑證。用戶端使用公開金鑰及 WebSocket 位址，秘密金鑰保留在伺服器端。
 

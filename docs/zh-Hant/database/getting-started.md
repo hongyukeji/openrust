@@ -4,7 +4,7 @@
 
 應用程式骨架從 `DATABASE_URL` 讀取預設連線位址。兩個變數都已設定時，預設連線優先使用 `DATABASE_URL`。既有設定可繼續使用 `DB_URL`。預設連線也會讀取 `DB_MAX_CONNECTIONS`、`DB_TIME_PRECISION`、`DB_STICKY`、`DB_READ_HOSTS` 和 `DB_WRITE_URL`。用 `DB_CONNECTION` 選擇具名連線。未設定時，非空的 `DATABASE_URL` 會使用 `postgres` 作為連線名稱，無 URL 的應用程式使用 SQLite。
 
-`artisan init` 在更新檔案前會略過設定快取，重新載入應用程式設定並檢查預設連線的寫入端點。設定了 `DB_WRITE_URL` 時，該位址必須可用。
+`artisan install:init` 在更新檔案前會略過設定快取，重新載入應用程式設定並檢查預設連線的寫入端點。設定了 `DB_WRITE_URL` 時，該位址必須可用。
 
 未設定 `DB_DATABASE` 時，MySQL、MariaDB、PostgreSQL 和 SQL Server 從應用程式名稱產生預設資料庫名稱。設定中的 `database_name` 方法沿用 ASCII 轉寫，將字母轉為小寫，並將連續空白或特殊字元合併為底線。移除開頭的數字及底線，例如 `123 Store` 轉為 `store`；結果為空時回傳設定錯誤，提示明確設定 `DB_DATABASE`。明確設定的 `DB_DATABASE` 或非空 `DB_URL` 優先於預設資料庫名稱的產生。結果最多保留 63 個 ASCII 位元組，並移除尾部底線。例如，`ExampleStore` 轉為 `examplestore`，`My Shop-V2` 轉為 `my_shop_v2`。明確設定的 `DB_DATABASE` 原樣使用。SQLite 繼續使用檔案路徑預設值。連線前建立對應資料庫，既有資料庫可用 `DB_DATABASE` 明確指定。
 
@@ -12,7 +12,7 @@
 
 應用程式內建 SQLite 3.54.1。可寫入的 SQLite 檔案預設使用 WAL。SQLite 連線預設使用 `synchronous=NORMAL`，鎖定等待逾時為 5 秒，並啟用外鍵約束。URL 支援 `journal_mode`、`synchronous`、以毫秒計的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允許 SQLite 建立檔案，鎖定等待上限為 1.5 秒。這些 URL 參數優先於對應的連線設定。使用 `mode=ro` 以唯讀方式開啟現有檔案。
 
-SQLite 統一透過 `rusqlite` 執行框架查詢、交易和遷移。 未指定資料庫 URL 時，`artisan init` 會在更新應用程式設定前建立缺少的父目錄，並開啟或建立指定的 SQLite 檔案。明確設定 `DATABASE_URL` 時，依 URL 指定的模式開啟資料庫。
+SQLite 統一透過 `rusqlite` 執行框架查詢、交易和遷移。 未指定資料庫 URL 時，`artisan install:init` 會在更新應用程式設定前建立缺少的父目錄，並開啟或建立指定的 SQLite 檔案。明確設定 `DATABASE_URL` 時，依 URL 指定的模式開啟資料庫。
 
 在程式碼中設定 SQLite 時，從 `openrust::config::database` 匯入 `ConnectionConfig` 和 `SqliteOptions`。將結果轉為 `openrust::config::Value`，放入 `database.connections`。相對檔名以應用程式根目錄為基準。`SqliteOptions::new()` 使用獨立的記憶體資料庫。用 `create_if_missing(true)` 允許連線建立檔案，用 `read_only(true)` 以唯讀方式開啟檔案。
 

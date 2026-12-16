@@ -35,6 +35,8 @@ cargo run
 
 ### Artisan 命令
 
+使用 `./artisan install:init` 交互选择功能，或在准备好 MySQL 和 Redis 后运行 `./artisan install:full` 非交互安装完整预设。使用 `--dry-run` 预览计划。查看安装命令可运行 `./artisan list install`，Windows 使用 `.\artisan.bat list install`。
+
 | 环境 | 查看命令 | 查看命令帮助 |
 | --- | --- | --- |
 | macOS / Linux | `./artisan list` | `./artisan help list` |

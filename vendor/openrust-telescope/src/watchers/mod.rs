@@ -347,8 +347,9 @@ impl NativeWatcher {
             if matches(
                 &json!([
                     // 初始化命令须先准备数据库与包资源，不能在执行前启动诊断存储。
-                    "init",
-                    "init:resources",
+                    "install:init",
+                    "install:full",
+                    "install:resources",
                     "migrate",
                     "migrate:rollback",
                     "migrate:fresh",

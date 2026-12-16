@@ -34,7 +34,7 @@ assert source.is_relative_to(ROOT / "target/tmp")
 assert not (source / ".env").exists()
 target = Path(os.environ["CARGO_TARGET_DIR"]).resolve()
 if os.name == "nt":
-    # Windows 上 init 将应用重编译到独立目录，避免覆盖运行中的 exe。
+    # Windows 上 install:init 将应用重编译到独立目录，避免覆盖运行中的 exe。
     target = source / "target/artisan-rebuild"
 initial = args.initial.resolve()
 binary = target / "debug" / ("main.exe" if os.name == "nt" else "main")
@@ -409,17 +409,17 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
         "QUEUE_CONNECTION=database\nLOG_CHANNEL=stderr\nLOG_LEVEL=error\n"
     )
     env_path.chmod(0o600)
-    output = command(initial, "init", "--extensions=all", "--dry-run", "--no-interaction")
+    output = command(initial, "install:init", "--extensions=all", "--dry-run", "--no-interaction")
     assert "Selected extensions:" in output and "Webhook 接收" not in output and "Webhook 发送" not in output
     selected_features = [f"webhook-{kind}" for kind in selected]
     selector = "--extensions=" + ",".join(selected_features)
     before = env_path.read_bytes()
-    output = command(initial, "init", selector, "--dry-run", "--no-interaction")
+    output = command(initial, "install:init", selector, "--dry-run", "--no-interaction")
     assert f"Selected extensions: {','.join(selected_features)}." in output
     assert manifest.read_bytes() == base_manifest and env_path.read_bytes() == before
     assert not package_tables(database)
 
-    command(initial, "init", selector, "--no-interaction", timeout=900)
+    command(initial, "install:init", selector, "--no-interaction", timeout=900)
     defaults = tomllib.loads(manifest.read_text())["features"]["default"]
     assert sorted(defaults) == sorted(base_features + selected_features), defaults
     key = [line for line in env_path.read_text().splitlines() if line.startswith("APP_KEY=")]
@@ -445,14 +445,14 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
     live_http(binary, port, source.parent / f"{label}-http.log")
     migration_count = database_rows(database, "SELECT COUNT(*) FROM migrations")
 
-    command(binary, "init", selector, "--no-interaction", timeout=900)
+    command(binary, "install:init", selector, "--no-interaction", timeout=900)
     assert package_tables(database) == tables
     assert key == [line for line in env_path.read_text().splitlines() if line.startswith("APP_KEY=")]
     assert user_file.read_bytes() == custom_model and custom_stub.read_text() == "existing application stub\n"
     assert (source / "routes/web.rs").read_bytes() == base_routes
     assert all(config.read_bytes() == value for config, value in customized.items())
     assert database_rows(database, "SELECT COUNT(*) FROM migrations") == migration_count
-    print(f"{driver}/{label}: 原生 init、独立启用、真实 HTTP、Artisan 及重复安装通过", flush=True)
+    print(f"{driver}/{label}: 原生 install:init、独立启用、真实 HTTP、Artisan 及重复安装通过", flush=True)
     if args.publish_migrations:
         verify_migration_publication(binary, database, port)
     if args.roundtrip:

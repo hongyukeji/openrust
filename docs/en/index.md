@@ -4,7 +4,7 @@ OpenRust provides a native Rust application runtime with framework APIs. Start w
 
 - [Installation](getting-started/installation.md)
 - [Configuration](getting-started/configuration.md)
-- [Artisan and init](digging-deeper/artisan.md)
+- [Artisan and installation](digging-deeper/artisan.md)
 - [Authentication](packages/fortify.md)
 - [OIDC and SSO](packages/oidc.md)
 - [Deployment](getting-started/deployment.md)

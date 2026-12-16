@@ -4,7 +4,7 @@
 
 应用骨架从 `DATABASE_URL` 读取默认连接地址。两个变量都已设置时，默认连接优先使用 `DATABASE_URL`。现有配置可继续使用 `DB_URL`。默认连接也读取 `DB_MAX_CONNECTIONS`、`DB_TIME_PRECISION`、`DB_STICKY`、`DB_READ_HOSTS` 和 `DB_WRITE_URL`。用 `DB_CONNECTION` 选择具名连接。未设置时，非空 `DATABASE_URL` 使用 `postgres` 作为连接名，无 URL 的应用使用 SQLite。
 
-`artisan init` 在更新文件前跳过配置缓存，重新加载应用配置并检查默认连接的写库。设置了 `DB_WRITE_URL` 时，该地址必须可用。
+`artisan install:init` 在更新文件前跳过配置缓存，重新加载应用配置并检查默认连接的写库。设置了 `DB_WRITE_URL` 时，该地址必须可用。
 
 未设置 `DB_DATABASE` 时，MySQL、MariaDB、PostgreSQL 和 SQL Server 从应用名称派生默认库名。配置中的 `database_name` 方法复用 ASCII 转写，将字母转为小写，并将连续空格或特殊字符合并为下划线。去掉开头的数字及下划线，例如 `123 Store` 转为 `store`；结果为空时返回配置错误，提示显式设置 `DB_DATABASE`。显式 `DB_DATABASE` 或非空 `DB_URL` 优先于默认库名派生。结果最多保留 63 个 ASCII 字节，并移除尾部下划线。例如，`ExampleStore` 转为 `examplestore`，`My Shop-V2` 转为 `my_shop_v2`。显式 `DB_DATABASE` 原样使用。SQLite 继续使用文件路径默认值。连接前创建对应数据库，已有数据库可用 `DB_DATABASE` 明确指定。
 
@@ -12,7 +12,7 @@
 
 应用内置 SQLite 3.54.1。可写 SQLite 文件默认使用 WAL。SQLite 连接默认使用 `synchronous=NORMAL`，锁等待超时为 5 秒，并启用外键约束。URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允许 SQLite 创建文件，锁等待上限为 1.5 秒。这些 URL 参数优先于对应的连接配置。用 `mode=ro` 以只读方式打开已有文件。
 
-SQLite 统一通过 `rusqlite` 执行框架查询、事务和迁移。 未指定数据库 URL 时，`artisan init` 会在更新应用配置前创建缺失的父目录，并打开或创建指定的 SQLite 文件。显式设置 `DATABASE_URL` 时，按 URL 指定的模式打开数据库。
+SQLite 统一通过 `rusqlite` 执行框架查询、事务和迁移。 未指定数据库 URL 时，`artisan install:init` 会在更新应用配置前创建缺失的父目录，并打开或创建指定的 SQLite 文件。显式设置 `DATABASE_URL` 时，按 URL 指定的模式打开数据库。
 
 在代码中配置 SQLite 时，从 `openrust::config::database` 导入 `ConnectionConfig` 和 `SqliteOptions`。将结果转换为 `openrust::config::Value`，放入 `database.connections`。相对文件名以应用根目录为基准。`SqliteOptions::new()` 使用私有内存数据库。用 `create_if_missing(true)` 允许连接创建文件，用 `read_only(true)` 以只读方式打开文件。
 

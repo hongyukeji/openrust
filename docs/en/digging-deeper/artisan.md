@@ -370,13 +370,15 @@ The installed `routes/channels.rs` includes the `example-channel` demonstration 
 
 ## Application initialization {#complete-installation}
 
-Run `./artisan init` in a source checkout (`artisan.bat init` on Windows). The wizard reads existing values, asks for application, database, cache, session and queue settings, hides password input and checks connections before saving. Noninteractive use reads the project environment. Current initialization supports SQLite, MySQL/MariaDB and PostgreSQL, local/database/Redis services, and log/SMTP mail plus the built-in SMS providers. API uses Sanctum; channels and gRPC registration are installed. The Reverb package is installed; REVERB_ENABLED controls whether its server starts with the application. Missing Reverb credentials are generated without overwriting existing values. The default initialization profile installs all supported extensions; the application skeleton itself remains lightweight.
+Run `./artisan list install` to list the installers. Use `install:init` to choose features or `install:full` for the non-interactive [complete preset](../getting-started/installation.md). Prepare MySQL and Redis for the complete preset. Both commands accept `--dry-run`.
+
+Run `./artisan install:init` in a source checkout (`artisan.bat install:init` on Windows). The wizard reads existing values, asks for application, database, cache, session and queue settings, hides password input and checks connections before saving. Noninteractive use reads the project environment. Current initialization supports SQLite, MySQL/MariaDB and PostgreSQL, local/database/Redis services, and log/SMTP mail plus the built-in SMS providers. API uses Sanctum; channels and gRPC registration are installed. The Reverb package is installed; REVERB_ENABLED controls whether its server starts with the application. Missing Reverb credentials are generated without overwriting existing values. The default initialization profile installs all supported extensions; the application skeleton itself remains lightweight.
 
 ```sh
-./artisan init --dry-run
-./artisan init
-./artisan init --no-interaction
-./artisan init --extensions=api --no-interaction
+./artisan install:init --dry-run
+./artisan install:init
+./artisan install:init --no-interaction
+./artisan install:init --extensions=api --no-interaction
 ```
 
 Choose `--extensions=all` (the default and the wizard recommendation), or select `api,broadcasting,reverb,grpc,passport,fortify,passkeys,socialite,precognition,oidc,sso`. `api` installs Sanctum; `passport` also selects `api`, `passkeys` selects Fortify, `sso` selects OIDC and Fortify, and `reverb` selects broadcasting. A later run can add extensions. Include Reverb if it is already configured. The API `/user` route retains `auth:sanctum`; Passport receives an independent `api` guard. An incompatible existing guard is preserved and reported as a conflict.

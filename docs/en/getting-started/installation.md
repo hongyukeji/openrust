@@ -13,14 +13,14 @@ Before installing the web starter kit or enabling passkeys in a user starter kit
 With an existing MySQL database and Redis service, export the connection settings or put them in the application environment file. Supply `DB_URL` or `DB_DATABASE` and `DB_USERNAME`, plus `REDIS_URL` or `REDIS_HOST`. Set host, port, password and TLS configuration as required by your services.
 
 ```sh
-./artisan init:full --dry-run
-./artisan init:full
+./artisan install:full --dry-run
+./artisan install:full
 cargo run --locked
 ```
 
-`init:full` is non-interactive and checks configuration before writing files. It enables the complete preset with the web and API starter kit, installs package resources, builds the application and runs migrations and HTTP, Artisan and Redis worker checks. It uses Redis for cache, sessions and queues. Docker Compose and provisioning are independent of this command. Process-injected credentials stay in the process environment, so supply them to the application as well. Existing conflicting driver settings require explicit adjustment. `--force` on `init:full` authorizes production migration while preserving existing source customizations. Use `./artisan init` for interactive selection.
+`install:full` is non-interactive and checks configuration before writing files. It enables the complete preset with the web and API starter kit, installs package resources, builds the application and runs migrations and HTTP, Artisan and Redis worker checks. It uses Redis for cache, sessions and queues. Provide your own MySQL and Redis services. The command does not require Docker Compose. Configure third-party credentials only for services you use. Process-injected credentials stay in the process environment, so supply them to the application as well. Existing conflicting driver settings require explicit adjustment. `--force` on `install:full` authorizes production migration while preserving existing source customizations. Use `./artisan install:init` for interactive selection.
 
-`init:full` enables the [machine translation package](../packages/translate.md) through package discovery. Configure a named service and supply its credentials when your application needs machine translation.
+`install:full` enables the [machine translation package](../packages/translate.md) through package discovery. Configure a named service and supply its credentials when your application needs machine translation.
 
 Single hosts and replicas use the same application configuration. All roles in one deployment share the configured MySQL and Redis services and application key. Deployment tooling coordinates process roles, migrations and shared files.
 

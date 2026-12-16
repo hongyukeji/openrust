@@ -8,7 +8,7 @@ The optional `openrust-oidc` package implements an OpenID Connect relying party 
 cargo +1.99.0 build --locked --features oidc --bin main
 ```
 
-Enabling the package starts with an empty `oidc.providers` map. To select the `work` example explicitly, run `./artisan vendor:publish --tag=oidc-config`, add `mod oidc;` and `("oidc".to_owned(), oidc::load(env)?),` to the declarations and configuration map in `config/mod.rs`, then rebuild. Alternatively, explicit `init --extensions=oidc` publishes and registers this template. Publishing preserves existing files unless `--force` is supplied.
+Enabling the package starts with an empty `oidc.providers` map. To select the `work` example explicitly, run `./artisan vendor:publish --tag=oidc-config`, add `mod oidc;` and `("oidc".to_owned(), oidc::load(env)?),` to the declarations and configuration map in `config/mod.rs`, then rebuild. Alternatively, explicit `install:init --extensions=oidc` publishes and registers this template. Publishing preserves existing files unless `--force` is supplied.
 
 ## Provider configuration {#configuration}
 

@@ -69,7 +69,7 @@ public static class InitTerminal {
             IntPtr savedInput=GetStdHandle(-10),savedOutput=GetStdHandle(-11),savedError=GetStdHandle(-12);
             try {
                 SetStdHandle(-10,IntPtr.Zero); SetStdHandle(-11,IntPtr.Zero); SetStdHandle(-12,IntPtr.Zero);
-                Check(CreateProcessW(null,new StringBuilder("\""+launcher+"\" \""+binary+"\" artisan init --extensions=api"),IntPtr.Zero,IntPtr.Zero,false,0x00080000,IntPtr.Zero,cwd,ref startup,out info));
+                Check(CreateProcessW(null,new StringBuilder("\""+launcher+"\" \""+binary+"\" artisan install:init --extensions=api"),IntPtr.Zero,IntPtr.Zero,false,0x00080000,IntPtr.Zero,cwd,ref startup,out info));
             } finally {
                 SetStdHandle(-10,savedInput); SetStdHandle(-11,savedOutput); SetStdHandle(-12,savedError);
             }
@@ -86,7 +86,7 @@ public static class InitTerminal {
                     consumed=text.Length; answers++;
                 }
             }
-            if(WaitForSingleObject(info.process,0)==258) throw new Exception("Windows interactive init timed out");
+            if(WaitForSingleObject(info.process,0)==258) throw new Exception("Windows interactive install:init timed out");
             uint exit; Check(GetExitCodeProcess(info.process,out exit));
             ClosePseudoConsole(console); console=IntPtr.Zero;
             pump.Wait(5000);
@@ -147,8 +147,8 @@ fn main() {
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the console handle launcher' }
     $secret = 'terminal-secret-' + [Guid]::NewGuid().ToString('N')
     $transcript = [InitTerminal]::Run([IO.Path]::GetFullPath($Binary), $root, $secret, $launcherBinary)
-    if ([IO.File]::ReadAllText((Join-Path $root '.env')) -cne $original) { throw 'Cancelled init changed configuration' }
-    if (Test-Path (Join-Path $root 'routes/api.rs')) { throw 'Cancelled init installed API routes' }
+    if ([IO.File]::ReadAllText((Join-Path $root '.env')) -cne $original) { throw 'Cancelled install:init changed configuration' }
+    if (Test-Path (Join-Path $root 'routes/api.rs')) { throw 'Cancelled install:init installed API routes' }
     New-Item -ItemType Directory -Path $EvidenceDirectory -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'terminal.log'), $transcript)
     Write-Output 'PASS: Windows ConPTY wizard, hidden password, connection failure cancellation, preserved configuration'

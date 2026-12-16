@@ -66,7 +66,7 @@ fn init_plan_is_read_only() {
     let result = run(
         root.path(),
         &[
-            "init",
+            "install:init",
             "--dry-run",
             "--force",
             "--without-migration",
@@ -96,7 +96,7 @@ fn init_connection_failure_preserves_existing_configuration() {
     let root = project();
     let original = "APP_ENV=local\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=1\nDB_DATABASE=missing\nDB_USERNAME=test\nAPP_KEY=01234567890123456789012345678901\n";
     fs::write(root.path().join(".env"), original).unwrap();
-    let result = run(root.path(), &["init", "--no-interaction"]);
+    let result = run(root.path(), &["install:init", "--no-interaction"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
     assert_eq!(
@@ -114,7 +114,7 @@ fn init_sqlite_probe_preserves_source_when_database_is_a_directory() {
     fs::create_dir_all(root.path().join("database/nested/blocked.sqlite")).unwrap();
     let result = run(
         root.path(),
-        &["init", "--no-interaction", "--without-migration"],
+        &["install:init", "--no-interaction", "--without-migration"],
     );
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
@@ -132,7 +132,12 @@ fn init_checks_the_configured_writer_before_redis_and_source_changes() {
     fs::write(root.path().join(".env"), original).unwrap();
     let probe = |settings: &[(&str, &str)], expected: &str| {
         let result = Command::new(env!("CARGO_BIN_EXE_main"))
-            .args(["artisan", "init", "--no-interaction", "--without-migration"])
+            .args([
+                "artisan",
+                "install:init",
+                "--no-interaction",
+                "--without-migration",
+            ])
             .env("APP_BASE_PATH", root.path())
             .env_remove("DATABASE_URL")
             .envs(settings.iter().copied())
@@ -197,7 +202,12 @@ fn init_checks_the_process_database_url_before_mutating_source() {
     let original = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_URL=sqlite:legacy.sqlite\n";
     fs::write(root.path().join(".env"), original).unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_main"))
-        .args(["artisan", "init", "--no-interaction", "--without-migration"])
+        .args([
+            "artisan",
+            "install:init",
+            "--no-interaction",
+            "--without-migration",
+        ])
         .env("APP_BASE_PATH", root.path())
         .env("DATABASE_URL", "sqlite:missing.sqlite?mode=ro")
         .output()
@@ -216,10 +226,10 @@ fn init_checks_the_process_database_url_before_mutating_source() {
 fn init_validates_project_and_exposes_help() {
     let root = project();
     fs::write(root.path().join("Cargo.toml"), "[broken").unwrap();
-    let result = run(root.path(), &["init", "--dry-run"]);
+    let result = run(root.path(), &["install:init", "--dry-run"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("Invalid Cargo.toml"));
-    let help = run(root.path(), &["help", "init"]);
+    let help = run(root.path(), &["help", "install:init"]);
     assert!(help.status.success());
     let output = String::from_utf8_lossy(&help.stdout);
     for flag in ["--force", "--dry-run", "--without-migration"] {
@@ -253,19 +263,48 @@ fn individual_installer_rejects_concurrent_source_mutation() {
 }
 
 #[test]
-fn production_init_requires_explicit_force_and_removed_alias_is_unknown() {
+fn production_init_requires_explicit_force() {
     let root = project();
     fs::write(
         root.path().join(".env"),
         "APP_ENV=production\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=1\n",
     )
     .unwrap();
-    let result = run(root.path(), &["init", "--no-interaction"]);
+    let result = run(root.path(), &["install:init", "--no-interaction"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("production migrations require"));
     assert!(!root.path().join("tmp").exists());
-    let removed = run(root.path(), &["install:full", "--dry-run"]);
-    assert!(!removed.status.success());
+}
+
+#[test]
+fn installation_commands_are_discoverable_only_under_install() {
+    let root = project();
+    let before = fs::read(root.path().join(".env")).unwrap();
+    let list = run(root.path(), &["list", "install"]);
+    assert!(list.status.success(), "{list:?}");
+    let commands = String::from_utf8_lossy(&list.stdout);
+    for command in ["install:init", "install:full"] {
+        assert!(commands.contains(command), "{commands}");
+        let help = run(root.path(), &["help", command]);
+        assert!(help.status.success(), "{help:?}");
+        let usage = String::from_utf8_lossy(&help.stdout);
+        assert!(
+            usage.contains(command) && usage.contains("--dry-run"),
+            "{usage}"
+        );
+    }
+    for removed in ["init", "init:full"] {
+        for args in [
+            vec![removed],
+            vec![removed, "--dry-run"],
+            vec!["help", removed],
+        ] {
+            let output = run(root.path(), &args);
+            assert_eq!(output.status.code(), Some(1), "{args:?} {output:?}");
+        }
+    }
+    assert_eq!(fs::read(root.path().join(".env")).unwrap(), before);
+    assert!(!root.path().join("tmp/artisan-source.lock").exists());
 }
 
 #[test]
@@ -273,7 +312,7 @@ fn invalid_existing_key_is_rejected_without_rotation() {
     let root = project();
     let text = "APP_ENV=local\nAPP_KEY=do-not-rotate-me\n";
     fs::write(root.path().join(".env"), text).unwrap();
-    let result = run(root.path(), &["init", "--no-interaction"]);
+    let result = run(root.path(), &["install:init", "--no-interaction"]);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("Existing keys were preserved"));
     assert_eq!(fs::read_to_string(root.path().join(".env")).unwrap(), text);
@@ -293,7 +332,7 @@ fn sms_credentials_are_required_without_writing_configuration() {
         let root = project();
         let original = format!("APP_ENV=local\nSMS_DRIVER={driver}\n");
         fs::write(root.path().join(".env"), &original).unwrap();
-        let result = run(root.path(), &["init", "--no-interaction"]);
+        let result = run(root.path(), &["install:init", "--no-interaction"]);
         assert!(!result.status.success());
         assert!(String::from_utf8_lossy(&result.stderr).contains(key));
         assert_eq!(
@@ -310,7 +349,10 @@ fn init_reads_selected_environment_without_touching_the_default_file() {
     let default = fs::read_to_string(root.path().join(".env")).unwrap();
     let selected = "APP_ENV=local\nDB_CONNECTION=pgsql\nAPP_KEY=01234567890123456789012345678901\n";
     fs::write(root.path().join(".env.acceptance"), selected).unwrap();
-    let result = run(root.path(), &["init", "--dry-run", "--env=acceptance"]);
+    let result = run(
+        root.path(),
+        &["install:init", "--dry-run", "--env=acceptance"],
+    );
     assert!(
         result.status.success(),
         "{}",
@@ -334,7 +376,7 @@ fn init_selects_extensions_and_adds_reverb_channel_dependency() {
     let root = project();
     let result = run(
         root.path(),
-        &["init", "--dry-run", "--extensions=grpc,grpc"],
+        &["install:init", "--dry-run", "--extensions=grpc,grpc"],
     );
     assert!(
         result.status.success(),
@@ -346,7 +388,10 @@ fn init_selects_extensions_and_adds_reverb_channel_dependency() {
     assert!(output.contains("routes/grpc.rs:"));
     assert!(!output.contains("routes/api.rs:"));
     assert!(!output.contains("routes/channels.rs:"));
-    let result = run(root.path(), &["init", "--dry-run", "--extensions=reverb"]);
+    let result = run(
+        root.path(),
+        &["install:init", "--dry-run", "--extensions=reverb"],
+    );
     assert!(
         result.status.success(),
         "{}",
@@ -367,7 +412,7 @@ fn init_rejects_unknown_extensions_before_mutating_files() {
         let result = run(
             root.path(),
             &[
-                "init",
+                "install:init",
                 "--no-interaction",
                 &format!("--extensions={choice}"),
             ],
@@ -390,9 +435,12 @@ fn init_requires_reverb_selection_for_active_reverb_configuration() {
     for setting in ["REVERB_ENABLED=true", "BROADCAST_CONNECTION=reverb"] {
         let original = format!("APP_ENV=local\n{setting}\n");
         fs::write(root.path().join(".env"), &original).unwrap();
-        let result = run(root.path(), &["init", "--dry-run", "--extensions=api"]);
+        let result = run(
+            root.path(),
+            &["install:init", "--dry-run", "--extensions=api"],
+        );
         assert!(!result.status.success());
-        // 未编入驱动时，应用启动会先于 init 校验默认广播连接。
+        // 未编入驱动时，应用启动会先于 install:init 校验默认广播连接。
         let expected = if !cfg!(feature = "reverb") && setting == "BROADCAST_CONNECTION=reverb" {
             "Unknown broadcast driver 'reverb'"
         } else {
@@ -427,7 +475,7 @@ fn init_complete_profile_plan_and_authentication_dependencies_are_read_only() {
         let result = run(
             root.path(),
             &[
-                "init",
+                "install:init",
                 "--dry-run",
                 "--force",
                 &format!("--extensions={selection}"),
@@ -449,7 +497,10 @@ fn init_complete_profile_plan_and_authentication_dependencies_are_read_only() {
         "[package]\nname='missing-feature'\nversion='0.0.0'\n",
     )
     .unwrap();
-    let result = run(root.path(), &["init", "--dry-run", "--extensions=passport"]);
+    let result = run(
+        root.path(),
+        &["install:init", "--dry-run", "--extensions=passport"],
+    );
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("must declare"));
     assert!(!root.path().join("tmp").exists());
@@ -473,7 +524,7 @@ fn init_preflights_passkey_origins_before_source_or_connection_changes() {
             serde_json::to_string(origin).unwrap()
         );
         fs::write(root.path().join(".env"), &configured).unwrap();
-        let result = run(root.path(), &["init", "--no-interaction"]);
+        let result = run(root.path(), &["install:init", "--no-interaction"]);
         assert!(!result.status.success(), "{origin}");
         let error = String::from_utf8_lossy(&result.stderr);
         assert!(
@@ -486,7 +537,10 @@ fn init_preflights_passkey_origins_before_source_or_connection_changes() {
             configured
         );
         assert!(!root.path().join("tmp").exists());
-        let fortify = run(root.path(), &["init", "--dry-run", "--extensions=fortify"]);
+        let fortify = run(
+            root.path(),
+            &["install:init", "--dry-run", "--extensions=fortify"],
+        );
         assert_eq!(fortify.status.success(), !origin.ends_with("#fragment"));
     }
     for origin in ["http://localhost:8000", "https://example.test"] {
@@ -495,7 +549,11 @@ fn init_preflights_passkey_origins_before_source_or_connection_changes() {
             format!("{original}APP_URL={origin}\n"),
         )
         .unwrap();
-        assert!(run(root.path(), &["init", "--dry-run"]).status.success());
+        assert!(
+            run(root.path(), &["install:init", "--dry-run"])
+                .status
+                .success()
+        );
     }
 }
 
@@ -507,7 +565,7 @@ fn init_uses_the_first_repeated_environment_like_application_boot() {
     }
     let result = run(
         root.path(),
-        &["init", "--dry-run", "--env=first", "--env=second"],
+        &["install:init", "--dry-run", "--env=first", "--env=second"],
     );
     assert!(
         result.status.success(),
@@ -548,7 +606,7 @@ fn user_starter_dry_run_selects_only_requested_authentication_dependencies() {
         let output = run(
             root.path(),
             &[
-                "init",
+                "install:init",
                 "--dry-run",
                 "--starter-kit",
                 profile,
@@ -580,7 +638,7 @@ fn user_starter_invalid_environment_fails_before_writes() {
         fs::write(root.path().join(".env"), &previous).unwrap();
         let output = run(
             root.path(),
-            &["init", "--starter-kit=full", "--no-interaction"],
+            &["install:init", "--starter-kit=full", "--no-interaction"],
         );
         assert!(!output.status.success(), "{value}");
         assert_eq!(
@@ -607,7 +665,7 @@ fn user_starter_process_key_is_validated_without_persisting_deployment_secrets()
         let output = Command::new(env!("CARGO_BIN_EXE_main"))
             .args([
                 "artisan",
-                "init",
+                "install:init",
                 "--starter-kit=full",
                 "--dry-run",
                 "--no-interaction",
@@ -645,7 +703,7 @@ fn user_starter_process_cipher_and_previous_keys_use_the_same_encryption_configu
         let output = Command::new(env!("CARGO_BIN_EXE_main"))
             .args([
                 "artisan",
-                "init",
+                "install:init",
                 "--starter-kit=full",
                 "--dry-run",
                 "--no-interaction",
@@ -678,7 +736,12 @@ fn user_starter_process_feature_configuration_is_checked_before_writes() {
         let root = user_project();
         let before = fs::read(root.path().join(".env")).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_main"))
-            .args(["artisan", "init", "--starter-kit=full", "--no-interaction"])
+            .args([
+                "artisan",
+                "install:init",
+                "--starter-kit=full",
+                "--no-interaction",
+            ])
             .env("APP_BASE_PATH", root.path())
             .env(name, value)
             .output()
@@ -697,9 +760,9 @@ fn user_starter_process_feature_configuration_is_checked_before_writes() {
 #[test]
 fn user_starter_validates_the_selected_api_prefix_before_loading_routes() {
     for arguments in [
-        vec!["--env", "acceptance", "init:full", "--dry-run"],
+        vec!["--env", "acceptance", "install:full", "--dry-run"],
         vec![
-            "init",
+            "install:init",
             "--env=acceptance",
             "--starter-kit=api",
             "--extensions=passkeys",

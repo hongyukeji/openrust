@@ -30,7 +30,7 @@ pub(super) const PACKAGES: &[&str] = &[
     "translate",
 ];
 
-pub(super) const PROBE: &str = "init:verify";
+pub(super) const PROBE: &str = "install:verify";
 const DRIVERS: &[(&str, &str)] = &[
     ("DB_CONNECTION", "mysql"),
     ("CACHE_STORE", "redis"),
@@ -277,7 +277,7 @@ pub(super) async fn verify(
 ) -> Result<(), ConsoleError> {
     let failure = |step: &str| {
         ConsoleError::new(format!(
-            "{step}自检失败；已完成的初始化内容保留，修正后重新执行 init:full"
+            "{step}自检失败；已完成的初始化内容保留，修正后重新执行 install:full"
         ))
     };
     let process = || {
