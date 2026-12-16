@@ -70,3 +70,14 @@
 - 邮件 Rust 测试和 SMTP 验收共修改 12 处主题及对应断言。框架 `mail_notifications` 测试报告 32 项通过、3 项标为忽略，未配置部分外部服务分支。使用构建得到的测试程序执行 `tests/smtp_acceptance.py`，隔离 Mailpit 通过 12 个 SMTP 场景。STARTTLS 和 SMTPS 的原始收件主题均为 `Order receipt`，认证、证书和收件人拒绝路径通过。未发送外部邮件。
 - `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。未运行全仓全部测试，也未连接真实托管平台。
 - `npm run build`、`node tests/check_browser.mjs` 和 `node tests/check_scope.mjs` 通过。根路径与 `/docs/` 均验证三语桌面和移动视图，每种挂载核对 6699 个章节锚点链接。逐语确认渲染后的数据库链接可跳转到包含 `LARAVEL_CLOUD=1` 的请求章节。构建保留原有分块大小提示。
+
+## 第六轮固定上游复核与邮件验收
+
+固定骨架为 `laravel/rust@fbfe53349`，框架为 `laravel/rust-framework@e67594d1f`。先前在本轮工作区试行了投递时重新读取 `app.name`、统一空白回退和 GitHub 非法请求头回退。方案实现先于上游核对，未遵循项目的先核对再选型规则。复核后撤回试行改动。
+
+- [骨架环境模板](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/.env.example) 默认使用 `MAIL_FROM_ADDRESS=hello@example.com`、`MAIL_FROM_NAME="${APP_NAME}"` 和日志传输。[框架邮件配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/mail.rs) 在读取配置时按 `MAIL_FROM_NAME`、`APP_NAME`、默认应用名的顺序确定显示名。发送时仅在邮件未显式指定发件人时使用该配置。模板保留显示名表达式，默认地址改回上游值。应用与框架共用发件人解析，按上游规则去掉成对引号，将空串和空值字面量视为未配置。消息组装仍使用启动阶段确定的发件人。
+- [上游邮件视图](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/resources/views/mail/message.html) 使用应用名称渲染页眉页脚。OpenRust 既有通知署名和 Markdown 渲染保持原样。[上游 GitHub 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/auth/social/providers.rs) 使用应用名称，空串时使用框架客户端标识。OpenRust 保留自己的标识，Socialite 保留独立标识。OpenRust 通用 `with_user_agent` 仍有既有的首尾 ASCII 字符处理差异，本次未改通用客户端。
+- 侧对话历史复核覆盖控制台重构 `918dcb312`、品牌与托管开关 `3754e9efd`，以及后续来源、样本和文档清理提交。控制台的命令和调度入口采用注册属性，但 `4472e44b7` 停用了固定骨架默认每小时运行的 `inspire`。托管开关同时影响代理信任和数据库 URL，属于运行行为变更。品牌清单通过不能证明其启动错误时点与固定版一致。后续两轮去品牌化没有新增框架运行逻辑。本次未合入旧批次的调度、托管环境或邮件模块 API 全量对齐。
+- 实测基线 `81f2088bf`，macOS、Rust 1.100.0。邮件测试 33 项通过，3 个夹具入口标记忽略。Mailpit 隔离验收 14 个场景通过，核对实际收件中的应用名、`MAIL_FROM_NAME` 和邮件显式发件人，以及认证、证书和拒收路径。内置 GitHub 经回环 HTTP 完成授权回调，确认已配置名称、空串和缺键时用户资料及邮箱请求实际发送的标识。Socialite 的 8 项 GitHub 回归通过。未向外部邮箱或 GitHub 生产 API 发请求。
+- 品牌检查的 16 项回归通过，仍保留 90 行。三语文档构建、桌面及移动浏览和全导航检查通过，根路径与 `/docs/` 各核对 6699 个章节锚点链接。
+- `cargo fmt --all --check` 与 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。严格检查发现测试的多余借用，修正后复跑内置 GitHub 用例通过。磁盘停线中断的严格检查在守卫完成清理后从隔离源码重跑通过。

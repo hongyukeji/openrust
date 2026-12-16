@@ -166,7 +166,7 @@ impl Mailable for OrderShipped {
 
 使用 `openrust::config::mail::MailerConfig`，透過 `registrar.mail().add_mailer("reports", MailerConfig::custom("custom").settings(options))` 註冊行程內參數。工廠可借用原始物件，取代內建傳輸時可透過 `definition.config()` 查看型別化設定。讀取 JSON 設定請使用 `definition.json_settings::<Settings>()?`。每個 Worker 啟動時都需要註冊行程內物件。
 
-在解析郵件器前，透過 `registrar.mail().configure(config)` 註冊 `openrust::config::mail::Mail::from_env(env)` 回傳的設定，取代郵件器清單、預設郵件器、寄件人、佇列和標誌，保留 Markdown 選項。未設定 `MAIL_FROM_NAME` 時使用 `APP_NAME`。範本可透過 `mail_logo` 讀取 `MAIL_LOGO_URL`。用 `Address::new(email).with_name(name)` 建立含顯示名稱的郵件地址。MIME 和 API 投遞使用國際化網域的 ASCII 形式。
+在解析郵件器前，透過 `registrar.mail().configure(config)` 註冊 `openrust::config::mail::Mail::from_env(env)` 回傳的設定，取代郵件器清單、預設郵件器、寄件人、佇列和標誌，保留 Markdown 選項。預設寄件人的顯示名稱依序取 `MAIL_FROM_NAME`、`APP_NAME`。郵件上明確指定的寄件人優先。Markdown 頁首和頁尾使用 `app.name`。範本可透過 `mail_logo` 讀取 `MAIL_LOGO_URL`。用 `Address::new(email).with_name(name)` 建立含顯示名稱的郵件地址。MIME 和 API 投遞使用國際化網域的 ASCII 形式。
 
 `mail::to(["a@example.com", "b@example.com"]).cc(&copies).mailer("reports")` 依序加入收件人並為寄送或排程指定郵件器，也可以從 `mail::mailer("reports")` 開始。`Recipients` 支援單一地址、陣列、向量和可轉換為地址的借用切片。若 `&User` 可轉換為 `Address`，也可傳入 `&Authenticated<User>`。
 

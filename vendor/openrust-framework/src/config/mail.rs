@@ -36,16 +36,35 @@ impl Default for Mail {
     }
 }
 
+// 与固定上游的 Env 字符串读取保持一致。
+fn sender_value<'a>(env: &'a Environment, key: &str) -> Option<&'a str> {
+    let raw = env.get(key)?;
+    let value = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| raw.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(raw);
+    if value.is_empty()
+        || ["null", "(null)", "empty", "(empty)"]
+            .iter()
+            .any(|blank| value.eq_ignore_ascii_case(blank))
+    {
+        return None;
+    }
+    Some(value)
+}
+
 impl Mail {
     pub fn from_env(env: &Environment) -> Self {
         let mut mail = Self {
             default: env.get("MAIL_MAILER").unwrap_or("log").into(),
-            from: Address::new(env.get("MAIL_FROM_ADDRESS").unwrap_or("hello@example.com"))
-                .with_name(
-                    env.get("MAIL_FROM_NAME")
-                        .or_else(|| env.get("APP_NAME"))
-                        .unwrap_or("OpenRust"),
-                ),
+            from: Address::new(
+                sender_value(env, "MAIL_FROM_ADDRESS").unwrap_or("hello@example.com"),
+            )
+            .with_name(
+                sender_value(env, "MAIL_FROM_NAME")
+                    .or_else(|| sender_value(env, "APP_NAME"))
+                    .unwrap_or("OpenRust"),
+            ),
             queue_connection: env.get("MAIL_QUEUE_CONNECTION").map(str::to_owned),
             queue: env.get("MAIL_QUEUE").map(str::to_owned),
             logo: env.get("MAIL_LOGO_URL").map(str::to_owned),

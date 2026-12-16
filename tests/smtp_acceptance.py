@@ -108,10 +108,22 @@ def main():
                     cases += [(mode + "-wrong-password", "localhost", "wrong", "ca", True),
                               (mode + "-untrusted-ca", "localhost", "fixture-secret", "other", True),
                               (mode + "-wrong-hostname", "127.0.0.1", "fixture-secret", "ca", True)]
+                if mode == "starttls":
+                    cases += [(mode + "-configured-sender", "localhost", "fixture-secret", "ca", False),
+                              (mode + "-explicit-sender", "localhost", "fixture-secret", "ca", False)]
                 for label, host, password, ca, rejection in cases:
                     env = dict(os.environ)
                     env.pop("SMTP_FIXTURE_REJECT", None)
                     env.pop("SMTP_FIXTURE_ERROR", None)
+                    env.pop("SMTP_FIXTURE_FROM_NAME", None)
+                    env.pop("SMTP_FIXTURE_EXPLICIT_FROM", None)
+                    expected_sender = "Receipt Portal"
+                    if label.endswith(("-configured-sender", "-explicit-sender")):
+                        env["SMTP_FIXTURE_FROM_NAME"] = "Billing Desk"
+                        expected_sender = "Billing Desk"
+                    if label.endswith("-explicit-sender"):
+                        env["SMTP_FIXTURE_EXPLICIT_FROM"] = "1"
+                        expected_sender = "Order Desk"
                     env.update(SSL_CERT_FILE=str(root / f"{ca}.pem"), SSL_CERT_DIR=str(root / "empty-roots"),
                                SMTP_FIXTURE_URL=f"{scheme}://fixture-user:{password}@{host}:{smtp}")
                     if rejection:
@@ -129,6 +141,7 @@ def main():
                     if not rejection:
                         message = after["messages"][0]
                         assert "Order receipt" in message["Subject"], message
+                        assert message["From"]["Name"] == expected_sender, message
                         with urlopen(f"http://127.0.0.1:{http}/api/v1/message/{message['ID']}/raw", timeout=3) as raw:
                             mime = raw.read()
                         assert b"recipient@example.test" in mime and b"fixture-secret" not in mime
@@ -142,8 +155,8 @@ def main():
     finally:
         (root / "results.json").write_text(json.dumps(results, indent=2) + "\n")
         assert before <= volumes(), "A pre-existing Docker volume disappeared"
-    assert len(results) == 12, results
-    print("12 SMTP TLS/auth/inbox scenarios passed; no external delivery attempted", flush=True)
+    assert len(results) == 14, results
+    print("14 SMTP TLS/auth/inbox scenarios passed; no external delivery attempted", flush=True)
 
 
 if __name__ == "__main__":

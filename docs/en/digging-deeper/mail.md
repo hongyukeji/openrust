@@ -166,7 +166,7 @@ Register an asynchronous transport with `registrar.mail().extend("custom", async
 
 Register runtime options with `registrar.mail().add_mailer("reports", MailerConfig::custom("custom").settings(options))` using `openrust::config::mail::MailerConfig`. The factory borrows the original options and can inspect `definition.config()` when replacing a built-in transport. For settings loaded from JSON, use `definition.json_settings::<Settings>()?`. Register runtime objects again when each Worker starts.
 
-Use `registrar.mail().configure(config)` with `openrust::config::mail::Mail::from_env(env)` to replace the mailer list, default mailer, sender, queue and logo before resolving mailers. Markdown options are preserved. `MAIL_FROM_NAME` defaults to `APP_NAME`. Templates can read `MAIL_LOGO_URL` as `mail_logo`. Construct a named mailbox with `Address::new(email).with_name(name)`. MIME and API delivery use the ASCII form of international domain names.
+Use `registrar.mail().configure(config)` with `openrust::config::mail::Mail::from_env(env)` to replace the mailer list, default mailer, sender, queue and logo before resolving mailers. Markdown options are preserved. The configured display name uses `MAIL_FROM_NAME`, then `APP_NAME`. A sender set on the message takes precedence. The Markdown header and footer read the application name from `app.name`. Templates can read `MAIL_LOGO_URL` as `mail_logo`. Construct a named mailbox with `Address::new(email).with_name(name)`. MIME and API delivery use the ASCII form of international domain names.
 
 `mail::to(["a@example.com", "b@example.com"]).cc(&copies).mailer("reports")` adds recipients in order and selects a mailer for delivery or queueing. You can also start with `mail::mailer("reports")`. `Recipients` accepts individual addresses, arrays, vectors and borrowed slices of addressable values. `&Authenticated<User>` works when `&User` converts into `Address`.
 
@@ -317,7 +317,7 @@ The theme applies to the HTML version of this Markdown message, including when a
 
 ### Markdown extensions and secured encoding {#markdown-extensions-and-encoding}
 
-CommonMark and tables are always available. Set `mail.markdown.extensions` in `config/mail.rs` to a list of supported names. The default list is empty. OpenRust supports `strikethrough`, `task_lists`, `footnotes`, and `smart_punctuation`. An unsupported name causes the mailer to return a configuration error.
+CommonMark and tables are always available. Set `mail.markdown.extensions` in `config/mail.rs` to a list of supported names. The default list is empty. Supported extensions include `strikethrough`, `task_lists`, `footnotes`, and `smart_punctuation`. An unsupported name causes the mailer to return a configuration error.
 
 Set `mail.markdown.secured_encoding` to `true` to render strings passed through `{{ $value }}` as literal text in the Markdown body. For example, a value containing `[View](https://example.com)` is displayed literally. An authored link can still use a dynamic destination such as `[View]({{ $url }})`. HTML escaping and URL filtering still apply. The default is `false`. The setting applies per application to generated Markdown mail, including the generated text alternative.
 

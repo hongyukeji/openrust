@@ -13,6 +13,9 @@ pub(super) fn load(
     env: &Environment,
     app_url: &str,
 ) -> Result<Value, ConfigError> {
+    env.get_utf8("MAIL_FROM_ADDRESS")?;
+    env.get_utf8("MAIL_FROM_NAME")?;
+    let sender = openrust::config::mail::Mail::from_env(env).from;
     let app_url = app_url.parse::<Uri>().ok();
     let domain = json!(app_url.as_ref().and_then(Uri::host));
     let mut values = json!({
@@ -71,10 +74,7 @@ pub(super) fn load(
         | 通过 MAIL_FROM_ADDRESS 和 MAIL_FROM_NAME 设置。SMTP 登录账号由 MAIL_USERNAME 单独配置。
         |
         */
-        "from": {
-            "address": get(env, "MAIL_FROM_ADDRESS", "hello@example.com")?,
-            "name": get(env, "MAIL_FROM_NAME", get(env, "APP_NAME", "OpenRust")?)?,
-        },
+        "from": sender,
 
         /*
         |--------------------------------------------------------------------------

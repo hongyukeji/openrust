@@ -1513,7 +1513,7 @@ fn fixture(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) -> Root {
     let config = json!({
         "app":{"locale":"en","key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
         "mail":{"default":if smtp.is_some() {"smtp"} else {"array"},
-            "from":{"address":"sender@example.test","name":"OpenRust"},
+            "from":{"address":"sender@example.test","name":"Fixture Sender"},
             "mailers":{"array":{"transport":"array"},
                 "log":{"transport":"log"},
                 "smtp":{"transport":"smtp","url":format!("smtp://127.0.0.1:{}",smtp.unwrap_or(1)), "timeout":2},
@@ -2109,7 +2109,7 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
     .unwrap();
     assert!(
         mime.lines()
-            .any(|line| line == "From: OpenRust <sender@example.test>"),
+            .any(|line| line == "From: Fixture Sender <sender@example.test>"),
         "{mime}"
     );
     assert!(mime.contains("Order receipt") && !mime.contains("blind@example.test"));
@@ -3265,6 +3265,49 @@ async fn mailable_preview_renders_body_over_http_without_resolving_delivery() {
     server.abort();
 }
 
+struct ExplicitSenderReceipt;
+
+impl Mailable for ExplicitSenderReceipt {
+    fn envelope(&self) -> MailResult<Envelope> {
+        Ok(Envelope {
+            from: Some(Address::new("explicit@example.test").with_name("Order Desk")),
+            ..Receipt.envelope()?
+        })
+    }
+
+    fn content(&self) -> MailResult<Content> {
+        Receipt.content()
+    }
+}
+
+#[test]
+fn typed_mail_sender_uses_the_environment_and_preserves_overrides() {
+    use openrust::config::{Environment, mail::Mail as MailConfig};
+
+    let env = Environment::from_iter([("APP_NAME", "Receipt Portal")]);
+    assert_eq!(
+        MailConfig::from_env(&env).from.name(),
+        Some("Receipt Portal")
+    );
+
+    let env = Environment::from_iter([
+        ("APP_NAME", "Receipt Portal"),
+        ("MAIL_FROM_NAME", "Billing Desk"),
+    ]);
+    assert_eq!(MailConfig::from_env(&env).from.name(), Some("Billing Desk"));
+
+    for missing in ["", "null", "(EMPTY)", "\"\""] {
+        let env = Environment::from_iter([
+            ("APP_NAME", "\"Receipt Portal\""),
+            ("MAIL_FROM_NAME", missing),
+            ("MAIL_FROM_ADDRESS", missing),
+        ]);
+        let sender = MailConfig::from_env(&env).from;
+        assert_eq!(sender.name(), Some("Receipt Portal"));
+        assert_eq!(sender.email(), "hello@example.com");
+    }
+}
+
 #[tokio::test]
 #[ignore = "Requires a dedicated SMTP server configured for this test"]
 async fn smtp_delivery_fixture() {
@@ -3275,6 +3318,18 @@ async fn smtp_delivery_fixture() {
     let root = fixture(None, None, None);
     let path = root.0.join("config.json");
     let mut config: Json = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    config["app"]["name"] = json!("Receipt Portal");
+    let mail_env = [("APP_NAME", "Receipt Portal".to_owned())]
+        .into_iter()
+        .chain(
+            std::env::var("SMTP_FIXTURE_FROM_NAME")
+                .ok()
+                .map(|name| ("MAIL_FROM_NAME", name)),
+        )
+        .collect();
+    config["mail"]["from"]["name"] =
+        json!(openrust::config::mail::Mail::from_env(&mail_env).from.name);
+    let explicit = std::env::var_os("SMTP_FIXTURE_EXPLICIT_FROM").is_some();
     config["mail"]["default"] = json!("smtp");
     config["mail"]["mailers"]["smtp"] = json!({"transport":"smtp","url":url,"timeout":3});
     std::fs::write(&path, config.to_string()).unwrap();
@@ -3283,9 +3338,14 @@ async fn smtp_delivery_fixture() {
     application
         .call(
             Callback::new(&[], move |_| async move {
+                let message: &dyn Mailable = if explicit {
+                    &ExplicitSenderReceipt
+                } else {
+                    &Receipt
+                };
                 let result = Mail::to("recipient@example.test")
                     .unwrap()
-                    .send_now(&Receipt)
+                    .send_now(message)
                     .await;
                 if rejection {
                     let error = result
