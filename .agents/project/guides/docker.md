@@ -7,7 +7,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait postgre
 docker compose --env-file .env -f docker/docker-compose.yml ps
 ```
 
-Docker专用配置示例位于docker/.env.example，仅供按需合并到根.env，不创建docker/.env。仅根.env提供配置，Shell插值按Compose原生规则优先。镜像为`${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`，容器使用`${APP_NAME}-服务名`。APP_IMAGE_NAME须为合法小写仓库名；APP_IMAGE_VERSION指定发布标签，默认latest。Compose不读取Cargo或其他环境文件，不增加启动脚本。
+Docker专用配置示例位于docker/.env.example，仅供按需合并到根.env，不创建docker/.env。仅根.env提供配置，Shell插值按Compose原生规则优先。镜像为`${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`，容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`。APP_IMAGE_NAME须为合法小写仓库名；APP_IMAGE_VERSION指定发布标签，默认latest。Compose不读取Cargo或其他环境文件，不增加启动脚本。
 
 根 `.env` 中DB_HOST／DB_PORT／REDIS_HOST供宿主应用使用；DOCKER_DB_HOST／DOCKER_DB_PORT／DOCKER_REDIS_HOST只覆盖容器连接，未设置时复用普通字段，再回退postgres／5432／redis。本机PostgreSQL组合设置DOCKER_DB_HOST=postgres、DOCKER_REDIS_HOST=redis；MySQL使用DOCKER_DB_HOST=mysql和DOCKER_DB_PORT=3306。外部服务可省略覆盖，直接使用普通字段中的实际地址。已有库名、root/root账号及APP_KEY保留；MySQL仍通过MYSQL_ROOT_PASSWORD初始化，环境文件变更不会自动修改实际账号。
 

@@ -195,7 +195,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait postgre
 docker compose --env-file .env -f docker/docker-compose.yml ps
 ```
 
-預設專案名稱為 `openrust`，容器使用 `${APP_NAME}-服務名` 命名。應用程式映像使用 `${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`。PostgreSQL `5432`、MySQL `3306`、Redis `6379` 預設僅映射回送位址；資料分別位於 `docker/data/postgres`、`docker/data/mysql`、`docker/data/redis`，PostgreSQL 18 掛載整個 `/var/lib/postgresql`。`POSTGRES_PORT`、`MYSQL_PORT` 只改變主機映射；容器資料庫連接埠不變。`REDIS_PORT` 同時改變 Redis 內部監聽、主機映射、健康檢查及應用程式連線埠。環境中的資料庫憑據只在空資料目錄首次初始化時生效，後續改密須更新實際帳號。
+預設專案名稱為 `openrust`，容器直接使用服務名。應用程式映像使用 `${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`。PostgreSQL `5432`、MySQL `3306`、Redis `6379` 預設僅映射回送位址；資料分別位於 `docker/data/postgres`、`docker/data/mysql`、`docker/data/redis`，PostgreSQL 18 掛載整個 `/var/lib/postgresql`。`POSTGRES_PORT`、`MYSQL_PORT` 只改變主機映射；容器資料庫連接埠不變。`REDIS_PORT` 同時改變 Redis 內部監聽、主機映射、健康檢查及應用程式連線埠。環境中的資料庫憑據只在空資料目錄首次初始化時生效，後續改密須更新實際帳號。
 
 應用程式在主機執行時，根 `.env` 設定 `DB_CONNECTION=pgsql` 或 `mysql`、`DB_HOST=127.0.0.1`、對應資料庫連接埠（PostgreSQL `5432`、MySQL `3306`），以及 `REDIS_HOST=127.0.0.1`、`REDIS_PORT=6379`。資料庫名稱與憑據仍使用同一份設定。按需設定 `CACHE_STORE=redis`、`QUEUE_CONNECTION=redis`，產生應用程式金鑰、執行 `./artisan migrate` 並啟動應用程式。Windows 使用 `.\artisan.bat`。
 

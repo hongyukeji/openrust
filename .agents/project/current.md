@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
+
 2026-12-17，依赖脱钩已接续至 `main`，详见[专项验收](audits/dependency-decoupling.md)。纯 npm 本地包不属于 Cargo 工作区，分发骨架须保留这些目录和 `resources/js/.npmrc`。
 
 Windows x64 的 `735aeb67d` 默认应用锁定构建通过。完整安装在 Redis 预检阶段触及磁盘停线，守卫已清理。按[安装账本](audits/00-03/init-full.md#2026-12-17--windows-x64-完整安装预检)在有足够空间的干净快照继续复跑。

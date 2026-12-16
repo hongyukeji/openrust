@@ -9,7 +9,7 @@ services:
       args:
         APP_BUILD_FEATURES: ${APP_BUILD_FEATURES:-}
         APP_BUILD_JOBS: ${APP_BUILD_JOBS:-4}
-    container_name: ${APP_NAME:-openrust}-app
+    container_name: app
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -42,7 +42,7 @@ services:
 
   nginx:
     image: nginx:stable-alpine
-    container_name: ${APP_NAME:-openrust}-nginx
+    container_name: nginx
     restart: unless-stopped
     ports:
       - "${NGINX_HOST:-0.0.0.0}:${NGINX_PORT:-8080}:80"
@@ -65,7 +65,7 @@ services:
 
   postgres:
     image: postgres:18
-    container_name: ${APP_NAME:-openrust}-postgres
+    container_name: postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in the root .env}
@@ -83,7 +83,7 @@ services:
 
   mysql:
     image: mysql:8.4
-    container_name: ${APP_NAME:-openrust}-mysql
+    container_name: mysql
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:?Set DB_DATABASE in the root .env}
@@ -101,7 +101,7 @@ services:
 
   redis:
     image: redis:8
-    container_name: ${APP_NAME:-openrust}-redis
+    container_name: redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--port", "${REDIS_PORT:-6379}"]
     ports:

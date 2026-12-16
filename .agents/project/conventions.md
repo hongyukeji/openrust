@@ -128,7 +128,7 @@
 
 - Compose 只维护 `docker/docker-compose.yml`，默认启动应用与全部配套服务，需要部分服务时显式指定服务名，不新增dev／public覆盖文件。通用环境模板为根 `.env.example`，Docker专用配置参考集中在 `docker/.env.example`，按镜像／构建／挂载／容器连接／配套服务分组，文档说明将所需项合并至根.env；该参考模板不构成第二份运行配置。本地与部署均只加载各自的根 `.env`，不再创建或读取docker/.env。命令从根目录统一传`--env-file .env`，应用env_file固定为../.env，不增加启动包装器或额外运行依赖。宿主连接使用DB_HOST／DB_PORT／REDIS_HOST，容器可用DOCKER_DB_HOST／DOCKER_DB_PORT／DOCKER_REDIS_HOST覆盖；未设置时依次回退普通连接参数和postgres／5432／redis。MySQL须按实际驱动设置主机名及3306，不能把pgsql默认端口用于MySQL。显式environment覆盖env_file同名字段，插值保留Shell原生优先级。整合旧文件须迁移有效值、保留应用密钥、实际账号、容器命名及数据挂载；不得为配置整合清空数据。
 
-容器统一使用 `${APP_NAME:-openrust}-服务名` 命名；应用宿主绑定复用 `APP_HOST`／`APP_PORT`，容器内部固定监听 `0.0.0.0:8000`；不再增加重复的绑定地址、端口变量或应用 profile。应用镜像为 `${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`，名称使用合法的小写镜像仓库名；发布版本显式配置APP_IMAGE_VERSION，未配置时使用标准latest开发标签。Compose不解析Cargo.toml，应用自身版本仍按原有Cargo默认逻辑；不为自动同步镜像版本增加脚本，镜像名称与标签分别由APP_IMAGE_NAME和APP_IMAGE_VERSION配置。`REDIS_PORT` 同时控制 Redis 服务监听、宿主映射、健康检查和应用连接端口。应用等待配套服务健康后启动。Compose 变更须同步根环境模板、README、三语配置／部署正文、服务指南与当前交接；历史审计注明版本边界，不将旧结果写成新配置已验收。
+容器直接使用 Compose 服务名；应用宿主绑定复用 `APP_HOST`／`APP_PORT`，容器内部固定监听 `0.0.0.0:8000`；不再增加重复的绑定地址、端口变量或应用 profile。应用镜像为 `${APP_IMAGE_NAME:-openrust}:${APP_IMAGE_VERSION:-latest}`，名称使用合法的小写镜像仓库名；发布版本显式配置APP_IMAGE_VERSION，未配置时使用标准latest开发标签。Compose不解析Cargo.toml，应用自身版本仍按原有Cargo默认逻辑；不为自动同步镜像版本增加脚本，镜像名称与标签分别由APP_IMAGE_NAME和APP_IMAGE_VERSION配置。`REDIS_PORT` 同时控制 Redis 服务监听、宿主映射、健康检查和应用连接端口。应用等待配套服务健康后启动。Compose 变更须同步根环境模板、README、三语配置／部署正文、服务指南与当前交接；历史审计注明版本边界，不将旧结果写成新配置已验收。
 
 本项目本地Compose数据库账号按用户要求统一为根 `.env` 的 `DB_USERNAME=root`、`DB_PASSWORD=root`。MySQL root使用镜像专用 `MYSQL_ROOT_PASSWORD` 初始化，不设置 `MYSQL_USER=root`；已有数据目录须通过SQL修改实际账号并验证，再更新容器环境，不能仅改.env后宣称账号已生效，不能清空数据目录重建。
 
