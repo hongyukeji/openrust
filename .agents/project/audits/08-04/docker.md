@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+2026-12-17，在 Windows x64 Docker Desktop 的 `desktop-linux` 构建器，用守卫 `rel-win-docker-buildx-check` 对 `3cf067b84` 执行 `docker buildx build --check --platform linux/amd64,linux/arm64 -f docker/Dockerfile .`。BuildKit 已读取 Dockerfile。解析 `rust:1.99.0-bookworm` 与 `debian:bookworm-slim` 的基础镜像元数据时，获取 Docker Hub 匿名令牌的连接超时。本机 IPv4 请求同一令牌端点也超时。日志 `target/tmp/rel-win-full-fea/buildx-check.log`。恢复条件是构建器可访问 Docker Hub 的基础镜像和令牌端点，随后复跑两架构检查。
+
 现行用法见[Docker指南](../../guides/docker.md)及本文末尾[当前核对](#当前配置与关联资料核对2026-11-21)。下列各批结果对应当时提交和配置，不作为旧项目名、profile、端口与环境变量的现行指引。
 
 在 `991ab3ada` 的隔离源码上叠加本批 [Dockerfile](../../../../docker/Dockerfile)、[Compose](../../../../docker/docker-compose.yml) 和当时的公共目录覆盖（现已合并入唯一Compose配置）。沿用 v0.x 的独立发行和非特权运行。使用当前 `main` 与 `standalone` 契约。运行镜像随附视图和公共资源，环境在启动时提供，数据使用主机相对目录。开发可只启动 MySQL 和 Redis，集群可使用外部共享服务。迁移由同一镜像的 Artisan 一次性执行。
