@@ -1321,26 +1321,28 @@ async fn verify_connections(
                         )
                 })
                 .collect();
-            let mut child = tokio::process::Command::new(
+            let mut command = tokio::process::Command::new(
                 std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()),
-            )
-            .current_dir(root)
-            .args([
-                "run",
-                "--locked",
-                "--quiet",
-                "--features",
-                "redis",
-                "--",
-                "artisan",
-                "install:verify",
-                "redis",
-                if full { "full" } else { "ping" },
-            ])
-            .stdin(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|_| ConsoleError::new("无法启动 Redis 预检"))?;
+            );
+            command
+                .current_dir(root)
+                .args(["run", "--locked", "--quiet", "--features", "redis"]);
+            #[cfg(windows)]
+            command
+                .arg("--target-dir")
+                .arg(super::install_routes_command::windows_rebuild_target(root)?);
+            let mut child = command
+                .args([
+                    "--",
+                    "artisan",
+                    "install:verify",
+                    "redis",
+                    if full { "full" } else { "ping" },
+                ])
+                .stdin(std::process::Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|_| ConsoleError::new("无法启动 Redis 预检"))?;
             let mut input = child
                 .stdin
                 .take()
