@@ -1,4 +1,7 @@
 use openrust::routing::Router;
 
-pub fn routes(_: &mut Router) {
+use crate::app::http::controllers::api_controller::ApiController;
+
+pub fn routes(route: &mut Router) {
+    route.get("/", ApiController::index);
 }

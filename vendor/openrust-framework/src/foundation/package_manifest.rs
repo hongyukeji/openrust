@@ -39,6 +39,7 @@ impl DiscoveredPackage {
 pub struct PackageManifest(
     &'static [DiscoveredPackage],
     &'static [crate::view::NativeTemplate],
+    &'static [&'static str],
 );
 
 #[derive(Serialize)]
@@ -51,7 +52,18 @@ struct Record {
 
 impl PackageManifest {
     pub const fn new(packages: &'static [DiscoveredPackage]) -> Self {
-        Self(packages, &[])
+        Self(packages, &[], &[])
+    }
+
+    /// 记录生成本二进制时实际启用的应用 Cargo 特性。
+    #[doc(hidden)]
+    pub const fn with_application_features(mut self, features: &'static [&'static str]) -> Self {
+        self.2 = features;
+        self
+    }
+
+    pub(crate) fn application_features(self) -> &'static [&'static str] {
+        self.2
     }
 
     /// 构建产物与包清单一同装配，避免另建运行期注册入口。

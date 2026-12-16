@@ -174,6 +174,53 @@ pub struct RedisQueue {
 }
 
 impl RedisQueue {
+    /// 单节点停机核对使用实际键前缀，涵盖所有队列名称。
+    pub(crate) async fn has_persisted_jobs(connection: &Connection) -> QueueResult<bool> {
+        if connection.is_cluster() {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        let role = connection.command("ROLE", &[]).await.map_err(backend)?;
+        let ::redis::Value::Array(fields) = role else {
+            return Err(QueueError::InvalidConfiguration);
+        };
+        if !matches!(fields.first(), Some(::redis::Value::BulkString(role)) if role == b"master") {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        let prefix = connection.key("queues:");
+        let mut pattern = String::new();
+        for character in prefix.chars() {
+            if matches!(character, '*' | '?' | '[' | ']' | '\\') {
+                pattern.push('\\');
+            }
+            pattern.push(character);
+        }
+        pattern.push('*');
+        let mut cursor = 0_u64;
+        loop {
+            let (next, keys): (u64, Vec<Vec<u8>>) = connection
+                .query(
+                    ::redis::cmd("SCAN")
+                        .arg(cursor)
+                        .arg("MATCH")
+                        .arg(&pattern)
+                        .arg("COUNT")
+                        .arg(256),
+                )
+                .await
+                .map_err(backend)?;
+            if keys
+                .iter()
+                .any(|key| key.starts_with(prefix.as_bytes()) && !key.ends_with(b":notify"))
+            {
+                return Ok(true);
+            }
+            if next == 0 {
+                return Ok(false);
+            }
+            cursor = next;
+        }
+    }
+
     pub(super) fn queue_name<'a>(&'a self, selected: Option<&'a str>) -> QueueResult<&'a str> {
         let queue = selected.unwrap_or(&self.queue);
         Self::validate_queue_name(queue)?;

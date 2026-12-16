@@ -62,7 +62,7 @@ crc32fast = "1.5.5"
 jiff = { version = "=0.2.46", features = ["serde"] }
 jsonwebtoken = { version = "=11.1.0", default-features = false, features = ["aws_lc_rs"] }
 css-inline = { version = "=0.20.0", default-features = false }
-clap = { version = "4.6.1", features = ["derive"] }
+clap = { version = "4.6.1", features = ["derive", "string"] }
 cliclack = "0.5"
 comfy-table = { version = "7.2", default-features = false, features = ["tty"] }
 console = "0.16.6"

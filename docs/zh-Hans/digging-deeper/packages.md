@@ -6,6 +6,23 @@
 
 在同步 `config(&self, config, env)` 中提供启动默认配置，在异步 `register` 中绑定服务。`merge_startup_config(config, defaults, key)` 保留应用的同名顶层键，`replace_startup_config_recursively(config, defaults, key)` 同时保留嵌套键和数组索引。默认值须为 JSON 对象或数组。命中配置缓存时跳过同步配置钩子。 服务由延迟 Provider 提供时，把启动默认值交给常规 Provider。
 
+## 管理官方扩展 {#managing-official-extensions}
+
+在应用源码目录运行 `./artisan install:list`，对照 Cargo 默认特性与当前执行的二进制。清单修改在重新编译并重启常驻进程后生效。
+
+```sh
+./artisan install:sms --dry-run
+./artisan install:sms --no-interaction
+./artisan uninstall:sms --dry-run
+./artisan uninstall:sms --offline --no-interaction
+```
+
+执行停用前，先停止所有应用副本、调度器、任务生产者和 Worker，再用 `--offline` 确认。业务任务也可能间接调用渲染或编解码扩展。应用还使用过其他队列连接时，用可重复的 `--queue-connection=<名称>` 补齐，包括业务代码或 Horizon Supervisor 显式选用的连接。检查覆盖数据库队列表和单节点 Redis 的队列键。有剩余任务、可重试的失败记录或无法核对的后端时，命令会拒绝停用。先用原构建处理任务，再重试。选入核对范围的 Redis 集群和其他未支持的后端会被拒绝。重新编译并核对运行配置后再恢复部署。
+
+部署停机前还需核对外部服务上的任务。例如在网关运行时等待上游 AI 批任务完成并取回结果。本地队列检查无法确认这类外部任务的状态。
+
+安装器在隔离源码中预检 Cargo 改动。依赖冲突或编译失败时保留原清单。停用后会保留配置、业务代码、已发布资源、迁移记录和数据。用同一个安装命令即可原位重装。重编后仍可按扩展文档运行其配置命令。预览不修改源码。命令不提供清除数据的选项。
+
 ## 包自动发现 {#package-discovery}
 
 扩展包通过 Cargo 清单声明发现信息，并导出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也导出了一个类型化 Rust 别名。

@@ -41,7 +41,8 @@ def api_probe(source, runtime, path, token, logfile):
             except urllib.error.HTTPError as error: assert error.code==401
             with urllib.request.urlopen(urllib.request.Request(base+path,headers={'Accept':'application/json','Authorization':'Bearer '+token}),timeout=5) as response:
                 assert response.status==200
-                assert json.loads(response.read())['id']==9871
+                body = json.loads(response.read())
+                assert body['success'] is True and body['data']['id'] == 9871
         finally:
             os.killpg(process.pid,signal.SIGINT)
             try:process.wait(timeout=10)
@@ -67,7 +68,7 @@ def main():
             files.extend(str((Path(base)/name).relative_to(root)) for name in names)
 
     for name in files:
-        if not name or name.startswith(('.agents/', 'docs/', 'tests/', '.github/')):
+        if not name or name.startswith(('.agents/', 'docs/', '.github/')):
             continue
         path = root / name
         if path.is_file() and not path.is_symlink():
@@ -76,20 +77,22 @@ def main():
             shutil.copy2(path, destination)
     url = urllib.parse.urlsplit(os.environ['TEST_MYSQL_URL'])
     # This is the harness-owned ephemeral database, never the user's development database.
-    env_text = (source / '.env.example').read_text()
-    env_text += '\n' + '\n'.join([
+    overrides = [
         'DB_CONNECTION=mysql', f'DB_HOST={url.hostname}', f'DB_PORT={url.port}',
         f'DB_DATABASE={url.path.lstrip("/")}', f'DB_USERNAME={urllib.parse.unquote(url.username)}',
         f'DB_PASSWORD={urllib.parse.unquote(url.password)}', 'APP_NAME="Init acceptance"',
         'API_PREFIX=api', 'MAIL_FROM_ADDRESS=hello@example.test',
-    ]) + '\n'
+    ]
     if os.environ.get('INIT_REDIS_PORT'):
-        env_text += '\n' + '\n'.join(['CACHE_STORE=redis', 'SESSION_DRIVER=redis', 'QUEUE_CONNECTION=redis', 'REDIS_HOST=127.0.0.1', f'REDIS_PORT={os.environ["INIT_REDIS_PORT"]}', 'REDIS_DB=0']) + '\n'
+        overrides.extend(['CACHE_STORE=redis', 'SESSION_DRIVER=redis', 'QUEUE_CONNECTION=redis', 'REDIS_HOST=127.0.0.1', f'REDIS_PORT={os.environ["INIT_REDIS_PORT"]}', 'REDIS_DB=0'])
     if os.environ.get('INIT_TEST_INTEGRATIONS'):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             reverb_port=probe.getsockname()[1]
-        env_text += '\n' + '\n'.join(['REVERB_ENABLED=true', 'REVERB_SERVER_HOST=127.0.0.1', f'REVERB_SERVER_PORT={reverb_port}', 'REVERB_HOST=127.0.0.1', f'REVERB_PORT={reverb_port}', 'REVERB_SCHEME=http', 'BROADCAST_CONNECTION=reverb', 'MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', f'MAIL_PORT={os.environ["INIT_SMTP_PORT"]}', 'MAIL_SCHEME=smtp', 'MAIL_USERNAME=null', 'MAIL_PASSWORD=null']) + '\n'
+        overrides.extend(['REVERB_ENABLED=true', 'REVERB_SERVER_HOST=127.0.0.1', f'REVERB_SERVER_PORT={reverb_port}', 'REVERB_HOST=127.0.0.1', f'REVERB_PORT={reverb_port}', 'REVERB_SCHEME=http', 'BROADCAST_CONNECTION=reverb', 'MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', f'MAIL_PORT={os.environ["INIT_SMTP_PORT"]}', 'MAIL_SCHEME=smtp', 'MAIL_USERNAME=null', 'MAIL_PASSWORD=null'])
+    keys = {setting.split('=', 1)[0] for setting in overrides}
+    template = (source / '.env.example').read_text().splitlines()
+    env_text = '\n'.join([line for line in template if line.partition('=')[0] not in keys] + overrides) + '\n'
     (source / '.env').write_text(env_text)
     (source / '.env').chmod(0o600)
     runtime = os.environ.copy()
@@ -98,11 +101,18 @@ def main():
     binary = Path(runtime['CARGO_TARGET_DIR']) / 'debug/main'
     initial_binary = Path(os.environ['INIT_BINARY'])
     initial_extensions = ['--extensions=api,broadcasting,reverb,grpc'] if os.environ.get('INIT_TEST_INTEGRATIONS') else ['--extensions=api']
+    optional_routes = [source / 'routes/channels.rs', source / 'routes/grpc.rs']
+    original_routes = {
+        route: route.read_bytes() if route.is_file() else None for route in optional_routes
+    }
     with (stage / 'init.log').open('w') as log:
         subprocess.run([str(initial_binary), 'artisan', 'install:init', '--no-interaction', *initial_extensions], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     if initial_extensions == ['--extensions=api']:
-        assert not (source / 'routes/channels.rs').exists()
-        assert not (source / 'routes/grpc.rs').exists()
+        for route, original in original_routes.items():
+            if original is None:
+                assert not route.exists()
+            else:
+                assert route.read_bytes() == original
     key_lines = [line for line in (source / '.env').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert len(key_lines) == 1 and key_lines[0] != 'APP_KEY='
     reverb_credentials = [line for line in (source / '.env').read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]
@@ -116,16 +126,18 @@ def main():
     subprocess.run(['docker','exec',os.environ['ACCEPTANCE_MYSQL_CONTAINER'],'sh','-ec','MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "$1"','sh',sql],check=True,stdout=subprocess.DEVNULL)
     token='9871|'+plain
     api_probe(source,runtime,'/api/user',token,stage/'default-api.log')
-    with (source / '.env').open('a') as changed:
-        changed.write('\nAPI_PREFIX=api/admin\n')
+    environment = source / '.env'
+    current = environment.read_text()
+    assert '\nAPI_PREFIX=api\n' in current
+    environment.write_text(current.replace('\nAPI_PREFIX=api\n', '\nAPI_PREFIX=api/admin\n', 1))
     with (stage / 'repeat.log').open('w') as log:
         subprocess.run([str(binary), 'artisan', 'install:init', '--extensions=api,broadcasting,reverb,grpc', '--force', '--no-interaction'], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     assert (source / 'routes/channels.rs').is_file()
     assert (source / 'routes/grpc.rs').is_file()
     assert key_lines == [line for line in (source / '.env').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert migrations == sorted((source / 'database/migrations').glob('*.rs'))
-    assert reverb_credentials == [line for line in (source / '.env').read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]
-    assert 'API_PREFIX=api' in (source / '.env').read_text()
+    assert reverb_credentials == [line for line in environment.read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]
+    assert 'API_PREFIX=api/admin' in environment.read_text().splitlines()
     if os.environ.get('INIT_TEST_INTERACTIVE'):
         master, slave = pty.openpty()
         interactive = subprocess.Popen([str(binary), 'artisan', 'install:init'], cwd=source, env=runtime, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
@@ -219,7 +231,8 @@ def main():
             authenticated=urllib.request.Request(base+'/api/admin/user',headers={'Accept':'application/json','Authorization':'Bearer '+token})
             with urllib.request.urlopen(authenticated,timeout=5) as response:
                 assert response.status == 200
-                assert json.loads(response.read())['id'] == 9871
+                body = json.loads(response.read())
+                assert body['success'] is True and body['data']['id'] == 9871
             for browser_locale, resource_locale, heading in [
                 ('en-US', 'en', 'Let’s get started'),
                 ('zh-CN', 'zh-Hans', '开始使用'),

@@ -19,6 +19,9 @@ use openrust::{
 };
 use serde_json::json;
 
+#[path = "support/extension_installation.rs"]
+mod extension_installation;
+
 #[path = "../app/http/mod.rs"]
 mod http;
 
@@ -44,9 +47,10 @@ struct TestRoot(PathBuf);
 fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     let root = TestRoot::new("install-routes");
     let manifest = root.0.join("Cargo.toml");
-    let original =
-        "[features]\ndefault = [\"other\"] # keep\nother = []\nsanctum = []\ngrpc = []\n";
+    let original = "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n\n[features]\ndefault = [\"other\"] # keep\nother = []\nsanctum = []\ngrpc = []\n";
     fs::write(&manifest, original).unwrap();
+    extension_installation::cargo_fixture(&root.0, "fixture");
+    let original = fs::read_to_string(&manifest).unwrap();
     fs::create_dir(root.0.join("routes")).unwrap();
     fs::create_dir(root.0.join("bootstrap")).unwrap();
     let modules = root.0.join("routes/mod.rs");
@@ -176,11 +180,11 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
             );
         }
         if module == "api" {
-            assert!(
-                fs::read_to_string(&routes)
-                    .unwrap()
-                    .contains("auth:sanctum")
-            );
+            let installed = fs::read_to_string(&routes).unwrap();
+            assert!(installed.contains("auth:sanctum"));
+            assert!(installed.contains("route.get(\"/\", ApiController::index)"));
+            assert!(run(&[command, "--force"]).status.success());
+            assert_eq!(fs::read_to_string(&routes).unwrap(), installed);
             assert!(
                 !String::from_utf8_lossy(&result.stderr).contains("API routes file already exists")
             );

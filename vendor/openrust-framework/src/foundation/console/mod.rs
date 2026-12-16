@@ -16,6 +16,7 @@ mod event_cache_command;
 mod event_clear_command;
 mod event_list_command;
 mod event_make_command;
+mod extension_command;
 mod init_command;
 mod install_routes_command;
 pub mod installation;
@@ -187,6 +188,7 @@ fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     channel_list_command::register(artisan)?;
     install_routes_command::register(artisan)?;
     init_command::register(artisan)?;
+    extension_command::register(artisan)?;
     console_make_command::register(artisan)?;
     controller_make_command::register(artisan)?;
     test_make_command::register(artisan)?;

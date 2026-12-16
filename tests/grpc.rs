@@ -4,6 +4,9 @@ use std::{
     process::Command,
 };
 
+#[path = "support/extension_installation.rs"]
+mod extension_installation;
+
 struct TestRoot(PathBuf);
 
 impl TestRoot {
@@ -26,24 +29,87 @@ impl Drop for TestRoot {
 fn actual_artisan_installs_grpc_registration_and_preserves_user_routes() {
     let root = TestRoot::new();
     let source = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for path in ["Cargo.toml", "routes/mod.rs", "bootstrap/app.rs"] {
+    for path in ["routes/mod.rs", "bootstrap/app.rs"] {
         let target = root.0.join(path);
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::copy(source.join(path), target).unwrap();
     }
+    let manifest_path = root.0.join("Cargo.toml");
+    fs::write(&manifest_path, "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\n\n[features]\ndefault = []\ngrpc = []\n").unwrap();
+    extension_installation::cargo_fixture(&root.0, "fixture");
+    let original_manifest = fs::read_to_string(&manifest_path).unwrap();
     let install = || {
-        let output = Command::new(env!("CARGO_BIN_EXE_main"))
+        Command::new(env!("CARGO_BIN_EXE_main"))
             .env("APP_BASE_PATH", &root.0)
-            .args(["artisan", "install:grpc"])
+            .args(["artisan", "install:grpc", "--no-interaction"])
             .output()
-            .unwrap();
+            .unwrap()
+    };
+    let source = root.0.join("src/lib.rs");
+    fs::write(
+        &source,
+        "compile_error!(\"fixture: gRPC preflight failure\");",
+    )
+    .unwrap();
+    let failed = install();
+    assert!(!failed.status.success(), "{failed:?}");
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("fixture: gRPC preflight failure"),
+        "{failed:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&manifest_path).unwrap(),
+        original_manifest
+    );
+    for path in ["routes/mod.rs", "bootstrap/app.rs"] {
+        assert_eq!(
+            fs::read(root.0.join(path)).unwrap(),
+            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
+        );
+    }
+    assert!(!root.0.join("routes/grpc.rs").exists());
+    fs::write(source, "").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = root.0.join("bootstrap");
+        let permissions = fs::metadata(&directory).unwrap().permissions();
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o555)).unwrap();
+        // 在拥有额外权限的测试进程中，目录模式可能不阻止写入。
+        let write_is_denied = fs::write(directory.join("permission-probe"), []).is_err();
+        if write_is_denied {
+            let failed = install();
+            fs::set_permissions(&directory, permissions.clone()).unwrap();
+            assert!(!failed.status.success(), "{failed:?}");
+            assert!(
+                String::from_utf8_lossy(&failed.stderr).contains("bootstrap/app."),
+                "{failed:?}"
+            );
+            assert!(!root.0.join("routes/grpc.rs").exists());
+            let modules = "routes/mod.rs";
+            assert_eq!(
+                fs::read(root.0.join(modules)).unwrap(),
+                fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(modules)).unwrap()
+            );
+            assert_eq!(
+                fs::read_to_string(&manifest_path).unwrap(),
+                original_manifest
+            );
+        } else {
+            fs::set_permissions(&directory, permissions).unwrap();
+            fs::remove_file(directory.join("permission-probe")).unwrap();
+        }
+    }
+    let install_successfully = || {
+        let output = install();
         assert!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
     };
-    install();
+    install_successfully();
     let manifest = fs::read_to_string(root.0.join("Cargo.toml")).unwrap();
     assert!(
         manifest
@@ -64,7 +130,7 @@ fn actual_artisan_installs_grpc_registration_and_preserves_user_routes() {
     assert!(contents.contains("services: &mut RoutesBuilder"));
     contents.push_str("\n// Existing application code.\n");
     fs::write(&routes, &contents).unwrap();
-    install();
+    install_successfully();
     assert_eq!(fs::read_to_string(routes).unwrap(), contents);
     assert_eq!(
         fs::read_to_string(root.0.join("bootstrap/app.rs")).unwrap(),

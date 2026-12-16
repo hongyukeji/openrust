@@ -6,6 +6,23 @@
 
 在同步 `config(&self, config, env)` 提供啟動預設設定，在非同步 `register` 繫結服務。`merge_startup_config(config, defaults, key)` 保留應用同名頂層鍵，`replace_startup_config_recursively(config, defaults, key)` 也保留巢狀鍵和陣列索引。預設值須為 JSON 物件或陣列。命中設定快取時跳過同步設定鈎子。 服務由延遲 Provider 提供時，把啟動預設值交給一般 Provider。
 
+## 管理官方擴充套件 {#managing-official-extensions}
+
+在應用程式的原始碼目錄執行 `./artisan install:list`，比對 Cargo 預設特性與目前的執行檔。清單變更會在重新編譯並重新啟動常駐程序後生效。
+
+```sh
+./artisan install:sms --dry-run
+./artisan install:sms --no-interaction
+./artisan uninstall:sms --dry-run
+./artisan uninstall:sms --offline --no-interaction
+```
+
+執行停用前，先停止所有應用程式副本、排程器、工作派送端與 Worker，再用 `--offline` 確認。業務工作也可能間接呼叫繪製或編解碼擴充套件。應用程式曾使用其他佇列連線時，用可重複的 `--queue-connection=<名稱>` 補齊，包括業務程式碼或 Horizon Supervisor 明確選用的連線。檢查涵蓋資料庫佇列表和單節點 Redis 的佇列鍵。若仍有工作、可重試的失敗紀錄或無法核對的後端，命令會拒絕停用。請先用原建置處理工作再重試。選入核對範圍的 Redis 叢集和其他未支援的後端會被拒絕。重新編譯並核對執行設定後，再恢復部署。
+
+部署停機前還需核對外部服務上的工作。例如在閘道執行時等待上游 AI 批次工作完成並取回結果。本機佇列檢查無法確認這類外部工作的狀態。
+
+安裝器會在隔離原始碼中預先檢查 Cargo 變更。若相依衝突或編譯失敗，原清單會保留。停用後會保留設定、業務程式碼、已發佈資源、遷移紀錄及資料。使用相同的安裝命令即可原地重裝。完成建置後仍可依套件文件執行必要設定。預覽不會修改原始碼。命令不提供清除資料的選項。
+
 ## 套件自動探索 {#package-discovery}
 
 擴充套件透過 Cargo 資訊清單宣告探索資訊，並匯出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也匯出一個型別化的 Rust 別名。

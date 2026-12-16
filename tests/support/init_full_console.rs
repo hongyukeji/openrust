@@ -39,16 +39,17 @@ fn init_full_acceptance_commands() -> Result<(), ConsoleError> {
         "init-full-test:migration-lock",
         AsyncCommandCallback::new(|_, _, _| {
             Box::pin(async {
-                let mut lock =
-                    Cache::lock("framework/command-migrate", Some(Duration::from_secs(180)))
-                        .map_err(fixture_error)?;
+                // 预设重跑会重新编译应用，持锁窗口须长于验收命令的 900 秒上限。
+                let hold_window = Duration::from_secs(960);
+                let mut lock = Cache::lock("framework/command-migrate", Some(hold_window))
+                    .map_err(fixture_error)?;
                 if !lock.get().await.map_err(fixture_error)? {
                     return Err(ConsoleError::new("验收迁移锁被占用"));
                 }
                 std::fs::write(init_full_artifact("migration-ready")?, [])
                     .map_err(fixture_error)?;
                 let release = init_full_artifact("migration-release")?;
-                tokio::time::timeout(Duration::from_secs(180), async {
+                tokio::time::timeout(hold_window, async {
                     while !release.exists() {
                         tokio::time::sleep(Duration::from_millis(20)).await;
                     }

@@ -34,6 +34,19 @@ struct InstallSpec {
     next_steps: &'static str,
 }
 
+const GRPC: InstallSpec = InstallSpec {
+    command: "install:grpc",
+    description: "Install the application gRPC scaffolding",
+    module: "grpc",
+    module_anchor: "web",
+    registration: r#".with_extension(openrust::register_extension!("grpc", |app| app.with_grpc(routes::grpc::register)))"#,
+    registration_methods: &[".with_grpc("],
+    equivalent: None,
+    bootstrap_anchor: ".with_middleware(",
+    stub: include_bytes!("stubs/grpc-routes.stub"),
+    next_steps: "Register your gRPC services, rebuild, and set GRPC_HOST and GRPC_PORT to enable the listener.",
+};
+
 const INSTALLERS: &[InstallSpec] = &[
     InstallSpec {
         command: "install:api",
@@ -59,22 +72,11 @@ const INSTALLERS: &[InstallSpec] = &[
         stub: include_bytes!("stubs/broadcasting-routes.stub.rs"),
         next_steps: "Configure a broadcast driver, add your channel rules, and rebuild the application.",
     },
-    InstallSpec {
-        command: "install:grpc",
-        description: "Install the application gRPC scaffolding",
-        module: "grpc",
-        module_anchor: "web",
-        registration: r#".with_extension(openrust::register_extension!("grpc", |app| app.with_grpc(routes::grpc::register)))"#,
-        registration_methods: &[".with_grpc("],
-        equivalent: None,
-        bootstrap_anchor: ".with_middleware(",
-        stub: include_bytes!("stubs/grpc-routes.stub"),
-        next_steps: "Register your gRPC services, rebuild, and set GRPC_HOST and GRPC_PORT to enable the listener.",
-    },
+    GRPC,
 ];
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
-    for spec in INSTALLERS {
+    for spec in INSTALLERS.iter().filter(|spec| spec.module != GRPC.module) {
         let mut syntax = clap::Command::new(spec.command).about(spec.description);
         if spec.command == "install:api" {
             syntax = syntax
@@ -105,6 +107,16 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     Ok(())
 }
 
+pub(super) fn register_grpc(
+    artisan: &mut Artisan,
+    syntax: clap::Command,
+) -> Result<(), ConsoleError> {
+    artisan.add_command(Box::new(InstallRoutesCommand {
+        definition: CommandDefinition::new(syntax.about(GRPC.description)),
+        spec: &GRPC,
+    }))
+}
+
 struct InstallRoutesCommand {
     definition: CommandDefinition,
     spec: &'static InstallSpec,
@@ -124,6 +136,36 @@ impl Command for InstallRoutesCommand {
         Box::pin(async move {
             let root = app.base_path().to_owned();
             let spec = self.spec;
+            if spec.module == "grpc" {
+                let dry_run = input.matches().get_flag("dry-run");
+                let _manifest = (!dry_run).then(|| lock_manifest(&root)).transpose()?;
+                let changes = grpc_changes(&root, spec)?;
+                if changes.iter().all(|change| !change.changed()) {
+                    output.info("清单已启用 grpc，路由已接线。\n");
+                } else if dry_run {
+                    output.info(if changes[0].previous.is_some() {
+                        "将启用 gRPC 并保留现有 routes/grpc.rs。\n"
+                    } else {
+                        "将启用 gRPC 并生成 routes/grpc.rs。\n"
+                    });
+                } else {
+                    let manifest = &changes[3].updated;
+                    let staged = changes.clone();
+                    super::extension_command::compile_candidate(
+                        &root,
+                        manifest,
+                        None,
+                        move |root| {
+                            // 候选清单由通用引擎写入，路由接线随同参与预检。
+                            apply_grpc_changes(root, &staged[..3])
+                        },
+                    )
+                    .await?;
+                    apply_grpc_changes(&root, &changes)?;
+                    output.info("已启用 gRPC 并完成路由接线。重新编译后按需配置监听地址。\n");
+                }
+                return Ok(0);
+            }
             let api = spec.command == "install:api";
             let force = api && input.matches().get_flag("force");
             let passport = api && input.matches().get_flag("passport");
@@ -325,6 +367,140 @@ struct InstallResult {
     publication: Option<VendorTagPublished>,
 }
 
+#[derive(Clone)]
+struct GrpcSource {
+    path: &'static str,
+    previous: Option<String>,
+    updated: String,
+}
+
+impl GrpcSource {
+    fn changed(&self) -> bool {
+        self.previous.as_deref() != Some(&self.updated)
+    }
+}
+
+fn grpc_changes(root: &Path, spec: &InstallSpec) -> Result<[GrpcSource; 4], ConsoleError> {
+    let routes_path = "routes/grpc.rs";
+    let routes = match fs::read_to_string(root.join(routes_path)) {
+        Ok(source) => Some(source),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(file_error(&root.join(routes_path), error)),
+    };
+    let module_path = "routes/mod.rs";
+    let modules = read(&root.join(module_path))?;
+    let registered_modules = super::source_edit::declare_module(&modules, "grpc", Some("grpc"))?;
+    let bootstrap_path = "bootstrap/app.rs";
+    let bootstrap = read(&root.join(bootstrap_path))?;
+    let registered_bootstrap = if bootstrap
+        .split_whitespace()
+        .collect::<String>()
+        .contains(".with_grpc(routes::grpc::register)")
+    {
+        bootstrap.clone()
+    } else {
+        if bootstrap.contains(".with_grpc(") {
+            return Err(ConsoleError::new(
+                "bootstrap/app.rs 已有自定义 gRPC 注册，请核对现有接线。",
+            ));
+        }
+        insert_before(
+            &bootstrap,
+            &root.join(bootstrap_path),
+            spec.registration,
+            |line| line.trim_start().starts_with(spec.bootstrap_anchor),
+        )?
+    };
+    let manifest = read(&root.join("Cargo.toml"))?;
+    let updated_manifest = enable_feature(&manifest, "grpc")?.unwrap_or_else(|| manifest.clone());
+    Ok([
+        GrpcSource {
+            path: routes_path,
+            updated: routes.clone().unwrap_or_else(|| {
+                std::str::from_utf8(spec.stub)
+                    .expect("gRPC stub UTF-8")
+                    .to_owned()
+            }),
+            previous: routes,
+        },
+        GrpcSource {
+            path: module_path,
+            previous: Some(modules),
+            updated: registered_modules,
+        },
+        GrpcSource {
+            path: bootstrap_path,
+            previous: Some(bootstrap),
+            updated: registered_bootstrap,
+        },
+        GrpcSource {
+            path: "Cargo.toml",
+            previous: Some(manifest),
+            updated: updated_manifest,
+        },
+    ])
+}
+
+fn apply_grpc_changes(root: &Path, changes: &[GrpcSource]) -> Result<(), ConsoleError> {
+    // 即使原有业务文件无需修改，也先确认预检期间内容未变化。
+    for change in changes {
+        let path = root.join(change.path);
+        let same = match (&change.previous, fs::read_to_string(&path)) {
+            (Some(previous), Ok(source)) => previous == &source,
+            (None, Err(error)) => error.kind() == io::ErrorKind::NotFound,
+            _ => false,
+        };
+        if !same {
+            return Err(ConsoleError::new(format!(
+                "{} 在预检期间发生变化，请重试",
+                path.display()
+            )));
+        }
+    }
+    let mut applied: Vec<&GrpcSource> = Vec::new();
+    for change in changes.iter().filter(|change| change.changed()) {
+        let path = root.join(change.path);
+        let result = if let Some(previous) = &change.previous {
+            replace(&path, previous, &change.updated)
+        } else {
+            create_source(&path, change.updated.as_bytes()).and_then(|created| {
+                created.then_some(()).ok_or_else(|| {
+                    ConsoleError::new(format!("{} 在安装期间已创建，请重试", path.display()))
+                })
+            })
+        };
+        if let Err(error) = result {
+            let mut failures = Vec::new();
+            for change in applied.into_iter().rev() {
+                let path = root.join(change.path);
+                let rollback = if let Some(previous) = &change.previous {
+                    replace(&path, &change.updated, previous)
+                } else {
+                    read(&path).and_then(|current| {
+                        if current != change.updated {
+                            return Err(ConsoleError::new(format!("{} 已被修改", path.display())));
+                        }
+                        fs::remove_file(&path).map_err(|error| file_error(&path, error))
+                    })
+                };
+                if let Err(failure) = rollback {
+                    failures.push(failure.to_string());
+                }
+            }
+            return if failures.is_empty() {
+                Err(error)
+            } else {
+                Err(ConsoleError::new(format!(
+                    "{error}。以下文件需要人工恢复：{}",
+                    failures.join("、")
+                )))
+            };
+        }
+        applied.push(change);
+    }
+    Ok(())
+}
+
 fn install(
     root: &Path,
     spec: &InstallSpec,
@@ -343,6 +519,15 @@ fn install_unlocked(
     timestamp: Option<jiff::civil::DateTime>,
     passport: bool,
 ) -> Result<InstallResult, ConsoleError> {
+    if spec.module == "grpc" {
+        let changes = grpc_changes(root, spec)?;
+        apply_grpc_changes(root, &changes)?;
+        return Ok(InstallResult {
+            existing_routes: changes[0].previous.is_some(),
+            warnings: Vec::new(),
+            publication: None,
+        });
+    }
     let routes_module = root.join("routes/mod.rs");
     let bootstrap = root.join("bootstrap/app.rs");
     let routes = root.join("routes").join(format!("{}.rs", spec.module));
@@ -350,10 +535,7 @@ fn install_unlocked(
     let startup = read(&bootstrap)?;
     let manifest_path = root.join("Cargo.toml");
     let api = spec.command == "install:api";
-    let manifest_update = if spec.module == "grpc" {
-        let manifest = read(&manifest_path)?;
-        enable_feature(&manifest, "grpc")?.map(|updated| (manifest, updated))
-    } else if api {
+    let manifest_update = if api {
         let manifest = read(&manifest_path)?;
         let updated = if passport {
             enable_feature(&manifest, "passport")?
@@ -368,10 +550,7 @@ fn install_unlocked(
     let module_statement = format!("pub(crate) {module}");
     let anchor = format!("pub(crate) mod {};", spec.module_anchor);
     let mut warnings = Vec::new();
-    let modules_update = if spec.module == "grpc" {
-        let updated = super::source_edit::declare_module(&modules, "grpc", Some("grpc"))?;
-        (updated != modules).then_some(updated)
-    } else if modules.lines().any(|line| {
+    let modules_update = if modules.lines().any(|line| {
         let line = line.trim();
         line == module
             || line == module_statement
@@ -387,16 +566,10 @@ fn install_unlocked(
             &mut warnings,
         )?
     };
-    let already_registered = spec.module == "grpc"
-        && startup
-            .split_whitespace()
-            .collect::<String>()
-            .contains(".with_grpc(routes::grpc::register)");
-    let startup_update = if already_registered
-        || startup.lines().any(|line| {
-            let line = line.trim();
-            line == spec.registration || spec.equivalent == Some(line)
-        }) {
+    let startup_update = if startup.lines().any(|line| {
+        let line = line.trim();
+        line == spec.registration || spec.equivalent == Some(line)
+    }) {
         None
     } else {
         if startup.lines().any(|line| {
@@ -458,22 +631,15 @@ fn install_unlocked(
     let mut existing = !create_source(&routes, stub)?;
     if existing {
         let previous = read(&routes)?;
-        // 默认 API 空骨架属于基础能力，安装认证时可安全替换；业务路由仍须显式覆盖。
-        let basic_api = api
-            && previous
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .eq(include_str!("stubs/api-base-routes.stub")
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty()));
-        if force || basic_api {
+        if let Some(routes_with_auth) = api
+            .then(|| stock_api_with_auth(&previous, passport))
+            .flatten()
+        {
+            replace(&routes, &previous, &routes_with_auth)?;
+            existing = false;
+        } else if force {
             let stub = std::str::from_utf8(stub).expect("API stub is UTF-8");
             replace(&routes, &previous, stub)?;
-            if basic_api {
-                existing = false;
-            }
         }
     }
     if let Some(updated) = modules_update {
@@ -490,6 +656,45 @@ fn install_unlocked(
         warnings,
         publication,
     })
+}
+
+fn stock_api_with_auth(source: &str, passport: bool) -> Option<String> {
+    const BASE: &str = include_str!("stubs/api-base-routes.stub");
+    let insertion = |guard| {
+        BASE.replace(
+            "\n}\n",
+            &format!(
+                "\n    openrust::foundation::starter::authenticated_user(route, \"/user\", \"{guard}\");\n}}\n"
+            ),
+        )
+    };
+    let sanctum_routes = insertion("auth:sanctum");
+    let passport_routes = insertion("auth:api");
+    let matches_stock = [BASE, &sanctum_routes, &passport_routes]
+        .into_iter()
+        .any(|stock| {
+            stock
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .eq(source
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty()))
+        });
+    matches_stock
+        .then_some(if passport {
+            passport_routes
+        } else {
+            sanctum_routes
+        })
+        .map(|updated| {
+            if source.contains("\r\n") {
+                updated.replace('\n', "\r\n")
+            } else {
+                updated
+            }
+        })
 }
 
 // The caller holds the shared source lock across the whole initialization.

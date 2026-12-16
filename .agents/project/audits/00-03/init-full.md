@@ -1,6 +1,114 @@
 # Artisan 完整初始化验收
 
 
+## 2026-12-16 · 官方扩展管理本地回归
+
+基于 `f4ce53842` 叠加工作区扩展管理候选代码，macOS arm64、Rust 1.100.0。以下是本地证据，专项仍按 [EXT-01 至 EXT-10](../../todo.md#官方扩展追加安装)追踪。
+
+- 默认构建的 `tests/init.rs` 30 项通过。对 43 个应用扩展特性核对核心命令发现、帮助、安装预览及停用预览。另验列表的清单状态、编译预检失败保留源码、清单内传递反向依赖、实际 Cargo 解析图中的跨包依赖诊断、未完成持久工作流和拒绝 `--purge`。
+- SMS 在独立源码上运行 `tests/extension_management_acceptance.py --feature sms`，通过真实追加安装、重编译、停用和原位重装。核对旧二进制的待重编和仍包含状态、重复操作及 HTTP，保留现有环境文件、路由、锁文件、业务数据和迁移账本。真实数据库 Worker 在自定义队列领取验收任务，未消费与已领取时停用均退出 1 且清单未改变，任务完成后停用退出 0。
+- Inertia 在同一隔离流程完成追加安装、停用及原位重装。启动真实 HTTP 进程，在启用时以版本匹配的 X-Inertia 请求取得 Welcome JSON，停用重编后同一路径返回 Blade HTML，重装后再次返回 Inertia 响应。应用配置和业务数据保持原样。
+- AI Gateway 在同一隔离流程完成追加安装、停用及原位重装。实测 HTTP 健康检查、包发现和原有业务数据。AI Gateway 启用时停用 AI 会退出 1，并输出 `default → ai-gateway → ai`。应用直接引用网关包时，候选应用隔离编译失败，清单保持原样。
+- gRPC、Scout 和 AI 在同一流程完成追加安装、停用和原位重装。gRPC 核对监听端口随编译状态开启与关闭、已有路由保留，Scout 与 AI 核对包发现随编译状态变化。并行合入 `918dcb312` 后，候选核心的 `init`、`startup` 和 `grpc` 默认构建合计 58 项通过，包含故意注入 gRPC 候选编译错误后校验清单及路由字节未改变。
+- 将 gRPC 的安装命令纳入核心扩展注册器后，`cargo test --locked --features grpc --test init --test grpc --test startup` 63 项通过。另有 1 个由父测试启动的 gRPC 子进程夹具带 `#[ignore]`。真实协议回归覆盖客户端状态码、双端口释放、命名客户端和双向 TLS。见 `target/tmp/extension-core-latest/core.log`。
+- 补分生产目标和全目标预检后，同一命令 64 项通过。新增回归复现开发依赖补开所需特性导致全目标检查通过的情况，停用在独立生产目标检查失败时保留原清单。见 `target/tmp/extension-core-latest/core-final.log`。该调整前，`918dcb312` 上的 gRPC 与 SMS 安装往返也已复验。SMS 的任务 ID 1 在等待和已领取阶段均被保护，重装后空队列 Worker 未重复执行。见 `target/tmp/extension-management-current/extension-management-sms.log`。
+- 全量逐特性夹具首个通过项为 Activitylog，使用分开的生产目标与全目标预检，完成追加安装、实际 HTTP 与包发现、停用和原位重装，并逐字比较应用定制、配置、资源与迁移文件，核对业务行和迁移账本。见 `target/tmp/extension-core-latest/extension-management-activitylog.log`。
+- gRPC 写入失败对照在独立源码中将引导目录设为只读。实际安装命令预检成功，在应用引导文件写入失败后恢复此前写入的路由，清单、模块和引导文件保持原字节。见 `target/tmp/extension-core-latest/grpc-write-failure.log`。
+- Redis 8 独占实例运行 `tests/extension_queue_redis.py`。非默认队列中的未消费记录、延迟记录和已保留记录均阻止停用。分别检查任务键未变，清空夹具中的任务后进入隔离编译预检，通知令牌仍在。数据库失败重试行由另一个隔离 SQLite 测试验证。
+- 使用项目 MySQL、PostgreSQL 隔离夹具和实际 Artisan 分别复测 MySQL 8.4.13、PostgreSQL 18.7。创建默认迁移表后，待消费、未来延迟和已领取的自定义队列任务均阻止停用。队列行 ID、领取时间、可用时间及原清单保持不变。各自排空后进入 Cargo 预检。脚本与结果见 `target/tmp/extension-sql-guard/check.py`、`verified.log`。
+- 实际 Artisan 另外验证了显式选入 Beanstalkd 或未配置的队列连接均会拒绝停用，应用清单保持原样。见 `target/tmp/extension-core-latest/unsupported-queue.log`。
+- 最新主分支候选还运行了 SMS 公开接口的独立 Worker 业务夹具。在 Redis 不可用的条件下，SQLite 队列和文件缓存完成四种投递配置，覆盖领取与强杀后的恢复、结果不明时拒绝重发，以及人工重放保护。仅使用本地模拟供应商。见 `target/tmp/extension-sms-business/results.log`。
+- 三语文档命令门禁、章节内容及站点构建通过。未验证 Redis 集群全节点或其他无法完整核对的队列驱动，所选后端无法确认时停用失败。多机停机由部署方执行并明确确认。
+
+日志位于 `target/tmp/lr01-extension-draft/`，包括 `ext-redis-scan.log`、`more-extensions-results.log` 及各特性的 `extension-management-<扩展>.log`。并行合入后的核心与文档见 `target/tmp/extension-management-current/final-core.log` 和 `docs-final.log`。
+
+隔离 MySQL 8.4.13 与 Redis 8 的首次重跑发现迁移竞争夹具只持锁 180 秒，慢构建期间锁过期。夹具调整为覆盖命令的 900 秒超时后，从空库全程复验通过。核对 43 个默认特性、单机注册登录、双副本共享会话、头像任务、动态口令、Redis Worker 强杀恢复、迁移互斥、调度去重、幂等重跑及关闭全部默认特性的构建。应用环境文件、定制路由、清单和迁移文件均通过比对。见 `target/tmp/extension-init-full/preflight.log`、`first-commands.log` 和 `full-rerun.log`。
+
+`install:init` 在 Rust 1.99.0 与隔离 MySQL 8.4.13 上通过。安装默认 API 骨架时保留 API 首页，追加受 Sanctum 保护的当前用户路由。验收覆盖非交互初装、重跑、实际终端交互、独立环境文件、匿名拒绝及 Bearer 令牌成功访问。采用当前 `ApiResult` 响应字段验证用户 ID，应用密钥和迁移文件在重跑中保持不变。见 `target/tmp/extension-init-interactive-retry/final-results.log`、`api-stock-regression-final.log`。
+
+以 `2b123d660` 为基线的最新隔离候选通过默认构建下 `cargo test --locked --test grpc --test init --test startup` 的 59 项测试，包含 gRPC 写入失败回滚、生产目标依赖检查和初始化后的默认 API 接线。全工作区严格 Clippy 和格式检查通过。见 `target/tmp/extension-final-matrix/current-release-check.log`、`current-workspace-clippy.log`。三语内容门禁与站点构建见 `target/tmp/extension-management-current/docs-delivery-final.log`。
+
+主分支合入请求读取与创查修正后，以 `7cc966113` 加本批扩展管理源码重新取隔离快照。默认构建的 `grpc`、`init` 和 `startup` 再次通过 59 项，`cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 均退出 0。见 `target/tmp/extension-delivery-tip/verify-tip.log`。
+
+三语文档重新构建后，逐页核对 Artisan 和扩展管理页面中的安装清单、停用预览、离线确认及具名队列连接参数，共 6 个生成页面。命令退出 0。见 `target/tmp/extension-final-docs/vitepress.log`。
+
+同一候选的 AI Gateway 安装往返通过。启用网关时拒绝停用 AI。将 AI 加入显式默认特性后，停用并重新编译网关只移除网关包，AI 继续出现在安装状态和包发现中。应用直接引用网关包时仍能拒绝停用，移除对照引用后可重装并启动。见 `target/tmp/extension-final-matrix/extension-management-ai-gateway.log`。
+
+同一候选的 Inertia 安装往返也通过。三次实际首页请求分别验证 Inertia JSON、Blade HTML、恢复后的 Inertia JSON。旧二进制状态、定制文件、SQLite 业务数据和迁移账本均通过比对。见 `target/tmp/extension-final-matrix/extension-management-inertia.log`。
+
+同一候选的 AVIF 和 Bedrock 安装往返通过，含实际预检、重编译、停用与重装，期间保留原配置、定制文件及业务数据。Bedrock 运行验收使用本地应用入口，无 AWS 凭据或供应商调用。见 `target/tmp/extension-final-matrix/extension-management-avif.log` 和 `extension-management-bedrock.log`。
+
+首轮余项在 DynamoDB 重装的最后一次构建达到 32 GB 磁盘停线，守卫退出 75 并保留验收日志。已确认清单恢复到原字节，随后用两个独立目录分别继续各自的特性集。DynamoDB 从首次安装重跑，见 `target/tmp/extension-final-matrix/dynamodb-before-storage-stop.log` 和 `remaining-resumed.log`。另一组使用 `4e2ec6ef5` 的快照，见 `target/tmp/extension-matrix-b/remaining.log`。只有完整安装、停用和重装的通过记录才进入下表。
+
+在构建守卫提供的隔离源码上，`python3 -B tests/extension_management_acceptance.py --all` 可运行逐特性回归，重复 `--feature` 可选择验收项。默认用临时 SQLite，不调用外部供应商。
+
+### 逐特性安装、停用与重装
+
+macOS arm64、Rust 1.100.0。逐项在构建守卫提供的隔离源码中运行 `python3 -B tests/extension_management_acceptance.py --feature <特性>`。通过项的脚本退出码为 0，完成追加安装、真实应用启动与 HTTP、停用重编、原位重装和保留数据检查。带包发现声明的扩展另核对 Provider 所属包。各目录位于 `target/tmp/`，每项明细文件名为 `extension-management-<特性>.log`。
+
+| 特性 | 结果 | 源码基线 | 日志目录 |
+| --- | --- | --- | --- |
+| `activitylog` | 通过 | `918dcb312` | `extension-core-latest` |
+| `ai` | 通过 | `f4ce53842` | `lr01-extension-draft` |
+| `ai-gateway` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `avif` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `bedrock` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `cashier` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `chat` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `content-moderation` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `dynamodb` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `evm-wallet-vanity` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `fortify` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `grpc` | 通过 | `918dcb312` | `extension-management-current` |
+| `horizon` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `image` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `inertia` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `localization-database` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `minijinja` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `new-relic` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `oidc` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `opentelemetry` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `pail` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `passport` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `pay` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `pennant` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `pulse` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `redis` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `reverb` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `s3` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `sanctum` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `scout` | 通过 | `f4ce53842` | `lr01-extension-draft` |
+| `search` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `ses` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `sesv2` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `settings` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `sms` | 通过 | `918dcb312` | `extension-management-current` |
+| `socialite` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `sqs` | 通过 | `2b123d660` | `extension-final-matrix` |
+| `telescope` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `tinker` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `translate` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `web3` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `webhook-client` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+| `webhook-server` | 通过 | `4e2ec6ef5` | `extension-matrix-b` |
+
+### EXT-01 至 EXT-10 验收结果
+
+以根 `Cargo.toml` 的官方特性清单核对上表，43 项全部通过。磁盘停线后的重跑日志为 `extension-final-matrix/aws-delivery.log` 和 `extension-matrix-b/delivery.log`，两个批次都退出 0。源码、现有数据和配置由各夹具在成功前后逐项核对。
+
+| 编号 | 已完成的验收 |
+| --- | --- |
+| EXT-01 | 框架核心统一注册 43 组安装和停用命令及 `install:list`，默认构建即能在 Artisan 发现管理入口。 |
+| EXT-02 | 用新旧二进制验证追加和停用两个方向的过渡状态，以及重编后的实际运行状态。 |
+| EXT-03／EXT-04 | 真实追加安装只调整目标和必要依赖，预览保持文件与数据不变，非交互操作、重复执行和拒绝 `--purge` 均通过。 |
+| EXT-05 | 直接和传递反向依赖拒绝停用。AI Gateway 阻止停用 AI。显式启用的共享依赖在停用后仍可用。 |
+| EXT-06 | 分别执行普通构建和全目标的隔离编译预检，业务引用冲突、候选编译失败与 gRPC 写入故障均保留原文件。 |
+| EXT-07 | 真实 Worker、数据库队列和单实例 Redis 复验未消费、延迟、已领取和失败重试保护。部署方确认 Worker 与生产者已停止。无法确认队列状态的驱动按失败处理。 |
+| EXT-08／EXT-09 | 43 项逐个验证停用重编和原位重装。真实 HTTP 和适用的包发现、Worker 及协议入口通过，保留自定义文件、配置和数据。 |
+| EXT-10 | 交互式 `install:init`、完整 `install:full`、重跑、单机与双副本回归通过，三语文档及工作区严格检查通过。 |
+
+第三方付费服务未发起实际请求。Redis 集群全节点检查与无法核对的队列驱动按保守拒绝处理。Linux、Windows 的最终发布场景继续按 REL-V01 验收。
+
 ## 2026-12-16 · 同步启动后的完整预设复验
 
 在 `4e54a30e0` 上叠加同步启动和 SMS 扩展交付后的修正，使用 macOS arm64、Rust 1.100.0。由外部验收夹具准备 MySQL 8.4.13 空库与独立 Redis 8。真实 Artisan 的 `install:full` 通过干净安装、重编、单机认证、双副本共享会话、头像清理、迁移竞争、调度去重及幂等重跑。安装器未调用 Docker 或 Compose。

@@ -6,6 +6,23 @@ Add the package as a Cargo dependency. OpenRust discovers packages declared for 
 
 Use `config(&self, config, env)` for startup defaults and `register` for service bindings. Call `merge_startup_config(config, defaults, key)` to preserve application keys at the top level. Call `replace_startup_config_recursively(config, defaults, key)` to also preserve nested keys and array indices. The defaults must be a JSON object or array. Configuration cache hits skip the provider’s synchronous configuration hook. Put startup defaults in a regular provider when the service itself uses a deferred provider.
 
+## Managing official extensions {#managing-official-extensions}
+
+Use `./artisan install:list` in the application source tree to compare Cargo's default features with the executable you are running. Changes to the source manifest take effect after you rebuild the application and restart its long-running processes.
+
+```sh
+./artisan install:sms --dry-run
+./artisan install:sms --no-interaction
+./artisan uninstall:sms --dry-run
+./artisan uninstall:sms --offline --no-interaction
+```
+
+Stop every application replica, scheduler, job producer and worker before confirming `--offline`. Application jobs can also use extensions for rendering or encoding. Include other queues the application has used with `--queue-connection=<name>`, including connections selected by your code or a Horizon supervisor. The check covers database job tables and standalone Redis queue keys, and rejects remaining jobs, retryable failures, or an unverified backend. Resolve pending work with the previous build before retrying. Clustered Redis and other unsupported queue backends are refused when selected for inspection. Keep the deployment stopped until you have rebuilt and verified the configuration.
+
+Check any work held by an external service before stopping the deployment. For example, wait for an upstream AI batch and retrieve its results while the gateway is still running. The local queue check cannot establish the state of such a batch.
+
+The installer preflights Cargo changes in an isolated source copy. A dependency conflict or a build failure leaves the manifest intact. Uninstalling disables the Cargo feature while preserving your configuration, application code, published resources, migration history, and data. Reinstall with the same install command. The extension may still need its regular setup commands or configuration after the build. A preview makes no source edits. There is no purge option.
+
 ## Package discovery {#package-discovery}
 
 A package opts in through its Cargo manifest and exports `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`. This example also exports a typed Rust alias.

@@ -373,7 +373,9 @@ async fn capture_report() -> Result<(i32, Output), ConsoleError> {
 
 运行 `./artisan list install` 查看安装命令。使用 `install:init` 交互选择功能，或准备好 MySQL 和 Redis 后执行 `install:full` 非交互安装[完整预设](../getting-started/installation.md)。两个入口均可加 `--dry-run` 查看计划。
 
-在源码项目运行 `./artisan install:init`，Windows 使用 `artisan.bat install:init`。向导读取已有值，引导应用、数据库、缓存、Session 和队列设置，密码隐藏输入，连接检查通过后保存。无交互模式读取项目环境。当前初始化支持 SQLite、MySQL／MariaDB 和 PostgreSQL，以及本地／数据库／Redis 服务和日志／SMTP 邮件和内置短信供应商。API 使用 Sanctum，同时安装频道和 gRPC 注册。Reverb 包自动安装，是否随主应用启动由 REVERB_ENABLED 控制；仅生成缺失的 Reverb 凭据，保留已有值。初始化默认安装全部已支持扩展，应用骨架本身仍保持轻量。
+已有应用可用 `install:list` 查看清单与当前二进制的状态，再用 `install:<扩展名>` 或 `uninstall:<扩展名>` 管理一个官方扩展。重新编译和队列停机流程见[管理官方扩展](packages.md#managing-official-extensions)。
+
+在源码项目运行 `./artisan install:init`，Windows 使用 `artisan.bat install:init`。向导读取已有值，引导应用、数据库、缓存、Session 和队列设置，密码隐藏输入，连接检查通过后保存。无交互模式读取项目环境。当前初始化支持 SQLite、MySQL／MariaDB 和 PostgreSQL，以及本地／数据库／Redis 服务、日志／SMTP 邮件和内置短信供应商。选择 API 会启用 Sanctum，选择广播或 gRPC 会添加对应路由注册。安装 Reverb 后，通过 `REVERB_ENABLED` 控制是否随主应用启动。启用监听时生成缺失的凭据，并保留已有值。默认选项 `--extensions=all` 使用标准初始化范围。如需启用全部官方扩展，使用 `install:full`。
 
 ```sh
 ./artisan install:init --dry-run

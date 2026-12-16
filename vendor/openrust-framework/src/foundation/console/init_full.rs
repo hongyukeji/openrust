@@ -18,42 +18,6 @@ use crate::{
     support::facades::{Artisan as ArtisanFacade, Config, Db, Queue, Redis},
 };
 
-pub(super) const PACKAGES: &[&str] = &[
-    "activitylog",
-    "sms",
-    "search",
-    "redis",
-    "s3",
-    "sqs",
-    "sesv2",
-    "ses",
-    "dynamodb",
-    "image",
-    "avif",
-    "bedrock",
-    "ai",
-    "ai-gateway",
-    "cashier",
-    "chat",
-    "content-moderation",
-    "evm-wallet-vanity",
-    "horizon",
-    "localization-database",
-    "minijinja",
-    "new-relic",
-    "opentelemetry",
-    "pail",
-    "pay",
-    "pennant",
-    "pulse",
-    "scout",
-    "settings",
-    "telescope",
-    "tinker",
-    "translate",
-    "web3",
-];
-
 pub(super) const PROBE: &str = "install:verify";
 const DRIVERS: &[(&str, &str)] = &[
     ("DB_CONNECTION", "mysql"),

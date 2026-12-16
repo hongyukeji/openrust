@@ -4,6 +4,9 @@ use std::{
     process::{Command, Output},
 };
 
+#[path = "support/extension_installation.rs"]
+mod extension_installation;
+
 struct TestProject(std::path::PathBuf);
 
 impl TestProject {
@@ -89,6 +92,345 @@ fn init_plan_is_read_only() {
     assert!(!root.path().join("tmp").exists());
     assert!(!root.path().join("routes/api.rs").exists());
     assert!(!root.path().join("database").exists());
+}
+
+#[test]
+fn extension_listing_and_install_plan_use_the_manifest_without_editing_it() {
+    let root = project();
+    let manifest = root.path().join("Cargo.toml");
+    let mut source = fs::read_to_string(&manifest).unwrap();
+    source.push_str("default=[\"bundle\"]\nbundle=[\"sms\"]\n");
+    fs::write(&manifest, &source).unwrap();
+    let env = fs::read(root.path().join(".env")).unwrap();
+
+    let result = run(root.path(), &["install:list", "--no-interaction"]);
+    assert!(result.status.success(), "{result:?}");
+    let output = String::from_utf8_lossy(&result.stdout);
+    let sms = if cfg!(feature = "sms") {
+        "sms: 已启用，当前二进制已编译"
+    } else {
+        "sms: 已启用，待重编译"
+    };
+    assert!(output.contains(sms), "{output}");
+
+    let result = run(
+        root.path(),
+        &["install:inertia", "--dry-run", "--no-interaction"],
+    );
+    assert!(result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("将启用 inertia"),
+        "{result:?}"
+    );
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
+    assert_eq!(fs::read(root.path().join(".env")).unwrap(), env);
+    assert!(!root.path().join("tmp").exists());
+}
+
+#[test]
+fn extension_install_failure_leaves_the_existing_sources_untouched() {
+    let root = project();
+    let paths = ["Cargo.toml", ".env", "bootstrap/app.rs", "routes/mod.rs"];
+    let before = paths.map(|path| fs::read(root.path().join(path)).unwrap());
+    let result = Command::new(env!("CARGO_BIN_EXE_main"))
+        .args(["artisan", "install:sms", "--no-interaction"])
+        .env("APP_BASE_PATH", root.path())
+        .env("CARGO", root.path().join("missing-cargo"))
+        .output()
+        .unwrap();
+    assert!(!result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("无法运行隔离编译"),
+        "{result:?}"
+    );
+    assert_eq!(
+        paths.map(|path| fs::read(root.path().join(path)).unwrap()),
+        before
+    );
+}
+
+#[test]
+fn extension_uninstall_reports_a_transitive_depender_without_writing() {
+    let root = project();
+    let manifest = root.path().join("Cargo.toml");
+    let mut source = fs::read_to_string(&manifest).unwrap();
+    source.push_str(
+        "default=[\"bundle\",\"ai\"]\nbundle=[\"ai-gateway\"]\nai-gateway=[\"ai\"]\nai=[]\n",
+    );
+    fs::write(&manifest, &source).unwrap();
+
+    let result = run(
+        root.path(),
+        &["uninstall:ai", "--dry-run", "--no-interaction"],
+    );
+    assert!(!result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("default → bundle → ai-gateway → ai"),
+        "{result:?}"
+    );
+    let result = run(
+        root.path(),
+        &["uninstall:ai", "--purge", "--no-interaction"],
+    );
+    assert!(!result.status.success(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("--purge"));
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
+    assert!(!root.path().join("tmp").exists());
+}
+
+#[test]
+fn official_features_have_management_commands_even_when_not_compiled() {
+    let root = project();
+    let features = include_str!("../Cargo.toml")
+        .split_once("[features]\n")
+        .unwrap()
+        .1
+        .split_once("\n[")
+        .unwrap()
+        .0;
+    let definitions = features
+        .lines()
+        .filter(|line| !line.starts_with("default = "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(
+        root.path().join("bootstrap/app.rs"),
+        include_str!("../bootstrap/app.rs"),
+    )
+    .unwrap();
+    let manifest = root.path().join("Cargo.toml");
+    let bare =
+        format!("[package]\nname=\"fixture\"\nversion=\"0.0.0\"\n[features]\n{definitions}\n");
+    let result = run(root.path(), &["list", "--no-interaction"]);
+    assert!(result.status.success(), "{result:?}");
+    let actual = String::from_utf8_lossy(&result.stdout);
+    assert!(actual.contains("install:list"));
+    for name in features
+        .lines()
+        .filter_map(|line| line.split_once(" = ").map(|(name, _)| name))
+        .filter(|name| !matches!(*name, "default" | "standalone"))
+    {
+        for action in ["install", "uninstall"] {
+            let command = format!("{action}:{name}");
+            assert!(
+                actual
+                    .lines()
+                    .any(|line| line.split_whitespace().next() == Some(command.as_str())),
+                "{command} is missing"
+            );
+            let help = run(root.path(), &["help", &command, "--no-interaction"]);
+            assert!(help.status.success(), "{help:?}");
+            let source = if action == "install" {
+                bare.clone()
+            } else {
+                format!("{bare}default=[{name:?}]\n")
+            };
+            fs::write(&manifest, &source).unwrap();
+            let preview = run(root.path(), &[&command, "--dry-run", "--no-interaction"]);
+            assert!(preview.status.success(), "{command}: {preview:?}");
+            assert_eq!(fs::read_to_string(&manifest).unwrap(), source);
+        }
+    }
+    assert!(!root.path().join("tmp").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_retries() {
+    let root = project();
+    let manifest = root.path().join("Cargo.toml");
+    let mut source = fs::read_to_string(&manifest).unwrap();
+    source.push_str("default=[\"sms\"]\n");
+    fs::write(&manifest, &source).unwrap();
+    let database = root.path().join("extension.sqlite");
+    let environment = root.path().join(".env");
+    let mut dotenv = fs::read_to_string(&environment).unwrap();
+    dotenv.push_str(&format!(
+        "DB_CONNECTION=sqlite\nDB_DATABASE={}\nQUEUE_CONNECTION=database\nQUEUE_FAILED_DRIVER=database-uuids\n",
+        database.display()
+    ));
+    fs::write(&environment, &dotenv).unwrap();
+    let query = |sql| {
+        let result = Command::new("sqlite3")
+            .arg(&database)
+            .arg(sql)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    query("CREATE TABLE jobs (id INTEGER PRIMARY KEY, queue TEXT, reserved_at INTEGER, available_at INTEGER);
+           CREATE TABLE failed_jobs (id INTEGER PRIMARY KEY);
+           INSERT INTO jobs VALUES (1, 'custom', NULL, 0), (2, 'later', NULL, 9999999999), (3, 'reserved', 1, 0);");
+    let stopped = run(root.path(), &["uninstall:sms", "--no-interaction"]);
+    assert!(String::from_utf8_lossy(&stopped.stderr).contains("--offline"));
+    let blocked = run(
+        root.path(),
+        &["uninstall:sms", "--offline", "--no-interaction"],
+    );
+    assert!(!blocked.status.success(), "{blocked:?}");
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("队列连接 database"));
+    assert_eq!(query("SELECT id FROM jobs ORDER BY id;"), "1\n2\n3\n");
+    query("DELETE FROM jobs; INSERT INTO failed_jobs VALUES (4);");
+    let blocked = run(
+        root.path(),
+        &["uninstall:sms", "--offline", "--no-interaction"],
+    );
+    assert!(!blocked.status.success(), "{blocked:?}");
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("可人工重试的失败任务"));
+    assert_eq!(query("SELECT id FROM failed_jobs;"), "4\n");
+    query(
+        "DELETE FROM failed_jobs;
+           CREATE TABLE workflow_runs (id INTEGER PRIMARY KEY, finished_at TIMESTAMP);
+           INSERT INTO workflow_runs VALUES (5, NULL);",
+    );
+    let blocked = run(
+        root.path(),
+        &["uninstall:sms", "--offline", "--no-interaction"],
+    );
+    assert!(!blocked.status.success(), "{blocked:?}");
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("还有未完成的运行"));
+    assert_eq!(query("SELECT id FROM workflow_runs;"), "5\n");
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
+    assert_eq!(fs::read_to_string(environment).unwrap(), dotenv);
+    assert!(!root.path().join("target").exists());
+}
+
+#[test]
+fn extension_uninstall_checks_the_resolved_cargo_graph() {
+    let root = project();
+    let database = root.path().join("extension.sqlite");
+    fs::write(&database, []).unwrap();
+    let dotenv = format!(
+        "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_DATABASE=\"{}\"\n",
+        database.display()
+    );
+    fs::write(root.path().join(".env"), dotenv).unwrap();
+    let manifest = root.path().join("Cargo.toml");
+    let source = "[workspace]\n[package]\nname=\"fixture\"\nversion=\"0.0.0\"\n\
+        [features]\ndefault=[\"sms\"]\nsms=[\"dep:openrust-sms\"]\n\
+        [dependencies]\nopenrust-sms={package=\"probe-addon\",path=\"addon\",optional=true}\n\
+        probe-consumer={path=\"consumer\"}\n";
+    fs::write(&manifest, source).unwrap();
+    for (directory, cargo, rust) in [
+        ("src", None, "fn main() {}"),
+        (
+            "addon/src",
+            Some("[package]\nname=\"probe-addon\"\nversion=\"0.0.0\"\n"),
+            "",
+        ),
+        (
+            "consumer/src",
+            Some(
+                "[package]\nname=\"probe-consumer\"\nversion=\"0.0.0\"\n\
+                  [dependencies]\nprobe-addon={path=\"../addon\"}\n",
+            ),
+            "",
+        ),
+    ] {
+        let directory = root.path().join(directory);
+        fs::create_dir_all(&directory).unwrap();
+        let name = if let Some(cargo) = cargo {
+            fs::write(directory.parent().unwrap().join("Cargo.toml"), cargo).unwrap();
+            "lib.rs"
+        } else {
+            "main.rs"
+        };
+        fs::write(directory.join(name), rust).unwrap();
+    }
+    let lock = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .current_dir(root.path())
+        .args(["generate-lockfile", "--offline"])
+        .output()
+        .unwrap();
+    assert!(lock.status.success(), "{lock:?}");
+    let lockfile = fs::read(root.path().join("Cargo.lock")).unwrap();
+    let result = run(
+        root.path(),
+        &["uninstall:sms", "--offline", "--no-interaction"],
+    );
+    assert!(!result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("fixture → probe-consumer → probe-addon"),
+        "{result:?}"
+    );
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
+    assert_eq!(fs::read(root.path().join("Cargo.lock")).unwrap(), lockfile);
+}
+
+#[test]
+fn extension_uninstall_checks_production_without_development_dependency_features() {
+    let root = project();
+    let database = root.path().join("extension.sqlite");
+    fs::write(&database, []).unwrap();
+    fs::write(
+        root.path().join(".env"),
+        format!(
+            "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_DATABASE=\"{}\"\n",
+            database.display()
+        ),
+    )
+    .unwrap();
+    let manifest = root.path().join("Cargo.toml");
+    let source = "[workspace]\n[package]\nname=\"fixture\"\nversion=\"0.0.0\"\nedition=\"2024\"\n\
+        [features]\ndefault=[\"sms\"]\nsms=[\"probe-addon/sms\"]\n\
+        [dependencies]\nprobe-addon={path=\"addon\"}\n\
+        [dev-dependencies]\nprobe-addon={path=\"addon\",features=[\"sms\"]}\n";
+    fs::write(&manifest, source).unwrap();
+    for (path, content) in [
+        (
+            "src/lib.rs",
+            "pub fn deliver() -> probe_addon::Delivery { probe_addon::Delivery }\n",
+        ),
+        (
+            "addon/Cargo.toml",
+            "[package]\nname=\"probe-addon\"\nversion=\"0.0.0\"\n\n[features]\nsms=[]\n",
+        ),
+        (
+            "addon/src/lib.rs",
+            "#[cfg(feature = \"sms\")] pub struct Delivery;\n",
+        ),
+    ] {
+        let path = root.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let cargo = || {
+        let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+        let target = root.path().join("target/proof");
+        command
+            .current_dir(root.path())
+            .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_BUILD_BUILD_DIR", &target);
+        command
+    };
+    let lock = cargo()
+        .args(["generate-lockfile", "--offline"])
+        .output()
+        .unwrap();
+    assert!(lock.status.success(), "{lock:?}");
+    let combined = cargo()
+        .args([
+            "check",
+            "--locked",
+            "--no-default-features",
+            "--all-targets",
+        ])
+        .output()
+        .unwrap();
+    assert!(combined.status.success(), "{combined:?}");
+
+    let stopped = run(
+        root.path(),
+        &["uninstall:sms", "--offline", "--no-interaction"],
+    );
+    assert!(!stopped.status.success(), "{stopped:?}");
+    let failure = String::from_utf8_lossy(&stopped.stderr);
+    assert!(
+        failure.contains("隔离编译失败") && failure.contains("probe_addon::Delivery"),
+        "{stopped:?}"
+    );
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
 }
 
 #[test]
@@ -253,6 +595,7 @@ fn individual_installer_rejects_concurrent_source_mutation() {
         ".with_middleware(|_, _| {})\n",
     )
     .unwrap();
+    extension_installation::cargo_fixture(root.path(), "fixture");
     let retry = run(root.path(), &["install:grpc"]);
     assert!(
         retry.status.success(),

@@ -306,9 +306,11 @@ fn render(graph: &Value, manifest: &Path, active: &[&str]) -> io::Result<String>
         }
         writeln!(generated, "], {factory}),").unwrap();
     }
-    generated.push_str(
-        "]).with_native_views(NATIVE_VIEWS);\n#[allow(unused_imports)]\npub mod package_aliases {\n",
-    );
+    writeln!(
+        generated,
+        "]).with_native_views(NATIVE_VIEWS).with_application_features(&{active:?});\n#[allow(unused_imports)]\npub mod package_aliases {{",
+    )
+    .unwrap();
     for (alias, target) in aliases {
         writeln!(generated, "pub use {target} as {alias};").unwrap();
     }

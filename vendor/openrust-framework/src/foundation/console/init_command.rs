@@ -4,6 +4,7 @@
 mod full;
 
 use super::{
+    extension_command::PACKAGES,
     install_routes_command::{build_application, initialize_routes},
     source_edit::{lock_manifest, read, replace},
 };
@@ -582,7 +583,7 @@ impl Extensions {
             .extend(WEBHOOK_EXTENSIONS.split(',').map(str::to_owned));
         extensions
             .names
-            .extend(full::PACKAGES.iter().map(|name| (*name).to_owned()));
+            .extend(PACKAGES.iter().map(|name| (*name).to_owned()));
         Ok(extensions)
     }
 
@@ -602,11 +603,11 @@ impl Extensions {
                 && !AUTH_EXTENSIONS.split(',').any(|known| known == name)
                 && !USER_EXTENSIONS.split(',').any(|known| known == name)
                 && !WEBHOOK_EXTENSIONS.split(',').any(|known| known == name)
-                && !full::PACKAGES.contains(&name)
+                && !PACKAGES.contains(&name)
             {
                 return Err(ConsoleError::new(format!(
                     "Unknown initialization extension `{name}`. Supported: {DEFAULT_EXTENSIONS},{AUTH_EXTENSIONS},{USER_EXTENSIONS},{WEBHOOK_EXTENSIONS},{}. No changes were made.",
-                    full::PACKAGES.join(",")
+                    PACKAGES.join(",")
                 )));
             }
             if !names.iter().any(|known| known == name) {
@@ -767,23 +768,15 @@ impl Extensions {
     }
 
     fn features(&self) -> Vec<&str> {
-        [
-            ("api", "sanctum"),
-            ("grpc", "grpc"),
-            ("inertia", "inertia"),
-            ("reverb", "reverb"),
-            ("passport", "passport"),
-            ("fortify", "fortify"),
-            ("socialite", "socialite"),
-            ("oidc", "oidc"),
-            ("webhook-client", "webhook-client"),
-            ("webhook-server", "webhook-server"),
-        ]
-        .into_iter()
-        .filter(|(extension, _)| self.has(extension))
-        .map(|(_, feature)| feature)
-        .chain(full::PACKAGES.iter().copied().filter(|name| self.has(name)))
-        .collect()
+        super::extension_command::features()
+            .filter(|feature| {
+                self.has(if *feature == "sanctum" {
+                    "api"
+                } else {
+                    feature
+                })
+            })
+            .collect()
     }
     fn services(&self) -> Vec<&str> {
         [
