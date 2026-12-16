@@ -36,6 +36,8 @@ Provider 鉤子在所屬應用的門面作用域內執行。HTTP 與 Artisan 使
 
 ## 延遲服務提供者
 
+啟動設定依 Provider 註冊順序執行，應用程式回呼隨後讀取結果。命中設定快取時使用快取值。工廠式 Provider 透過 `DeferredProvider::new(factory).with_config(|config, env| { ... })` 宣告啟動設定，回呼接收設定儲存庫與選定的環境，工廠在載入服務時呼叫。
+
 實作 `openrust::contracts::support::DeferrableProvider`，透過 `provides()` 宣告精確服務鍵。在原有 Provider 清單中登記 `DeferredProvider::new(factory)`。編譯型工廠取代 PHP 按類名建構；靜態清單不會實例化 Provider。去重使用實際 Provider 類型。HTTP 不載入未使用的 Provider；Console Kernel 在註冊命令前呼叫 `load_deferred_providers()`。
 
 使用 `Application::make::<T>().await` 或 `get::<T>(key).await` 等待延遲 Provider。容器對應 `make_async` / `get_async`，門面對應 `get_facade_root_async`。同步解析尚未初始化的延遲服務會回傳 `DeferredServiceRequiresAsync`，不會阻塞 Tokio。同步綁定工廠需接收已初始化的相依服務，不能在內部等待另一個 Provider。`register` 和 `boot` 都回傳 Future，註冊鉤子可以透過 `app.make().await` 載入另一個 Provider。

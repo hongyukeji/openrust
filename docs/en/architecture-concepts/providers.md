@@ -36,6 +36,8 @@ Provider hooks run inside their application's facade scope. HTTP and Artisan sha
 
 ## Deferred Providers
 
+Startup configuration runs in provider registration order before the application callbacks. On a configuration cache hit, the application uses the cached values. For a factory-backed provider, declare startup settings with `DeferredProvider::new(factory).with_config(|config, env| { ... })`. The callback receives the configuration repository and selected environment. The provider factory runs when the service loads.
+
 Implement `openrust::contracts::support::DeferrableProvider` and declare exact service keys in `provides()`. Register a `DeferredProvider::new(factory)` in the existing provider list. The compiled factory replaces PHP class-name construction; static metadata does not instantiate the provider. Type deduplication uses the underlying provider type. HTTP leaves unused providers unloaded; the Console Kernel calls `load_deferred_providers()` before registering commands.
 
 `Application::make::<T>().await` and `get::<T>(key).await` wait for a deferred provider. Container callers use `make_async` / `get_async`; facades offer `get_facade_root_async`. Synchronous lookups of an uninitialized deferred service return `DeferredServiceRequiresAsync` rather than blocking Tokio. Synchronous binding factories must receive already initialized dependencies; they cannot await another provider. Both `register` and `boot` return futures, so a registration hook can await `app.make()` for another provider.

@@ -1,5 +1,7 @@
 # 当前交接
 
+延迟 Provider 的启动配置已按登记顺序加入配置阶段，Windows x64 定向 21 项通过。后续以最新候选复验配置缓存、完整预设和平台矩阵。见[骨架账本](audits/00-02/lr-01-macos-skeleton.md)。
+
 Windows x64 已修复默认应用的 Rust 1.99.0 全目标编译阻塞，本地化实跑 4 项通过。P0-00 已列出默认与完整安装的候选验收组合。P0-01 继续复验最新整合源码和完整预设，P0-02 继续核对延迟 Provider。见[最低工具链账本](audits/rel-v01-msrv.md)和[候选验收矩阵](todo.md#rel-v01-candidate-matrix)。
 
 安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。

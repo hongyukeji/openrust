@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 2026-12-17 · 延迟 Provider 启动配置
+
+对照 [Laravel Rust v0.3.0 的 read_config](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L963-L975)，应用回调读取所有已登记 Provider 的最终配置。OpenRust 保留服务延迟加载，工厂式 Provider 通过 `DeferredProvider::with_config` 分开声明启动配置和服务工厂。常规与延迟配置钩子按注册顺序执行，命中缓存时使用已有快照。
+
+Windows x64，`e19dcc43a` 隔离快照叠加 Windows 编译修复及本批 Rust 文件，Rust 1.99.0，守卫 `rel-v01-e19`，`cargo test --locked --config profile.dev.debug=0 -p openrust --test local_startup_callbacks --test deferred_lifecycle` 共 21 项通过。验证混合注册顺序、回调读最终配置、工厂首次解析才构造、真实 HTTP 与 Artisan、失败及并发加载。最终候选及完整预设复验继续由 REL-V01 跟踪。
+
 
 ## 2026-12-16 · LR-01-E 同步配置与应用启动回调
 
