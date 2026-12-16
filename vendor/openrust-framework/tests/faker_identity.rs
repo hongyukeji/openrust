@@ -812,7 +812,7 @@ fn company_suffixes_and_templates_use_the_selected_provider() {
         ),
     ] {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         let actual: HashSet<_> = (0..suffixes.len())
             .map(|_| unique.company_suffix().unwrap())
             .collect();
@@ -848,7 +848,7 @@ fn east_asian_company_names_follow_their_locale_templates() {
     let taiwan = fake(Some("zh-Hant")).unwrap();
     let japan = fake(Some("ja-JP")).unwrap();
     let korea = fake(Some("ko-KR")).unwrap();
-    let hangul = Regex::new(r"^(\(주\)|\(유\))?\p{Hangul}+$").unwrap();
+    let hangul = Regex::new(r"^(\(주\)|\(유\))?\p{Script=Hangul}+$").unwrap();
 
     for _ in 0..128 {
         let name = mainland.company();
@@ -1293,7 +1293,7 @@ fn british_south_african_and_cypriot_company_names_follow_local_templates() {
 
     for locale in ["en-GB", "en-ZA"] {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         assert_eq!(unique.company_suffix().unwrap(), "Ltd");
         assert!(unique.company_suffix().is_err());
         let mut names = HashSet::new();
@@ -1526,7 +1526,8 @@ fn south_and_southeast_asian_companies_keep_pinned_formats() {
     let thailand = fake(Some("th-TH")).unwrap();
     let mut names = std::collections::HashSet::new();
 
-    let company = bangladesh.unique_with_reset(true);
+    // 穷举固定词库时只允许重试，默认去重会在连续碰撞后追加编号。
+    let company = bangladesh.unique_with_retries(true, 10_000);
     for _ in 0..9 {
         let value = company.company().unwrap();
         let (name, kind) = value.split_once(' ').unwrap();
@@ -1535,6 +1536,9 @@ fn south_and_southeast_asian_companies_keep_pinned_formats() {
         assert!(names.insert(value));
     }
     assert!(company.company().is_err());
+    // 默认策略复用同一份历史，耗尽九种组合后允许追加编号。
+    let numbered = bangladesh.unique_with_reset(false).company().unwrap();
+    assert!(names.contains(numbered.strip_suffix(" 2").unwrap()));
     assert_eq!(bangladesh.company_suffix(), "Ltd");
     assert!(["রহিম", "করিম", "বাবলু"].contains(&bangladesh.company_name().unwrap()));
     assert!(["সিমেন্ট", "সার", "ঢেউটিন"].contains(&bangladesh.company_type().unwrap()));
@@ -1548,9 +1552,10 @@ fn south_and_southeast_asian_companies_keep_pinned_formats() {
         "Sdn Bhd",
         "Sdn. Bhd.",
     ];
-    let thai = Regex::new(r"^[\p{Thai} ]+ Ltd$").unwrap();
+    let thai = Regex::new(r"^[\p{Script=Thai} ]+ Ltd$").unwrap();
     let slogan =
-        Regex::new(r"^(เชื่อมต่อ|สรรสร้าง|เชื่อมโยง|ส่งเสริม|เปลี่ยน|ประสาน|พัฒนา)[\p{Thai}0-9 ]+$").unwrap();
+        Regex::new(r"^(เชื่อมต่อ|สรรสร้าง|เชื่อมโยง|ส่งเสริม|เปลี่ยน|ประสาน|พัฒนา)[\p{Script=Thai}0-9 ]+$")
+            .unwrap();
 
     for _ in 0..128 {
         let value = indonesia.company();
@@ -1723,7 +1728,7 @@ fn person_and_company_share_the_pinned_surnames() {
     ];
     for (locale, count, first, last) in cases {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         let catalog: std::collections::HashSet<_> =
             (0..count).map(|_| unique.last_name().unwrap()).collect();
         assert_eq!(catalog.len(), count);
@@ -1775,7 +1780,7 @@ fn localized_person_surname_catalogs_are_used_by_public_formatters() {
     ];
     for (locale, count, expected) in cases {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         let actual: HashSet<_> = (0..count).map(|_| unique.last_name().unwrap()).collect();
         assert_eq!(actual.len(), count);
         assert!(actual.contains(expected));
@@ -2174,7 +2179,7 @@ fn seven_regional_person_providers_use_their_company_surname_catalogs() {
         ("it-CH", 200, "Agustoni"),
     ] {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         let actual: HashSet<_> = (0..count).map(|_| unique.last_name().unwrap()).collect();
         assert!(actual.contains(marker));
         assert!(faker.unique_with_retries(false, 1).last_name().is_err());
@@ -2310,7 +2315,7 @@ fn greek_bulgarian_and_slovenian_names_use_their_person_providers() {
     }
 
     let slovenia = fake(Some("sl-SI")).unwrap();
-    let unique = slovenia.unique_with_reset(true);
+    let unique = slovenia.unique_with_retries(true, 10_000);
     let surnames: HashSet<_> = (0..200).map(|_| unique.last_name().unwrap()).collect();
     assert!(surnames.contains("Novak"));
     assert!(surnames.contains(&slovenia.last_name_male().unwrap()));
@@ -2345,7 +2350,7 @@ fn west_asian_and_egyptian_person_names_use_the_pinned_catalogs() {
         ("ka-GE", 201, "აბაშიძე", &["ქნ.", "დოქ.", "პროფ."][..]),
     ] {
         let faker = fake(Some(locale)).unwrap();
-        let unique = faker.unique_with_reset(true);
+        let unique = faker.unique_with_retries(true, 10_000);
         let surnames: HashSet<_> = (0..count).map(|_| unique.last_name().unwrap()).collect();
         assert!(surnames.contains(marker));
         assert!(unique.last_name().is_err());
@@ -2701,7 +2706,7 @@ fn indian_and_nepali_names_use_regional_middle_name_catalogs() {
 #[test]
 fn ugandan_surnames_select_the_general_or_explicit_gender_catalog() {
     let faker = fake(Some("en-UG")).unwrap();
-    let unique = faker.unique_with_reset(true);
+    let unique = faker.unique_with_retries(true, 10_000);
     let general: std::collections::HashSet<_> =
         (0..123).map(|_| unique.last_name().unwrap()).collect();
     assert_eq!(general.len(), 123);
@@ -4887,8 +4892,8 @@ fn serbian_address_scripts_and_montenegrin_spacing_match_their_providers() {
     let cyrillic = fake(Some("sr-Cyrl-RS")).unwrap();
     let latin = fake(Some("sr-Latn-RS")).unwrap();
     let montenegrin = fake(Some("me-ME")).unwrap();
-    let cyrillic_city = Regex::new(r"^[\p{Cyrillic} -]+$").unwrap();
-    let latin_city = Regex::new(r"^[\p{Latin} -]+$").unwrap();
+    let cyrillic_city = Regex::new(r"^[\p{Script=Cyrillic} -]+$").unwrap();
+    let latin_city = Regex::new(r"^[\p{Script=Latin} -]+$").unwrap();
     let address = Regex::new(r"^.+ [1-9][0-9] [0-9]{5} .+$").unwrap();
     for (faker, script, prefix) in [
         (&serbian, &cyrillic_city, "Булевар"),
@@ -4937,7 +4942,7 @@ fn hungarian_addresses_preserve_city_tiers_and_secondary_addresses() {
 #[test]
 fn absent_address_provider_uses_us_layout_without_switching_person_locale() {
     let address = Regex::new(r"^[1-9][0-9]{2,4} .+\n.+, [A-Z]{2} [0-9]{5}(?:-[0-9]{4})?$").unwrap();
-    let cyrillic = Regex::new(r"\p{Cyrillic}").unwrap();
+    let cyrillic = Regex::new(r"\p{Script=Cyrillic}").unwrap();
     for locale in ["bg-BG", "cy-GB", "zz-ZZ"] {
         let faker = fake(Some(locale)).unwrap();
         let mut postcode_forms = [false; 2];

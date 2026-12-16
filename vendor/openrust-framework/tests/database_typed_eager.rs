@@ -7998,7 +7998,10 @@ async fn exercise_declared_morph_join(connection: &Connection) -> DatabaseResult
         .with((LinkedLabel::stories, LinkedLabel::clips))
         .find_or_fail(label.id)
         .await?;
-    assert_eq!(inverse.stories[0].join.subject, link.subject);
+    let inverse_link: &MediaLink = &inverse.stories[0].join;
+    assert_eq!(inverse_link.subject.morph(), link.subject.morph());
+    assert_eq!(inverse_link.subject.key(), link.subject.key());
+    assert!(inverse_link.subject.morph().is::<LinkedStory>());
     assert_eq!(inverse.clips[0].id, clip.id);
 
     let direct = create!(story.labels() { id: 32_i64 }).await?;

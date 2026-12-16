@@ -1,5 +1,29 @@
 # 注册清单入口的 IDE 可见性
 
+## 2026-12-16 Rust 文件的 48 条 ERROR 逐项复核
+
+从 `484a390d4` 快进到 `36cb7c1b0`，包含 `c1bf0631d` 和后续原生数据库改动。RustRover 2026.2.4 使用独立索引、Project Default 和原有 37 个 Cargo 成员配置。全仓扫描前对比全部 6,938 个跟踪文件，按 XML 中实际标记 ERROR 的 Rust 文件统计。同组行号沿用上次报告以便复查，新增诊断另算。没有改检查配置、依赖或公开名称。
+
+全仓扫描覆盖 4,304 / 4,304 个 Rust 文件，包括从 `c1bf0631d^` 到 `36cb7c1b0` 仍在仓库的 103 个变化文件，48 条降到 40 条。修正最后一处多态断言和公司名用例后，用同一配置复扫框架 tests 全部 567 个 Rust 文件，1 条降为 0。合并统计剩余 39 条，未出现新类别或新位置。全仓扫描后 faker_text.rs 仅 rustfmt 换行。两次扫描均非逐个打开实时窗口。RustRover 内置临时 registry 更新项目与父工作区归属冲突，实际工程的 Cargo 检查使用本地依赖。
+
+| 上次报告的文件及行号 | 条数 | 核对依据与处理 |
+| --- | ---: | --- |
+| 框架 `faker_text.rs:123`、`tests/faker_identity.rs:851,1551,1553,4890,4891,4940` | 1 + 6 | 把 5 种 Unicode 文字属性写成显式 `Script=…`。用锁定的 regex-syntax 0.8.11 比较前后解析树，Arabic、Hangul、Thai、Cyrillic、Latin 完全相同。 |
+| 框架 `morph_type.rs:222` | 1 | 关联类型 `Model::Key` 原本隐含 Sized，显式写入 MorphModel 的关联类型约束，保持按值传参。 |
+| 框架 `tests/database_typed_eager.rs:8008` | 1 | 上次误定位到下一行 clip.id。XML 实际指向故事的联结记录，当前基线在 8001 行。按 join_row.rs 的 MorphKey::eq 分别断言 morph() 与 key()，额外检查反向联结的模型类型。保留相邻 clip.id 断言。 |
+| 框架 `lib.rs:19,82`、`event.rs:23,289`、`config/mod.rs:62,69`、`database/mod.rs:72,196` | 8 | 分别是 once、Event、Section、Json 的宏与函数或类型。Rust 的宏命名空间独立，保留既有双入口，不用别名或通配重导出规避检查。 |
+| Fortify `tests/support/application_user.rs:6,7` | 4 | 两个扩展 trait 各报一次孤儿规则和一次 Model 上界。测试用路径模块将真实 User 编入本地 crate，IDE 把它关联到应用 crate。试用 include! 后仍报孤儿规则且消费者新增诊断，已撤回。 |
+| `sqlx-mysql/src/migrate.rs:98,213,231–233,285–287,321` | 9 | 5 条模板语法错误及 4 条 success、version 列解析错误。当前根锁文件已无该驱动，仍检查保留源码。 |
+| `sqlx-sqlite/src/migrate.rs:93,116,132,187,234,262,288` | 9 | 7 处动态表名，两个 INSERT 各多报一次 VALUES 语法错误。SQLite 驱动仍由 EVM 钱包包引入。 |
+| crypto-glue `src/test_ca.rs:132,327,498,503`、`src/x509/chain.rs:335,352,364` | 7 | DER 签名与验签 trait 的多种实现推断不一致。独立包 17 项库测试通过，覆盖证书链、CA、双向 TLS，保留上游验签代码。 |
+| rav1e `src/api/config/speedsettings.rs:234,267` | 2 | BlockSize 与 PredictionModesSetting 的 Default 和枚举默认项均在测试配置派生。无默认功能的库测试编译通过，实际运行分区映射测试 1 项通过，未跑全部编码测试。 |
+
+从两个驱动抽取含动态表名的模板并替换为独占测试表名，SQLite 3.54.0 内存库执行 7 条，MySQL 8.4.13 隔离容器执行 9 条。核对迁移建表、成功标识、版本、执行时间、校验和和删除。这里验证生成 SQL，不声称跑过两个 SQLx 驱动的完整迁移流程。
+
+复验中 Faker 原始词库穷举出现 6 个失败。默认去重连续碰撞后允许编号，固定词库用例改用只重试的接口，保留原有成员、数量及耗尽断言，另断言孟加拉公司名耗尽后默认模式复用历史并添加编号。没有改生成器的去重行为。
+
+验证用隔离源码及 32 MiB 测试线程栈。Faker 身份套件 116 项连续 10 轮通过，文本 2 项通过。Fortify 安装与界面 14 项通过。once、Event、Section、Json 的 6 个调用方回归通过。SQLite、独立 MySQL 8.4.13 和 PostgreSQL 18.7 约束分类、预加载及 SQLite HTTP、PostgreSQL Artisan 通过。全仓格式检查、37 包命名检查通过。第三方独立验收不等于所有功能组合。详见[依赖源码差异](../dependency-security/README.md)。
+
 ## 2026-12-16 项目默认检查与独立索引
 
 在 macOS 用 RustRover 2026.2.4 的 `inspect.sh` 对隔离源码执行整仓检查。使用现有 Project Default 配置、根 Cargo 项目和 37 个成员的 feature 设置，每轮指定新的 IDE system 目录，保留用户窗口索引。对照检查日志和 Git 文件列表，未用检查进程的退出码代替 XML 错误统计。与此前记录相比，这次包含语法注解、Markdown 代码块、HTML、SQL 和其他默认检查。未逐一打开所有编辑器。隔离目录内 IDE 自建的 crates.io 索引更新小项目遇到父工作区归属提示，实际项目使用已下载依赖完成解析。
