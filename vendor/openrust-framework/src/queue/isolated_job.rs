@@ -21,7 +21,7 @@ pub(crate) use windows::wait_for_assignment;
 pub(crate) const COMMAND: &str = "__queue-execute-reservation";
 
 #[derive(Serialize, Deserialize)]
-struct Request {
+pub(crate) struct Request {
     #[serde(default)]
     command: Option<String>,
     payload: Payload,
@@ -33,6 +33,12 @@ struct Request {
     environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     observation_parent: Option<crate::foundation::observability::TraceContext>,
+}
+
+impl Request {
+    pub(crate) fn environment(&self) -> Option<&str> {
+        self.environment.as_deref()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -59,14 +65,20 @@ struct Response {
     deferred: Vec<TransferredRun>,
 }
 
-pub(crate) async fn serve(
-    mut app: Application,
+pub(crate) async fn read_request(
     directory: Option<&Path>,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
+) -> Result<(&Path, Request), Box<dyn Error + Send + Sync>> {
     let directory =
         directory.ok_or_else(|| io::Error::other("missing queue execution directory"))?;
-    let request: Request =
-        serde_json::from_slice(&tokio::fs::read(directory.join("request.json")).await?)?;
+    let request = serde_json::from_slice(&tokio::fs::read(directory.join("request.json")).await?)?;
+    Ok((directory, request))
+}
+
+pub(crate) async fn serve(
+    mut app: Application,
+    directory: &Path,
+    request: Request,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     #[cfg(unix)]
     crate::process::inherit_queue_process_group();
     app.boot_with_environment(request.environment.as_deref())

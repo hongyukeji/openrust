@@ -14,6 +14,10 @@ pub enum ConfigError {
         key: String,
         expected: &'static str,
     },
+    ProviderConfiguration {
+        name: &'static str,
+        source: Box<dyn Error + Send + Sync>,
+    },
     UnknownMacro(String),
     DuplicateSection(&'static str),
     MissingEnvironment(&'static str),
@@ -43,6 +47,9 @@ impl fmt::Display for ConfigError {
             Self::Unavailable(source) => write!(f, "configuration unavailable: {source}"),
             Self::InvalidKey { key } => write!(f, "invalid configuration key {key}"),
             Self::InvalidType { key, expected } => write!(f, "{key} must be {expected}"),
+            Self::ProviderConfiguration { name, source } => {
+                write!(f, "服务提供者 {name} 的配置失败：{source}")
+            }
             Self::UnknownMacro(name) => write!(f, "配置宏 {name} 未注册"),
             Self::DuplicateSection(key) => write!(f, "配置段 {key} 重复声明"),
             Self::MissingEnvironment(key) => write!(f, "缺少必填环境变量 {key}"),
@@ -74,6 +81,7 @@ impl Error for ConfigError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Unavailable(source) => Some(source),
+            Self::ProviderConfiguration { source, .. } => Some(source.as_ref()),
             Self::TestKeyGeneration(source) => Some(source),
             Self::ReadFailed { source, .. } => Some(source),
             _ => None,

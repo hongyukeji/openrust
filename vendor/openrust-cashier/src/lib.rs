@@ -38,12 +38,16 @@ impl CashierServiceProvider {
     }
 }
 impl ServiceProvider for CashierServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "cashier")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "cashier")?;
-            }
             app.container().singleton::<CashierManager, _>(|c| {
                 Ok(Arc::new(CashierManager::new(
                     c.get("config")?,

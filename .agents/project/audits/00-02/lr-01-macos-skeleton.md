@@ -1,6 +1,26 @@
 # LR-01 P2 macOS 默认骨架验收
 
 
+## 2026-12-16 · LR-01-E 同步配置与应用启动回调
+
+基于 `4e54a30e0`，对照 Laravel Rust v0.3.0 框架 `e67594d1f` 的 `src/foundation/mod.rs` 和骨架 `fbfe53349` 的 `src/app.rs`。以 macOS arm64、Rust 1.100.0 验收。
+
+| 对齐标准 | 实现与证据 |
+|---|---|
+| 公开名称与导入 | `Application::configure()`、`ApplicationBuilder`、`with_auth`、`with_routing` 和 `with_middleware` 继续由骨架与官方示例消费者使用。 |
+| 签名和约束 | `create()`、`try_create()` 保持同步。三个配置回调均接受 `FnOnce + 'static`，无 Send 或 Sync 约束。OpenRust 保留配置仓储接口及 BootstrapError 类型。 |
+| 默认骨架 | 真实入口前置解析 Artisan 的 `--env`，配置缓存生成使用同一环境选择并读未缓存配置。应用骨架调用方式与默认路由、频道、中间件及 Inertia 开关保留。 |
+| 生命周期 | Provider 的默认配置移入同步 `ServiceProvider::config`，应用配置覆盖包默认值。三个回调依次读到同一份最终启动配置并只运行一次。Rc 在构造时消费，应用可跨线程启动。异步 `register`、`boot` 初始化运行期服务，配置阶段错误由 `try_create` 和进程入口传播。 |
+| 官方示例 | `--features inertia,sms --test laravel_rust` 通过固定骨架消费者，覆盖 HTTP 路由、Inertia 响应、404 和私有频道。独立 `local_startup_callbacks` 消费者验证非 Send 捕获、配置优先级、失败路径、从另一线程启动及 Artisan 调用。 |
+
+- 默认构建首轮 84 项通过。Inertia、SMS 启用后 30 项通过。独立快照复跑配置缓存、容器、扩展配置、安装和本地回调 36 项通过。全仓严格 Clippy、三语文档命令门禁、章节内容检查及站点构建通过。
+- 后续核对发现 `serve --env` 的开发服务器子进程和队列独立执行器也须在构造前选择环境。HTTP 子进程读取监督进程传入的位置参数，队列子进程先读取保留任务请求，再创建应用并执行原任务。修正后 `artisan_entry`、`configuration_cache`、`local_startup_callbacks` 共 7 项通过，包括环境选择、真实占用端口失败、自动改用可用端口及配置改动重载。首次运行中的端口夹具使用未定义的默认队列，出错发生在绑定端口以前。改用已注册的同步连接后复验实际端口断言。
+- 补验框架的 `health_routing`、`middleware_functions` 和 `broadcasting` 共 19 项，覆盖同步 Provider 配置、Web 路由及私有频道。框架库和健康路由的严格 Clippy 通过。本地回调两项复验覆盖启动配置失败和不同系统线程上的应用启动及 Artisan 退出码。为留出复验空间，持锁回收闲置增量产物，盘面可用空间净增约 20.5 GB。
+- 子进程修正后的干净源码通过 `tests/mysql_acceptance.py -- python3 -B tests/init_full_acceptance.py`。隔离 MySQL 8.4.13、Redis 8 上复验完整预设、重编、单机登录、双副本共享会话、Redis Worker 强杀恢复、迁移竞争退出 12、调度去重、幂等重跑及关闭默认特性构建。以 `--env=worker-acceptance` 启动 Worker，独立执行器在原任务和恢复任务中均取得该环境的应用名称。安装进程未调用 Docker 或 Compose，夹具从进程外准备及回收服务。
+- 日志位于 `target/tmp/lr01-p0/`。品牌检查的已有来源提示未命中本批文件。
+
+上游所有 Provider 参加启动配置。OpenRust 的同步配置钩子由常规 Provider 执行，延迟 Provider 的工厂继续按需运行，参与启动回调所需的配置应由常规 Provider 提供。无启动回调或显式环境要求的独立构造仍允许按需读取配置。Linux、Windows 和最低支持工具链的发布矩阵本批未重跑。
+
 ## 2026-12-16 · 主分支开发规范复核
 
 基于 `897e882a7`，使用 macOS arm64、Rust 1.100.0 及项目内隔离源码。全仓扫描应用正式源码和 `vendor/openrust-*/src`，核对按 feature 分支、内嵌测试、安装命令、扩展装配和公开入口。

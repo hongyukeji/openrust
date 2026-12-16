@@ -1,7 +1,6 @@
 use openrust::{
     contracts::{foundation::Application as _, http::Kernel as _},
     foundation::{Application, console::installation::SourceInstallation, http::Kernel},
-    http::HttpFuture,
     support::{ProviderResult, ServiceProvider},
 };
 use serde_json::json;
@@ -37,12 +36,13 @@ impl Drop for Directory {
 }
 struct Merge;
 impl ServiceProvider for Merge {
-    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            self.merge_config_from(app, json!({"from_package":true}), "probe")?;
-            self.replace_config_recursively_from(app, json!({"nested":{"new":true}}), "probe")?;
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        _environment: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, json!({"from_package":true}), "probe")?;
+        self.replace_startup_config_recursively(config, json!({"nested":{"new":true}}), "probe")
     }
 }
 

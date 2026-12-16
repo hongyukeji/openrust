@@ -53,6 +53,16 @@ struct DatabaseSettings {
 pub struct AiGatewayServiceProvider;
 
 impl ServiceProvider for AiGatewayServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &Environment,
+    ) -> ProviderResult {
+        if config.get("ai_gateway").is_none() {
+            self.merge_startup_config(config, default_config(env)?, "ai_gateway")?;
+        }
+        Ok(())
+    }
     fn runners(&self, app: &Application) -> Vec<Arc<dyn openrust::foundation::Runner>> {
         let Ok(gateway) = app.container().make::<Gateway>() else {
             return Vec::new();
@@ -66,16 +76,6 @@ impl ServiceProvider for AiGatewayServiceProvider {
             return Vec::new();
         }
         vec![Arc::new(protocol::LiveObserver(gateway))]
-    }
-
-    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            if !app.configuration_is_cached() && app.config()?.get("ai_gateway").is_none() {
-                let env = app.make::<Environment>().await?;
-                self.merge_config_from(app, default_config(&env)?, "ai_gateway")?;
-            }
-            Ok(())
-        })
     }
 
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {

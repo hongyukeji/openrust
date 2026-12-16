@@ -217,14 +217,18 @@ pub use transcription::{
 pub struct AiServiceProvider;
 
 impl ServiceProvider for AiServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        if config.get("ai").is_none() {
+            self.merge_startup_config(config, default_config(env)?, "ai")?;
+        }
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let environment = app.make::<openrust::config::Environment>().await?;
-                if app.config()?.get("ai").is_none() {
-                    self.merge_config_from(app, default_config(&environment)?, "ai")?;
-                }
-            }
             let owner = Arc::new(());
             let scope_owner = owner.clone();
             app.container().scoped(move |_| {

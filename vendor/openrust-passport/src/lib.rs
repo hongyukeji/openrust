@@ -81,12 +81,16 @@ use std::sync::Arc;
 /// Registers Passport configuration and the implemented publishing / key lifecycle.
 pub struct PassportServiceProvider;
 impl ServiceProvider for PassportServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "passport")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "passport")?;
-            }
             app.container().singleton::<Passport, _>(|container| {
                 Ok(Arc::new(Passport::new(
                     container.get("config")?,

@@ -78,8 +78,7 @@ impl TestApp {
                 )]
                 .into())
             });
-        let app = configure(builder).try_create()?;
-        app.use_testing_environment();
+        let app = configure(builder.testing_environment()).try_create()?;
         let query_counts = Arc::new(TestQueryCounts::default());
         app.container().instance(query_counts.clone())?;
         let clock = app.application_clock();

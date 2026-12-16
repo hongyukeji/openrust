@@ -16,11 +16,16 @@ HTTP 核心執行[中介軟體](../the-basics/middleware.md)，並透過框架[�
 
 預設應用程式透過 `bootstrap/app.rs` 的 `with_routing(|routing, _| { … })` 宣告 Web 路由、API 路由、廣播頻道及健康路徑。Web 路由使用[預設 Web 中介軟體群組](../the-basics/middleware.md)，主控台路由在 Console Kernel 引導後登記。預設的 `routes/channels.rs` 為已驗證的使用者宣告 `default-channel` 私有頻道。廣播服務仍需設定驅動程式，gRPC 按需安裝。應用程式引導完成後，`/up` 處理器傳回 `200 OK`。
 
-`with_auth`、`with_routing` 和 `with_middleware` 的設定回呼各執行一次，擷取值須符合 `Send` 和靜態生命週期要求。路由設定可讀取 Provider 引導期間寫入的值，中介層在首次使用時設定。
 
 路由或中介軟體傳回 HTTP 錯誤時，核心套用 `bootstrap/app.rs` 中宣告的[例外轉譯策略](../the-basics/errors.md#將例外轉譯為-json)。
 
 延遲 Provider 在首次解析服務時載入。Console Kernel 在註冊命令前載入所有剩餘延遲 Provider；HTTP Kernel 保留未使用項目。執行順序及非同步解析見[延遲服務提供者](providers.md#延遲服務提供者)。
+
+## 啟動設定與服務初始化
+
+同步的 `create()` 和 `try_create()` 在呼叫執行緒選擇環境並定稿啟動設定。Artisan 程序會在建立應用前讀取 `--env`。套件預設設定放在 `ServiceProvider::config` 中。未使用設定快取時，依 Provider 順序執行鈎子，使用 `merge_startup_config` 保留應用覆寫。命中設定快取時直接使用已定稿的值。
+
+`with_auth`、`with_routing` 和 `with_middleware` 依宣告順序讀取這份設定。它們在應用跨執行緒共享前執行完畢，可以捕獲 `Rc`。I/O 和服務繫結初始化放在非同步 `register` 和 `boot` 中。這兩個鈎子修改執行期設定時，啟動回呼不會再次執行。嵌入式宿主需要指定環境時，請先選擇環境再建立應用。
 
 ## 使用 Axum 承載應用程式 {#serve-with-axum}
 

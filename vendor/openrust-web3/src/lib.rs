@@ -28,12 +28,16 @@ pub struct Web3ServiceProvider;
 
 #[cfg(feature = "framework")]
 impl ServiceProvider for Web3ServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "web3")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "web3")?;
-            }
             app.container().singleton::<Web3Manager, _>(|container| {
                 Ok(Arc::new(Web3Manager::new(container.get("config")?)))
             })?;

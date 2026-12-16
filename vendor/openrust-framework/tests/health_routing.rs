@@ -1,11 +1,14 @@
 use openrust::{
-    contracts::http::{Kernel as _, Middleware},
+    contracts::{
+        config::Repository,
+        http::{Kernel as _, Middleware},
+    },
     foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
     http::{Body, BorrowedNext, HttpError, HttpFuture, Method, Request, Response, StatusCode},
     routing::RoutingError,
     support::{
         ProviderResult, ServiceProvider,
-        facades::{Artisan, Config, Route},
+        facades::{Artisan, Route},
     },
     testing::TestApp,
 };
@@ -32,12 +35,16 @@ impl ServiceProvider for PackageHealthRoute {
 struct ConfiguredRoutes;
 
 impl ServiceProvider for ConfiguredRoutes {
+    fn config(&self, config: &dyn Repository, _: &openrust::config::Environment) -> ProviderResult {
+        config.set("api.prefix", json!("provider-api"))?;
+        Ok(())
+    }
+
     fn boot<'a>(
         &'a mut self,
         app: &'a Application,
     ) -> openrust::http::HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            Config::set("api.prefix", json!("provider-api"))?;
             self.load_routes_from(app, || {
                 Route::get("/package", || async { "package" })?;
                 Ok(())

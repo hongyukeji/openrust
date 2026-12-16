@@ -133,6 +133,7 @@ fn artisan_serve_applies_idle_timeout_before_and_between_requests() {
             Command::new(env!("CARGO_BIN_EXE_main"))
                 .env_clear()
                 .env("APP_BASE_PATH", &root.0)
+                .env("TMPDIR", &root.0)
                 .env(
                     "APP_KEY",
                     "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -224,8 +225,9 @@ fn artisan_serve_binds_only_http_retries_ports_reloads_and_drains() {
         command
             .env_clear()
             .env("APP_BASE_PATH", &root.0)
+            .env("TMPDIR", &root.0)
             .env("APP_DISABLED_RUNNERS", "http")
-            .env("QUEUE_CONNECTION", "not-configured")
+            .env("QUEUE_CONNECTION", "sync")
             .env("CACHE_STORE", "array")
             .env("SESSION_DRIVER", "array")
             .env(
@@ -250,7 +252,8 @@ fn artisan_serve_binds_only_http_retries_ports_reloads_and_drains() {
         .output()
         .unwrap();
     assert_eq!(failed.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("cannot bind HTTP listener"));
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(stderr.contains("cannot bind HTTP listener"), "{stderr}");
     drop(next);
 
     let mut process = ServeProcess(

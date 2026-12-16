@@ -4,7 +4,7 @@
 
 將擴充套件新增為 Cargo 相依套件。OpenRust 按目前目標與特性探索已宣告的套件。需要明確裝配時，將 Provider 加入 `bootstrap/providers.rs`。
 
-在 Provider 的 `register` 中繫結服務，並呼叫 `merge_config_from(app, defaults, key)` 合併套件預設值，應用程式設定覆寫第一層的同名鍵。使用 `replace_config_recursively_from(app, defaults, key)` 保留巢狀預設值，陣列按索引由應用程式覆寫。預設值使用 JSON 物件或陣列，設定鍵使用應用程式的點號路徑。
+在同步 `config(&self, config, env)` 提供啟動預設設定，在非同步 `register` 繫結服務。`merge_startup_config(config, defaults, key)` 保留應用同名頂層鍵，`replace_startup_config_recursively(config, defaults, key)` 也保留巢狀鍵和陣列索引。預設值須為 JSON 物件或陣列。命中設定快取時跳過同步設定鈎子。 服務由延遲 Provider 提供時，把啟動預設值交給一般 Provider。
 
 ## 套件自動探索 {#package-discovery}
 

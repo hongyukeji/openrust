@@ -4,7 +4,7 @@
 
 Add the package as a Cargo dependency. OpenRust discovers packages declared for the active target and features. For a manual registration, add the provider in `bootstrap/providers.rs`.
 
-In the provider's `register` hook, bind services and call `merge_config_from(app, defaults, key)`. The application wins at the top level. Use `replace_config_recursively_from(app, defaults, key)` to preserve nested defaults, with application arrays overriding by index. Pass a JSON object or array as the defaults. The key follows the application's dot notation.
+Use `config(&self, config, env)` for startup defaults and `register` for service bindings. Call `merge_startup_config(config, defaults, key)` to preserve application keys at the top level. Call `replace_startup_config_recursively(config, defaults, key)` to also preserve nested keys and array indices. The defaults must be a JSON object or array. Configuration cache hits skip the provider’s synchronous configuration hook. Put startup defaults in a regular provider when the service itself uses a deferred provider.
 
 ## Package discovery {#package-discovery}
 

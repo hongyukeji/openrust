@@ -22,19 +22,21 @@ fn binding(error: impl std::error::Error + Send + Sync + 'static) -> BindingReso
     }
 }
 impl ServiceProvider for FortifyServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(config, env)?, "fortify")?;
+
+        openrust_passkeys::PasskeysServiceProvider.config(config, env)?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let config = app
                 .container()
                 .get::<dyn openrust::contracts::config::Repository>("config")?;
-            if !app.configuration_is_cached() {
-                let environment = app.make::<Environment>().await?;
-                self.merge_config_from(
-                    app,
-                    configuration::load(config.as_ref(), &environment)?,
-                    "fortify",
-                )?;
-            }
             openrust_passkeys::PasskeysServiceProvider
                 .register(app)
                 .await?;

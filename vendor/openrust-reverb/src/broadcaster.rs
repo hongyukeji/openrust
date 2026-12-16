@@ -23,16 +23,14 @@ use crate::protocols::pusher::signatures;
 pub struct ReverbServiceProvider;
 
 impl ServiceProvider for ReverbServiceProvider {
-    fn register<'a>(&'a mut self, app: &'a Application) -> BroadcastFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, crate::configuration::load(&env)?, "reverb")?;
-            }
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, crate::configuration::load(env)?, "reverb")?;
+        Ok(())
     }
-
     fn boot<'a>(&'a mut self, app: &'a Application) -> BroadcastFuture<'a, ProviderResult> {
         Box::pin(async move {
             self.publishes(

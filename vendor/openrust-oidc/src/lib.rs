@@ -94,11 +94,16 @@ impl OidcManager {
 }
 pub struct OidcServiceProvider;
 impl ServiceProvider for OidcServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        _env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, serde_json::json!({"providers":{}}), "oidc")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                self.merge_config_from(app, serde_json::json!({"providers":{}}), "oidc")?;
-            }
             app.container().singleton::<OidcManager, _>(|c| {
                 Ok(Arc::new(OidcManager::new(
                     c.get("config")?,

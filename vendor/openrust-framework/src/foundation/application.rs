@@ -147,7 +147,7 @@ pub(super) struct ApplicationState {
     pub(super) package_commands: Mutex<Vec<PackageCommands>>,
     console_tasks: Mutex<Vec<(TaskCommand, String, String)>>,
     middleware_configurators: Mutex<Vec<MiddlewareConfigurator>>,
-    package_http: Mutex<(Middleware, super::configuration::PackageRouting)>,
+    pub(super) package_http: Mutex<(Middleware, super::configuration::PackageRouting)>,
     middleware: OnceLock<Middleware>,
     pub(super) commands: CommandRegistrar,
     pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
@@ -161,6 +161,17 @@ struct PreparedConfiguration {
     repository: Repository,
     testing: bool,
     cached: bool,
+    selected: Option<String>,
+    use_cache: bool,
+    bound_callbacks: bool,
+}
+
+impl PreparedConfiguration {
+    fn matches(&self, testing: bool, selected: Option<&str>, use_cache: bool) -> bool {
+        self.testing == testing
+            && self.selected.as_deref() == selected
+            && self.use_cache == use_cache
+    }
 }
 
 #[derive(Default)]
@@ -297,7 +308,12 @@ impl Application {
             .unwrap_or_default()
     }
 
-    fn initial_configuration(&self, testing: bool) -> Result<PreparedConfiguration, ConfigError> {
+    fn initial_configuration(
+        &self,
+        testing: bool,
+        selected: Option<&str>,
+        use_cache: bool,
+    ) -> Result<PreparedConfiguration, ConfigError> {
         let input = self
             .shared
             .environment_input
@@ -308,7 +324,7 @@ impl Application {
             path,
             environment,
             values,
-        } = self.read_boot_configuration(None, true, testing, input)?;
+        } = self.read_boot_configuration(selected, use_cache, testing, input)?;
         let cached = values.is_some();
         let repository = self.load_repository(&environment, values)?;
         Ok(PreparedConfiguration {
@@ -317,17 +333,30 @@ impl Application {
             repository,
             testing,
             cached,
+            selected: selected.map(str::to_owned),
+            use_cache,
+            bound_callbacks: false,
         })
     }
 
     pub(super) fn prepare_startup_configuration(
         &self,
         refresh: bool,
+        selected: Option<&str>,
+        use_cache: bool,
+        bound_callbacks: bool,
+        configure: impl FnOnce(&Repository) -> Result<(), BootstrapError>,
     ) -> Result<(), BootstrapError> {
         let testing = self.shared.testing_environment.load(Ordering::Relaxed);
-        let prepared = self
-            .initial_configuration(testing)
-            .map_err(BootstrapError::Env)?;
+        let mut prepared = self
+            .initial_configuration(testing, selected, use_cache)
+            .map_err(|source| {
+                if bound_callbacks || selected.is_some() || !use_cache {
+                    BootstrapError::ConfigurationFailed { source }
+                } else {
+                    BootstrapError::Env(source)
+                }
+            })?;
         if refresh {
             let name = match config::Repository::get(&prepared.repository, "app.env") {
                 None => "production".to_owned(),
@@ -343,6 +372,8 @@ impl Application {
                 return Err(BootstrapError::RefreshDatabase(name));
             }
         }
+        configure(&prepared.repository)?;
+        prepared.bound_callbacks = bound_callbacks;
         *self
             .shared
             .prepared_configuration
@@ -366,7 +397,7 @@ impl Application {
                     .is_none_or(|config| config.testing != testing)
                 {
                     *prepared = Some(
-                        self.initial_configuration(testing)
+                        self.initial_configuration(testing, None, true)
                             .map_err(KeyError::Configuration)?,
                     );
                 }
@@ -1558,6 +1589,20 @@ impl Application {
         if let Some(crates) = self.shared.service_crates.get() {
             crate::config::load_sections(&repository, environment, crates)?;
         }
+        for provider in self
+            .shared
+            .providers
+            .lock()
+            .expect("服务提供者锁中毒")
+            .iter()
+        {
+            provider
+                .config(&repository, environment)
+                .map_err(|source| ConfigError::ProviderConfiguration {
+                    name: provider.name(),
+                    source,
+                })?;
+        }
         Ok(repository)
     }
 
@@ -1593,9 +1638,22 @@ impl Application {
                 .lock()
                 .expect("环境配置锁已损坏"),
         );
+        let startup_selected = prepared
+            .as_ref()
+            .filter(|config| config.bound_callbacks)
+            .and_then(|config| config.selected.clone());
+        let selected = selected.or(startup_selected.as_deref());
+        // 同步装配完成的应用不能通过第二次环境选择替换启动回调已读取的配置。
+        if prepared.as_ref().is_some_and(|config| {
+            config.bound_callbacks && !config.matches(testing, selected, use_cache)
+        }) {
+            return Err(BootstrapError::LifecycleFailed {
+                source: "应用启动配置已定稿，请在调用 create 前选择环境和缓存模式".into(),
+            });
+        }
         let (cache_path, environment, from_cache, cached, prepared_repository) =
-            if let Some(prepared) = prepared
-                .filter(|config| selected.is_none() && use_cache && config.testing == testing)
+            if let Some(prepared) =
+                prepared.filter(|config| config.matches(testing, selected, use_cache))
             {
                 (
                     prepared.path,

@@ -2,7 +2,7 @@ use std::{io::Write as _, path::PathBuf, time::Duration};
 
 use openrust::{
     console::AsyncCommandCallback,
-    support::facades::{Cache, Schedule},
+    support::facades::{Cache, Config, Schedule},
 };
 
 fn init_full_artifact(name: &str) -> Result<PathBuf, ConsoleError> {
@@ -78,6 +78,14 @@ fn init_full_acceptance_commands() -> Result<(), ConsoleError> {
         "init-full-test:consume",
         AsyncCommandCallback::new(|_, _, _| {
             Box::pin(async {
+                if Config::get("app.name")
+                    .map_err(fixture_error)?
+                    .as_ref()
+                    .and_then(serde_json::Value::as_str)
+                    != Some("WorkerAcceptance")
+                {
+                    return Err(ConsoleError::new("队列执行器未使用 Worker 选定的环境"));
+                }
                 if std::env::var_os("INIT_TEST_PAUSE_WORKER").is_some() {
                     std::fs::write(init_full_artifact("worker-ready")?, [])
                         .map_err(fixture_error)?;

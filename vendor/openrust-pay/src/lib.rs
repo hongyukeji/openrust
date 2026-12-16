@@ -32,12 +32,16 @@ use std::sync::Arc;
 
 pub struct PayServiceProvider;
 impl ServiceProvider for PayServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "pay")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "pay")?;
-            }
             app.container().singleton::<PayManager, _>(|container| {
                 Ok(Arc::new(PayManager::new(
                     container.get("config")?,

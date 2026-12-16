@@ -16,11 +16,16 @@ The HTTP kernel runs [middleware](../the-basics/middleware.md) and dispatches th
 
 The default application loads Web, API and channel routes and the health path through `with_routing(|routing, _| { … })` in `bootstrap/app.rs`. Web routes use the [default Web middleware group](../the-basics/middleware.md). Console routes are registered after the Console Kernel boots. The default `routes/channels.rs` declares the private `default-channel` for authenticated users. Configure a broadcast driver to authorize subscriptions. Install gRPC separately. The `/up` handler returns `200 OK` after the application boots.
 
-The configuration callbacks passed to `with_auth`, `with_routing` and `with_middleware` run once. Capture values that implement `Send` and can outlive the builder. Routing sees changes made during provider boot. Middleware configuration runs when first needed.
 
 When routing or middleware returns an HTTP error, the kernel applies the [exception rendering policy](../the-basics/errors.md#rendering-exceptions-as-json) declared in `bootstrap/app.rs`.
 
 Deferred providers are loaded by first service resolution. The Console Kernel loads all remaining deferred providers before command registration; the HTTP kernel leaves unused providers deferred. See [deferred providers](providers.md#deferred-providers) for ordering and asynchronous resolution.
+
+## Startup Configuration and Service Initialization
+
+The synchronous `create()` and `try_create()` methods select the environment and finalize startup configuration on the calling thread. For an Artisan process, OpenRust reads `--env` before creating the application. Package defaults belong in `ServiceProvider::config`. The hook runs in provider order for a fresh configuration, with application overrides taking precedence through `merge_startup_config`. A configuration cache supplies the already resolved values.
+
+The `with_auth`, `with_routing`, and `with_middleware` callbacks run against this configuration in declaration order. They can capture `Rc` because they finish before the application is shared with another thread. Keep I/O and service binding initialization in the asynchronous `register` and `boot` hooks. Configuration changed during those hooks does not rerun startup callbacks. When building an embedded application with a specific environment, select it before creating the application.
 
 ## Serve the application with Axum {#serve-with-axum}
 

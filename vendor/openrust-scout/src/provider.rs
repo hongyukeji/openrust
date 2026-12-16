@@ -7,20 +7,24 @@ use openrust::{
 use std::sync::Arc;
 pub struct ScoutServiceProvider;
 impl ServiceProvider for ScoutServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        let defaults = crate::configuration::load(env)?;
+        for driver in ["meilisearch", "typesense", "turbopuffer"] {
+            self.replace_startup_config_recursively(
+                config,
+                defaults[driver].clone(),
+                &format!("scout.{driver}"),
+            )?;
+        }
+        self.merge_startup_config(config, defaults, "scout")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                let defaults = crate::configuration::load(&env)?;
-                for driver in ["meilisearch", "typesense", "turbopuffer"] {
-                    self.replace_config_recursively_from(
-                        app,
-                        defaults[driver].clone(),
-                        &format!("scout.{driver}"),
-                    )?;
-                }
-                self.merge_config_from(app, defaults, "scout")?;
-            }
             app.container().singleton::<crate::EngineManager, _>(|c| {
                 Ok(Arc::new(crate::EngineManager::new(
                     c.get::<dyn openrust::contracts::config::Repository>("config")?,

@@ -25,12 +25,16 @@ fn binding() -> BindingResolutionError {
     }
 }
 impl ServiceProvider for HorizonServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, crate::configuration::load(env)?, "horizon")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, crate::configuration::load(&env)?, "horizon")?;
-            }
             app.container()
                 .singleton::<crate::notifications::NotificationRoutes, _>(|_| {
                     Ok(Arc::new(crate::notifications::NotificationRoutes::default()))

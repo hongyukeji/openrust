@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use super::routing::{ChannelRoutes, RoutingConfigurator};
+use super::routing::ChannelRoutes;
 use super::{Exceptions, Middleware, Routing};
 use crate::{
     config::{Environment, EnvironmentOptions, EnvironmentSource},
@@ -31,6 +31,14 @@ use crate::{
     support::ServiceProvider,
 };
 
+type StartupConfiguration<T> = Box<dyn FnOnce(&mut T, &crate::config::Config)>;
+
+enum StartupCallback {
+    Auth(usize, StartupConfiguration<crate::auth::AuthConfig>),
+    Routing(StartupConfiguration<crate::routing::Routing>),
+    Middleware(StartupConfiguration<Middleware>),
+}
+
 /// Collects the configuration used to create an application.
 pub struct ApplicationBuilder {
     base_path: PathBuf,
@@ -41,6 +49,7 @@ pub struct ApplicationBuilder {
     load_config: ConfigLoader,
     providers: Vec<Box<dyn ServiceProvider>>,
     console_only: bool,
+    testing_environment: bool,
     packages: crate::foundation::PackageManifest,
     migrations: Migrations,
     schema_dumps: Option<SchemaDumps>,
@@ -49,7 +58,7 @@ pub struct ApplicationBuilder {
     seed_once: Option<&'static __CompiledSeeder>,
     test_seeders: Vec<crate::testing::TestSeeder>,
     routing: Option<Routing>,
-    routing_configurator: Option<RoutingConfigurator>,
+    startup: Vec<StartupCallback>,
     channels: Option<ChannelRoutes>,
     middleware_configurators: Vec<MiddlewareConfigurator>,
     commands: CommandRegistrar,
@@ -90,6 +99,7 @@ impl ApplicationBuilder {
             load_config: |_, _| Ok(BTreeMap::new()),
             providers: Vec::new(),
             console_only: false,
+            testing_environment: false,
             packages: Default::default(),
             migrations: Migrations::default(),
             schema_dumps: None,
@@ -98,7 +108,7 @@ impl ApplicationBuilder {
             seed_once: None,
             test_seeders: Vec::new(),
             routing: None,
-            routing_configurator: None,
+            startup: Vec::new(),
             channels: None,
             middleware_configurators: Vec::new(),
             commands: Box::new(|_, _| Ok(())),
@@ -128,6 +138,12 @@ impl ApplicationBuilder {
         self.source_root = None;
         self.base_path = base_path.as_ref().to_owned();
         self.environment.source = EnvironmentSource::Testing;
+        self.testing_environment = true;
+        self
+    }
+
+    pub(crate) fn testing_environment(mut self) -> Self {
+        self.testing_environment = true;
         self
     }
 
@@ -197,15 +213,14 @@ impl ApplicationBuilder {
 
     /// 按编译期用户提供器配置应用的会话认证。
     pub fn with_auth(
-        self,
-        configure: impl FnOnce(&mut crate::auth::AuthConfig, &crate::config::Config) + Send + 'static,
+        mut self,
+        configure: impl FnOnce(&mut crate::auth::AuthConfig, &crate::config::Config) + 'static,
     ) -> Self {
-        self.registered(move |app| {
-            let repository = app.configuration_repository()?;
-            let mut auth = crate::auth::AuthConfig::default();
-            configure(&mut auth, repository.as_ref());
-            auth.install(app, repository.as_ref())
-        })
+        let index = self.lifecycle[0].len();
+        self.lifecycle[0].push(LifecycleCallback::Sync(Box::new(|_| Ok(()))));
+        self.startup
+            .push(StartupCallback::Auth(index, Box::new(configure)));
+        self
     }
 
     /// 配置当前应用页面头部的默认值与错误页元数据。
@@ -491,27 +506,18 @@ impl ApplicationBuilder {
 
     pub fn with_routing(
         mut self,
-        configure: impl FnOnce(&mut crate::routing::Routing, &crate::config::Config) + Send + 'static,
+        configure: impl FnOnce(&mut crate::routing::Routing, &crate::config::Config) + 'static,
     ) -> Self {
-        let files = self.routing.take();
-        let previous = self.routing_configurator.take();
-        self.routing_configurator = Some(Box::new(move |config| {
-            let mut routing = super::PackageRouting(
-                previous
-                    .map(|build| build(config))
-                    .or(files)
-                    .unwrap_or_default(),
-            );
-            configure(&mut routing, config);
-            routing.0
-        }));
+        self.startup
+            .push(StartupCallback::Routing(Box::new(configure)));
         self
     }
 
     /// 使用宿主预先构建的路由文件集合。
     pub fn with_route_files(mut self, routing: Routing) -> Self {
         self.routing = Some(routing);
-        self.routing_configurator = None;
+        self.startup
+            .retain(|callback| !matches!(callback, StartupCallback::Routing(_)));
         self
     }
 
@@ -539,9 +545,10 @@ impl ApplicationBuilder {
     /// Configures this application’s middleware when the configuration is first needed.
     pub fn with_middleware(
         mut self,
-        configure: impl FnOnce(&mut Middleware, &crate::config::Config) + Send + 'static,
+        configure: impl FnOnce(&mut crate::http::MiddlewareConfig, &crate::config::Config) + 'static,
     ) -> Self {
-        self.middleware_configurators.push(Box::new(configure));
+        self.startup
+            .push(StartupCallback::Middleware(Box::new(configure)));
         self
     }
 
@@ -623,13 +630,83 @@ impl ApplicationBuilder {
     }
 
     /// 预检显式环境和数据库刷新。继承进程环境时保留 Artisan 启动时选择环境的能力。
-    pub fn try_create(self) -> Result<Application, BootstrapError> {
+    pub fn try_create(mut self) -> Result<Application, BootstrapError> {
         let refresh = self.refresh_database;
         let explicit = !matches!(&self.environment.source, EnvironmentSource::Inherited)
             || !self.environment.overrides.is_empty();
+        let callbacks = std::mem::take(&mut self.startup);
+        let configure_routing = callbacks
+            .iter()
+            .any(|callback| matches!(callback, StartupCallback::Routing(_)));
+        let mut routing = super::PackageRouting(if configure_routing {
+            self.routing.take().unwrap_or_default()
+        } else {
+            Routing::default()
+        });
+        let channels = if configure_routing {
+            self.channels.take()
+        } else {
+            None
+        };
+        let selected = crate::foundation::entry::startup_options();
+        let testing = self.testing_environment;
         let app = self.assemble()?;
-        if explicit || refresh {
-            app.prepare_startup_configuration(refresh)?;
+        if testing {
+            app.use_testing_environment();
+        }
+        if explicit
+            || refresh
+            || !callbacks.is_empty()
+            || selected.environment.is_some()
+            || !selected.use_cache
+        {
+            let bound_callbacks = !callbacks.is_empty();
+            app.prepare_startup_configuration(
+                refresh,
+                selected.environment.as_deref(),
+                selected.use_cache,
+                bound_callbacks,
+                |config| {
+                    for callback in callbacks {
+                        match callback {
+                            StartupCallback::Auth(index, apply) => {
+                                let mut auth = crate::auth::AuthConfig::default();
+                                apply(&mut auth, config);
+                                // 绑定容器依赖仍在 Provider 注册之后，回调本身在调用线程完成。
+                                app.shared.lifecycle.lock().expect("应用生命周期锁中毒")[0]
+                                    [index] = LifecycleCallback::Sync(Box::new(move |app| {
+                                    let repository = app.configuration_repository()?;
+                                    auth.install(app, repository.as_ref())
+                                }));
+                            }
+                            StartupCallback::Routing(apply) => apply(&mut routing, config),
+                            StartupCallback::Middleware(apply) => {
+                                apply(
+                                    &mut app
+                                        .shared
+                                        .package_http
+                                        .lock()
+                                        .expect("扩展 HTTP 配置锁中毒")
+                                        .0,
+                                    config,
+                                );
+                            }
+                        }
+                    }
+                    Ok(())
+                },
+            )?;
+        }
+        if configure_routing {
+            let routing = if let Some(channels) = channels {
+                routing.0.channel_routes(channels)
+            } else {
+                routing.0
+            };
+            *app.shared
+                .routing_configurator
+                .lock()
+                .expect("路由配置锁中毒") = Some(Box::new(move |_| routing));
         }
         Ok(app)
     }
@@ -655,17 +732,7 @@ impl ApplicationBuilder {
                 "expected a directory",
             )));
         }
-        let configurator = self.routing_configurator.map(|configure| {
-            let channels = self.channels.take();
-            Box::new(move |config: &crate::config::Config| {
-                let routing = configure(config);
-                match channels {
-                    Some(register) => routing.channel_routes(register),
-                    None => routing,
-                }
-            }) as RoutingConfigurator
-        });
-        let routing = match self.channels.filter(|_| configurator.is_none()) {
+        let routing = match self.channels {
             Some(register) => Some(self.routing.unwrap_or_default().channel_routes(register)),
             None => self.routing,
         };
@@ -696,11 +763,6 @@ impl ApplicationBuilder {
             .environment_input
             .lock()
             .expect("环境配置锁已损坏") = self.environment;
-        *application
-            .shared
-            .routing_configurator
-            .lock()
-            .expect("路由配置锁中毒") = configurator;
         *application
             .shared
             .lifecycle

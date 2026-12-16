@@ -93,12 +93,16 @@ use std::sync::Arc;
 
 pub struct WebhookClientServiceProvider;
 impl ServiceProvider for WebhookClientServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "webhook-client")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "webhook-client")?;
-            }
             factories::defaults(app.container())?;
             app.container()
                 .scoped::<WebhookConfigRepository, _>(|container| {

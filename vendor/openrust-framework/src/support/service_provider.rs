@@ -61,6 +61,35 @@ pub trait ServiceProvider: Any + Send + Sync {
         Vec::new()
     }
 
+    /// 在应用启动回调前合并配置。配置缓存命中时跳过此钩子。
+    fn config(
+        &self,
+        _config: &dyn crate::contracts::config::Repository,
+        _env: &crate::config::Environment,
+    ) -> ProviderResult {
+        Ok(())
+    }
+
+    /// 合并软件包默认配置，同名应用键优先。
+    fn merge_startup_config(
+        &self,
+        config: &dyn crate::contracts::config::Repository,
+        defaults: Value,
+        key: &str,
+    ) -> ProviderResult {
+        merge_repository(config, defaults, key, false)
+    }
+
+    /// 递归合并软件包默认配置，同名应用键及数组索引优先。
+    fn replace_startup_config_recursively(
+        &self,
+        config: &dyn crate::contracts::config::Repository,
+        defaults: Value,
+        key: &str,
+    ) -> ProviderResult {
+        merge_repository(config, defaults, key, true)
+    }
+
     /// Register bindings without starting services.
     fn register<'a>(
         &'a mut self,
@@ -312,16 +341,20 @@ fn provider_key(name: &str, key: Option<&str>) -> String {
     if key.is_empty() { provider.into() } else { key }
 }
 
-fn merge_config(
-    app: &Application,
-    mut defaults: Value,
-    key: &str,
-    recursive: bool,
-) -> ProviderResult {
+fn merge_config(app: &Application, defaults: Value, key: &str, recursive: bool) -> ProviderResult {
     if app.configuration_is_cached() {
         return Ok(());
     }
     let repository = app.configuration_repository()?;
+    merge_repository(repository.as_ref(), defaults, key, recursive)
+}
+
+fn merge_repository(
+    repository: &dyn crate::contracts::config::Repository,
+    mut defaults: Value,
+    key: &str,
+    recursive: bool,
+) -> ProviderResult {
     if !matches!(&defaults, Value::Object(_) | Value::Array(_)) {
         return Err(Box::new(invalid_package_config(key)));
     }

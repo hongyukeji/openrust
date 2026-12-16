@@ -1,5 +1,12 @@
 # Artisan 完整初始化验收
 
+
+## 2026-12-16 · 同步启动后的完整预设复验
+
+在 `4e54a30e0` 上叠加同步启动和 SMS 扩展交付后的修正，使用 macOS arm64、Rust 1.100.0。由外部验收夹具准备 MySQL 8.4.13 空库与独立 Redis 8。真实 Artisan 的 `install:full` 通过干净安装、重编、单机认证、双副本共享会话、头像清理、迁移竞争、调度去重及幂等重跑。安装器未调用 Docker 或 Compose。
+
+新增 Worker 选环境回归。首个进程以 `--env=worker-acceptance` 领取任务，执行器在确认该环境的应用名称后写入就绪标记。强杀后换独立 Worker 重领并成功完成，该执行器再次验证应用名称。安装后的 `cargo check --locked -p openrust --no-default-features` 退出 0。未调用外部付费服务。日志 `target/tmp/lr01-p0/startup-final-full.log` 和 `init-full-commands.log`。本条覆盖完整预设，扩展的单独安装与停用见[专项待办](../../todo.md#官方扩展追加安装)。
+
 ## 2026-12-16 · 安装命令统一
 
 基于 `3dbc52fc9` 的独立 macOS 源码快照，只纳入命令改名和对应测试、文档。当前使用 `install:init` 交互选择功能，`install:full` 安装非交互完整预设。内部资源和探测子命令随之调整。以下历史记录中的旧名仅用于追溯当时的运行结果。

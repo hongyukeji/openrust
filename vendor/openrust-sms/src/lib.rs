@@ -41,12 +41,16 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 pub struct SmsServiceProvider;
 
 impl ServiceProvider for SmsServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "sms")?;
+        Ok(())
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "sms")?;
-            }
             app.container().singleton::<SmsManager, _>(|container| {
                 Ok(Arc::new(SmsManager::new(
                     container.get::<dyn openrust::contracts::config::Repository>("config")?,

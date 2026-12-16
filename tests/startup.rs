@@ -1662,7 +1662,7 @@ async fn all_providers_register_before_boot_and_success_is_idempotent() {
         .create();
     assert_eq!(application.base_path(), root.0.canonicalize().unwrap());
     assert!(!application.is_booted());
-    assert!(events.lock().unwrap().is_empty());
+    assert_eq!(*events.lock().unwrap(), ["middleware"]);
     assert!(
         application
             .container()
@@ -1680,12 +1680,12 @@ async fn all_providers_register_before_boot_and_success_is_idempotent() {
     assert_eq!(
         *events.lock().unwrap(),
         [
+            "middleware",
             "first.register",
             "second.register",
             "first.boot",
             "second.boot",
-            "routes",
-            "middleware"
+            "routes"
         ]
     );
 }

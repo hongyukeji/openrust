@@ -185,7 +185,11 @@ def verify_coordination(root, executable, env, cli):
         cli("migrate", "--isolated=12", "--no-interaction")
 
         cli("init-full-test:enqueue")
-        worker = [executable, "artisan", "queue:work", "redis", "--queue=init-full-recovery", "--once", "--tries=2"]
+        environment = (root / ".env").read_text()
+        environment, replacements = re.subn(r"^APP_NAME=.*$", "APP_NAME=WorkerAcceptance", environment, flags=re.M)
+        assert replacements == 1
+        (root / ".env.worker-acceptance").write_text(environment)
+        worker = [executable, "artisan", "queue:work", "redis", "--queue=init-full-recovery", "--once", "--tries=2", "--env=worker-acceptance"]
         first = subprocess.Popen(worker, cwd=root, env=env | {"INIT_TEST_PAUSE_WORKER": "1"}, stdout=log, stderr=log)
         try:
             wait_for_artifact(artifacts / "worker-ready", first)
@@ -233,6 +237,7 @@ def main():
         env.pop(key, None)
 
     env.pop("TRANSLATE_DRIVER", None)
+    env.pop("APP_NAME", None)
 
     artifacts = root.parent / ("coordination-" + signature)
     artifacts.mkdir()

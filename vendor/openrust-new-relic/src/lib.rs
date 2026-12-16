@@ -74,32 +74,30 @@ impl NewRelic {
 pub struct NewRelicServiceProvider;
 
 impl ServiceProvider for NewRelicServiceProvider {
-    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<Environment>().await?;
-                self.merge_config_from(
-                    app,
-                    json!({
-                        "enabled": env_flag(&env, "NEW_RELIC_ENABLED", false)?,
-                        "traces_enabled": env_flag(&env, "NEW_RELIC_TRACES_ENABLED", true)?,
-                        "metrics_enabled": env_flag(&env, "NEW_RELIC_METRICS_ENABLED", true)?,
-                        "instance_id": env.get_utf8("NEW_RELIC_INSTANCE_ID")?,
-                        "app_name": env.get_utf8("NEW_RELIC_APP_NAME")?,
-                        "region": env.get_utf8("NEW_RELIC_REGION")?.unwrap_or("us"),
-                        "collector_endpoint": env.get_utf8("NEW_RELIC_COLLECTOR_ENDPOINT")?,
-                        "propagate_origins": env.get_utf8("NEW_RELIC_PROPAGATE_ORIGINS")?,
-                        "exception_stacktrace": env_flag(&env, "NEW_RELIC_EXCEPTION_STACKTRACE", false)?,
-                        "logs_enabled": env_flag(&env, "NEW_RELIC_LOGS_ENABLED", false)?,
-                        "sample_ratio": env.get_utf8("NEW_RELIC_TRACE_SAMPLE_RATIO")?,
-                    }),
-                    "new_relic",
-                )?;
-            }
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(
+            config,
+            json!({
+                "enabled": env_flag(env, "NEW_RELIC_ENABLED", false)?,
+                "traces_enabled": env_flag(env, "NEW_RELIC_TRACES_ENABLED", true)?,
+                "metrics_enabled": env_flag(env, "NEW_RELIC_METRICS_ENABLED", true)?,
+                "instance_id": env.get_utf8("NEW_RELIC_INSTANCE_ID")?,
+                "app_name": env.get_utf8("NEW_RELIC_APP_NAME")?,
+                "region": env.get_utf8("NEW_RELIC_REGION")?.unwrap_or("us"),
+                "collector_endpoint": env.get_utf8("NEW_RELIC_COLLECTOR_ENDPOINT")?,
+                "propagate_origins": env.get_utf8("NEW_RELIC_PROPAGATE_ORIGINS")?,
+                "exception_stacktrace": env_flag(env, "NEW_RELIC_EXCEPTION_STACKTRACE", false)?,
+                "logs_enabled": env_flag(env, "NEW_RELIC_LOGS_ENABLED", false)?,
+                "sample_ratio": env.get_utf8("NEW_RELIC_TRACE_SAMPLE_RATIO")?,
+            }),
+            "new_relic",
+        )?;
+        Ok(())
     }
-
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let config = app.config()?;

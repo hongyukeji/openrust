@@ -16,11 +16,16 @@ HTTP 内核运行[中间件](../the-basics/middleware.md)，并通过框架[路�
 
 默认应用通过 `bootstrap/app.rs` 中的 `with_routing(|routing, _| { … })` 声明 Web 路由、API 路由、广播频道及健康路径。Web 路由使用[默认 Web 中间件组](../the-basics/middleware.md)，控制台路由在 Console Kernel 引导后登记。默认的 `routes/channels.rs` 为已认证用户声明 `default-channel` 私有频道。广播服务仍需配置驱动，gRPC 按需安装。应用引导完成后，`/up` 处理器返回 `200 OK`。
 
-`with_auth`、`with_routing` 和 `with_middleware` 的配置回调各执行一次，捕获值须满足 `Send` 和静态生命周期要求。路由配置可读取 Provider 引导期间写入的值，中间件按首次使用时的配置装配。
 
 路由或中间件返回 HTTP 错误时，内核应用 `bootstrap/app.rs` 中声明的[异常渲染策略](../the-basics/errors.md#将异常渲染为-json)。
 
 延迟 Provider 在首次解析服务时加载。Console Kernel 在注册命令前加载所有剩余延迟 Provider；HTTP Kernel 保留未使用项。执行顺序及异步解析见[延迟服务提供者](providers.md#延迟服务提供者)。
+
+## 启动配置与服务初始化
+
+同步的 `create()` 和 `try_create()` 在调用线程选择环境并定稿启动配置。Artisan 进程在创建应用前读取 `--env`。包默认配置写在 `ServiceProvider::config` 中。配置未缓存时，按 Provider 的顺序运行该钩子，使用 `merge_startup_config` 保留应用覆写。命中配置缓存时直接使用已定稿的值。
+
+`with_auth`、`with_routing` 和 `with_middleware` 按声明顺序读取这份配置。它们在应用跨线程共享前执行完毕，可以捕获 `Rc`。I/O 和服务绑定初始化放在异步 `register` 和 `boot` 中。这两个钩子修改运行期配置时，启动回调不会再次执行。嵌入式宿主需要指定环境时，应在创建应用前选好。
 
 ## 使用 Axum 承载应用 {#serve-with-axum}
 

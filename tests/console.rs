@@ -496,12 +496,12 @@ async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_cal
     static PHASE: AtomicUsize = AtomicUsize::new(0);
     let app = Application::configure_at(std::env::current_dir().unwrap())
         .with_middleware(|_, _| {
-            // 控制台也需要装配路由表，但不执行 HTTP 请求管线。
-            assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
+            // 控制台也在同步创建阶段定稿中间件配置。
+            assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 0);
         })
         .with_route_files(
             Routing::new(|_| {
-                assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 0);
+                assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
                 Ok(openrust::routing::Router::new())
             })
             .commands(|| {

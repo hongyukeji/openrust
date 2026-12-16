@@ -28,16 +28,14 @@ pub struct EvmWalletVanityServiceProvider;
 
 #[cfg(feature = "framework")]
 impl ServiceProvider for EvmWalletVanityServiceProvider {
-    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-        Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                self.merge_config_from(app, configuration::load(&env)?, "evm_wallet_vanity")?;
-            }
-            Ok(())
-        })
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        self.merge_startup_config(config, configuration::load(env)?, "evm_wallet_vanity")?;
+        Ok(())
     }
-
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             self.load_bundled_translations_from(app, localization::RESOURCES, "evm-wallet-vanity")

@@ -17,19 +17,24 @@ use std::sync::Arc;
 
 pub struct PennantServiceProvider;
 impl ServiceProvider for PennantServiceProvider {
+    fn config(
+        &self,
+        config: &dyn openrust::contracts::config::Repository,
+        env: &openrust::config::Environment,
+    ) -> ProviderResult {
+        let testing = config
+            .get("app.env")
+            .is_some_and(|value| value == "testing")
+            && config.get("pennant.default").is_none();
+        self.merge_startup_config(config, crate::configuration::load(env)?, "pennant")?;
+        self.merge_startup_config(
+            config,
+            crate::configuration::load_features(env, testing)?,
+            "features",
+        )
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            if !app.configuration_is_cached() {
-                let env = app.make::<openrust::config::Environment>().await?;
-                let testing =
-                    app.running_unit_tests()? && app.config()?.get("pennant.default").is_none();
-                self.merge_config_from(app, crate::configuration::load(&env)?, "pennant")?;
-                self.merge_config_from(
-                    app,
-                    crate::configuration::load_features(&env, testing)?,
-                    "features",
-                )?;
-            }
             app.container()
                 .singleton::<FeatureRegistry, _>(|_| Ok(Arc::new(FeatureRegistry::default())))?;
             app.container().scoped::<FeatureManager, _>(|container| {

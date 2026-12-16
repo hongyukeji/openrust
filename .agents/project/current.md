@@ -2,7 +2,7 @@
 
 安装命令统一使用 `install:init` 和 `install:full`，不保留旧名。详见[安装账本](audits/00-03/init-full.md)。
 
-LR-01 已交付的骨架与按需编译改动基于 `897e882a7`，见 [P0 清单](todo.md#p0-lr-01-骨架和可选能力)及[骨架验收](audits/00-02/lr-01-macos-skeleton.md)。后续收口仍包括启动回调对齐及 SMS 的包边界。启动回调当前随应用进入异步注册，改造须核对 Provider 提供的最终配置及启动失败路径。SMS 已按 feature 隔离，拆包需迁移通知通道、Worker 注册及安装发现，并保留框架队列和缓存独立选驱动。
+LR-01 的三个启动回调现于同步构造时运行，可捕获 Rc，应用可交给另一线程启动。常规 Provider 在同步钩子提供最终启动配置，Artisan 及子进程在构造前选定环境。延迟 Provider 的配置时点继续核对。SMS 已拆为独立可选扩展并推送 `8d5c09d40`，SQLite 队列及文件缓存组合通过独立 Worker 验收。相关证据见[骨架账本](audits/00-02/lr-01-macos-skeleton.md)和[短信账本](audits/06-06/sms-refactor.md)。官方扩展追加安装、停用与重装按[EXT-01 至 EXT-10](todo.md#官方扩展追加安装)接续。
 
 LR-03：已从交付树移除废弃 SQLx MySQL 和 PostgreSQL 源码，钱包仍使用 SQLx SQLite。三库类型化查询已复验。继续 Unix 套接字和 Worker 领取期间关停实测。
 

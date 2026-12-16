@@ -4,7 +4,7 @@
 
 将扩展包添加为 Cargo 依赖。OpenRust 按当前目标和特性发现已声明的包。需要显式装配时，将 Provider 加入 `bootstrap/providers.rs`。
 
-在 Provider 的 `register` 中绑定服务，并调用 `merge_config_from(app, defaults, key)` 合并包默认值，应用配置覆盖第一层的同名键。用 `replace_config_recursively_from(app, defaults, key)` 保留嵌套默认值，数组按索引由应用覆盖。默认值使用 JSON 对象或数组，配置键使用应用的点号路径。
+在同步 `config(&self, config, env)` 中提供启动默认配置，在异步 `register` 中绑定服务。`merge_startup_config(config, defaults, key)` 保留应用的同名顶层键，`replace_startup_config_recursively(config, defaults, key)` 同时保留嵌套键和数组索引。默认值须为 JSON 对象或数组。命中配置缓存时跳过同步配置钩子。 服务由延迟 Provider 提供时，把启动默认值交给常规 Provider。
 
 ## 包自动发现 {#package-discovery}
 
