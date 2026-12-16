@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import time
@@ -44,7 +45,9 @@ def replica(root, executable, env, bind, label):
             if process.poll() is None:
                 process.terminate()
                 try:
-                    assert process.wait(timeout=15) == 0
+                    # Windows terminate() 使用 TerminateProcess，退出码为 1。
+                    code = process.wait(timeout=15)
+                    assert code == 0 or (os.name == "nt" and code == 1), (label, code)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
@@ -87,7 +90,12 @@ def wait_for_artifact(path, process):
 def verify_coordination(root, executable, env, cli):
     artifacts = Path(env["INIT_TEST_ARTIFACTS"])
     with (artifacts / "coordination.log").open("w") as log:
-        lock = subprocess.Popen([executable, "artisan", "init-full-test:migration-lock"], cwd=root, env=env, stdout=log, stderr=log)
+        # Windows 不允许 Cargo 在持锁进程运行期间替换同一个可执行文件。
+        lock_binary = executable
+        if os.name == "nt":
+            lock_binary = artifacts / "migration-lock.exe"
+            shutil.copyfile(executable, lock_binary)
+        lock = subprocess.Popen([lock_binary, "artisan", "init-full-test:migration-lock"], cwd=root, env=env, stdout=log, stderr=log)
         try:
             wait_for_artifact(artifacts / "migration-ready", lock)
             assert "already running" in cli("migrate", "--isolated=12", "--no-interaction", status=12)

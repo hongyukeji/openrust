@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+37913a646 + 本批，Windows x64 Rust 1.99.0 --locked dev debug=0，rel-p0-1990，MySQL 8.4 TLS + Redis 8。空库 init:full 注册曾返回 500：数据库 credential_version 为 0，声明式 User 投影漏列。Fortify 安装按迁移补齐双因素、凭据版本和头像列，跳过序列化，不改变已有字段或动态模型。tests/init_full_acceptance.py 从干净应用通过预检、安装、注册 201、双副本资料与设备会话、退出重登、跨进程消费、构建失败保留定制。Windows 持锁进程占用 main.exe 导致重建失败，改用独立可执行副本；同一应用以 resume_coord.py 续跑 verify_coordination 通过迁移互斥、Worker 强杀恢复、调度去重，init:full 重跑后模型、环境、清单、路由和迁移列表不变。见 target/tmp/ifdad/{bootstrap379-2,init-full-commands}.log。分段实测，不替代最终快照连续验收。
+
 Windows x64，基于 dad5f46b9，守卫 rel-p0-1990，Rust 1.99.0 --locked，dev debug=0，MySQL 8.4 强制 TLS 和 Redis 8。默认 main 冷编译通过。完整预设启用 21 个 feature，先后在 Fortify 头像上传和应用 User 处理器的布局计算触及深度 130。两 crate 编译递归限制与框架对齐到 256 后，在已中断的隔离安装目录重跑 init:full 两次，HTTP、Artisan、Redis Worker 自检均通过，.env 和 Cargo.toml 哈希不变，if_migrations 均为 44 条。日志 target/tmp/ifdad/{bootstrap,init-full-commands,retry3,retry4,retry5}.log。未代替从空库全流程、多副本故障恢复和头像行为验收。
 
 Windows x64，de8e15d65，隔离源码 target/tmp/ifde8/app，Rust 1.99.0，MySQL 8.4 强制 TLS 与 Redis 8。init_full_acceptance.py 完整流程在启用 21 个 feature 后重编译触及 32 GB 停线，首次清理发现 PID 38468，未删除；退出后重新持锁清理释放 25491730432 字节，可用 63295840256 字节。日志 target/tmp/ifde8/init-full-commands.log。未通过完整安装。守卫新增停线后短时复查，python -B -X utf8 tests/build_guard_test.py 16 项通过、9 项跳过，覆盖短暂占用退出、持续占用拒绝及 Windows Job 子进程回收。

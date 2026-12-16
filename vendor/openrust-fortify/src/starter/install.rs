@@ -307,6 +307,12 @@ fn initialize<'a>(
         let cloned =
             openrust::foundation::console::source_edit::UserModelSource::parse(&model_previous)?
                 .with_clone()?;
+        let cloned = openrust::foundation::console::source_edit::UserModelSource::parse(&cloned)?
+            .with_private_columns(&[
+            ("credential_version", "u64"),
+            ("profile_photo_path", "String"),
+            ("profile_photo_disk", "String"),
+        ])?;
         let mut model_updated =
             openrust::foundation::console::source_edit::UserModelSource::parse(&cloned)?
                 .with_trait_method(

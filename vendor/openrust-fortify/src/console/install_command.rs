@@ -129,6 +129,11 @@ fn plan(root: &Path) -> Result<Vec<Edit>, ConsoleError> {
     let path = root.join("app/models/user.rs");
     let previous = read(&path)?;
     let mut updated = UserModelSource::parse(&previous)?.with_clone()?;
+    updated = UserModelSource::parse(&updated)?.with_private_columns(&[
+        ("two_factor_secret", "String"),
+        ("two_factor_recovery_codes", "String"),
+        ("two_factor_confirmed_at", "openrust::time::Timestamp"),
+    ])?;
     updated = UserModelSource::parse(&updated)?
         .with_hidden(&["two_factor_secret", "two_factor_recovery_codes"])?;
     for capability in [

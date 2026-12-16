@@ -264,6 +264,40 @@ impl<'a> UserModelSource<'a> {
         result.insert_str(span.byte_range().start, "#[derive(Clone)]\n");
         Ok(result)
     }
+    /// 声明式模型仅查询已声明列；动态 ModelState 无需追加字段。
+    pub fn with_private_columns(&self, columns: &[(&str, &str)]) -> Result<String, ConsoleError> {
+        let user = self.user()?.ok_or_else(unsupported)?;
+        if self.declared_model(user)?.is_none() {
+            return Ok(self.source.into());
+        }
+        let syn::Fields::Named(fields) = &user.fields else {
+            return Err(unsupported());
+        };
+        let newline = if self.source.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        let mut additions = String::new();
+        for &(name, ty) in columns {
+            let ident = syn::parse_str::<syn::Ident>(name).map_err(|_| unsupported())?;
+            if fields
+                .named
+                .iter()
+                .any(|f| f.ident.as_ref() == Some(&ident))
+            {
+                continue;
+            }
+            syn::parse_str::<Type>(ty).map_err(|_| unsupported())?;
+            additions.push_str(&format!(
+                "{newline}    #[serde(skip)]{newline}    pub {name}: Option<{ty}>,"
+            ));
+        }
+        let mut result = self.source.to_owned();
+        result.insert_str(fields.brace_token.span.open().byte_range().end, &additions);
+        Ok(result)
+    }
+
     pub fn with_hidden(&self, required: &[&str]) -> Result<String, ConsoleError> {
         if let Some(user) = self.user()?
             && let Some(attribute) = self.declared_model(user)?
