@@ -115,12 +115,18 @@ class Project:
             if handle is not None:
                 handle.close()
 
-    def cleanup(self):
+    def cleanup(self, *, wait_for_exit=False):
         guard = self.root / 'target' / 'tmp' / '.build-cleanup.lock'
         guard.parent.mkdir(parents=True, exist_ok=True)
         with guard.open('a+b') as coordination:
             lock_file(coordination)
             active = self.active()
+            # 停线后进程列表可能仍能看到正在退出的编译器。只等待，不终止其他构建。
+            if active and wait_for_exit:
+                deadline = time.monotonic() + 5
+                while active and time.monotonic() < deadline:
+                    time.sleep(.25)
+                    active = self.active()
             if active:
                 raise RuntimeError(f'仍有项目构建进程，等待其安全退出后重试：{active}')
             # 旧产物仍需参与锁定和清理。
@@ -303,7 +309,7 @@ def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporar
             code = child.wait()
     # Windows Job 中的后代须先退出，之后才能核对构建占用和获取锁。
     if triggered or project.free() <= STOP_BYTES:
-        project.cleanup()
+        project.cleanup(wait_for_exit=triggered)
     if cancelled():
         return 128 + cancelled()
     return 75 if triggered else (code if code >= 0 else 128 - code)

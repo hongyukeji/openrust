@@ -130,6 +130,22 @@ class BuildGuardTest(unittest.TestCase):
             self.project.cleanup()
         self.assertTrue(self.artifact.exists())
 
+    def test_cleanup_rechecks_exiting_build_after_stop(self):
+        scans = iter([[123], [], []])  # 退出前、退出后、取得 Cargo 锁后
+        self.project.active = lambda: next(scans)
+        with patch('build_guard.time.sleep') as sleep:
+            self.project.cleanup(wait_for_exit=True)
+        sleep.assert_called_once()
+        self.assertFalse(self.artifact.exists())
+        self.assertTrue(self.lock.exists())
+
+    def test_cleanup_still_refuses_persistent_build_after_wait(self):
+        self.project.active = lambda: [123]
+        with patch('build_guard.time.monotonic', side_effect=[0, 1, 6]), patch('build_guard.time.sleep'):
+            with self.assertRaisesRegex(RuntimeError, '123'):
+                self.project.cleanup(wait_for_exit=True)
+        self.assertTrue(self.artifact.exists())
+
     def test_stays_stopped_when_cleanup_cannot_restore_space(self):
         self.project.free = lambda: STOP_BYTES
         marker = self.root / 'workload-started'
