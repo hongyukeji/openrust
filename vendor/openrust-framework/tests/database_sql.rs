@@ -1504,7 +1504,7 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
     run("migrate:install").await;
     let mut app = create();
     app.boot().await.unwrap();
-    for name in ["create_native", "create_compat"] {
+    for name in ["create_native", "create_uncached"] {
         assert_eq!(
             create()
                 .handle_command(&[
@@ -1521,7 +1521,7 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
         let created = app
             .scope(async { Db::connection(Some(name)).unwrap() })
             .await;
-        assert_eq!(created.uses_native_driver(), name == "create_native");
+        assert!(created.uses_native_driver());
         assert!(
             created
                 .get_schema_builder()
@@ -1642,7 +1642,7 @@ fn postgres_typed_options_config(
         "allow": config(options.clone().ssl_mode(SslMode::Allow), true),
         "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
         "create_native": config(options.clone().options("-c statement_timeout=1300").database("typed_creation_native"), true),
-        "create_compat": config(options.clone().options("-c statement_timeout=1300").database("typed_creation_compat"), false),
+        "create_uncached": config(options.clone().options("-c statement_timeout=1300").statement_cache_capacity(0).database("typed_creation_uncached"), true),
     });
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
         let options = PostgresOptions::new()
@@ -1732,7 +1732,7 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
             "{command} {database}",
         );
     };
-    for name in ["create_native", "create_compat"] {
+    for name in ["create_native", "create_cached"] {
         run("migrate", name).await;
         let db = app
             .scope(async { Db::connection(Some(name)).unwrap() })
@@ -1840,7 +1840,7 @@ fn mysql_typed_tls_config(
                 "wrong_host": config(identity.clone().host("localhost"), true)?,
                 "incomplete": config(cert, true)?,
                 "create_native": config(identity.clone().database("typed_creation_native"), true)?,
-                "create_compat": config(identity.database("typed_creation_compat"), false)?,
+                "create_cached": config(identity.statement_cache_capacity(8).database("typed_creation_cached"), true)?,
             }}),
         ),
     ]))

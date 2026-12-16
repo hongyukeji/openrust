@@ -62,6 +62,8 @@ PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使
 
 请从 MySQL、MariaDB 和 PostgreSQL 连接 URL 中移除 `native_driver=false`。解析器会在打开连接之前拒绝此选项。同时从 `read`、`write` 和 PostgreSQL 的 `direct` 覆盖配置中移除 `native_driver=false`。端点列表中的每个候选项都必须通过此检查。
 
+如需在迁移时自动创建缺失的服务端数据库，请移除连接顶层的 `native_driver=false`。迁移会在询问是否建库前拒绝旧写连接。
+
 请从 PostgreSQL 连接配置和 URL 中删除 `emulate_prepares`。设置为 `true` 会返回配置错误。需要无名语句时，使用原生驱动并设置 `statement_cache_capacity=0`，参数仍单独绑定。启用 `pooled=true` 时须移除 `native_driver=false`，否则连接配置会被拒绝。
 
 请从应用环境中移除 `DB_MYSQL_NATIVE_DRIVER`。MySQL 和 MariaDB 默认使用原生驱动。

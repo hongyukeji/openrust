@@ -38,6 +38,8 @@ MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询
 
 请从 MySQL、MariaDB 和 PostgreSQL 连接 URL 中移除 `native_driver=false`。解析器会在打开连接之前拒绝此选项。同时从 `read`、`write` 和 PostgreSQL 的 `direct` 覆盖配置中移除 `native_driver=false`。端点列表中的每个候选项都必须通过此检查。
 
+如需在迁移时自动创建缺失的服务端数据库，请移除连接顶层的 `native_driver=false`。迁移会在询问是否建库前拒绝旧写连接。
+
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空 `unix_socket`。
 
 ### MariaDB {#mariadb}

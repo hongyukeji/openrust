@@ -62,6 +62,8 @@ For pooled PostgreSQL connections, `native_driver=true` no longer enables named 
 
 Remove `native_driver=false` from MySQL, MariaDB and PostgreSQL URLs. The URL parser rejects this option before opening a connection. Remove `native_driver=false` from `read`, `write` and PostgreSQL `direct` overrides as well. Every candidate in an endpoint list must pass this check.
 
+To let migrations create a missing server database, remove `native_driver=false` from the top-level connection settings. Migrations reject a legacy writer before asking for confirmation.
+
 Remove `emulate_prepares` from PostgreSQL connection settings and URLs. The value `true` is rejected. Use the native driver with `statement_cache_capacity=0` for unnamed statements with bound parameters. With `pooled=true`, remove `native_driver=false` or the connection configuration will be rejected.
 
 Remove `DB_MYSQL_NATIVE_DRIVER` from the application environment. MySQL and MariaDB now use the native driver by default.

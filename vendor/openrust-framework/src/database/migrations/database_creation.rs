@@ -43,11 +43,14 @@ impl MissingDatabase {
                     _ => None,
                 });
             }
-            (Self::Mysql, Pool::Mysql(_) | Pool::NativeMysql(_)) => "create database if not exists",
-            (Self::Postgres, Pool::Postgres(..) | Pool::NativePostgres(_))
+            (Self::Mysql, Pool::NativeMysql(_)) => "create database if not exists",
+            (Self::Postgres, Pool::NativePostgres(_))
                 if connection.get_database_name() != "postgres" =>
             {
                 "create database"
+            }
+            (Self::Mysql, Pool::Mysql(_)) | (Self::Postgres, Pool::Postgres(_)) => {
+                return Err(DatabaseError::InvalidConfiguration("native_driver"));
             }
             _ => return Ok(None),
         };
@@ -75,19 +78,6 @@ impl DatabaseCreation {
         };
         if let Pool::NativePostgres(pool) = &generation.writer.last().pool {
             return pool.create_database(&sql).await;
-        }
-        if let Pool::Postgres(pool) = &generation.writer.last().pool {
-            let maintenance = generation
-                .writer
-                .last()
-                .postgres_maintenance
-                .as_ref()
-                .ok_or(DatabaseError::UnsupportedSchema(
-                    "creating a missing PostgreSQL database",
-                ))?;
-            return maintenance()?
-                .create_database(&sql, pool.options().get_acquire_timeout())
-                .await;
         }
         create_mysql_database(&generation, &sql).await
     }
@@ -118,17 +108,8 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
             "creating a missing MySQL database",
         ));
     };
-    // Pool::acquire reports the last endpoint's error when every attempt fails.
+    // 所有写端均失败时，连接池返回最后一个端点的错误。
     let (selected, timeout) = match &writer.pool {
-        Pool::Mysql(pools) => {
-            let pool = pools.last().expect("configured MySQL write pools");
-            (
-                std::sync::Arc::new(crate::database::mysql_native::Endpoint::from_sqlx(
-                    &pool.connect_options(),
-                )),
-                pool.options().get_acquire_timeout(),
-            )
-        }
         Pool::NativeMysql(pools) => {
             let pool = pools.last().expect("configured MySQL write pools");
             (pool.connect_options(), pool.timeout())

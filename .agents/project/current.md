@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：迁移自动建库移除 SQLx 维护连接推导。Rust 1.99 Windows 两库实测等 5 项通过，见 audits/rel-v01-msrv.md。继续处理顶层旧池和 Schema 消费者。
+
 read/write/direct 候选覆盖已禁止切换至 SQLx，MySQL 实库故障切换与事务通过，见 [账本](audits/rel-v01-msrv.md)。顶层结构化驱动选择仍待处理。
 
 服务端 URL 禁用 SQLx 切换，原生 PostgreSQL 事务游标在行边界提前释放可继续查询。实库 6 项见 [账本](audits/rel-v01-msrv.md)，结构化连接配置另行迁移。

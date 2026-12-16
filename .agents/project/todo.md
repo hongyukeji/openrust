@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 数据库：迁移自动建库已限定原生写池；仍须移除普通连接和 Schema 的旧 SQLx 分支，补验类型化 TLS 建库。
+
 LR-03：URL 和读写、直连端点覆盖已拒绝旧驱动选项，顶层结构化连接配置、SQLx 租约和类型化查询仍待迁移。
 
 LR-03：原生 MySQL 与 PostgreSQL 槽位复用、故障恢复已验。普通应用配置 DB_MYSQL_NATIVE_DRIVER 已移除，显式 SQLx TCP 连接仍待清理。

@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 1d9d1e74d，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_sql --test database_migrations -- --include-ignored creation_prompts_before_migrating missing_database_rejects_legacy postgres_missing_database_selects postgres_creation_requires_confirmation。MySQL 8.4 强制 TLS、PostgreSQL 18 独占 Docker 实例，5 项通过（旧写池拒绝、直连选择、确认重试、两库 Artisan 建库迁移）。database_sql 仅编译，类型化双向 TLS 和 MariaDB 实例未验。日志 target/tmp/rel-p0-create-1d9d.log。三语内容、rustfmt、git diff --check 通过。
+
+LR-03 迁移影响（1d9d1e74d）：仅原生写连接可在迁移时自动创建缺失的服务端数据库。旧 SQLx 写池不再推导维护凭据；移除顶层 native_driver=false。已有库普通查询的旧池尚待移除。
+
 基于已推送 95efdfd9d，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_sql -- endpoint_candidates native_mysql_queries_and_transactions postgres_missing_database_selects`。TEST_MYSQL_NATIVE_URL 与 REQUIRE_MYSQL_NATIVE=1，MySQL 8.4 TLS 事务与结果集、候选拒绝、PostgreSQL 模拟缺库直连选择 3 项通过。首轮故障切换缺变量不计，另用 TEST_DATABASE_ENDPOINT_URL 与 REQUIRE_DATABASE_ENDPOINT=1 复跑 server_endpoint_candidates 通过，共 4 项。日志 target/tmp/rel-p0-endpoint-95ef{,-2}.log。三语内容、rustfmt、git diff --check 通过。
 
 LR-03 迁移影响（95efdfd9d）：MySQL、MariaDB、PostgreSQL 的 read、write 和 PostgreSQL direct 覆盖项不再接受 native_driver=false，所有随机候选必须通过解析。移除覆盖项中的旧开关；顶层 SQLx 分支另行处理。

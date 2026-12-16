@@ -464,7 +464,6 @@ fn build_endpoint_group(
             pool,
             schema_credentials: None,
             postgres_schema_target: None,
-            postgres_maintenance: None,
         };
         if writer {
             match &endpoint.pool {
@@ -480,13 +479,6 @@ fn build_endpoint_group(
                         });
                     endpoint.postgres_schema_target =
                         Some(postgres_schema_endpoint(options, root, &name)?);
-                    if matches!(&endpoint.pool, Pool::Postgres(..)) {
-                        // 保留已选写端，仅在确实需要建库时读取原生 TLS 身份。
-                        let selected = Options(options.0.clone());
-                        let root = root.to_owned();
-                        endpoint.postgres_maintenance =
-                            Some(Box::new(move || native_postgres_options(&selected, &root)));
-                    }
                 }
                 _ => {}
             }

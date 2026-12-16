@@ -10,6 +10,34 @@ use super::{DatabaseCreation, DatabaseError, MissingDatabase, Pool, create_sqlit
 use crate::{config::Repository, database::DatabaseManager};
 
 #[tokio::test]
+async fn missing_database_rejects_legacy_writers_before_confirmation() {
+    let root = tempfile::tempdir().unwrap();
+    for (driver, missing) in [
+        ("pgsql", MissingDatabase::Postgres),
+        ("mysql", MissingDatabase::Mysql),
+        ("mariadb", MissingDatabase::Mysql),
+    ] {
+        let manager = DatabaseManager::new(
+            Arc::new(Repository::new(
+                [(
+                    "database".into(),
+                    json!({"default":"main","connections":{"main":{
+                        "driver":driver, "database":"missing_fixture", "native_driver":false
+                    }}}),
+                )]
+                .into(),
+            )),
+            root.path(),
+        );
+        let db = manager.connection(None).unwrap();
+        assert!(matches!(
+            missing.prepare(&db),
+            Err(DatabaseError::InvalidConfiguration("native_driver"))
+        ));
+    }
+}
+
+#[tokio::test]
 async fn concurrent_sqlite_creation_preserves_the_winning_file() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("database.sqlite");
