@@ -486,6 +486,139 @@ async fn context_session_remains_writable_after_scheduling_cleanup() {
         .assert_session_has("after_cancellation", true);
 }
 
+struct DisconnectSession {
+    entered: Arc<tokio::sync::Notify>,
+    dropped: Arc<tokio::sync::Notify>,
+}
+
+impl Middleware for DisconnectSession {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        use openrust::{contracts::session::Session as _, session::SessionInternals as _};
+
+        Box::pin(async move {
+            match request.path().trim_start_matches('/') {
+                "seed" => request.session_mut()?.put("state", json!("persisted"))?,
+                "disconnect" => {
+                    struct NotifyOnDrop<'a>(&'a tokio::sync::Notify);
+                    impl Drop for NotifyOnDrop<'_> {
+                        fn drop(&mut self) {
+                            self.0.notify_one();
+                        }
+                    }
+                    let _notify = NotifyOnDrop(&self.dropped);
+                    request
+                        .with_container(async {
+                            let context = openrust::context::Context::current().unwrap();
+                            let session = openrust::session::Session::of(&context).unwrap();
+                            assert_eq!(
+                                session.get::<String>("state").as_deref(),
+                                Some("persisted")
+                            );
+                            session.try_put("state", "interrupted").unwrap();
+                            self.entered.notify_one();
+                            std::future::pending::<()>().await;
+                        })
+                        .await;
+                }
+                "resume" => {
+                    let session = request.session_mut()?;
+                    assert_eq!(session.get("state"), Some(&json!("persisted")));
+                    session.put("state", json!("resumed"))?;
+                }
+                "read" => {
+                    assert_eq!(request.session()?.get("state"), Some(&json!("resumed")));
+                }
+                _ => unreachable!(),
+            }
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+#[tokio::test]
+async fn disconnected_http_request_leaves_file_session_writable() {
+    use openrust::contracts::foundation::Application as _;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::time::{Duration, timeout};
+
+    let sandbox = TestApp::create(|builder| builder).unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let dropped = Arc::new(tokio::sync::Notify::new());
+    let middleware = Arc::new(DisconnectSession {
+        entered: entered.clone(),
+        dropped: dropped.clone(),
+    });
+    let application = openrust::Application::configure_at(sandbox.app().base_path().to_owned())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({"env":"testing", "key":"a".repeat(32), "locale":"en"}),
+                ),
+                ("session".into(), json!({"driver":"file"})),
+            ]
+            .into())
+        })
+        .with_route_files(Routing::default().web(move |router: &mut Router| {
+            router.middleware(middleware.clone()).try_group(|router| {
+                for path in ["/seed", "/disconnect", "/resume", "/read"] {
+                    router.get(path, || "ok");
+                }
+                Ok(())
+            })
+        }))
+        .create();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, application.into_router())
+            .await
+            .unwrap();
+    });
+    let send = async |path: &str, cookie: &str| {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream
+            .write_all(
+                format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nCookie: {cookie}\r\n\r\n")
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+        stream
+    };
+    timeout(Duration::from_secs(10), async {
+        let read = async |mut stream: TcpStream| {
+            let mut response = String::new();
+            stream.read_to_string(&mut response).await.unwrap();
+            assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+            response
+        };
+        let response = read(send("/seed", "").await).await;
+        let cookies = response
+            .lines()
+            .filter_map(|line| line.strip_prefix("set-cookie: "))
+            .map(|value| value.split(';').next().unwrap())
+            .collect::<Vec<_>>()
+            .join("; ");
+        assert!(!cookies.is_empty());
+        let interrupted = send("/disconnect", &cookies).await;
+        entered.notified().await;
+        drop(interrupted);
+        dropped.notified().await;
+        read(send("/resume", &cookies).await).await;
+        read(send("/read", &cookies).await).await;
+    })
+    .await
+    .unwrap();
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 
