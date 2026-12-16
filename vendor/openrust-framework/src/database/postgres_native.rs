@@ -570,7 +570,14 @@ impl Lease {
             let mut rows = std::pin::pin!(rows);
             loop {
                 match rows.try_next().await {
-                    Ok(Some(next)) => yield row(next),
+                    Ok(Some(next)) => {
+                        // 事务内在行边界释放游标时，驱动会排空剩余响应；等待下一行时仍需中断保护。
+                        if self.depth > 0 {
+                            self.dirty = false;
+                        }
+                        yield row(next);
+                        self.dirty = true;
+                    }
                     result => {
                         self.finish("cursor", result)?;
                         break;

@@ -1028,23 +1028,21 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         DatabaseManager::new(Arc::new(config), directory.path()).connection(None)
     };
     let sql = "SELECT $1::bigint";
-    for (options, cached, sqlx) in [
-        ("", 1, false),
-        ("pooled=true", 0, false),
-        ("pooled=true&statement_cache_capacity=3", 1, false),
-        ("pooled=true&native_driver=true", 0, false),
+    for (options, cached) in [
+        ("", 1),
+        ("pooled=true", 0),
+        ("pooled=true&statement_cache_capacity=3", 1),
+        ("pooled=true&native_driver=true", 0),
         (
             "pooled=true&native_driver=true&statement_cache_capacity=3",
             1,
-            false,
         ),
-        ("native_driver=false", 1, true),
-        ("emulate_prepares=false", 1, false),
-        ("native_driver=true", 1, false),
-        ("statement_cache_capacity=0", 0, false),
+        ("emulate_prepares=false", 1),
+        ("native_driver=true", 1),
+        ("statement_cache_capacity=0", 0),
     ] {
         let db = connection(options)?;
-        assert_eq!(!db.uses_native_driver(), sqlx, "{options}");
+        assert!(db.uses_native_driver(), "{options}");
         assert_eq!(db.query(sql).bind(42_i64).scalar::<i64>().await?, Some(42));
         let statements = db
             .query("SELECT statement FROM pg_prepared_statements")
@@ -1059,6 +1057,10 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
             .count();
         assert_eq!(matching, cached, "{options}: {statements:?}");
     }
+    assert!(matches!(
+        connection("native_driver=false"),
+        Err(DatabaseError::InvalidConfiguration("native_driver"))
+    ));
     assert!(matches!(
         connection("pooled=true&native_driver=false"),
         Err(DatabaseError::InvalidConfiguration("native_driver"))
@@ -2037,9 +2039,8 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
-    let mut url = url::Url::parse(&url).unwrap();
-    url.query_pairs_mut().append_pair("native_driver", "false");
-    let db = manager(directory.path(), url.as_str()).connection(None)?;
+    let db = manager(directory.path(), &url).connection(None)?;
+    assert!(db.uses_native_driver());
     exercise_query_contract(&db).await?;
     let partial: Row = db
         .query("SELECT 1 AS ok, ARRAY[1,2] AS unsupported")

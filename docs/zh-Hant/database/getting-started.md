@@ -36,6 +36,8 @@ MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATAB
 
 MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢、交易和遷移。Unix 通訊端連線必須使用原生驅動程式、UTF-8 路徑並明確設定 `ssl_mode=disabled`。需要 TLS 時請使用 TCP。
 
+請從 MySQL、MariaDB 和 PostgreSQL 連線 URL 中移除 `native_driver=false`。解析器會在開啟連線前拒絕此選項。
+
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空的 `unix_socket`。
 
 ### MariaDB {#mariadb}

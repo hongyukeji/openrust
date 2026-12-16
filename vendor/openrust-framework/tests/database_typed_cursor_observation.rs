@@ -787,9 +787,8 @@ async fn mysql_typed_cursor_records_first_response_after_an_early_drop() -> Data
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let mut url = url::Url::parse(&url).unwrap();
-    url.query_pairs_mut().append_pair("native_driver", "false");
-    let db = live_connection(root.path(), url.into())?;
+    let db = live_connection(root.path(), url)?;
+    assert!(db.uses_native_driver());
     db.enable_query_log();
     let mut rows = db.query(QUERY).cursor();
     assert!(rows.try_next_with_source().await?.is_some());
@@ -819,9 +818,8 @@ async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction(
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let mut url = url::Url::parse(&url).unwrap();
-    url.query_pairs_mut().append_pair("native_driver", "false");
-    let db = live_connection(root.path(), url.into())?;
+    let db = live_connection(root.path(), url)?;
+    assert!(db.uses_native_driver());
     let mut tx = db.begin_transaction().await?;
     tx.query("CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP")
         .statement()

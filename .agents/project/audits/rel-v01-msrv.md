@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于已推送 6db520d8b，Windows x64 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework，database_query_template、database_typed_cursor_observation、config_section_replacement 定向共 6 项通过。MySQL 8.4 强制 TLS 与 PostgreSQL 18，TEST_TYPED_*_URL、TEST_DATABASE_CLOUD_URL 和对应 REQUIRE 开关。首次原生 INSERT RETURNING 提前释放游标后事务中断，修复后同事务读回两行；另验预备语句、数组、MySQL 游标、云凭据规范化和 PostgreSQL HTTP 认证成败。日志 target/tmp/rel-p0-url-6db5-2.log、rel-p0-cloud-6db5.log。未验 MariaDB 实例。
+
+LR-03 迁移影响（6db520d8b）：MySQL、MariaDB 与 PostgreSQL 连接 URL 不再接受 native_driver=false，删除此参数并使用原生绑定。迁移数组、游标和云凭据消费者。结构化连接配置的旧驱动分支仍需单独清理。
+
 基于已推送 e3436c9bb，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust --test configuration --test migrations -- --test-threads=1 application_database_ artisan_migrations_use_a_real sqlite_artisan_creates_only`，MySQL 8.4 强制 TLS 配 TEST_MYSQL_URL 与 REQUIRE_MYSQL=1，配置 2 项、SQLite 2 项、MySQL 1 项。首轮 PostgreSQL 未配置提前返回，不计入；独占 PostgreSQL 18 配 TEST_POSTGRES_URL 与 REQUIRE_POSTGRES=1 复跑 artisan_migrations_use_a_real_postgres 通过。共 6 项，日志 target/tmp/rel-p0-cfg-{,pg-}e343.log。MariaDB 仅验连接工厂选择，未连接服务器。三语内容、rustfmt、git diff --check 通过。
 
 LR-03 迁移影响（e3436c9bb）：应用骨架移除 DB_MYSQL_NATIVE_DRIVER，MySQL/MariaDB 默认遵循原生驱动；移除迁移夹具中无效的 DB_SQLITE_NATIVE_DRIVER。框架级显式 native_driver=false TCP 入口另行清理。

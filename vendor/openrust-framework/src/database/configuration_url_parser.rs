@@ -95,11 +95,12 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
                     .parse::<bool>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
             ),
-            "native_driver" if matches!(driver, "pgsql" | "mysql" | "mariadb") => Value::from(
-                value
-                    .parse::<bool>()
-                    .map_err(|_| DatabaseError::InvalidConfiguration("native_driver"))?,
-            ),
+            "native_driver" if matches!(driver, "pgsql" | "mysql" | "mariadb") => {
+                if value != "true" {
+                    return Err(DatabaseError::InvalidConfiguration("native_driver"));
+                }
+                Value::Bool(true)
+            }
             "emulate_prepares" | "pooled" if driver == "pgsql" => Value::from(
                 value
                     .parse::<bool>()

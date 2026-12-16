@@ -36,6 +36,8 @@ MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATAB
 
 MySQL 和 MariaDB 默认通过 `mysql_async` 在 TCP 连接上执行框架查询、事务和迁移。Unix 套接字连接必须使用原生驱动、UTF-8 路径并显式设置 `ssl_mode=disabled`。需要 TLS 时请使用 TCP。
 
+请从 MySQL、MariaDB 和 PostgreSQL 连接 URL 中移除 `native_driver=false`。解析器会在打开连接之前拒绝此选项。
+
 在非 Unix 平台上，MySQL、MariaDB 和 PostgreSQL 不接受非空 `unix_socket`。
 
 ### MariaDB {#mariadb}

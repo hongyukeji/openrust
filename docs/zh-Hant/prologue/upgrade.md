@@ -60,6 +60,8 @@ PostgreSQL 預設使用原生驅動程式。集區連線預設使用無名陳述
 
 PostgreSQL 集區連線不再因明確設定 `native_driver=true` 而啟用具名陳述式。只有在連線集區支援具名陳述式時，才將 `statement_cache_capacity` 設為正數。
 
+請從 MySQL、MariaDB 和 PostgreSQL 連線 URL 中移除 `native_driver=false`。解析器會在開啟連線前拒絕此選項。
+
 請從 PostgreSQL 連線設定和 URL 中移除 `emulate_prepares`。設為 `true` 會傳回設定錯誤。需要無名陳述式時，使用原生驅動程式並設定 `statement_cache_capacity=0`，參數仍單獨繫結。啟用 `pooled=true` 時須移除 `native_driver=false`，否則連線設定會遭拒。
 
 請從應用程式環境中移除 `DB_MYSQL_NATIVE_DRIVER`。MySQL 和 MariaDB 預設使用原生驅動程式。

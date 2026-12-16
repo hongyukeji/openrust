@@ -247,7 +247,7 @@ async fn typed_database_cloud_url_authenticates_over_http() {
         assert!(std::env::var_os("REQUIRE_DATABASE_CLOUD").is_none());
         return;
     };
-    for native in [true, false] {
+    for suffix in ["", "&native_driver=true"] {
         for cloud in [true, false] {
             let mut app = TestApp::create(|builder| {
                 builder
@@ -280,7 +280,7 @@ async fn typed_database_cloud_url_authenticates_over_http() {
             .unwrap();
             std::fs::write(
                 app.root().join(".env"),
-                format!("LARAVEL_CLOUD={cloud}\nDATABASE_URL={url}&native_driver={native}\n"),
+                format!("LARAVEL_CLOUD={cloud}\nDATABASE_URL={url}{suffix}\n"),
             )
             .unwrap();
             let result = app.get("/v2/cloud-database").await.unwrap();
