@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，基于 `eeccc9f53` 修复 `native_user_provider` 调试测试的默认线程栈溢出。单独将整个测试 future 装箱仍能重现溢出，改为在测试夹具内逐次装箱 HTTP 分发 future 后，经守卫 `rel-v01-native-user-provider` 在 WSL2、Rust 1.99.0、锁定依赖和默认线程栈下完成 SQLite、隔离 Docker MySQL 8.4.13、PostgreSQL 18.7 三库复验。沿用原有生命周期断言。日志 `target/tmp/rel-v01-linux-tools/native-user-provider-default.log`。
+
 2026-12-17，基于 `97d553fcf` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust-framework --test native_user_provider`。SQLite 首轮在调试测试线程默认栈上溢出。诊断复验仅对测试进程设置 `RUST_MIN_STACK=16777216`，经守卫 `rel-v01-native-user-provider` 分别在 SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 通过，覆盖类型化会话守卫、改密后用户不可用及恢复后旧会话仍失效。默认测试线程栈的失败继续排查。日志 `target/tmp/rel-v01-linux-tools/native-user-provider{,-retry}.log`。
 
 2026-12-17，`4483afbbf` 加本批回归，使用 WSL2 Ubuntu 24.04、Rust 1.99.0 和锁定依赖。守卫 `rel-v01-linux-session-redis` 启动隔离 Docker Redis 8，执行 `cargo test --locked -p openrust --features redis --test router_groups -- --include-ignored`，11 项通过。客户端在中间件借用 Redis 会话后断开真实 TCP 连接，服务端释放请求。使用原 Cookie 的后续请求读到断连前的持久值，写入新值并在下一次请求中读回。默认 feature 的同一测试目标也通过 10 项。Redis 容器已回收。日志 `target/tmp/rel-v01-linux-tools/{router-redis,router-disconnect}.log`。

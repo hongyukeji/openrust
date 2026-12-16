@@ -276,6 +276,14 @@ fn cookie<'a>(response: &'a TestResponse, name: &str) -> &'a str {
         .unwrap()
 }
 
+fn dispatch(
+    app: &mut TestApp,
+    request: http::Request<Body>,
+) -> impl Future<Output = Result<TestResponse, Box<dyn std::error::Error + Send + Sync>>> + '_ {
+    // 避免在生命周期测试的 future 中内联每次 HTTP 分发的状态。
+    Box::pin(app.call(request))
+}
+
 #[tokio::test]
 async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let mut app = TestApp::create(|builder| {
@@ -377,12 +385,14 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .unwrap()
     };
     let attempt = |password| post("/login", "", json!({"handle":"member","password":password}));
-    app.call(attempt("wrong"))
+    dispatch(&mut app, attempt("wrong"))
         .await
         .unwrap()
         .assert_status(422)
         .assert_json_validation_errors(&["handle"]);
-    let signed_in = app.call(attempt("original-secret")).await.unwrap();
+    let signed_in = dispatch(&mut app, attempt("original-secret"))
+        .await
+        .unwrap();
     signed_in.assert_ok().assert_exact_json(json!("0007"));
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
     let persisted = connection
@@ -423,8 +433,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .unwrap()
         .mailer(None)
         .unwrap();
-    let email = app
-        .call(post("/email/verification", session, json!({})))
+    let email = dispatch(&mut app, post("/email/verification", session, json!({})))
         .await
         .unwrap();
     email.assert_ok();
@@ -451,10 +460,13 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .body(Body::empty())
             .unwrap()
     };
-    app.call(visit(&url, "")).await.unwrap().assert_status(401);
+    dispatch(&mut app, visit(&url, ""))
+        .await
+        .unwrap()
+        .assert_status(401);
     let duplicate = url.replacen("signature=", "signature=invalid&signature=", 1);
     assert_ne!(duplicate, url);
-    app.call(visit(&duplicate, session))
+    dispatch(&mut app, visit(&duplicate, session))
         .await
         .unwrap()
         .assert_status(403);
@@ -466,7 +478,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .unwrap()
             .has_verified_email()
     );
-    app.call(visit(&format!("{url}&changed=true"), session))
+    dispatch(&mut app, visit(&format!("{url}&changed=true"), session))
         .await
         .unwrap()
         .assert_status(403);
@@ -474,7 +486,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         "2026-01-31T19:12:01Z".parse().unwrap(),
         DateTimezone::UTC,
     ));
-    app.call(visit(&url, session))
+    dispatch(&mut app, visit(&url, session))
         .await
         .unwrap()
         .assert_status(403);
@@ -486,7 +498,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         )
         .await
         .unwrap();
-    app.call(visit(&url, session))
+    dispatch(&mut app, visit(&url, session))
         .await
         .unwrap()
         .assert_status(403)
@@ -507,13 +519,16 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         )
         .await
         .unwrap();
-    app.call(visit(&url, session))
+    dispatch(&mut app, visit(&url, session))
         .await
         .unwrap()
         .assert_ok()
         .assert_exact_json(json!("0007"));
-    app.call(visit(&url, session)).await.unwrap().assert_ok();
-    app.call(post("/email/verification", session, json!({})))
+    dispatch(&mut app, visit(&url, session))
+        .await
+        .unwrap()
+        .assert_ok();
+    dispatch(&mut app, post("/email/verification", session, json!({})))
         .await
         .unwrap()
         .assert_ok();
@@ -526,17 +541,23 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .unwrap()
             .has_verified_email()
     );
-    app.call(account(session))
+    dispatch(&mut app, account(session))
         .await
         .unwrap()
         .assert_ok()
         .assert_exact_json(json!({"id":"0007","handle":"member"}));
-    app.call(account(remember)).await.unwrap().assert_ok();
+    dispatch(&mut app, account(remember))
+        .await
+        .unwrap()
+        .assert_ok();
     let mut guarded = post("/password/guarded", session, json!({}));
     guarded
         .headers_mut()
         .insert("authorization", "Bearer other-account".parse().unwrap());
-    app.call(guarded).await.unwrap().assert_status(403);
+    dispatch(&mut app, guarded)
+        .await
+        .unwrap()
+        .assert_status(403);
     assert_eq!(
         provider
             .find(&before.id)
@@ -546,7 +567,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .auth_password(),
         before.auth_password(),
     );
-    let updated = app.call(post("/password", &format!("{session}; {remember}"), json!({
+    let updated = dispatch(&mut app, post("/password", &format!("{session}; {remember}"), json!({
         "current_password":"original-secret", "password":"new-secret","password_confirmation":"new-secret"
     }))).await.unwrap();
     updated.assert_ok().assert_exact_json(json!(true));
@@ -554,18 +575,27 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .update_password(&before, before.auth_password().unwrap())
         .await;
     assert_eq!(stale_update.unwrap_err().status().as_u16(), 401);
-    app.call(account(session)).await.unwrap().assert_status(401);
-    app.call(account(remember))
+    dispatch(&mut app, account(session))
+        .await
+        .unwrap()
+        .assert_status(401);
+    dispatch(&mut app, account(remember))
         .await
         .unwrap()
         .assert_status(401);
     let new_session = cookie(&updated, "native_provider");
-    app.call(account(new_session)).await.unwrap().assert_ok();
-    app.call(attempt("original-secret"))
+    dispatch(&mut app, account(new_session))
+        .await
+        .unwrap()
+        .assert_ok();
+    dispatch(&mut app, attempt("original-secret"))
         .await
         .unwrap()
         .assert_status(422);
-    app.call(attempt("new-secret")).await.unwrap().assert_ok();
+    dispatch(&mut app, attempt("new-secret"))
+        .await
+        .unwrap()
+        .assert_ok();
 
     assert!(provider.find(&"0007".into()).await.unwrap().is_some());
     assert!(provider.find(&"7".into()).await.unwrap().is_none());
@@ -576,7 +606,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         )
         .await
         .unwrap();
-    app.call(account(new_session))
+    dispatch(&mut app, account(new_session))
         .await
         .unwrap()
         .assert_status(401);
@@ -587,20 +617,23 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         )
         .await
         .unwrap();
-    let login = app
-        .call(post(
+    let login = dispatch(
+        &mut app,
+        post(
             "/login",
             "",
             json!({
                 "handle": "disable-after-write", "password": "new-secret"
             }),
-        ))
-        .await
-        .unwrap();
+        ),
+    )
+    .await
+    .unwrap();
     login.assert_ok();
     let old_cookie = cookie(&login, "native_provider");
-    let logged_out = app
-        .call(post(
+    let logged_out = dispatch(
+        &mut app,
+        post(
             "/password",
             old_cookie,
             json!({
@@ -608,9 +641,10 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                 "password": "changed-secret",
                 "password_confirmation": "changed-secret"
             }),
-        ))
-        .await
-        .unwrap();
+        ),
+    )
+    .await
+    .unwrap();
     logged_out.assert_ok().assert_exact_json(json!(false));
     assert!(provider.find(&"0007".into()).await.unwrap().is_none());
     connection
@@ -622,7 +656,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .unwrap();
     assert!(provider.find(&"0007".into()).await.unwrap().is_some());
     for credentials in [old_cookie, cookie(&logged_out, "native_provider")] {
-        app.call(account(credentials))
+        dispatch(&mut app, account(credentials))
             .await
             .unwrap()
             .assert_status(401);
