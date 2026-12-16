@@ -122,7 +122,7 @@ HTTP 渲染复用现有异步请求桥接，支持异步工厂及 `ViewObject::c
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">文档</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">文档</a>
 ```
 
 ### HTML 实体编码 {#html-entity-encoding}

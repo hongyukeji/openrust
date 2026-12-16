@@ -10,7 +10,7 @@ To prepare a release, change this one value, run `cargo metadata --format-versio
 
 Rebuild after changing the package version. If the application uses cached configuration, regenerate it to refresh the default `app.version`; an explicit `APP_VERSION` remains the application's setting.
 
-The repository's default application also inherits this version. A business application may instead declare its own `[package].version`; `app.version` defaults to that application's Cargo package version and can be overridden with `APP_VERSION`. `App::version()` and Artisan `--version` report the framework package version. Third-party vendored packages retain their upstream versions. The `master` link in the documentation opens the source code for the main branch.
+The repository's default application also inherits this version. A business application may instead declare its own `[package].version`; `app.version` defaults to that application's Cargo package version and can be overridden with `APP_VERSION`. `App::version()` and Artisan `--version` report the framework package version. Third-party vendored packages retain their upstream versions. The documentation opens on `main` by default. Use the version menu to switch to `0.x` while staying in the same language and chapter.
 
 Packages currently declare `publish = false`; this version arrangement does not enable registry publishing. Source installations retain the workspace manifest; Cargo-generated `.crate` archives resolve inherited metadata into their own manifests. Copying a member directory alone does not include its workspace metadata. Container image tags remain configured through `APP_IMAGE_VERSION` as described in [Deployment](../getting-started/deployment.md).
 
@@ -30,7 +30,7 @@ Terminate production TLS at a reverse proxy or load balancer and verify the depl
 
 The optional `ai` feature enables the SDK. The `ai-gateway` feature includes the SDK and adds the gateway, whose routes require `AI_GATEWAY_ENABLED=true`. Windows x64 Release builds were exercised with both features off, SDK only, and the gateway feature with its routes off and on. Local HTTP, Artisan, and SQLite checks covered published migrations, tools, and the media queue. Provider availability depends on the deployed account and model. See the [AI SDK and gateway guide](../ai/ai-sdk.md).
 
-The repository [changelog](https://github.com/hongyukeji/openrust/blob/master/CHANGELOG.md) records application-facing changes. See the [Upgrade Guide](upgrade.md) before moving an existing application to this source line.
+The repository [changelog](https://github.com/hongyukeji/openrust/blob/main/CHANGELOG.md) records application-facing changes. See the [Upgrade Guide](upgrade.md) before moving an existing application to this source line.
 
 ## Dependency security
 

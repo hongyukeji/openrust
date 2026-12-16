@@ -1,4 +1,6 @@
-export const siteMarker = '{"site":"openrust-docs"}\n';
+export function siteMarker(versions, version = null) {
+    return JSON.stringify({ site: "openrust-docs", versions, version }) + "\n";
+}
 export const languages = {
     en: { label: "English", lang: "en", path: "en" },
     "zh-Hans": { label: "简体中文", lang: "zh-Hans", path: "zh-Hans" },

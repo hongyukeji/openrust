@@ -122,7 +122,7 @@ HTTP 渲染複用現有非同步請求橋接，支援非同步工廠及 `ViewObj
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">文件</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">文件</a>
 ```
 
 ### HTML 實體編碼 {#html-entity-encoding}

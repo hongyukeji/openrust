@@ -10,7 +10,7 @@
 
 修改包版本后需要重新构建；使用配置缓存的应用还需重新生成缓存，以刷新默认的 `app.version`。显式设置的 `APP_VERSION` 仍由应用自行管理。
 
-仓库默认应用也继承此版本。业务应用可以单独声明自己的 `[package].version`；`app.version` 默认取该应用的 Cargo 包版本，也可由 `APP_VERSION` 覆盖。`App::version()` 和 Artisan `--version` 返回框架包版本。第三方 vendor 包保留上游版本。文档导航中的 `master` 链接指向主分支源码。
+仓库默认应用也继承此版本。业务应用可以单独声明自己的 `[package].version`；`app.version` 默认取该应用的 Cargo 包版本，也可由 `APP_VERSION` 覆盖。`App::version()` 和 Artisan `--version` 返回框架包版本。第三方 vendor 包保留上游版本。文档默认显示 `main`。从版本菜单切换到 `0.x` 时，会保留当前语言和章节。
 
 各包目前声明 `publish = false`，统一版本不会自动启用注册表发布。源码安装保留 workspace 清单；Cargo 生成的 `.crate` 归档会把继承元数据解析为自身清单中的值。单独复制成员目录不会包含其 workspace 元数据。容器镜像标签仍通过 `APP_IMAGE_VERSION` 配置，见[部署指南](../getting-started/deployment.md)。
 
@@ -30,7 +30,7 @@
 
 可选 feature `ai` 启用 SDK。`ai-gateway` 同时启用 SDK 和网关，网关路由由 `AI_GATEWAY_ENABLED=true` 开启。Windows x64 Release 已验证关闭两项 feature、仅启用 SDK，以及编译网关后关闭和开启路由四种模式。本地 HTTP、Artisan 和 SQLite 验收覆盖发布迁移、工具与媒体队列。供应商能力取决于部署所用账号和模型。参见 [AI SDK 与网关指南](../ai/ai-sdk.md)。
 
-应用开发者可在仓库的[更新日志](https://github.com/hongyukeji/openrust/blob/master/CHANGELOG.md)查看变更。迁移已有应用前请查阅[升级指南](upgrade.md)。
+应用开发者可在仓库的[更新日志](https://github.com/hongyukeji/openrust/blob/main/CHANGELOG.md)查看变更。迁移已有应用前请查阅[升级指南](upgrade.md)。
 
 ## 依赖安全
 

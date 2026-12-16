@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vitepress";
 import { landing, languages, siteMarker } from "./landing.mjs";
+import { publishVersions } from "./versions.mjs";
 import { loadApi, copyApi } from "./api.mjs";
 import { fileURLToPath } from "node:url";
 
 const apiExport = loadApi(process.env.DOCS_API_DIR, fileURLToPath(new URL("../../", import.meta.url)));
 
 const publication = {
-    current: "master",
+    versions: ["main", "0.x"],
     rustdoc: apiExport ? "/api/index.html" : null,
 };
 
@@ -90,10 +91,6 @@ function localeConfig(language) {
         title: text.title,
         themeConfig: {
             sidebar,
-            nav: [{
-                text: publication.current,
-                link: `https://github.com/hongyukeji/openrust/tree/${publication.current}`,
-            }],
             outline: { label: text.outline, level: [2, 4] },
             sidebarMenuLabel: text.menu,
             returnToTopLabel: text.top,
@@ -147,7 +144,7 @@ export default defineConfig(({ command }) => ({
         copyApi(apiExport, outDir);
         writeFileSync(path.join(outDir, "index.html"), landing(false));
         writeFileSync(path.join(outDir, "404.html"), landing(true));
-        writeFileSync(path.join(outDir, "docs-site.json"), siteMarker);
+        publishVersions(outDir, publication.versions, process.env.DOCS_SNAPSHOTS);
     },
     vite: {
         plugins: [{
@@ -157,7 +154,7 @@ export default defineConfig(({ command }) => ({
                     const pathname = new URL(request.url, "http://localhost").pathname;
                     if (pathname === "/docs-site.json") {
                         response.setHeader("Content-Type", "application/json");
-                        response.end(siteMarker);
+                        response.end(siteMarker(publication.versions));
                     } else if (pathname === "/" || pathname === "/index.html") {
                         response.setHeader("Content-Type", "text/html; charset=utf-8");
                         response.end(landing(false));

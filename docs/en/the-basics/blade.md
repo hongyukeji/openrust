@@ -122,7 +122,7 @@ HTTP rendering uses the existing asynchronous request bridge for async factories
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">Docs</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">Docs</a>
 ```
 
 ### HTML Entity Encoding {#html-entity-encoding}
