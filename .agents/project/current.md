@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10 的 Windows x64 Docker Desktop 后端预检通过。隔离 Compose 实测三种后端健康、原生客户端查询和资源清理。默认独立制品的 PE 导入表已核实 Visual C++ 运行库依赖。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-10 的默认 Windows x64 独立制品已补验两个真实控制台的 Ctrl+C 关停和原目录重启，两次退出码为 0。完整预设 Release 首次构建触及 32 GB 停线，守卫完成清理并以较低并发重试。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-10 已在原生 Windows x64 用 Rust 1.99.0 构建默认应用的 `standalone` Release，并从空工作目录通过 SQLite 独立部署、HTTP、Artisan 与 Worker 重启冒烟。继续完整预设、服务管理器、无工具链主机与 ARM64。见[最低工具链账本](audits/rel-v01-msrv.md)。
