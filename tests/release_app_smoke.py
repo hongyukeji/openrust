@@ -42,7 +42,7 @@ def build_snapshot(root, base):
     return target / "debug" / ("main.exe" if os.name == "nt" else "main")
 
 
-def verify_worker_restart(executable, base, env, db, artisan):
+def verify_worker_restart(executable, base, cwd, env, db, artisan):
     artisan("queue:pause", "database:default")
     log = base / "worker.log"
 
@@ -52,7 +52,7 @@ def verify_worker_restart(executable, base, env, db, artisan):
     with log.open("wb") as output:
         worker = subprocess.Popen(
             [executable, "artisan", "queue:work", "database", "--json", "--sleep=1"],
-            cwd=base, env=env, stdout=output, stderr=subprocess.STDOUT,
+            cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT,
         )
         try:
             deadline = time.monotonic() + 15
@@ -78,12 +78,28 @@ def verify_worker_restart(executable, base, env, db, artisan):
     print("Worker restart and database cache clear PASS")
 
 
-def verify(executable, root, base, fresh=False):
+def verify(executable, root, base, fresh=False, standalone=False):
     keep = {"SYSTEMROOT", "PATH", "WINDIR", "COMSPEC", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     # 复用已编译的程序时，不能让 Artisan 写入编译时的源码目录。
     env.update(APP_BASE_PATH=str(base.resolve()), TMPDIR=str(base), TEMP=str(base), TMP=str(base))
-    if fresh:
+    cwd = base
+    if standalone:
+        cwd = base / "working-directory"
+        cwd.mkdir()
+        base = base / "release"
+        base.mkdir()
+        executable = Path(shutil.copy2(executable, base / executable.name))
+        for folder in ("resources", "public"):
+            shutil.copytree(root / folder, base / folder)
+        for folder in ("database", "storage/app/public"):
+            (base / folder).mkdir(parents=True)
+        shutil.copyfile(root / ".env.example", base / ".env")
+        env.pop("APP_BASE_PATH")
+        env.update(APP_ENV="production", APP_DEBUG="false")
+        env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if os.name == "nt" else "/usr/bin:/bin"
+        db = base / "database/database.sqlite"
+    elif fresh:
         shutil.copyfile(base / ".env.example", base / ".env")
         db = base / "database/database.sqlite"
     else:
@@ -102,7 +118,7 @@ def verify(executable, root, base, fresh=False):
 
     def artisan(*args, status=0):
         result = subprocess.run(
-            [executable, "artisan", *args], cwd=base, env=env,
+            [executable, "artisan", *args], cwd=cwd, env=env,
             capture_output=True, timeout=30, encoding="utf-8",
         )
         if result.returncode != status:
@@ -110,8 +126,9 @@ def verify(executable, root, base, fresh=False):
         print(*args, result.returncode)
         return result.stdout
 
-    if fresh:
-        artisan("key:generate")
+    if fresh or standalone:
+        key_args = ("--force",) if standalone else ()
+        artisan("key:generate", *key_args)
         lines = (base / ".env").read_text(encoding="utf-8").splitlines()
         assert any(line.startswith("APP_KEY=base64:") for line in lines)
         artisan("inspire")
@@ -125,7 +142,7 @@ def verify(executable, root, base, fresh=False):
         assert connection.execute("select count(*) from migrations").fetchone() == (3,)
     connection.close()
     artisan("migrate:status")
-    verify_worker_restart(executable, base, env, db, artisan)
+    verify_worker_restart(executable, base, cwd, env, db, artisan)
     artisan("queue:work", "database", "--stop-when-empty", "--sleep=0")
     artisan("schedule:list")
     artisan("schedule:run")
@@ -133,7 +150,7 @@ def verify(executable, root, base, fresh=False):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env.update(APP_PORT=str(port), APP_HOST="127.0.0.1")
-    server = subprocess.Popen([executable], cwd=base, env=env)
+    server = subprocess.Popen([executable], cwd=cwd, env=env)
     try:
         for _ in range(100):
             if server.poll() is not None:
@@ -172,11 +189,14 @@ def verify(executable, root, base, fresh=False):
             server.kill()
             server.wait()
             raise
+    if standalone:
+        assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
 
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(dir=root / "target/tmp", prefix="release-app-") as stage:
         fresh = sys.argv[1] == "--fresh"
-        executable = build_snapshot(root, Path(stage)) if fresh else Path(sys.argv[1]).resolve(strict=True)
-        verify(executable, root, Path(stage), fresh)
+        standalone = sys.argv[1] == "--standalone"
+        executable = build_snapshot(root, Path(stage)) if fresh else Path(sys.argv[-1]).resolve(strict=True)
+        verify(executable, root, Path(stage), fresh, standalone)

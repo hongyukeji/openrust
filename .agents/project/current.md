@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10 已在原生 Windows x64 用 Rust 1.99.0 构建默认应用的 `standalone` Release，并从空工作目录通过 SQLite 独立部署、HTTP、Artisan 与 Worker 重启冒烟。继续完整预设、服务管理器、无工具链主机与 ARM64。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-04 的 SQLite、MySQL、PostgreSQL 与 Redis 已在 WSL2 实测独立 Worker 竞争、SIGTERM 关停与重启接续。按任务 UUID 验证各执行一次，最终队列与预留计数均为零。继续原生平台和最终制品验证。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-04 的 Redis 8 独立 Worker 已补验 WSL2 领取时 SIGTERM，SQLite、MySQL、PostgreSQL、Redis 均有定向证据。继续多节点竞争、关停后重启恢复和最终制品。见[最低工具链账本](audits/rel-v01-msrv.md)。
