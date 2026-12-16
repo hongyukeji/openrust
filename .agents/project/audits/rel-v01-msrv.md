@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，`4324bfb5c` 加本批回归，WSL2 Ubuntu 24.04，Rust 1.99.0。守卫 `rel-v01-linux-worker-multi` 通过 `cargo test --locked -p openrust-framework --features redis --test queue_worker` 构建定向验收目标。SQLite、Unix 套接字 MySQL 8.4.13、隔离 Docker PostgreSQL 18.7 和 Redis 8 各通过 1 项。先让独立 Artisan Worker 在领取后暂停并发送 SIGTERM，第二个进程在第一个仍暂停时完成另一项。放行第一个进程后，它完成原任务并退出。新启动的进程完成剩余任务。检查三个 UUID 各成功删除一次、每个任务尝试一次、最终队列与预留计数均为零。跨主机与最终 Release 仍待验收。
+
 2026-12-17，基于 `8a8fdf511` 的等同 Rust 源码，WSL2 Ubuntu 24.04，Rust 1.99.0，守卫 `rel-v01-linux-redis-worker`。独立 Docker Redis 8 使用临时数据目录。执行 `cargo test --locked -p openrust-framework --features redis --test queue_worker -- artisan_worker_finishes_a_redis_claim_during_shutdown --exact`，1 项通过。独立 Artisan Worker 收到 SIGTERM 后完成本次保留任务并退出，后续任务保留且预留计数为零。日志 `target/tmp/rel-v01-linux-tools/worker-redis-retry.log`。多节点与最终制品继续验收。
 
 同日，WSL2 Ubuntu 24.04，Rust 1.99.0，锁定依赖。守卫 `rel-v01-linux-postgres-worker` 通过 `tests/postgres_acceptance.py` 启动隔离 Docker PostgreSQL 18.7，运行 `artisan_worker_finishes_a_postgres_claim_during_shutdown`，定向 1 项通过。守卫 `rel-v01-linux-app-smoke` 使用 `4a5e456f9` 构建的默认应用执行 `tests/release_app_smoke.py`，SQLite 迁移重跑、Artisan、数据库 Worker 重启与缓存清理通过。实际 HTTP 的 `/up` 和首页返回 200，未知 API GET 与 POST 返回 JSON 404。日志 `target/tmp/rel-v01-linux-tools/{worker-postgres,app-smoke}.log`。应用使用开发构建。

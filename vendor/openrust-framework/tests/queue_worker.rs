@@ -4371,7 +4371,7 @@ async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
     let queue = manager.connection(None).unwrap();
     assert_eq!(
         queue.clearable().unwrap().clear("default").await.unwrap(),
-        1
+        0
     );
     verify_redis_notification_during_shutdown(root.path(), &*queue, port, &prefix).await;
 }
@@ -4942,10 +4942,27 @@ async fn stopped_worker_output(worker: tokio::process::Child) -> Vec<Json> {
 async fn verify_worker_claim_during_shutdown(root: &Path, app: &Application, gate: &str) {
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();
-    for index in 0..2 {
-        let payload = Payload::new("claim-shutdown", json!({"index":index})).unwrap();
+    let mut expected = Vec::new();
+    for _ in 0..3 {
+        let payload = Payload::new("claim-shutdown", ()).unwrap();
+        expected.push(payload.uuid().to_owned());
         queue.push(&payload, None).await.unwrap();
     }
+    let run_one = async || {
+        let output = timeout(
+            Duration::from_secs(5),
+            artisan(root, &["queue:work", "--json", "--sleep=0", "--max-jobs=1"])
+                .env("QUEUE_WORKER_CLAIM_MARKER", "1")
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let rows = json_lines(&String::from_utf8(output.stdout).unwrap());
+        assert_eq!(rows.last().unwrap()["jobs_processed"], 1);
+        rows
+    };
     let worker = artisan(root, &["queue:work", "--json", "--sleep=0"])
         .env(gate, "1")
         .kill_on_drop(true)
@@ -4963,6 +4980,8 @@ async fn verify_worker_claim_during_shutdown(root: &Path, app: &Application, gat
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     sleep(Duration::from_millis(150)).await;
     assert!(!root.join("claim-processed").exists());
+    let competing_rows = run_one().await;
+    std::fs::remove_file(root.join("claim-processed")).unwrap();
     std::fs::write(root.join("claim-release"), []).unwrap();
     let output = timeout(Duration::from_secs(5), worker.wait_with_output())
         .await
@@ -4975,6 +4994,23 @@ async fn verify_worker_claim_during_shutdown(root: &Path, app: &Application, gat
     assert_eq!(rows.last().unwrap()["reason"], "interrupted", "{stdout}");
     assert_eq!(rows.last().unwrap()["jobs_processed"], 1, "{stdout}");
     assert_eq!(queue.size(None).await.unwrap(), 1);
+    assert_eq!(queue.reserved_size(None).await.unwrap(), Some(0));
+    let restarted_rows = run_one().await;
+    let mut completed = Vec::new();
+    for worker_rows in [&rows, &competing_rows, &restarted_rows] {
+        let finished: Vec<_> = worker_rows
+            .iter()
+            .filter(|row| row["status"] == "success" && row["result"] == "deleted")
+            .collect();
+        assert_eq!(finished.len(), 1, "{worker_rows:?}");
+        assert_eq!(finished[0]["attempts"], 1);
+        completed.push(finished[0]["uuid"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(completed[0], expected[0]);
+    completed.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(completed, expected);
+    assert_eq!(queue.size(None).await.unwrap(), 0);
     assert_eq!(queue.reserved_size(None).await.unwrap(), Some(0));
 }
 

@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-04 的 SQLite、MySQL、PostgreSQL 与 Redis 已在 WSL2 实测独立 Worker 竞争、SIGTERM 关停与重启接续。按任务 UUID 验证各执行一次，最终队列与预留计数均为零。继续原生平台和最终制品验证。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-04 的 Redis 8 独立 Worker 已补验 WSL2 领取时 SIGTERM，SQLite、MySQL、PostgreSQL、Redis 均有定向证据。继续多节点竞争、关停后重启恢复和最终制品。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-04 的 PostgreSQL 18.7 已补验 WSL2 独立 Worker 领取时 SIGTERM。默认应用在同一平台通过 SQLite、Artisan、数据库 Worker、数据库缓存与真实 HTTP 冒烟。见[最低工具链账本](audits/rel-v01-msrv.md)。
