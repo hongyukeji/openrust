@@ -6,6 +6,11 @@
 - **Laravel PHP 是补充参考。** Rust 上游缺少对应能力或契约未定义时，查阅固定的 PHP 骨架、框架源码和测试。两个上游均有对应实现且存在差异时，以 Laravel Rust 为对齐目标，在设计或审计记录中说明差异及实测依据。涉及既有 OpenRust 公开契约时，记录兼容影响并单独裁决迁移方案。 [固定上游版本](plans/laravel-rebuild-baseline.md)
 - **查阅与基线版本匹配的资料。** 核对具体 API 时，从固定提交对应的文档、公开声明和测试确认用法、签名与行为，再检查本仓相邻实现和实际调用方。在线文档随版本演进，具体契约以固定源码与测试为依据。 [上游应用骨架 Agent 指引](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/AGENTS.md)
 
+## Rust 惯用写法与 IDE 诊断
+
+- 优先对齐 Laravel Rust 官方源码和公开 API，采用 Rust 原生惯用写法。以 Rust 编译器、严格 Clippy 检查和实际回归测试的结果判断代码是否正确。
+- 仅 IDE 报错时，先用最新版 IDE 复验本仓实现和固定版本的上游源码。确认误报后，保留原有惯用写法，避免仅为消除编辑器提示而引入冗余约束、别名、特殊封装或不自然的代码。参见 [IDE 复验记录](audits/02-06/ide-registry-entries-2026-11-23.md)。
+
 ## 版本来源与发布
 
 - 框架及同步发布的官方包统一继承根 `Cargo.toml` 的 `[workspace.package].version`，成员使用 `version.workspace = true`；第三方 vendor、协议元数据和独立测试应用的版本保留各自语义。

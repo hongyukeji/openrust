@@ -6,6 +6,7 @@
 
 - 阅读[项目指引](.agents/project/README.md)、[项目规范](.agents/project/conventions.md)及改动范围内的 `AGENTS.md`。接续任务先核对[当前交接](.agents/project/current.md)、[待办](.agents/project/todo.md)及对应验收记录。修改前检查分支、工作区和暂存区，保留并行改动。
 - 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、`main` 上的相邻代码和回归测试。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。
+- 仅 IDE 报错时，按 [Rust 惯用写法与 IDE 诊断](.agents/project/conventions.md#rust-惯用写法与-ide-诊断)复验本仓和上游源码，避免为误报改写惯用代码。
 - 只处理任务范围内的改动。按[对齐审计与缺口闭环](.agents/project/conventions.md#对齐审计与缺口闭环)逐项验证名称与导入、签名、默认调用、生命周期和官方示例。登记并处理绕行暴露的缺口，同名搜索或功能等效不足以证明对齐。
 
 ## 项目布局
