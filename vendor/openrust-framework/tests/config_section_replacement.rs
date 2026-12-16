@@ -11,6 +11,8 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
+const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+
 struct PrecisionModel(ModelState);
 
 impl Model for PrecisionModel {
@@ -215,7 +217,7 @@ fn typed_database_environment_validates_before_changing_the_default_connection()
 
 #[test]
 fn typed_database_normalizes_only_cloud_url_credentials() {
-    let invalid = [("LARAVEL_CLOUD", "unknown")].into_iter().collect();
+    let invalid = [(CLOUD_ENV, "unknown")].into_iter().collect();
     assert!(Database::from_env(&invalid).is_err());
     for scheme in ["postgres", "postgresql", "mysql", "mariadb", "sqlsrv"] {
         let input = format!("{scheme}://new+user:a%2Bb+c@localhost/db+name?app=tag+name");
@@ -236,7 +238,7 @@ fn typed_database_normalizes_only_cloud_url_credentials() {
             )
         {
             let environment = [
-                ("LARAVEL_CLOUD", enabled),
+                (CLOUD_ENV, enabled),
                 ("DATABASE_URL", input.as_str()),
                 ("DB_WRITE_URL", input.as_str()),
             ]
@@ -292,7 +294,7 @@ async fn typed_database_cloud_url_authenticates_over_http() {
             .unwrap();
             std::fs::write(
                 app.root().join(".env"),
-                format!("LARAVEL_CLOUD={cloud}\nDATABASE_URL={url}{suffix}\n"),
+                format!("{CLOUD_ENV}={cloud}\nDATABASE_URL={url}{suffix}\n"),
             )
             .unwrap();
             let result = app.get("/v2/cloud-database").await.unwrap();

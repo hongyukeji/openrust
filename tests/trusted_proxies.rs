@@ -17,6 +17,8 @@ use openrust::{
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
+const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+
 fn proxy_info(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let current = Url::current()?;
@@ -334,7 +336,7 @@ async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls()
     ] {
         let (address, server) = start_with(|builder| {
             builder
-                .replace_env([("LARAVEL_CLOUD", flag)].into_iter().collect())
+                .replace_env([(CLOUD_ENV, flag)].into_iter().collect())
                 .with_config(public_host_config)
         })
         .await;
@@ -355,7 +357,7 @@ async fn cloud_flag_controls_proxy_trust_with_the_same_values_as_database_urls()
 async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() {
     let (address, server) = start_with(|builder| {
         builder
-            .replace_env([("LARAVEL_CLOUD", "1")].into_iter().collect())
+            .replace_env([(CLOUD_ENV, "1")].into_iter().collect())
             .with_config(public_host_config)
     })
     .await;
@@ -385,7 +387,7 @@ async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() 
 async fn cloud_respects_explicit_host_patterns_and_proxy_configuration() {
     let (address, server) = start_with(|builder| {
         builder
-            .replace_env([("LARAVEL_CLOUD", "1")].into_iter().collect())
+            .replace_env([(CLOUD_ENV, "1")].into_iter().collect())
             .with_config(public_host_config)
             .with_middleware(|middleware, _| {
                 middleware.trust_hosts(&[r"^shop\.test$"], false).unwrap();

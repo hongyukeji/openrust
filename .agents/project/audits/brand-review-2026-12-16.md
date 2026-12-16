@@ -42,3 +42,11 @@
 - 三语文档站 `npm run build` 通过 3 项脚本测试、每语 117 个导航章节和 119 个 Markdown 文件的内容检查及静态渲染，保留已有大分块提示。
 - 在 macOS、Rust 1.100.0 的隔离源码中通过构建守卫复验。新测试目标的 `upstream_application_and_routes` 通过 1 项，`cargo test --locked -p openrust-framework --test unit` 分别用 `contextual::` 和 `extensions::` 过滤，通过 12 和 17 项。经 `tests/mysql_acceptance.py` 提供 MySQL 8.4 一次性实例，以 `TEST_SEARCH_MYSQL_URL=$TEST_MYSQL_URL`、`REQUIRE_SEARCH_MYSQL=1` 运行 `cargo test --locked -p openrust-framework --test search mysql_indexes_queries_pages_updates_and_deletes_searchable_rows -- --exact`，通过 1 项。未使用现有业务数据库。
 - `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。并行编译期间空间接近停线，暂停本工作流，在持锁释放本批增量产物后仅对框架测试、搜索和严格检查设置 `CARGO_INCREMENTAL=0`，未改项目设置。宏包补充本项目仓库地址后，两份 Cargo 清单复验通过。提交前主分支并入 `4472e44b7`，仅涉及默认调度示例，叠加到隔离源码后再次通过全仓严格 Clippy 与固定消费者。共享工作区另通过品牌检查、12 个脚本回归及三语内容检查。未运行全部功能组合、真实外部云服务或 Windows 测试。
+
+## 第三轮开发者文案和测试输入
+
+基线 `2b123d660`，macOS、Rust 1.100.0，使用构建守卫及隔离源码。品牌路径保持 0 个，保留行由 108 减至 96。两处框架 README 内部链接改为面向使用者的入口，三语 Fortify 和 Precognition 删去 6 处重复包名，保留导入语句及客户端版本。两个集成测试各自声明一次平台键，减少 4 处重复，仍独立于生产常量。数据库章节链接到请求章节的托管平台和可信代理限制。未改运行时代码、第三方包、许可证或外部字段。
+
+- 品牌扫描与 12 项检查脚本回归通过。三语文档站 `npm run build` 通过，仍有已有的大分块提示。浏览器脚本 `check_fortify.mjs` 首次因预期 11 个章节失败，基线三语正文均已有 14 个章节。改为严格核对 14 个章节及 Passkeys 和三个事务章节的顺序与锚点，保留原有内容、链接和页面错误检查。与 `check_precognition.mjs` 一起通过三语及 `/`、`/docs/` 两种部署路径。另核对 README 的 12 个链接、三语渲染后的客户端导入、版本、托管变量及跨页锚点。
+- `cargo test --locked -p openrust --test trusted_proxies` 通过 11 项。框架 `config_section_replacement` 的 URL 解析和 SQLite HTTP／Artisan 测试通过。复用首轮 MySQL 8.4 与 PostgreSQL 18 独立夹具，强制执行 `typed_database_cloud_url_authenticates_over_http`，两种数据库均通过。未使用真实云平台或用户数据库。
+- `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。受并行构建的磁盘压力影响，仅本轮 Rust 测试与 Clippy 使用 `CARGO_INCREMENTAL=0`。

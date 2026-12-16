@@ -81,7 +81,7 @@ Override `FormRequest::validation_rules(&self, request: &Request)` to select rul
 
 ## JavaScript helper
 
-Use the official `laravel-precognition` core helper `2.0.0` with the configured OpenRust routes:
+Use version `2.0.0` of the JavaScript client shown below to validate a form before submission.
 
 ```js
 import { client } from 'laravel-precognition';

@@ -282,7 +282,7 @@ MySQL 和 MariaDB 的 `TIME` 可以表示時長。負值和達到或超過 24 �
 
 應用程式可在 `#[openrust::config::section(key = "database")]` 函式中回傳 `Database`，並透過 `add_connection` 新增具名連線。`Database::from_env` 從 `DB_CONNECTION` 讀取預設連線名稱，變數缺少時使用 `postgres`。新增連線後呼叫 `apply_env`，即可用 `DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY` 覆寫預設連線的對應設定。
 
-Laravel Cloud 設定 `LARAVEL_CLOUD=true` 時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。
+啟用[託管平台模式](../the-basics/requests.md#configuring-trusted-hosts)（`LARAVEL_CLOUD=true`）時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。
 
 HTTP 與資料庫共用此開關。值不區分大小寫。`1`、`true`、`(true)`、`yes`、`on` 啟用，未設定、空值、`0`、`false`、`(false)`、`no`、`off`、`null`、`(null)`、`empty`、`(empty)` 關閉。其他值會導致設定錯誤。僅在受信任的平台代理後啟用此開關，避免用戶端偽造轉送資訊。
 

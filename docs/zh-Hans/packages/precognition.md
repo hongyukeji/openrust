@@ -81,7 +81,7 @@ async fn update_device(Valid(device): Valid<UpdateDevice>) -> String {
 
 ## JavaScript helper
 
-使用官方 `laravel-precognition` 核心 helper `2.0.0` 调用配置好的 OpenRust 路由：
+使用下方示例中的 JavaScript 客户端 `2.0.0`，在提交表单前向验证路由发送请求。
 
 ```js
 import { client } from 'laravel-precognition';

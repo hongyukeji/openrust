@@ -82,7 +82,7 @@ JSON 重設結果包含翻譯後的訊息，失敗使用驗證錯誤；Web 結�
 
 ## Passkeys
 
-Passkeys API 搭配 `@laravel/passkeys` 0.4.1 用戶端使用。`fortify:install` 發佈 `passkeys` 資料表遷移，為預設 User 加入 `PasskeyAuthenticatable`，並在產生的 Provider 註冊 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新建置並執行遷移。自訂 User 實作 `openrust_fortify::passkeys::PasskeyAuthenticatable`，並在應用 Provider 明確註冊。
+Passkeys API 支援註冊憑證、登入及確認密碼。`fortify:install` 發佈 `passkeys` 資料表遷移，為預設 User 加入 `PasskeyAuthenticatable`，並在產生的 Provider 註冊 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新建置並執行遷移。自訂 User 實作 `openrust_fortify::passkeys::PasskeyAuthenticatable`，並在應用 Provider 明確註冊。
 
 設定 `fortify.passkeys.relying_party_id`、`allowed_origins`、`user_handle_secret` 與 `timeout`。預設由 `APP_URL` 推導 RP ID 與精確 Origin，密鑰讀取 `PASSKEYS_USER_HANDLE_SECRET` 並退回 `APP_KEY`，逾時為 60000 毫秒。正式環境使用 HTTPS；開發支援 HTTP localhost。Origin 包含連接埠，不包含尾端斜線或路徑。輪替應用密鑰時保持使用者控制代碼密鑰穩定：控制代碼為模型資料表名稱與主鍵衍生的 64 位元組十六進位 HMAC-SHA256；更換密鑰會改變新註冊的控制代碼。
 
@@ -98,7 +98,7 @@ Passkeys API 搭配 `@laravel/passkeys` 0.4.1 用戶端使用。`fortify:install
 
 路由沿用 Fortify 的前綴、網域、中介軟體與 Guard。註冊與刪除預設要求近期密碼確認；`fortify-options.passkeys.confirm_password=false` 可關閉此管理門檻。產生的 `passkeys` 具名限流對選項按 Session、對提交按憑證 ID 每分鐘允許十次。套件未提供 GET 清單路由：在應用已認證的控制器使用原生關係 `user.passkeys().get_results(&user).await?`，只回傳介面所需欄位。
 
-固定官方用戶端執行真實 WebAuthn 操作：
+使用下方範例中的 JavaScript 用戶端 0.4.1 執行 WebAuthn 操作。
 
 ```js
 import { Passkeys } from '@laravel/passkeys';
