@@ -44,7 +44,7 @@ Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 
 
 Artisan 自動探索應用程式已編譯模組中標有 `#[command]` 的函式。產生器會更新各層 `mod.rs`。手寫命令檔案時，請用 `mod` 宣告模組。
 
-範例命令 `app/console/commands/inspire.rs` 透過 `Inject<Inspiring>` 取得引語。執行 `./artisan inspire` 查看輸出。每小時執行一次的排程定義在 `app/console/mod.rs`。
+範例命令 `app/console/commands/inspire.rs` 透過 `Inject<Inspiring>` 取得引語。執行 `./artisan inspire` 查看輸出。這個命令的排程預設關閉。如需每小時執行一次，取消 `app/console/mod.rs` 中範例的註解。
 
 `Application::handle_command` 呼叫 Console Kernel 的 `handle` 和 `terminate`。Kernel 完成引導後載入延遲 Provider，再登記命令清單、框架內建命令和應用程式命令，最後分派。
 
