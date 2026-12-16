@@ -1,5 +1,7 @@
 # 资源构建／Vite
 
+Blade 和 Inertia 共用 `vite.server.ts` 中的本地 Vite 配置。开发服务器启动时写入 `public/hot`，修改 `resources/views` 下的视图会刷新页面。生产构建清单位于 `public/build/manifest.json`。
+
 OpenRust 通过 `openrust::support::facades::Vite` 解析 JavaScript／CSS 入口清单，生成开发或生产资源标签。底层服务为 `openrust::foundation::Vite`，无需额外安装命令；前端项目仍需自行安装和启动 Vite。原有 `@fonts` 字体配置见 [Blade 模板](blade.md)。
 
 ## Blade 入口 {#available-entry-points}

@@ -1,19 +1,24 @@
+import { fileURLToPath } from 'node:url';
 import inertia from '@inertiajs/vite';
 import react from '@vitejs/plugin-react';
-import assetPlugin from 'laravel-vite-plugin';
 import { defineConfig } from 'vite';
-import { server } from '../../vite.server';
+import { assets } from '../../vite.server';
 
-export default defineConfig({
-    server,
+export default defineConfig(({ command }) => ({
+    resolve: {
+        alias: Object.fromEntries(['react', 'react-dom'].map(name => [
+            name, fileURLToPath(new URL(`./node_modules/${name}`, import.meta.url)),
+        ])),
+    },
     plugins: [
-        assetPlugin({
-            input: 'resources/js/app.tsx',
-            refresh: ['resources/views/**'],
-            detectTls: false,
-        }),
+        assets('resources/js/app.tsx'),
         inertia({ ssr: { host: '127.0.0.1' } }),
         react(),
     ],
-    ssr: { noExternal: true },
-});
+    ssr: {
+        noExternal: true,
+        optimizeDeps: {
+            include: command === 'serve' ? ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/server', 'react-dom/client'] : [],
+        },
+    },
+}));
