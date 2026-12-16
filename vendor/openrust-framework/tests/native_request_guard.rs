@@ -106,6 +106,16 @@ impl Authenticatable for NativeOnly {
     }
 }
 
+struct NativeOnlyGuard;
+
+impl RequestGuard for NativeOnlyGuard {
+    type User = NativeOnly;
+
+    async fn user(&self, _: &Request) -> openrust::Result<Option<NativeOnly>> {
+        Ok(None)
+    }
+}
+
 async fn native_only(
     Authenticated(user): Authenticated<NativeOnly>,
     auth: Auth<NativeOnly>,
@@ -167,13 +177,16 @@ fn app(accepted: &'static str) -> TestApp {
         builder
             .discover_services(env!("CARGO_CRATE_NAME"))
             .with_services(move |services| {
+                services.instance(NativeOnlyGuard);
                 services.instance(ApiKeyStore {
                     accepted,
                     calls: AtomicUsize::new(0),
                 });
             })
             .with_route_files(Routing::default().api(|router: &mut Router| {
-                router.get("/native-only", native_only);
+                router
+                    .get("/native-only", native_only)
+                    .middleware(Arc::new(Authenticate::via::<NativeOnlyGuard>()));
                 router
                     .get("/current", current)
                     .middleware(Arc::new(Authenticate::via::<ApiKeys>()))

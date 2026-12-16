@@ -155,14 +155,15 @@ fn fixture_connection(app: &TestApp) -> Option<Connection> {
     )
 }
 
-async fn fixture() -> TestApp {
-    let mut fixture = TestApp::create(|builder| {
+async fn fixture(session_table: &'static str) -> TestApp {
+    let mut fixture = TestApp::create(move |builder| {
         builder
+            .with_env("IDENTITY_TEST_SESSION_TABLE", session_table)
             .with_services(|services| {
                 services.instance(NativeKey);
                 services.instance(Members(PhantomData));
             })
-            .with_config(|_, _| {
+            .with_config(|_, environment| {
                 let external = std::env::var("TEST_MYSQL_URL")
                     .or_else(|_| std::env::var("TEST_POSTGRES_URL"))
                     .ok();
@@ -176,9 +177,12 @@ async fn fixture() -> TestApp {
                 .into_iter()
                 .collect::<std::collections::BTreeMap<String, serde_json::Value>>();
                 if let Some(url) = external {
+                    let session_table = environment
+                        .get_utf8("IDENTITY_TEST_SESSION_TABLE")?
+                        .expect("测试夹具必须指定会话表");
                     settings.insert(
                         "session".into(),
-                        json!({"driver":"database","table":"request_fixture_sessions"}),
+                        json!({"driver":"database","table":session_table}),
                     );
                     settings.insert(
                         "database".into(),
@@ -216,7 +220,7 @@ async fn fixture() -> TestApp {
     fixture.boot().await.unwrap();
     if let Some(connection) = fixture_connection(&fixture) {
         connection.statement(
-            "CREATE TABLE IF NOT EXISTS request_fixture_sessions (id VARCHAR(255) PRIMARY KEY, user_id BIGINT NULL, ip_address VARCHAR(45) NULL, user_agent TEXT NULL, payload TEXT NOT NULL, last_activity BIGINT NOT NULL)",
+            &format!("CREATE TABLE IF NOT EXISTS {session_table} (id VARCHAR(255) PRIMARY KEY, user_id BIGINT NULL, ip_address VARCHAR(45) NULL, user_agent TEXT NULL, payload TEXT NOT NULL, last_activity BIGINT NOT NULL)"),
             &[],
         ).await.unwrap();
     }
@@ -225,7 +229,8 @@ async fn fixture() -> TestApp {
 
 #[tokio::test]
 async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
-    let fixture = fixture().await;
+    let session_table = "identity_synthetic_sessions";
+    let fixture = fixture(session_table).await;
     let app = fixture.app();
     let user = member(17);
     let first = MakesHttpRequests::get(app, "/identity/web")
@@ -245,7 +250,7 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
         .assert_status(401);
     if let Some(connection) = fixture_connection(&fixture) {
         let users = connection
-            .table("request_fixture_sessions")
+            .table(session_table)
             .where_not_null("user_id")
             .count_column("*")
             .await
@@ -262,7 +267,7 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
 
 #[tokio::test]
 async fn native_only_test_actor_is_scoped_to_its_user_type() {
-    let fixture = fixture().await;
+    let fixture = fixture("identity_native_sessions").await;
     let app = fixture.app();
     let native = || MakesHttpRequests::get(app, "/api/identity/native");
     native().await.assert_status(401);
@@ -282,7 +287,7 @@ async fn native_only_test_actor_is_scoped_to_its_user_type() {
 
 #[tokio::test]
 async fn redirect_replays_the_test_actor_but_does_not_reseed_the_session() {
-    let fixture = fixture().await;
+    let fixture = fixture("identity_redirect_sessions").await;
     let response = MakesHttpRequests::get(fixture.app(), "/identity/consume")
         .acting_as(&member(17))
         .with_session(json!({"cart.item":"seed","cart.quantity":3}))
@@ -298,7 +303,7 @@ async fn redirect_replays_the_test_actor_but_does_not_reseed_the_session() {
 
 #[tokio::test]
 async fn cloned_requests_preserve_the_test_actor_with_independent_session_presets() {
-    let fixture = fixture().await;
+    let fixture = fixture("identity_clone_sessions").await;
     let request = MakesHttpRequests::get(fixture.app(), "/identity/consume")
         .acting_as(&member(17))
         .with_session(json!({"cart.item":"seed","cart.quantity":3}))

@@ -292,6 +292,12 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 仅有路由身份时，会话操作要求有同型的 Web 会话守卫和会话。更改密码或验证邮箱时，已解析的路由身份必须与实际会话标识一致，防止一个账户的请求操作另一个账户的会话。受影响的旧邮箱通知和路由保护有回归覆盖。
 
 默认组合 6 项、Sanctum 组合 20 项通过，保留原 PostgreSQL SPA 专项忽略；有条件的既有 MySQL 会话用例不计作实际 MySQL 证据。显式 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的同型跨账户密码写入全部返回 403 且原哈希不变。实际三语教程由 Artisan 确认路由，通过实际 GET、HEAD、未认证 401 及服务错误传播。每个二进制复验 48 并发请求，两种账号与访客不串用，GET／HEAD `/up` 200，SIGINT 退出 0。初轮发现共享借用续过异步边界不满足 Send，经可变借用复验；另修正了隔离夹具的路由响应类型和 Python 模块名冲突。目标 Clippy（沿用既有例外）、范围格式、三语站点、锚点及 12 项浏览器检查通过。隔离应用及临时容器和站点产物已清理，证据位于 `target/tmp/lr02-native-request-guard/`。
+### 请求守卫与测试身份复验
+
+基于 `23d54b7c9`，WSL2 使用 Rust 1.99.0 和锁定依赖，经 `tests/build_guard.py` 运行 `native_request_guard` 与 `testing_request_identity`。前者 3 项通过，覆盖独立 Axum、守卫跨异步等待、请求内缓存、注入替换、脱敏和请求隔离。原生用户路由显式挂载请求守卫，注入仅在当次请求生效，后续访客返回 401。
+
+`testing_request_identity` 的 4 项分别在默认数组会话、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 通过。每个并行用例使用独立会话表，消除共享建表竞争。覆盖类型化与动态身份、重定向和克隆请求，以及测试身份没有写入持久登录字段。原生用户提供器的三库验证见[最低工具链账本](../rel-v01-msrv.md)。日志位于 `target/tmp/rel-v01-linux-tools/request-identity.log`。
+
 ## 类型化策略属性与授权前置钩子
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的授权教程及 `macros/http/src/policy.rs`。通过 `openrust::auth::policy` 检查类型自身 impl 中的能力签名、统一用户类型和异步 Send。一次声明同步 `before`，可接收能力名称。已认证用户得到 `Some(bool)` 时短路，`None` 执行动作。访客跳过钩子，由参数是否允许 `Option<&User>` 决定分派。沿用 `Ability`、`Decision`、`Access` 与实际请求认证。宏为既有决定类型转换提前返回，不要求旧 Decision 实现新增方法，也不自动注册命名 Gate。 [固定策略宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/http/src/policy.rs)

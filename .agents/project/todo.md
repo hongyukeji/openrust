@@ -201,9 +201,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-02：验证 Auth::of 匹配会话、无状态请求守卫与缺会话错误；用非单例原生提供器覆盖请求内复用、失败重试和跨请求隔离。
 - [ ] LR-02：集中验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递；覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。
 - [ ] LR-02：验证 testing_request_identity 与 validation_database_exclusion 的模型主键、自定义提供器和不同类型请求身份。
-- [ ] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。
+- [x] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [ ] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。
-- [ ] LR-02：集中验证 native_request_guard 中原生用户注入、替换、脱敏与请求隔离。
+- [x] LR-02：集中验证 native_request_guard 中原生用户注入、替换、脱敏与请求隔离。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [ ] LR-02：集中验证 typed_auth_configuration、derived_authenticatable、native_request_guard、authorization、broadcasting 和 test_response_auth 的类型化与通用标识读取。
 - [ ] LR-02：验证 testing_request_builder 的来源设置顺序、跨协议地址及重定向回退。
 - [ ] LR-02：实测下载重复参数回退、失败诊断和 PHP 断言隔离，见 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)。
