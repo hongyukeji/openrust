@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 88d6079db，Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_sql -- mysql_handshake_cancellation_releases_socket_and_pool_slot refused_database_connections_report_the_endpoint_before_pool_timeout --exact 两项通过（target/tmp/rel-p0-handshake-88d.log）。通过公开查询接口连接不发送问候包的 TCP 监听端，单连接池依次主动取消、超时、再次取消。每次对端均读到 EOF，超时确认为 PoolError::TimedOut；另验拒连错误与凭据脱敏。不代替 TLS 建连成功路径。
+
 基于已推送 eff9abef8，Windows x64，rel-p0-1990，独立包宿主 cargo +1.99.0 build --offline --locked --config profile.dev.debug=0，默认关闭与 --features package。原 migrate 与 migrate:install 均复现退出 3221225725，拒连端口正常返回 1。Windows 将新建 MySQL 连接握手放入取消时中止的 Tokio 任务，未调整栈及 TLS 策略。Docker MySQL 8.4 require_secure_transport=1，空库 migrate --force 成功，服务端日志确认建表和写入迁移账本，migrate:rollback 后仅 migrations 空表；拒连正常返回 1。PROBE_MYSQL_URL 下 verify.py 两版宿主全过（含 HTTP、包发现、发布、SQLite、MySQL，target/tmp/rel-p0-1990/package-b774/eff-full.log）。未验握手中途取消及最终 Release。
 
 基于 b774ee931，Windows x64 Rust 1.99.0，守卫 rel-p0-1990，独立 tests/fixtures/package 工作区按 README 从主锁离线解析，--locked --config profile.dev.debug=0。默认无扩展、--features package 两版宿主，verify.py 在空 PATH 下实测 HTTP、Artisan、资源覆盖和发布、损坏与过期缓存、SQLite 迁移回滚通过；--workspace --features package-probe-app/package 的服务隔离和别名测试通过。修复事件派发和 404 渲染在默认主线程栈溢出，未调大栈。日志 target/tmp/rel-p0-1990/package-b774/{local6,tests7}.log。另加 PROBE_MYSQL_URL 时独立 MySQL 8.4 强制 TLS migrate --force 退出 3221225725（verify6.log），未建表，P0 未闭合。该夹具不代替安装器全新安装。

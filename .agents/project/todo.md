@@ -1,6 +1,6 @@
 # 项目待办
 
-P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、默认关闭、显式启用、包发现、发布与 SQLite 已验。补验握手中途取消和安装器全新应用。
+P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握手中途取消和超时、默认关闭、显式启用、包发现、发布与 SQLite 已验。补验安装器全新应用。
 
 P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连、Redis 集群限流、Windows MySQL 与 PostgreSQL 类型化双向 TLS 建库及快照、PostgreSQL 混合拒连写端已验。补验 Unix 领取期间关停。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
 

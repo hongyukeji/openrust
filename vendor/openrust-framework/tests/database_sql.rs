@@ -136,6 +136,50 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
 }
 
 #[tokio::test]
+async fn mysql_handshake_cancellation_releases_socket_and_pool_slot() {
+    use openrust::database::PoolError;
+    use tokio::{io::AsyncReadExt, net::TcpListener, time::timeout};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let root = Root::new();
+    let manager = manager(
+        &root,
+        json!({"connections":{"mysql":{
+            "driver":"mysql","host":"127.0.0.1","port":listener.local_addr().unwrap().port(),
+            "max_connections":1,"acquire_timeout":2
+        }}}),
+    );
+    let db = manager.connection(Some("mysql")).unwrap();
+    // 不发送服务端问候包，让连接停在握手中。每次都必须重新取得唯一的池名额。
+    for wait_for_timeout in [false, true, false] {
+        let mut query = Box::pin(db.select("select 1", &[]));
+        let mut peer = tokio::select! {
+            result = listener.accept() => result.unwrap().0,
+            result = &mut query => panic!("握手前查询已结束：{result:?}"),
+        };
+        if wait_for_timeout {
+            let error = timeout(Duration::from_secs(5), query)
+                .await
+                .unwrap()
+                .unwrap_err();
+            assert!(matches!(
+                error.original(),
+                DatabaseError::Pool {
+                    reason: PoolError::TimedOut,
+                    ..
+                }
+            ));
+        } else {
+            drop(query);
+        }
+        let read = timeout(Duration::from_secs(2), peer.read(&mut [0]))
+            .await
+            .expect("握手结束后仍占用套接字");
+        assert_eq!(read.unwrap(), 0);
+    }
+}
+
+#[tokio::test]
 async fn saturated_network_pools_wait_for_an_existing_lease() {
     async fn verify(url: &str) {
         let root = Root::new();
