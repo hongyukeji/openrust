@@ -15,7 +15,7 @@
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 四后端已定向通过，Unix 与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | 登录与双副本已有证据，负向路径待集中复验 | [认证任务](#2-lr-02-http认证验证与测试) · [用户套件](audits/user-auth-starter/README.md) |
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树及 5 组反向检查通过，逐包运行仍待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/driver_extensions_acceptance.py) |
-| P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 完整流程已验，Windows 旧入口证据待新快照复验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
+| P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 和 Windows x64 完整安装已验，Windows 交互安装及最终候选仍待验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | 已有定向结果，未冻结最终快照 | [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | 预检已做，缺原生主机运行证据 | [REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight) |
 | P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | x64 开发快照部分通过，最终矩阵待验 | [平台记录](audits/extension-parity.md) · [工具链](audits/rel-v01-msrv.md) |
