@@ -101,31 +101,38 @@ Redis Pub/Sub 跨节点投递签名的 HTTP 发布和已授权的客户端事件
 
 带有 `cache-`、`private-cache-` 或 `presence-cache-` 前缀的频道，在订阅成功后重放最近一次事件。缓存为空时发送 `pusher:cache_miss`。频道授权仍然适用。遵循 Reverb 的缓存生命周期，各监听器在有本机订阅者时保留缓存，最后一位本机订阅者离开后清除。
 
-## Echo 客户端 {#echo-client}
+## 浏览器客户端 {#echo-client}
 
-安装 `laravel-echo` 和 `pusher-js`。以下示例连接本地未启用 TLS 的 Reverb 监听器。配置路径前缀时，将 `wsPath` 设为服务端路径。
+安装 `pusher-js`。将 `wsPath` 设为服务端前缀，根路径用 `""`。生产环境请启用 TLS。
 
 ```js
-import Echo from "laravel-echo"
 import Pusher from "pusher-js"
 
-const echo = new Echo({
-  broadcaster: "reverb",
-  Pusher,
-  key: "your-public-app-key",
+const client = new Pusher("your-public-app-key", {
+  cluster: "local",
   wsHost: window.location.hostname,
   wsPort: 8080,
+  wsPath: "/socket",
   forceTLS: false,
   enabledTransports: ["ws"],
+  channelAuthorization: {
+    endpoint: "/broadcasting/auth",
+    transport: "ajax",
+    headersProvider: () => ({
+      "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content,
+    }),
+  },
 })
 
-echo.channel("news").listen(".article.updated", event => console.log(event))
+client.subscribe("news").bind("article.updated", event => console.log(event))
+client.subscribe("private-orders.42")
+client.subscribe("presence-rooms.42")
 ```
 
-使用 `echo.private("orders.42")` 订阅私有频道，使用 `echo.join("rooms.42")` 加入在线频道。两者都通过应用的 `/broadcasting/auth` 和已注册的频道守卫授权。连接恢复后，Echo 自动重新订阅。
+私有和在线频道需要会话、CSRF 元标签和频道守卫。客户端重连后会重新订阅。
 
 ## Pusher Channels {#pusher-channels}
 
 `reverb` Cargo 特性也注册 `pusher` 广播驱动。设置 `BROADCAST_CONNECTION=pusher`、`PUSHER_APP_ID`、`PUSHER_APP_KEY`、`PUSHER_APP_SECRET` 和 `PUSHER_APP_CLUSTER`。默认发布端点为 `https://api-{cluster}.pusher.com:443`。连接兼容 Pusher 的测试端点时，可覆盖 `PUSHER_HOST`、`PUSHER_PORT` 和 `PUSHER_SCHEME`。
 
-使用托管 Pusher Channels 时，将 Echo 的 `broadcaster` 设为 `"pusher"`，并传入公开 Key 与 Cluster。私有和在线频道仍通过应用的 `/broadcasting/auth` 和频道规则授权。
+使用托管 Pusher Channels 时，传入公开密钥与集群，移除本地主机和端口设置。

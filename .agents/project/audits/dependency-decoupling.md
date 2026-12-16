@@ -1,5 +1,9 @@
 # 上游品牌依赖脱钩验收
 
+## Reverb
+
+三语示例共用 pusher-js 8.4.0。通过 tests/reverb_documented_client.mjs 从文档提取代码，在 Chrome 连接本地 ws 8.18.3 夹具，两次连接路径均为 /socket/app/your-public-app-key。私有和在线频道均带 CSRF 重新授权，公共频道两次收到事件。独立实测 cargo +1.99.0 test --locked --offline -p openrust-reverb --test transport serves_signed_http_and_websocket_with_reconnect_and_application_isolation -- --exact 通过。tests/reverb_echo.mjs 只在提供 REVERB_ECHO_MODULES 时用于外部 Echo 互操作，不进入应用依赖，本次未运行外部客户端。
+
 ## Fortify
 
 接续 6bc09217b。移除原 @laravel/passkeys 0.4.1 浏览器包，重写同源请求逻辑，使用 @simplewebauthn/browser 13.3.0 和 esbuild 0.27.2。隔离包执行 npm install --offline、npm run build。Chrome 虚拟 CTAP2 认证器运行 tests/local_passkeys.mjs，真实生成注册和两次断言，模拟服务端检查 CSRF、登录、确认、取消和 403。三语文档构建及 check_fortify.mjs 的 / 和 /docs/ 通过。未验证实体密钥和实际 Rust 端密码学校验。

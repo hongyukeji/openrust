@@ -101,31 +101,38 @@ Signed REST requests require an `auth_timestamp` within 600 seconds of the serve
 
 Channels beginning with `cache-`, `private-cache-`, or `presence-cache-` replay the last event after subscription succeeds, or emit `pusher:cache_miss` if there is no cached event. Channel authorization still applies. As in Reverb, each listener holds that cache while the channel has local subscribers and discards it when the last local subscriber leaves.
 
-## Echo client {#echo-client}
+## Browser client {#echo-client}
 
-Install `laravel-echo` and `pusher-js`. This example connects to a local non-TLS Reverb listener. Set `wsPath` to the configured server path when using a path prefix.
+Install `pusher-js`. Set `wsPath` to the server prefix, or `""` for the root. Use TLS in production.
 
 ```js
-import Echo from "laravel-echo"
 import Pusher from "pusher-js"
 
-const echo = new Echo({
-  broadcaster: "reverb",
-  Pusher,
-  key: "your-public-app-key",
+const client = new Pusher("your-public-app-key", {
+  cluster: "local",
   wsHost: window.location.hostname,
   wsPort: 8080,
+  wsPath: "/socket",
   forceTLS: false,
   enabledTransports: ["ws"],
+  channelAuthorization: {
+    endpoint: "/broadcasting/auth",
+    transport: "ajax",
+    headersProvider: () => ({
+      "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content,
+    }),
+  },
 })
 
-echo.channel("news").listen(".article.updated", event => console.log(event))
+client.subscribe("news").bind("article.updated", event => console.log(event))
+client.subscribe("private-orders.42")
+client.subscribe("presence-rooms.42")
 ```
 
-Use `echo.private("orders.42")` for private channels and `echo.join("rooms.42")` for presence channels. Both use the application’s `/broadcasting/auth` endpoint and registered channel guards. Echo subscribes again when its connection is restored.
+Private and presence channels require a session, a CSRF meta tag and a channel guard. The client subscribes again after reconnecting.
 
 ## Pusher Channels {#pusher-channels}
 
 The `reverb` Cargo feature also registers the `pusher` broadcast driver. Set `BROADCAST_CONNECTION=pusher`, `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, and `PUSHER_APP_CLUSTER`. The default publishing endpoint is `https://api-{cluster}.pusher.com:443`. A Pusher-compatible test endpoint can override `PUSHER_HOST`, `PUSHER_PORT`, and `PUSHER_SCHEME`.
 
-For hosted Pusher Channels, configure Echo with `broadcaster: "pusher"`, the public key, and the cluster. Use the application's `/broadcasting/auth` and channel rules for private and presence subscriptions.
+For hosted Pusher Channels, use the public key and cluster without local host and port overrides.
