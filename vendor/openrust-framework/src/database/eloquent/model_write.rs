@@ -1692,6 +1692,11 @@ fn find_or_create<M: Model>(
 ) -> FindOrCreate<M> {
     let caller = Location::caller();
     let conditions = condition.into_condition().unwrap_or_default();
+    if conditions.is_empty() {
+        return FindOrCreate(Box::pin(async {
+            Err(DatabaseError::InvalidQuery("创查需要至少一个查询条件"))
+        }));
+    }
     let mut defaults = CreateAttributes::default();
     for (name, (value, typed)) in declared_equality_attributes::<M>(&conditions) {
         defaults.insert(name, value, typed);

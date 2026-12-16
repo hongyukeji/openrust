@@ -760,6 +760,11 @@ async fn files(mut request: Request) -> Result<openrust::http::Json<bool>, HttpE
     Ok(openrust::http::Json(request.has_file("file").await?))
 }
 
+async fn raw_after_upload(mut request: Request) -> Result<String, HttpError> {
+    assert!(request.has_file("file").await?);
+    Ok(request.body_bytes().await?.len().to_string())
+}
+
 async fn json_size(axum::Json(value): axum::Json<Value>) -> String {
     value["text"].as_str().unwrap().len().to_string()
 }
@@ -820,7 +825,7 @@ async fn send(
     let (head, body) = response.split_once("\r\n\r\n").unwrap();
     assert!(
         head.starts_with(&format!("HTTP/1.1 {status} ")),
-        "{head} {body}"
+        "{uri}: expected {status}, got {head} {body}"
     );
     body.to_owned()
 }
@@ -896,9 +901,19 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
                 router
                     .post("/unlimited", body_size)
                     .middleware(LimitBody::none());
-                router.post("/file", files).middleware(LimitBody::bytes(4));
+                router
+                    .post("/file", files)
+                    .middleware((LimitBody::bytes(16), layer(InspectLayer)));
+                router
+                    .post("/file-raw", raw_after_upload)
+                    .middleware(LimitBody::bytes(32));
+                router
+                    .post("/file-headers", files)
+                    .middleware(LimitBody::bytes(128))
+                    .middleware(LimitUploads::megabytes(1));
                 router
                     .post("/small-file", files)
+                    .middleware(LimitBody::bytes(16))
                     .middleware(LimitUploads::bytes(150));
                 router
                     .post("/axum", json_size)
@@ -1013,6 +1028,22 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
         fragmented(address, "/api/method", media, &form).await,
         "PATCH"
     );
+    let upload = format!("{file}--method--\r\n");
+    declared(address, "/api/file-raw", media, upload.as_bytes(), 413).await;
+    declared(address, "/api/raw", media, upload.as_bytes(), 413).await;
+    declared(address, "/api/file-headers", media, upload.as_bytes(), 200).await;
+    let long_header = format!(
+        "--method\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.txt\"\r\nX-Fixture: {}\r\n\r\ncontents\r\n--method--\r\n",
+        "x".repeat(16 * 1024)
+    );
+    declared(
+        address,
+        "/api/file-headers",
+        media,
+        long_header.as_bytes(),
+        413,
+    )
+    .await;
 
     let text_len = 2 * 1024 * 1024;
     let large = serde_json::to_vec(&json!({"text": "a".repeat(text_len)})).unwrap();

@@ -233,7 +233,7 @@ The image includes distribution notices at `/app/THIRD_PARTY_NOTICES.md`, includ
 
 The bundled Nginx configuration permits request bodies up to 16 MiB. The framework separately caps ordinary bodies at 2 MiB and multipart uploads at 16 MiB by default. Proxy read and send timeouts use the Nginx default of 60 seconds; streaming and WebSocket connections should exchange data or heartbeats promptly. Configure longer idle timeouts in `docker/nginx/default.conf` only when needed.
 
-When a pending request-body read makes no progress for 60 seconds, the HTTP server returns `408 Request Timeout`. Set `SERVER_BODY_TIMEOUT` in seconds to adjust the limit, or set it to `0` to disable it. Method override and CSRF checks also use this value to bound their full read. If the route handler or proxy reaches its own timeout first, that timeout governs the response.
+The HTTP server returns `408 Request Timeout` when the cumulative wait for request-body data reaches 60 seconds without 16 KiB of additional data. Each 16 KiB of data refreshes that budget. Set `SERVER_BODY_TIMEOUT` in seconds to adjust it, or set it to `0` to disable it. Method override and CSRF checks also bound their full pre-read by this setting. If the route handler or proxy reaches its own timeout first, that timeout governs the response.
 
 `SERVER_IDLE_TIMEOUT` controls how long the HTTP/1 server waits for request headers. The default is 75 seconds, starting when the connection opens and again after each response. Incomplete headers must arrive within the same period. Set the value in seconds, or set it to `0` to disable this deadline. The request body and route handler have their own timeouts.
 

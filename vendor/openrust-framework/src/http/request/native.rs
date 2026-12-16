@@ -4,7 +4,7 @@ use axum::{body::Bytes, extract::OriginalUri};
 use http::{Extensions, Method, Request as NativeRequest, Uri, Version};
 use serde_json::Value;
 
-use crate::http::{Body, FromRequest, HttpError, Request};
+use crate::http::{Body, FromRequest, HttpError, Request, body::StreamedForm};
 
 use super::input::{FormLimits, InputFailure, JsonDocument, LoadedBodyInput, Payload, RawBody};
 
@@ -132,8 +132,10 @@ impl Request {
 
     pub(in crate::http) fn for_axum_router(&mut self) -> NativeRequest<Body> {
         let body = self.take_raw_body();
-        self.copy_metadata(body, self.raw_input.clone(), Default::default())
-            .into_http()
+        let request = self
+            .copy_metadata(body, self.raw_input.clone(), Default::default())
+            .into_http();
+        self.limit_native_body(request)
     }
 
     pub(in crate::http) fn for_tower_layer(&mut self) -> NativeRequest<Body> {
@@ -141,7 +143,29 @@ impl Request {
             RawBody::Ready(bytes) | RawBody::Multipart(bytes) => Body::from(bytes.clone()),
             _ => self.take_raw_body(),
         };
-        NativeRequest::from_parts(self.parts.clone(), body)
+        self.limit_native_body(NativeRequest::from_parts(self.parts.clone(), body))
+    }
+
+    fn limit_native_body(&self, mut request: NativeRequest<Body>) -> NativeRequest<Body> {
+        use http_body::Body as _;
+
+        let Some(limit) = self
+            .streaming_limit()
+            .or_else(|| self.effective_body_limit())
+        else {
+            return request;
+        };
+        if request.body().is_end_stream() {
+            return request;
+        }
+        if self.streaming_limit().is_none() && self.is_multipart_body() {
+            let form = request
+                .extensions_mut()
+                .get_or_insert_default::<StreamedForm>()
+                .clone();
+            return request.map(|body| form.wrap(body, limit));
+        }
+        request.map(|body| Body::new(http_body_util::Limited::new(body, limit)))
     }
 
     pub(in crate::http) fn resume_after_tower_layer(&mut self, request: NativeRequest<Body>) {

@@ -18,6 +18,7 @@ use openrust::{
     routing::Router,
 };
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn configuration(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     let seconds = if env.get_utf8("DISABLE_BODY_TIMEOUT")?.is_some() {
@@ -48,6 +49,12 @@ async fn kernel(root: &Path, disable: bool) -> Arc<Kernel> {
             Routing::default()
                 .api(|router: &mut Router| {
                     router.put("/raw", raw);
+                    router.put("/progress", |mut request: Request| async move {
+                        request
+                            .body_bytes()
+                            .await
+                            .map(|bytes| bytes.len().to_string())
+                    });
                     router.put("/upload", multipart);
                     router.post("/spoof", || "unexpected");
                     router.patch("/spoof", buffered_upload);
@@ -172,6 +179,61 @@ fn delayed_body() -> Body {
         tokio::time::sleep(Duration::from_millis(1200)).await;
         Ok::<_, std::io::Error>(Bytes::from_static(b"fixture"))
     }))
+}
+
+#[tokio::test]
+async fn real_http_accumulates_body_wait_and_refreshes_after_upload_progress() {
+    async fn send(address: std::net::SocketAddr, path: &str, chunks: &[&[u8]]) -> String {
+        let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+        let length: usize = chunks.iter().map(|chunk| chunk.len()).sum();
+        socket
+            .write_all(
+                format!(
+                    "PUT {path} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: application/octet-stream\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        for (index, chunk) in chunks.iter().enumerate() {
+            if index != 0 {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+            }
+            if socket.write_all(chunk).await.is_err() {
+                break;
+            }
+        }
+        let mut response = String::new();
+        tokio::time::timeout(Duration::from_secs(4), socket.read_to_string(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        response
+    }
+
+    for disabled in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let kernel = kernel(root.path(), disabled).await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            Arc::clone(&kernel).handle_transport(request)
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let progress = [b'a'; 16 * 1024];
+        let upload_chunks: [&[u8]; 3] = [b"a", &progress, b"c"];
+        let (small, upload) = tokio::join!(
+            send(address, "/api/raw", &[b"a", b"b", b"c"]),
+            send(address, "/api/progress", &upload_chunks),
+        );
+        let expected = if disabled { "200" } else { "408" };
+        assert!(
+            small.starts_with(&format!("HTTP/1.1 {expected}")),
+            "{small:?}"
+        );
+        assert!(upload.starts_with("HTTP/1.1 200"), "{upload:?}");
+        server.abort();
+    }
 }
 
 fn transport(method: &str, path: &str, content_type: &str, body: Body) -> http::Request<Body> {

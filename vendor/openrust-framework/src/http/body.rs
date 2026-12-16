@@ -2,6 +2,10 @@ use std::{
     error::Error,
     fmt,
     pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     task::{Context, Poll, ready},
     time::Duration,
 };
@@ -9,6 +13,7 @@ use std::{
 pub use axum::body::Body;
 use bytes::Bytes;
 use http_body::{Body as _, Frame, SizeHint};
+use http_body_util::Limited;
 use tokio::time::{Instant, Sleep};
 
 /// 请求正文在配置的时限内未能继续读取。
@@ -67,7 +72,9 @@ impl BodyTimeout {
                 body: Some(body),
                 timeout,
                 timer: None,
-                waiting: false,
+                waiting_since: None,
+                waited: Duration::ZERO,
+                received: 0,
             }),
             _ => body,
         }
@@ -84,7 +91,13 @@ struct TimedBody {
     body: Option<Body>,
     timeout: Duration,
     timer: Option<Pin<Box<Sleep>>>,
-    waiting: bool,
+    waiting_since: Option<Instant>,
+    waited: Duration,
+    received: usize,
+}
+
+impl TimedBody {
+    const PROGRESS: usize = 16 * 1024;
 }
 
 impl http_body::Body for TimedBody {
@@ -99,26 +112,39 @@ impl http_body::Body for TimedBody {
             return Poll::Ready(None);
         };
         if let Poll::Ready(frame) = Pin::new(body).poll_frame(context) {
-            self.waiting = false;
+            if let Some(since) = self.waiting_since.take() {
+                self.waited = self.waited.saturating_add(since.elapsed());
+            }
+            if let Some(Ok(frame)) = &frame {
+                self.received = self
+                    .received
+                    .saturating_add(frame.data_ref().map_or(0, Bytes::len));
+                if self.received >= Self::PROGRESS {
+                    self.received %= Self::PROGRESS;
+                    self.waited = Duration::ZERO;
+                }
+            }
             if !matches!(frame, Some(Ok(_))) {
                 self.body = None;
                 self.timer = None;
             }
             return Poll::Ready(frame.map(|frame| frame.map_err(Into::into)));
         }
-        if !self.waiting {
-            let deadline = Instant::now() + self.timeout;
+        if self.waiting_since.is_none() {
+            let now = Instant::now();
+            let deadline = now + self.timeout.saturating_sub(self.waited);
             if let Some(timer) = &mut self.timer {
                 timer.as_mut().reset(deadline);
             } else {
                 self.timer = Some(Box::pin(tokio::time::sleep_until(deadline)));
             }
-            self.waiting = true;
+            self.waiting_since = Some(now);
         }
         let timer = self.timer.as_mut().expect("正文等待计时器已启动");
         ready!(timer.as_mut().poll(context));
         self.body = None;
         self.timer = None;
+        self.waiting_since = None;
         Poll::Ready(Some(Err(Box::new(BodyTimedOut))))
     }
 
@@ -139,6 +165,70 @@ pub(crate) fn is_length_limit_error(error: &(dyn Error + 'static)) -> bool {
     std::iter::successors(Some(error), |&source| source.source())
         .take(32)
         .any(|source| source.is::<http_body_util::LengthLimitError>())
+}
+
+/// 由框架表单解析器在第一次读取前选择上传额度。
+#[derive(Clone, Default)]
+pub(super) struct StreamedForm(Arc<AtomicBool>);
+
+impl StreamedForm {
+    pub(super) fn enable(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub(super) fn wrap(self, body: Body, limit: usize) -> Body {
+        Body::new(FormBody::Unread {
+            body,
+            limit,
+            form: self,
+        })
+    }
+}
+
+enum FormBody {
+    Unread {
+        body: Body,
+        limit: usize,
+        form: StreamedForm,
+    },
+    Reading(Limited<Body>),
+}
+
+impl http_body::Body for FormBody {
+    type Data = Bytes;
+    type Error = Box<dyn Error + Send + Sync>;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+        if let Self::Unread { body, limit, form } = &mut *self {
+            let limit = if form.0.load(Ordering::Relaxed) {
+                usize::MAX
+            } else {
+                *limit
+            };
+            *self = Self::Reading(Limited::new(std::mem::take(body), limit));
+        }
+        let Self::Reading(body) = &mut *self else {
+            unreachable!()
+        };
+        Pin::new(body).poll_frame(context)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        match self {
+            Self::Unread { body, .. } => body.is_end_stream(),
+            Self::Reading(body) => body.is_end_stream(),
+        }
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        match self {
+            Self::Unread { body, .. } => body.size_hint(),
+            Self::Reading(body) => body.size_hint(),
+        }
+    }
 }
 
 pub(crate) fn is_body_timeout(error: &(dyn Error + 'static)) -> bool {

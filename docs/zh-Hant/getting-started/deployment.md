@@ -233,7 +233,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 隨附的 Nginx 請求本文上限為 16 MiB。框架對一般本文及 multipart 上傳分別執行 2 MiB 與 16 MiB 的預設上限。代理讀取與傳送逾時使用 Nginx 預設的 60 秒；串流回應與 WebSocket 應及時傳送資料或心跳。確需更長閒置等待時，在 `docker/nginx/default.conf` 中按需設定相應逾時。
 
-HTTP 服務等待請求本文繼續抵達時，若 60 秒內讀取沒有進展，就會傳回 `408 Request Timeout`。可用 `SERVER_BODY_TIMEOUT` 按秒調整時限，設為 `0` 可關閉。方法覆寫和 CSRF 檢查的整段本文讀取也使用此時限。路由處理器或代理先達到各自的逾時時限時，依先到的時限處理回應。
+HTTP 服務在兩次本文進度之間累計等候 60 秒時傳回 `408 Request Timeout`。每收到 16 KiB 本文資料就重新計算等候額度。可用 `SERVER_BODY_TIMEOUT` 按秒調整，設為 `0` 可關閉。方法覆寫和 CSRF 檢查的整段本文預讀也使用此時限。路由處理器或代理先達到各自的逾時時限時，依先到的時限處理回應。
 
 `SERVER_IDLE_TIMEOUT` 設定 HTTP/1 服務等待請求標頭的時限，預設 75 秒。計時從連線建立時開始，每次回應完成後重新計時。請求標頭也必須在該時限內完整抵達。設定值以秒為單位，設為 `0` 可關閉。請求本文和路由處理器各有自己的逾時設定。
 

@@ -536,7 +536,7 @@ pub async fn publish_article_from_factory() -> DatabaseResult<Article> {
 
 #### 查找、更新或创建模型 {#declared-find-or-create}
 
-调用 `first_or_create(condition, values)` 返回首条匹配记录，缺失时创建模型。`update_or_create` 会把输入值写入已有的匹配记录。创建时，用 `&` 相连的模型列等值和空值条件提供初始值，显式输入优先。
+调用 `first_or_create(condition, values)` 返回首条匹配记录，缺失时创建模型。`update_or_create` 会把输入值写入已有的匹配记录。创建时，用 `&` 相连的模型列等值和空值条件提供初始值，显式输入优先。 这两种操作都需要查询条件。在模型查询构建器上，查找属性为空时可以使用已有筛选条件。
 
 ```rust
 use openrust::model::FoundOrCreated;

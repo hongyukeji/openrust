@@ -536,7 +536,7 @@ Returning an error stops the insert. Quiet creation suppresses model events whil
 
 #### Finding, updating, or creating a model {#declared-find-or-create}
 
-Call `first_or_create(condition, values)` to return the first match or create a model. `update_or_create` applies the supplied values to an existing match. On creation, equality and null comparisons on the model's columns joined with `&` supply initial values. Explicit values take precedence.
+Call `first_or_create(condition, values)` to return the first match or create a model. `update_or_create` applies the supplied values to an existing match. On creation, equality and null comparisons on the model's columns joined with `&` supply initial values. Explicit values take precedence. Both operations require a lookup condition. On a model query builder, existing filters can supply it when the lookup attributes are empty.
 
 ```rust
 use openrust::model::FoundOrCreated;

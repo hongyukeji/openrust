@@ -4,6 +4,41 @@
 
 优先处理 HTTP、路由、会话与认证。并行盘点统一数据库接口对公开 SQLx、模块级迁移、Schema 和扩展的影响。随后处理队列、工作流、验证、MiniJinja、骨架和三语文档，最终复验 REL-V01。
 
+## 2026-12-16 · 0.x 请求读取与模型创查
+
+对照 v0.3.0 `e67594d1`、固定追踪点 `f5c6c9ed` 和 0.x 分支 `dc1a14e322835302f4fa1098fe239aebe925f661`。macOS arm64 候选使用 Rust 1.100.0，源码基线记录在 `target/tmp/laravel-upstream-p0/base-commit`。
+
+| 上游 | OpenRust 决策 |
+| --- | --- |
+| [#1087](https://github.com/laravel/rust-framework/commit/576461030) | 正文等待时间跨帧累计，每收到 16 KiB 数据刷新预算。正文 60 秒、连接空闲 75 秒的默认值和设 0 关闭沿用现行配置。方法覆盖和 CSRF 仍有独立预读时限。 |
+| [#1171](https://github.com/laravel/rust-framework/commit/f0950a1c4)、[#1166](https://github.com/laravel/rust-framework/commit/e36ee043f) multipart | 常规读取和原生读取由正文额度约束。框架解析器使用流式上传额度并沿用字段、文件数和大小限制。原始 multipart 只在普通正文额度内缓存。字段名、文本值和文件元数据合计计入普通额度，每部分头部限 16 KiB。 |
+| [#1066](https://github.com/laravel/rust-framework/commit/f29550729) | 声明式模型在条件转换后拒绝空条件。普通和事务查询构建器允许已有查询条件或非空匹配属性，完全无条件时在查询之前返回错误。关系查询沿用关联键作为查找条件。 |
+
+### 实测记录
+
+- `cargo test --locked -p openrust-framework --test request_body_timeout --test request_route_limits --test request_timeout -- --test-threads=1` 退出 0，共 14 项。真实 TCP 验证零碎数据累计等待触发 408、收到 16 KiB 后刷新等待额度、关闭正文超时及既有路由超时。正常上传通过透明 Tower 中间件，原始读取和上传后原始读取均独立受限，超大头部、文本和文件的路由额度返回 413。见 `target/tmp/laravel-upstream-p0/p0-final-http.log`。
+- `cargo test --locked -p openrust --test artisan_entry artisan_serve_applies_idle_timeout_before_and_between_requests -- --exact` 退出 0。实际 Artisan 服务验收空闲连接、半请求、用过的连接及关闭空闲超时。见 `target/tmp/laravel-upstream-p0/p0-targeted.log`。
+- `database_typed_eager` 在临时 SQLite 通过。隔离 MySQL 8.4.13、PostgreSQL 18.7 分别经 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 以同一测试清单中的精确入口运行，各退出 0。无条件的模型宏、构建器和事务入口在查询前拒绝，已有记录不变。带条件查找、创建和更新继续通过，PostgreSQL 还运行开启和关闭语句缓存两组。见 `target/tmp/laravel-upstream-p0/post-cleanup-tests.log` 和 `p0-targeted.log`。
+- 简中、繁中和英文的请求、部署与模型说明已更新。VitePress 构建退出 0，检查实际生成的正文和命令页面共 15 页。见 `target/tmp/release-ext-p0-docs/vitepress-after-cleanup.log`。Linux 和 Windows 仍按发布阶段验收。
+- 在 `fa48483ff` 加本批源码的独立快照，`cargo fmt --all --check` 与 `cargo clippy --workspace --all-targets --locked -- -D warnings` 均退出 0。见 `target/tmp/laravel-upstream-p0/whole-workspace.log`。数据库夹具容器验收结束后已回收。
+
+### 基线对照
+
+未修改的 `81f2088bf` 独立快照运行以下两个 `request_input` 测试，各退出 101，与候选首次扩跑的失败一致。证据见 `target/tmp/laravel-upstream-p0-baseline/request-input-control.log`。
+
+- `real_http_native_route_responses_run_through_response_preparation` 的 204／304 响应头断言失败。
+- `real_http_normalizes_input_bags_and_keeps_application_exceptions_separate` 的字符串保留尾随 U+200B，与预期不符。
+
+### #1166 其余入口源码核对
+
+| 入口 | 已有保护与剩余工作 |
+| --- | --- |
+| JSON 解析与规范化 | `http/request/input.rs` 通过 `json_key_budget_exceeded` 约束原始键和数组下标累计开销，并用正文预算约束规范化。仍需对照上游非空对象和数组的固定分配额度，单独实测。 |
+| 表单验证回跳与会话 | `foundation/exceptions/validation_redirect.rs` 删除敏感字段，`http/request/flash_data.rs` 复用脱敏。尚缺上游的回闪额度核验。Cookie 会话有 4096 字节的 Cookie 出站上限，是否能在加密前停止处理需单独验证。 |
+| 集合规则与字段展示 | `validation/validator.rs` 的 `allowed_keys`／`required_keys` 使用提交值，但失败时仍可能枚举全部数组下标和意外键。待核对数值下标、错误信息上限和展示映射延迟生成。 |
+| Precognition | `http/request/precognition.rs` 转交 `validation/rule_set.rs`，目前仍编译请求提供的 `RegexSet`。直接匹配的语义、分配约束和回归另验。 |
+| Reverb | Pusher 接入在协议服务限制 WebSocket 帧和消息大小。公开频道不进行 presence 成员 JSON 解码，presence 在签名通过后才解析。仍需实测公开频道忽略 `channel_data` 和验证失败不做成员解析。 |
+
 ## 框架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

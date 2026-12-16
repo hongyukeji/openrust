@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use http_body::Body as _;
 
-use super::{BodyBuffer, InputFailure};
+use super::{BodyBuffer, InputFailure, MAX_MULTIPART_HEADER_BYTES};
 use crate::http::{Body, is_body_timeout};
 
 const MAX_PREVIEW_BYTES: usize = 64 * 1024;
@@ -38,7 +38,9 @@ pub(super) async fn peek_field(
                 .unwrap_or_else(PoisonError::into_inner)
                 .poll_data(context)
         });
-        let mut parts = multer::Multipart::new(input, boundary);
+        let constraints = multer::Constraints::new()
+            .size_limit(multer::SizeLimit::new().per_header(MAX_MULTIPART_HEADER_BYTES));
+        let mut parts = multer::Multipart::with_constraints(input, boundary, constraints);
         let mut value = None;
         while let Ok(Some(part)) = parts.next_field().await {
             if part.file_name().is_some() {

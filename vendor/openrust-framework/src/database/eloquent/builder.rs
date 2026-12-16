@@ -4100,6 +4100,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            if attributes.is_empty() && !self.has_search_filters() {
+                return Err(DatabaseError::InvalidQuery(
+                    "update_or_create 需要至少一个查询条件",
+                ));
+            }
             let mut values = values.into();
             let mut model = self
                 .first_or_create(attributes, RelatedValues::deferred(|| values.resolve()))
@@ -4120,6 +4125,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            if attributes.is_empty() && !self.has_search_filters() {
+                return Err(DatabaseError::InvalidQuery(
+                    "update_or_create 需要至少一个查询条件",
+                ));
+            }
             let mut values = values.into();
             let mut model = self
                 .first_or_create_in_transaction(

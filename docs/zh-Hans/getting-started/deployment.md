@@ -233,7 +233,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 随附的 Nginx 请求体上限为 16 MiB。框架对普通正文和 multipart 上传分别执行 2 MiB 和 16 MiB 的默认上限。代理读取和发送超时使用 Nginx 默认的 60 秒；流式响应与 WebSocket 应及时传送数据或心跳。确需更长空闲等待时，在 `docker/nginx/default.conf` 中按需设置相应超时。
 
-HTTP 服务等待请求正文继续到达时，若 60 秒内读取没有进展，则返回 `408 Request Timeout`。可用 `SERVER_BODY_TIMEOUT` 按秒调整时限，设为 `0` 可关闭。方法覆盖和 CSRF 检查的整个正文读取也使用该时限。路由处理器或代理的超时先到时，按先到的时限处理响应。
+HTTP 服务在两次正文进度之间累计等待 60 秒时返回 `408 Request Timeout`。每收到 16 KiB 正文数据就刷新等待额度。可用 `SERVER_BODY_TIMEOUT` 按秒调整，设为 `0` 可关闭。方法覆盖和 CSRF 检查的整个正文预读也使用该时限。路由处理器或代理的超时先到时，按先到的时限处理响应。
 
 `SERVER_IDLE_TIMEOUT` 设置 HTTP/1 服务等待请求头的时限，默认 75 秒。计时从连接建立时开始，每次响应完成后重新计时。请求头也必须在该时限内完整到达。配置值以秒为单位，设为 `0` 可关闭。请求正文和路由处理器各有自己的超时设置。
 

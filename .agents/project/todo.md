@@ -74,6 +74,22 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Laravel Rust 对齐开发与接续
 
+### Laravel Rust 0.x 发布后差异
+
+以框架 v0.3.0 `e67594d1`、固定追踪点 `f5c6c9ed` 和 2026-12-16 的 `0.x` 提交 `dc1a14e3` 为对照。源码、实测命令与结果见[差异账本](audits/laravel-rust-v030-delta.md)。
+
+- [x] **P0 #1087 请求正文超时**。真实 HTTP 验证累计等待、数据进度和关闭时限，Artisan 验证空闲超时。默认正文 60 秒、连接空闲 75 秒。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
+- [x] **P0 #1171、#1166 multipart 与请求内存**。真实 HTTP 验证正常上传、原始正文独立限额、头部和文件限制，覆盖透明 Tower 中间件。非 multipart 入口继续按下列 P1 核对结果补验。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
+- [x] **P0 #1066 无条件 `update_or_create`**。SQLite、MySQL 和 PostgreSQL 实测模型、查询构建器和事务入口拒绝无条件调用，现有记录不变，有条件查找、创建和更新通过。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
+- [ ] **P1 #1067 JSON 路径写入 SQL NULL**。依赖查询语法层。分别实测 PostgreSQL、MySQL／MariaDB、SQLite 的路径语义。
+- [ ] **P1 #1166 非 multipart 请求内存补验**。核对 JSON 容器分配、回跳旧输入与 Cookie 会话、集合规则错误投影、Precognition 字段匹配和 Reverb 订阅解析。逐路径按[差异账本](audits/laravel-rust-v030-delta.md#1166-其余入口源码核对)实测上限及正常用法，复用已有保护。
+- [ ] **P1 #1036 HEAD 路由与 GET 回退**。依赖路由匹配器。验证显式 HEAD 和 GET 候选按路径具体程度决胜，以及同等路径的优先顺序。
+- [ ] **P1 #1172 嵌套存储挂载与规范化路径**。依赖 HTTP 资源查找。用真实请求核对归属、权限和同名回退。
+- [ ] **P1 #1246 事务结果、#1094 关联主库读取**。依赖数据库驱动和模型读写路由。对照可等待的结果、跨驱动事务返回值，并验证 `fresh`、`refresh` 向已加载关联传递主库读取。
+- [ ] **P2 #1248 复合游标分页**。依赖查询排序和索引。在 PostgreSQL 与 SQLite 核对执行计划和索引范围，复验 MySQL／MariaDB 的有效查询路径。
+- [ ] **P2 #1064 Redis 共享连接恢复**。依赖共享连接与重连逻辑。用隔离 Redis 核对挂起后探活和恢复。
+- [ ] **P2 #1124 唯一任务公开契约**。复用当前队列能力。核对上游宏签名、取消、链式运行以及 Queue Fake。
+
 执行[项目规范](conventions.md)，按[上游参考](conventions.md#上游参考)优先核对固定版本 Laravel Rust。按[对齐开发方案](plans/laravel-rust-alignment.md)实施。macOS 用于当前开发及本机验收，Linux 64 位用于生产验收，Windows 原生实测放到发布阶段。各批登记实际 SHA、承接范围和平台，已有专项沿各自范围推进。
 
 主线按 LR-01 至 LR-06 排序。各批依赖以受影响的公开契约或实际消费者为单位，依赖已稳定的工作可以并行。专项优先处理会阻塞其他功能的接缝，其余继续沿各自账本推进。每项关闭时登记 OpenRust 与固定上游 SHA、公开入口、差异裁决、实测命令、平台、feature、结果和剩余条件。按[验收清单](conventions.md#验收清单)运行适用检查并单独本地提交。

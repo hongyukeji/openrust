@@ -536,7 +536,7 @@ pub async fn publish_article_from_factory() -> DatabaseResult<Article> {
 
 #### 尋找、更新或建立模型 {#declared-find-or-create}
 
-呼叫 `first_or_create(condition, values)` 傳回首筆相符的記錄，找不到時建立模型。`update_or_create` 會將輸入值寫入既有的相符記錄。建立時，以 `&` 相連的模型欄位等值與空值條件提供初始值，明確傳入的值優先。
+呼叫 `first_or_create(condition, values)` 傳回首筆相符的記錄，找不到時建立模型。`update_or_create` 會將輸入值寫入既有的相符記錄。建立時，以 `&` 相連的模型欄位等值與空值條件提供初始值，明確傳入的值優先。 這兩種操作都需要查詢條件。在模型查詢建構器上，查找屬性為空時可以使用既有篩選條件。
 
 ```rust
 use openrust::model::FoundOrCreated;

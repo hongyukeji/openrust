@@ -408,6 +408,45 @@ async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResul
     assert_eq!(created.model().category, "创建分类");
     let original = created.into_model();
 
+    let change = DeclaredWrite::create().category("不应写入的分类");
+    connection.flush_query_log();
+    assert!(matches!(
+        DeclaredWrite::update_or_create(None::<openrust::database::query::Condition>, change,)
+            .await,
+        Err(openrust::database::DatabaseError::InvalidQuery(_))
+    ));
+    let category = openrust::database::eloquent::Attributes::from([(
+        "category".into(),
+        "不应写入的分类".into(),
+    )]);
+    assert!(matches!(
+        DeclaredWrite::query()
+            .update_or_create(Default::default(), category.clone())
+            .await,
+        Err(openrust::database::DatabaseError::InvalidQuery(_))
+    ));
+    assert!(connection.get_query_log().is_empty());
+    let mut transaction = connection.begin_transaction().await?;
+    assert!(matches!(
+        DeclaredWrite::query()
+            .update_or_create_in_transaction(&mut transaction, Default::default(), category)
+            .await,
+        Err(openrust::database::DatabaseError::InvalidQuery(_))
+    ));
+    transaction.rollback().await?;
+    assert_eq!(
+        DeclaredWrite::find_or_fail(original.id).await?.category,
+        "创建分类"
+    );
+    let found_with_filter = DeclaredWrite::query()
+        .filter(DeclaredWrite::id.eq(original.id))
+        .update_or_create(
+            Default::default(),
+            openrust::database::eloquent::Attributes::new(),
+        )
+        .await?;
+    assert_eq!(found_with_filter.id, original.id);
+
     let found = DeclaredWrite::first_or_create(
         DeclaredWrite::id.eq(original.id),
         DeclaredWrite::create().category("保留已有分类"),
