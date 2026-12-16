@@ -83,8 +83,9 @@ pub use repository::Repository;
 pub type Config = dyn crate::contracts::config::Repository;
 pub use serde_json::Value;
 
-pub(crate) const CLOUD_ENV: &str = "LARAVEL_CLOUD";
-pub(crate) const CLOUD_CONFIG: &str = "app.laravel_cloud";
+pub(crate) const CLOUD_ENV: &str = "MANAGED_CLOUD";
+pub(crate) const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
+pub(crate) const CLOUD_CONFIG: &str = "app.managed_cloud";
 
 impl EnvironmentFile {
     /// 使用应用实际绑定的 env.file，不猜测环境名或重新搜索 .env。

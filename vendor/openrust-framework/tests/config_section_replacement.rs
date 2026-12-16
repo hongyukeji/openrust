@@ -11,7 +11,8 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
-const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+const CLOUD_ENV: &str = "MANAGED_CLOUD";
+const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
 
 struct PrecisionModel(ModelState);
 
@@ -262,7 +263,12 @@ async fn typed_database_cloud_url_authenticates_over_http() {
         return;
     };
     for suffix in ["", "&native_driver=true"] {
-        for cloud in [true, false] {
+        for (managed, platform, cloud) in [
+            (Some("1"), Some("0"), true),
+            (Some("0"), Some("1"), false),
+            (None, Some("1"), true),
+            (None, None, false),
+        ] {
             let mut app = TestApp::create(|builder| {
                 builder
                     .with_config(|_, _| {
@@ -292,11 +298,14 @@ async fn typed_database_cloud_url_authenticates_over_http() {
                     }))
             })
             .unwrap();
-            std::fs::write(
-                app.root().join(".env"),
-                format!("{CLOUD_ENV}={cloud}\nDATABASE_URL={url}{suffix}\n"),
-            )
-            .unwrap();
+            let mut dotenv = format!("DATABASE_URL={url}{suffix}\n");
+            if let Some(value) = managed {
+                dotenv.push_str(&format!("{CLOUD_ENV}={value}\n"));
+            }
+            if let Some(value) = platform {
+                dotenv.push_str(&format!("{PLATFORM_CLOUD_ENV}={value}\n"));
+            }
+            std::fs::write(app.root().join(".env"), dotenv).unwrap();
             let result = app.get("/v2/cloud-database").await.unwrap();
             result.assert_see_html(if cloud {
                 "cloud database connected"

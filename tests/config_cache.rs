@@ -6,6 +6,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+const CLOUD_ENV: &str = "MANAGED_CLOUD";
+const PLATFORM_CLOUD_ENV: &str = "LARAVEL_CLOUD";
+
 struct AppRoot(PathBuf);
 
 impl AppRoot {
@@ -30,7 +33,9 @@ impl AppRoot {
             .env("APP_BASE_PATH", &self.0)
             .env_remove("APP_ENV")
             .env_remove("APP_NAME")
-            .env_remove("APP_CONFIG_CACHE");
+            .env_remove("APP_CONFIG_CACHE")
+            .env_remove(CLOUD_ENV)
+            .env_remove(PLATFORM_CLOUD_ENV);
         if let Some(path) = override_path {
             command.env("APP_CONFIG_CACHE", path);
         }
@@ -89,6 +94,26 @@ fn artisan_freezes_configuration_until_cleared_and_bypasses_dotenv_on_cache_hit(
     fs::write(&base, "APP_ENV=production\nAPP_NAME=Updated\n").unwrap();
     success(root.run(&["config:clear"], None));
     assert!(success(root.run(&["env"], None)).contains("production"));
+}
+
+#[test]
+fn artisan_caches_the_managed_cloud_setting_with_explicit_opt_out() {
+    let root = AppRoot::new();
+    let dotenv = root.0.join(".env");
+    let read = || -> serde_json::Value {
+        serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap()
+    };
+
+    fs::write(&dotenv, format!("{PLATFORM_CLOUD_ENV}=1\n")).unwrap();
+    success(root.run(&["config:cache"], None));
+    assert_eq!(read()["app"]["managed_cloud"], true);
+
+    fs::write(&dotenv, format!("{CLOUD_ENV}=0\n{PLATFORM_CLOUD_ENV}=1\n")).unwrap();
+    let show = || success(root.run(&["config:show", "app.managed_cloud"], None));
+    assert_eq!(show().trim(), "app.managed_cloud  true");
+    success(root.run(&["config:cache"], None));
+    assert_eq!(read()["app"]["managed_cloud"], false);
+    assert_eq!(show().trim(), "app.managed_cloud  false");
 }
 
 #[test]

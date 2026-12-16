@@ -98,3 +98,12 @@
 
 在 `7cc966113` 的隔离快照实测应用集成测试 15 项通过。真实 Artisan 进程在启用和关闭 ANSI 时均只输出一行引语，默认调度清单不包含 `inspire`。截图版的品牌检查与三语文档内容检查通过。
 Rust 格式检查和全仓严格 Clippy 在同一截图版本通过。
+
+## 托管平台模式的配置名与优先级
+
+以 `4a21124f1` 为基线。按用户指定用 `MANAGED_CLOUD` 和 `app.managed_cloud` 表达托管平台模式。保留固定版的平台注入变量 `LARAVEL_CLOUD`，只在主变量未设置时读取。显式 `0` 或空值关闭，已设置的非法值按实际键报错。HTTP 延用已解析配置和显式代理策略，数据库沿用原凭据解析规则。完整安装预检透传两个环境变量。配置缓存记录构建时的配置，变更后用 `config:cache` 重建并重启常驻进程。
+
+- macOS 隔离源码经构建守卫运行 `cargo test --locked -p openrust -p openrust-framework --test config_cache --test trusted_proxies --test config_section_replacement`。配置缓存 4 项、代理 12 项、框架配置 6 项通过。真实 Artisan 进程验证 `config:cache`、`config:show app.managed_cloud` 和重建前后的值。HTTP 回归覆盖新旧值冲突、空值、非法值及显式代理策略。
+- 经 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 启动 MySQL 8.4.13、PostgreSQL 18.7 独立实例。设置 `REQUIRE_DATABASE_CLOUD=1` 和临时凭据 URL，分别执行 `typed_database_cloud_url_authenticates_over_http`，默认和原生驱动均覆盖显式启用、显式关闭、平台变量回退及两者均未设置。启用时用含空格及加号的夹具凭据连接成功，关闭时该 URL 的凭据被拒绝。未访问用户数据库或真实托管平台。
+- 三语文档站构建通过。各语种检查 117 个导航章节及 119 份 Markdown，保留已有的分块大小提示。品牌检查通过，品牌文件名为 0，正文保留 91 行，16 项检查脚本回归通过。
+- 格式检查及全仓 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过，格式修正后复跑上述 22 项 Rust 测试及严格 Clippy 均通过。
