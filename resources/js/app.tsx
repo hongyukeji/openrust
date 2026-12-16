@@ -1,4 +1,4 @@
 import '../css/app.css';
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp } from 'openrust-inertia-react';
 
 void createInertiaApp({ serverHead: true });

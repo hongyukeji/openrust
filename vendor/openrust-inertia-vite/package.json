@@ -1,0 +1,40 @@
+{
+  "name": "openrust-inertia-vite",
+  "version": "3.8.0",
+  "license": "MIT",
+  "description": "Vite plugin for Inertia.js with SSR dev mode support.",
+  "contributors": [
+    "Pascal Baljet <pascal@laravel.com>"
+  ],
+  "homepage": "https://inertiajs.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/inertiajs/inertia.git",
+    "directory": "packages/vite"
+  },
+  "bugs": {
+    "url": "https://github.com/inertiajs/inertia/issues"
+  },
+  "files": [
+    "dist",
+    "types",
+    "NOTICE.md"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "tinyglobby": "^0.2.15",
+    "openrust-inertia-core": "3.8.0"
+  },
+  "peerDependencies": {
+    "vite": "^7.0.0 || ^8.0.0"
+  },
+  "private": true
+}

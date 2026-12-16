@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head } from 'openrust-inertia-react';
 
 type ErrorProps = {
     error: {

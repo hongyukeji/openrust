@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import inertia from '@inertiajs/vite';
+import inertia from 'openrust-inertia-vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { assets } from '../../vite.server';

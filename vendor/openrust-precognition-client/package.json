@@ -1,0 +1,45 @@
+{
+  "name": "openrust-precognition-client",
+  "version": "2.1.1",
+  "description": "Laravel Precognition.",
+  "keywords": [
+    "laravel",
+    "precognition"
+  ],
+  "homepage": "https://github.com/laravel/precognition",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/laravel/precognition"
+  },
+  "license": "MIT",
+  "author": "Laravel",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./axios": {
+      "types": "./dist/http/axiosAdapter.d.ts",
+      "default": "./dist/http/axiosAdapter.js"
+    }
+  },
+  "files": [
+    "/dist",
+    "NOTICE.md"
+  ],
+  "dependencies": {
+    "es-toolkit": "^1.32.0"
+  },
+  "peerDependencies": {
+    "axios": "^1.4.0"
+  },
+  "peerDependenciesMeta": {
+    "axios": {
+      "optional": true
+    }
+  },
+  "private": true
+}

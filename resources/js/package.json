@@ -2,12 +2,14 @@
     "private": true,
     "type": "module",
     "dependencies": {
-        "@inertiajs/react": "3.8.0",
+        "openrust-inertia-react": "file:../../vendor/openrust-inertia-react",
+        "openrust-inertia-core": "file:../../vendor/openrust-inertia-core",
+        "openrust-precognition-client": "file:../../vendor/openrust-precognition-client",
         "react": "19.3.0",
         "react-dom": "19.3.0"
     },
     "devDependencies": {
-        "@inertiajs/vite": "3.8.0",
+        "openrust-inertia-vite": "file:../../vendor/openrust-inertia-vite",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.1.1",

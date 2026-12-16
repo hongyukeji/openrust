@@ -81,10 +81,10 @@ Override `FormRequest::validation_rules(&self, request: &Request)` to select rul
 
 ## JavaScript helper
 
-Use version `2.0.0` of the JavaScript client shown below to validate a form before submission.
+Use version `2.1.1` of the JavaScript client shown below to validate a form before submission.
 
 ```js
-import { client } from 'laravel-precognition';
+import { client } from 'openrust-precognition-client';
 
 await client.post('/api/users', { name: 'Ada' }, {
     only: ['name'],

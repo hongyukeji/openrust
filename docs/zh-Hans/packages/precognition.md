@@ -81,10 +81,10 @@ async fn update_device(Valid(device): Valid<UpdateDevice>) -> String {
 
 ## JavaScript helper
 
-使用下方示例中的 JavaScript 客户端 `2.0.0`，在提交表单前向验证路由发送请求。
+使用下方示例中的 JavaScript 客户端 `2.1.1`，在提交表单前向验证路由发送请求。
 
 ```js
-import { client } from 'laravel-precognition';
+import { client } from 'openrust-precognition-client';
 
 await client.post('/api/users', { name: 'Ada' }, {
     only: ['name'],
