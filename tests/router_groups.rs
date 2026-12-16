@@ -416,10 +416,35 @@ impl Middleware for ContextSession {
                     assert!(Session::of(&previous).is_none());
                 })
                 .await;
+            let mut cancelled_context = None;
+            {
+                let mut resolution = Box::pin(request.with_container(async {
+                    let context = Context::current().unwrap();
+                    assert_eq!(
+                        Session::of(&context).unwrap().get::<bool>("retained"),
+                        Some(true)
+                    );
+                    cancelled_context = Some(context);
+                    std::future::pending::<()>().await;
+                }));
+                std::future::poll_fn(|cx| {
+                    assert!(resolution.as_mut().poll(cx).is_pending());
+                    std::task::Poll::Ready(())
+                })
+                .await;
+            }
+            let cancelled_context = cancelled_context.unwrap();
+            cancelled_context
+                .clone()
+                .scope(async {
+                    assert!(Session::of(&cancelled_context).is_none());
+                })
+                .await;
             request
                 .with_container(async {
                     assert!(Session::of(&previous).is_none());
-                    assert!(Session::of(&Context::current().unwrap()).is_some());
+                    let session = Session::of(&Context::current().unwrap()).unwrap();
+                    session.try_put("after_cancellation", true).unwrap();
                 })
                 .await;
             Ok(next.run(request).await)
@@ -455,7 +480,10 @@ async fn context_session_remains_writable_after_scheduling_cleanup() {
         .body(Body::empty())
         .unwrap();
     let response = app.call(request).await.unwrap();
-    response.assert_ok().assert_session_has("retained", true);
+    response
+        .assert_ok()
+        .assert_session_has("retained", true)
+        .assert_session_has("after_cancellation", true);
 }
 
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {

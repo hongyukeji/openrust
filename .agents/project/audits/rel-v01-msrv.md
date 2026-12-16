@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，`756552949` 加本批回归，WSL2 Ubuntu 24.04、Rust 1.99.0、锁定依赖。经守卫 `rel-v01-linux-router-groups` 运行 `cargo test --locked -p openrust --test router_groups`，8 项通过。中间件主动取消正在借用请求的 `Request::with_container` future，验证旧上下文失效，同一请求重新借用后仍能写入会话，最终响应保存原数据与取消后的写入。此次使用应用 HTTP 测试入口和数组会话驱动，真实连接断开和其他会话驱动复验仍待补齐。日志 `target/tmp/rel-v01-linux-tools/router-groups.log`。
+
 2026-12-17，同一 Windows x64 完整预设独立归档经守卫 `rel-win-full-password`，使用隔离 MySQL 8.4.13 和 Redis 8 补验 P0-05。一个账号在独立 Cookie 容器中登录两次，其中一个会话通过副本一修改密码，返回 200。修改前建立的另一会话随后从副本二读取资料返回 401。副本二拒绝旧密码并返回 422，使用新密码登录后可从副本一读取该账号资料。双账号隔离、头像清理和双因素场景同时通过。日志 `target/tmp/rel-win-full-fea/smoke-password.log`。
 
 2026-12-17，Windows x64 完整预设独立归档经守卫 `rel-win-full-isolation` 使用隔离 MySQL 8.4.13、Redis 8 和两个实际应用进程，补验 P0-05 的用户会话隔离。两个独立 Cookie 容器分别注册账号，交换应用副本后资料页仍只显示对应账号的邮箱。第二个账号在副本一注销，随后从副本二获取资料返回 401，第一个账号仍可在副本一读取自己的资料。头像清理和双因素回归同时通过。日志 `target/tmp/rel-win-full-fea/smoke-isolation.log`。

@@ -150,7 +150,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。
 - [ ] LR-02：三库运行 native_user_provider，复验改密后用户消失、重新启用与会话失效。
-- [ ] LR-02：复验 Context::scope 会话子任务、请求取消、旧上下文撤销及再次借用隔离。
+- [ ] LR-02：数组会话已在应用中间件复验 Context::scope 子任务、请求借用取消、旧上下文撤销及再次借用。继续真实连接断开和其他会话驱动复验。
 - [ ] LR-02：运行 context_session_remains_writable_after_scheduling_cleanup；核对独立任务上下文、不同请求、其他用户、多设备和保存失败不清理。
 - [ ] LR-02：运行 router_groups 的 flash_key_lists_are_validated_before_expiring_session_data，核对两轮保存与恢复。
 - [ ] LR-02：运行 router_groups 的 only_the_final_redirect_flashes_data，复验 Inertia、表单错误袋和跨请求过期。
