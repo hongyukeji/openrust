@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 的默认应用已在 WSL2 以 Rust 1.99.0 编译并通过 Unix 套接字运行 Artisan，实测空库拒绝、授权建库、迁移重跑和快照恢复。三语迁移和查询文档已同步原生驱动行为，站点构建和 Edge 浏览器验收通过。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 2026-12-17，从 `main` 的 `6006f322b` 接续。三语文档构建和版本快照测试通过，Edge 在根路径及 `/docs/` 的三语桌面和移动验收通过。P0-03 使用 WSL2 Rust 1.99.0 实跑 MySQL 8.4 原生 Unix 套接字、TCP 明文回退及 TLS 拒绝两项。继续 Artisan 建库、迁移、快照与原生平台验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 2026-12-17，Docker Compose 容器直接使用服务名 `app`、`nginx`、`postgres`、`mysql`、`redis`，移除 `APP_NAME` 前缀。见 [Docker 指南](guides/docker.md)。
