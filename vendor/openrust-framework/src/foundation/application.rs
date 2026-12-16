@@ -123,6 +123,7 @@ pub(super) struct ApplicationState {
     testing_environment: AtomicBool,
     pub(super) container: Arc<Container>,
     providers: Mutex<Vec<Box<dyn ServiceProvider>>>,
+    provider_config_order: Vec<bool>,
     configured_providers: Providers,
     loaded_providers: Mutex<HashSet<&'static str>>,
     registered_runners: Mutex<Vec<Arc<dyn Runner>>>,
@@ -970,9 +971,18 @@ impl Application {
                 effective_providers.push(provider);
             }
         }
-        let (deferred, providers): (Vec<_>, Vec<_>) = effective_providers
-            .into_iter()
-            .partition(|provider| provider.is_deferred());
+        let mut deferred = Vec::new();
+        let mut providers = Vec::new();
+        let mut provider_config_order = Vec::with_capacity(effective_providers.len());
+        for provider in effective_providers {
+            let is_deferred = provider.is_deferred();
+            provider_config_order.push(is_deferred);
+            if is_deferred {
+                deferred.push(provider);
+            } else {
+                providers.push(provider);
+            }
+        }
         let exceptions = Arc::new(Handler::new(exceptions, Arc::downgrade(&container)));
         container
             .instance::<dyn ExceptionHandler>(exceptions.clone())
@@ -998,6 +1008,7 @@ impl Application {
             testing_environment: AtomicBool::new(false),
             container,
             providers: Mutex::new(providers),
+            provider_config_order,
             configured_providers: Providers(configured_providers),
             loaded_providers: Mutex::default(),
             registered_runners: Mutex::default(),
@@ -1592,13 +1603,22 @@ impl Application {
         if let Some(crates) = self.shared.service_crates.get() {
             crate::config::load_sections(&repository, environment, crates)?;
         }
-        for provider in self
-            .shared
-            .providers
-            .lock()
-            .expect("服务提供者锁中毒")
-            .iter()
-        {
+        let providers = self.shared.providers.lock().expect("服务提供者锁中毒");
+        let mut eager = providers.iter();
+        let mut deferred_index = 0;
+        for is_deferred in &self.shared.provider_config_order {
+            if *is_deferred {
+                self.shared
+                    .deferred
+                    .get()
+                    .expect("延迟服务提供者已装配")
+                    .configure(deferred_index, &repository, environment)?;
+                deferred_index += 1;
+                continue;
+            }
+            let Some(provider) = eager.next() else {
+                break;
+            };
             provider
                 .config(&repository, environment)
                 .map_err(|source| ConfigError::ProviderConfiguration {

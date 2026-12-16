@@ -123,3 +123,60 @@ fn synchronous_provider_configuration_errors_stop_before_callbacks() {
     assert!(error.to_string().contains("fixture configuration failed"));
     assert!(!*invoked.borrow());
 }
+
+#[tokio::test]
+async fn deferred_startup_configuration_preserves_order_and_lazy_factory() {
+    use openrust::{container::ServiceKey, contracts::support::DeferrableProvider};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Deferred;
+    struct DeferredService;
+    impl DeferrableProvider for Deferred {
+        fn provides() -> Vec<ServiceKey> {
+            vec![ServiceKey::typed::<DeferredService>()]
+        }
+    }
+    impl ServiceProvider for Deferred {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                assert_eq!(
+                    app.config()?.get("startup_probe.result"),
+                    Some(json!("eager"))
+                );
+                app.container().instance(Arc::new(DeferredService))?;
+                Ok(())
+            })
+        }
+    }
+    struct Eager;
+    impl ServiceProvider for Eager {
+        fn config(&self, config: &dyn Repository, _: &Environment) -> ProviderResult {
+            assert_eq!(config.get("startup_probe.result"), Some(json!("deferred")));
+            config.set("startup_probe.result", json!("eager"))?;
+            Ok(())
+        }
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let instances = calls.clone();
+    let provider = openrust::support::DeferredProvider::new(move || {
+        instances.fetch_add(1, Ordering::Relaxed);
+        Deferred
+    })
+    .with_config(|config, _| {
+        config.set("startup_probe.result", json!("deferred"))?;
+        Ok(())
+    });
+    let mut app = Application::configure_at(std::env::current_dir().unwrap())
+        .with_providers(vec![Box::new(provider), Box::new(Eager)])
+        .with_auth(|_, config| {
+            assert_eq!(config.get("startup_probe.result"), Some(json!("eager")));
+        })
+        .try_create()
+        .unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    app.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    app.make::<DeferredService>().await.unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}

@@ -35,6 +35,7 @@ tokio::task_local! { static CURRENT: Vec<usize>; }
 
 struct Slot {
     provider: AsyncMutex<Option<Box<dyn ServiceProvider>>>,
+    factory_configuration: Option<Box<dyn ServiceProvider>>,
     factory: Option<Arc<ProviderFactory>>,
     keys: Vec<ServiceKey>,
     events: Vec<&'static str>,
@@ -163,14 +164,15 @@ impl ProviderRepository {
             let events = provider.when();
             let factory = provider.deferred_factory();
             let name = provider.name();
-            let provider = if factory.is_some() {
-                None
+            let (provider, factory_configuration) = if factory.is_some() {
+                (None, Some(provider))
             } else {
-                Some(provider)
+                (Some(provider), None)
             };
             let slot = Arc::new(Slot {
                 name,
                 factory,
+                factory_configuration,
                 keys: keys.clone(),
                 events,
                 provider: AsyncMutex::new(provider),
@@ -194,6 +196,31 @@ impl ProviderRepository {
     }
     pub(super) fn is_empty(&self) -> bool {
         self.services.is_empty()
+    }
+
+    pub(super) fn configure(
+        &self,
+        index: usize,
+        config: &dyn crate::contracts::config::Repository,
+        env: &crate::config::Environment,
+    ) -> Result<(), crate::config::ConfigError> {
+        let slot = &self.ordered[index];
+        let configuration_error = |source| crate::config::ConfigError::ProviderConfiguration {
+            name: slot.name,
+            source,
+        };
+        if let Some(provider) = &slot.factory_configuration {
+            return provider.config(config, env).map_err(configuration_error);
+        }
+        let provider = slot
+            .provider
+            .try_lock()
+            .map_err(|err| configuration_error(Box::new(err)))?;
+        provider
+            .as_ref()
+            .expect("deferred provider instance is retained")
+            .config(config, env)
+            .map_err(configuration_error)
     }
 
     pub(super) fn register_load_events(
