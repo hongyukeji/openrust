@@ -120,8 +120,7 @@ impl Syntax {
 
     fn can_start(self, token: &str) -> bool {
         static UPPERCASE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{Lu}").unwrap());
-        static ARABIC: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"^\p{Script=Arabic}").unwrap());
+        static ARABIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{Arabic}").unwrap());
         match self {
             Self::Uppercase => UPPERCASE.is_match(token),
             Self::Arabic => ARABIC.is_match(token),

@@ -1,5 +1,13 @@
 # 注册清单入口的 IDE 可见性
 
+## 2026-12-17 RustRover 2026.3.2 复验与旧版绕行清理
+
+macOS 上用 RR-263.8311.220 的 `inspect.sh`、Project Default 和独立索引分别扫描 OpenRust `e234c6cad` 与 Laravel Rust v0.3.0 `e67594d1f` 的核心 `config` 目录。日志均覆盖 `config/mod.rs`，两份 XML 报告均未在该文件报 ERROR。保留 `Section<T>(Arc<T>)` 和同名派生宏。此次 IDE 复验范围仅限配置目录。
+
+复核 `8b5e70485` 后移除 `Model::Key` 重复的 `Sized` 约束，联结测试通过 `MorphKey` 的 `PartialEq` 直接比较并保留模型类型断言。恢复下表已验证等价的 Unicode 正则简写。保留固定词库的重试策略及耗尽断言。
+
+Rust 1.100.0 通过构建守卫执行 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。使用 `RUST_MIN_STACK=33554432` 执行 `cargo test --locked -p openrust-framework --test faker_text --test faker_identity --test database_typed_eager --test config_section_env --test middleware_functions -- --skip mysql --skip postgres`，128 项通过，覆盖 SQLite 内存库和 HTTP，过滤 3 项外部数据库测试。
+
 ## 2026-12-16 Rust 文件的 48 条 ERROR 逐项复核
 
 从 `484a390d4` 快进到 `36cb7c1b0`，包含 `c1bf0631d` 和后续原生数据库改动。RustRover 2026.2.4 使用独立索引、Project Default 和原有 37 个 Cargo 成员配置。全仓扫描前对比全部 6,938 个跟踪文件，按 XML 中实际标记 ERROR 的 Rust 文件统计。同组行号沿用上次报告以便复查，新增诊断另算。没有改检查配置、依赖或公开名称。

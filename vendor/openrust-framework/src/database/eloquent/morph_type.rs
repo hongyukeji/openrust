@@ -45,7 +45,7 @@ pub trait Morph: Clone + fmt::Debug + Serialize + Send + Sync + Sized + 'static 
 pub trait Variant<M>: From<M> {}
 
 #[doc(hidden)]
-pub trait MorphModel: Model<Key: Serialize + Sized> {
+pub trait MorphModel: Model<Key: Serialize> {
     const __MORPH_NAME: &'static str;
 
     fn __morph_key(&self) -> &Self::Key;

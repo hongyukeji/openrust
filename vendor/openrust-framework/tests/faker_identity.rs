@@ -848,7 +848,7 @@ fn east_asian_company_names_follow_their_locale_templates() {
     let taiwan = fake(Some("zh-Hant")).unwrap();
     let japan = fake(Some("ja-JP")).unwrap();
     let korea = fake(Some("ko-KR")).unwrap();
-    let hangul = Regex::new(r"^(\(주\)|\(유\))?\p{Script=Hangul}+$").unwrap();
+    let hangul = Regex::new(r"^(\(주\)|\(유\))?\p{Hangul}+$").unwrap();
 
     for _ in 0..128 {
         let name = mainland.company();
@@ -1552,10 +1552,9 @@ fn south_and_southeast_asian_companies_keep_pinned_formats() {
         "Sdn Bhd",
         "Sdn. Bhd.",
     ];
-    let thai = Regex::new(r"^[\p{Script=Thai} ]+ Ltd$").unwrap();
+    let thai = Regex::new(r"^[\p{Thai} ]+ Ltd$").unwrap();
     let slogan =
-        Regex::new(r"^(เชื่อมต่อ|สรรสร้าง|เชื่อมโยง|ส่งเสริม|เปลี่ยน|ประสาน|พัฒนา)[\p{Script=Thai}0-9 ]+$")
-            .unwrap();
+        Regex::new(r"^(เชื่อมต่อ|สรรสร้าง|เชื่อมโยง|ส่งเสริม|เปลี่ยน|ประสาน|พัฒนา)[\p{Thai}0-9 ]+$").unwrap();
 
     for _ in 0..128 {
         let value = indonesia.company();
@@ -4892,8 +4891,8 @@ fn serbian_address_scripts_and_montenegrin_spacing_match_their_providers() {
     let cyrillic = fake(Some("sr-Cyrl-RS")).unwrap();
     let latin = fake(Some("sr-Latn-RS")).unwrap();
     let montenegrin = fake(Some("me-ME")).unwrap();
-    let cyrillic_city = Regex::new(r"^[\p{Script=Cyrillic} -]+$").unwrap();
-    let latin_city = Regex::new(r"^[\p{Script=Latin} -]+$").unwrap();
+    let cyrillic_city = Regex::new(r"^[\p{Cyrillic} -]+$").unwrap();
+    let latin_city = Regex::new(r"^[\p{Latin} -]+$").unwrap();
     let address = Regex::new(r"^.+ [1-9][0-9] [0-9]{5} .+$").unwrap();
     for (faker, script, prefix) in [
         (&serbian, &cyrillic_city, "Булевар"),
@@ -4942,7 +4941,7 @@ fn hungarian_addresses_preserve_city_tiers_and_secondary_addresses() {
 #[test]
 fn absent_address_provider_uses_us_layout_without_switching_person_locale() {
     let address = Regex::new(r"^[1-9][0-9]{2,4} .+\n.+, [A-Z]{2} [0-9]{5}(?:-[0-9]{4})?$").unwrap();
-    let cyrillic = Regex::new(r"\p{Script=Cyrillic}").unwrap();
+    let cyrillic = Regex::new(r"\p{Cyrillic}").unwrap();
     for locale in ["bg-BG", "cy-GB", "zz-ZZ"] {
         let faker = fake(Some(locale)).unwrap();
         let mut postcode_forms = [false; 2];
