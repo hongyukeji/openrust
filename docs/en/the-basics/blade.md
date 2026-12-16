@@ -122,7 +122,7 @@ HTTP rendering uses the existing asynchronous request bridge for async factories
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">Docs</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">Docs</a>
 ```
 
 ### HTML Entity Encoding {#html-entity-encoding}
@@ -515,7 +515,7 @@ Use `@hasSection` or `@sectionMissing`, closed with `@endif`, to test section co
 Use `@extendsFirst` to select the first available layout. Both inheritance directives accept a map of explicit view data. Use `@append` or `@overwrite` to change how the current section is stored. `@stop` closes a section like `@endsection`.
 
 ```html
-@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'OpenRust'])
+@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'Example Site'])
 ```
 
 ## Forms {#forms}

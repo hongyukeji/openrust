@@ -306,7 +306,7 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
             Ok([
                 (
                     "app".into(),
-                    json!({"key":"a".repeat(32),"timezone":"Asia/Shanghai","name":"OpenRust App"}),
+                    json!({"key":"a".repeat(32),"timezone":"Asia/Shanghai","name":"Example Site"}),
                 ),
                 (
                     "cache".into(),
@@ -419,7 +419,7 @@ async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() 
                 response["qr"]
                     .as_str()
                     .unwrap()
-                    .contains("issuer=OpenRust%20App")
+                    .contains("issuer=Example%20Site")
             );
             let row = db
                 .table("fortify_factor_users")

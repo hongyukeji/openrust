@@ -1253,7 +1253,7 @@ Use `ListenerRegistry::listen_queued::<YourEvent>` with a stable listener ID and
 
 ## Managed queues
 
-The `Cloud` facade reads the application environment snapshot. `hosted()` requires `MANAGED_CLOUD=1`; `uses_managed_queues()` checks `queue.connections.cloud.driver`, independently of the default queue connection. `queue()` returns the actual managed SQS connection, and `is_managed_queue("priority")` checks its configured queue names strictly.
+The `Cloud` facade reads the application environment snapshot. `hosted()` uses the same `MANAGED_CLOUD` boolean parsing as startup. Values such as `1`, `true`, `on`, and `yes` enable managed mode. An unset or empty value disables it. `uses_managed_queues()` checks `queue.connections.cloud.driver`, independently of the default queue connection. `queue()` returns the actual managed SQS connection, and `is_managed_queue("priority")` checks its configured queue names strictly.
 
 Cloud macros execute synchronously. Their owned argument and return values only require `Any`; thread-local values such as `Rc<Cell<_>>` stay on the calling thread. Registered callbacks must still be `Send + Sync` because the application shares the registry across workers.
 

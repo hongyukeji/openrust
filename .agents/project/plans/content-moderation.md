@@ -62,7 +62,7 @@ Webhook计划第14节已按用户要求将客户端／服务端的同一实现�
 | 图像能力 | [image 模块](../../../vendor/openrust-framework/src/image/mod.rs) | 安全解析、格式／动画覆盖和资源上限；已有编解码能力不等于已有审核模型 |
 | 容器／配置／调度 | 按既有 Provider、包发现、配置缓存和 Scheduler 装配 | HTTP、独立 Artisan、常驻 Worker 中均可用，不能依赖父进程注册闭包 |
 
-旧版 `openrust-v0.x` 的本轮初筛未确认可复用的审核模块；实施前依规范复查相关源码及测试，不复制旧业务示例或把名称命中当成能力。
+复用前核对 `vendor/openrust-content-moderation/` 的源码、测试和实际调用方，按当前契约验证审核能力。
 
 ## 3. 调研记录与采用裁决
 

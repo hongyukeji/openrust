@@ -1253,7 +1253,7 @@ if let Some(sizes) = manager.sizes(&connection, "emails").await? {
 
 ## 託管佇列
 
-`Cloud` 門面讀取應用的環境快照。`hosted()` 僅在 `MANAGED_CLOUD=1` 時回傳真；`uses_managed_queues()` 獨立檢查 `queue.connections.cloud.driver`，不依賴預設佇列連線。`queue()` 回傳實際的託管 SQS 連線，`is_managed_queue("priority")` 嚴格比對設定中的佇列名稱。
+`Cloud` 門面讀取應用的環境快照。`hosted()` 和啟動流程使用相同的 `MANAGED_CLOUD` 布林解析。`1`、`true`、`on` 和 `yes` 都可啟用託管模式。未設定或值為空時關閉。`uses_managed_queues()` 獨立檢查 `queue.connections.cloud.driver`，不依賴預設佇列連線。`queue()` 回傳實際的託管 SQS 連線，`is_managed_queue("priority")` 嚴格比對設定中的佇列名稱。
 
 Cloud 巨集同步執行，擁有所有權的參數和回傳值只要求 `Any`；`Rc<Cell<_>>` 等執行緒區域值保留在呼叫執行緒。應用會跨 Worker 共用登錄表，因此登錄回呼仍須滿足 `Send + Sync`。
 

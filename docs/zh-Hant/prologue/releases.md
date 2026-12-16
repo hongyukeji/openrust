@@ -10,7 +10,7 @@
 
 修改套件版本後需要重新建置；使用設定快取的應用程式還需重新產生快取，以更新預設的 `app.version`。明確設定的 `APP_VERSION` 仍由應用程式自行管理。
 
-儲存庫預設應用程式也繼承此版本。業務應用程式可以單獨宣告自己的 `[package].version`；`app.version` 預設取該應用程式的 Cargo 套件版本，也可由 `APP_VERSION` 覆寫。`App::version()` 和 Artisan `--version` 傳回框架套件版本。第三方 vendor 套件保留上游版本。文件的 `master`／`v0.x` 選單表示原始碼分支，並非應用程式版本。
+儲存庫預設應用程式也繼承此版本。業務應用程式可以單獨宣告自己的 `[package].version`；`app.version` 預設取該應用程式的 Cargo 套件版本，也可由 `APP_VERSION` 覆寫。`App::version()` 和 Artisan `--version` 傳回框架套件版本。第三方 vendor 套件保留上游版本。文件預設顯示 `main`。從版本選單切換到 `0.x` 時，會保留目前的語言和章節。
 
 各套件目前宣告 `publish = false`，統一版本不會自動啟用註冊表發布。原始碼安裝保留 workspace 清單；Cargo 產生的 `.crate` 封存會將繼承中繼資料解析為自身清單中的值。單獨複製成員目錄不會包含其 workspace 中繼資料。容器映像標籤仍透過 `APP_IMAGE_VERSION` 設定，見[部署指南](../getting-started/deployment.md)。
 
@@ -30,7 +30,7 @@
 
 選用 feature `ai` 啟用 SDK。`ai-gateway` 同時啟用 SDK 與閘道，閘道路由由 `AI_GATEWAY_ENABLED=true` 開啟。Windows x64 Release 已驗證關閉兩項 feature、僅啟用 SDK，以及編譯閘道後關閉和開啟路由四種模式。本機 HTTP、Artisan 和 SQLite 驗收涵蓋發佈遷移、工具與媒體佇列。供應商能力取決於部署所用帳號和模型。參見 [AI SDK 與閘道指南](../ai/ai-sdk.md)。
 
-應用程式開發者可在儲存庫的[更新記錄](https://github.com/hongyukeji/openrust/blob/master/CHANGELOG.md)查看變更。遷移現有應用程式前請查閱[升級指南](upgrade.md)。
+應用程式開發者可在儲存庫的[更新記錄](https://github.com/hongyukeji/openrust/blob/main/CHANGELOG.md)查看變更。遷移現有應用程式前請查閱[升級指南](upgrade.md)。
 
 ## 相依安全
 

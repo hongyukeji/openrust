@@ -608,7 +608,7 @@ mod process {
             "-days",
             "2",
             "-subj",
-            "/CN=OpenRust Probe CA",
+            "/CN=gRPC Probe CA",
             "-keyout",
             "ca.key",
             "-out",

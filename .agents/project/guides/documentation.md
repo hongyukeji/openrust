@@ -33,7 +33,11 @@ npm run preview
 
 ## 版本入口
 
-文档分支菜单和 Rustdoc 入口在 `.vitepress/config.mjs` 的 `publication` 中配置；`master`／`v0.x` 是源码分支标签。框架发布版本的唯一入口是根 `Cargo.toml` 的 `[workspace.package].version`。三语发布页通过 VitePress 原生 `framework-version` region 引用该值，保留根清单的 region 注释，无需另写数字或增加版本解析器。业务应用可独立声明 `[package].version`；第三方 vendor 版本不随框架修改。修改版本后运行 `cargo metadata --format-version 1` 刷新锁文件，再执行构建、验收和发布说明检查；已有历史版本记录不批量替换。
+`.vitepress/config.mjs` 的 `publication.versions` 首项 `main` 是默认版本，沿用原有网址。`0.x` 使用站点根目录下的 `0.x/`，例如 `/docs/0.x/zh-Hans/`。切换版本会保留语言、章节、查询参数和锚点。版本名称独立于 Git 分支。
+
+本地开发用 `?version=0.x` 预览菜单。普通构建用当前内容生成两个入口。发布独立版本时，将对应版本用同一主题构建的单版本静态文件放在 `DOCS_SNAPSHOTS/<版本>/` 下，直接包含 `index.html`、三语目录及资源。设置 `DOCS_SNAPSHOTS` 为快照根目录的绝对路径后运行 `npm run build`。以后发布 `1.x`、`2.x` 时，在 `main` 后按新到旧加入版本名并提供各版快照。
+
+框架发布版本的唯一入口是根 `Cargo.toml` 的 `[workspace.package].version`。三语发布页通过 VitePress 原生 `framework-version` region 引用该值，保留根清单的 region 注释，无需另写数字或增加版本解析器。业务应用可独立声明 `[package].version`；第三方 vendor 版本不随框架修改。修改版本后运行 `cargo metadata --format-version 1` 刷新锁文件，再执行构建、验收和发布说明检查；已有历史版本记录不批量替换。
 
 ## 文档内容检查
 

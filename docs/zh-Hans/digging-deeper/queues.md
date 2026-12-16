@@ -1253,7 +1253,7 @@ if let Some(sizes) = manager.sizes(&connection, "emails").await? {
 
 ## 托管队列
 
-`Cloud` 门面读取应用的环境快照。`hosted()` 仅在 `MANAGED_CLOUD=1` 时返回真；`uses_managed_queues()` 独立检查 `queue.connections.cloud.driver`，不依赖默认队列连接。`queue()` 返回实际的托管 SQS 连接，`is_managed_queue("priority")` 严格匹配配置中的队列名。
+`Cloud` 门面读取应用的环境快照。`hosted()` 和启动流程使用相同的 `MANAGED_CLOUD` 布尔解析。`1`、`true`、`on` 和 `yes` 都可启用托管模式。未设置或值为空时关闭。`uses_managed_queues()` 独立检查 `queue.connections.cloud.driver`，不依赖默认队列连接。`queue()` 返回实际的托管 SQS 连接，`is_managed_queue("priority")` 严格匹配配置中的队列名。
 
 Cloud 宏同步执行，拥有所有权的参数和返回值只要求 `Any`；`Rc<Cell<_>>` 等线程局部值保留在调用线程。应用会跨 Worker 共享注册表，因此注册回调仍须满足 `Send + Sync`。
 

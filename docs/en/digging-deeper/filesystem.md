@@ -378,10 +378,10 @@ fn register_and_load(path: &Path) -> FileResult<()> {
         // 中文参数说明：回调是编译进应用的 Rust 函数。
         Ok(format!("Hello {name}: {}", files.exists("Cargo.toml")))
     })?;
-    let value: String = File::get_require(path, "OpenRust".to_owned())?;
+    let value: String = File::get_require(path, "Ada".to_owned())?;
     let once: RequiredFile<String> = File::require_once(path, "ignored".to_owned())?;
     assert_eq!(once, RequiredFile::AlreadyIncluded);
-    assert!(value.starts_with("Hello OpenRust"));
+    assert!(value.starts_with("Hello Ada"));
     Ok(())
 }
 ```

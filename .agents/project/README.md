@@ -4,7 +4,7 @@
 
 - OpenRust 提供 Rust 应用骨架和框架源码。两部分均优先对齐官方 Laravel Rust，Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的能力与行为。对齐以固定版本的源码、文档和测试为依据。 [固定上游版本](plans/laravel-rebuild-baseline.md) · [项目规范](conventions.md#上游参考)
 - 对齐审计按所属类型与公开入口逐项核对；扫描只提供线索，绕行暴露的缺口须同步处理，未完成逐项裁决和验收不得宣称模块完整对齐。见[对齐审计与缺口闭环](conventions.md#对齐审计与缺口闭环)。
-- 每个功能簇实现前，先检查 `openrust-v0.x` 的对应实现和测试，提取符合当前契约的代码和回归用例。见[旧版实现复用](conventions.md#旧版实现复用)。
+- 每个功能簇实现前，按[主线实现复用](conventions.md#主线实现复用)核对 `main` 上的源码、测试和实际调用方。历史验收记录仅供追溯。
 - 先按正式版确定目录、命名空间、公开名称、Artisan 契约和文档入口，再按交付计划的依赖顺序实现。分别记录骨架定稿、实现完成和验收通过。见[骨架与开发顺序](conventions.md#骨架与开发顺序)。
 - 默认应用 Provider 不提前接入可选扩展或示例业务；包服务与迁移归所属包 Provider，经已有包发现启用。见[默认应用与扩展装配](conventions.md#默认应用与扩展装配)。
 - 应用代码放在根应用的对应目录，框架源码放在 `vendor/openrust-framework/`。测试代码单独放在所属应用或 crate 的 `tests/` 目录。见[代码与测试目录](conventions.md#代码与测试目录)。
@@ -21,7 +21,7 @@
 [项目进度](progress.md)记录最近交付与验收停点，[当前交接](current.md)说明接手条件，[待办](todo.md)维护未完成任务及验收标准。历史验收按对应的源码组合追溯。
 
 - [项目规范](conventions.md)提供完整的开发、文档与验收规则。
-- [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)列出当前功能簇、依赖顺序和验收条件。[项目计划](plan.md)保留仍有效的专项和旧版复用路径，[旧分批交付归档](plans/archive/laravel-php-delivery.md)保留历史编号和验收入口。
+- [Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)列出当前功能簇、依赖顺序和验收条件。[项目计划](plan.md)保留仍有效的专项和主线复用路径，[旧分批交付归档](plans/archive/laravel-php-delivery.md)保留历史编号和验收入口。
 - [已完成计划归档](plans/archive/README.md)保留原方案、验收入口和后续发布边界。
 - [当前交接](current.md)记录验收结果、开发停点和恢复条件。
 - [项目上下文](context.md)保存 AI 代理跨对话接续所需的背景、已确认决定和待确认事项。

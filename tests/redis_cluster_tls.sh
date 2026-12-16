@@ -19,7 +19,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=OpenRust Redis test CA' \
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=Redis Test CA' \
     -keyout "$fixture/ca.key" -out "$fixture/ca.pem" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj '/CN=localhost' \
     -keyout "$fixture/server.key" -out "$fixture/server.csr" 2>/dev/null

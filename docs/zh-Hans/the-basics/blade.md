@@ -122,7 +122,7 @@ HTTP 渲染复用现有异步请求桥接，支持异步工厂及 `ViewObject::c
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">文档</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">文档</a>
 ```
 
 ### HTML 实体编码 {#html-entity-encoding}
@@ -515,7 +515,7 @@ fn configure_components(factory: &Factory, external: &Path) -> ViewResult<()> {
 用 `@extendsFirst` 选择第一个可用布局。两个继承指令都可显式传入视图数据。用 `@append` 追加区段或用 `@overwrite` 覆盖区段。`@stop` 与 `@endsection` 都可结束区段。
 
 ```html
-@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'OpenRust'])
+@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'Example Site'])
 ```
 
 ## 表单 {#forms}

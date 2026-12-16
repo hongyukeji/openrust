@@ -214,7 +214,7 @@ async fn start_configured(
 ) -> Server {
     let mut app = Application::configure_at(std::env::temp_dir()).with_config(|_,_| {
         Ok([
-            ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","name":"OpenRust Test"})),
+            ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","name":"Example Site"})),
             ("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}})),
             ("session".into(),json!({"driver":"database","table":"fortify_challenge_sessions","cookie":"fortify_session","lottery":[0,100]})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),

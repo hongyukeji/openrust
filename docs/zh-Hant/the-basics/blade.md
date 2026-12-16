@@ -122,7 +122,7 @@ HTTP 渲染複用現有非同步請求橋接，支援非同步工廠及 `ViewObj
 ```blade
 <html lang="{{ app()->currentLocale() }}">
 <input name="{{ config('app.locale_form_field') }}">
-<a href="{{ Application::REPOSITORY }}/blob/master/docs/{{ app()->currentLocale() }}/README.md">文件</a>
+<a href="{{ Application::REPOSITORY }}/blob/main/docs/{{ app()->currentLocale() }}/README.md">文件</a>
 ```
 
 ### HTML 實體編碼 {#html-entity-encoding}
@@ -515,7 +515,7 @@ fn configure_components(factory: &Factory, external: &Path) -> ViewResult<()> {
 用 `@extendsFirst` 選擇第一個可用的版面。兩個繼承指令都可明確傳入視圖資料。用 `@append` 附加區塊或用 `@overwrite` 覆寫區塊。`@stop` 與 `@endsection` 都可結束區塊。
 
 ```html
-@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'OpenRust'])
+@extendsFirst(['themes.card', 'layouts.app'], ['site' => 'Example Site'])
 ```
 
 ## 表單 {#forms}

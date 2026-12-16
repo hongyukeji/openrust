@@ -221,10 +221,10 @@ Http::global_middleware(|request, next| Box::pin(async move {
 
 下载仍受 `max_response_bytes` 及超时限制。写入失败返回 `Error::Sink`；断连、超时、取消或超限保留已经写入的部分文件，不保证原子替换，也不自动删除。fake 请求把原有缓冲正文写入目标，响应继续保留 fake 正文。
 
-`with_user_agent("OpenRust/1.0")` 设置 `User-Agent`，覆盖已有的同名头，并移除首尾 ASCII 空格、制表、换行、回车、NUL 和垂直制表符；Unicode 空格保留。参数为 Rust 字符串，非法头值会在发出请求前返回 `InvalidRequest`。RequestBuilder、Factory 和 Http Facade 都提供这个入口。
+`with_user_agent("CatalogClient/1.0")` 设置 `User-Agent`，覆盖已有的同名头，并移除首尾 ASCII 空格、制表、换行、回车、NUL 和垂直制表符；Unicode 空格保留。参数为 Rust 字符串，非法头值会在发出请求前返回 `InvalidRequest`。RequestBuilder、Factory 和 Http Facade 都提供这个入口。
 
 ```rust
-let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
+let response = Http::with_user_agent("CatalogClient/1.0")?.get(url).await?;
 let response = Http::without_verifying()?.get(test_https_url).await?;
 ```
 

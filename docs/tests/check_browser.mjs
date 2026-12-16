@@ -60,18 +60,18 @@ try {
                         undefined,
                         { timeout: 30000 },
                     );
+                    const versions = page.locator(".VPNavBar select");
+                    await versions.waitFor({ state: "visible" });
+                    assert.equal(await versions.inputValue(), "main");
+                    await versions.selectOption("0.x");
+                    await page.waitForURL(base + "0.x/" + language + chapter);
+                    assert.equal(await versions.inputValue(), "0.x");
+                    await versions.selectOption("main");
+                    await page.waitForURL(base + language + chapter);
+                    assert.equal(await versions.inputValue(), "main");
+
                     if (mobile) await page.locator(".VPNavBarHamburger").click();
                     const nav = page.locator(mobile ? ".VPNavScreen" : ".VPNavBar");
-                    const version = nav.getByRole("button", { name: "master", exact: true });
-                    if (mobile) await version.click();
-                    else await version.hover();
-                    const branch = nav.locator('a[href*="/blob/v0.x/"]');
-                    await branch.waitFor({ state: "visible" });
-                    assert.equal(await branch.textContent(), "v0.x");
-                    assert.equal(
-                        await branch.getAttribute("href"),
-                        "https://github.com/hongyukeji/openrust/blob/v0.x/README.md",
-                    );
 
                     if (mobile) await nav.locator(".VPNavScreenTranslations button").click();
                     else await nav.locator(".VPNavTranslations button:visible").first().hover();

@@ -55,7 +55,7 @@
 | [Sanctum](https://laravel.com/framework/docs/13.x/sanctum) | 第一方同站 SPA 使用 Cookie 会话，移动端和简单外部客户端可显式选择个人访问令牌；明确两种认证生命周期。 |
 | [Breeze](https://github.com/laravel/breeze) 的 [API 安装模板](https://github.com/laravel/breeze/blob/2.x/src/Console/InstallsApiStack.php) | 借鉴清楚、可修改的应用脚手架及安装接线。官方 README 已声明适用于11.x及以前，只作历史设计参考，不作为13.x当前默认架构；不照搬其覆盖业务路由或删除前端文件的行为。 |
 | [Jetstream 概念](https://jetstream.laravel.com/concept-overview.html)、[资料管理](https://jetstream.laravel.com/features/profile-management.html) 与 [API](https://jetstream.laravel.com/features/api.html) | 借鉴资料、密码和个人令牌管理的功能边界与 Action 定制方式，不默认引入团队等更大范围。 |
-| `openrust-v0.x` | 已只读查看旧版 `framework/src/auth/fortify/api_http.rs` 等入口。开工前继续按[旧版复用规范](../../conventions.md#旧版实现复用)核对动作、认证挑战、撤销与凭据管理测试；不整套搬回旧 Guard、JWT 状态或响应实现。 |
+| OpenRust 主线 | 按[主线实现复用规范](../../conventions.md#主线实现复用)核对 `vendor/openrust-fortify/` 的动作、认证挑战、撤销与凭据管理测试。 |
 
 前一轮仅作源码及公开资料检查，没有重跑认证验收。功能状态、历史证据继续使用[主计划相关 API 单元](laravel-php-delivery.md#相关-api-扩展)、[扩展对账](../../audits/core-closure-ledger.md#扩展与发布)及现有 Fortify／Sanctum 记录，不另立一套底层完成百分比。
 

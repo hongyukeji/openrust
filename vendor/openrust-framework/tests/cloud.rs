@@ -43,13 +43,27 @@ fn config() -> Value {
     json!({"default":"cloud","connections":{"cloud":{"driver":"cloud","queues":{"default":{},"priority":{}},"connection":{"queue":"default","prefix":"https://sqs.test/account","suffix":"-env","region":"us-east-1","key":"test","secret":"test"}}},"failed":{"driver":"null"}})
 }
 #[tokio::test]
-async fn manager_follows_exact_environment_and_configuration_not_default_driver() {
-    for hosted in ["1", "true", "0", ""] {
-        let app = app(hosted, config()).await;
+async fn manager_uses_the_startup_boolean_and_checks_queue_configuration_separately() {
+    for (environment, hosted) in [
+        ("MANAGED_CLOUD=1\n", true),
+        ("MANAGED_CLOUD=true\n", true),
+        ("MANAGED_CLOUD=on\n", true),
+        ("MANAGED_CLOUD=YES\n", true),
+        ("MANAGED_CLOUD=(true)\n", true),
+        ("MANAGED_CLOUD=0\n", false),
+        ("MANAGED_CLOUD=off\n", false),
+        ("MANAGED_CLOUD=\n", false),
+        ("", false),
+    ] {
+        let app = app_with_environment(environment, config()).await;
         App::set_facade_application(Some(app.app()), async {
-            assert_eq!(Cloud::hosted().unwrap(), hosted == "1");
+            assert_eq!(Cloud::hosted().unwrap(), hosted, "{environment:?}");
+            assert_eq!(
+                app.app().config().unwrap().get("app.managed_cloud"),
+                Some(hosted.into())
+            );
             assert!(Cloud::uses_managed_queues().unwrap());
-            if hosted == "1" {
+            if hosted {
                 assert!(Cloud::is_managed_queue("default").unwrap());
                 assert!(!Cloud::is_managed_queue("Default").unwrap());
                 let queue = Cloud::queue().unwrap();
