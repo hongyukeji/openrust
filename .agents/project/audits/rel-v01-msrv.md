@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，基于 `8a8fdf511` 的等同 Rust 源码，WSL2 Ubuntu 24.04，Rust 1.99.0，守卫 `rel-v01-linux-redis-worker`。独立 Docker Redis 8 使用临时数据目录。执行 `cargo test --locked -p openrust-framework --features redis --test queue_worker -- artisan_worker_finishes_a_redis_claim_during_shutdown --exact`，1 项通过。独立 Artisan Worker 收到 SIGTERM 后完成本次保留任务并退出，后续任务保留且预留计数为零。日志 `target/tmp/rel-v01-linux-tools/worker-redis-retry.log`。多节点与最终制品继续验收。
+
 同日，WSL2 Ubuntu 24.04，Rust 1.99.0，锁定依赖。守卫 `rel-v01-linux-postgres-worker` 通过 `tests/postgres_acceptance.py` 启动隔离 Docker PostgreSQL 18.7，运行 `artisan_worker_finishes_a_postgres_claim_during_shutdown`，定向 1 项通过。守卫 `rel-v01-linux-app-smoke` 使用 `4a5e456f9` 构建的默认应用执行 `tests/release_app_smoke.py`，SQLite 迁移重跑、Artisan、数据库 Worker 重启与缓存清理通过。实际 HTTP 的 `/up` 和首页返回 200，未知 API GET 与 POST 返回 JSON 404。日志 `target/tmp/rel-v01-linux-tools/{worker-postgres,app-smoke}.log`。应用使用开发构建。
 
 2026-12-17，`7416398a5` 加本批测试修正，WSL2 Ubuntu 24.04、Rust 1.99.0、锁定依赖、框架默认 feature。守卫 `rel-v01-linux-managed-socket` 指向禁用 TCP 和 TLS 的隔离 MySQL 8.4.13，`testing_refresh_database::automatic_refresh_creates_and_removes_its_own_mysql_schema` 通过。验证独立建库、种子数据、HTTP 查询、Artisan 迁移状态、退出删库和源库目录状态。首次运行的生产环境断言仍期待启动阶段拒绝，已同步为 `try_create` 的类型化错误。SQLite 文件保护用例也通过。日志 `target/tmp/rel-v01-linux-tools/managed-socket-retry.log`。

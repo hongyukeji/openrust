@@ -86,7 +86,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [ ] P0-01 以 Rust 1.99.0 锁定构建时复核 AI 的 `conversations` 与 `tools` 测试目标。较早工具链的[递归深度问题](audits/todo-2026-12-16.md#旧工具链与平台背景)仅作回归线索。
 - [ ] P0-03 / LR-03 已在 WSL2 实测 MySQL 原生 Unix 套接字查询、TCP 明文回退、无效 TLS 组合、受管测试库及默认应用的 Artisan 建库、迁移和快照恢复。继续验收 TCP TLS、IPv6、连接池并发换代、建库超时、断连和真实主从切换。按候选组合补 MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。见[最低工具链账本](audits/rel-v01-msrv.md)。
-- [ ] P0-04 / LR-04 SQLite、MySQL 与 PostgreSQL 的独立 Worker 已在 WSL2 通过领取期间关停。继续 Unix Redis、多节点和最终制品验收。保留 [Windows x64 四后端证据及 WSL2 结果](audits/rel-v01-msrv.md)与[本地领取交接](audits/todo-2026-12-16.md#记录-1129)。托管 SQS 和 Agent 按外部条件验收。
+- [ ] P0-04 / LR-04 SQLite、MySQL、PostgreSQL 与 Redis 的独立 Worker 已在 WSL2 通过领取期间关停。继续多节点竞争、重启恢复和最终制品验收。保留 [Windows x64 四后端证据及 WSL2 结果](audits/rel-v01-msrv.md)与[本地领取交接](audits/todo-2026-12-16.md#记录-1129)。托管 SQS 和 Agent 按外部条件验收。
 - [ ] P0-07 / P0-10 Windows 使用新安装命令复验默认空 feature、独立宿主及完整预设，覆盖双副本会话、头像异步清理、双因素恢复码与动态口令挑战。核对测试目标、真实作业、关停和恢复，沿用[历史分段实测](audits/rel-v01-msrv.md)。
 
 ## Laravel Rust 对齐开发与接续
