@@ -4,8 +4,6 @@
 
 OpenRust includes a Rust application skeleton and framework source. Start with Blade pages and HTTP APIs, and enable Inertia when needed.
 
-<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->
-
 ## Getting Started
 
 - [Installation](getting-started/installation.md)

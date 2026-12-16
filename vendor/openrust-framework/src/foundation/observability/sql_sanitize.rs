@@ -1,4 +1,4 @@
-//! 基于 Laravel Rust 7837d40d8，许可证见 ../../workflow/LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
 //! 只输出移除注释和字面量后的 SQL，无法确定边界时省略全文。
 
 pub(super) fn sanitize(sql: &str, driver: &str) -> Option<String> {

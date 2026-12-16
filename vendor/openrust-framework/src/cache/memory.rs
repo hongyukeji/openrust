@@ -1,4 +1,4 @@
-//! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};

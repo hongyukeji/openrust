@@ -1,4 +1,4 @@
-// 原生请求构造及参数转换基于 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
 use axum::body::Bytes;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, header};

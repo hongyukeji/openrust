@@ -1,4 +1,4 @@
-// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../THIRD_PARTY_NOTICES.md。
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;

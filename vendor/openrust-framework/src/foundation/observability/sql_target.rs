@@ -1,5 +1,5 @@
 //! 从 SQL 提取用于跨度命名的操作和表。
-//! 基于 Laravel Rust fd92a5b7，许可证见 ../../workflow/LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
 
 pub(super) fn statement_target(query: &str) -> Option<(String, Option<String>)> {
     let mut scanner = SqlScanner::new(query);

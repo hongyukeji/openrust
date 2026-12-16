@@ -1,4 +1,4 @@
-// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 //! 持久化工作输入及模型主键恢复契约。
 
 use std::any::{Any, TypeId};

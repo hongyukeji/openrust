@@ -29,3 +29,16 @@
 - `cargo test --locked -p openrust --features inertia --test laravel_rust` 的固定应用和路由消费者通过。用同批构建的应用入口分别设置 `1`、`0`，独立 SQLite 文件各执行三项迁移，HTTP `GET /up` 均为 200，`artisan list` 均退出 0。首次用空内存库无法提供独立队列所需的表，改用已迁移文件后保留队列运行。`bogus` 启动失败，退出 1 并指出开关必须为布尔值。
 - `python3 -B .agents/project/tools/test_check_branding.py` 通过 6 项。`python3 -B tests/build_guard_test.py` 通过 25 项，macOS 跳过 Windows Job 专项。`python3 -B .agents/project/tools/check_branding.py` 核对 8 个路径、151 行（含此前已裁决内容与新增测试），无未裁决项。
 - 隔离源码的 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。磁盘接近停线时主动暂停本批首次 Clippy，持锁清理本工作流的增量构建产物后完整重跑。共享工作区另复跑品牌检查和两组 Python 回归。
+
+## 第二轮保留项和包内许可核验
+
+以 `3754e9efd` 为起点。前文为当时验收记录，旧测试入口已更名。现行入口为 `cargo test --locked -p openrust --features inertia --test upstream`。
+
+- P0。先前 24 处同目录找不到许可的短引用涉及框架 20 处、宏包 4 处。现由[框架索引](../../../vendor/openrust-framework/THIRD_PARTY_NOTICES.md)和[宏包索引](../../../vendor/openrust-routing-macros/THIRD_PARTY_NOTICES.md)分别覆盖 33 和 7 份源码。两包各附完整 MIT 正文。原有控制台、工作流、SQL 模板、重定向和邮件文件内的许可及版权均保留。5 处工作流源码原本直接指向同目录完整许可，继续逐条检查。
+- P1。7 份消费者文件原样迁至 `tests/upstream/`，重定向许可原样改名为 `LICENSE.redirect`。固定应用骨架 `fbfe53349` 的示例字段和断言不变。三语文档的导航基线集中见[固定版本](../plans/laravel-rebuild-baseline.md)的框架 `e67594d1`。搜索样本只改无关正文，保留真实查询、排序与分页断言。SQS 和容器注释改述行为。SQLite 适配说明保留原依赖、修订及版本，原参照为固定 Rust 框架的 rusqlite 0.43.0。
+- P2。移植来源分别采用原记录的 v0.1.3、跨度修订 `fd92a5b7` 和 v0.3.0。数据库绑定宏原注释未列版本，查引入提交 `f22baccc9` 时的固定基线为 `7837d40d8`。不将旧移植统一归为最新版。
+- 品牌文件名 8 → 0，正文 151 → 108。净减少 43 行，包括原 42 行来源说明改由 8 行索引来源和随包版权承担，另减少 3 行导航注释、2 行 Cargo 入口和 4 行测试说明或样本。外部变量、前端依赖、对照夹具和原始许可未改名。
+- 检查脚本核对索引、包内路径、提交短号与完整地址、双向引用和固定 MIT 全文。正文比较仅统一换行及首尾空白。12 个 Python 回归覆盖缺失、越界、重复、残缺许可、错误提交与有效直接引用等。使用 `cargo package --list --locked` 的实际文件清单调用同一核验逻辑，框架和宏包均通过。只核对分发清单，不发布包。
+- 三语文档站 `npm run build` 通过 3 项脚本测试、每语 117 个导航章节和 119 个 Markdown 文件的内容检查及静态渲染，保留已有大分块提示。
+- 在 macOS、Rust 1.100.0 的隔离源码中通过构建守卫复验。新测试目标的 `upstream_application_and_routes` 通过 1 项，`cargo test --locked -p openrust-framework --test unit` 分别用 `contextual::` 和 `extensions::` 过滤，通过 12 和 17 项。经 `tests/mysql_acceptance.py` 提供 MySQL 8.4 一次性实例，以 `TEST_SEARCH_MYSQL_URL=$TEST_MYSQL_URL`、`REQUIRE_SEARCH_MYSQL=1` 运行 `cargo test --locked -p openrust-framework --test search mysql_indexes_queries_pages_updates_and_deletes_searchable_rows -- --exact`，通过 1 项。未使用现有业务数据库。
+- `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过。并行编译期间空间接近停线，暂停本工作流，在持锁释放本批增量产物后仅对框架测试、搜索和严格检查设置 `CARGO_INCREMENTAL=0`，未改项目设置。宏包补充本项目仓库地址后，两份 Cargo 清单复验通过。提交前主分支并入 `4472e44b7`，仅涉及默认调度示例，叠加到隔离源码后再次通过全仓严格 Clippy 与固定消费者。共享工作区另通过品牌检查、12 个脚本回归及三语内容检查。未运行全部功能组合、真实外部云服务或 Windows 测试。

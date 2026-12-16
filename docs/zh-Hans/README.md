@@ -4,8 +4,6 @@
 
 OpenRust 提供 Rust 应用骨架和框架源码，默认支持 Blade 页面和 HTTP API，可按需启用 Inertia。
 
-<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->
-
 ## 入门指南
 
 - [安装](getting-started/installation.md)

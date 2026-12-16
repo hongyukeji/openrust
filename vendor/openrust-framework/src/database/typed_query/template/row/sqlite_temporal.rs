@@ -1,4 +1,4 @@
-// 改编自 Laravel Rust Framework 7837d40d8 db/neutral/temporal.rs，见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../../../../THIRD_PARTY_NOTICES.md。
 use jiff::{
     Span, Timestamp,
     civil::{Date, DateTime, Time},

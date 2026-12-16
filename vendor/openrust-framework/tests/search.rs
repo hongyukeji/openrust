@@ -1080,7 +1080,7 @@ async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
     };
     db.table(table)
         .insert(&[
-            row("OpenRust framework", "laravel search foundation"),
+            row("OpenRust framework", "full text search foundation"),
             row("OpenRust cookbook", "image tutorial"),
             row("Organic gardening", "plant guide"),
         ])

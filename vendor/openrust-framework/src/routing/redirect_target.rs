@@ -1,5 +1,4 @@
-//! 模板解析及检查基于 Laravel Rust v0.1.3 的 routing/redirect.rs。
-//! 上游版权和 MIT 许可见同目录的 LICENSE.laravel-redirect。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 
 use crate::http::Request;
 

@@ -1,5 +1,4 @@
-// SQL 模板解析与展开移植自 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。
-// 上游许可见 LICENSE.sql-template。
+// 上游来源及许可见 ../THIRD_PARTY_NOTICES.md。
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;

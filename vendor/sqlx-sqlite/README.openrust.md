@@ -1,6 +1,6 @@
 # OpenRust dependency patch
 
-Source: published sqlx-sqlite 0.9.0, under MIT OR Apache-2.0. The local manifest pins libsqlite3-sys to 0.40.0 (SQLite 3.54.1). This incorporates the RUSTSEC-2026-0459 fix and shares the native SQLite library required by the fixed Laravel Rust baseline's rusqlite 0.43.0. Recheck this dependency constraint and the time compatibility patch when upgrading SQLx. Both upstream licenses are retained.
+Source: published sqlx-sqlite 0.9.0, under MIT OR Apache-2.0. The local manifest pins libsqlite3-sys to 0.40.0 (SQLite 3.54.1). This incorporates the RUSTSEC-2026-0459 fix and shares the native SQLite library required by rusqlite 0.43.0 in the reference implementation. Recheck this dependency constraint and the time compatibility patch when upgrading SQLx. Both upstream licenses are retained.
 
 Cargo.toml.orig and the original lockfile are upstream references; root Cargo.lock defines the application build.
 

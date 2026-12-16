@@ -13,7 +13,7 @@ use super::{
     streamed_response::{ByteStream, StreamError, report_stream_errors},
 };
 
-// 原生响应沿用固定 Laravel Rust Framework v0.1.3 的文件名编码，见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 pub(crate) fn content_disposition(kind: &str, name: &str) -> HeaderValue {
     use std::fmt::Write as _;
 

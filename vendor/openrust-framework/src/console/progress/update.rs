@@ -1,4 +1,4 @@
-// 改编自 Laravel Rust 7837d40d8 console/progress/update.rs，许可见 console/markup/LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

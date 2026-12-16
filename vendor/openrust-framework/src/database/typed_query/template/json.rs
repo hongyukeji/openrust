@@ -1,4 +1,4 @@
-// JSON 集合元素的约束参考 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。
+// 上游来源及许可见 ../../../../THIRD_PARTY_NOTICES.md。
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde::Serialize;

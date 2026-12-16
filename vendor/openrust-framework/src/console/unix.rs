@@ -1,4 +1,4 @@
-// 订阅计数改编自 Laravel Rust 7837d40d8 console/signals.rs，许可见 console/markup/LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 // Tokio 不会在监听器释放后复原默认行为。命令与常驻服务共享计数。
 use std::collections::HashMap;
 use std::io;

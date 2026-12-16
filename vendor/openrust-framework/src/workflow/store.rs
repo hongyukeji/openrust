@@ -1,5 +1,5 @@
 //! 工作流存储契约及运行记录。
-// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;

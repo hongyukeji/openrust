@@ -1,5 +1,4 @@
-// JSON 派生的独立序列化／反序列化约束参考固定 Laravel Rust。
-// 上游许可见 LICENSE.sql-template。
+// 上游来源及许可见 ../THIRD_PARTY_NOTICES.md。
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{DeriveInput, GenericParam, Generics, Lifetime};

@@ -1,6 +1,6 @@
 [
   {
-    "reason": "内部固定基线、导航版本和项目指引链接，保留可追溯的对照入口。",
+    "reason": "内部固定基线和项目指引链接，保留可追溯的对照入口。",
     "files": {
       ".agents/skills/developing-openrust-framework/SKILL.md": [
         {
@@ -15,59 +15,25 @@
           "line": "- 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、旧版实现和本仓相邻代码。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。"
         }
       ],
-      "docs/en/README.md": [
-        {
-          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
-        }
-      ],
-      "docs/zh-Hans/README.md": [
-        {
-          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
-        }
-      ],
-      "docs/zh-Hant/README.md": [
-        {
-          "line": "<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->"
-        }
-      ],
       "vendor/openrust-framework/README.md": [
         {
-          "line": "框架 Cargo 包名为 `openrust-framework`，库导入名为 `openrust`。根应用通过同一个可执行文件进入 HTTP 或 Artisan。框架以固定 框架 版本为行为基线，应用装配参考固定 运行时 版本。 [上游基线](../../.agents/project/plans/laravel-rebuild-baseline.md) · [启动架构](../../.agents/project/architecture.md)"
+          "line": "框架 Cargo 包名为 `openrust-framework`，库导入名为 `openrust`。根应用通过同一个可执行文件进入 HTTP 或 Artisan。框架行为与应用装配分别按固定的框架和应用骨架版本验证。 [上游基线](../../.agents/project/plans/laravel-rebuild-baseline.md) · [启动架构](../../.agents/project/architecture.md)"
         },
         {
-          "line": "[交付计划与依赖](../../.agents/project/plan.md) · [框架 文档对照](../../.agents/project/plans/laravel-docs-delivery-map.md)"
+          "line": "[交付计划与依赖](../../.agents/project/plan.md) · [框架文档对照](../../.agents/project/plans/laravel-docs-delivery-map.md)"
         }
       ]
     }
   },
   {
-    "reason": "固定上游消费者的 Cargo 入口、模块路径、原始示例字段和随附许可，按原样复跑。",
+    "reason": "固定上游消费者保留版权、来源、原始示例与响应断言字段。",
     "files": {
-      "Cargo.toml": [
-        {
-          "line": "name = \"laravel_rust\""
-        },
-        {
-          "line": "path = \"tests/laravel_rust/mod.rs\""
-        }
-      ],
-      "tests/laravel_rust/LICENSE.md": [
-        {
-          "path": true
-        },
+      "tests/upstream/LICENSE.md": [
         {
           "line": "Copyright (c) Laravel Holdings Inc."
         }
       ],
-      "tests/laravel_rust/app.rs": [
-        {
-          "path": true
-        }
-      ],
-      "tests/laravel_rust/mod.rs": [
-        {
-          "path": true
-        },
+      "tests/upstream/mod.rs": [
         {
           "line": "//! Laravel Rust v0.3.0，骨架 fbfe53349。app、routes、welcome 仅替换包名与模块路径。"
         },
@@ -78,28 +44,12 @@
           "line": "assert_eq!(json[\"laravel\"], openrust::VERSION);"
         }
       ],
-      "tests/laravel_rust/routes/api.rs": [
-        {
-          "path": true
-        },
+      "tests/upstream/routes/api.rs": [
         {
           "line": "Json(json!({ \"laravel\": openrust::VERSION }))"
         }
       ],
-      "tests/laravel_rust/routes/channels.rs": [
-        {
-          "path": true
-        }
-      ],
-      "tests/laravel_rust/routes/web.rs": [
-        {
-          "path": true
-        }
-      ],
-      "tests/laravel_rust/welcome.rs": [
-        {
-          "path": true
-        },
+      "tests/upstream/welcome.rs": [
         {
           "line": "inertia::render(\"Welcome\", props! { laravelVersion => openrust::VERSION })"
         }
@@ -161,10 +111,7 @@
           "line": "// Copyright (c) Laravel Holdings Inc."
         }
       ],
-      "vendor/openrust-framework/src/routing/LICENSE.laravel-redirect": [
-        {
-          "path": true
-        },
+      "vendor/openrust-framework/src/routing/LICENSE.redirect": [
         {
           "line": "Copyright (c) Laravel Holdings Inc."
         }
@@ -420,13 +367,8 @@
     }
   },
   {
-    "reason": "固定参照的测试来源、行为对照和搜索样本，保留原始测试依据。",
+    "reason": "保留测试夹具的真实来源仓库、版本和固定参照。",
     "files": {
-      "tests/support/webhooks/app.rs": [
-        {
-          "line": "// SQS 的 Job 队列为完整 URL，与 Laravel 的 SqsJob 一致。"
-        }
-      ],
       "vendor/openrust-framework/tests/fixtures/vite/README.md": [
         {
           "line": "- 行为源：Framework v13.40.0，提交 `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 [Vite.php](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Vite.php)。"
@@ -451,233 +393,42 @@
         {
           "line": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\","
         }
-      ],
-      "vendor/openrust-framework/tests/search.rs": [
-        {
-          "line": "row(\"OpenRust framework\", \"laravel search foundation\"),"
-        }
-      ],
-      "vendor/openrust-framework/tests/unit/contextual.rs": [
-        {
-          "line": "assert_eq!(tagged.len(), 1); // Laravel fixes count at creation, even before the first len call."
-        }
-      ],
-      "vendor/openrust-framework/tests/unit/extensions.rs": [
-        {
-          "line": "assert_eq!(*c.make::<u32>().unwrap(), 1); // Laravel returns its original local object."
-        }
       ]
     }
   },
   {
-    "reason": "源文件的上游实现出处、版本、许可引用及第三方适配说明。",
+    "reason": "包内移植索引保留上游名称、提交链接及 MIT 版权声明，源码只链接本包索引。",
     "files": {
-      "vendor/openrust-framework/src/cache/memory.rs": [
+      "vendor/openrust-framework/THIRD_PARTY_NOTICES.md": [
         {
-          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/cache/string_store.rs": [
-        {
-          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../workflow/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/console/markup/mod.rs": [
-        {
-          "line": "//! 对齐 Laravel Rust 7837d40d8 的控制台标记语法，许可见本目录。"
-        }
-      ],
-      "vendor/openrust-framework/src/console/progress.rs": [
-        {
-          "line": "// 改编自 Laravel Rust 7837d40d8 console/progress.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/console/progress/update.rs": [
-        {
-          "line": "// 改编自 Laravel Rust 7837d40d8 console/progress/update.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/console/unix.rs": [
-        {
-          "line": "// 订阅计数改编自 Laravel Rust 7837d40d8 console/signals.rs，许可见 console/markup/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/database/server_error.rs": [
-        {
-          "line": "// 错误码与代理返回的固定消息对应 Laravel Rust e67594d1 db/driver/error.rs。"
-        }
-      ],
-      "vendor/openrust-framework/src/database/typed_query/template/json.rs": [
-        {
-          "line": "// JSON 集合元素的约束参考 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
-        }
-      ],
-      "vendor/openrust-framework/src/database/typed_query/template/row/sqlite_temporal.rs": [
-        {
-          "line": "// 改编自 Laravel Rust Framework 7837d40d8 db/neutral/temporal.rs，见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/foundation/observability/sql_sanitize.rs": [
-        {
-          "line": "//! 基于 Laravel Rust 7837d40d8，许可证见 ../../workflow/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/foundation/observability/sql_target.rs": [
-        {
-          "line": "//! 基于 Laravel Rust fd92a5b7，许可证见 ../../workflow/LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/http/client/fake.rs": [
-        {
-          "line": "// 基于固定 Laravel Rust v0.1.3 的 HTTP 模拟器，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/http/client/native.rs": [
-        {
-          "line": "// 原生请求构造及参数转换基于 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/http/client/request.rs": [
-        {
-          "line": "// 基于固定 Laravel Rust v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/http/client/stream.rs": [
-        {
-          "line": "// 事件解析源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/http/download.rs": [
-        {
-          "line": "// 原生响应沿用固定 Laravel Rust Framework v0.1.3 的文件名编码，见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/mail/text.rs": [
-        {
-          "line": "// Laravel Rust 7837d40d8: notifications/src/mail/text.rs + core/src/html.rs"
-        }
-      ],
-      "vendor/openrust-framework/src/mail/typed_fake.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notification/dispatch.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notification/fake.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/check.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/interaction.rs": [
-        {
-          "line": "// 源自 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/message.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/route.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/text.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/notifications/slack/typed_blocks.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/queue/queueable.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/queue/typed_middleware.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/routing/redirect_target.rs": [
-        {
-          "line": "//! 模板解析及检查基于 Laravel Rust v0.1.3 的 routing/redirect.rs。"
+          "line": "下列文件移植或参考了 Laravel Rust Framework。版本按各文件的移植记录列出，升级应用不会改变原始出处。"
         },
         {
-          "line": "//! 上游版权和 MIT 许可见同目录的 LICENSE.laravel-redirect。"
+          "line": "- [`7837d40d8`](https://github.com/laravel/rust-framework/tree/7837d40d8508957fd0e48a25d0087c851095fcc9) v0.1.3"
+        },
+        {
+          "line": "- [`fd92a5b7`](https://github.com/laravel/rust-framework/tree/fd92a5b76dab25a47380cf17b54190d990d608be) 跨度命名修订"
+        },
+        {
+          "line": "- [`e67594d1`](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7) v0.3.0"
         }
       ],
-      "vendor/openrust-framework/src/testing/workflow.rs": [
+      "vendor/openrust-framework/LICENSE-UPSTREAM.md": [
         {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+          "line": "Copyright (c) Laravel Holdings Inc."
         }
       ],
-      "vendor/openrust-framework/src/workflow/drivers/lazy.rs": [
+      "vendor/openrust-routing-macros/THIRD_PARTY_NOTICES.md": [
         {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
+          "line": "下列文件移植或参考了 Laravel Rust Framework。版本按各文件的移植记录列出，升级应用不会改变原始出处。"
+        },
+        {
+          "line": "- [`7837d40d8`](https://github.com/laravel/rust-framework/tree/7837d40d8508957fd0e48a25d0087c851095fcc9) v0.1.3"
         }
       ],
-      "vendor/openrust-framework/src/workflow/store.rs": [
+      "vendor/openrust-routing-macros/LICENSE-UPSTREAM.md": [
         {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-framework/src/workflow/store/memory.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/database_binding.rs": [
-        {
-          "line": "// JSON 派生的独立序列化／反序列化约束参考固定 Laravel Rust。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/database_row.rs": [
-        {
-          "line": "// 行映射派生移植自 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/mailable.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/notification.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/queueable.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/slack_markdown.rs": [
-        {
-          "line": "// 源自固定 Laravel Rust Framework v0.1.3，许可证见 LICENSE-UPSTREAM.md。"
-        }
-      ],
-      "vendor/openrust-routing-macros/src/sql_template.rs": [
-        {
-          "line": "// SQL 模板解析与展开移植自 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。"
-        }
-      ],
-      "vendor/sqlx-sqlite/README.openrust.md": [
-        {
-          "line": "Source: published sqlx-sqlite 0.9.0, under MIT OR Apache-2.0. The local manifest pins libsqlite3-sys to 0.40.0 (SQLite 3.54.1). This incorporates the RUSTSEC-2026-0459 fix and shares the native SQLite library required by the fixed Laravel Rust baseline's rusqlite 0.43.0. Recheck this dependency constraint and the time compatibility patch when upgrading SQLx. Both upstream licenses are retained."
+          "line": "Copyright (c) Laravel Holdings Inc."
         }
       ]
     }

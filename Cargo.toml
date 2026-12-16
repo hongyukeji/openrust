@@ -153,8 +153,8 @@ tonic = { version = "~0.14.6", default-features = false, features = ["channel"] 
 tonic-health = "0.14.9"
 
 [[test]]
-name = "laravel_rust"
-path = "tests/laravel_rust/mod.rs"
+name = "upstream"
+path = "tests/upstream/mod.rs"
 required-features = ["inertia"]
 
 [[test]]

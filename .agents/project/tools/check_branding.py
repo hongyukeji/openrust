@@ -1,5 +1,6 @@
 """检查正式文件中的来源品牌，仅允许已逐项裁决的运行／分发标识。"""
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -92,12 +93,89 @@ def check(base, paths, groups):
     return errors, filenames, lines
 
 
+# 固定上游 MIT 全文，统一换行并忽略首尾空白。仅检查版权行无法发现条款被截断。
+MIT_DIGEST = 'ce2711c9bc31bcc81805df77092d52a57f24220563bc2b9fe8dcfc2b6e8d9986'
+INDEX = 'THIRD_PARTY_NOTICES.md'
+SOURCE_ROW = re.compile(
+    r'\| \[`(src/[\w/.-]+\.rs)`\]\(\1\) \| `([a-f0-9]{8,40})` \| [^|]+ \| '
+    r'\[MIT\]\(([\w/.-]+)\) \|'
+)
+
+
+def package_file(package, name, files):
+    path = package / name
+    return (name in files and '..' not in Path(name).parts and not Path(name).is_absolute()
+            and path.is_file() and not path.is_symlink() and path.resolve() == path.absolute())
+
+
+def intact_license(path):
+    body = path.read_text(encoding='utf-8').strip()
+    return hashlib.sha256(body.encode()).hexdigest() == MIT_DIGEST
+
+
+def check_sources(package, files):
+    """从源码和随包索引双向检查，文件集合也可传入 Cargo 的实际打包清单。"""
+    if not package_file(package, INDEX, files):
+        return [f'{package.name}：缺少随包来源索引']
+    errors = []
+    text = (package / INDEX).read_text(encoding='utf-8')
+    commits = set(re.findall(
+        r'^- \[`([a-f0-9]{8,40})`\]\(https://github.com/laravel/rust-framework/tree/([a-f0-9]{40})\)',
+        text, re.M,
+    ))
+    versions = {short for short, sha in commits if sha.startswith(short)}
+    seen = set()
+    used = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.startswith('| ['):
+            continue
+        match = SOURCE_ROW.fullmatch(line)
+        if not match:
+            errors.append(f'{package.name}/{INDEX}:{number}：来源行格式或链接错误')
+            continue
+        name, version, license_file = match.groups()
+        if name in seen or not package_file(package, name, files):
+            errors.append(f'{package.name}/{name}：源码重复、缺失或越界')
+        seen.add(name)
+        used.add(version)
+        if (not package_file(package, license_file, files)
+                or not intact_license(package / license_file)):
+            errors.append(f'{package.name}/{name}：许可缺失、越界或正文不符 {license_file}')
+    if not seen or used != versions:
+        errors.append(f'{package.name}：索引缺少来源或提交与引用不一致')
+    for name in files:
+        if not name.startswith('src/') or not name.endswith('.rs'):
+            continue
+        if not package_file(package, name, files):
+            continue
+        source = (package / name).read_text(encoding='utf-8')
+        prefix = '// 上游来源及许可见 '
+        expected = prefix + '../' * name.count('/') + INDEX + '。'
+        if name in seen or prefix in source:
+            if name not in seen or source.count(prefix) != 1 or expected not in source.splitlines():
+                errors.append(f'{package.name}/{name}：源码与来源索引未相互引用')
+        # 同目录直接附带完整许可的源码仍可直接引用，须逐条核实目标。
+        for link in re.findall(r'[.\w/-]*LICENSE-UPSTREAM\.md', source, re.ASCII):
+            target = ((package / name).parent / link).resolve()
+            if (not target.is_relative_to(package)
+                    or not package_file(package, target.relative_to(package).as_posix(), files)
+                    or not intact_license(target)):
+                errors.append(f'{package.name}/{name}：上游许可引用无效 {link}')
+    return errors
+
+
 def main():
     groups = json.loads((audits / 'brand-retentions.json').read_text(encoding='utf-8'))
     paths = subprocess.check_output(
         ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root,
     ).decode().split('\0')
     errors, filenames, lines = check(root, paths, groups)
+    for package in ('vendor/openrust-framework/', 'vendor/openrust-routing-macros/'):
+        files = {name.removeprefix(package) for name in paths if name.startswith(package)}
+        errors.extend(check_sources(root / package, files))
+    fixture = 'tests/upstream/LICENSE.md'
+    if not package_file(root, fixture, paths) or not intact_license(root / fixture):
+        errors.append(f'{fixture}：固定消费者许可缺失或正文不符')
     if errors:
         raise SystemExit('\n'.join(errors))
     print(f'正式文件检查通过，已逐项核对 {filenames} 个文件名和 {lines} 行来源、许可及外部契约。')

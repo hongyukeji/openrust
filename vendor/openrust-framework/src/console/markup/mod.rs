@@ -1,4 +1,4 @@
-//! 对齐 Laravel Rust 7837d40d8 的控制台标记语法，许可见本目录。
+// 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
 mod color;
 
 pub(super) fn line(text: &str, terminal: bool) -> String {

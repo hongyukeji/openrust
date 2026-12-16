@@ -387,7 +387,7 @@ impl openrust_webhook_client::jobs::ProcessWebhookJob for FixtureJob {
                 let queue = std::env::var("FIXTURE_RECOVERY_QUEUE_NAME")
                     .unwrap_or_else(|_| "webhook-recovery".into());
                 if expected == "sqs" {
-                    // SQS 的 Job 队列为完整 URL，与 Laravel 的 SqsJob 一致。
+                    // SQS 任务的队列地址是完整 URL。
                     let prefix = std::env::var("SQS_PREFIX").expect("SQS 验收队列前缀");
                     assert_eq!(
                         context.queue(),

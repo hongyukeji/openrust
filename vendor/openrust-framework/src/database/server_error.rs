@@ -107,7 +107,7 @@ impl ServerError {
     }
 }
 
-// 错误码与代理返回的固定消息对应 Laravel Rust e67594d1 db/driver/error.rs。
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 const LOST_CONNECTION_MESSAGES: [&str; 14] = [
     "read-only option so it cannot execute this statement",
     "server is shutting down",

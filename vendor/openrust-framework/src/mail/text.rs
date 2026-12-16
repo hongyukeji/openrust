@@ -1,4 +1,4 @@
-// Laravel Rust 7837d40d8: notifications/src/mail/text.rs + core/src/html.rs
+// 上游来源及许可见 ../../THIRD_PARTY_NOTICES.md。
 // The MIT License (MIT)
 //
 // Copyright (c) Laravel Holdings Inc.

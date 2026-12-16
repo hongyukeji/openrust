@@ -251,7 +251,7 @@ fn tags_are_lazy_rewindable_ordered_and_preserve_duplicates_and_late_registratio
     app.tag(["first"], ["services"]);
     let tagged = app.tagged::<usize>("services");
     app.tag(["second", "first"], ["services"]);
-    assert_eq!(tagged.len(), 1); // Laravel fixes count at creation, even before the first len call.
+    assert_eq!(tagged.len(), 1); // 创建时即确定数量，无需等待首次调用 len。
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert!(absent.is_empty());
     let values: Vec<_> = tagged.iter().map(|result| *result.unwrap()).collect();

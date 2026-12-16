@@ -205,7 +205,7 @@ fn extending_from_a_post_callback_changes_the_cache_without_overwriting_it_at_co
         Ok(())
     })
     .unwrap();
-    assert_eq!(*c.make::<u32>().unwrap(), 1); // Laravel returns its original local object.
+    assert_eq!(*c.make::<u32>().unwrap(), 1); // 返回最初创建的对象。
     assert_eq!(*c.make::<u32>().unwrap(), 11); // The cache contains the replacement.
 }
 
