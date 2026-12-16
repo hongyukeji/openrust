@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：已从交付树移除废弃 SQLx MySQL 和 PostgreSQL 源码，钱包仍使用 SQLx SQLite。三库类型化查询已复验。继续 Unix 套接字和 Worker 领取期间关停实测。
+
 Windows x64 空库 init:full 至幂等重跑连续通过，含数据库 Worker 物理清理头像及 HTTP 404。新增动态口令跨副本挑战独立通过，待最终快照平台验收。
 
 37913a646 后已修复完整安装注册失败；Windows 干净安装至双副本及故障恢复分段通过，详见 audits/rel-v01-msrv.md。下一步在最终快照从头连跑，另验头像及双因素实际读写。

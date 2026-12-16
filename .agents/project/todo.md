@@ -6,7 +6,7 @@ P0 独立宿主：Windows 默认栈 MySQL 8.4 强制 TLS 迁移及回滚、握�
 
 P0 数据库：框架及 Worker 测试已移除 SQLx，MySQL、Redis 断连、Redis 集群限流、Windows MySQL 与 PostgreSQL 类型化双向 TLS 建库及快照、PostgreSQL 混合拒连写端已验。补验 Unix 领取期间关停。可选 EVM 工具仍使用 SQLx SQLite，保留对应补丁。
 
-LR-03：URL 和读写、直连端点覆盖已拒绝旧驱动选项，顶层结构化连接配置、SQLx 租约和类型化查询仍待迁移。
+LR-03 当前：框架 SQLx 租约及类型化查询已迁移，旧服务端驱动副本已移除。以下早期迁移记录中的 SQLx 池和驱动替换待办已由[最低工具链实测](audits/rel-v01-msrv.md)覆盖；继续 Unix 套接字、真实主从切换与最终平台复验。
 
 LR-03：原生 MySQL 与 PostgreSQL 槽位复用、故障恢复已验。普通应用配置 DB_MYSQL_NATIVE_DRIVER 已移除，显式 SQLx TCP 连接仍待清理。
 

@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+c82b43e0d + 本批，移除不在锁文件和补丁表内的 vendor/sqlx-mysql、vendor/sqlx-postgres，历史证据固定到删除前提交。Windows x64 rel-p0-1990，cargo +1.99.0 tree --locked --workspace --all-features --invert sqlx 仅经 openrust-evm-wallet-vanity 引入。REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1 和 TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向专用 Docker MySQL 8.4、PostgreSQL 18，cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_typed_query -- --test-threads=1：7 通过、1 独立进程夹具忽略。覆盖 SQLite 事务与 sticky、MySQL 二进制、PostgreSQL 数组与游标。未覆盖 Unix。
+
 00763c50a + 本批测试，Windows x64 复用上轮 Rust 1.99 安装应用，新 MySQL 8.4 TLS 库 artisan migrate 44 项，Redis 8。独立运行 tests/init_full_acceptance.py 的 verify_two_factor 通过：临时账号绑定 TOTP，新 Cookie 会话凭密码获得挑战，副本二提交无效格式返回 422，副本一资料 JSON 401。下一时间窗有效口令返回 200，副本一资料页 200；随后停用并确认恢复码为空。本批未重跑其余安装步骤。
 
 2026-12-16，ece14febe + 本批测试，Cargo.lock SHA256 04828BD5D276875ABE9CF6377A5B94E039F1B2EBEFF6BE09886EFF3FE23D1C49，Windows x64 Rust 1.99.0 --locked dev debug=0，守卫 rel-p0-1990，MySQL 8.4 TLS + Redis 8。干净快照 tests/init_full_acceptance.py 连续退出 0：空库 init:full、双副本会话、头像、双因素开关和恢复码、跨进程消费、强杀恢复、迁移互斥、调度去重、重跑保持定制。头像删除 202 后文件仍在，queue:work database --queue=user-resources --once 执行清理后原文件消失，第二副本 GET 404。日志 target/tmp/ifdad/{bootstrapEce,init-full-commands}.log。非最终 Release 快照。

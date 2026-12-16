@@ -1144,7 +1144,7 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 
 #### 模拟预备模式的 UUID 和 INET
 
-基于 `41421174eb01c66ee4c6b3ba281d8f6ac3d2ddfe`，在固定的 SQLx PostgreSQL 0.9.0 源码上开放无名参数描述。框架在实际执行的同一连接上取得参数类型，再复用现有 UUID 和 INET 编码。固定 Laravel Rust v0.3.0 对照使用原生 PostgreSQL 驱动。旧 `origin/v0.x` 未找到可复用的模拟预备实现。 [发行基线驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [SQLx 补丁说明](../../../vendor/sqlx-postgres/OPENRUST.md)
+基于 `41421174eb01c66ee4c6b3ba281d8f6ac3d2ddfe`，在固定的 SQLx PostgreSQL 0.9.0 源码上开放无名参数描述。框架在实际执行的同一连接上取得参数类型，再复用现有 UUID 和 INET 编码。固定 Laravel Rust v0.3.0 对照使用原生 PostgreSQL 驱动。旧 `origin/v0.x` 未找到可复用的模拟预备实现。 [发行基线驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [SQLx 补丁说明](https://github.com/hongyukeji/openrust/blob/c82b43e0d22d2b66988052c19cdd1b82b5dded84/vendor/sqlx-postgres/OPENRUST.md)
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers`。Docker PostgreSQL 18 直连和 PgBouncer 1.25.2 事务池均验证字符串 UUID、裸 IPv4、IPv4／IPv6 网络前缀、NULL、无效前缀及事务游标，事务池配置 `max_prepared_statements = 0`，查询确认具名语句数为零。SQLite、MySQL、PostgreSQL Artisan 的标识符回归通过。三语数据库页在 `/` 与 `/docs/` 通过 6 项浏览器检查。其他上下文二进制类型继续核对。
 
@@ -1152,7 +1152,7 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 #### PostgreSQL 混合格式参数
 
-基于 `bfc6a8d5107cff3a02822f8a7ef98768365d18d1` 对照发布版 `e67594d1` 的文本参数格式。SQLx 路径将需要 SQL 上下文解析的字符串以 PostgreSQL 文本格式绑定，允许在同一语句混用二进制类型化参数。移除单独的上下文参数描述，修正 Bind 参数与结果格式计数。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [驱动补丁说明](../../../vendor/sqlx-postgres/OPENRUST.md)
+基于 `bfc6a8d5107cff3a02822f8a7ef98768365d18d1` 对照发布版 `e67594d1` 的文本参数格式。SQLx 路径将需要 SQL 上下文解析的字符串以 PostgreSQL 文本格式绑定，允许在同一语句混用二进制类型化参数。移除单独的上下文参数描述，修正 Bind 参数与结果格式计数。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [驱动补丁说明](https://github.com/hongyukeji/openrust/blob/c82b43e0d22d2b66988052c19cdd1b82b5dded84/vendor/sqlx-postgres/OPENRUST.md)
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers`。直连 PostgreSQL 18、无缓存原生路径和关闭具名语句跟踪的 PgBouncer 1.25.2 验证同一查询绑定 IPv6 CIDR、保留尾零的精确 NUMERIC 和二进制整数。UUID、INET、NULL、无效前缀及事务游标回归通过，事务池具名语句计数仍为零。SQLite、MySQL 和 PostgreSQL Artisan 标识符回归通过。三语数据库页通过两种部署路径的 6 项浏览器检查。
 
