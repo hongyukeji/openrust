@@ -103,11 +103,44 @@ fn create(directory: &Path, table: &str, template: &str) -> io::Result<std::path
                     format!("{} {error}", path.display()),
                 )
             })?;
-        if defines_table(tokens, table) {
+        if defines_queue_migration(&tokens, table) || defines_table(tokens, table) {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
     }
     MigrationCreator.create_from_template(&format!("create_{table}_table"), directory, template)
+}
+
+// 独立迁移可以改名，按生成器导出的 Definition 判断它负责的表。
+fn defines_queue_migration(tokens: &proc_macro2::TokenStream, table: &str) -> bool {
+    use syn::{Item, UseTree};
+    if table == "sessions" {
+        return false;
+    }
+    let Ok(file) = syn::parse2::<syn::File>(tokens.clone()) else {
+        return false;
+    };
+    file.items.iter().any(|item| {
+        let Item::Use(item) = item else { return false };
+        let UseTree::Path(root) = &item.tree else {
+            return false;
+        };
+        let UseTree::Path(module) = &*root.tree else {
+            return false;
+        };
+        let UseTree::Rename(name) = &*module.tree else {
+            return false;
+        };
+        root.ident == "openrust"
+            && module.ident == "queue"
+            && name.rename == "Definition"
+            && (name.ident == "QueueTables"
+                || match table {
+                    "jobs" => name.ident == "JobsTable",
+                    "failed_jobs" => name.ident == "FailedJobsTable",
+                    "job_batches" => name.ident == "JobBatchTables",
+                    _ => false,
+                })
+    })
 }
 
 fn defines_table(tokens: proc_macro2::TokenStream, table: &str) -> bool {
@@ -123,8 +156,10 @@ fn defines_table(tokens: proc_macro2::TokenStream, table: &str) -> bool {
             && dot.as_char() == '.'
             && method == "create"
             && let Some(TokenTree::Literal(name)) = group.stream().into_iter().next()
-            && syn::parse_str::<syn::LitStr>(&name.to_string())
-                .is_ok_and(|name| name.value() == table)
+            && syn::parse_str::<syn::LitStr>(&name.to_string()).is_ok_and(|name| {
+                name.value() == table
+                    || (table == "job_batches" && name.value() == "job_batch_jobs")
+            })
         {
             return true;
         }

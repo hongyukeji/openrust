@@ -112,10 +112,10 @@ impl Migration for JobBatchTables {
                         .integer("failed_jobs")
                         .comment(__("schema.columns.failed_jobs", &Default::default())?);
                     table
-                        .text("failed_job_ids")
+                        .long_text("failed_job_ids")
                         .comment(__("schema.columns.failed_job_ids", &Default::default())?);
                     table
-                        .text("options")
+                        .long_text("options")
                         .nullable()
                         .comment(__("schema.columns.options", &Default::default())?);
                     table
@@ -208,6 +208,7 @@ impl Migration for FailedJobsTable {
                         .timestamp("failed_at", None)
                         .use_current()
                         .comment(__("schema.columns.failed_at", &Default::default())?);
+                    table.index(&["failed_at"], None);
                     Ok(())
                 })
                 .await?;

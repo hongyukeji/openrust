@@ -806,6 +806,33 @@ async fn dispatch_chain_if(
 
 佇列儲存沿用框架結構。`jobs` 儲存資料庫待處理工作，`failed_jobs` 儲存失敗工作，`job_batches` 儲存批次計數和回呼選項，`job_batch_jobs` 記錄型別化批次成員狀態。既有部署升級前，應先以原版本 Worker 處理完待發佈記錄和轉送工作。本次變更保留舊資料表及資料，確認不再使用並備份後再清理。
 
+### 按需選擇佇列表
+
+預設的 `openrust::queue::tables!()` 一次建立四張資料表。新專案首次遷移前，若只需要資料庫佇列和失敗記錄，可用以下兩個指令產生獨立遷移。先從遷移目錄移出預設的 `0001_01_01_000002_create_jobs_table.rs`。透過 Redis 傳送工作時可省略第一個指令。只有在應用程式、Worker 和維護指令都不使用某項儲存時，才省略對應的遷移。
+
+```bash
+./artisan make:queue-table
+./artisan make:queue-failed-table
+```
+
+日後啟用批次處理時，執行 `./artisan make:queue-batches-table` 同時產生批次與成員兩張資料表的遷移。每次產生後重新建置應用程式，再執行 `./artisan migrate`。已套用組合遷移的專案應保留原遷移與紀錄。切換佇列驅動程式不會建立或刪除資料表。
+
+新建的 `failed_jobs` 資料表會為 `failed_at` 建立索引，供定期清理使用。既有資料表若缺少以該欄位開頭的索引，可在升級遷移中執行 `CREATE INDEX failed_jobs_failed_at_index ON failed_jobs (failed_at)`。
+
+### 升級 MySQL 批次表
+
+新建批次表使用 `LONGTEXT` 儲存失敗 ID 和選項。既有 MySQL 或 MariaDB 應用程式先備份，在批次連線上用 `SHOW CREATE TABLE job_batches` 確認實際表名、欄位屬性和註解。如果仍為 `TEXT`，請在獨立的升級遷移中擴充容量。下例使用預設表名和可空限制，實際執行時請保留原字元集、定序、預設值和註解。
+
+```sql
+ALTER TABLE job_batches
+    MODIFY failed_job_ids LONGTEXT NOT NULL,
+    MODIFY options LONGTEXT NULL;
+```
+
+升級後核對批次數和 JSON 內容。回復應用程式版本時可以保留較寬的欄位。縮小欄位前先用 `OCTET_LENGTH` 確認每個值不超過 65,535 位元組。SQLite 和 PostgreSQL 無須變更欄位型別。
+
+### 派發批次
+
 執行 `./artisan migrate` 建立 `job_batches` 批次資料表。在應用程式啟動時註冊工作處理器，再透過 `Bus::batch` 一起派送這些工作。
 
 ```rust

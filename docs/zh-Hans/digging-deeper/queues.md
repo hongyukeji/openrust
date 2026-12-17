@@ -806,6 +806,33 @@ async fn dispatch_chain_if(
 
 队列存储沿用框架结构。`jobs` 保存数据库待处理任务，`failed_jobs` 保存失败任务，`job_batches` 保存批次计数和回调选项，`job_batch_jobs` 记录类型化批次的成员状态。已有部署升级前，应先用原版本 Worker 处理完待发布记录和转发任务。本次变更保留旧表及数据，确认不再使用并备份后再清理。
 
+### 按需选择队列表
+
+默认的 `openrust::queue::tables!()` 一次创建四张表。新项目首次迁移前，如果只需要数据库普通队列和失败记录，可以用下面两条命令生成独立迁移。先从迁移目录移出默认的 `0001_01_01_000002_create_jobs_table.rs`。使用 Redis 传输任务时可以省略第一条。仅在应用、Worker 和维护命令均不使用某项存储时才省略对应迁移。
+
+```bash
+./artisan make:queue-table
+./artisan make:queue-failed-table
+```
+
+以后启用批处理时，运行 `./artisan make:queue-batches-table` 同时生成批次和成员两张表的迁移。每次生成后重新构建应用，再运行 `./artisan migrate`。已有组合迁移的项目应保留原迁移和账本。切换队列驱动不会创建或删除数据表。
+
+新建的 `failed_jobs` 表按 `failed_at` 建立索引，供定期清理使用。已有表若缺少以该列开头的索引，可以在升级迁移中执行 `CREATE INDEX failed_jobs_failed_at_index ON failed_jobs (failed_at)`。
+
+### 升级 MySQL 批次表
+
+新建批次表使用 `LONGTEXT` 保存失败 ID 和选项。已有 MySQL 或 MariaDB 应用先备份，在批次连接上用 `SHOW CREATE TABLE job_batches` 核对实际表名、列属性和注释。如果仍为 `TEXT`，请在独立升级迁移中扩容。下例使用默认表名和可空约束，实际执行时保留原字符集、排序规则、默认值和注释。
+
+```sql
+ALTER TABLE job_batches
+    MODIFY failed_job_ids LONGTEXT NOT NULL,
+    MODIFY options LONGTEXT NULL;
+```
+
+升级后核对批次数和 JSON 内容。回退应用版本时可以保留宽列。缩窄列前先用 `OCTET_LENGTH` 确认每个值不超过 65,535 字节。SQLite 和 PostgreSQL 无须更改列类型。
+
+### 派发批次
+
 运行 `./artisan migrate` 创建 `job_batches` 批次表。在应用启动时注册任务处理器，再通过 `Bus::batch` 一起派发这些任务。
 
 ```rust

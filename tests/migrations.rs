@@ -540,6 +540,12 @@ async fn verify(mysql: Option<&str>) {
     assert!(schema.has_table("cache_locks").await.unwrap());
     assert!(schema.has_table("jobs").await.unwrap());
     assert!(schema.has_table("failed_jobs").await.unwrap());
+    assert!(
+        schema
+            .has_index("failed_jobs", "failed_jobs_failed_at_index")
+            .await
+            .unwrap()
+    );
     assert!(schema.has_table("job_batches").await.unwrap());
     let preview = success(run(&["migrate:rollback", "--pretend"]));
     assert!(preview.contains("create_cache_table:") && !preview.contains("create_users_table:"));
@@ -653,7 +659,7 @@ async fn verify(mysql: Option<&str>) {
 }
 
 async fn verify_batches(db: Connection) {
-    let repository = DatabaseBatchRepository::new(db, "job_batches").unwrap();
+    let repository = DatabaseBatchRepository::new(db.clone(), "job_batches").unwrap();
     let options =
         serde_json::from_value(json!({"allowFailures": true, "application": "example"})).unwrap();
     let batch = repository.store("reports", options).await.unwrap();
@@ -735,6 +741,63 @@ async fn verify_batches(db: Connection) {
     assert!(repository.delete(batch_id).await.unwrap());
     assert!(repository.find(batch_id).await.unwrap().is_none());
     assert!(repository.cancel(batch_id).await.unwrap().is_none());
+    verify_batch_storage(&db, &repository).await;
+}
+
+async fn verify_batch_storage(db: &Connection, repository: &DatabaseBatchRepository) {
+    let options = serde_json::from_value(json!({"data": "x".repeat(70_000)})).unwrap();
+    let batch = repository.store("large", options).await.unwrap();
+    let ids: Vec<_> = (0..2000)
+        .map(|i| format!("00000000-0000-0000-0000-{i:012}"))
+        .collect();
+    db.statement(
+        "update job_batches set failed_job_ids = ? where id = ?",
+        &[json!(ids).to_string().into(), batch.id.as_str().into()],
+    )
+    .await
+    .unwrap();
+    if db.get_driver_name() == "sqlite" {
+        db.statement("create trigger guard_batch before update of options, failed_job_ids on job_batches begin select raise(abort, 'unexpected JSON update'); end", &[]).await.unwrap();
+    }
+    repository.increment_total_jobs(&batch.id, 1).await.unwrap();
+    repository
+        .decrement_pending_jobs(&batch.id, "other")
+        .await
+        .unwrap();
+    if db.get_driver_name() == "sqlite" {
+        db.statement("drop trigger guard_batch", &[]).await.unwrap();
+    }
+    let stored = repository.find(&batch.id).await.unwrap().unwrap();
+    assert_eq!(stored.failed_job_ids, ids);
+    assert_eq!(stored.options, batch.options);
+    let cutoff = jiff::Timestamp::new(10, 0).unwrap();
+    for size in [199_u64, 200, 201] {
+        for i in 0..size {
+            let id = format!("prune-{i}");
+            db.statement("insert into job_batches (id,name,total_jobs,pending_jobs,failed_jobs,failed_job_ids,options,created_at,finished_at) values (?, 'old',1,0,0,'[]',?,1,2)", &[id.as_str().into(),json!({"member_tracking":i%2==0}).to_string().into()]).await.unwrap();
+            if i % 2 == 0 {
+                db.statement("insert into job_batch_jobs (batch_id,job_id,status) values (?, 'member','succeeded')", &[id.into()]).await.unwrap();
+            }
+        }
+        if size == 199 && db.get_driver_name() == "sqlite" {
+            db.statement("create trigger reject_parent before delete on job_batches begin select raise(abort, 'rollback'); end", &[]).await.unwrap();
+            assert!(repository.prune(cutoff).await.is_err());
+            assert_eq!(
+                db.table("job_batch_jobs").count_column("*").await.unwrap(),
+                100
+            );
+            db.statement("drop trigger reject_parent", &[])
+                .await
+                .unwrap();
+        }
+        assert_eq!(repository.prune(cutoff).await.unwrap(), size);
+        assert_eq!(
+            db.table("job_batch_jobs").count_column("*").await.unwrap(),
+            0
+        );
+        assert!(repository.find(&batch.id).await.unwrap().is_some());
+    }
+    assert!(repository.delete(&batch.id).await.unwrap());
 }
 
 #[cfg(unix)]
@@ -1797,11 +1860,14 @@ fn artisan_generates_independent_queue_and_session_tables() {
             })
             .unwrap();
         let generated = fs::read(&path).unwrap();
+        let renamed = migrations.join(format!("custom_{table}.rs"));
+        fs::rename(&path, &renamed).unwrap();
         for app in [&root, &bundled] {
             let duplicate = app.run("local", None, &[command]);
             assert_eq!(duplicate.status.code(), Some(1));
             assert!(String::from_utf8_lossy(&duplicate.stderr).contains(table));
         }
+        fs::rename(renamed, &path).unwrap();
         assert_eq!(fs::read(path).unwrap(), generated);
     }
     assert_eq!(fs::read_dir(&existing).unwrap().count(), 2);
@@ -1809,6 +1875,17 @@ fn artisan_generates_independent_queue_and_session_tables() {
     assert_eq!(fs::read_dir(&migrations).unwrap().count(), 4);
     #[cfg(unix)]
     assert_generated_migration_compiles(&root.0);
+    let members = Root::new();
+    let directory = members.0.join("database/migrations");
+    fs::create_dir(&directory).unwrap();
+    fs::write(
+        directory.join("custom.rs"),
+        r#"fn up() { schema.create("job_batch_jobs", |_| {}); }"#,
+    )
+    .unwrap();
+    let conflict = members.run("local", None, &["make:queue-batches-table"]);
+    assert_eq!(conflict.status.code(), Some(1));
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
 }
 
 #[test]
