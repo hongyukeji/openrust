@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+在 `d74cfa885` 的 Linux x86_64 默认应用上，经守卫 `rel-v01-ext-list-d74cfa885` 核对 EXT-02。实际 `artisan install:list` 将 43 个官方扩展全部列为未启用。在隔离副本的清单中仅选中 Redis 后，同一默认二进制将 Redis 列为待重编译。两次调用均通过清单字节比较及 `.env` 未生成的检查。日志见 `target/tmp/rel-v01-full-d74cfa885/extension-list.log`。
+
 清理后在 `d74cfa885` 复跑 `tests/build_guard_test.py`。Windows x64 的 28 项中 19 项通过、9 项按平台跳过。Docker Desktop 的 Linux x86_64 运行器中 26 项通过、2 项按平台跳过。两组均退出 0，覆盖停线停止与持锁清理。日志 `target/tmp/rel-v01-full-d74cfa885/build-guard-regression.log` 和 `build-guard-regression-linux.log`。
 
 干净快照 `f790f5dde` 在 Docker Desktop 的 Linux x86_64 运行器使用 Rust 1.99.0 与锁定依赖通过默认应用构建、命令预览及五条失败预检。正式首装在隔离快照生成配置并启用 43 个默认 feature。重编触及 32 GB 停线，验收退出 75。构建守卫持锁清理后释放 74,783,621,120 字节，D 盘恢复至 106,631,532,544 字节。已回收本批 MySQL、Redis 和构建容器及专用网络。从干净主线 `d74cfa885` 启动重验。日志见 `target/tmp/rel-v01-full-f790f5dde/` 与 `target/tmp/rel-v01-full-d74cfa885/`。
