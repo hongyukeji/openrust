@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+复用 `db25d219e` 的同一 amd64 镜像与守卫 `rel-v01-docker-mysql-db25d219e`，切换至 tmpfs 中的隔离 MySQL 8.4.13。以镜像默认入口和 `http://localhost:8000` 验证 3 项迁移、幂等重跑、首页、容器健康检查、数据库 Worker 和两轮 Docker 关停。均通过，验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mysql.log`。
+
 使用 `db25d219e84f0e94f25d5f2ab761f51292c15e0e` 的完整 Git 归档，在 Windows x64 Docker Desktop 再构建默认 `linux/amd64` 镜像。Rust 1.99.0 的 `standalone` Release 编译用时 10 分 06 秒，Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，本地镜像索引摘要为 `sha256:da9c8b51c50c90d9379df4f28a9c3aa12a1d5545928afcf164f11611ebeac386`。使用带端口和路径的公开 HTTPS `APP_URL`、隔离 PostgreSQL 18 和镜像默认入口，迁移重跑、健康检查、HTTP 首页、数据库 Worker 和两次 Docker 关停均通过。已回收该批容器及网络。日志 `target/tmp/rel-v01-docker-db25d219e/{build,entrypoint}.log`。
 
 在 Windows x64 Docker Desktop 的 `desktop-linux` 构建器，基于 `446939875` 和本批 Dockerfile 修补，以镜像内 Rust 1.99.0 和锁定依赖实际构建默认 `linux/amd64` Release。原镜像从隔离 SQLite 完成迁移、Worker、缓存清除、HTTP 和关停复验。使用独立 PostgreSQL 18 以镜像默认入口启动时，原探针发送 `Host: 127.0.0.1` 并收到 400，使用 `localhost` 请求同一端点返回 200。
