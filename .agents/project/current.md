@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-11 在 `db25d219e` 的隔离源码上复验三语文档构建和 Chrome 双前缀导航。12 组桌面和移动检查通过，每个前缀通过 6,705 个导航锚点检查。独立发布快照和最终托管地址待验。见 [文档导航账本](audits/laravel-rust-navigation.md)。
+
 P0-09 的默认 amd64 Docker 镜像已在 Docker Desktop 实际构建。健康检查改用 `APP_URL` 的主机名，隔离 PostgreSQL 18 的三种 URL 配置均通过 Docker 健康检查、Artisan、HTTP 和两次关停。原生 Linux、ARM64 运行和最终交付组合待验。见 [Docker 验收账本](audits/08-04/docker.md)。
 
 P0-09 在 WSL2 Ubuntu 24.04 x86_64 使用 Rust 1.99.0 验证 `f06bdb65d` 默认 Release 独立程序。SQLite 迁移重跑、Artisan、数据库 Worker 重启、缓存、HTTP 和优雅关停均通过。原生 Linux 主机及最终交付组合继续验收。见[最低工具链账本](audits/rel-v01-msrv.md)。

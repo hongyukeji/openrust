@@ -1,5 +1,7 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+Windows x64 使用 `db25d219e` 的 Git 归档、Node 24.15.0 与锁定依赖，经守卫 `rel-v01-docs-db25d219e` 执行 `npm ci` 和 `npm run build`。4 项命令入口和版本配置测试通过，三个语言各 117 个导航章节及 119 份 Markdown 通过，站点在 77.72 秒完成构建，保留 Vite 分块大小提示。经守卫 `rel-v01-docs-browser-db25d219e` 运行 `check_browser.mjs` 和 `check_scope.mjs`，Chrome 在 `/` 和 `/docs/` 共通过 12 组三语桌面和移动用例，每个前缀通过 6,705 个导航锚点检查。日志 `target/tmp/rel-v01-docs-db25d219e/{build,browser,scope}.log`。本轮使用普通本地构建的 `main` 和 `0.x` 入口，独立发布快照和最终托管地址继续验收。
+
 Windows x64 在 `fa32fd363` 补验独立文档快照的发布预检。快照缺少根入口、资源目录或任何语言入口时，构建在复制版本目录前失败。完整夹具保留各版本的页面、静态资源及共同菜单。经守卫 `rel-v01-docs-snapshot` 运行站点构建和浏览器验证，`/` 与 `/docs/` 的三语桌面及移动端共 12 组通过。实际独立发布快照和最终托管地址仍随 REL-V01 验收。
 
 ## 2026-12-17 三语发布文档复验
