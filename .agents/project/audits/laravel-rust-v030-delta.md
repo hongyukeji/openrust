@@ -16,6 +16,13 @@
 
 ### 实测记录
 
+2026-12-17 在 macOS 对照 `dc1a14e322835302f4fa1098fe239aebe925f661`，通过 `tests/build_guard.py` 的 `orm-dec17` 工作流执行定向测试及严格 Clippy。数据库夹具使用 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，未覆盖 MariaDB、SQL Server、Linux 原生和 Windows。
+
+- #1094 `70616eeca` 验证模型重新读取、更新值和预加载关联使用主库。#1246 `231dea2df` 在三库验证嵌套保存点、事务观察与提交回调失败，另验 PostgreSQL `40003` 未知结果。
+- #1067 `446939875` 在三库验证 SQL NULL 按首个 JSON 路径段初始化对象或数组。#1248 `dd394fd2b` 在三库通过 HTTP 正反向翻页，补取缺失排序列。SQLite 和 PostgreSQL 检查索引范围，PostgreSQL 小夹具通过 `set local enable_seqscan = off` 验证索引可用性。
+- #1036 `7e6f02a68` 通过真实 HTTP 和 Artisan 路由缓存验证 HEAD 与 GET 按路径具体程度决胜，同等路径优先显式 HEAD。#1172 `0a9736906` 通过 HTTP 验证嵌套挂载根、编码路径、重复斜杠与同名文件归属。
+- #1064 `fcb03d30c` 在隔离 Redis 8.12.2 验证超时和空闲断开后连接 ID 更换及恢复后单次写入。#1124 `1288f8113` 验证类型化任务唯一锁、Queue Fake、链式交接、取消释放和独立 Worker。
+
 - `cargo test --locked -p openrust-framework --test request_body_timeout --test request_route_limits --test request_timeout -- --test-threads=1` 退出 0，共 14 项。真实 TCP 验证零碎数据累计等待触发 408、收到 16 KiB 后刷新等待额度、关闭正文超时及既有路由超时。正常上传通过透明 Tower 中间件，原始读取和上传后原始读取均独立受限，超大头部、文本和文件的路由额度返回 413。见 `target/tmp/laravel-upstream-p0/p0-final-http.log`。
 - `cargo test --locked -p openrust --test artisan_entry artisan_serve_applies_idle_timeout_before_and_between_requests -- --exact` 退出 0。实际 Artisan 服务验收空闲连接、半请求、用过的连接及关闭空闲超时。见 `target/tmp/laravel-upstream-p0/p0-targeted.log`。
 - `database_typed_eager` 在临时 SQLite 通过。隔离 MySQL 8.4.13、PostgreSQL 18.7 分别经 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 以同一测试清单中的精确入口运行，各退出 0。无条件的模型宏、构建器和事务入口在查询前拒绝，已有记录不变。带条件查找、创建和更新继续通过，PostgreSQL 还运行开启和关闭语句缓存两组。见 `target/tmp/laravel-upstream-p0/post-cleanup-tests.log` 和 `p0-targeted.log`。
@@ -33,11 +40,11 @@
 
 | 入口 | 已有保护与剩余工作 |
 | --- | --- |
-| JSON 解析与规范化 | `http/request/input.rs` 通过 `json_key_budget_exceeded` 约束原始键和数组下标累计开销，并用正文预算约束规范化。仍需对照上游非空对象和数组的固定分配额度，单独实测。 |
-| 表单验证回跳与会话 | `foundation/exceptions/validation_redirect.rs` 删除敏感字段，`http/request/flash_data.rs` 复用脱敏。尚缺上游的回闪额度核验。Cookie 会话有 4096 字节的 Cookie 出站上限，是否能在加密前停止处理需单独验证。 |
-| 集合规则与字段展示 | `validation/validator.rs` 的 `allowed_keys`／`required_keys` 使用提交值，但失败时仍可能枚举全部数组下标和意外键。待核对数值下标、错误信息上限和展示映射延迟生成。 |
-| Precognition | `http/request/precognition.rs` 转交 `validation/rule_set.rs`，目前仍编译请求提供的 `RegexSet`。直接匹配的语义、分配约束和回归另验。 |
-| Reverb | Pusher 接入在协议服务限制 WebSocket 帧和消息大小。公开频道不进行 presence 成员 JSON 解码，presence 在签名通过后才解析。仍需实测公开频道忽略 `channel_data` 和验证失败不做成员解析。 |
+| JSON 解析与规范化 | `caa896acc` 的 `request_route_limits` 10 项通过。非空对象和数组分别计入 512 和 128 字节，512 字节限额路由验证正文未超限时的 413 与同数量空容器的 200。 |
+| 表单验证回跳与会话 | `8dd4d3c57` 在复制前限制 256 KiB 和 4096 个分配单位。`validation_web` 等 6 项验证同名查询参数、命名错误包、密码过滤、重定向与闪存。数组在首个无法保留的元素处停止，避免按下标脱敏错位。`47b0358b0` 的 `session_http cookie_sessions` 验证明文超过 4096 字节时生产环境跳过会话并保留 XSRF，调试与测试环境返回 500，单独验证加密后超限及跨应用轮换。 |
+| 集合规则与字段展示 | `6392f572d` 的 `validation_scalars` 和 `typed_nested_validation` 共 36 项通过。直接检查规范下标及对象键，按需生成意外键列表，`:unexpected` 限 4 KiB。覆盖重复下标、前导零和千元素数组。 |
+| Precognition | `b7dc4dc5d` 共享原始请求头并直接匹配字段。MySQL 夹具下 23 项通过，浏览器辅助用例按配置忽略。 |
+| Reverb | `a878578e2` 的 `cargo test --locked -p openrust-reverb --test transport subscription_` 两项通过。真实 WebSocket 在公开频道忽略无效 `channel_data`。presence 频道对相同无效数据先拒绝错误签名（4009），签名通过才报告成员格式错误（4200），同连接随后成功加入且人数为 1。 |
 
 ## 框架发布差异
 
