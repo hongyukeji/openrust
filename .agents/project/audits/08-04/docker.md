@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-09 使用 `cc91033ef` Linux x86_64 默认镜像及同一 Git 归档的 Compose 配置，在 Docker Desktop 通过五服务部署及恢复验收。PostgreSQL、MySQL、Redis、应用和 Nginx 均达到 `healthy`，Redis 返回 `PONG`。通过回环随机端口向 Nginx 发送带公开 Host 的请求，`/up` 返回 200。停止应用后 Nginx 健康检查转为 `unhealthy`，应用重启后恢复健康，代理再次返回 200，PostgreSQL 仍保留三条迁移记录。隔离容器、网络和卷已清查回收。守卫 `rel-cc910-compose`，日志 `target/tmp/rel-v01-docker-cc91033ef/compose.log`。
+
 P0-09 使用 `cc91033ef` Linux x86_64 默认镜像连接隔离 PostgreSQL 18。设置 `APP_URL=https://release.example.test:8443/app` 后，经镜像默认入口首次启动及 `docker start` 重启均通过镜像健康检查。携带公开 Host 的首页请求两次返回 200，数据库始终保留三条迁移记录，两次 `docker stop` 均退出 0。构建守卫 `rel-cc910-default-entrypoint`，日志 `target/tmp/rel-v01-docker-cc91033ef/default-entrypoint.log`。本次覆盖 Docker Desktop 上的默认部署路径。
 
 P0-01／P0-09 在 Docker Desktop 从 `cc91033ef` 的 Git 归档构建 Linux x86_64 默认 `standalone` Release。Rust 1.99.0 Bookworm 构建阶段执行锁定构建，用时 9 分 45 秒，Cargo.lock SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。镜像索引摘要为 `sha256:4d6cc5e09306d2506ea2d190e7812cceb67498b0b97d78621765e7470371a31b`。SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 均通过三条迁移及重跑、数据库 Worker、缓存清理、首页与健康检查、未知 API JSON 404 和两轮 SIGTERM 关停。构建守卫 `rel-v01-docker-cc91033ef`，冒烟守卫 `rel-v01-cc910-sqlite` 和 `rel-v01-cc910-db`。日志位于 `target/tmp/rel-v01-docker-cc91033ef/`。原生 Linux 和完整预设仍需按最终候选验收。
