@@ -1,6 +1,6 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 14 项。剩余 7 项已有替代入口，保留占位。
+2026-12-17 已实现 15 项。剩余 6 项已有替代入口，保留占位。
 
 ## 基线与建议
 
@@ -26,7 +26,7 @@
 | `make:cast` | 有替代，待开发者决策 | 用 Rust 类型和转换实现。需要普通类型骨架时用 `make:class`。 |
 | `make:channel` | 有替代，待开发者决策 | 在 `routes/channels.rs` 声明频道和授权处理器，未装配广播路由时用 `install:broadcasting`。 |
 | `make:config` | 已实现 | `config:make` 生成配置模块并在 `config/mod.rs` 登记。 |
-| `make:exception` | 有替代，待开发者决策 | 用 `make:class` 生成基础类型，再按用途实现错误行为。 |
+| `make:exception` | 已实现 | 生成标准错误类型，支持 `--report`、`--render` 和 `--force`。 |
 | `make:queue-batches-table` | 已实现 | `queue:batches-table` 生成批次和明细表迁移。 |
 | `make:queue-failed-table` | 已实现 | `queue:failed-table` 生成失败任务表迁移。 |
 | `make:queue-table` | 已实现 | `queue:table` 生成待处理任务表迁移。 |

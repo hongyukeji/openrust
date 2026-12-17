@@ -1,0 +1,3 @@
+    pub fn render(&self, _request: &openrust::http::Request) -> Option<openrust::http::Response> {
+        None
+    }

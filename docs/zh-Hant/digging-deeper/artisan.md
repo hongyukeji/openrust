@@ -714,12 +714,15 @@ Artisan 可產生 Rust 結構體、trait 和列舉。使用產生的型別前請
 ```sh
 ./artisan make:class Report
 ./artisan make:class SendReport --invokable
+./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
 ./artisan make:trait ReportFormatting
 ./artisan make:enum ReportState
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:exception` 在 `app/exceptions/` 產生實作 `std::error::Error` 的型別。宣告模組並匯入型別後，在 `with_exceptions` 閉包中用 `exceptions.report(PaymentFailed::report).render(PaymentFailed::render);` 註冊兩個選用方法。省略某個選項時也省略對應的註冊呼叫。
 
 `make:interface` 和 `make:trait` 均產生 Rust trait。介面依序尋找 `app/contracts`、`app/interfaces`，trait 依序尋找 `app/concerns`、`app/traits`，列舉依序尋找 `app/enums`、`app/enumerations`。目錄均不存在時寫入 `app/`。名稱以 `App/` 開頭時，從 `app/` 開始解析。
 

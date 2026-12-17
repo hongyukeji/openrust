@@ -14,6 +14,7 @@ use crate::{
 
 #[derive(Clone, Copy)]
 enum Kind {
+    Exception,
     Class,
     Interface,
     Trait,
@@ -22,6 +23,7 @@ enum Kind {
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     for (kind, name, description) in [
+        (Kind::Exception, "make:exception", "创建应用异常类型"),
         (Kind::Class, "make:class", "Create a new class"),
         (Kind::Interface, "make:interface", "Create a new interface"),
         (Kind::Trait, "make:trait", "Create a new trait"),
@@ -32,6 +34,19 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .arg(Arg::new("name").required(true).help("The name of the type"))
             .arg(flag("force", 'f', "Replace an existing file"));
         let syntax = match kind {
+            Kind::Exception => syntax
+                .arg(
+                    Arg::new("report")
+                        .long("report")
+                        .action(ArgAction::SetTrue)
+                        .help("生成异常报告方法"),
+                )
+                .arg(
+                    Arg::new("render")
+                        .long("render")
+                        .action(ArgAction::SetTrue)
+                        .help("生成 HTTP 响应渲染方法"),
+                ),
             Kind::Class => syntax.arg(flag("invokable", 'i', "Generate an invoke method")),
             Kind::Enum => syntax
                 .arg(flag("string", 's', "Generate a string-backed enum"))
@@ -123,6 +138,7 @@ impl Command for TypeMakeCommand {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
+            Self::Exception => "Exception",
             Self::Class => "Class",
             Self::Interface => "Interface",
             Self::Trait => "Trait",
@@ -132,6 +148,7 @@ impl Kind {
 
     fn namespace(self, root: &Path) -> Option<&'static str> {
         let candidates: &[&str] = match self {
+            Self::Exception => return Some("exceptions"),
             Self::Class => &[],
             Self::Interface => &["contracts", "interfaces"],
             Self::Trait => &["concerns", "traits"],
@@ -149,6 +166,28 @@ impl Kind {
         args: &ArgMatches,
     ) -> Result<std::borrow::Cow<'static, str>, ConsoleError> {
         let stub = match self {
+            Self::Exception => {
+                let mut code = Stub::Exception
+                    .load(root)
+                    .map_err(|error| ConsoleError::new(error.to_string()))?
+                    .into_owned();
+                let report = args.get_flag("report");
+                let render = args.get_flag("render");
+                if report || render {
+                    code.push_str("\nimpl {{class}} {\n");
+                    if report {
+                        code.push_str(include_str!("stubs/exception-report.rs.stub"));
+                    }
+                    if report && render {
+                        code.push('\n');
+                    }
+                    if render {
+                        code.push_str(include_str!("stubs/exception-render.rs.stub"));
+                    }
+                    code.push_str("}\n");
+                }
+                return Ok(code.into());
+            }
             Self::Class if args.get_flag("invokable") => Stub::InvokableClass,
             Self::Class => Stub::Class,
             Self::Interface => return Ok(include_str!("stubs/interface.rs.stub").into()),

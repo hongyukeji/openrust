@@ -99,6 +99,7 @@ pub(crate) enum Stub {
     TypedQueuedListener,
     Class,
     InvokableClass,
+    Exception,
     Enum,
     IntEnum,
     StringEnum,
@@ -158,6 +159,7 @@ impl Stub {
         Self::TypedQueuedListener,
         Self::Class,
         Self::InvokableClass,
+        Self::Exception,
         Self::Enum,
         Self::IntEnum,
         Self::StringEnum,
@@ -274,6 +276,10 @@ impl Stub {
             Self::ApiNestedSingletonController => (
                 "controller.nested.singleton.api.rs.stub",
                 include_str!("../foundation/console/stubs/controller.actions.rs.stub"),
+            ),
+            Self::Exception => (
+                "exception.rs.stub",
+                include_str!("../foundation/console/stubs/exception.rs.stub"),
             ),
             Self::Class => (
                 "class.rs.stub",

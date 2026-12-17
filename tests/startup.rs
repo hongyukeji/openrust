@@ -1186,6 +1186,27 @@ fn artisan_generates_rust_types_with_reference_namespaces_and_options() {
         );
     }
 
+    for (options, report, render) in [
+        (&[][..], false, false),
+        (&["--report"][..], true, false),
+        (&["--render"][..], false, true),
+        (&["--report", "--render"][..], true, true),
+    ] {
+        let mut args = vec!["make:exception", "Billing/PaymentFailed", "-f"];
+        args.extend_from_slice(options);
+        assert!(run(&root.0, &args).status.success());
+        let source =
+            fs::read_to_string(root.0.join("app/exceptions/billing/payment_failed.rs")).unwrap();
+        assert!(source.contains("impl std::error::Error for PaymentFailed"));
+        assert_eq!(source.contains("fn report("), report);
+        assert_eq!(source.contains("fn render("), render);
+    }
+    assert_eq!(
+        run(&root.0, &["make:exception", "Billing/PaymentFailed"])
+            .status
+            .code(),
+        Some(1)
+    );
     let args = ["make:class", "Reports/SendReport.rs", "-i"];
     let outcomes = std::thread::scope(|scope| {
         let first = scope.spawn(|| run(&root.0, &args));

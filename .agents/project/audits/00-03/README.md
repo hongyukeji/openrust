@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 异常生成器
+
+2026-12-17 对照固定 PHP `ExceptionMakeCommand`，macOS 运行 `cargo test --locked -p openrust --test startup artisan_generates_rust_types` 通过。覆盖四种报告与渲染组合、嵌套路径、显式覆盖与重复失败。独立 Rust 消费者编译生成的 `Billing/PaymentFailed`，向 `Exceptions` 注册两个方法并检查错误消息和 `ReportDecision::Continue`。工作区格式与严格 Clippy 通过。
+
 ## 配置生成器
 
 2026-12-17 macOS 上 `cargo test --locked -p openrust --test extension_configuration` 五项通过。实测 `config:make` 创建模块并注册，重复生成、保留字、非法路径、已有配置键和无法识别的加载器均失败且保留原配置。隔离消费者使用 `run_application` 编译生成的 `billing_rules` 配置并读取环境变量，`config:cache` 后 `config:show` 保留旧值，`config:clear` 后读取新值。JSON 列表、主命令与别名帮助、四种 Shell 补全、工作区格式和严格 Clippy、三语文档检查通过。

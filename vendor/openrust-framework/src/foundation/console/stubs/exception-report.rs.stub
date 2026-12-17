@@ -1,0 +1,3 @@
+    pub fn report(&self) -> openrust::foundation::configuration::ReportDecision {
+        openrust::foundation::configuration::ReportDecision::Continue
+    }

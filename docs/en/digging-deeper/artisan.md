@@ -714,12 +714,15 @@ Artisan generates Rust structs, traits and enums. Declare the resulting modules 
 ```sh
 ./artisan make:class Report
 ./artisan make:class SendReport --invokable
+./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
 ./artisan make:trait ReportFormatting
 ./artisan make:enum ReportState
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:exception` generates a type implementing `std::error::Error` in `app/exceptions/`. Declare the module and import the type, then call `exceptions.report(PaymentFailed::report).render(PaymentFailed::render);` inside `with_exceptions` to register both optional methods. If you omit a flag, skip its registration call too.
 
 `make:interface` and `make:trait` both generate Rust traits. Interface generation checks `app/contracts` then `app/interfaces`. Trait generation checks `app/concerns` then `app/traits`. Enum generation checks `app/enums` then `app/enumerations`. Each falls back to `app/`. Prefix a name with `App/` to start from `app/` explicitly.
 
