@@ -378,18 +378,19 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 工作流、队列与 Redis
 
-- [ ] LR-04：运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约竞争及通知期间取消和改期后的队列计数。
-- [ ] LR-04：运行 malformed_advance_is_not_retried，验证 Worker 损坏载荷失败表、重试次数与调度错误链。
-- [ ] LR-04：最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。
+- [x] LR-04 运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约冲突后重试通知遇到取消和改期时的队列计数。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 验证工作流调度错误链、损坏载荷首次失败和三库恢复。[记录](audits/06-04/lr-04-workflows.md)
+- [ ] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。
 - [x] LR-04 运行 declared_model_updates_dispatch_through_http_and_independent_worker，验证监听器损坏载荷不重试。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [x] LR-04 执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。
 - [x] LR-04 执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] LR-04：运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。
-- [ ] LR-04：运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。
+- [x] LR-04 运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。
-- [ ] LR-04：运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。
+- [x] LR-04 运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。
 - [ ] LR-04：运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。
 - [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。
