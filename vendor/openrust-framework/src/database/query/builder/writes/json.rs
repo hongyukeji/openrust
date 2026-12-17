@@ -98,7 +98,8 @@ fn json_assignment(
             connection, qualifier, column, target, changes, ordered, bindings,
         );
     }
-    if grammar.is_mysql() || ordered {
+    let array = changes[0].0.starts_with('[');
+    if grammar.is_mysql() || ordered || array {
         let literal = if !grammar.is_mysql() {
             "json(?)"
         } else if grammar.is_mariadb() {
@@ -106,7 +107,13 @@ fn json_assignment(
         } else {
             "cast(? as json)"
         };
-        let mut sql = format!("{column} = json_set({column}");
+        let empty = match (grammar.is_mysql(), array) {
+            (true, true) => "json_array()",
+            (true, false) => "json_object()",
+            (false, true) => "'[]'",
+            (false, false) => "'{}'",
+        };
+        let mut sql = format!("{column} = json_set(coalesce({column}, {empty})");
         for (path, value) in changes {
             bindings.push(mysql_path(&path)?.into());
             sql.push_str(", ?, ");
@@ -140,13 +147,17 @@ fn postgres_assignment(
     ordered: bool,
     bindings: &mut Vec<Value>,
 ) -> DatabaseResult<String> {
-    let mut sql = format!("{column} = {}", "jsonb_set(".repeat(changes.len()));
+    let mut sql = format!("{column} = {}coalesce(", "jsonb_set(".repeat(changes.len()));
     if let Some(target) = target {
         sql.push_str(target);
         sql.push('.');
     }
     sql.push_str(column);
-    sql.push_str("::jsonb");
+    sql.push_str(if changes[0].0.starts_with('[') {
+        "::jsonb, '[]'::jsonb)"
+    } else {
+        "::jsonb, '{}'::jsonb)"
+    });
     for (path, value) in changes {
         let path = Grammar::postgres_json_path(&path)?;
         let placeholders = vec!["?"; path.len()].join(", ");

@@ -35,6 +35,54 @@ fn mysql_url() -> Option<String> {
 }
 
 #[tokio::test]
+async fn json_paths_initialize_null_documents_and_preserve_existing_values() {
+    let mut databases = vec![(
+        connection(json!({"driver":"sqlite","database":":memory:"})),
+        "text",
+    )];
+    for (url, kind) in [
+        (mysql_url(), "json"),
+        (std::env::var("TEST_POSTGRES_URL").ok(), "jsonb"),
+        (std::env::var("TEST_MARIADB_UPDATE_VALUES_URL").ok(), "json"),
+    ] {
+        if let Some(url) = url {
+            databases.push((connection(json!({"url":url})), kind));
+        }
+    }
+    for (db, kind) in databases {
+        db.unprepared(&format!(
+            "create table path_documents (options {kind}, tags {kind})"
+        ))
+        .await
+        .unwrap();
+        db.unprepared("insert into path_documents values (null, null)")
+            .await
+            .unwrap();
+        let table = || db.table("path_documents");
+        table()
+            .update(values! { "options->theme": "dark", "options->size": 5, "tags->[0]": "a" })
+            .await
+            .unwrap();
+        table()
+            .update(values! { "options->size": 6, "tags->[1]": "b" })
+            .await
+            .unwrap();
+        for (column, expected) in [
+            ("options", json!({"theme":"dark","size":6})),
+            ("tags", json!(["a", "b"])),
+        ] {
+            let value = match table().value_untyped(column).await.unwrap() {
+                Value::Json(value) => value,
+                Value::Text(value) => serde_json::from_str(&value).unwrap(),
+                other => panic!("{column} 返回意外值 {other:?}"),
+            };
+            assert_eq!(value, expected);
+        }
+        db.unprepared("drop table path_documents").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
     let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
     if let Some(url) = mysql_url() {
@@ -1103,7 +1151,7 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
         1
     );
     let logged = &db.get_query_log()[0];
-    assert!(logged.query.contains(r#"update "update_probe"."app_orders" as "app_o" set "score" = "app_p"."amount" + ?, "options" = jsonb_set(jsonb_set("app_o"."options"::jsonb"#));
+    assert!(logged.query.contains(r#"update "update_probe"."app_orders" as "app_o" set "score" = "app_p"."amount" + ?, "options" = jsonb_set(jsonb_set(coalesce("app_o"."options"::jsonb, '{}'::jsonb)"#));
     assert!(logged.query.contains(r#"from (select * from "update_probe"."app_prices" where "currency" = ?) as "app_p", "update_probe"."app_regions" as "app_r" where "app_o"."id" > ? and "app_o"."id" = "app_p"."order_id""#));
     assert!(
         matches!(&logged.bindings, QueryBindings::Positional(values) if values == &[
