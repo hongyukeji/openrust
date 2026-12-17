@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+同一 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-db` 在 Docker Desktop 复验 MySQL 8.4.13 和 PostgreSQL 18.7。应用以 UID 10001 在只读容器中运行，数据库位于专用网络的临时存储。两库各完成三项迁移和幂等重跑，直接查询各确认三条迁移记录。数据库 Worker、缓存清理、首页和健康端点的 HTTP 200、未知 API 的 GET 与 POST JSON 404、两轮 SIGTERM 关停均通过。本批容器和网络已回收。日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/` 的 `mysql-smoke.log` 与 `pgsql-smoke.log`。
+
 以 `e8f3ca6ba2903a965cde3517c41f895d7b3ef8c3` 的 Git 归档，在 Docker Desktop 上使用 Rust 1.99.0 构建 Debian Bookworm amd64 默认镜像。`standalone` Release 锁定构建耗时 9 分 03 秒，Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，本地镜像索引摘要为 `sha256:dabaf9555061ab4187de4cc957441d30577221ebbaf3185413df35c4edabad9d`。以 UID 10001 在只读容器和临时 SQLite 存储中验证三项迁移、幂等重跑、数据库 Worker、缓存清理、HTTP 200 和 JSON 404，以及两次 SIGTERM 正常关停。三个随附许可文件逐字节比对通过。日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/` 的 `build.log`、`sqlite-smoke.log` 和 `licenses.log`。最终候选仍需按原生平台矩阵验收。
 
 使用本地 `db25d219e` amd64 镜像复核既有 Debian Bookworm 制品。经守卫 `rel-v01-bookworm-abi` 在隔离的只读容器中运行 glibc 加载器及 `artisan --version`，退出 0。运行环境为 glibc 2.36，镜像内 ELF 所引用的最高 glibc 符号版本为 `GLIBC_2.34`。程序 SHA-256 为 `0936ff23ae5c67719987e166e5cdc4ab3c5b790955d5093522b651e5a5be8968`。日志见 `target/tmp/rel-v01-full-d74cfa885/bookworm-release-abi.log`。最终候选的独立归档继续按目标发行版复验。
