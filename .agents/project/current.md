@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 在 WSL2 以 Rust 1.99.0 复验 SQLite 连接关闭、重连、清除及管理器关闭，以及隔离 MySQL 的服务端断连与活动事务期间重连，共 4 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-02 在 WSL2 以 Rust 1.99.0 复验主线默认组合，共 26 项通过。覆盖延迟 Provider、同步回调、配置缓存、Artisan 环境及退出码和真实 HTTP。继续完整预设与最终候选矩阵。见[骨架账本](audits/00-02/lr-01-macos-skeleton.md#2026-12-17--延迟-provider-启动配置)。
 
 LR-02 请求守卫与测试身份已在 WSL2、Rust 1.99.0 复验。原生守卫 3 项通过，测试身份在默认数组会话、MySQL 和 PostgreSQL 各 4 项通过。三库模型主键排除与 HTTP 授权、类型化应用配置、派生用户、广播、会话响应消费者均已复验。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。

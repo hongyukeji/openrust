@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，主线 `401eae927` 在 x86_64 WSL2 以 Rust 1.99.0、锁定依赖及默认测试线程栈运行守卫 `rel-v01-database-reconnect`，4 项通过。框架公共消费者覆盖 SQLite 的 `close`、`disconnect`、`purge`、管理器 `shutdown`、旧连接租约和按需连接。隔离 Docker MySQL 8.4.13 验证服务端断开会话后恢复读写路由，以及仍有事务在用时重连并更换读写会话。日志 `target/tmp/rel-v01-linux-tools/database-reconnect.log`。PostgreSQL 断连和真实主从切换仍待验收。
+
 2026-12-17，基于 `eeccc9f53` 修复 `native_user_provider` 调试测试的默认线程栈溢出。单独将整个测试 future 装箱仍能重现溢出，改为在测试夹具内逐次装箱 HTTP 分发 future 后，经守卫 `rel-v01-native-user-provider` 在 WSL2、Rust 1.99.0、锁定依赖和默认线程栈下完成 SQLite、隔离 Docker MySQL 8.4.13、PostgreSQL 18.7 三库复验。沿用原有生命周期断言。日志 `target/tmp/rel-v01-linux-tools/native-user-provider-default.log`。
 
 2026-12-17，基于 `97d553fcf` 在 WSL2 Ubuntu 24.04、Rust 1.99.0 与锁定依赖下运行 `cargo test --locked -p openrust-framework --test native_user_provider`。SQLite 首轮在调试测试线程默认栈上溢出。诊断复验仅对测试进程设置 `RUST_MIN_STACK=16777216`，经守卫 `rel-v01-native-user-provider` 分别在 SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 通过，覆盖类型化会话守卫、改密后用户不可用及恢复后旧会话仍失效。默认测试线程栈的失败继续排查。日志 `target/tmp/rel-v01-linux-tools/native-user-provider{,-retry}.log`。
