@@ -398,6 +398,61 @@ fn question_fixture() {
 }
 
 #[tokio::test]
+async fn filtered_menus_preserve_original_numbers_and_validate_typed_answers() {
+    use openrust::console::{Choice, PromptError};
+    let definition = CommandDefinition::from_signature("menu").unwrap();
+    let choices = || {
+        [
+            Choice::new(10, "Reader"),
+            Choice::new(20, "Editor"),
+            Choice::new(30, "Edit logs"),
+        ]
+    };
+    for (answer, valid) in [("2", true), ("1", false), ("2,3", false)] {
+        let mut input = definition.parse(&[]).unwrap();
+        input.set_stream(Some(ConsoleInputStream::new(tokio::io::BufReader::new(
+            std::io::Cursor::new(format!("EDIT\n{answer}\n").into_bytes()),
+        ))));
+        let mut output = Output::default();
+        let result = input
+            .io(&mut output)
+            .choice("Role", choices())
+            .searchable()
+            .await;
+        if valid {
+            assert_eq!(result.unwrap(), 20);
+        } else {
+            assert!(
+                matches!(result, Err(PromptError::InvalidChoice { .. })),
+                "{result:?}"
+            );
+        }
+        assert!(!output.stdout.contains("Reader"));
+        assert!(output.stdout.contains("[2] Editor") && output.stdout.contains("[3] Edit logs"));
+    }
+    for answer in ["3,2", "2,2", "2"] {
+        let mut input = definition.parse(&[]).unwrap();
+        input.set_stream(Some(ConsoleInputStream::new(tokio::io::BufReader::new(
+            std::io::Cursor::new(format!("edit\n{answer}\n").into_bytes()),
+        ))));
+        let mut output = Output::default();
+        let result = input
+            .io(&mut output)
+            .multiselect("Scopes", choices())
+            .searchable()
+            .validate(|values| (values.len() == 2).then_some(()).ok_or("choose two"))
+            .await;
+        match answer {
+            "3,2" => assert_eq!(result.unwrap(), [20, 30]),
+            "2,2" => assert!(matches!(result, Err(PromptError::InvalidChoice { .. }))),
+            _ => assert!(
+                matches!(result, Err(PromptError::InvalidAnswer { reason, .. }) if reason == "choose two")
+            ),
+        }
+    }
+}
+
+#[tokio::test]
 async fn supplied_kernel_input_keeps_its_stream_position_interaction_and_shutdown() {
     use openrust::console::ArtisanCommand as _;
     let root = tempfile::tempdir().unwrap();
