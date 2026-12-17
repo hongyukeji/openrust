@@ -181,18 +181,15 @@ fn extension_uninstall_reports_a_transitive_depender_without_writing() {
 #[test]
 fn official_features_have_management_commands_even_when_not_compiled() {
     let root = project();
-    let features = include_str!("../Cargo.toml")
-        .split_once("[features]\n")
-        .unwrap()
-        .1
-        .split_once("\n[")
-        .unwrap()
-        .0;
-    let definitions = features
+    let definitions = include_str!("../Cargo.toml")
         .lines()
+        .skip_while(|line| *line != "[features]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
         .filter(|line| !line.starts_with("default = "))
         .collect::<Vec<_>>()
         .join("\n");
+    assert!(!definitions.trim().is_empty());
     fs::write(
         root.path().join("bootstrap/app.rs"),
         include_str!("../bootstrap/app.rs"),
@@ -205,7 +202,7 @@ fn official_features_have_management_commands_even_when_not_compiled() {
     assert!(result.status.success(), "{result:?}");
     let actual = String::from_utf8_lossy(&result.stdout);
     assert!(actual.contains("install:list"));
-    for name in features
+    for name in definitions
         .lines()
         .filter_map(|line| line.split_once(" = ").map(|(name, _)| name))
         .filter(|name| !matches!(*name, "default" | "standalone"))
@@ -334,12 +331,10 @@ async fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_
 #[test]
 fn extension_uninstall_checks_the_resolved_cargo_graph() {
     let root = project();
-    let database = root.path().join("extension.sqlite");
+    let database = root.path().join("database/database.sqlite");
+    fs::create_dir(database.parent().unwrap()).unwrap();
     fs::write(&database, []).unwrap();
-    let dotenv = format!(
-        "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_DATABASE=\"{}\"\n",
-        database.display()
-    );
+    let dotenv = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\n";
     fs::write(root.path().join(".env"), dotenv).unwrap();
     let manifest = root.path().join("Cargo.toml");
     let source = "[workspace]\n[package]\nname=\"fixture\"\nversion=\"0.0.0\"\n\
@@ -396,14 +391,12 @@ fn extension_uninstall_checks_the_resolved_cargo_graph() {
 #[test]
 fn extension_uninstall_checks_production_without_development_dependency_features() {
     let root = project();
-    let database = root.path().join("extension.sqlite");
+    let database = root.path().join("database/database.sqlite");
+    fs::create_dir(database.parent().unwrap()).unwrap();
     fs::write(&database, []).unwrap();
     fs::write(
         root.path().join(".env"),
-        format!(
-            "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_DATABASE=\"{}\"\n",
-            database.display()
-        ),
+        "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\n",
     )
     .unwrap();
     let manifest = root.path().join("Cargo.toml");
