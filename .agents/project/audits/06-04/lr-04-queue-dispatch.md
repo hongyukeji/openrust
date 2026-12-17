@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 监听器生成与消费
+
+构建守卫内运行 `python3 -B tests/queued_listener_acceptance.py`。Artisan 生成事件和两种队列监听器，Rust 1.100.0 以 `-Dwarnings` 编译后执行 `ListenerRegistry` 注册。脚本按 Cargo 报告的框架编译配置选择 Serde，并从本次产物收集依赖搜索路径。
+
+Horizon 的 `runtime` 目标经 `redis_acceptance.py` 在 Redis 8.12.2 上运行 `redis_job_types_and_silencing_follow_native_producers_and_raw_retry` 通过。三库 `queue_worker` 的 `declared_model_updates_dispatch_through_http_and_independent_worker` 删除模型后，创建监听器返回 `missing_models`，更新监听器显式要求失败后返回 `failed`，只有后者增加失败记录。
+
+已通过的 `typed_queue_job` 套件中，`typed_queue_fake_records_http_dispatch_and_restores_nested_selection` 覆盖嵌套选择恢复、错误诊断和载荷隔离。`isolated_attempts_do_not_resolve_a_delivery_driver` 记录 `offline` 连接与 `notices` 队列，隔离执行不调用驱动工厂，显式解析后调用一次。`typed_job_dispatches_through_the_actual_http_queue` 核对 HTTP 派发后的 `sync` 连接和 `notices` 队列，`typed_event_queued_macro_discovers_and_runs_in_independent_worker` 覆盖独立 Worker 消费。
+
 ## 2026-12-18 独立 Worker 与同步派发
 
 设置 `TEST_FAIL_EXCEPTION_ONLY=1`，分别以 `TEST_WORKER_BACKEND=sqlite`、`mysql` 和 `pgsql` 运行 `cargo test --locked -p openrust --features redis --test queue_hard_timeout`。外部库通过 `TEST_WORKER_MYSQL_URL` 和 `TEST_WORKER_POSTGRES_URL` 指向隔离 MySQL 8.4.13 和 PostgreSQL 18.7。三库均通过。父进程按 UUID 查 `failed_jobs`，确认子进程回传 `IsolatedJobRow` 和完整主键 `9223372036854775807`，旧式错误保留 `users` 表名。两种任务启用缺行删除时都返回 `missing_models`，不写失败表。
