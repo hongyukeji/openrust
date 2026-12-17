@@ -6,7 +6,9 @@
 
 `3a05df89f`、`632452da6` 和 `b4cb2ebf0` 在后台回调中暂停，核对普通改写、删除、同值重建、回调失败、零 TTL 删除和刷新期间原值与版本自然过期。等待后台任务结束后分别通过源仓储与 memo 回读值和版本。`replace_pair` 是本仓可选扩展。array 和 memory 使用互斥锁，单机 Redis 使用 Lua，数据库使用事务。自定义驱动默认不支持该操作，回调结束后复查仍能发现已完成的改写，最后一次检查与写入之间仍有竞争窗口。未覆盖 Redis Cluster。
 
-`75d5531d5` 在三库临时创建唯一索引，使双键更新的第二行失败。两个旧值都保留，移除索引后同一批写入成功。等待第二把数据库行锁时过期的场景仍待专门验证。
+`75d5531d5` 在三库临时创建唯一索引，使双键更新的第二行失败。两个旧值都保留，移除索引后同一批写入成功。`b0c706526` 在 MySQL 和 PostgreSQL 上先锁定第二行，通过第三条连接的 `SKIP LOCKED` 确认更新已锁定首行。推进应用时钟 61 秒，只有首行过期，释放第二行后返回 `Some(false)`，恢复时钟后两行仍是原值。SQLite 不支持该行锁场景。
+
+`3f7fe3ae2` 在同一集成用例的三库夹具中分别插入 1001 条过期值和 1001 条过期锁。独立进程执行 `cache:prune database` 后两表过期行数均归零，原有效值可读，有效锁仍能由持有者释放。
 
 对照 7837d40d8 cache/repository.rs 的 read、has、remember 和 cache/failover.rs 的 attempt。字符串驱动读取成功但 JSON 无效时，适配器将原文保留为 Value::Bytes，由类型化仓储解码；不进入故障冷却，也不读取备用数据。未编译，待验单键、批量、pull 保留原值、remember 成功及失败、真实后端故障对照。
 
@@ -42,7 +44,9 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 7837d40d8 core/src/config/cache.rs：接入 Cache 配置段、StoreConfig、RedisStore、FailoverStore 和 CustomStore，骨架直接序列化 memory、discard、failover。类型化默认 memory，骨架保留 database；类型化默认前缀 app_cache_。数据库配置与管理器共用解析。尚未编译或实测。
 
-对照同版 cache/src/cache/drivers.rs、tests/cache_extensions.rs:401，StoreDefinition::config() 借用原始 StoreConfig，注册表路径保留 DriverSettings 对象身份，文件配置路径去掉内部 store 名后解码。待实测替换 memory、具名 Redis 配置、非序列化自定义参数及 JSON 配置。保留旧工厂拒绝运行期参数的约束。
+`5fa0c89dc` 对照 `7837d40d8` 的 `tests/cache_extensions.rs`，默认 `cargo test --locked -p openrust-framework --test cache_extensions` 通过 11 项。替换 memory 和 Redis 的工厂收到原配置，具名连接和前缀按环境覆盖。配置定义的故障链能读写注册表中的运行时驱动，原子计数器保留身份，错误类型遭拒。JSON 往返保留嵌套参数，工厂收到的自定义配置保留扩展字段并去掉内部存储名。含进程内参数的配置在序列化时遭拒。
+
+通过 `tests/redis_cache_acceptance.py` 的两个独立 Redis 实例提供 `TEST_FAILOVER_REDIS_URL`、`TEST_LOCK_REDIS_URL`，设置 `REQUIRE_REDIS_LOCK_SERVERS=1` 和 `REQUIRE_CACHE_FAILOVER=1`，执行 `cargo test --locked -p openrust --features redis --test cache redis_lock_flush -- --test-threads=1` 通过 2 项。覆盖同库别名、不同服务器和不同数据库的清锁范围，以及普通值和标签值保留。
 
 对照 `7837d40d8` 的 `core/src/config/cache.rs` 和 `tests/cache_database.rs`。`a2cbe9243` 使用第二个应用读取，三库事务期间只能看到原值，回滚后值和版本均恢复。MySQL 和 PostgreSQL 的锁在事务期间可见，回滚后仍须持有者释放。SQLite 的锁随业务事务回滚。`deb768489` 通过 `config::cache::DatabaseStore` 设置 250 毫秒清理周期，新应用共享租约，第 249 毫秒过期行仍在，第 250 毫秒已删除。关闭自动清理后手动清理成功，保留有效值。
 

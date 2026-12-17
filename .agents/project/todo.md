@@ -491,7 +491,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 #### 缓存、日志及服务注册
 
 - [x] 类型化 flexible：验证 memory、独立字符串驱动回退、array、三库和单机 Redis 刷新、memo 双键失效、并发改写、删除、过期、重建、事务回滚和回调失败。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] 数据库缓存双键更新等待第二把行锁时，验证首行过期后跳过写入。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 数据库缓存双键更新等待第二把行锁时，验证首行过期后跳过写入。[缓存账本](audits/06-04/lr-04-cache-native.md)
 - [x] 字符串缓存：验证无效 JSON 不切换后端，覆盖批量读取、pull 和 remember 重建。[缓存账本](audits/06-04/lr-04-cache-native.md)
 - [x] 故障转移：验证成员运行期替换前后的读写、锁归属、重建链及循环保护。[缓存账本](audits/06-04/lr-04-cache-native.md)
 - [x] 类型化缓存：验证具名 memo 句柄跨作用域隔离、写入失效和锁克隆的所有权、续租与释放。[缓存账本](audits/06-04/lr-04-cache-native.md)
@@ -503,7 +503,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证故障链并发恢复、冷却和事件去重、值错误透传、最后成员失败及锁操作不切换。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 三库验证数据库缓存配置、亚秒清理间隔、禁用清理、事务内锁可见性、回滚后锁和值的差异及 SQLite 单写者行为。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证类型化普通写、批量、计数、清空和 flexible 刷新使同一作用域的 memo 命中与未命中失效，覆盖跨作用域复用与并发读写。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
