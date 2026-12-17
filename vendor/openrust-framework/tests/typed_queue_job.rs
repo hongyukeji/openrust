@@ -5163,6 +5163,7 @@ impl EditChain {
                     name: "tail".into(),
                     before: 5,
                 });
+                attempt.fail(openrust::fail("后续删除应覆盖此次失败"));
                 attempt.delete();
             }
             "retry" if attempt.number() == 1 => {
@@ -5725,13 +5726,15 @@ async fn typed_chain_edits_join_only_successful_attempts() {
             run.stdout
                 .lines()
                 .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                .any(|entry| entry["status"] == expected),
+                .any(|entry| entry["status"] == expected && entry["attempts"] == 1),
             "{}",
             run.stdout
         );
     }
     app.app()
         .scope(async {
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(
                 Db::table("typed_job_records")
                     .unwrap()
