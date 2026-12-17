@@ -2606,7 +2606,7 @@ async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
             "{result:?}"
         );
         assert_eq!(store.get::<i64>("invoice").await?, Some(1));
-        assert_eq!(store.get::<String>(version).await?, Some(initial));
+        assert_eq!(store.get::<String>(version).await?.as_ref(), Some(&initial));
         assert_eq!(external.is_locked().await?, driver != "sqlite");
         if driver != "sqlite" {
             assert!(!external.acquire_exclusive().await?);
@@ -2614,6 +2614,49 @@ async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
         }
         assert!(external.acquire_exclusive().await?);
         assert!(external.release().await?);
+
+        // 让第一行写入成功，第二行因重复值失败，再移除约束验证同一批写入。
+        let db = database::default_connection()?;
+        let table = format!("{}cache", db.get_table_prefix());
+        let index = format!("{table}_distinct_values");
+        let column = if driver == "mysql" {
+            "value(64)"
+        } else {
+            "value"
+        };
+        db.statement(
+            &format!("CREATE UNIQUE INDEX {index} ON {table} ({column})"),
+            &[],
+        )
+        .await?;
+        let changes = [
+            ("invoice".to_owned(), Value::from(7)),
+            (version.to_owned(), Value::from(7)),
+        ];
+        let before = [Value::from(1), Value::from(initial.as_str())];
+        let backend = observer.get_store();
+        let replace = || {
+            backend.replace_pair(
+                &changes,
+                [&before[0], &before[1]],
+                std::num::NonZeroU64::new(60_000),
+            )
+        };
+        let failed = replace().await;
+        let drop_index = if driver == "mysql" {
+            format!("DROP INDEX {index} ON {table}")
+        } else {
+            format!("DROP INDEX {index}")
+        };
+        db.statement(&drop_index, &[]).await?;
+        assert!(failed.is_err(), "{failed:?}");
+        assert_eq!(store.get::<i64>("invoice").await?, Some(1));
+        assert_eq!(store.get::<String>(version).await?, Some(initial));
+        assert_eq!(replace().await?, Some(true));
+        assert_eq!(
+            store.many::<i64>(["invoice", version]).await?,
+            [Some(7), Some(7)]
+        );
         Ok::<_, openrust::Error>(())
     })
     .await
