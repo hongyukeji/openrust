@@ -2,6 +2,10 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+macOS 在 `e515cfc81` 后复跑 `console_artisan_signals`，3 个父测试通过，3 个驱动由子进程执行。两个订阅者并发收到 SIGTERM，取消其一后另一订阅仍收到通知，重新订阅有效，最后释放后由父进程核对标记和 SIGTERM 终止状态。嵌套命令以含重复编号的切片调用 `trap`，原信号顺序断言通过。根包 `application_prelude` 验证重复编号数组、空数组、不可捕获信号和克隆关停句柄。
+
+构建守卫运行 `cargo test --locked -p openrust-framework --test queue_worker --no-run`，SQLite、`tests/mysql_acceptance.py` 的 MySQL 8.4.13、`tests/postgres_acceptance.py` 的 PostgreSQL 18.7 分别执行 `artisan_worker_finishes_a_{database,mysql,postgres}_claim_during_shutdown`。另启用 `--features redis`，向独立 Redis 8.12.2 容器传入 `TEST_REDIS_PORT` 和 `REQUIRE_REDIS=1`，执行 `artisan_worker_finishes_a_redis_claim_during_shutdown`。四组各由原 Worker、竞争 Worker 和重启 Worker 完成三个不同 UUID，均只尝试一次，无待领和保留项。Redis 另验阻塞通知恢复。Horizon 同机进程验收见[故障及接管记录](../horizon/README.md#2026-12-17-失败投递清理与进程接管)。
+
 根包 `cargo test --locked -p openrust --test console` 10 项通过。`nested_verbosity_counts_each_level_and_stops_at_the_separator` 经 Artisan 内核验证三层 `-v` 合计为 Debug，组合 `-nv` 和末层 `--verbose` 合计为 VeryVerbose。两个方向的跨层 `-q` 与 `-v` 冲突均返回失败并列出两个选项。`--` 后两个标志原样保留，级别为 Normal。框架 `console_input_mutation` 6 项验证输入修改和重新解析。
 
 `schedule_clock` 的 `artisan_and_scheduled_tasks_expose_span_names_and_results` 在独立进程补验嵌套调用。子命令跨异步等待后拥有独立跨度，返回 23 并标记错误。常驻命令禁用跨度，两次返回后均恢复父命令原始标识。父命令退出 0，未继承子命令错误。格式与严格 Clippy 通过。

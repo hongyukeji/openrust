@@ -121,8 +121,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 [command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [断管消费者退出码、独立 stderr 和主动处理](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [嵌套子命令多层 -v、跨层 -q 冲突、命令输入修改与分隔符后的参数](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
-- [ ] LR-01/04：在 Unix 子进程验证并发订阅、取消、最后订阅结束后的默认行为，以及 Worker 和 Horizon 关停。
-- [ ] LR-01：验收 trap 数组与切片、重复编号、不可捕获信号、嵌套作用域和进程发信号。
+- [x] LR-01/04 [Unix 并发订阅、取消、默认退出行为及 Worker 和 Horizon 关停](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
+- [x] LR-01 [trap 数组与切片、重复编号、不可捕获信号、嵌套作用域和进程发信号](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [ ] LR-01：集中验证脚本信号、关停句柄、Unix SIGTERM 与 Windows Ctrl+C。
 - [ ] LR-01：集中验证 prelude:progress、终端动画、静默、取消及异步失败传播。
 - [ ] LR-01：验证固定列表格、多行中文、终端换行、静默模式、错误列数编译失败及旧动态表格消费者。

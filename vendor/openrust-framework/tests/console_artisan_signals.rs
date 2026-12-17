@@ -199,7 +199,8 @@ fn commands() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let observed = app.make::<Observed>().await.unwrap();
                 let mut io = input.io(output);
-                io.trap(PRIMARY, observed.callback("outer"))?;
+                let signals: &[CommandSignal] = &[PRIMARY, PRIMARY];
+                io.trap(signals, observed.callback("outer"))?;
                 let code = io.call("signal:inner", &[]).await?;
                 observed.deliver(PRIMARY, 5).await;
                 io.untrap();
