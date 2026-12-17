@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-02 在 WSL2 以 Rust 1.99.0 复验主线默认组合，共 26 项通过。覆盖延迟 Provider、同步回调、配置缓存、Artisan 环境及退出码和真实 HTTP。继续完整预设与最终候选矩阵。见[骨架账本](audits/00-02/lr-01-macos-skeleton.md#2026-12-17--延迟-provider-启动配置)。
+
 LR-02 请求守卫与测试身份已在 WSL2、Rust 1.99.0 复验。原生守卫 3 项通过，测试身份在默认数组会话、MySQL 和 PostgreSQL 各 4 项通过。三库模型主键排除与 HTTP 授权、类型化应用配置、派生用户、广播、会话响应消费者均已复验。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 
 P0-12 的 Windows x64 完整预设独立归档已核对 11 个随附许可和声明文件，并从解包目录通过 MySQL、Redis 和双副本冒烟。P0-10 的 Windows 服务管理器验收需具备服务注册权限的管理员会话。见[扩展发行许可账本](audits/extension-release-licenses.md#windows-x64-完整预设锁定依赖)。

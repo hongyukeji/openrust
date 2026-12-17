@@ -9,6 +9,8 @@ Windows x64，`e19dcc43a` 隔离快照叠加 Windows 编译修复及本批 Rust 
 已推送快照 `a6b83d8ef` 在 Windows x64 使用 Rust 1.99.0 及同一守卫运行 `cargo test --locked --config profile.dev.debug=0 -p openrust --test configuration_cache --test local_startup_callbacks`，5 项通过。真实 Artisan 与 HTTP 共用缓存快照，覆盖更新、显式环境和缓存路径、损坏缓存错误，以及延迟 Provider 的启动配置顺序与按需构造。
 
 
+主线 `70d06b87a` 在 x86_64 WSL2 以 Rust 1.99.0 和锁定依赖复验默认组合，`Cargo.lock` SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。守卫 `rel-v01-startup-lifecycle` 运行 `cargo test --locked -p openrust --test configuration_cache --test local_startup_callbacks --test deferred_lifecycle --test artisan_entry --jobs 4`，共 26 项通过。覆盖可捕获 `Rc` 的同步回调、常规和延迟 Provider 配置顺序、并发解析与失败传播、Artisan 环境及退出码、缓存快照与真实 HTTP 一致性，以及监听端口占用和连接排空。日志 `target/tmp/rel-v01-linux-tools/startup-lifecycle.log`。完整预设及最终平台矩阵继续由 REL-V01 跟踪。
+
 ## 2026-12-16 · LR-01-E 同步配置与应用启动回调
 
 基于 `4e54a30e0`，对照 Laravel Rust v0.3.0 框架 `e67594d1f` 的 `src/foundation/mod.rs` 和骨架 `fbfe53349` 的 `src/app.rs`。以 macOS arm64、Rust 1.100.0 验收。
