@@ -14,11 +14,13 @@
 
 对照 7837d40d8 crates/cache/src/cache.rs 的 add_store、create 和 cache/failover.rs 的 lock_store。已解析的故障转移仓储持有成员实例，运行期替换同名存储不再改变原链的读写、锁恢复与清锁后端。独立管理器中无法解析的成员仍按操作重试，不持有强引用，保留循环检测。应用启动时仍校验未定义成员和循环。未编译；待验证旧仓储、直接新仓储、重建链、持锁替换和嵌套循环。
 
-对照 7837d40d8 cache/lock.rs，TypedLock 克隆保留所有者，Debug 不输出所有者令牌，Block 提供 Debug 与未使用提示。待验证克隆续租、释放与同一所有者不可重入。
+对照 `7837d40d8` 的 `cache/lock.rs`。`f83487eb8` 实测 `TypedLock` 克隆沿用持有者且不可重入。克隆将五秒租期延长到十秒，前移六秒后其他持有者仍无法加锁。克隆释放后新持有者取得锁，旧持有者续租和释放均失败。
 
-## 具名仓储 memo（开发中）
+## 具名仓储 memo
 
-对照 7837d40d8 crates/cache/src/cache/repository.rs 与 tests/cache_extensions.rs。迁移影响：TypedRepository::memo() 从 Result<Self> 改为 Self，具名调用移除 memo() 后的问号；cache::memo()? 和 Cache::memo(name) 不变。仅记录读取策略，操作时解析当前作用域，不在句柄中保留旧作用域对象。无活动作用域时直接访问源仓储。待验证跨作用域复用、普通写入失效、并发读写和作用域退出释放。
+对照 `7837d40d8` 的 `crates/cache/src/cache/repository.rs` 与 `tests/cache_extensions.rs`。`TypedRepository::memo()` 从 `Result<Self>` 改为 `Self`，具名调用移除 `memo()` 后的问号。`cache::memo()?` 和 `Cache::memo(name)` 保持原签名。`f83487eb8` 使用同一句柄交错访问两个应用作用域，普通读得到另一作用域写入的新值，记忆读保留本作用域首次结果。同一作用域的普通写入和删除均使记忆值失效。新作用域及没有活动作用域时均能读取源仓储的新值。
+
+macOS、Rust 1.100.0 默认功能，经构建守卫运行 `cargo test --locked -p openrust-framework --test cache_extensions` 共 6 项通过。`005d703ed` 向字符串驱动直接写入损坏的 JSON，单项读取、批量读取及 `pull` 均报错并保留原文。`remember` 在主存储重建为 42，成功取出后未命中，备用存储仍为 99。
 
 ## 连续限流与 HTTP Throttle（开发中）
 
@@ -30,7 +32,7 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 对照 `7837d40d8` 的 `tests/cache_extensions.rs`。同平台默认功能运行 `cargo test --locked -p openrust-framework --test cache_extensions failed_driver_builds` 通过 1 项。`/api/visits` 首次返回 503 和 30 秒重试提示，第二次普通错误返回 500，未泄露后端细节或沿用重试提示。随后两次返回 200，四次请求共构造三次。
 
-对照 7837d40d8 tests/cache_extensions.rs 的 an_operation_that_stops_waiting_doesnt_cancel_its_stores_creation：缓存后端保留工厂任务句柄，等待者超时不取消创建，后续读写和锁操作复用创建结果。工厂运行在隔离作用域并携带解析路径。取消后失败结果由下一位等待者接收，之后可重试。未编译、未验收。
+对照 `7837d40d8` 的 `tests/cache_extensions.rs`。`b35982fc6` 分别使首次读取、写入或加锁等待超时，在工厂返回前同时挂起三个后续操作。放行后均复用同一实例，首个超时操作未写值或持锁。两个驱动互相依赖时返回 `StoreResolutionCycle`。销毁应用后仍持有仓储句柄，容器弱引用已失效。
 
 对照 7837d40d8 cache/src/cache/failover.rs 和 tests/cache_failover.rs，故障链按成员冷却 10 秒，最后成员始终尝试；未命中、值错误不切换，连续故障只在首次告警并派发事件。锁及清锁固定首成员，改变原先可选后端及全链清锁行为。未编译、未验收。
 
