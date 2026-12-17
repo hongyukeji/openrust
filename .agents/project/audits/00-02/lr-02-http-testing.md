@@ -1,5 +1,15 @@
 # LR-02 HTTP 测试应用与响应
 
+## 2026-12-17 macOS HTTP 与会话复验
+
+- `9835ed0d9` 在数组会话中以三个独立 Cookie 模拟两个账号、三台设备。当前设备因载荷超限保存失败时返回 500，不签发新会话 Cookie，三个原 Cookie 都能读回身份。使用原 Cookie 成功重试后，只有同账号的另一台设备失效。`session_devices` 默认 4 项通过，三库复验的 3 项在这条新用例之前运行。
+- `18f6e5b71`、`ac769a101` 的 `session_http` 默认套件 19 项通过。SQLite 的主库与读库使用不同文件，开启 `sticky` 和百分之百回收。路由读取读库标记，主库触发器验证保存先于回收。预验证不增删会话。删除被拒绝时 HTTP 仍返回 200，`session:garbage-collect` 退出 1，移除故障后重试成功并删除过期行。
+- `router_groups`、`typed_request_validation`、`implicit_route_model`、`testing_request_attachments`、`test_response_auth`、`test_response_assertions`、`package_assets`、`native_errors_registration`、`session_http`、`validation_password_input` 默认组合共 100 项通过。另验 `auth_assertions`、`testing_request_identity`、`testing_request_cookies`、`request_route_limits` 和 `alignment_http`。默认运行中按环境提前返回的数据库分支另行验收。
+- `4013b11f0` 在 `routing_params` 分别验证 `try_on` 即时拒绝非法域名和链式 `get` 启动时报告同一错误。`handler_urls`、`routing_literal_patterns`、`routing_params` 在默认和 MiniJinja 下通过。`typed_form_errors` 以两种顺序交替提交类型化和传统表单，核对错误袋合并与替换、敏感字段排除及下一轮过期。`validation_web` 在数组和 MySQL 会话各 5 项通过。
+- `fa4452bdd` 的 `package_assets` 默认 8 项、MiniJinja 11 项通过。直接构造未读取 JSON 的请求，捕获视图后再加载，旧输入仍为空。完整 HTTP 内核下，视图保留普通字段、过滤密码和通配符排除的 PIN，正文优先于同名查询参数。
+- `5648fedb7` 为 `session_http` 隔离 MySQL 表前缀。两个测试进程共享同一个 MySQL 8.4.13，各连独立 Redis，开启 `redis` 并要求会话、缓存和请求锁后端实际可用，各 20 项通过。`0b1090301` 的 `test_response_auth` 在 SQLite、MySQL 各 7 项通过。`2050a29c3` 在注册阶段配置加密数据库会话，`session_authentication` 开启 MySQL 后 8 项通过。
+- `session_devices` 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 下各通过数组、普通数据库和加密数据库会话三项。`session_database` 在三库分别验证会话写入竞争、删除后旧请求写入、过期回收及载荷上限。MySQL 另验 `typed_session`、`response_session_facades`。以上使用隔离数据库和本机 HTTP 服务。
+
 LR-02：接续已推送的 51b16a6a7。借用型预验证分支仅解析依赖及验证输入，不调用业务处理器。typed_request_validation 增加按值与借用入口 HTTP 204、422 对照及普通提交，待运行。
 
 LR-02：对照 7837d40d8 validation/mod.rs，ValidRequest<T> 按值返回 (T, Request)，原独占借用入口迁至 BorrowedValidRequest<'_, T>。原请求修改依赖保留借用，模型绑定消费者迁至按值。前批 780828f6c 已推送 master。

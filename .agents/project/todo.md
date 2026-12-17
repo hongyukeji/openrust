@@ -149,36 +149,38 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 输入、会话与公开测试
 
+2026-12-17 实测记录见 [HTTP 与会话](audits/00-02/lr-02-http-testing.md)、[表单与视图](audits/00-02/lr-02-validation.md)和[路由](audits/00-02/lr-02-routing.md)。
+
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。
 - [x] LR-02：`native_user_provider` 在默认测试线程栈下通过 SQLite、MySQL 与 PostgreSQL 的改密后用户不可用、重新启用与旧会话失效复验。[最低工具链账本](audits/rel-v01-msrv.md)
 - [x] LR-02：数组会话已复验 Context::scope 子任务、请求借用取消、旧上下文撤销及再次借用。文件、SQLite 数据库和 Redis 会话均通过真实连接断开及后续读写恢复。[最低工具链账本](audits/rel-v01-msrv.md)
-- [ ] LR-02：运行 context_session_remains_writable_after_scheduling_cleanup；核对独立任务上下文、不同请求、其他用户、多设备和保存失败不清理。
-- [ ] LR-02：运行 router_groups 的 flash_key_lists_are_validated_before_expiring_session_data，核对两轮保存与恢复。
+- [x] LR-02：`router_groups` 和 `session_devices` 已核对独立任务上下文、不同请求、其他用户、多设备和保存失败不清理。
+- [x] LR-02：`flash_key_lists_are_validated_before_expiring_session_data` 已核对两轮保存与恢复。
 - [ ] LR-02：运行 router_groups 的 only_the_final_redirect_flashes_data，复验 Inertia、表单错误袋和跨请求过期。
-- [ ] LR-02：运行 router_groups 的 session_seed_is_read_only_from_request_extensions 及 TestRequest 会话回归。
-- [ ] LR-02：运行 router_groups 的 forgery_builder_limits_same_site_and_exceptions_to_its_group，核对来源、例外累加及 Cookie 行为。
-- [ ] LR-02：运行 testing_request_attachments，核对中文字段、重复附件、控制字符及 307 正文保留。
-- [ ] LR-02：运行 auth_assertions 和 test_response_auth，验证无守卫元数据、显式守卫隔离与无会话失败。
-- [ ] LR-02：运行 test_response_assertions 验证异常表单隔离、JSON 同名字段优先和无会话错误。
-- [ ] LR-02：运行 package_assets 默认与 minijinja 组合，核对请求错误覆盖顺序、自定义引擎和邮件隔离。
-- [ ] LR-02：运行 minijinja 下的 package_assets，核对无会话、缺失字段、错误计数、遍历和转义。
-- [ ] LR-02：运行 native_errors_registration、session_http 和 validation_password_input，核对请求闪存的默认与自定义排除。
+- [x] LR-02：`router_groups` 已验证请求扩展的只读会话，`testing_request_identity` 与 `testing_request_cookies` 通过。
+- [x] LR-02：`forgery_builder_limits_same_site_and_exceptions_to_its_group` 已核对来源、例外累加及 Cookie 行为。
+- [x] LR-02：`testing_request_attachments` 已核对中文字段、重复附件、控制字符及 307 正文保留。
+- [x] LR-02：`auth_assertions` 和 `test_response_auth` 已验证无守卫元数据、显式守卫隔离与无会话失败。
+- [x] LR-02：`test_response_assertions` 已验证异常表单隔离、JSON 同名字段优先和无会话错误。
+- [x] LR-02：`package_assets` 默认与 MiniJinja 组合已核对请求错误覆盖顺序、自定义引擎和邮件隔离。
+- [x] LR-02：MiniJinja 下的 `package_assets` 已核对无会话、缺失字段、错误计数、遍历和转义。
+- [x] LR-02：`native_errors_registration`、`session_http` 和 `validation_password_input` 已核对请求闪存的默认与自定义排除。
 - [ ] LR-02：运行 package_assets，核对 Session::old 与模板的嵌套路径、扁平同名键和数组下标。
-- [ ] LR-02：运行 typed_form_errors、package_assets、validation_password_input，补视图请求快照的敏感字段与未加载正文验收。
-- [ ] LR-02：运行 typed_form_errors 和 validation_web，核对连续提交时类型化与传统验证器的错误袋隔离边界。
-- [ ] LR-02：运行 typed_form_errors 验证同响应多表单和连续重定向的错误隔离。
-- [ ] LR-02：运行 handler_urls、routing_params 验证域名标签、混合大小写、字段投影隔离、非法模板及自定义正则跨标签 404。
+- [x] LR-02：视图请求快照已验证敏感字段过滤与未加载正文。
+- [x] LR-02：`typed_form_errors` 和 `validation_web` 已核对连续提交时类型化与传统验证器的错误袋隔离边界。
+- [x] LR-02：`typed_form_errors` 已验证同响应多表单和连续重定向的错误隔离。
+- [x] LR-02：`handler_urls`、`routing_params` 已验证域名标签、混合大小写、字段投影隔离、非法模板及自定义正则跨标签 404。
 - [ ] LR-02：运行 routing_literal_patterns 覆盖非法段注册原子性，实测长字段的模型绑定与链接生成。
 
 #### 路由、处理器和中间件
 
 - [ ] LR-02：运行 handler_urls 验证首错短路与转义花括号往返，补缓存及重定向验收；核定带前缀可选段与现有扩展的兼容边界。
-- [ ] LR-02：验证签名链接保留键优先于缺失处理器与自定义字段错误。
-- [ ] LR-02：验证自定义 RouteParam 延迟取值、字段错误、可选引用、签名链接及 MiniJinja 处理器链接。
+- [x] LR-02：签名链接保留键优先于缺失处理器与自定义字段错误。
+- [x] LR-02：已验证自定义 RouteParam 延迟取值、字段错误、可选引用、签名链接及 MiniJinja 处理器链接。
 - [ ] LR-02：实测 Cookie 4096 字节边界、调试及测试失败、生产报告与响应保留、跨应用、轮换、过期、篡改和加密排除。
 - [ ] LR-02：实测加密记录损坏、无效 UTF-8、记录缺失、并发删除与读失败。
 - [ ] LR-02：验证下游改写 URI、方法后上一页保留查询参数，AJAX、预取、预验证不覆盖，同源回退仍有效。
-- [ ] LR-02：验证会话自动回收顺序、读写分离、失败保留响应、预验证跳过及手动清理失败退出。
+- [x] LR-02：已验证会话自动回收顺序、读写分离、失败保留响应、预验证跳过及手动清理失败退出。
 - [ ] LR-02：验证 CSRF 辅助函数连续轮换、无会话和应用隔离，核对 Blade/MiniJinja 转义与 autocomplete。
 - [ ] LR-02：实测连续轮换、旧 ID 删除失败、保存失败时 Cookie、旧 ID 重放及会话失效后缓存清理。
 - [ ] LR-02：验证 Session 直接读写与 try_* 失败路径、广播授权、闪存去重；继续核对会话轮换与失效时序。

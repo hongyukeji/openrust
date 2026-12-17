@@ -1,5 +1,9 @@
 # LR-02 路由公开契约
 
+## 2026-12-17 域名、签名和会话回收
+
+`4013b11f0` 的 `routing_params` 5 项通过，包括错误注册后仍可匹配其他路由、非法域名的启动错误和自定义正则不能跨标签匹配。`handler_urls` 默认与 MiniJinja 各 4 项通过。`signature` 优先于字段投影失败，`expires` 优先于未注册处理器，另验延迟转换、可选引用和带签名的模型链接。`routing_literal_patterns` 3 项、`routing_methods` 2 项通过。带前缀的可选段和重定向仍需单独核对。会话回收见 [HTTP 复验](lr-02-http-testing.md#2026-12-17-macos-http-与会话复验)。
+
 routing_params 新增非法域名注册原子性及 .+ 约束下 a.b.example.test 请求 /posts/13/comments 返回 404 的用例，待集中验收。
 
 域名模板迁移影响：按 7837d40d8 routing/domain.rs 的 parse 与 captures，空标签和部分标签参数不再注册；将 pre-{tenant} 改为 {tenant} 并传入完整标签。跨点号约束改用多个独立参数。routes 和 vendor 的静态 domain 调用未检出此类依赖。前批 f9412c986 已推送 master。
