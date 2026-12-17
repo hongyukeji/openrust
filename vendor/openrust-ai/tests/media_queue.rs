@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, error::Error, path::Path, time::Duration};
 
 use openrust::{
+    broadcasting::{BroadcastChannel, PrivateChannel},
     database::{DatabaseManager, Value as SqlValue},
     foundation::configuration::Routing,
     http::{HttpError, Response, StatusCode},
@@ -67,7 +68,10 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                 ai["providers"]["limited-embeddings"] = limited;
                 ai["caching"]["embeddings"]["store"] = "vectors".into();
                 ai["caching"]["embeddings"]["individually"] = true.into();
-                Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
+                let locale = env.get_utf8("MEDIA_WORKER_LOCALE")?.unwrap_or("en");
+                Ok([("app".into(), serde_json::json!({"locale":locale,"fallback_locale":"en"})),
+                    ("broadcasting".into(), json!({"default":"log"})),
+                    ("logging".into(), json!({"default":"calls","channels":{"calls":{"driver":"single","path":"broadcast.log","formatter":"json"}}})),
                     ("ai".into(), ai),
                     ("cache".into(), json!({"default":"vectors","stores":{
                         "vectors":{"driver":"array"}
@@ -210,6 +214,9 @@ async fn media_worker_process_fixture() -> TestResult {
     ])
     .await
     .assert_successful();
+    if std::env::var_os("MEDIA_WORKER_LOCALE").is_some() {
+        std::fs::copy(app.root().join("broadcast.log"), worker_marker("broadcast"))?;
+    }
     Ok(())
 }
 
@@ -266,19 +273,7 @@ fn worker_marker(name: &str) -> std::path::PathBuf {
         .with_extension(name)
 }
 
-#[tokio::test]
-async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> TestResult {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let upstream = format!("http://{}/v1", listener.local_addr()?);
-    let mut app = app(None, &upstream)?;
-    let database = app.root().join("media.sqlite");
-    std::fs::File::create(&database)?;
-    boot_and_register(&mut app).await?;
-    let db = app
-        .app()
-        .make::<DatabaseManager>()
-        .await?
-        .connection(None)?;
+async fn create_queue_tables(db: &openrust::database::Connection) -> TestResult {
     let mut schema = db.get_schema_builder();
     schema
         .create("jobs", |table| {
@@ -302,6 +297,108 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
             table.timestamp("failed_at", 0);
         })
         .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn broadcast_failures_use_the_worker_locale_and_original_invocation_ids() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let upstream = format!("http://{}/v1", listener.local_addr()?);
+    let mut app = app(None, &upstream)?;
+    let database = app.root().join("media.sqlite");
+    std::fs::File::create(&database)?;
+    boot_and_register(&mut app).await?;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await?
+        .connection(None)?;
+    create_queue_tables(&db).await?;
+    let mut pending = BTreeMap::new();
+    app.app()
+        .scope(async {
+            for channel in ["first", "second"] {
+                let agent = agent("");
+                let request = agent.broadcast_on_queue_with(
+                    channel,
+                    [BroadcastChannel::Private(PrivateChannel {
+                        name: channel.into(),
+                    })],
+                    PromptOptions {
+                        provider: Some("openai"),
+                        model: Some("fixture"),
+                        timeout: Some(Duration::from_secs(10)),
+                    },
+                );
+                let id = request.invocation_id().unwrap().to_owned();
+                assert!(pending.insert(id, format!("private-{channel}")).is_none());
+                request.dispatch().await?;
+            }
+            Ok::<_, QueueError>(())
+        })
+        .await?;
+    assert_eq!(db.table("jobs").count_column("*").await?, 2);
+    let mut child = std::process::Command::new(std::env::current_exe()?)
+        .args(["--ignored", "--exact", "media_worker_process_fixture"])
+        .env("MEDIA_WORKER_DB", &database)
+        .env("MEDIA_WORKER_UPSTREAM", &upstream)
+        .env("MEDIA_WORKER_LOCALE", "ja")
+        .spawn()?;
+    let requests = async {
+        for _ in 0..2 {
+            let request = receive_request_with_status(
+                &listener,
+                "POST",
+                "/v1/responses",
+                "400 Bad Request",
+                json!({"error":{"message":"private diagnostic"}}),
+            )
+            .await?;
+            assert_eq!(request["stream"], true);
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    };
+    let (received, exited) =
+        tokio::join!(requests, tokio::task::spawn_blocking(move || child.wait()));
+    received?;
+    assert!(exited??.success());
+    assert_eq!(db.table("jobs").count_column("*").await?, 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await?, 2);
+    let catalog: Value = serde_json::from_str(include_str!("../lang/ja/errors.json"))?;
+    let log = std::fs::read_to_string(database.with_extension("broadcast"))?;
+    assert!(!log.contains("private diagnostic"));
+    for line in log.lines() {
+        let row: Value = serde_json::from_str(line)?;
+        if row["message"] != "stream_failed" {
+            continue;
+        }
+        let payload = &row["context"]["payload"];
+        let channel = pending
+            .remove(payload["invocation_id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(row["context"]["channels"], json!([channel]));
+        assert_eq!(payload["message"], catalog["stream_failed"]);
+        assert_eq!(payload["recoverable"], false);
+        assert_eq!(payload["type"], "stream_failed");
+    }
+    assert!(pending.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let upstream = format!("http://{}/v1", listener.local_addr()?);
+    let mut app = app(None, &upstream)?;
+    let database = app.root().join("media.sqlite");
+    std::fs::File::create(&database)?;
+    boot_and_register(&mut app).await?;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await?
+        .connection(None)?;
+    create_queue_tables(&db).await?;
     let request = http::Request::post("/dispatch").body(openrust::http::Body::empty())?;
     let (dispatched, metadata) = tokio::join!(
         app.call(request),
