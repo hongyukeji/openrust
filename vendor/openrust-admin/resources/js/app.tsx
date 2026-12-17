@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Breadcrumb, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
@@ -465,6 +465,32 @@ function Inbox() {
         ]}/>
 }
 
+function Overview({navigation}:{navigation:MenuItem[]}) {
+    const [counts,setCounts] = useState<Record<string,number>>({})
+    const [error,setError] = useState('')
+    const [loading,setLoading] = useState(false)
+    async function refresh() {
+        setLoading(true)
+        setError('')
+        try { setCounts((await request<{counts:Record<string,number>}>('dashboard')).data.counts) }
+        catch(e) { setCounts({}); setError((e as Error).message) }
+        finally { setLoading(false) }
+    }
+    useEffect(() => { refresh() }, [])
+    const cards = navigation.filter(item => Object.hasOwn(counts,item.resource))
+    return <Space orientation="vertical" size="large" style={{width:'100%'}}>
+        {error && <Alert type="error" title={error} action={<Button onClick={refresh}>重试</Button>}/>}
+        {cards.length > 0 && <Card title="数据概览" extra={<Button loading={loading} onClick={refresh}>刷新统计</Button>}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:16}}>
+                {cards.map(item => <a key={item.resource} href={pageUrl(item.resource)}><Card hoverable size="small">
+                    <Statistic title={item.label} value={counts[item.resource]}/>
+                </Card></a>)}
+            </div>
+        </Card>}
+        <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>
+    </Space>
+}
+
 function Dashboard() {
     const appearance = React.useContext(Appearance)
     const [user, setUser] = useState<number>()
@@ -506,7 +532,7 @@ function Dashboard() {
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
-                <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>}
+                <Overview navigation={navigation}/>}
         </Layout.Content>
     </Layout>
 }

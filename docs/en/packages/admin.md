@@ -39,6 +39,10 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Dashboard counts {#dashboard}
+
+Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.
+
 ## Inbox {#notifications}
 
 Create and migrate the `notifications` table as described in [Database notifications](../digging-deeper/notifications.md). Add `openrust_admin::register_notifications!();` at module scope in your application and rebuild. The inbox menu and API routes are available only after registration.

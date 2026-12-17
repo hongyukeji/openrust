@@ -120,6 +120,10 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-06 工作台统计
+
+`ecebd7877` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 及追加 `--no-default-features`，各通过 16 项，跳过 3 项手工预览。两位作者各见 1 条，编辑见 2 条。撤销 `view_any` 后在未建文章表的应用中返回空统计。`browser_preview` 配合 `tests/admin_articles.py --port 18763` 通过四账号 HTTP。第二位作者新增后自己的统计为 1，浏览器中编辑刷新卡片从 1 变为 2，点击进入列表有 2 行。验收后主动结束预览。格式、工作区和组合严格 Clippy、前端构建、三语正文通过。未测大表计数性能。
+
 ## ADMIN-06 消息中心
 
 `6fb785be2` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 及追加 `--no-default-features`，各通过 16 项，各跳过 3 项手工预览。`notifications_are_opt_in_and_scoped_to_the_recipient` 验证未登记 404、其他接收者与同编号不同类型 404、隐藏属性排除、重复标记和未读总数。框架数据库渠道首次写入由 SQLite 触发器拒绝，解除故障后同一队列载荷重投成功，收件箱只显示一条。另验 `AdminRecipient(2).notify`。未验独立 Worker 重启重试和跨库投递。

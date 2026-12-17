@@ -39,6 +39,10 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 工作台统计 {#dashboard}
+
+在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。
+
 ## 消息中心 {#notifications}
 
 按[数据库通知](../digging-deeper/notifications.md)创建并迁移 `notifications` 表，在应用模块顶层写入 `openrust_admin::register_notifications!();`，重新编译后即可使用消息中心。未登记时没有消息路由和菜单。

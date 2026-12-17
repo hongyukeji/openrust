@@ -22,6 +22,7 @@ struct Articles;
 impl Resource for Articles {
     const PATH: &'static str = "articles";
     const LABEL: &'static str = "文章";
+    const DASHBOARD_COUNT: bool = true;
     const ABILITY: &'static str = "article";
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").kind(FieldType::Integer),
@@ -315,6 +316,12 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
         .await
         .unwrap()
         .assert_status(403);
+    // 未建文章表，撤权后不能发起计数查询。
+    app.get("/service/admin/v1/dashboard?7")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.counts", json!({}));
     app.get("/api/admin/v1/me?7")
         .await
         .unwrap()
@@ -380,6 +387,13 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_status(201);
+    }
+    for (actor, total) in [(7, 1), (9, 1), (10, 2)] {
+        app.get(&format!("/service/admin/v1/dashboard?{actor}"))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("data.counts.articles", total);
     }
     db.enable_query_log();
     app.get("/service/admin/v1/articles?10")

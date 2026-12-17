@@ -84,6 +84,8 @@ pub trait Resource: Send + Sync + 'static {
     const PATH: &'static str;
     const LABEL: &'static str = Self::PATH;
     const ABILITY: &'static str;
+    /// 在工作台统计当前用户能列出的记录数。
+    const DASHBOARD_COUNT: bool = false;
     const FIELDS: &'static [Field];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
@@ -106,9 +108,12 @@ pub trait Resource: Send + Sync + 'static {
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError>;
 }
 
+type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
+
 #[derive(Clone)]
 struct Entry {
     describe: fn(&mut Value),
+    dashboard: Option<DashboardScope>,
     label: &'static str,
     ability: &'static str,
     writable: bool,
@@ -171,6 +176,26 @@ pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, Http
     Ok(allowed)
 }
 
+pub(crate) fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = actor(request).await?;
+        let gate = Gate::for_request(request).await?;
+        let mut counts = BTreeMap::new();
+        for (path, entry) in App::make::<Registry>().await?.entries() {
+            let Some(scope) = entry.dashboard else {
+                continue;
+            };
+            if gate
+                .allows(&format!("{}.view_any", entry.ability), &[])
+                .await?
+            {
+                counts.insert(path, scope(&user)?.count_column("*").await?);
+            }
+        }
+        Response::json(StatusCode::OK, ApiResult::success(json!({"counts":counts})))
+    })
+}
+
 pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let mut items = BTreeMap::new();
@@ -212,6 +237,7 @@ pub(crate) fn valid_path(path: &str) -> bool {
         && path != "settings"
         && path != "media"
         && path != "notifications"
+        && path != "dashboard"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -294,6 +320,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     }
     let entry = Entry {
         describe: super::openapi::describe::<R>,
+        dashboard: if R::DASHBOARD_COUNT {
+            Some(|actor| R::scope(actor, Operation::Index))
+        } else {
+            None
+        },
         label: R::LABEL,
         ability: R::ABILITY,
         writable: !form.is_empty(),

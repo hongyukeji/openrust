@@ -110,6 +110,9 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
         role_api::routes(router);
         media::routes(router);
+        router
+            .get("/dashboard", resource::dashboard)
+            .name("admin.api.dashboard");
         #[cfg(feature = "settings")]
         router
             .get("/settings", settings::index)

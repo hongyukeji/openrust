@@ -39,6 +39,10 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 工作台統計 {#dashboard}
+
+在資源的 `impl Resource` 中加入 `const DASHBOARD_COUNT: bool = true;`，工作台就會顯示該資源的記錄數。點選卡片進入清單。`GET /dashboard` 的 `data.counts` 以資源路徑為鍵。每個啟用統計且擁有 `view_any` 權限的資源執行一次計數查詢，沿用 `Operation::Index` 的資料範圍，不附加頁面篩選條件。
+
 ## 訊息中心 {#notifications}
 
 依照[資料庫通知](../digging-deeper/notifications.md)建立並遷移 `notifications` 資料表，在應用程式模組頂層寫入 `openrust_admin::register_notifications!();`，重新編譯後即可使用訊息中心。未登記時沒有訊息路由和選單。
