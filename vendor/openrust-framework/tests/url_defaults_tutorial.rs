@@ -184,27 +184,19 @@ async fn start(
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     (root, addr, server, trace)
 }
-async fn send(
-    address: SocketAddr,
-    method: &str,
-    target: &str,
-    body: &str,
-    headers: &str,
-) -> (u16, Value, String) {
-    let path = if target.starts_with("http") {
-        let url = url::Url::parse(target).unwrap();
-        format!(
-            "{}{}",
-            url.path(),
-            url.query().map(|q| format!("?{q}")).unwrap_or_default()
-        )
-    } else {
-        target.to_owned()
-    };
-    timeout(Duration::from_secs(5),async {
-        let mut stream=TcpStream::connect(address).await.unwrap();stream.write_all(format!("{method} {path} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
-        let mut response=String::new();stream.read_to_string(&mut response).await.unwrap();let status=response.split_whitespace().nth(1).unwrap().parse().unwrap();let data=response.split_once("\r\n\r\n").unwrap().1;
-        let value=if data.is_empty(){Value::Null}else{serde_json::from_str(data).unwrap()};(status,value,response)
+async fn check_defaults(address: SocketAddr) -> (u16, Value) {
+    timeout(Duration::from_secs(5), async {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "GET /check/42 HTTP/1.1\r\nHost: example.test:{}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+            address.port()
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+        let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
+        (status, serde_json::from_str(body).unwrap())
     }).await.unwrap()
 }
 
@@ -212,8 +204,8 @@ async fn send(
 async fn defaults_priority_survives_late_priority_configuration_and_reaches_actual_bindings() {
     for override_priority in [false, true] {
         let (_root, address, server, trace) = start(override_priority).await;
-        let (status, value, _) = send(address, "GET", "/check/42", "", "").await;
-        assert_eq!(status, 200, "{value}");
+        let (status, value) = check_defaults(address).await;
+        assert_eq!(status, 200, "{value} {:?}", trace.0.lock().unwrap());
         assert_eq!(*trace.0.lock().unwrap(), ["defaults", "binding", "after"]);
         assert_eq!(value["bound"], true);
         assert_eq!(value["link"], "/fr/articles/42");
@@ -221,7 +213,10 @@ async fn defaults_priority_survives_late_priority_configuration_and_reaches_actu
         assert_eq!(value["uri"], "/fr/articles/42?sort=new#part");
         assert_eq!(
             value["query"],
-            format!("http://{address}/posts?sort=new&columns%5B0%5D=title&columns%5B1%5D=body")
+            format!(
+                "http://example.test:{}/posts?sort=new&columns%5B0%5D=title&columns%5B1%5D=body",
+                address.port()
+            )
         );
         server.abort();
         let _ = server.await;
