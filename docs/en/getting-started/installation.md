@@ -20,6 +20,8 @@ Before installing the web starter kit or enabling passkeys in a user starter kit
 
 With an existing MySQL database and Redis service, export the connection settings or put them in the application environment file. Supply `DB_URL` or `DB_DATABASE` and `DB_USERNAME`, plus `REDIS_URL` or `REDIS_HOST`. Set host, port, password and TLS configuration as required by your services.
 
+For local development with the full preset, set `APP_URL=http://localhost:8000` and open that same address in your browser. In production, set `APP_URL` to the public HTTPS origin without a path. The full preset enables Passkeys, which uses this origin for browser registration and sign-in.
+
 ```sh
 ./artisan install:full --dry-run
 ./artisan install:full

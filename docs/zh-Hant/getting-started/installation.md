@@ -20,6 +20,8 @@ Cargo 預設將建置產物存放在各簽出的 `target/` 目錄。覆寫 Cargo
 
 先準備 MySQL 資料庫和 Redis 服務，再透過程序環境或應用程式環境檔提供連線。MySQL 使用 `DB_URL`，或提供 `DB_DATABASE` 和 `DB_USERNAME`。Redis 使用 `REDIS_URL` 或 `REDIS_HOST`。依實際服務補充主機、連接埠、密碼和 TLS 設定。
 
+在本機使用完整預設時，設定 `APP_URL=http://localhost:8000`，並在瀏覽器開啟相同地址。正式環境請將 `APP_URL` 設為不含路徑的公開 HTTPS 來源。完整預設啟用通行密鑰，瀏覽器註冊與登入使用這個來源。
+
 ```sh
 ./artisan install:full --dry-run
 ./artisan install:full
