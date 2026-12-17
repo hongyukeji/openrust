@@ -104,7 +104,7 @@ impl FilesystemAdapter {
         self.nested_mounts = Some(nested);
     }
 
-    fn check_mount(&self, path: &str) -> FilesystemResult<()> {
+    pub(super) fn check_mount(&self, path: &str) -> FilesystemResult<()> {
         use crate::support::facades::Facade;
         let Some(mounts) = &self.nested_mounts else {
             return Ok(());
@@ -114,8 +114,11 @@ impl FilesystemAdapter {
             .as_deref()
             .and_then(|route| route.strip_prefix("storage."))
             .ok_or(FilesystemError::UnsupportedOperation)?;
-        if mounts.iter().any(|prefix| path.starts_with(prefix))
-            || !super::Storage::get_facade_root()?.owns_mount(name, self)
+        let path = normalize_path(path)?;
+        if mounts.iter().any(|prefix| {
+            path.strip_prefix(prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        }) || !super::Storage::get_facade_root()?.owns_mount(name, self)
         {
             return Err(FilesystemError::UnsupportedOperation);
         }

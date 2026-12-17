@@ -358,6 +358,9 @@ async fn application_scope_and_public_mount_work_over_http() {
                 "filesystems".into(),
                 json!({"default": "local", "disks": {
                     "local": {"driver":"local", "root":"private", "throw":true},
+                    "media": {"driver":"local", "root":"media", "public":true, "mount":"/media"},
+                    "invoices": {"driver":"local", "root":"invoices", "mount":"/media/private"},
+                    "records": {"driver":"local", "root":"records", "mount":"/media/team/records"},
                     "public": {"driver":"local", "root":"public-files", "visibility":"public",
                         "url":"/storage", "throw":true,
                         "permissions":{
@@ -399,6 +402,21 @@ async fn application_scope_and_public_mount_work_over_http() {
 
     fn write(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
+            let media = Storage::disk(Some("media"))?;
+            for path in ["private", "private/invoice.txt", "team//records/one.txt"] {
+                assert!(media.url(path).is_err());
+                let expires = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+                assert!(media.temporary_url(path, expires).await.is_err());
+                assert!(media.temporary_upload_url(path, expires).await.is_err());
+            }
+            assert!(media.url("private-other/invoice.txt").is_ok());
+            for path in [
+                "private/invoice.txt",
+                "private-other/invoice.txt",
+                "team/records/one.txt",
+            ] {
+                assert!(media.put(path, b"public shadow").await?);
+            }
             assert!(Storage::make_directory("notes/empty").await.unwrap());
             assert!(Storage::put("notes/example.txt", b"Hello").await.unwrap());
             assert_eq!(Storage::size("notes/example.txt").await.unwrap(), 5);
@@ -588,6 +606,21 @@ async fn application_scope_and_public_mount_work_over_http() {
     let (address, server) = start(&first).await;
     let (other, second_server) = start(&second).await;
     assert!(get(address, "/write").await.starts_with("HTTP/1.1 204"));
+    for path in [
+        "/media/private/invoice.txt",
+        "/media/%70rivate/invoice.txt",
+        "/media/private%2Finvoice.txt",
+        "/media/%2E/private/invoice.txt",
+        "/media/team//records/one.txt",
+    ] {
+        let response = get(address, path).await;
+        assert!(response.starts_with("HTTP/1.1 404"), "{path} {response}");
+    }
+    assert!(
+        get(address, "/media/private-other/invoice.txt")
+            .await
+            .ends_with("public shadow")
+    );
     let response = get(address, "/storage/nested/public.txt").await;
     assert!(response.starts_with("HTTP/1.1 200"));
     assert!(response.ends_with("public content"));

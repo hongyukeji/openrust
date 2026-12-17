@@ -190,6 +190,9 @@ impl Handler for SignedFile {
             let path = request.route("path").ok_or(HttpError::NotFound)?;
             validate_path(path).map_err(|_| HttpError::NotFound)?;
             let disk = Storage::disk(Some(&self.disk))?;
+            if self.mounted {
+                disk.check_mount(path).map_err(|_| HttpError::NotFound)?;
+            }
             if self.upload {
                 let path = path.to_owned();
                 let mut oversized = false;

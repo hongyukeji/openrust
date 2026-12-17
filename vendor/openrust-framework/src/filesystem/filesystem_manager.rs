@@ -249,7 +249,7 @@ impl FilesystemManager {
             let nested = disks
                 .values()
                 .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
-                .map(|suffix| format!("{suffix}/"))
+                .map(str::to_owned)
                 .collect();
             if let Some(disk) = Arc::get_mut(&mut disk) {
                 disk.mount_as(name, nested);
@@ -350,7 +350,7 @@ impl FilesystemManager {
                 .ok_or(FilesystemError::InvalidConfiguration)?
                 .values()
                 .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
-                .map(|suffix| format!("{suffix}/"))
+                .map(str::to_owned)
                 .collect();
             disk.mount_as(name, nested);
         }
