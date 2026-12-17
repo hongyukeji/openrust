@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-09 在 WSL2 Ubuntu 24.04 x86_64 使用 Rust 1.99.0 验证 `f06bdb65d` 默认 Release 独立程序。SQLite 迁移重跑、Artisan、数据库 Worker 重启、缓存、HTTP 和优雅关停均通过。原生 Linux 主机及最终交付组合继续验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-09 的 Docker 基础镜像拉取已恢复。Windows x64 Docker Desktop 对 `446939875` 的 Linux amd64／arm64 Buildx 静态检查无警告。继续实际应用镜像和原生 Linux 运行验收。见 [Docker 验收账本](audits/08-04/docker.md)。
 
 WSL2 的停线清理曾因扫描中的子目录消失而中止。构建守卫已补齐此路径，回归确认仍会清理编译产物并保留 Cargo 锁。Windows x64 通过 19 项，WSL2 通过 26 项，其余按平台跳过。

@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+WSL2 Ubuntu 24.04 x86_64 从 `f06bdb65d5c603f91d5e9329593ccc0a944e6e5b` 的 Git 归档构建默认独立应用。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。Rust 1.99.0 经守卫 `rel-v01-linux-release-f06bdb65d` 执行 `cargo build --locked --release --features standalone --bin main --jobs 4`，用时 27 分 31 秒。动态链接的 x86-64 ELF SHA-256 为 `0eb01d694a105d70207316b63464bb0fa6e5cdb5afa4cf211265574e943d8bfc`。
+
+守卫 `rel-v01-linux-smoke-f06bdb65d` 执行 `python3 -B tests/release_app_smoke.py --standalone <main>`，退出码 0。程序从空工作目录和仅有 `/usr/bin:/bin` 的 PATH 运行。密钥生成、SQLite 两次迁移后保留 3 条迁移记录、Artisan 正常和失败退出码、数据库 Worker 重启、数据库缓存清除和调度命令通过。首次启动及生成配置和路由缓存后的重启均通过首页与 `/up` 的 200、未知 API GET 和 POST 的 JSON 404、优雅关停。随后清除两项缓存并复核路由与迁移账本。日志 `target/tmp/rel-v01-linux-release-f06bdb65d/acceptance.log`。原生 Linux 主机、完整预设和最终候选继续按发布矩阵验收。
+
 主线 `a1e70f939b0101448620dda9b0c2a26099cf71b9` 在 Windows x64 MSVC 通过干净源码默认应用验收。以 Rust 1.99.0 和锁文件运行 `python -B -X utf8 tests/build_guard.py --workflow rel-win-source-a1e70f939 -- python -B -X utf8 tests/release_app_smoke.py --fresh`，确认应用未启用可选 feature。重新构建用时 8 分 19 秒。生成密钥、Artisan 未知命令退出 1、SQLite 两次迁移后共 3 条记录、数据库 Worker 重启和缓存清理均通过。真实 HTTP 首页和 `/up` 返回 200，未知 API 的 GET 和 POST 返回 JSON 404。首轮触及 32 GB 停线，守卫持锁释放 8,112,648,192 字节，恢复至约 40.11 GB 后重跑通过。日志 `target/tmp/rel-win-source-a1e70f939/{smoke,smoke-rerun}.log`。完整预设和最终候选沿各自矩阵复验。
 
 Windows x64 MSVC 默认独立制品基于干净主线 `b29e4c2e6a24e13550021fd0fa1da0299477c9d6`。守卫 `rel-win-b29e4c2e6` 使用 Rust 1.99.0 和锁文件执行 `cargo build --locked --release --features standalone --bin main --jobs 4`，15m59s 成功。Cargo.lock SHA-256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，main.exe SHA-256 `2DE0C8B54E80E69B47B41FA960FA96AD534FB2C0154CBCE70AA131D64DCA40AA`。
