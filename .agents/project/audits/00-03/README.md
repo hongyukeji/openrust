@@ -80,6 +80,8 @@ SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证默认应用迁移记录及独�
 
 ## 历史占位命令裁决
 
+Windows x64 通过守卫 `rel-win-artisan-completion` 使用 `c4e8a82c3` 的原生独立制品生成 PowerShell 补全脚本。加载脚本后，`TabExpansion2` 为 `./artisan.bat route:l` 返回 `route:list`，为 `./artisan.bat route:list --ex` 返回 `--except-vendor`。日志 `target/tmp/rel-win-x64-05a6858e4/artisan-completion.log`。
+
 2026-12-17 `model:show` 通过 `cargo test --locked -p openrust-framework --test model_show`，覆盖嵌套模型的具名关系和未配置连接的传统字段模型。根 `--test feature` 的模型检查、补全与列表三项通过，独立 `artisan model:show User` 核对表名、主键、字段、隐藏属性与转换。注册仅包含模型块和声明式模型。工作区全目标严格 Clippy、格式与三语内容检查通过。
 
 2026-12-17 `db:monitor` 对照 [Laravel MonitorCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/MonitorCommand.php)。`cargo test --locked -p openrust-framework --test database_monitor` 通过 SQLite 与无效参数拒绝测试。分别用 `tests/mysql_acceptance.py`、同脚本 `--mariadb` 和 `tests/postgres_acceptance.py` 执行测试程序的 `--ignored`，在 MySQL 8.4.13、MariaDB 11.8.10、PostgreSQL 18.7 通过默认连接采样、无阈值不告警、重复连接只派发一次 DatabaseBusy 和事件载荷核对。SQL Server 查询未实测。

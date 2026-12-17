@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows x64 在 `05a6858e4` 的主线工作区通过稳定版分批格式检查。P1-02 的历史占位命令已完成去留裁决，并以 `c4e8a82c3` 原生独立程序补验 PowerShell 的 `artisan.bat` 补全候选。见[最低工具链账本](audits/rel-v01-msrv.md)和[命令验收](audits/00-03/README.md#历史占位命令裁决)。
+
 P0-11 已用两个不同的主线构建验证三语文档版本拼装及浏览器切换。继续核对正式版快照来源、最终候选、托管地址和剩余章节契约。[文档导航账本](audits/laravel-rust-navigation.md)
 
 P0-09／P0-10 的独立制品冒烟已纳入目录搬迁与静态资源内容断言。在 Windows x64 ZIP 和 WSL2 x86_64 tar.gz 上实测通过，原生 Linux、独立无工具链 Windows 主机和最终候选继续按 REL-V01 复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
