@@ -39,6 +39,30 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 應用程式設定 {#settings}
+
+同時啟用 `settings` 和 `admin` 或 `admin-api`，依照[資料庫設定](settings.md)宣告並註冊 `SiteSettings`，再於同一模組加入以下程式碼。
+
+```rust
+use openrust_admin::{Field, FieldType, SettingsPage};
+
+impl SettingsPage for SiteSettings {
+    const LABEL: &'static str = "網站設定";
+    const FIELDS: &'static [Field] = &[
+        Field::new("title", "網站名稱").writable("required|string|max:30"),
+        Field::new("registration_enabled", "開放註冊")
+            .kind(FieldType::Boolean)
+            .writable("required|boolean"),
+    ];
+}
+
+openrust_admin::register_settings!(SiteSettings);
+```
+
+重新編譯並遷移後，授予角色 `admin.settings.site.view` 查看設定，另授予 `admin.settings.site.update` 允許儲存。只登記允許管理的文字、整數和布林欄位。登記加密欄位會導致啟動失敗。
+
+`GET /settings` 列出可見設定群組。讀取 `GET /settings/site` 後，將完整的 `data.values` 作為 `original`，把變更放入 `values`，向 `PATCH /settings/site` 提交。成功傳回 204。設定已變更或鎖定時傳回 409，重新載入並核對後再儲存。驗證失敗傳回 422。
+
 ## 操作日誌 {#audit}
 
 同時啟用 `admin` 或 `admin-api` 與 [Activitylog](activitylog.md)，重新編譯後執行 `./artisan migrate`。為需要查看日誌的角色授予 `admin.audit.view`。已有管理員可再次執行 `./artisan admin:user 1` 同步新增權限，將 `1` 換成實際使用者編號。

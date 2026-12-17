@@ -120,6 +120,12 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-06 应用设置
+
+在 `3b419a9e4` 后，macOS SQLite 的 `openrust-admin` 启用 `settings,activitylog` 及追加 `--no-default-features` 各通过 14 项，各跳过 2 项预览。验证隐藏字段、错误字段、只读、仅更新权限及过期提交。浏览器双页编辑先后返回 204 和 409，旧页保留输入，重新加载后两页一致，日志未返回设置值。默认普通依赖 441，单开设置 442，同时开启后台和设置 443。前端构建、组合严格 Clippy、格式和三语正文通过。
+
+把源码导出到 `target/tmp/admin-core/<独占目录>/admin-settings-host`，在根目录由守卫运行 `python3 -B <快照>/tests/admin_settings.py`，从简中指南提取设置组和登记宏，完整后台与纯 API 制品均通过迁移、授权、保存、重复提交 409 和回读。多副本与其他数据库待验。
+
 ## ADMIN-06 操作日志
 
 在 `1f40929d8` 后使用 macOS 和独立 SQLite，按 `admin,activitylog` 构建宿主。`tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --activitylog --preview 18759` 验证迁移和直接登录。浏览器进入 `/admin/audit`，配合独立 HTTP 客户端产生 24 条记录，分页 20 和 4 条，末页下一页禁用。纯 `admin-api` 制品通过 `--api-only` 验收，审计接口 404，无审计迁移。

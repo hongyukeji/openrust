@@ -9,6 +9,12 @@ use serde_json::json;
 
 #[path = "session/delegated.rs"]
 mod delegated;
+#[cfg(feature = "settings")]
+#[path = "support/preview.rs"]
+mod preview;
+#[cfg(feature = "settings")]
+#[path = "session/settings.rs"]
+mod settings;
 
 struct Reports;
 impl openrust_admin::Resource for Reports {
@@ -43,13 +49,27 @@ fn cookie(response: &TestResponse) -> String {
 }
 
 async fn application() -> TestApp {
+    host(false).await
+}
+
+async fn host(_with_settings: bool) -> TestApp {
     let providers = openrust_admin::package_providers();
     #[cfg(feature = "activitylog")]
     let providers = providers
         .into_iter()
         .chain(openrust_activitylog::package_providers())
-        .collect();
-    let mut app=TestApp::create(|b|b.with_config(|root,_|{
+        .collect::<Vec<_>>();
+    #[cfg(feature = "settings")]
+    let providers = if _with_settings {
+        providers
+            .into_iter()
+            .chain(openrust_settings::package_providers())
+            .chain([Box::new(settings::Host) as Box<dyn openrust::support::ServiceProvider>])
+            .collect()
+    } else {
+        providers
+    };
+    let mut app=TestApp::create(move |b|b.with_config(|root,_|{
         std::fs::write(root.join("users.sqlite"),[]).unwrap();
         Ok([
             ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
@@ -59,7 +79,11 @@ async fn application() -> TestApp {
             ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
         ].into())
-    }).with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<Reports>)).with_providers(providers)).unwrap();
+    }).with_route_files(openrust::foundation::configuration::Routing::default().api(move |router:&mut openrust::routing::Router| {
+        #[cfg(feature="settings")]
+        if _with_settings {openrust_admin::register_settings::<settings::Site>(router)?;}
+        openrust_admin::register::<Reports>(router)
+    })).with_providers(providers)).unwrap();
     app.boot().await.unwrap();
     let db = app
         .app()

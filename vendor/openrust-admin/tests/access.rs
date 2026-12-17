@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 
 #[path = "access/forum.rs"]
 mod forum;
+#[path = "support/preview.rs"]
+mod preview;
 
 struct Articles;
 impl Resource for Articles {
@@ -157,34 +159,13 @@ impl ServiceProvider for Fixture {
 #[tokio::test]
 #[ignore = "手工浏览器联调，使用 ADMIN_PREVIEW_PORT 指定本地端口"]
 async fn browser_preview() {
-    use openrust::contracts::http::Kernel as _;
-    use std::sync::Arc;
-    let port: u16 = std::env::var("ADMIN_PREVIEW_PORT")
-        .unwrap()
-        .parse()
-        .unwrap();
     let mut app = article_sessions().await;
     if let Some(path) = std::env::var_os("ADMIN_PREVIEW_SPEC") {
         let export = app.artisan(["admin:openapi"]).await;
         export.assert_successful();
         std::fs::write(path, export.output()).unwrap();
     }
-    let mut kernel = app.http_kernel();
-    kernel.bootstrap().await.unwrap();
-    let kernel = Arc::new(kernel);
-    let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
-        let kernel = kernel.clone();
-        async move { kernel.handle_transport(request).await }
-    });
-    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
-        .await
-        .unwrap();
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            tokio::time::sleep(std::time::Duration::from_secs(300)).await
-        })
-        .await
-        .unwrap();
+    preview::serve(app).await;
 }
 
 async fn article_sessions() -> TestApp {

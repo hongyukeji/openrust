@@ -22,6 +22,10 @@ mod resource;
 mod role_api;
 mod roles;
 mod session;
+#[cfg(feature = "settings")]
+mod settings;
+#[cfg(feature = "settings")]
+pub use settings::{SettingsPage, register_settings};
 #[cfg(feature = "ui")]
 mod ui;
 pub use resource::{Action, Field, FieldType, Operation, Resource, register};
@@ -98,6 +102,10 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     }
     router.group_with(api_group(), |router| {
         role_api::routes(router);
+        #[cfg(feature = "settings")]
+        router
+            .get("/settings", settings::index)
+            .name("admin.api.settings");
         #[cfg(feature = "activitylog")]
         router
             .get("/audit", audit::index)

@@ -126,7 +126,11 @@ impl Entry {
 }
 
 #[derive(Default)]
-pub(crate) struct Registry(std::sync::RwLock<BTreeMap<&'static str, Entry>>);
+pub(crate) struct Registry {
+    entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
+    #[cfg(feature = "settings")]
+    pub(crate) settings: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
+}
 
 impl Registry {
     pub(crate) fn paths(&self) -> Value {
@@ -137,7 +141,7 @@ impl Registry {
         paths
     }
     fn entries(&self) -> BTreeMap<&'static str, Entry> {
-        self.0.read().expect("后台资源注册表锁中毒").clone()
+        self.entries.read().expect("后台资源注册表锁中毒").clone()
     }
     pub(crate) fn names(&self) -> std::collections::BTreeSet<String> {
         let mut names = super::roles::ABILITIES
@@ -146,6 +150,10 @@ impl Registry {
             .collect::<std::collections::BTreeSet<_>>();
         for entry in self.entries().values() {
             names.extend(entry.names());
+        }
+        #[cfg(feature = "settings")]
+        for group in self.settings.read().expect("后台设置注册表锁中毒").keys() {
+            names.extend(super::settings::abilities(group));
         }
         names
     }
@@ -166,6 +174,10 @@ pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, Http
 pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let mut items = BTreeMap::new();
+    #[cfg(feature = "settings")]
+    if !super::settings::visible(request).await?.is_empty() {
+        items.insert("settings".into(), "应用设置".into());
+    }
     for (path, entry) in App::make::<Registry>().await?.entries() {
         if gate
             .allows(&format!("{}.view_any", entry.ability), &[])
@@ -193,6 +205,7 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
 pub(crate) fn valid_path(path: &str) -> bool {
     !path.is_empty()
         && path != "audit"
+        && path != "settings"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -283,7 +296,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let gates = App::get_container()?.make::<openrust::auth::access::GateRegistry>()?;
     super::roles::define(&gates, entry.names());
     registry
-        .0
+        .entries
         .write()
         .expect("后台资源注册表锁中毒")
         .insert(R::PATH, entry);

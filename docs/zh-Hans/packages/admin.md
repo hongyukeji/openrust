@@ -39,6 +39,30 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 应用设置 {#settings}
+
+同时启用 `settings` 和 `admin` 或 `admin-api`，按[数据库设置](settings.md)声明并注册 `SiteSettings`，再在同一模块添加以下代码。
+
+```rust
+use openrust_admin::{Field, FieldType, SettingsPage};
+
+impl SettingsPage for SiteSettings {
+    const LABEL: &'static str = "网站设置";
+    const FIELDS: &'static [Field] = &[
+        Field::new("title", "网站名称").writable("required|string|max:30"),
+        Field::new("registration_enabled", "开放注册")
+            .kind(FieldType::Boolean)
+            .writable("required|boolean"),
+    ];
+}
+
+openrust_admin::register_settings!(SiteSettings);
+```
+
+重新编译并迁移后，授予角色 `admin.settings.site.view` 查看设置，另授予 `admin.settings.site.update` 允许保存。只登记允许管理的文本、整数和布尔字段。登记加密字段会导致启动失败。
+
+`GET /settings` 列出可见设置组。读取 `GET /settings/site` 后，将完整的 `data.values` 作为 `original`，把改动放入 `values`，向 `PATCH /settings/site` 提交。成功返回 204。设置已变更或锁定时返回 409，重新加载并核对后再保存。校验失败返回 422。
+
 ## 操作日志 {#audit}
 
 同时启用 `admin` 或 `admin-api` 和 [Activitylog](activitylog.md)，重编后运行 `./artisan migrate`。为需要查看日志的角色授予 `admin.audit.view`。已有管理员可再次运行 `./artisan admin:user 1` 同步新增权限，将 `1` 换成实际用户编号。

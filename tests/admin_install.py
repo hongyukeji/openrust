@@ -145,9 +145,9 @@ def run(root, args):
         artisan('admin:user', '1')
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(path, status=200, body=None, token=''):
+    def request(path, status=200, body=None, token='', method=None):
         headers = {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token}
-        req = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), headers)
+        req = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), headers, method=method)
         try:
             result = client.open(req, timeout=5)
         except urllib.error.HTTPError as error:
@@ -214,6 +214,15 @@ def run(root, args):
             assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
         else:
             request(api + 'audit', 404)
+        if args.site_settings:
+            assert json.loads(request(api + 'settings'))['data'][0]['editable']
+            path = api + 'settings/site'
+            original = json.loads(request(path))['data']['values']
+            assert set(original) == {'title', 'registration_enabled'}
+            change = {'original': original, 'values': {'title': '示例网站', 'registration_enabled': True}}
+            request(path, 204, change, login['csrf_token'], 'PATCH')
+            request(path, 409, change, login['csrf_token'], 'PATCH')
+            assert json.loads(request(path))['data']['values'] == change['values']
         if args.preview:
             print(base + '/admin', flush=True)
             try:
@@ -239,6 +248,7 @@ if __name__ == '__main__':
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
     parser.add_argument('--activitylog', action='store_true', help='验证后台操作审计和权限撤销')
+    parser.add_argument('--site-settings', action='store_true', help='验证指南中的网站设置组')
     parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
     parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')
     parser.add_argument('--preview', type=int)

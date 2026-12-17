@@ -6786,6 +6786,7 @@ dependencies = [
  "http",
  "openrust-activitylog",
  "openrust-framework",
+ "openrust-settings",
  "serde",
  "serde_json",
  "tokio",

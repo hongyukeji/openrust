@@ -37,6 +37,13 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     return result
 }
 
+function fieldInput(f: Field) {
+    return <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+        {f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
+         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
+    </Form.Item>
+}
+
 function ResourceTable({ schema }: { schema: Schema }) {
     const { message, modal } = App.useApp()
     const [selection, setSelection] = useState<React.Key[]>([])
@@ -109,10 +116,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
             {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
                 panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
                     onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
-                    {schema.writable.map(field).map(f => <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
-                        {f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
-                         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
-                    </Form.Item>)}
+                    {schema.writable.map(field).map(fieldInput)}
                     <Button type="primary" loading={saving} htmlType="submit">保存</Button>
                 </Form>}
         </Drawer>
@@ -283,6 +287,62 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
 
 const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
+type SettingsGroup = {group:string; label:string; editable:boolean}
+type SettingsValues = Record<string,string | number | boolean>
+
+function SettingsForm({group, editable}: SettingsGroup) {
+    const [form] = Form.useForm<SettingsValues>()
+    const [page, setPage] = useState<{fields:Field[];values:SettingsValues}>()
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
+    const {message} = App.useApp()
+    const path = `settings/${group}`
+    async function load() {
+        setBusy(true)
+        setError('')
+        try {
+            const {data} = await request<{fields:Field[];values:SettingsValues}>(path)
+            setPage(data)
+            form.setFieldsValue(data.values)
+        } catch (e) { setPage(undefined); setError((e as Error).message) }
+        finally { setBusy(false) }
+    }
+    useEffect(() => { load() }, [group])
+    async function save(values:SettingsValues) {
+        if (!page || !editable) return
+        const changes = Object.fromEntries(Object.entries(values).filter(([key,value]) => value !== page.values[key]))
+        if (!Object.keys(changes).length) { message.info('没有修改'); return }
+        setBusy(true)
+        setError('')
+        try {
+            await request(path,'PATCH',{original:page.values,values:changes})
+            message.success('设置已保存')
+            await load()
+        } catch(e) {
+            if (e instanceof RequestError && e.fields) form.setFields(Object.entries(e.fields).map(([name,errors])=>({name,errors})))
+            else setError((e as Error).message)
+        } finally { setBusy(false) }
+    }
+    return <>
+        {error && <Alert type="error" title={error}/>}
+        <Form form={form} layout="vertical" onFinish={save} disabled={!editable || busy} style={{maxWidth:640}}>
+            {page?.fields.map(fieldInput)}
+            {page && editable && <Button type="primary" htmlType="submit" loading={busy}>保存设置</Button>}
+        </Form>
+        <Button type="link" disabled={busy} onClick={load}>重新加载</Button>
+    </>
+}
+
+function Settings() {
+    const [groups,setGroups] = useState<SettingsGroup[]>()
+    const [error,setError] = useState('')
+    useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
+    if (error) return <Alert type="error" title={error}/>
+    if (!groups) return <Spin/>
+    if (!groups.length) return <Alert type="warning" title="没有可查看的设置"/>
+    return <Tabs items={groups.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group}/>}))}/>
+}
+
 type AuditEntry = {
     id: number; event: string; actor: string | null; created_at: number; status?: number
     action?: string; ids?: number[]; record?: number; role?: number; user?: number
@@ -336,7 +396,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit','settings'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -362,7 +422,7 @@ function Dashboard() {
                 ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
                 <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
             {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
-            {error ? <Alert type="error" title={error}/> : resource === 'audit' && abilities ?
+            {error ? <Alert type="error" title={error}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :

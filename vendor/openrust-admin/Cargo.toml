@@ -14,11 +14,13 @@ providers = true
 default = ["ui"]
 ui = []
 activitylog = ["dep:openrust-activitylog"]
+settings = ["dep:openrust-settings"]
 
 [dependencies]
 clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 openrust-activitylog = { path = "../openrust-activitylog", optional = true }
+openrust-settings = { path = "../openrust-settings", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

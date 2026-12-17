@@ -39,6 +39,30 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Application settings {#settings}
+
+Enable `settings` alongside `admin` or `admin-api`. Define and register `SiteSettings` as shown in [Database settings](settings.md), then add this code to the same module.
+
+```rust
+use openrust_admin::{Field, FieldType, SettingsPage};
+
+impl SettingsPage for SiteSettings {
+    const LABEL: &'static str = "Site settings";
+    const FIELDS: &'static [Field] = &[
+        Field::new("title", "Site title").writable("required|string|max:30"),
+        Field::new("registration_enabled", "Allow registration")
+            .kind(FieldType::Boolean)
+            .writable("required|boolean"),
+    ];
+}
+
+openrust_admin::register_settings!(SiteSettings);
+```
+
+Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings and grant `admin.settings.site.update` as well to allow saving. Register only text, integer, and boolean fields intended for administration. Registering encrypted fields prevents startup.
+
+`GET /settings` lists visible groups. After reading `GET /settings/site`, send the complete `data.values` as `original` and changed fields as `values` to `PATCH /settings/site`. Success returns 204. Changed or locked settings return 409. Reload and review the current values before saving again. Validation errors return 422.
+
 ## Activity log {#audit}
 
 Enable [Activitylog](activitylog.md) alongside `admin` or `admin-api`, rebuild, and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
