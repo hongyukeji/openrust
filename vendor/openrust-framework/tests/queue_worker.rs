@@ -2294,6 +2294,27 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     run(&root.0, &["queue:work", "--quiet", "--once", "--tries=2"]).await;
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
+    for (job, status) in [("manual_release", "RELEASED"), ("flaky", "RETRYING")] {
+        request(address, job).await;
+        let args = ["queue:work", "--once", "--tries=2"];
+        let first = run(&root.0, &args).await;
+        assert!(
+            first
+                .lines()
+                .any(|line| line.contains(job) && line.ends_with(status)),
+            "{first}"
+        );
+        assert_eq!(queue.size(None).await.unwrap(), 1);
+        let second = run(&root.0, &args).await;
+        assert!(
+            second
+                .lines()
+                .any(|line| line.contains(job) && line.ends_with("DONE")),
+            "{second}"
+        );
+        assert_eq!(queue.size(None).await.unwrap(), 0);
+    }
+
     request(address, "rollback").await;
     assert_eq!(queue.size(None).await.unwrap(), 0);
     request(address, "invoice").await;

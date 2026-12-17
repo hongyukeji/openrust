@@ -384,6 +384,73 @@ async fn delivery_placement_resolves_each_default_independently() {
 }
 
 #[tokio::test]
+async fn worker_checks_the_dispatch_clock_at_the_retry_deadline_and_after_rollback() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+            .with_services(|services| {
+                services.instance(Recorded::default());
+            })
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let at = |time: &str| {
+        openrust::support::Date::from_utc(
+            time.parse().unwrap(),
+            openrust::support::DateTimezone::UTC,
+        )
+    };
+    app.travel_to(at("2033-05-18T12:00:00.500Z"));
+    app.app()
+        .scope(async {
+            for message in ["rollback", "before", "expired"] {
+                Notice {
+                    message: message.into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+            }
+        })
+        .await;
+    for (now, expected) in [
+        ("2033-05-18T11:59:59.500Z", "success"),
+        ("2033-05-18T12:01:00.499Z", "success"),
+        ("2033-05-18T12:01:00.500Z", "failed"),
+    ] {
+        app.travel_to(at(now));
+        let output = app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=notices",
+                "--once",
+                "--json",
+                "--force",
+            ])
+            .await;
+        output.assert_successful();
+        let row: serde_json::Value =
+            serde_json::from_str(output.stdout.lines().last().unwrap()).unwrap();
+        assert_eq!(row["status"], expected, "{now}: {row}");
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn queue_fake_uses_application_time_for_absolute_delays() {
     use openrust::time::{Timestamp, ToSpan};
     let mut app = TestApp::create(|builder| builder).unwrap();
@@ -4778,8 +4845,26 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
             (cancelled, allowed)
         })
         .await;
+    let text = app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await;
+    text.assert_successful();
+    assert!(
+        text.stdout
+            .lines()
+            .any(|line| line.contains(ChainRecord::NAME) && line.ends_with("DELETED")),
+        "{}",
+        text.stdout
+    );
     let mut deleted = 0;
-    for _ in 0..4 {
+    for _ in 0..3 {
         let output = app
             .artisan([
                 "queue:work",
@@ -4800,7 +4885,7 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
             }
         }
     }
-    assert_eq!(deleted, 2);
+    assert_eq!(deleted, 1);
     app.app()
         .scope(async {
             let cancelled = queue::find_batch(cancelled).await.unwrap().unwrap();
