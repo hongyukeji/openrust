@@ -53,7 +53,7 @@ async fn assert_parent_output_closes(with_input: bool) {
     assert!(String::from_utf8_lossy(&output.stderr).contains("parent stderr"));
 
     for name in ["started", "completed"] {
-        timeout(Duration::from_secs(5), async {
+        timeout(Duration::from_secs(15), async {
             while !root.path().join(name).exists() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -87,7 +87,7 @@ fn parent_fixture() {
         file.rewind().unwrap();
         file
     });
-    windows_background::spawn(&std::env::current_exe().unwrap(), &root, &args, input).unwrap();
+    windows_background::spawn(&std::env::current_exe().unwrap(), &root, &args, input, &[]).unwrap();
     println!("parent stdout");
     eprintln!("parent stderr");
 }
@@ -119,7 +119,7 @@ fn child_fixture() {
     std::fs::write(root.join("started"), []).unwrap();
     let start = std::time::Instant::now();
     while !root.join("release").exists() {
-        if !root.is_dir() || start.elapsed() >= Duration::from_secs(15) {
+        if !root.is_dir() || start.elapsed() >= Duration::from_secs(30) {
             return;
         }
         std::thread::sleep(Duration::from_millis(10));

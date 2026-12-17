@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+基于主线 `88eed94a0` 的隔离快照及本批三处测试代码修订，Windows x64 MSVC 使用稳定版 Rust 1.100.0、Cargo.lock SHA-256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D` 和默认功能。经守卫 `rel-v01-strict-clippy` 执行 `cargo +stable clippy --workspace --all-targets --locked --jobs 4 -- -D warnings`，退出码 0。修复 MySQL Unix 套接字测试的导入、队列 Unix 后台测试的事件声明，以及 Windows 调度测试对后台进程环境参数的调用。日志 `target/tmp/rel-v01-strict-clippy/clippy-final-rerun.log`。待在冻结候选按交付组合复验。
+
+同一 Windows 快照执行 `cargo +stable test -p openrust-framework --test scheduler_windows_background --locked -j 4`。首次触及 32 GB 停线，守卫持锁释放 8,381,743,104 字节。重编后发现子进程有时超过五秒才写入启动标记。将夹具等待子进程标记的窗口调整为 15 秒，保留父进程输出管道须在五秒内关闭的断言。恢复原生产代码后连续三次通过两项实际进程测试，首次耗时 10.91 秒。两个 `ignored` 项是由测试主动启动的父、子进程夹具。日志 `target/tmp/rel-v01-strict-clippy/scheduler-windows-verified-{1,2,3}.log`。
+
 主线 `fc81b11ac` 在 Windows x64 以稳定版 Rust 1.100.0 验证工作区格式。整仓 `cargo fmt --all --check` 及单包框架命令均触及 Windows 进程命令行长度上限（系统错误 206）。用 `cargo metadata --no-deps` 枚举工作区成员，并按实际 edition 分批执行 `rustfmt --check`，38 个成员的 843 个目标入口全部通过。守卫 `rel-v01-workspace-fmt`。最终候选的严格 Clippy 和原生平台制品验收仍待执行。
 
 2026-12-17，主线 `74ee7dda1` 的干净源码在 x86_64 WSL2 使用 Rust 1.99.0 通过完整预设加 `standalone` 的离线编译检查。守卫 `rel-v01-full-feature-check` 运行 `cargo check --locked --offline -p openrust --bin main --features <43 项完整预设>,standalone --jobs 4`，用时 5 分 41 秒。预设取自安装验收脚本。启动前持有 Cargo 锁，从专用镜像回收 4,244,577,475 字节可重建的旧编译产物。日志位于 `target/tmp/rel-v01-linux-tools/full-feature-check.log`。安装器生成后的应用构建、链接、首装、迁移及重跑继续验收。

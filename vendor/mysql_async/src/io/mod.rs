@@ -480,12 +480,11 @@ impl stream::Stream for Stream {
 
 #[cfg(test)]
 mod test {
-    use std::time::Duration;
-
     #[cfg(unix)] // no sane way to retrieve current keepalive value on windows
     #[tokio::test]
     async fn should_connect_with_keepalive() {
         use crate::{test_misc::get_opts, Conn};
+        use std::time::Duration;
 
         let duration = Duration::from_millis(42_000);
         let opts = get_opts()

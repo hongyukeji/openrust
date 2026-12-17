@@ -903,6 +903,7 @@ async fn typed_background_event_shutdown_cancels_and_drops_payload() {
         .unwrap();
 }
 
+#[cfg(unix)]
 #[derive(openrust::event::Event)]
 struct ProcessBackgroundEvent;
 
