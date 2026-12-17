@@ -499,7 +499,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Registrar 路由和中间件待实测多扩展顺序、HTTP 内核提前创建、API 前缀与健康路径覆盖、资源、冲突、route:list 和路由缓存。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] db::Migrations 与 Registrar::migrations 待三库实测扩展追加、重名失败、Artisan 状态与回滚、包覆盖规则及测试库构建标识。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] Registrar::events 和 with_events 待实测 Provider 启动事件、显式监听和自动发现顺序、重复发现、队列监听器和跨应用隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
-- [ ] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04 验证故障链并发恢复、冷却和事件去重、值错误透传、最后成员失败及锁操作不切换。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)

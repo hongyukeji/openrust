@@ -28,7 +28,7 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 嵌套限流保留内层更低的剩余额度及 429 的 `Retry-After`。自定义 `cache::Store` 在第二个周期写入时返回错误，HTTP 返回 500，首个周期的额度仍可使用。连续 100 次比较交换失败后返回 `LimiterTimeout`，下一次调用可成功扣费。
 
-对照 7837d40d8 tests/cache_extensions.rs 的 a_driver_that_fails_to_build_keeps_its_status_and_headers：CacheError::Backend 直接包装框架应用错误时，转入 Error 与 HttpError 均恢复原对象，不透传普通后端错误。待实际 API 请求验证 503 与 Retry-After，未编译。
+对照 `7837d40d8` 的 `tests/cache_extensions.rs`。同平台默认功能运行 `cargo test --locked -p openrust-framework --test cache_extensions failed_driver_builds` 通过 1 项。`/api/visits` 首次返回 503 和 30 秒重试提示，第二次普通错误返回 500，未泄露后端细节或沿用重试提示。随后两次返回 200，四次请求共构造三次。
 
 对照 7837d40d8 tests/cache_extensions.rs 的 an_operation_that_stops_waiting_doesnt_cancel_its_stores_creation：缓存后端保留工厂任务句柄，等待者超时不取消创建，后续读写和锁操作复用创建结果。工厂运行在隔离作用域并携带解析路径。取消后失败结果由下一位等待者接收，之后可重试。未编译、未验收。
 
