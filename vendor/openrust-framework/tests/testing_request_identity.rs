@@ -58,6 +58,81 @@ impl UserProvider for Members {
     }
 }
 
+fn resolve_members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if request.headers().contains_key("x-retry") {
+            assert!(Auth::<Member>::of(request.parts()).await.is_err());
+        }
+        Auth::<Member>::of(request.parts()).await?;
+        Auth::<Member>::of(request.parts()).await?;
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
+}
+
+#[tokio::test]
+async fn auth_of_retries_failed_factories_and_caches_success_only_within_the_request() {
+    use openrust::contracts::container::BindingResolutionError;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
+                    ("session".into(), json!({"driver":"array"})),
+                ]
+                .into())
+            })
+            .with_auth(|auth, _| {
+                auth.session::<Members>();
+            })
+            .with_route_files(
+                Routing::default()
+                    .web(|router: &mut Router| {
+                        router.get("/resolve", resolve_members);
+                        Ok(())
+                    })
+                    .api(|router: &mut Router| {
+                        router.get("/resolve", resolve_members);
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let calls = attempts.clone();
+    app.container()
+        .bind::<Members, _>(move |_| {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Err(BindingResolutionError::FactoryFailed {
+                    service: std::any::type_name::<Members>(),
+                    source: std::io::Error::other("首次解析失败").into(),
+                });
+            }
+            Ok(Arc::new(Members(PhantomData)))
+        })
+        .unwrap();
+    MakesHttpRequests::get(app, "/api/resolve")
+        .await
+        .assert_status(500);
+    assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    let first = MakesHttpRequests::get(app, "/resolve")
+        .header("x-retry", "yes")
+        .await;
+    first.assert_status(204);
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    MakesHttpRequests::get(app, "/resolve")
+        .with_cookies_from(&first)
+        .await
+        .assert_status(204);
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+}
+
 struct ApiKey;
 
 impl RequestGuard for ApiKey {
