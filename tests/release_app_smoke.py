@@ -101,8 +101,10 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
             shutil.copyfile(root / ".env.example", base / ".env.example")
         else:
             if archive.name.endswith(".tar.gz"):
+                if not hasattr(tarfile, "data_filter"):
+                    raise SystemExit("tar.gz 验收需要支持 tarfile.data_filter 的 Python")
                 with tarfile.open(archive, "r:gz") as release:
-                    release.extractall(base, filter="data")
+                    release.extractall(base, filter=tarfile.data_filter)
             else:
                 with zipfile.ZipFile(archive) as release:
                     release.extractall(base)
