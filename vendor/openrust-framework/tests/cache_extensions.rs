@@ -12,6 +12,120 @@ use openrust::{
 use serde_json::json;
 use std::time::Duration;
 
+#[tokio::test]
+async fn timed_out_operations_leave_one_driver_for_the_other_waiters() -> openrust::Result<()> {
+    use tokio::{sync::Notify, time::timeout};
+    let ttl = Duration::from_secs(30);
+    for operation in ["read", "write", "lock"] {
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let gate = Arc::new(Notify::new());
+        let builds = attempts.clone();
+        let pending = gate.clone();
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok([(
+                        "cache".into(),
+                        json!({"default":"slow","stores":{"slow":{"driver":"slow"}}}),
+                    )]
+                    .into())
+                })
+                .with_services(move |services| {
+                    services.cache().extend("slow", move |_, _| {
+                        builds.fetch_add(1, Ordering::SeqCst);
+                        let pending = pending.clone();
+                        async move {
+                            pending.notified().await;
+                            Ok(MemoryStore::default())
+                        }
+                    });
+                })
+        })
+        .unwrap();
+        app.boot().await.unwrap();
+        let store = app
+            .app()
+            .scope(async { cache::store("slow").unwrap() })
+            .await;
+        let lock = store.lock("lease", ttl);
+        let abandoned = async {
+            match operation {
+                "read" => {
+                    store.get::<i64>("key").await?;
+                }
+                "write" => store.put("key", 1, ttl).await?,
+                _ => {
+                    lock.acquire().await?;
+                }
+            }
+            Ok::<_, openrust::Error>(())
+        };
+        assert!(timeout(Duration::from_millis(20), abandoned).await.is_err());
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+        let waiters = async {
+            let (before, acquired, ()) = tokio::try_join!(
+                store.get::<i64>("key"),
+                lock.acquire(),
+                store.put("other", 2, ttl)
+            )?;
+            assert_eq!(before, None);
+            assert!(acquired);
+            assert_eq!(store.get::<i64>("other").await?, Some(2));
+            assert!(lock.release().await?);
+            Ok::<_, openrust::Error>(())
+        };
+        tokio::pin!(waiters);
+        assert!(futures_util::poll!(&mut waiters).is_pending());
+        gate.notify_one();
+        timeout(Duration::from_secs(5), waiters)
+            .await
+            .expect("工厂应唤醒所有等待者")?;
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn driver_cycles_fail_promptly_and_do_not_keep_the_application_alive() {
+    let owner = Arc::new(std::sync::OnceLock::new());
+    let captured = owner.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"a","stores":{"a":{"driver":"cycle"},"b":{"driver":"cycle"}}}),
+                )]
+                .into())
+            })
+            .with_services(move |services| {
+                services
+                    .cache()
+                    .extend("cycle", move |container, definition| {
+                        captured.get_or_init(|| Arc::downgrade(&container));
+                        async move {
+                            let next = if definition.name() == "a" { "b" } else { "a" };
+                            cache::store(next)?.get::<i64>("key").await?;
+                            Ok(MemoryStore::default())
+                        }
+                    });
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let store = app.app().scope(async { cache::store("a").unwrap() }).await;
+    let error = tokio::time::timeout(Duration::from_secs(5), store.get::<i64>("key"))
+        .await
+        .expect("递归工厂不应无限等待")
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        cache::CacheError::StoreResolutionCycle.to_string()
+    );
+    drop(app);
+    assert!(owner.get().unwrap().upgrade().is_none());
+}
+
 async fn named_store() -> (TestApp, cache::TypedRepository) {
     let mut app = TestApp::create(|builder| {
         builder.with_config(|_, _| {
