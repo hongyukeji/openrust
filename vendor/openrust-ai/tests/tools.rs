@@ -2693,8 +2693,17 @@ async fn anthropic_stream_classifies_errors_after_visible_output() -> TestResult
         "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"model\":\"fixture\"}}\n\n",
         "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"partial\"}}\n\n",
     );
-    const CASES: [(&str, Option<&str>, AiError); 6] = [
+    const CASES: [(&str, Option<&str>, AiError); 11] = [
         ("overloaded_error", None, AiError::ProviderOverloaded(529)),
+        (
+            "billing_error",
+            None,
+            AiError::ProviderInsufficientCredits(402),
+        ),
+        ("permission_error", None, AiError::ProviderStatus(403)),
+        ("not_found_error", None, AiError::ProviderStatus(404)),
+        ("api_error", None, AiError::ProviderStatus(500)),
+        ("timeout_error", None, AiError::ProviderOverloaded(504)),
         ("rate_limit_error", None, AiError::ProviderRateLimited),
         (
             "rate_limit_error",
@@ -2762,7 +2771,7 @@ async fn anthropic_stream_classifies_errors_after_visible_output() -> TestResult
     )?;
     app.get("/claude-stream-error").await?.assert_ok();
     let requests = server.await?;
-    assert_eq!(requests.len(), 12);
+    assert_eq!(requests.len(), CASES.len() * 2);
     for (index, request) in requests.iter().enumerate() {
         assert_eq!(request["stream"], true);
         assert_eq!(request.get("tools").is_some(), index % 2 == 1);
@@ -2775,6 +2784,10 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
     use futures_util::StreamExt;
 
     const OVERLOAD: &str = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"private upstream detail\"}}\n\n";
+    const BILLING: &str =
+        "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"billing_error\"}}\n\n";
+    const TIMEOUT: &str =
+        "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"timeout_error\"}}\n\n";
     let tool_stream = concat!(
         "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"model\":\"fixture\"}}\n\n",
         "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_fixture\",\"name\":\"lookup\",\"input\":{\"sku\":\"demo\"}}}\n\n",
@@ -2789,20 +2802,22 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
         "fixture-key",
         vec![
             ("text/event-stream", OVERLOAD.into()),
+            ("text/event-stream", BILLING.into()),
+            ("text/event-stream", TIMEOUT.into()),
             ("text/event-stream", tool_stream.into()),
             ("text/event-stream", OVERLOAD.into()),
         ],
     )
     .await;
     let (backup, backup_requests) = http_fixture("v1", "chat/completions", "authorization", "Bearer fixture-key",
-        vec![("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"backup\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into())]).await;
+        vec![("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"backup\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into()); 3]).await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
             .with_route_files(Routing::default().web(|| {
                 Route::get("/claude-tool-overload", || async {
-                    for committed in [false, true] {
+                    for committed in [false, false, false, true] {
                         let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                         let mut events = agent("")
                             .with_tools(vec![tool.clone()])
@@ -2852,12 +2867,12 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
     )?;
     app.get("/claude-tool-overload").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.len(), 5);
     assert_eq!(
-        requests[2]["messages"][2]["content"][0]["tool_use_id"],
+        requests[4]["messages"][2]["content"][0]["tool_use_id"],
         "call_fixture"
     );
-    assert_eq!(backup_requests.await?.len(), 1);
+    assert_eq!(backup_requests.await?.len(), 3);
     Ok(())
 }
 

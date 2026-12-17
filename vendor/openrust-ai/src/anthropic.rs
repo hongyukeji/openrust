@@ -625,6 +625,11 @@ pub(crate) fn stream_error(error: &Value) -> AiError {
         }
         Some("rate_limit_error") => AiError::ProviderRateLimited,
         Some("authentication_error") => AiError::ProviderAuthenticationFailed,
+        Some("billing_error") => AiError::ProviderInsufficientCredits(402),
+        Some("permission_error") => AiError::ProviderStatus(403),
+        Some("not_found_error") => AiError::ProviderStatus(404),
+        Some("api_error") => AiError::ProviderStatus(500),
+        Some("timeout_error") => AiError::ProviderOverloaded(504),
         Some("invalid_request_error") => AiError::ProviderStatus(400),
         _ => AiError::InvalidResponse,
     }
