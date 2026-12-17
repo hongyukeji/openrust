@@ -4,6 +4,10 @@
 
 [旧分批交付归档](plans/archive/laravel-php-delivery.md)保留 **00–08、T、Sanctum、Passport 和第一代 API** 原编号、前置依赖与验收入口。按原编号查询实际结果，见[核心闭合账本](audits/core-closure-ledger.md)和[PHP 文档对照](plans/laravel-docs-delivery-map.md)。
 
+## 管理后台与应用分支计划
+
+2026-12-18 登记。优先讨论 [OpenRust Admin 官方可选扩展](plans/admin.md)的详细方案。[博客](plans/blog.md)和[论坛](plans/forum.md)分别作为应用开发分支，用真实业务验证后台资源、授权和扩展能力。三个计划独立跟踪，当前均处于规划阶段，见[项目待办](todo.md)。
+
 ## 主线复用参考
 
 按[主线实现复用规范](conventions.md#主线实现复用)从以下入口核对 `main` 的实现与回归用例。
