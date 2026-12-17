@@ -10,9 +10,11 @@
 
 对照 7837d40d8 cache/repository.rs 的 read、has、remember 和 cache/failover.rs 的 attempt。字符串驱动读取成功但 JSON 无效时，适配器将原文保留为 Value::Bytes，由类型化仓储解码；不进入故障冷却，也不读取备用数据。未编译，待验单键、批量、pull 保留原值、remember 成功及失败、真实后端故障对照。
 
-## 故障转移成员实例（开发中）
+## 故障转移成员实例
 
-对照 7837d40d8 crates/cache/src/cache.rs 的 add_store、create 和 cache/failover.rs 的 lock_store。已解析的故障转移仓储持有成员实例，运行期替换同名存储不再改变原链的读写、锁恢复与清锁后端。独立管理器中无法解析的成员仍按操作重试，不持有强引用，保留循环检测。应用启动时仍校验未定义成员和循环。未编译；待验证旧仓储、直接新仓储、重建链、持锁替换和嵌套循环。
+对照 `7837d40d8` 的 `crates/cache/src/cache.rs` 和 `cache/failover.rs`。`1cd0f7f86` 在 macOS、Rust 1.100.0 默认功能运行 `cargo test --locked -p openrust-framework --test cache_extensions` 通过 8 项。运行期替换同名存储后原链仍读写原实例，直接访问和重建链使用新实例。两个实例可持有同名锁，持有者令牌不能跨实例释放锁。
+
+启用 `redis`，组合 `tests/mysql_acceptance.py` 和 `tests/redis_cache_acceptance.py` 的隔离实例，设置 `TEST_MYSQL_URL`、`TEST_FAILOVER_REDIS_URL` 和 `REQUIRE_CACHE_FAILOVER=1`，运行 `cargo test --locked -p openrust --features redis --test cache failover` 通过 3 项。MySQL 8.4.13 建表后第 9 秒仍由 Redis 提供值，第 10 秒恢复主库。再次删表后重新通知。未配置的首成员拒绝加锁和恢复，清锁只作用于首成员，嵌套循环返回错误。
 
 对照 `7837d40d8` 的 `cache/lock.rs`。`f83487eb8` 实测 `TypedLock` 克隆沿用持有者且不可重入。克隆将五秒租期延长到十秒，前移六秒后其他持有者仍无法加锁。克隆释放后新持有者取得锁，旧持有者续租和释放均失败。
 
@@ -34,7 +36,7 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 对照 `7837d40d8` 的 `tests/cache_extensions.rs`。`b35982fc6` 分别使首次读取、写入或加锁等待超时，在工厂返回前同时挂起三个后续操作。放行后均复用同一实例，首个超时操作未写值或持锁。两个驱动互相依赖时返回 `StoreResolutionCycle`。销毁应用后仍持有仓储句柄，容器弱引用已失效。
 
-对照 7837d40d8 cache/src/cache/failover.rs 和 tests/cache_failover.rs，故障链按成员冷却 10 秒，最后成员始终尝试；未命中、值错误不切换，连续故障只在首次告警并派发事件。锁及清锁固定首成员，改变原先可选后端及全链清锁行为。未编译、未验收。
+对照 `7837d40d8` 的 `cache/src/cache/failover.rs` 和 `tests/cache_failover.rs`。`1cd0f7f86` 在应用时钟下验证连续两次工厂失败只派发一次事件，冷却期结束后挂起首个恢复请求，同时发起的另一请求仍从备用存储取值。主存储恢复后未命中不读备用。独立管理器返回最后一个成员的错误。
 
 接口迁移：按 7837d40d8 core/src/config/driver_settings.rs、cache/src/cache/drivers.rs、tests/cache_extensions.rs，CustomStore::settings 与 StoreDefinition::settings 改为进程内原类型传递，原 JSON 构造与解码移至 json_settings。配置缓存拒绝序列化内存对象。待验独立工厂、错误类型与替换。
 
