@@ -254,7 +254,8 @@ def exercise(binary, env, log, receiver, driver, sql):
             assert "fixture-user" not in queue and "local p@ss" not in queue
             command(*worker)
             status = {"succeeded": 204, "http_failure": 302}.get(outcome, 0)
-            assert attempts(identifier) == f"1\t{outcome}\t{status}", (key, attempts(identifier))
+            assert attempts(identifier) == f"1\t{outcome}\t{status}", (key, attempts(identifier), read(identifier))
+            assert sql("SELECT COUNT(*) FROM jobs WHERE queue='webhook-outgoing'") == "0", key
             snapshot = sql(f"SELECT snapshot FROM webhook_deliveries WHERE id='{identifier}'")
             assert "PRIVATE KEY" not in snapshot and "FIXTURE_SEND_TLS_DIR" not in snapshot
             if mode in ("proxy", "proxy-map", "proxy-map-config", "proxy-map-unregistered", "proxy-map-http"):

@@ -534,11 +534,17 @@ pub(super) fn submit(
             } else {
                 4
             })
-            .maximum_tries(if mode == "fail-once" || key == "endpoint-replay-source" {
-                1
-            } else {
-                2
-            });
+            // TLS 夹具逐次核对连接与证书，失败重试不能占用下一场景的 Worker。
+            .maximum_tries(
+                if mode == "fail-once"
+                    || key == "endpoint-replay-source"
+                    || std::env::var_os("FIXTURE_SEND_TLS_DIR").is_some()
+                {
+                    1
+                } else {
+                    2
+                },
+            );
         call = match mode.as_str() {
             "proxy" => call.use_proxy(Some("fixture-egress".to_owned())),
             "proxy-map-http" => call.use_proxy_map(ProxyMap::new(
