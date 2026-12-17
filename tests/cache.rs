@@ -2715,6 +2715,36 @@ async fn verify_cancelled_commit_locks(root: &Sandbox) {
                 assert!(lock.release().await?);
             }
         }
+        use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+        let now = Date::now(Some(DateTimezone::UTC))?;
+        Clock::set_test_now(Some(now.clone()))?;
+        let (started, waiting) = oneshot::channel();
+        let (release, resume) = oneshot::channel();
+        let work = outer.get(|| async {
+            database::transaction(async move |tx| {
+                tx.after_commit(move || async move {
+                    started.send(()).unwrap();
+                    resume.await.unwrap();
+                    Ok(())
+                })
+                .await
+            })
+            .await?;
+            Ok(())
+        });
+        let takeover = async {
+            waiting.await.unwrap();
+            assert!(!left.acquire_exclusive().await?);
+            let later = now.as_date_time().timestamp().checked_add(ttl).unwrap();
+            Clock::set_test_now(Some(Date::from_utc(later, DateTimezone::UTC)))?;
+            assert!(left.acquire_exclusive().await?);
+            release.send(()).unwrap();
+            Ok::<_, openrust::Error>(())
+        };
+        let (result, ()) = tokio::try_join!(work, takeover)?;
+        assert_eq!(result, Some(()));
+        assert!(left.is_owned_by_current_process().await?);
+        assert!(left.release().await?);
         Ok::<_, openrust::Error>(())
     })
     .await
