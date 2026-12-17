@@ -25,13 +25,21 @@ pub fn __model_column<T: QueryDecode + Default>(
 }
 
 #[doc(hidden)]
-pub fn __declared_column_changes<T: QueryDecode + Default + serde::Serialize>(
+pub fn __declared_column_changes<T: QueryDecode + Default + serde::Serialize + 'static>(
     state: &ModelState,
     changes: &mut Attributes,
     column: &'static str,
     value: &T,
 ) -> DatabaseResult<()> {
     track_column(state, changes, column, value, |value| {
+        // 时间戳沿用模型填充的 UTC 日期时间格式，避免将 JSON 的时区后缀写入数据库。
+        let field = value as &dyn std::any::Any;
+        if let Some(timestamp) = field.downcast_ref::<jiff::Timestamp>() {
+            return FillValue::<jiff::Timestamp>::fill_value(*timestamp);
+        }
+        if let Some(timestamp) = field.downcast_ref::<Option<jiff::Timestamp>>() {
+            return FillValue::<Option<jiff::Timestamp>>::fill_value(*timestamp);
+        }
         super::column_aggregate::encode(value)
     })
 }
@@ -70,7 +78,9 @@ pub trait __TrackHiddenColumn {
     ) -> DatabaseResult<()>;
 }
 
-impl<T: QueryDecode + Default + serde::Serialize> __TrackHiddenColumn for &&__HiddenColumn<'_, T> {
+impl<T: QueryDecode + Default + serde::Serialize + 'static> __TrackHiddenColumn
+    for &&__HiddenColumn<'_, T>
+{
     fn __track(
         self,
         state: &ModelState,
