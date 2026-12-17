@@ -1,5 +1,9 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Windows x64 可选扩展依赖边界
+
+以 `62f69982c` 的隔离快照叠加本批测试更新，使用 Rust 1.99.0 和构建守卫 `rel-v01-features-62f69982c` 执行 `tests/optional_features.py`。55 组应用普通依赖树及 5 组反向树全部通过。覆盖 28 个根应用可选扩展包，确认默认构建均未引入，单开及组合符合声明，Vanity 扩展按设计依赖 Web3。向隔离清单的默认 feature 注入 Settings 后，脚本以退出码 1 报告意外引入 `openrust-settings`。原清单已恢复。日志 `target/tmp/rel-v01-features-62f69982c/{features-final,features-negative}.log`。运行时包发现及外部服务继续按专项验收。
+
 ## 2026-12-17 · 延迟 Provider 启动配置
 
 对照 [Laravel Rust v0.3.0 的 read_config](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L963-L975)，应用回调读取所有已登记 Provider 的最终配置。OpenRust 保留服务延迟加载，工厂式 Provider 通过 `DeferredProvider::with_config` 分开声明启动配置和服务工厂。常规与延迟配置钩子按注册顺序执行，命中缓存时使用已有快照。

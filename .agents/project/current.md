@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-06 在 Windows x64 以 Rust 1.99.0 复验根应用的可选扩展依赖边界，55 组依赖树、5 组反向树及默认误启用的失败路径通过。实际运行、包发现和发布资源继续按组合验收。见[可选扩展依赖记录](audits/00-02/lr-01-macos-skeleton.md#windows-x64-可选扩展依赖边界)。
+
 P0-12 在 Windows x64 通过 Rust 1.99.0 工作区版本入口复验，覆盖 38 个成员的默认版本、框架单点升级及应用独立版本，并通过 90 项实际消费者回归。Webhook 双包源码许可复查通过。见[版本验收](audits/workspace-versions/README.md#首发版本入口复验)与[许可账本](audits/webhooks/artifact-licenses.md)。
 
 P0-07 的 Windows x64 完整预设在 `3c90b3fed` 复用同一快照的 Cargo 中间产物，默认应用重编和预检通过。完整安装重编仍触及 32 GB 停线，构建守卫清理后 D 盘约有 39.78 GB。完整首装、迁移与重跑待具备更多空间后复验。见[安装账本](audits/00-03/init-full.md)。

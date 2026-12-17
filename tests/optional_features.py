@@ -19,6 +19,14 @@ DRIVERS = {
     "avif": CODECS,
 }
 TRACKED = set().union(*DRIVERS.values())
+MANIFEST = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+EXTENSION_DEPENDENCIES = {
+    name: dependency
+    for name, dependency in MANIFEST["dependencies"].items()
+    if name.startswith("openrust-")
+}
+EXTENSIONS = {name: dependency.get("package", name) for name, dependency in EXTENSION_DEPENDENCIES.items()}
+EXTENSION_PACKAGES = set(EXTENSIONS.values())
 
 
 def check(features, expected):
@@ -29,14 +37,39 @@ def check(features, expected):
     dependencies = {line.split()[0] for line in lines if line}
     actual = TRACKED & dependencies
     assert actual == expected, (features, "missing", expected - actual, "unexpected", actual - expected)
+    pending = features.split(",") if features else []
+    visited = set()
+    expected_extensions = set()
+    while pending:
+        feature = pending.pop()
+        if feature in visited:
+            continue
+        visited.add(feature)
+        for entry in MANIFEST["features"].get(feature, []):
+            if entry in MANIFEST["features"]:
+                pending.append(entry)
+            dependency = entry.removeprefix("dep:").split("/", 1)[0]
+            if dependency in EXTENSIONS:
+                expected_extensions.add(EXTENSIONS[dependency])
+    if "openrust-evm-wallet-vanity" in expected_extensions:
+        expected_extensions.add("openrust-web3")
+    actual_extensions = EXTENSION_PACKAGES & dependencies
+    assert actual_extensions == expected_extensions, (
+        features, "missing extensions", expected_extensions - actual_extensions,
+        "unexpected extensions", actual_extensions - expected_extensions,
+    )
     print(features or "default", sorted(actual), flush=True)
 
 
 if __name__ == "__main__":
+    features = MANIFEST["features"]
+    for name, dependency in EXTENSION_DEPENDENCIES.items():
+        assert dependency.get("optional") is True, name
+        assert f"dep:{name}" in features[name.removeprefix("openrust-")], name
+
     check("", set())
     for feature, packages in DRIVERS.items():
         check(feature, packages)
-    features = tomllib.loads((ROOT / "Cargo.toml").read_text())["features"]
     for feature in sorted(features.keys() - DRIVERS.keys() - {"default", "horizon"}):
         check(feature, set())
     check("horizon", {"redis"})
