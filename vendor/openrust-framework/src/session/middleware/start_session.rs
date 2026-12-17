@@ -121,12 +121,14 @@ async fn handle_session(
             .as_ref()
             .map(|value| value.lock().map_err(|_| SessionError::Storage))
             .transpose()?;
-        let cookie = manager.cookie(
-            &session,
-            payload.as_ref().map(|v| v.as_str()),
-            stateful_frontend,
-        )?;
-        response.set_cookie(&cookie, request.is_secure())?;
+        let payload = payload.as_ref().map(|v| v.as_str());
+        let limit = super::super::cookie_session_handler::COOKIE_LIMIT;
+        if let Some(value) = payload.filter(|value| value.len() > limit) {
+            crate::cookie::report_session_overflow("明文", value.len(), limit)?;
+        } else {
+            let cookie = manager.cookie(&session, payload, stateful_frontend)?;
+            response.set_cookie(&cookie, request.is_secure())?;
+        }
     }
     // 框架 请求在响应完成后仍可访问 Session，供终止回调及 HTTP 断言读取。
     request.attach_session(session);

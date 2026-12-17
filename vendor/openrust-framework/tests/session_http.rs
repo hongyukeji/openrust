@@ -74,6 +74,7 @@ fn route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 SESSION_SAVE_RESUME.notified().await;
             }
             "oversized" => session.put("padding", json!("x".repeat(3000)))?,
+            "oversized-plain" => session.put("padding", json!("x".repeat(4096)))?,
             _ => {}
         }
         Response::json(
@@ -699,6 +700,8 @@ async fn cookie_sessions_reject_over_budget_headers_and_session_blocking() {
     for (driver, action) in [
         ("cookie-clear", "oversized"),
         ("cookie-debug", "oversized"),
+        ("cookie-clear", "oversized-plain"),
+        ("cookie-debug", "oversized-plain"),
         ("cookie-lock", "seed"),
     ] {
         let (address, server) = start_local_driver(root.path(), driver).await;
@@ -711,6 +714,10 @@ async fn cookie_sessions_reject_over_budget_headers_and_session_blocking() {
     let response = send(address, "oversized", "").await;
     let (pair, _) = read(&response);
     assert!(pair.len() > 4096);
+    let response = send(address, "oversized-plain", "").await;
+    assert!(response.starts_with("HTTP/1.1 200 "));
+    assert!(!response.contains("set-cookie: probe_session="));
+    assert!(response.contains("set-cookie: XSRF-TOKEN="));
     server.abort();
 }
 

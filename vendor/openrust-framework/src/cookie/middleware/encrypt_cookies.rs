@@ -175,21 +175,7 @@ impl EncryptCookies {
         if let Some(limit) = cookie.and_then(crate::cookie::Cookie::encrypted_header_limit)
             && wire.len() > limit
         {
-            use crate::support::facades::Config;
-
-            let error = crate::fail(format!(
-                "加密会话 Cookie 为 {} 字节，超过浏览器的 {limit} 字节限制，请减少会话数据或改用服务端驱动",
-                wire.len()
-            ));
-            if Config::get("app.debug")?.and_then(|value| value.as_bool()) == Some(true)
-                || Config::get("app.env")?
-                    .as_ref()
-                    .and_then(|value| value.as_str())
-                    == Some("testing")
-            {
-                return Err(error.into());
-            }
-            crate::report(error);
+            crate::cookie::report_session_overflow("加密", wire.len(), limit)?;
         }
         if !attributes.is_empty() {
             wire.push(';');

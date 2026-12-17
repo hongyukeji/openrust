@@ -16,6 +16,28 @@ pub use cookie_value_prefix::CookieValuePrefix;
 #[derive(Debug)]
 pub struct CookieError;
 
+pub(crate) fn report_session_overflow(
+    stage: &str,
+    size: usize,
+    limit: usize,
+) -> Result<(), crate::http::HttpError> {
+    use crate::support::facades::Config;
+
+    let error = crate::fail(format!(
+        "{stage}会话 Cookie 为 {size} 字节，超过浏览器的 {limit} 字节限制，请减少会话数据或改用服务端驱动"
+    ));
+    if Config::get("app.debug")?.and_then(|value| value.as_bool()) == Some(true)
+        || Config::get("app.env")?
+            .as_ref()
+            .and_then(|value| value.as_str())
+            == Some("testing")
+    {
+        return Err(error.into());
+    }
+    crate::report(error);
+    Ok(())
+}
+
 impl std::fmt::Display for CookieError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("invalid cookie or unavailable cookie scope")
