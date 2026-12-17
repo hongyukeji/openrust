@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10／P0-12 的 `803ba3d61` Windows x64 默认测试 ZIP 已通过归档清单、三份许可和实际解包运行复验。许可脚本修复了 Windows GBK 环境下的文本解码失败。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+
 P0-01／P0-10 在 Windows x64 使用 Rust 1.99.0 通过 `803ba3d61` 锁定 Release、独立程序冒烟及安装向导真实 ConPTY 验收。继续最终候选、Windows 服务管理器、无工具链主机和 ARM64。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-07 已从 `d74cfa885` 的干净源码完成 Linux x86_64 Docker 复验。首装、迁移互斥、双副本共享会话、Redis Worker 故障恢复、调度去重、安装重跑及关闭默认 feature 后的编译均通过。最终候选按发布矩阵复验。见[完整安装账本](audits/00-03/init-full.md)。
