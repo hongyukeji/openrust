@@ -2561,6 +2561,142 @@ async fn remember_reports_warmth_and_only_resolves_missing_non_null_values() {
     assert!(cache.missing("error").await.unwrap());
 }
 
+async fn verify_typed_refresh(root: &Sandbox) {
+    use openrust::cache;
+    use tokio::sync::oneshot;
+
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let store = cache::manager()?.default_store()?;
+        let memo = store.memo();
+        let ttl = Duration::from_secs(60);
+        let mut expected = Vec::new();
+        for key in [
+            "refresh", "write", "delete", "recreate", "failure", "expire",
+        ] {
+            let version = format!("illuminate:cache:flexible:created:{key}");
+            let original = memo
+                .flexible(key, Duration::ZERO, ttl, || async { Ok(1) })
+                .await?;
+            assert_eq!(original, 1);
+            let first = memo.get::<String>(&version).await?.unwrap();
+            let (started, waiting) = oneshot::channel();
+            let (release, resume) = oneshot::channel();
+            let stale = if key == "expire" { Duration::ZERO } else { ttl };
+            let returned = memo
+                .flexible(key, Duration::ZERO, stale, move || async move {
+                    started.send(()).unwrap();
+                    resume.await.unwrap();
+                    if key == "failure" {
+                        return Err(openrust::fail("刷新失败"));
+                    }
+                    Ok(2)
+                })
+                .await?;
+            assert_eq!(returned, 1);
+            tokio::time::timeout(Duration::from_secs(5), waiting)
+                .await
+                .expect("刷新回调未启动")
+                .unwrap();
+            let value = match key {
+                "write" => {
+                    store.put(key, 3, ttl).await?;
+                    Some(3)
+                }
+                "delete" => {
+                    store.forget(key).await?;
+                    None
+                }
+                "recreate" => {
+                    store.forget(key).await?;
+                    store
+                        .flexible(key, Duration::ZERO, ttl, || async { Ok(1) })
+                        .await?;
+                    Some(1)
+                }
+                "failure" => Some(1),
+                "expire" => None,
+                _ => Some(2),
+            };
+            let current = store.get::<String>(&version).await?;
+            release.send(()).unwrap();
+            expected.push((key, value, version, first, current));
+        }
+        app.finish_background().await;
+        for (key, value, version, first, current) in expected {
+            assert_eq!(store.get::<i32>(key).await?, value, "{key}");
+            assert_eq!(memo.get::<i32>(key).await?, value, "{key}");
+            let updated = store.get::<String>(&version).await?;
+            assert_eq!(memo.get::<String>(&version).await?, updated, "{key}");
+            match key {
+                "refresh" => {
+                    assert!(updated.is_some());
+                    assert_ne!(updated, Some(first));
+                }
+                "expire" => assert_eq!(updated, None),
+                _ => assert_eq!(updated, current, "{key}"),
+            }
+        }
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
+    for driver in ["array", "memory"] {
+        let root = Sandbox::new(
+            &format!("refresh-{driver}"),
+            &format!("CACHE_STORE={driver}\n"),
+        );
+        verify_typed_refresh(&root).await;
+    }
+    for (driver, variable) in [
+        ("sqlite", None),
+        ("mysql", Some("TEST_CACHE_MYSQL_URL")),
+        ("pgsql", Some("TEST_CACHE_POSTGRES_URL")),
+    ] {
+        let mut env = format!(
+            "CACHE_STORE=database\nDB_CONNECTION={driver}\nDB_PREFIX=rf{}_\n",
+            std::process::id()
+        );
+        if let Some(variable) = variable {
+            let Ok(url) = std::env::var(variable) else {
+                assert!(
+                    std::env::var_os("REQUIRE_TYPED_REFRESH").is_none(),
+                    "{variable}"
+                );
+                continue;
+            };
+            env.push_str(&format!("DB_URL={url}\n"));
+        }
+        let root = Sandbox::new(&format!("refresh-{driver}"), &env);
+        if driver == "sqlite" {
+            fs::create_dir(root.0.join("database")).unwrap();
+            fs::File::create(root.0.join("database/database.sqlite")).unwrap();
+        }
+        root.success(&["migrate"]);
+        verify_typed_refresh(&root).await;
+        root.success(&["migrate:reset"]);
+    }
+    if let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") {
+        let root = Sandbox::new(
+            "refresh-redis",
+            &format!(
+                "CACHE_STORE=redis\nCACHE_PREFIX=refresh-{}:\nREDIS_URL={url}\n",
+                std::process::id()
+            ),
+        );
+        verify_typed_refresh(&root).await;
+    } else {
+        assert!(std::env::var_os("REQUIRE_TYPED_REFRESH").is_none());
+    }
+}
+
 async fn verify_flexible(root: &Sandbox) {
     use openrust::{
         cache::FlexibleOptions,
