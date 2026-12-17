@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+## 2026-12-18 记住登录与具名守卫
+
+`62669a7aa` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 上通过 `cargo test --locked -p openrust-framework --features redis --test native_user_provider`。登录并立即改密后，只带新签发的记住登录 Cookie 可恢复用户。请求先删除 Cookie 再改密时，响应保留删除指令。提供器改密期间轮换令牌后，响应没有补发旧令牌，旧凭据返回 401，新会话仍能访问账号。
+
+`0290c43e5` 在 SQLite 和独立 MySQL 8.4.13 各通过 `--test test_response_auth` 8 项，外部库指定 `TEST_ELOQUENT_MYSQL_URL`。Web 用户 `001` 和员工 `002` 分别保存在 `_auth.web.id` 与 `login_staff`。退出当前 Web 设备只删除 `remember_web`，用退出后的会话或单独的 `remember_staff` 均能通过 `auth:staff` 恢复员工身份。
+
 ## 2026-12-18 包装用户与唯一性排除
 
 通过构建守卫运行 `cargo test --locked -p openrust-framework --features redis --test testing_request_identity --test native_request_guard --test validation_database_exclusion`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 11 项。外部库分别只传 `TEST_MYSQL_URL` 或 `TEST_POSTGRES_URL`。增加混合守卫断言后在三库单跑 `unique_excludes_only_the_wrapped_members_configured_key` 通过。
