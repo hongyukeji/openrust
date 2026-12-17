@@ -2,6 +2,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## ADMIN-10 首版验收结论
+
+2026-12-18 按专项计划的退出条件复核。ADMIN-00 的 11 项原型检查、ADMIN-01～02 的安装与准入、ADMIN-03～05 的生成资源与客户端、ADMIN-06～07 的可选模块与数据范围、ADMIN-08～09 的组织范围与应用定制均有下文实测。ADMIN-10 汇总三平台双模式、三库、升级、文档、性能与浏览器证据。Windows 和 Linux 验证 `7bd47413a`，后续列表和翻译的嵌入制品在 macOS 重编复验。没有发布远程版本。
+
+博客文章联调发现生成器无法推断作者范围和发布权限。生成后由应用补充关联范围及动作，四账号和独立客户端验证发布、越权拒绝及撤权。长正文改用独立页面，保留列表位置。论坛夹具验证跨版批量锁帖必须整批回滚，撤销版主身份后重新查询当前版块授权。完整访客站点、撤稿缓存、论坛回复与举报按 BLOG-01 和 FORUM-01 单独排期。以上反馈来自开发夹具，未收集生产用户反馈。
+
+### 内置页面翻译与浏览器回归
+
+在 `1b2df3c44` 基础上补齐角色、组织、资料、菜单、设置、附件、审计、消息与客户端提示的 18 语文案。应用名称和业务字段保留，服务端消息取决于宿主。前端生产构建、三语正文通过。`cargo test -q --locked -p openrust-admin --features excel,settings,activitylog` 通过 21 项，跳过 3 项手动预览。新入口脚本 1118770 字节。旧宿主逐字节比对失败，重编后 `admin-api` 和 `admin` 独立制品均通过 `tests/admin_install.py`，分别为 253050584 和 255255656 字节。
+
+设置 `ADMIN_PREVIEW_PORT=18778`，上述 Cargo 命令追加 `--test access browser_preview -- --ignored --nocapture`，另一工作流运行 `python3 -B tests/admin_browser.py --port 18778`。Playwright 1.63.0 的 WebKit 26.6（iPhone 13）、Chromium 153.0.8010.12（Pixel 5）和 Firefox 155.0（桌面）均通过。验证逐键输入、Tab、Enter、Escape、角色抽屉必填错误、阿语任职和附件及菜单、Excel 导入上限与字段方向、独立文章表单和返回。移动配置另查触屏点击、侧栏收起和页面宽度。测试等到接口返回并读取 JSON 后再切页，避免 WebKit 在卸载页面时取消请求。验收后主动停止预览。手机采用浏览器设备模拟，未测实体手机或物理键盘，翻译未做母语审校。
+
 ## ADMIN-00 文章原型
 
 对照固定上游授权测试、本仓 `authorization.rs`、`package_assets.rs`、Settings 和 Pulse 的包发现及 Provider。使用 `register_services` 的 `routing().api(...)` 继承 API 路由组和宿主前缀，使用 `routing().assets(...)` 提供嵌入资产。API 通过 Web 会话和 CSRF 中间件，准入和单个能力通过 Gate，应用按操作提供限定范围的查询。框架尚需扩展的部分包括业务资源登记、字段与动作映射、后台角色分配、管理页面及生成工具。

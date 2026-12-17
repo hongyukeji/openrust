@@ -1,0 +1,78 @@
+"""在启用 Excel 的 browser_preview 上用 Playwright 验证后台语言、键盘与触屏布局。"""
+
+import argparse
+from playwright.sync_api import expect, sync_playwright
+
+
+def check(browser, base, device):
+    page = browser.new_page(**device)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.set_default_timeout(8000)
+    page.goto(base + '/roles?locale=en')
+    email = page.locator('[autocomplete=username]')
+    email.click()
+    email.press_sequentially('admin@example.test')
+    page.keyboard.press('Tab')
+    password = page.locator('[autocomplete=current-password]')
+    expect(password).to_be_focused()
+    expect(email).to_have_value('admin@example.test')
+    password.fill('admin-session-fixture')
+    page.keyboard.press('Enter')
+    expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    create = page.get_by_role('button', name='Create · Role')
+    if device:
+        create.tap()
+    else:
+        create.focus()
+        page.keyboard.press('Enter')
+    drawer = page.get_by_role('dialog')
+    expect(drawer.get_by_text('Permissions', exact=True)).to_be_visible()
+    drawer.get_by_role('button', name='Save').click()
+    expect(drawer.locator('.ant-form-item-explain-error').first).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(drawer).to_be_hidden()
+    for path, label in [('organization', 'التعيينات'), ('media', 'رفع ملف'), ('menus', 'المجموعة')]:
+        with page.expect_response(f'**/service/admin/v1/{path}*') as response:
+            page.goto(f'{base}/{path}?locale=ar')
+        assert response.value.status == 200, response.value.url
+        assert 'data' in response.value.json()
+        expect(page.get_by_text(label, exact=True).first).to_be_visible()
+        expect(page.locator('html')).to_have_attribute('dir', 'rtl')
+        if device:
+            expect(page.locator('aside')).to_have_css('width', '0px')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), path
+    with page.expect_response('**/service/admin/v1/articles?*') as listing:
+        page.goto(base + '/articles?locale=ar')
+    assert listing.value.status == 200
+    page.get_by_role('button', name='استيراد من Excel').click()
+    dialog = page.get_by_role('dialog')
+    expect(dialog).to_contain_text('الحد الأقصى لحجم الملف 2 MiB')
+    expect(dialog.get_by_text('title, content', exact=True)).to_have_attribute('dir', 'ltr')
+    with page.expect_response('**/service/admin/v1/articles?*') as listing:
+        page.goto(base + '/articles?locale=en')
+    assert listing.value.status == 200
+    button = page.get_by_role('button', name='Create', exact=True)
+    if device:
+        button.tap()
+    else:
+        button.click()
+    expect(page.get_by_role('textbox', name='正文')).to_be_visible()
+    assert 'edit=new' in page.url
+    page.get_by_role('button', name='Records', exact=True).click()
+    expect(button).to_be_visible()
+    assert 'edit=' not in page.url
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', type=int, required=True)
+    args = parser.parse_args()
+    with sync_playwright() as playwright:
+        for engine, model in [(playwright.webkit, 'iPhone 13'), (playwright.chromium, 'Pixel 5'),
+                              (playwright.firefox, None)]:
+            with engine.launch() as browser:
+                check(browser, f'http://localhost:{args.port}/admin', playwright.devices[model] if model else {})
+                print(engine.name, browser.version, model or 'desktop', 'PASS', flush=True)

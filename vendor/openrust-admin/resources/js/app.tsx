@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
-import { locale, menuLabel, rowText, sheetText, text } from './languages'
+import { notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
@@ -26,7 +26,7 @@ class RequestError extends Error {
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
     const url = new URL(path.startsWith('/') ? path : `${api}/${path}`, location.origin)
-    if (url.origin !== location.origin) throw new Error('登录地址必须与后台同源')
+    if (url.origin !== location.origin) throw new Error(notice.origin)
     const response = await fetch(url, {
         method, credentials: 'same-origin',
         headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf }) },
@@ -258,7 +258,7 @@ function Profile() {
         try {
             await request('me/profile', 'PATCH', {name})
             setAccount(undefined)
-            message.success('姓名已更新')
+            message.success(rowText.success)
         } catch (e) {
             if (e instanceof RequestError && e.fields?.name) form.setFields([{name:'name', errors:e.fields.name}])
             else message.error((e as Error).message)
@@ -269,15 +269,15 @@ function Profile() {
         <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
             {account && <>
                 <Descriptions column={1} items={[
-                    {key:'id', label:'用户编号', children:account.id},
+                    {key:'id', label:'ID', children:account.id},
                     {key:'email', label:text.email, children:account.email},
-                    {key:'roles', label:'角色', children:account.roles.join('、') || '无'},
-                    {key:'abilities', label:'当前权限', children:abilities.join('、')},
+                    {key:'roles', label:directoryLabels.role, children:new Intl.ListFormat(language).format(account.roles) || '—'},
+                    {key:'abilities', label:directoryLabels.permissions, children:new Intl.ListFormat(language).format(abilities)},
                 ]}/>
                 {account.editable ? <Form form={form} layout="vertical" clearOnDestroy initialValues={{name:account.name}} onFinish={save}>
-                    <Form.Item label="姓名" name="name" rules={[{required:true,whitespace:true,message:'请输入姓名'}]}><Input maxLength={100}/></Form.Item>
-                    <Button type="primary" htmlType="submit" loading={busy}>保存姓名</Button>
-                </Form> : <Alert type="info" title={account.name} description="请在应用的账号设置中修改个人资料。"/>}
+                    <Form.Item label={directoryLabels.name} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
+                    <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+                </Form> : <Alert type="info" title={account.name} description={notice.profileSettings}/>}
             </>}
         </Drawer>
     </>
@@ -301,7 +301,7 @@ function Admin() {
         setError('')
         try {
             const path = challenge ? session?.challenge : session?.login ?? 'login'
-            if (!path) throw new Error('请通过应用登录页完成双因素验证')
+            if (!path) throw new Error(notice.factor)
             const result = await request<{ two_factor?: boolean }>(path, 'POST', values)
             setChallenge(!!result.data?.two_factor)
         } catch (e) {
@@ -344,18 +344,18 @@ function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise
         try {
             await request('menus','PUT',values)
             await reload()
-            message.success('菜单已保存')
+            message.success(rowText.success)
         } catch(e) {message.error((e as Error).message)}
         finally {setSaving(false)}
     }}>
         <Form.List name="items">{(fields, {move}) => fields.map(({key,name}) => <Space wrap key={key} align="baseline">
-            <Form.Item name={[name,'resource']} label="资源"><Input readOnly/></Form.Item>
-            <Form.Item name={[name,'label']} label="菜单名称" rules={[{required:true,whitespace:true,message:'请输入名称'}]}><Input maxLength={100}/></Form.Item>
-            <Form.Item name={[name,'group']} label="分组"><Input maxLength={100} placeholder="留空为顶级菜单" allowClear/></Form.Item>
-            <Button disabled={!name} onClick={() => move(name, name-1)}>上移</Button>
-            <Button disabled={name===fields.length-1} onClick={() => move(name, name+1)}>下移</Button>
+            <Form.Item name={[name,'resource']} label={moduleText.resource}><Input readOnly/></Form.Item>
+            <Form.Item name={[name,'label']} label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
+            <Form.Item name={[name,'group']} label={moduleText.group}><Input maxLength={100} placeholder={moduleText.top} allowClear/></Form.Item>
+            <Button disabled={!name} onClick={() => move(name, name-1)}>{moduleText.up}</Button>
+            <Button disabled={name===fields.length-1} onClick={() => move(name, name+1)}>{moduleText.down}</Button>
         </Space>)}</Form.List>
-        <Button type="primary" htmlType="submit" loading={saving}>保存菜单</Button>
+        <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
     </Form>
 }
 
@@ -418,12 +418,12 @@ function SettingsForm({group, editable}: SettingsGroup) {
     async function save(values:SettingsValues) {
         if (!page || !editable) return
         const changes = Object.fromEntries(Object.entries(values).filter(([key,value]) => value !== page.values[key]))
-        if (!Object.keys(changes).length) { message.info('没有修改'); return }
+        if (!Object.keys(changes).length) { message.info(moduleText.unchanged); return }
         setBusy(true)
         setError('')
         try {
             await request(path,'PATCH',{original:page.values,values:changes})
-            message.success('设置已保存')
+            message.success(rowText.success)
             await load()
         } catch(e) {
             if (e instanceof RequestError && e.fields) form.setFields(Object.entries(e.fields).map(([name,errors])=>({name,errors})))
@@ -434,9 +434,9 @@ function SettingsForm({group, editable}: SettingsGroup) {
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={save} disabled={!editable || busy} style={{maxWidth:640}}>
             {page?.fields.map(fieldInput)}
-            {page && editable && <Button type="primary" htmlType="submit" loading={busy}>保存设置</Button>}
+            {page && editable && <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>}
         </Form>
-        <Button type="link" disabled={busy} onClick={load}>重新加载</Button>
+        <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
     </>
 }
 
@@ -446,7 +446,7 @@ function Settings() {
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
     if (error) return <Alert type="error" title={error}/>
     if (!groups) return <Spin/>
-    if (!groups.length) return <Alert type="warning" title="没有可查看的设置"/>
+    if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
     return <Tabs items={groups.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group}/>}))}/>
 }
 
@@ -478,16 +478,16 @@ function AuditLog() {
         {error && <Alert type="error" title={error}/>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
             scroll={{x:'max-content'}} columns={[
-                {title:'时间', dataIndex:'created_at', render: time => new Date(time).toLocaleString()},
-                {title:'操作者编号', dataIndex:'actor', render: actor => actor ?? '匿名'},
-                {title:'操作', dataIndex:'event', render: (event, row) => [event, row.action].filter(Boolean).join(' · ')},
-                {title:'目标', render: (_, row) => [row.role && `角色 ${row.role}`, row.user && `用户 ${row.user}`,
+                {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
+                {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
+                {title:rowText.actions, dataIndex:'event', render: (event, row) => [event, row.action].filter(Boolean).join(' · ')},
+                {title:moduleText.target, render: (_, row) => [row.role && `${directoryLabels.role} ${row.role}`, row.user && `${directoryLabels.user} ${row.user}`,
                     row.ids?.join(', ') ?? row.record].filter(Boolean).join(' · ') || '—', width:240, ellipsis:true},
-                {title:'响应状态', dataIndex:'status', render: status => status ? <Tag color={status < 400 ? 'green' : 'red'}>{status}</Tag> : '—'},
+                {title:moduleText.status, dataIndex:'status', render: status => status ? <Tag color={status < 400 ? 'green' : 'red'}>{status}</Tag> : '—'},
             ]} footer={() => <Space>
-                <Button disabled={loading} onClick={() => load([])}>刷新</Button>
-                <Button disabled={loading || !history.length} onClick={() => load(history.slice(0,-1))}>上一页</Button>
-                <Button disabled={loading || !page?.next} onClick={() => page?.next && load([...history,page.next])}>下一页</Button>
+                <Button disabled={loading} onClick={() => load([])}>{text.refresh}</Button>
+                <Button disabled={loading || !history.length} onClick={() => load(history.slice(0,-1))}>{moduleText.previous}</Button>
+                <Button disabled={loading || !page?.next} onClick={() => page?.next && load([...history,page.next])}>{moduleText.next}</Button>
             </Space>}/>
     </>
 }
@@ -504,22 +504,22 @@ function Media({abilities}:{abilities:string[]}) {
         try {
             if (typeof file === 'number') {
                 await request(`media/${file}`, 'DELETE')
-                message.success('附件已删除')
+                message.success(rowText.success)
             } else {
-                if (file.size > 5 * 1024 * 1024) throw new Error('附件不能超过 5 MiB')
+                if (file.size > 5 * 1024 * 1024) throw new Error(notice.limit)
                 const data = new FormData()
                 data.append('file',file)
                 await request('media','POST',data)
-                message.success('上传成功')
+                message.success(rowText.success)
             }
             await table.current?.reload(true)
         } catch (e) {
             message.error(e instanceof RequestError ? e.fields?.file?.[0] ?? e.message : (e as Error).message)
         } finally { setBusy(false) }
     }
-    if (!abilities.includes('admin.media.view')) return <Alert type="warning" title="没有查看附件的权限"/>
+    if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
     return <ProTable<Attachment> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle="附件管理" onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} headerTitle={sections.media} onRequestError={e => message.error(e.message)}
         request={async ({current}) => {
             const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
             return {data:result.data,total:result.meta?.total,success:true}
@@ -529,14 +529,14 @@ function Media({abilities}:{abilities:string[]}) {
                 e.target.value = ''
                 if (file) mutate(file)
             }}/>,
-            <Button key="upload" type="primary" loading={busy} onClick={() => picker.current?.click()}>上传附件</Button>
+            <Button key="upload" type="primary" loading={busy} onClick={() => picker.current?.click()}>{moduleText.uploadFile}</Button>
         ] : []} columns={[
-            {title:'文件名',dataIndex:'name',width:280,ellipsis:true},
-            {title:'类型',dataIndex:'mime'}, {title:'字节数',dataIndex:'bytes'}, {title:'上传者编号',dataIndex:'user_id'},
-            {title:'操作',valueType:'option',render:(_,row) => <Space>
-                <a href={`${api}/media/${row.id}`} download>下载</a>
-                {abilities.includes('admin.media.delete') && <Popconfirm title="确定删除此附件？" onConfirm={() => mutate(row.id)}>
-                    <Button type="link" disabled={busy} danger>删除</Button>
+            {title:moduleText.file,dataIndex:'name',width:280,ellipsis:true},
+            {title:moduleText.type,dataIndex:'mime'}, {title:moduleText.bytes,dataIndex:'bytes'}, {title:moduleText.uploader,dataIndex:'user_id'},
+            {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
+                <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
+                {abilities.includes('admin.media.delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(row.id)}>
+                    <Button type="link" disabled={busy} danger>{rowText.remove}</Button>
                 </Popconfirm>}
             </Space>},
         ]}/>
@@ -558,17 +558,17 @@ function Inbox() {
         finally { setBusy(false) }
     }
     return <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle="消息中心" onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} headerTitle={sections.notifications} onRequestError={e => message.error(e.message)}
         params={{unread:Number(unread)}} request={async ({current,unread}) => {
             const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
             return {data:result.data,total:result.meta?.total,success:true}
-        }} toolBarRender={() => [<Space key="filter">仅看未读<Switch aria-label="仅看未读" checked={unread} onChange={setUnread}/></Space>]}
+        }} toolBarRender={() => [<Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={setUnread}/></Space>]}
         columns={[
-            {title:'状态',render:(_,row) => row.unread ? <Tag color="blue">未读</Tag> : '已读'},
-            {title:'标题',dataIndex:'title',width:200,ellipsis:true},
-            {title:'正文',dataIndex:'body',width:360,render:(_,row) => <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.body}</div>},
-            {title:'时间 (UTC)',dataIndex:'created_at'},
-            {title:'操作',valueType:'option',render:(_,row) => <Button type="link" disabled={busy} onClick={() => mark(row)}>{row.unread ? '标为已读' : '标为未读'}</Button>},
+            {title:moduleText.status,render:(_,row) => row.unread ? <Tag color="blue">{moduleText.unread}</Tag> : moduleText.read},
+            {title:moduleText.title,dataIndex:'title',width:200,ellipsis:true},
+            {title:moduleText.body,dataIndex:'body',width:360,render:(_,row) => <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.body}</div>},
+            {title:`${moduleText.time} (UTC)`,dataIndex:'created_at'},
+            {title:rowText.actions,valueType:'option',render:(_,row) => <Button type="link" disabled={busy} onClick={() => mark(row)}>{row.unread ? moduleText.markRead : moduleText.markUnread}</Button>},
         ]}/>
 }
 
@@ -631,7 +631,7 @@ function HostComponent({name,data}: {name:string; data:unknown}) {
         mount().catch(() => { if (active) setError(true) })
         return () => { active = false; target.replaceChildren() }
     }, [name,data])
-    return error ? <Alert type="error" title={`无法加载组件 ${name}`}/> : <div ref={host}/>
+    return error ? <Alert type="error" title={`${notice.component} ${name}`}/> : <div ref={host}/>
 }
 
 function PageContent({blocks}: CustomPage) {
@@ -683,8 +683,8 @@ function Dashboard() {
                 <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? text.light : text.dark}</Button><Profile/><SignOut/></Space></header>
             {menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
+                abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'organization' && abilities ? <Organization request={request}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> :
                 schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :

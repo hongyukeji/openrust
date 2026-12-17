@@ -71,6 +71,8 @@ const menus: Record<Language,MenuLabels> = {
     nl:['Rollen','Leden','Menu’s','Bijlagen','Afdelingen en functies','Activiteitenlogboek','Meldingen','Instellingen'],
 }
 const paths = ['roles','roles','menus','media','organization','audit','notifications','settings']
+const [roles,members,menu,media,organization,audit,notifications,settings] = menus[language]
+export const sections = {roles,members,menu,media,organization,audit,notifications,settings}
 export function menuLabel(resource:string,label:string) {
     const index = paths.findIndex((path,i) => path === resource && menus['zh-Hans'][i] === label)
     return index === -1 ? label : menus[language][index]
@@ -124,3 +126,76 @@ const sheets: Record<Language,SheetLabels> = {
 }
 const [download,upload,choose,headers,size,rows] = sheets[language]
 export const sheetText = {download,upload,choose,headers,size,rows}
+
+type DirectoryLabels = [name:string,user:string,lookup:string,role:string,permissions:string,administrator:string,
+    add:string,detach:string,department:string,position:string,assignments:string,assign:string,denied:string,
+    removeMembers:string,removeAssignments:string,access:string]
+const directories: Record<Language,DirectoryLabels> = {
+    en:['Name','User','Name or user ID','Role','Permissions','Built-in administrator','Add','Remove','Department','Position','Assignments','Assign position','Access denied','Remove role members first.','Remove existing assignments first.','Access admin panel'],
+    'zh-Hans':['名称','用户','姓名或用户编号','角色','权限','内置管理员','添加','移除','部门','岗位','成员任职','分配岗位','没有访问权限','请先移除角色成员。','请先解除相关成员的任职。','进入后台'],
+    'zh-Hant':['名稱','使用者','姓名或使用者編號','角色','權限','內建管理員','新增','移除','部門','職位','成員任職','指派職位','沒有存取權限','請先移除角色成員。','請先解除相關成員的任職。','進入後台'],
+    ja:['名前','ユーザー','名前またはユーザー ID','ロール','権限','組み込み管理者','追加','解除','部署','役職','所属','役職の割り当て','アクセス権がありません','先にロールのメンバーを解除してください。','先に役職の割り当てを解除してください。','管理画面へのアクセス'],
+    ko:['이름','사용자','이름 또는 사용자 ID','역할','권한','기본 관리자','추가','해제','부서','직책','구성원 배정','직책 배정','접근 권한이 없습니다','먼저 역할에서 구성원을 제거하세요.','먼저 기존 배정을 해제하세요.','관리 화면 접근'],
+    fr:['Nom','Utilisateur','Nom ou identifiant','Rôle','Autorisations','Administrateur intégré','Ajouter','Retirer','Service','Poste','Affectations','Attribuer un poste','Accès refusé','Retirez d’abord les membres du rôle.','Retirez d’abord les affectations.','Accéder à l’administration'],
+    de:['Name','Benutzer','Name oder Benutzer-ID','Rolle','Berechtigungen','Integrierter Administrator','Hinzufügen','Entfernen','Abteilung','Stelle','Zuweisungen','Stelle zuweisen','Zugriff verweigert','Entfernen Sie zuerst alle Rollenmitglieder.','Entfernen Sie zuerst die Zuweisungen.','Verwaltungszugriff'],
+    es:['Nombre','Usuario','Nombre o ID de usuario','Rol','Permisos','Administrador integrado','Añadir','Quitar','Departamento','Puesto','Asignaciones','Asignar puesto','Acceso denegado','Quite primero los miembros del rol.','Quite primero las asignaciones.','Acceder al panel'],
+    pt:['Nome','Utilizador','Nome ou ID do utilizador','Função','Permissões','Administrador integrado','Adicionar','Remover','Departamento','Cargo','Atribuições','Atribuir cargo','Acesso negado','Remova primeiro os membros da função.','Remova primeiro as atribuições.','Aceder ao painel'],
+    it:['Nome','Utente','Nome o ID utente','Ruolo','Autorizzazioni','Amministratore integrato','Aggiungi','Rimuovi','Reparto','Posizione','Assegnazioni','Assegna posizione','Accesso negato','Rimuovi prima i membri del ruolo.','Rimuovi prima le assegnazioni.','Accedi al pannello'],
+    ru:['Имя','Пользователь','Имя или ID пользователя','Роль','Права','Встроенный администратор','Добавить','Убрать','Отдел','Должность','Назначения','Назначить должность','Доступ запрещён','Сначала удалите участников роли.','Сначала отмените назначения.','Доступ к панели управления'],
+    ar:['الاسم','المستخدم','الاسم أو معرّف المستخدم','الدور','الصلاحيات','المسؤول المدمج','إضافة','إزالة','القسم','المنصب','التعيينات','تعيين منصب','الوصول مرفوض','أزل أعضاء الدور أولاً.','أزل التعيينات أولاً.','دخول لوحة الإدارة'],
+    hi:['नाम','उपयोगकर्ता','नाम या उपयोगकर्ता आईडी','भूमिका','अनुमतियाँ','अंतर्निहित व्यवस्थापक','जोड़ें','हटाएँ','विभाग','पद','नियुक्तियाँ','पद सौंपें','अनुमति नहीं है','पहले भूमिका के सदस्य हटाएँ।','पहले संबंधित नियुक्तियाँ हटाएँ।','व्यवस्थापक पैनल खोलें'],
+    id:['Nama','Pengguna','Nama atau ID pengguna','Peran','Izin','Administrator bawaan','Tambah','Hapus','Departemen','Jabatan','Penugasan','Tetapkan jabatan','Akses ditolak','Hapus anggota peran terlebih dahulu.','Hapus penugasan terlebih dahulu.','Akses panel admin'],
+    vi:['Tên','Người dùng','Tên hoặc ID người dùng','Vai trò','Quyền','Quản trị viên tích hợp','Thêm','Gỡ','Phòng ban','Chức vụ','Phân công','Gán chức vụ','Truy cập bị từ chối','Hãy gỡ thành viên khỏi vai trò trước.','Hãy gỡ các phân công trước.','Truy cập trang quản trị'],
+    th:['ชื่อ','ผู้ใช้','ชื่อหรือรหัสผู้ใช้','บทบาท','สิทธิ์','ผู้ดูแลระบบในตัว','เพิ่ม','นำออก','แผนก','ตำแหน่ง','การมอบหมาย','กำหนดตำแหน่ง','ไม่มีสิทธิ์เข้าถึง','นำสมาชิกออกจากบทบาทก่อน','ยกเลิกการมอบหมายก่อน','เข้าถึงแผงผู้ดูแลระบบ'],
+    tr:['Ad','Kullanıcı','Ad veya kullanıcı kimliği','Rol','İzinler','Yerleşik yönetici','Ekle','Kaldır','Bölüm','Pozisyon','Atamalar','Pozisyon ata','Erişim reddedildi','Önce rol üyelerini kaldırın.','Önce atamaları kaldırın.','Yönetim paneline erişim'],
+    nl:['Naam','Gebruiker','Naam of gebruikers-ID','Rol','Rechten','Ingebouwde beheerder','Toevoegen','Verwijderen','Afdeling','Functie','Toewijzingen','Functie toewijzen','Toegang geweigerd','Verwijder eerst de leden van de rol.','Verwijder eerst de toewijzingen.','Toegang tot het beheerpaneel'],
+}
+const [name,user,lookup,role,permissions,administrator,add,detach,department,position,assignments,assign,noAccess,removeMembers,removeAssignments,access] = directories[language]
+export const directoryText = {name,user,lookup,role,permissions,administrator,add,detach,department,position,assignments,assign,noAccess,removeMembers,removeAssignments,access}
+
+type ModuleLabels = [resource:string, group:string, top:string, up:string, down:string, unchanged:string, time:string, actor:string, anonymous:string, target:string, status:string, previous:string, next:string, upload:string, file:string, type:string, bytes:string, uploader:string, download:string, unreadOnly:string, unread:string, read:string, title:string, body:string, markRead:string, markUnread:string]
+const modules: Record<Language,ModuleLabels> = {
+    'en':['Resource', 'Group', 'Leave blank for top level', 'Move up', 'Move down', 'No changes', 'Time', 'Actor ID', 'Anonymous', 'Target', 'Status', 'Previous', 'Next', 'Upload', 'File name', 'Type', 'Bytes', 'Uploader ID', 'Download', 'Unread only', 'Unread', 'Read', 'Title', 'Body', 'Mark as read', 'Mark as unread'],
+    'zh-Hans':['资源', '分组', '留空为顶级菜单', '上移', '下移', '没有修改', '时间', '操作者编号', '匿名', '目标', '状态', '上一页', '下一页', '上传附件', '文件名', '类型', '字节数', '上传者编号', '下载', '仅看未读', '未读', '已读', '标题', '正文', '标为已读', '标为未读'],
+    'zh-Hant':['資源', '群組', '留空為頂層選單', '上移', '下移', '沒有修改', '時間', '操作者編號', '匿名', '目標', '狀態', '上一頁', '下一頁', '上傳附件', '檔案名稱', '類型', '位元組數', '上傳者編號', '下載', '僅看未讀', '未讀', '已讀', '標題', '內文', '標為已讀', '標為未讀'],
+    'ja':['リソース', 'グループ', '空欄で最上位', '上へ', '下へ', '変更なし', '日時', '操作ユーザー ID', '匿名', '対象', '状態', '前へ', '次へ', 'アップロード', 'ファイル名', '種類', 'バイト数', '投稿者 ID', 'ダウンロード', '未読のみ', '未読', '既読', 'タイトル', '本文', '既読にする', '未読にする'],
+    'ko':['리소스', '그룹', '비워 두면 최상위', '위로', '아래로', '변경 사항 없음', '시간', '작업자 ID', '익명', '대상', '상태', '이전', '다음', '업로드', '파일 이름', '유형', '바이트', '업로더 ID', '다운로드', '읽지 않은 항목만', '읽지 않음', '읽음', '제목', '본문', '읽음으로 표시', '읽지 않음으로 표시'],
+    'fr':['Ressource', 'Groupe', 'Laisser vide pour la racine', 'Monter', 'Descendre', 'Aucune modification', 'Date', 'ID de l’auteur', 'Anonyme', 'Cible', 'Statut', 'Précédent', 'Suivant', 'Téléverser', 'Nom du fichier', 'Type', 'Octets', 'ID du déposant', 'Télécharger', 'Non lus uniquement', 'Non lu', 'Lu', 'Titre', 'Contenu', 'Marquer comme lu', 'Marquer comme non lu'],
+    'de':['Ressource', 'Gruppe', 'Für oberste Ebene leer lassen', 'Nach oben', 'Nach unten', 'Keine Änderungen', 'Zeit', 'Benutzer-ID', 'Anonym', 'Ziel', 'Status', 'Zurück', 'Weiter', 'Hochladen', 'Dateiname', 'Typ', 'Bytes', 'Uploader-ID', 'Herunterladen', 'Nur ungelesene', 'Ungelesen', 'Gelesen', 'Titel', 'Inhalt', 'Als gelesen markieren', 'Als ungelesen markieren'],
+    'es':['Recurso', 'Grupo', 'Dejar vacío para el nivel superior', 'Subir', 'Bajar', 'Sin cambios', 'Hora', 'ID del autor', 'Anónimo', 'Destino', 'Estado', 'Anterior', 'Siguiente', 'Subir archivo', 'Nombre de archivo', 'Tipo', 'Bytes', 'ID de quien subió el archivo', 'Descargar', 'Solo no leídos', 'No leído', 'Leído', 'Título', 'Contenido', 'Marcar como leído', 'Marcar como no leído'],
+    'pt':['Recurso', 'Grupo', 'Deixe vazio para o nível superior', 'Mover para cima', 'Mover para baixo', 'Sem alterações', 'Hora', 'ID do autor', 'Anónimo', 'Destino', 'Estado', 'Anterior', 'Seguinte', 'Carregar', 'Nome do ficheiro', 'Tipo', 'Bytes', 'ID de quem carregou', 'Transferir', 'Apenas não lidas', 'Não lida', 'Lida', 'Título', 'Conteúdo', 'Marcar como lida', 'Marcar como não lida'],
+    'it':['Risorsa', 'Gruppo', 'Lascia vuoto per il livello principale', 'Sposta su', 'Sposta giù', 'Nessuna modifica', 'Ora', 'ID autore', 'Anonimo', 'Destinazione', 'Stato', 'Precedente', 'Successivo', 'Carica', 'Nome file', 'Tipo', 'Byte', 'ID autore del caricamento', 'Scarica', 'Solo non letti', 'Non letto', 'Letto', 'Titolo', 'Contenuto', 'Segna come letto', 'Segna come non letto'],
+    'ru':['Ресурс', 'Группа', 'Оставьте пустым для верхнего уровня', 'Выше', 'Ниже', 'Нет изменений', 'Время', 'ID исполнителя', 'Аноним', 'Цель', 'Статус', 'Назад', 'Далее', 'Загрузить', 'Имя файла', 'Тип', 'Байты', 'ID загрузившего', 'Скачать', 'Только непрочитанные', 'Не прочитано', 'Прочитано', 'Заголовок', 'Текст', 'Отметить прочитанным', 'Отметить непрочитанным'],
+    'ar':['المورد', 'المجموعة', 'اتركه فارغًا للمستوى الأعلى', 'نقل لأعلى', 'نقل لأسفل', 'لا تغييرات', 'الوقت', 'معرّف المنفّذ', 'مجهول', 'الهدف', 'الحالة', 'السابق', 'التالي', 'رفع ملف', 'اسم الملف', 'النوع', 'بايت', 'معرّف الرافع', 'تنزيل', 'غير المقروءة فقط', 'غير مقروءة', 'مقروءة', 'العنوان', 'النص', 'تحديد كمقروءة', 'تحديد كغير مقروءة'],
+    'hi':['संसाधन', 'समूह', 'शीर्ष स्तर के लिए खाली छोड़ें', 'ऊपर ले जाएँ', 'नीचे ले जाएँ', 'कोई बदलाव नहीं', 'समय', 'कर्ता आईडी', 'अनाम', 'लक्ष्य', 'स्थिति', 'पिछला', 'अगला', 'अपलोड करें', 'फ़ाइल नाम', 'प्रकार', 'बाइट', 'अपलोडकर्ता आईडी', 'डाउनलोड करें', 'केवल अपठित', 'अपठित', 'पठित', 'शीर्षक', 'संदेश', 'पठित चिह्नित करें', 'अपठित चिह्नित करें'],
+    'id':['Sumber daya', 'Grup', 'Kosongkan untuk tingkat teratas', 'Naik', 'Turun', 'Tidak ada perubahan', 'Waktu', 'ID pelaku', 'Anonim', 'Target', 'Status', 'Sebelumnya', 'Berikutnya', 'Unggah', 'Nama berkas', 'Jenis', 'Bita', 'ID pengunggah', 'Unduh', 'Hanya yang belum dibaca', 'Belum dibaca', 'Dibaca', 'Judul', 'Isi', 'Tandai sudah dibaca', 'Tandai belum dibaca'],
+    'vi':['Tài nguyên', 'Nhóm', 'Để trống cho cấp cao nhất', 'Lên', 'Xuống', 'Không có thay đổi', 'Thời gian', 'ID người thao tác', 'Ẩn danh', 'Đối tượng', 'Trạng thái', 'Trước', 'Sau', 'Tải lên', 'Tên tệp', 'Loại', 'Byte', 'ID người tải lên', 'Tải xuống', 'Chỉ chưa đọc', 'Chưa đọc', 'Đã đọc', 'Tiêu đề', 'Nội dung', 'Đánh dấu đã đọc', 'Đánh dấu chưa đọc'],
+    'th':['ทรัพยากร', 'กลุ่ม', 'เว้นว่างสำหรับระดับบนสุด', 'เลื่อนขึ้น', 'เลื่อนลง', 'ไม่มีการเปลี่ยนแปลง', 'เวลา', 'รหัสผู้ดำเนินการ', 'ไม่ระบุชื่อ', 'เป้าหมาย', 'สถานะ', 'ก่อนหน้า', 'ถัดไป', 'อัปโหลด', 'ชื่อไฟล์', 'ประเภท', 'ไบต์', 'รหัสผู้อัปโหลด', 'ดาวน์โหลด', 'เฉพาะที่ยังไม่อ่าน', 'ยังไม่อ่าน', 'อ่านแล้ว', 'ชื่อเรื่อง', 'เนื้อหา', 'ทำเครื่องหมายว่าอ่านแล้ว', 'ทำเครื่องหมายว่ายังไม่อ่าน'],
+    'tr':['Kaynak', 'Grup', 'Üst düzey için boş bırakın', 'Yukarı taşı', 'Aşağı taşı', 'Değişiklik yok', 'Zaman', 'İşlemi yapanın kimliği', 'Anonim', 'Hedef', 'Durum', 'Önceki', 'Sonraki', 'Yükle', 'Dosya adı', 'Tür', 'Bayt', 'Yükleyen kimliği', 'İndir', 'Yalnızca okunmamışlar', 'Okunmadı', 'Okundu', 'Başlık', 'İçerik', 'Okundu olarak işaretle', 'Okunmadı olarak işaretle'],
+    'nl':['Bron', 'Groep', 'Laat leeg voor het hoogste niveau', 'Omhoog', 'Omlaag', 'Geen wijzigingen', 'Tijd', 'Gebruikers-ID', 'Anoniem', 'Doel', 'Status', 'Vorige', 'Volgende', 'Uploaden', 'Bestandsnaam', 'Type', 'Bytes', 'Uploader-ID', 'Downloaden', 'Alleen ongelezen', 'Ongelezen', 'Gelezen', 'Titel', 'Inhoud', 'Markeren als gelezen', 'Markeren als ongelezen'],
+}
+const [resource,group,top,up,down,unchanged,time,actor,anonymous,target,status,previous,next,uploadFile,file,type,bytes,uploader,downloadFile,unreadOnly,unread,read,title,body,markRead,markUnread] = modules[language]
+export const moduleText = {resource,group,top,up,down,unchanged,time,actor,anonymous,target,status,previous,next,uploadFile,file,type,bytes,uploader,downloadFile,unreadOnly,unread,read,title,body,markRead,markUnread}
+
+const notices: Record<Language,[origin:string,profile:string,factor:string,limit:string,component:string]> = {
+    en:['Sign-in must use the same origin as the admin panel.','Edit your profile in the application account settings.','Complete two-factor authentication on the application sign-in page.','Maximum file size: 5 MiB','Could not load component'],
+    'zh-Hans':['登录地址必须与后台同源','请在应用的账号设置中修改个人资料。','请通过应用登录页完成双因素验证','附件不能超过 5 MiB','无法加载组件'],
+    'zh-Hant':['登入網址必須與後台同源','請在應用程式的帳號設定中修改個人資料。','請在應用程式登入頁面完成雙因素驗證','附件不能超過 5 MiB','無法載入元件'],
+    ja:['管理画面と同一オリジンでログインしてください。','アプリのアカウント設定でプロフィールを変更してください。','アプリのログイン画面で二要素認証を完了してください。','最大ファイルサイズ：5 MiB','コンポーネントを読み込めません'],
+    ko:['관리 화면과 동일한 출처에서 로그인하세요.','앱의 계정 설정에서 프로필을 수정하세요.','앱 로그인 페이지에서 2단계 인증을 완료하세요.','최대 파일 크기: 5 MiB','구성 요소를 불러올 수 없습니다'],
+    fr:['La connexion doit avoir la même origine que le panneau.','Modifiez votre profil dans les paramètres du compte de l’application.','Effectuez la double authentification sur la page de connexion de l’application.','Taille maximale : 5 MiB','Impossible de charger le composant'],
+    de:['Die Anmeldung muss denselben Ursprung wie die Verwaltung haben.','Ändern Sie Ihr Profil in den Kontoeinstellungen der App.','Schließen Sie die Zwei-Faktor-Authentifizierung auf der Anmeldeseite der App ab.','Maximale Dateigröße: 5 MiB','Komponente konnte nicht geladen werden'],
+    es:['El inicio de sesión debe tener el mismo origen que el panel.','Edite su perfil en los ajustes de cuenta de la aplicación.','Complete la autenticación de dos factores en la página de acceso de la aplicación.','Tamaño máximo: 5 MiB','No se pudo cargar el componente'],
+    pt:['O início de sessão deve ter a mesma origem do painel.','Edite o perfil nas definições de conta da aplicação.','Conclua a autenticação de dois fatores na página de acesso da aplicação.','Tamanho máximo: 5 MiB','Não foi possível carregar o componente'],
+    it:['L’accesso deve avere la stessa origine del pannello.','Modifica il profilo nelle impostazioni dell’account dell’app.','Completa l’autenticazione a due fattori nella pagina di accesso dell’app.','Dimensione massima: 5 MiB','Impossibile caricare il componente'],
+    ru:['Адрес входа должен иметь тот же источник, что и панель.','Измените профиль в настройках аккаунта приложения.','Пройдите двухфакторную аутентификацию на странице входа приложения.','Максимальный размер файла: 5 MiB','Не удалось загрузить компонент'],
+    ar:['يجب أن يكون لتسجيل الدخول ولوحة الإدارة نفس المصدر.','عدّل ملفك الشخصي في إعدادات حساب التطبيق.','أكمل المصادقة الثنائية في صفحة تسجيل الدخول إلى التطبيق.','الحد الأقصى لحجم الملف: 5 MiB','تعذر تحميل المكوّن'],
+    hi:['लॉगिन और व्यवस्थापक पैनल का मूल एक होना चाहिए।','ऐप की खाता सेटिंग में प्रोफ़ाइल बदलें।','ऐप के लॉगिन पेज पर दो-कारक प्रमाणीकरण पूरा करें।','अधिकतम फ़ाइल आकार: 5 MiB','घटक लोड नहीं हुआ'],
+    id:['Halaman masuk harus satu asal dengan panel admin.','Ubah profil di pengaturan akun aplikasi.','Selesaikan autentikasi dua faktor di halaman masuk aplikasi.','Ukuran maksimum: 5 MiB','Komponen gagal dimuat'],
+    vi:['Trang đăng nhập phải cùng nguồn với trang quản trị.','Sửa hồ sơ trong cài đặt tài khoản ứng dụng.','Hoàn tất xác thực hai yếu tố trên trang đăng nhập ứng dụng.','Kích thước tối đa: 5 MiB','Không thể tải thành phần'],
+    th:['หน้าเข้าสู่ระบบต้องมีต้นทางเดียวกับแผงผู้ดูแลระบบ','แก้ไขโปรไฟล์ในการตั้งค่าบัญชีของแอป','ยืนยันตัวตนสองขั้นตอนในหน้าเข้าสู่ระบบของแอป','ขนาดไฟล์สูงสุด 5 MiB','โหลดส่วนประกอบไม่ได้'],
+    tr:['Giriş sayfası yönetim paneliyle aynı kaynaktan olmalıdır.','Profilinizi uygulamanın hesap ayarlarından düzenleyin.','Uygulamanın giriş sayfasında iki faktörlü doğrulamayı tamamlayın.','En büyük dosya boyutu: 5 MiB','Bileşen yüklenemedi'],
+    nl:['Aanmelding en beheerpaneel moeten dezelfde oorsprong hebben.','Wijzig uw profiel in de accountinstellingen van de app.','Voltooi de tweestapsverificatie op de aanmeldpagina van de app.','Maximale bestandsgrootte: 5 MiB','Kan onderdeel niet laden'],
+}
+const [origin,profileSettings,factor,limit,component] = notices[language]
+export const notice = {origin,profileSettings,factor,limit,component}

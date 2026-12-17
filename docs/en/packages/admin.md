@@ -21,7 +21,7 @@ Run `./artisan admin:user` in a terminal to enter an existing user ID and confir
 
 ## Interface language {#language}
 
-Sign-in, the dashboard, default menus, common resource actions and Excel import and export prompts use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Some management screens still use Simplified Chinese.
+Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.
 
 ## Sign in with Fortify {#fortify}
 
