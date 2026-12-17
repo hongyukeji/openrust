@@ -1261,7 +1261,7 @@ impl Request {
 
     fn json_key_limit(&self) -> Option<usize> {
         self.multipart_text_limit()
-            .map(|limit| limit.saturating_mul(10))
+            .map(|limit| limit.saturating_mul(10).max(4 * 1024))
     }
 
     pub(super) fn streaming_limit(&self) -> Option<usize> {

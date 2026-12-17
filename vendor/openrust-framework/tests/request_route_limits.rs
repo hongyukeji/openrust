@@ -1052,6 +1052,23 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
         text_len.to_string()
     );
 
+    for (item, count, status) in [
+        (json!({"":0}), 10, 413),
+        (json!([0]), 40, 413),
+        (json!({}), 40, 200),
+        (json!([]), 40, 200),
+    ] {
+        let body = serde_json::to_vec(&json!({"data":vec![item; count]})).unwrap();
+        assert!(body.len() < 512);
+        declared(
+            address,
+            "/api/json-budget",
+            "application/json",
+            &body,
+            status,
+        )
+        .await;
+    }
     let mut tree = json!({"title": "Home"});
     for _ in 0..31 {
         tree = json!({"children": [tree]});

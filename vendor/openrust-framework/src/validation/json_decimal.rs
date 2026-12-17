@@ -36,7 +36,7 @@ pub(crate) fn project_wide_json_numbers(raw: &[u8]) -> Option<Value> {
     project_wide_numbers(raw, |_| true)
 }
 
-/// 计算原始对象键与数组下标的累计路径字节数，包括重复出现的键。
+/// 累计原始键、数组下标的完整路径和非空容器开销，包括重复出现的键。
 pub(crate) fn json_key_budget_exceeded(raw: &[u8], limit: usize) -> bool {
     let mut source = NumberSource::new(raw);
     source.remaining_key_bytes = Some(limit);
@@ -422,6 +422,17 @@ impl<'body> NumberSource<'body> {
         record(path, kind, start..self.index)
     }
 
+    fn charge(&mut self, bytes: usize) -> Option<()> {
+        if let Some(remaining) = &mut self.remaining_key_bytes {
+            let Some(left) = remaining.checked_sub(bytes) else {
+                self.key_budget_exceeded = true;
+                return None;
+            };
+            *remaining = left;
+        }
+        Some(())
+    }
+
     fn group(
         &mut self,
         path: &mut Vec<String>,
@@ -434,6 +445,8 @@ impl<'body> NumberSource<'body> {
             self.index += 1;
             return Some(());
         }
+        // 首次插入元素时才为对象或数组分配存储空间。
+        self.charge(if object { 512 } else { 128 })?;
         let mut position = 0_usize;
         loop {
             let name = if object {
@@ -449,13 +462,9 @@ impl<'body> NumberSource<'body> {
                 key
             };
             let parent_prefix = self.key_prefix_bytes;
-            if let Some(remaining) = &mut self.remaining_key_bytes {
+            if self.remaining_key_bytes.is_some() {
                 let full_length = parent_prefix.saturating_add(name.len());
-                let Some(left) = remaining.checked_sub(full_length) else {
-                    self.key_budget_exceeded = true;
-                    return None;
-                };
-                *remaining = left;
+                self.charge(full_length)?;
                 self.key_prefix_bytes = full_length.saturating_add(1);
             }
             path.push(name);
