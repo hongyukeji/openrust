@@ -820,6 +820,8 @@ fn register() -> EventResult<()> {
 
 使用 `tx.scope(async |tx| { ... }).await?` 讓一般查詢加入手動交易。使用 `tx.after_commit(|| async { Ok(()) }).await?` 登記提交後的工作。已關閉或中斷的交易會拒絕登記。既有裝箱回呼可改用 `scope_boxed` 和同步登記入口 `after_commit_boxed`。
 
+呼叫 `tx.observe()`，或在交易作用域內呼叫 `openrust::db::observe_transaction()`，即可觀察本次交易嘗試，觀察器不佔用連線。作用域外後者傳回 `None`。結果未定時 `observer.outcome()` 傳回 `None`。請在交易外等待 `observer.wait()`，結果為 `TransactionOutcome::Committed`、`RolledBack` 或資料庫未能確認結果時的 `Unknown`。釋放儲存點後仍須等待外層交易結束。提交後回呼失敗時，結果仍為 `Committed`。
+
 `Transaction::after_roll_back` 為目前層級註冊回呼。儲存點提交後，復原回呼保留在父交易，直到最外層交易結束。確認復原後執行已撤銷層級的回呼。最外層復原回呼在工作階段歸還後執行。
 
 ```rust

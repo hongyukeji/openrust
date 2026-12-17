@@ -820,6 +820,8 @@ fn register() -> EventResult<()> {
 
 用 `tx.scope(async |tx| { ... }).await?` 让普通查询加入手动事务。用 `tx.after_commit(|| async { Ok(()) }).await?` 登记提交后的工作。已关闭或中断的事务会拒绝登记。已有装箱回调可改用 `scope_boxed` 和同步登记入口 `after_commit_boxed`。
 
+调用 `tx.observe()`，或在事务作用域内调用 `openrust::db::observe_transaction()`，即可观察本次事务尝试，观察器不占用连接。作用域外后者返回 `None`。结果未定时 `observer.outcome()` 返回 `None`。请在事务外等待 `observer.wait()`，结果为 `TransactionOutcome::Committed`、`RolledBack` 或数据库未能确认结果时的 `Unknown`。释放保存点后仍需等待外层事务结束。提交后回调失败时，结果仍为 `Committed`。
+
 `Transaction::after_roll_back` 为当前层级注册回调。保存点提交后，回滚回调保留在父事务，直到最外层事务结束。确认回滚后执行被撤销层级的回调。最外层回滚回调在会话归还后运行。
 
 ```rust

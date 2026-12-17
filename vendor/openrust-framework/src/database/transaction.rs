@@ -12,7 +12,15 @@ use crate::{
 use futures_util::TryStreamExt as _;
 
 pub(super) mod cursor;
+mod observer;
 mod session;
+
+pub use observer::{TransactionObserver, TransactionOutcome};
+
+/// 观察当前作用域中普通查询加入的事务或保存点。
+pub fn observe_transaction() -> Option<TransactionObserver> {
+    session::observe()
+}
 
 pub(super) use session::Lease as TransactionLease;
 use session::{Level, Session};
@@ -665,11 +673,23 @@ impl Transaction {
 
     fn discard_to(&mut self, depth: usize) {
         if self.levels.len() > depth {
-            for level in self.levels.drain(depth..) {
+            for level in &self.levels[depth..] {
                 level.close();
             }
             self.session.abandon(depth);
+            for level in self.levels.drain(depth..) {
+                level.observers.finish(TransactionOutcome::RolledBack);
+            }
         }
+    }
+
+    /// 观察当前层。释放保存点后，结果取决于外层事务。
+    pub fn observe(&self) -> TransactionObserver {
+        self.levels
+            .last()
+            .map_or_else(TransactionObserver::unknown, |level| {
+                level.observers.observe()
+            })
     }
 
     async fn release_session(&mut self, mut physical: QueryPhysical) -> DatabaseResult<()> {
@@ -903,16 +923,28 @@ impl Transaction {
 
     async fn commit_current_level(&mut self) -> DatabaseResult<()> {
         let level = self.transaction_level();
-        let (release, sql, elapsed) = {
+        let (finished, release, sql, elapsed) = {
             let mut physical = self.physical().await?;
             let started = Instant::now();
-            let sql = physical
+            let sql = match physical
                 .control_statement("commit", TransactionCommand::Commit)
-                .await?;
+                .await
+            {
+                Ok(sql) => sql,
+                Err(error) => {
+                    if level == 1 && !self.commit_rejected(&error) {
+                        drop(physical);
+                        self.session.interrupt();
+                        self.levels[0].observers.finish(TransactionOutcome::Unknown);
+                    }
+                    return Err(error);
+                }
+            };
             let elapsed = started.elapsed();
             physical.pop();
-            self.levels.pop();
+            let finished = self.levels.pop().expect("提交前已确认当前事务层");
             (
+                finished,
                 self.levels.is_empty().then(|| physical.take()),
                 sql,
                 elapsed,
@@ -924,6 +956,11 @@ impl Transaction {
         } else {
             Ok(())
         };
+        if let Some(parent) = self.levels.last() {
+            finished.observers.release_into(&parent.observers);
+        } else {
+            finished.observers.finish(TransactionOutcome::Committed);
+        }
         self.session.callbacks.commit(level).await?;
         release.map_err(|source| DatabaseError::AfterCommit {
             source: Box::new(source),
@@ -939,6 +976,20 @@ impl Transaction {
         })
     }
 
+    fn commit_rejected(&self, error: &DatabaseError) -> bool {
+        let Some(server) = error.as_server_error() else {
+            return false;
+        };
+        if server.is_lost_connection() || server.code.as_deref() == Some("40003") {
+            return false;
+        }
+        if let Some(code) = server.mysql_errno {
+            return code == 1205 || mysql_aborts_transaction(code, self.connection.is_mariadb());
+        }
+        // SQLite 删除回滚日志之后仍可能报告 SQLITE_IOERR。
+        server.sqlite_code.is_none_or(|code| code & 0xff != 10)
+    }
+
     pub async fn roll_back(&mut self, to_level: Option<u32>) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
         let to_level = to_level
@@ -950,6 +1001,7 @@ impl Transaction {
         }
         let sql_server = self.connection.grammar.is_sql_server();
         let mut statements = Vec::new();
+        let mut rolled_back = Vec::new();
         let (release, lost) = {
             let mut physical = match self.physical().await {
                 Err(error @ DatabaseError::TransactionCursorActive) => {
@@ -979,7 +1031,12 @@ impl Transaction {
                     break;
                 }
                 physical.pop();
-                self.levels.pop();
+                let finished = self.levels.pop().expect("回滚前已确认当前事务层");
+                if self.levels.is_empty() {
+                    rolled_back.push(finished);
+                } else {
+                    finished.observers.finish(TransactionOutcome::RolledBack);
+                }
             }
             (self.levels.is_empty().then(|| physical.take()), lost)
         };
@@ -990,6 +1047,7 @@ impl Transaction {
             self.session.interrupt();
             for level in self.levels.drain(..) {
                 level.close();
+                rolled_back.push(level);
             }
         }
         let release = if let Some(physical) = release {
@@ -997,6 +1055,9 @@ impl Transaction {
         } else {
             Ok(())
         };
+        for level in rolled_back {
+            level.observers.finish(TransactionOutcome::RolledBack);
+        }
         let callbacks = self.run_rollback_callbacks().await;
         release.map_err(|source| DatabaseError::AfterRollback {
             source: Box::new(source),
@@ -1076,6 +1137,7 @@ impl Transaction {
             if self.levels.len() > self.floor {
                 for active in self.levels.drain(self.floor..) {
                     active.close();
+                    active.observers.finish(TransactionOutcome::RolledBack);
                 }
             }
             let mariadb = self.connection.is_mariadb();

@@ -820,6 +820,8 @@ Use `openrust::db::begin().await?` on the default connection or `connection.begi
 
 Use `tx.scope(async |tx| { ... }).await?` to join ordinary queries to a manual transaction. Register work with `tx.after_commit(|| async { Ok(()) }).await?`. Registration fails on a closed or interrupted transaction. Existing boxed callbacks can use `scope_boxed` and synchronous registration via `after_commit_boxed`.
 
+Call `tx.observe()` or use `openrust::db::observe_transaction()` inside a transaction scope to observe a single attempt without holding its connection. The scoped function returns `None` outside a transaction. `observer.outcome()` returns `None` while pending. Await `observer.wait()` outside the transaction to get `TransactionOutcome::Committed`, `RolledBack`, or `Unknown` if the database did not confirm the result. A released savepoint follows its parent. A failed after-commit callback still leaves the outcome `Committed`.
+
 `Transaction::after_roll_back` registers a callback for the current level. Callbacks from a committed savepoint remain attached to its parent until the outer transaction finishes. A confirmed rollback runs callbacks for the discarded levels. Outer rollback callbacks run after the session has been released.
 
 ```rust

@@ -65,7 +65,8 @@ pub(crate) use database_manager::ConnectionDefaults;
 pub use serde::{Serialize as __JsonSerialize, de::DeserializeOwned as __JsonDeserializeOwned};
 pub use transaction::TransactionalService;
 pub use transaction::{
-    NestedTransaction, Transaction, begin, transaction, transaction_with_attempts,
+    NestedTransaction, Transaction, TransactionObserver, TransactionOutcome, begin,
+    observe_transaction, transaction, transaction_with_attempts,
 };
 pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_scope};
 #[doc(hidden)]

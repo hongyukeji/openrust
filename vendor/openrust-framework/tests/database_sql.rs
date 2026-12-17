@@ -3140,6 +3140,107 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
 }
 
 #[tokio::test]
+async fn observers_follow_savepoints_and_finish_before_callbacks()
+-> openrust::db::DatabaseResult<()> {
+    use openrust::db::{
+        TransactionOutcome::{Committed, RolledBack},
+        observe_transaction,
+    };
+    let root = Root::new();
+    let mut configurations = vec![json!("sqlite::memory:")];
+    for key in ["TEST_MYSQL_URL", "TEST_POSTGRES_URL"] {
+        if let Ok(url) = std::env::var(key) {
+            configurations.push(json!({"url":url}));
+        }
+    }
+    for config in configurations {
+        let db = manager(
+            &root,
+            json!({"default":"test","connections":{"test":config}}),
+        )
+        .connection(None)?;
+        assert!(observe_transaction().is_none());
+        let mut tx = db.begin().await?;
+        let outer = tx.observe();
+        let mut child = tx.begin().await?;
+        let parent = child.observe();
+        let nested = child
+            .scope(async |tx| {
+                let nested = tx.begin().await?;
+                let observed = observe_transaction().unwrap();
+                nested.rollback().await?;
+                Ok(observed)
+            })
+            .await?;
+        assert_eq!(nested.outcome(), Some(RolledBack));
+        child.commit().await?;
+        let mut sibling = tx.begin().await?;
+        let inner = sibling.begin().await?;
+        let released = inner.observe();
+        inner.commit().await?;
+        assert_eq!(released.outcome(), None);
+        sibling.rollback().await?;
+        assert_eq!(released.outcome(), Some(RolledBack));
+        assert_eq!(parent.outcome(), None);
+        let copy = parent.clone();
+        tx.after_commit(move || async move {
+            assert_eq!(copy.outcome(), Some(Committed));
+            Err(DatabaseError::InvalidQuery("测试提交后失败"))
+        })
+        .await?;
+        let (result, outcome) = tokio::join!(
+            tx.commit(),
+            tokio::time::timeout(Duration::from_secs(5), outer.wait())
+        );
+        assert!(matches!(result, Err(DatabaseError::AfterCommit { .. })));
+        assert_eq!(outcome.unwrap(), Committed);
+        assert_eq!(parent.wait().await, Committed);
+        let tx = db.begin().await?;
+        let dropped = tx.observe();
+        drop(tx);
+        assert_eq!(dropped.outcome(), Some(RolledBack));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_unknown_commit_reaches_released_savepoint_observers()
+-> openrust::db::DatabaseResult<()> {
+    use openrust::db::TransactionOutcome::Unknown;
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = Root::new();
+    let db = manager(
+        &root,
+        json!({"default":"test","connections":{"test":{"url":url,"max_connections":1}}}),
+    )
+    .connection(None)?;
+    let mut tx = db.begin().await?;
+    let outer = tx.observe();
+    let child = tx.begin().await?;
+    let nested = child.observe();
+    child.commit().await?;
+    tx.unprepared("create temp table observer_probe (id integer);
+        create function pg_temp.uncertain() returns trigger language plpgsql as $$
+        begin raise exception using errcode = '40003', message = 'statement completion unknown'; end $$;
+        create constraint trigger uncertain after insert on observer_probe
+        deferrable initially deferred for each row execute function pg_temp.uncertain();
+        insert into observer_probe values (1)").await?;
+    let error = tx.commit().await.unwrap_err();
+    assert_eq!(
+        error.as_server_error().and_then(|s| s.code.as_deref()),
+        Some("40003")
+    );
+    assert_eq!(outer.outcome(), Some(Unknown));
+    drop(tx);
+    assert_eq!(nested.wait().await, Unknown);
+    db.begin().await?.rollback().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn sqlite_manual_transactions_savepoints_and_cancellation_keep_the_writer_consistent() {
     let root = Root::new();
     let manager = manager(

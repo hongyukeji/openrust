@@ -19,6 +19,7 @@ use super::{
 use crate::database::connection::TransactionCommand;
 
 pub(super) struct Level {
+    pub(super) observers: super::observer::Observers,
     open: AtomicBool,
     scopes: AtomicUsize,
     child: std::sync::Mutex<Option<Weak<Level>>>,
@@ -234,6 +235,7 @@ impl Lease {
 
     pub(super) fn push(&mut self, inline: bool) -> Arc<Level> {
         let level = Arc::new(Level {
+            observers: Default::default(),
             open: AtomicBool::new(true),
             scopes: AtomicUsize::new(0),
             child: std::sync::Mutex::new(None),
@@ -353,6 +355,28 @@ pub(super) struct Joined {
     pub(super) session: Arc<Session>,
     pub(super) levels: Vec<Arc<Level>>,
     pub(super) connection: Connection,
+}
+
+pub(super) fn observe() -> Option<super::TransactionObserver> {
+    let application = crate::support::facades::current_container();
+    SCOPES
+        .try_with(|scopes| {
+            scopes
+                .iter()
+                .rev()
+                .filter(|scope| {
+                    scope.application.as_ref().map(Weak::as_ptr)
+                        == application.as_ref().map(Arc::as_ptr)
+                })
+                .find_map(|scope| {
+                    scope
+                        .active_levels()
+                        .last()
+                        .map(|level| level.observers.observe())
+                })
+        })
+        .ok()
+        .flatten()
 }
 
 pub(super) fn joined(connection: Option<&Connection>) -> DatabaseResult<Option<Joined>> {
