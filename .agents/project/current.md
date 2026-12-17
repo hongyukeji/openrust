@@ -1,6 +1,6 @@
 # 当前交接
 
-P0-07 的 `f790f5dde` 完整预设通过五条安装预检，重编触及 32 GB 停线。守卫持锁释放约 74.8 GB，已从 `d74cfa885` 的干净源码重验。见[完整安装账本](audits/00-03/init-full.md)。
+P0-07 已从 `d74cfa885` 的干净源码完成 Linux x86_64 Docker 复验。首装、迁移互斥、双副本共享会话、Redis Worker 故障恢复、调度去重、安装重跑及关闭默认 feature 后的编译均通过。最终候选按发布矩阵复验。见[完整安装账本](audits/00-03/init-full.md)。
 
 P0-10／P0-12 的 `05a6858e4` Windows x64 默认 ZIP 已完成归档清单、许可和实际解包复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
