@@ -584,12 +584,13 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     if reads_output && batch.output_deleted_at.is_some() {
         return not_found();
     }
+    // 读取与清理都会嵌套查询、下载和结算，避免最大分支撑大整个管理请求的栈帧。
     let result = if matches!(action, Action::DeleteOutputs) && batch.output_deleted_at.is_none() {
-        gemini_batches::delete_image_results(store, &batch, target).await
+        Box::pin(gemini_batches::delete_image_results(store, &batch, target)).await
     } else if reads_output {
-        gemini_batches::read_image_results(store, &batch, target).await
+        Box::pin(gemini_batches::read_image_results(store, &batch, target)).await
     } else {
-        gemini_batches::read(store, &batch, target).await
+        Box::pin(gemini_batches::read(store, &batch, target)).await
     };
     let mut job = match result {
         Ok(job) => job,
@@ -658,7 +659,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                 .await
                 .is_ok_and(|response| response.status().is_success())
         };
-        job = match gemini_batches::read(store, &batch, target).await {
+        job = match Box::pin(gemini_batches::read(store, &batch, target)).await {
             Ok(job) => job,
             Err(error) => return *error,
         };
