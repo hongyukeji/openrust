@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 已在 Docker Desktop 使用 Linux x86_64 默认制品连接隔离 MySQL 和 PostgreSQL 的 IPv6 字面地址，两库均通过迁移重跑、Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
 默认轻量组合的 SQLite 队列与文件缓存已在 Windows x64 和 WSL2 x86_64 的 Rust 1.99.0 独立归档通过真实 Worker 暂停、重启、恢复与缓存落盘检查。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-07 已在 Windows x64 默认独立制品上补验待执行队列表迁移、幂等重跑、数据库 Worker 和 SQLite 备份恢复。恢复后旧程序通过 HTTP 及优雅关停。含新迁移源码的版本差异、完整预设和最终候选继续按发布矩阵验收。见[完整安装账本](audits/00-03/init-full.md)。

@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-03 在 Docker Desktop 用 `e8f3ca6ba` amd64 默认独立镜像补验 IPv6。MySQL 8.4.13 和 PostgreSQL 18.7 分别使用无宿主端口映射的临时存储，应用通过 IPv6 专用网络连接两库的字面 IPv6 地址。两库均通过迁移及幂等重跑，直接查询各保留三条迁移记录。数据库 Worker、缓存清理、依赖数据库会话的首页、健康检查、未知 API JSON 404 和两次 SIGTERM 关停均通过。初次使用 Windows PowerShell 5.1 时 MySQL 客户端警告中断夹具，切换 PowerShell 7 后整轮退出 0。容器和专用网络已回收。守卫 `rel-v01-docker-e8-ipv6`，日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/{mysql-ipv6,pgsql-ipv6}.log`。最终候选与原生 Linux 继续按发布矩阵验收。
+
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-my-outage` 验证 MySQL 8.4.13 断连恢复。隔离数据库启用 `offline_mode` 后，使用数据库会话的首页返回 HTTP 500。恢复连接后，同一应用 PID 的首页返回 200，三条迁移记录保留，`docker stop` 退出 0。首轮夹具误用 PostgreSQL 就绪命令，修正后整轮通过。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-outage-retry.log`。
 
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-pg-outage` 验证常驻 HTTP 进程从数据库断连恢复。在隔离 PostgreSQL 18 中暂停目标库的新连接并终止现有连接，依赖数据库的首页返回 HTTP 500。恢复数据库连接后，同一应用 PID 的首页返回 200，迁移账本仍有三条记录，随后 `docker stop` 退出 0。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-outage.log`。
