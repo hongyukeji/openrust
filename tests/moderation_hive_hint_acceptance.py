@@ -1,6 +1,7 @@
 """真实 HTTP、Artisan、独立 Worker 验收 Hive 的无签名点播查单提示。"""
 
 import argparse
+import hashlib
 from contextlib import closing
 import http.server
 import json
@@ -25,7 +26,7 @@ PRIVATE = "hint-body-confidential-canary"
 
 
 def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_enqueue=False,
-             duplicate_after_enqueue=False):
+             duplicate_after_enqueue=False, tombstone_after_enqueue=False):
     first, _, original, _ = VIDEO["versioned_clips"](root, storage)
     vendor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HIVE["Supplier"])
     vendor.storage = urlsplit(storage_env["AWS_ENDPOINT"])
@@ -167,8 +168,22 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
                 assert PRIVATE not in serialized and HIVE["TASK"] not in serialized
                 assert sql("SELECT COUNT(*) FROM webhook_verification_audits "
                            "WHERE classification = 'verified'") == "0"
-                for _ in range(2):
+                if tombstone_after_enqueue:
+                    profile = submitted["profile"]
+                    scope = sql(f"SELECT scope_key FROM moderation_reviews WHERE id='{intent['id']}'")
+                    identity = "\n".join([scope, profile["driver"], profile["account"], HIVE["TASK"]])
+                    tombstone = hashlib.sha256(identity.encode()).hexdigest()
+                    sql("INSERT INTO moderation_video_tombstones (id,scope_key,expires_at) "
+                        f"VALUES ('{tombstone}','{scope}',4102444800)")
                     artisan("queue:work", "database", f"--queue={HINT_QUEUE}", "--once")
+                    assert sql("SELECT status FROM webhook_hints ORDER BY status").splitlines() == ["ignored", "pending"]
+                    blocked = review("find", intent["id"])
+                    assert blocked["lookup_hint"] is None and blocked["query_attempts"] == 0
+                    assert blocked["next_query_at"] == submitted["next_query_at"] and vendor.summary_calls == []
+                    sql(f"UPDATE moderation_video_tombstones SET expires_at=1 WHERE id='{tombstone}'")
+                else:
+                    artisan("queue:work", "database", f"--queue={HINT_QUEUE}", "--once")
+                artisan("queue:work", "database", f"--queue={HINT_QUEUE}", "--once")
                 after = review("find", intent["id"])
                 assert after["lookup_hint"] and after["callback_receipt"] is None
                 assert after["next_query_at"] < submitted["next_query_at"] and after["query_attempts"] == 0
@@ -209,16 +224,20 @@ if __name__ == "__main__":
     changes = parser.add_mutually_exclusive_group()
     changes.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
     changes.add_argument("--duplicate-after-enqueue", action="store_true", help="验证排队后同账号新增重号任务")
+    changes.add_argument("--tombstone-after-enqueue", action="store_true", help="验证清理标记在两次提示消费之间过期")
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-hive-hint-") as root, \
             VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True) as (env, storage):
         exercise(args.binary.resolve(), driver, url, Path(root), env, storage,
                  expire_after_enqueue=args.expire_after_enqueue,
-                 duplicate_after_enqueue=args.duplicate_after_enqueue)
+                 duplicate_after_enqueue=args.duplicate_after_enqueue,
+                 tombstone_after_enqueue=args.tombstone_after_enqueue)
     if args.expire_after_enqueue:
         print(f"{driver}: Hive 审核过期后提示由独立 Worker 忽略")
     elif args.duplicate_after_enqueue:
         print(f"{driver} 的 Hive 同账号任务重号后，独立 Worker 忽略提示并保留两条审核的原查单时间")
+    elif args.tombstone_after_enqueue:
+        print(f"{driver} 的 Hive 提示在清理标记有效时被忽略，过期后恢复提前查单")
     else:
         print(f"{driver}: Hive 无签名提示、限流、认证查单通过实际 HTTP、Artisan 和独立 Worker")

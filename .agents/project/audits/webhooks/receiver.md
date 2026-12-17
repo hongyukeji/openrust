@@ -6,6 +6,8 @@ macOS 在 `330083369` 和 `26ec4ecdc` 上通过构建守卫编译 `cargo test --
 
 设置 `WEBHOOK_HINTS_ONLY=1` 可单独复跑提示任务。三库分别通过 12 个 HTTP 请求和 13 次 Worker。按实际 jobs 记录复算领取摘要，核对跨队列重复、登记后过期、撤销、核对异常、任务替换和终态保护。真实超时写入 failed_jobs，持有者收尾为 failed，转移领取后仍为 running，已完成记录保持 completed。Artisan 验证查单字段脱敏、跨范围隔离、宽限、预演、限批、幂等和清理。SQLite 完整流程后单独补跑三种超时。仍需独立核对提示恢复与清理并发、跨主机共享后端和托管存储。
 
+`4e41f71dc` 在三库使用 `WEBHOOK_HINTS_ONLY=1` 补验两个恢复进程与两个清理进程同时处理八条提示。清理合计八条，恢复计数不超过八条，再执行均为零，运行宽限、未到期和其他范围记录保留。
+
 ## 早期开发记录
 
 WH-00：HintJob 的 handle/failed 共用连接名、队列名、记录 ID、尝试次数的 JSON 元组摘要，消除分隔符歧义，Receipt 仍仅含 id 与 revision。tests/webhooks_routes_acceptance.py 按首次 jobs 记录独立计算预期 SHA-256；未运行。

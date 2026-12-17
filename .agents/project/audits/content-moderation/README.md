@@ -2,6 +2,8 @@
 
 ## 2026-12-17 视频回调与查单
 
+`tests/moderation_hive_hint_acceptance.py --tombstone-after-enqueue` 在下列三库通过。两个提示入队后按审核范围、供应商、账号和任务号生成清理标记。标记有效时第一条提示被忽略，查单时间不变。将标记设为过期后第二条提示提前查单，供应商仅接到一次认证查询。Sightengine `tests/moderation_callback_association_acceptance.py --local-backoff` 也在三库通过，无 Retry-After 时保留本地退避。
+
 macOS 经构建守卫执行 `cargo test --locked -p openrust --features sms,s3,content-moderation,webhook-client --test driver_extensions_app --no-run`。联合应用需要短信配置和 S3 磁盘。使用本地供应商夹具与隔离的 SeaweedFS，分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行下列脚本，参数中的二进制取自构建输出。
 
 - `40bc839d1` 的 `tests/moderation_hive_hint_acceptance.py` 默认、`--expire-after-enqueue` 和 `--duplicate-after-enqueue` 三组分别通过。正常通知提前查单，审核过期或同账号新增重号后独立 Worker 忽略提示，原查单时间保持不变。仍需覆盖清理标记和写入前过期。

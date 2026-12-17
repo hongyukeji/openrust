@@ -615,7 +615,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] WH-00：三库核对重复投递失败、失去租约的旧尝试、持有者超时和恢复收尾，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00：三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
-- [ ] WH-00：验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] WH-00 三库验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] Webhook：实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00 Webhook。按[原计划](plans/webhooks.md)逐项核对固定 Spatie Client／Server 契约与 WH-V01 至 WH-V27。接收优先，补完整收发、双拓扑、跨主机附件共享和托管存储、凭据失效、跨后端恢复、故障扩缩容及代理映射。复核模型批量清理的独立连接约束。 [阶段证据](audits/todo-2026-12-16.md#记录-1212)
 
@@ -625,7 +625,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 内容审核查单与通知并发：待三库 Worker 验证 --during-query 提前一次调度及重复通知隔离、有无 Retry-After 两种退避和取消。[审核账本](audits/content-moderation/README.md)
 - [ ] 签名视频回调验证首次缺失与更新后消失、清理、重号、归属变化、正常竞争及迟到诊断的 Worker 结果。 [开发记录](audits/content-moderation/README.md)
 - [ ] 审核回调与 Hive 提示三库实测复核后写入前的任务号变更、同账号重号、跨账号同号、清理标记生效和到期。 [开发记录](audits/content-moderation/README.md)
-- [ ] Hive 查单提示覆盖入队后新增重号、清理标记、正常提前查单和重复消费，验证审核状态与查单时间。 [开发记录](audits/content-moderation/README.md)
+- [x] Hive 查单提示三库覆盖入队后新增重号、清理标记、正常提前查单和重复消费，验证审核状态与查单时间。 [开发记录](audits/content-moderation/README.md)
 - [x] 阿里云点播回调三库通过重复 Content-Type、无效转义、无效 UTF-8 与合法加号编码验收。 [开发记录](audits/content-moderation/README.md)
 - [ ] CM-00：验证配置替换后的取消确认、远端租约、送审与查单写回和清理回滚。
 - [ ] CM-00：三库验证查单中途替换任务后的事务回滚、迟到查单和签名回调诊断隔离。
