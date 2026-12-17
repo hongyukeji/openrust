@@ -1,12 +1,12 @@
 # LR-04 类型化缓存
 
-类型化 memory 驱动在同一临界区比较并更新值和版本，零 TTL 同时删除。字符串 Store 新增可选 replace_pair，默认不支持；Arc、ErasedStore、Adapter 与 LazyStore 均转发。属于本仓并发保护扩展，待实际消费验证前缀、过期、冲突不回退及独立驱动默认行为。
+## 类型化 flexible 与双键刷新
 
-数据库后续实现：DatabaseStore::replace_pair 复用缓存键前缀、摘要、毫秒过期和数据库事务。SQLite 先取得写锁，按摘要顺序锁行，等两行就绪再判断过期、同时更新或删除。此前数据库非原子窗口的记录为旧实现。尚未编译，待 SQLite、MySQL、PostgreSQL 实测并发写入、等待期间过期、第二行失败回滚和零 TTL。
+对照 `7837d40d8` 的 `cache/repository.rs` 和 `tests/cache.rs`。macOS、Rust 1.100.0，经构建守卫运行 `cargo test --locked -p openrust --features redis --test cache typed_refresh_preserves`。通过 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 和 `tests/redis_cache_acceptance.py` 提供隔离实例，设置 `TEST_CACHE_MYSQL_URL`、`TEST_CACHE_POSTGRES_URL`、`TEST_FAILOVER_REDIS_URL` 和 `REQUIRE_TYPED_REFRESH=1`。单个集成用例依次覆盖 array、memory、自定义字符串驱动、SQLite、MySQL 8.4.13、PostgreSQL 18.7 和单机 Redis。三库使用进程独立表前缀，实际迁移和重置。
 
-后续开发：Store::replace_pair 是可选能力，默认返回 None。array 在同一互斥锁内、单机 Redis 在同一 Lua 脚本内核对值与版本，再同时写入或删除。memo 同时失效两个键。比较冲突不回退写入。Redis Cluster、数据库和其他未实现该能力的驱动仍有下述非原子窗口。待实测冲突、过期、零 TTL、双键失效及事件行为。
+`3a05df89f`、`632452da6` 和 `b4cb2ebf0` 在后台回调中暂停，核对普通改写、删除、同值重建、回调失败、零 TTL 删除和刷新期间原值与版本自然过期。等待后台任务结束后分别通过源仓储与 memo 回读值和版本。`replace_pair` 是本仓可选扩展。array 和 memory 使用互斥锁，单机 Redis 使用 Lua，数据库使用事务。自定义驱动默认不支持该操作，回调结束后复查仍能发现已完成的改写，最后一次检查与写入之间仍有竞争窗口。未覆盖 Redis Cluster。
 
-对照 7837d40d8 cache/repository.rs 的 refresh_flexible 与 tests/cache.rs。类型化 flexible 回调前后绕过 memo 批量复查值和版本，检测到覆盖、删除或过期时跳过写回。最后一次检查与写入仍非原子操作。待验证并发 put、forget、重建同值、失效和回调失败。未编译。
+`75d5531d5` 在三库临时创建唯一索引，使双键更新的第二行失败。两个旧值都保留，移除索引后同一批写入成功。等待第二把数据库行锁时过期的场景仍待专门验证。
 
 对照 7837d40d8 cache/repository.rs 的 read、has、remember 和 cache/failover.rs 的 attempt。字符串驱动读取成功但 JSON 无效时，适配器将原文保留为 Value::Bytes，由类型化仓储解码；不进入故障冷却，也不读取备用数据。未编译，待验单键、批量、pull 保留原值、remember 成功及失败、真实后端故障对照。
 
@@ -44,9 +44,9 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 对照同版 cache/src/cache/drivers.rs、tests/cache_extensions.rs:401，StoreDefinition::config() 借用原始 StoreConfig，注册表路径保留 DriverSettings 对象身份，文件配置路径去掉内部 store 名后解码。待实测替换 memory、具名 Redis 配置、非序列化自定义参数及 JSON 配置。保留旧工厂拒绝运行期参数的约束。
 
-对照 7837d40d8 core/src/config/cache.rs 和 tests/cache_database.rs 的 transaction_lock_contract：公开 config::cache::DatabaseStore，经 Value 进入 CacheManager::build，保留整数秒并支持精确间隔。锁连接按驱动选择 outside_transaction，值连接和 SQLite 不变。待三库实测，未编译。
+对照 `7837d40d8` 的 `core/src/config/cache.rs` 和 `tests/cache_database.rs`。`a2cbe9243` 使用第二个应用读取，三库事务期间只能看到原值，回滚后值和版本均恢复。MySQL 和 PostgreSQL 的锁在事务期间可见，回滚后仍须持有者释放。SQLite 的锁随业务事务回滚。`deb768489` 通过 `config::cache::DatabaseStore` 设置 250 毫秒清理周期，新应用共享租约，第 249 毫秒过期行仍在，第 250 毫秒已删除。关闭自动清理后手动清理成功，保留有效值。
 
-对照 7837d40d8 cache/repository.rs 的 memos 和 forget_memoized：类型化读按当前作用域选择记忆视图，普通类型化写复用相同实例的写入保护，flexible 后台复查走原后端、写回使用发起方视图。旧 Value 普通仓储未改变。未编译，待验并发写和跨请求句柄。
+`3c5759aac` 运行默认 `cache_extensions` 共 9 项通过。普通仓储批量写入、计数、清空、首次累加和添加均使同作用域 memo 命中或未命中失效，批量读取保留重复键顺序。并发作用域与后台刷新另见本页对应记录。
 
 类型化 memo() 使用原仓储实例和原容器弱引用，不再经 Facade 按名称重新解析。待验替换前取得的句柄在替换后首次进入 memo()、容器释放及跨作用域隔离。
 
