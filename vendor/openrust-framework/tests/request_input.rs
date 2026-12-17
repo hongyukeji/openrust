@@ -574,6 +574,12 @@ fn response_factory(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
     })
 }
 
+fn mutate_cache_request(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    request.set_method(Method::POST);
+    request.headers_mut().remove(http::header::IF_NONE_MATCH);
+    Box::pin(async { Ok(Response::from("cache me")) })
+}
+
 fn cache_response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use axum::http::{HeaderName, HeaderValue};
 
@@ -890,13 +896,19 @@ async fn start_with(
                     Ok(())
                 },
             )?;
+            Route::get_with("/native-cache-snapshot", mutate_cache_request, |route| {
+                route.middleware(openrust::http::middleware::CacheHeaders::new().etag());
+                Ok(())
+            })?;
             Route::get_with(
                 "/native-cache-own",
                 || {
-                    Response::new((StatusCode::OK, Body::from("mine"))).header(
-                        http::header::CACHE_CONTROL,
-                        http::HeaderValue::from_static("no-store"),
-                    )
+                    Response::new((StatusCode::OK, Body::from("mine")))
+                        .header(http::header::ETAG, HeaderValue::from_static("\"explicit\""))
+                        .header(
+                            http::header::CACHE_CONTROL,
+                            http::HeaderValue::from_static("no-store"),
+                        )
                 },
                 |route| {
                     use openrust::{http::middleware::CacheHeaders, time::ToSpan};
@@ -3792,6 +3804,31 @@ async fn real_http_removes_headers_and_applies_cache_validators() {
 }
 
 #[tokio::test]
+async fn cache_calendar_ages_use_the_application_clock_and_clamp_negative_values() {
+    use openrust::{http::middleware::CacheHeaders, testing::TestApp, time::ToSpan};
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router.get("/calendar", || "calendar").middleware(
+                CacheHeaders::new()
+                    .max_age(1.month())
+                    .s_maxage((-1).minutes()),
+            );
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.travel_to(openrust::support::Date::from_utc(
+        "2024-02-01T00:00:00Z".parse().unwrap(),
+        jiff::tz::TimeZone::UTC,
+    ));
+    app.get("/api/calendar")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("cache-control", "max-age=2505600, s-maxage=0");
+}
+
+#[tokio::test]
 async fn native_cache_headers_accept_spans_and_preserve_handler_policy() {
     let (address, server) = start("native-cache-headers").await;
     let (headers, body) = send(address, "GET", "/native-cache", "", b"", 200).await;
@@ -3818,7 +3855,29 @@ async fn native_cache_headers_accept_spans_and_preserve_handler_policy() {
     .await;
     assert!(body.is_empty());
     assert!(headers.contains(&format!("\r\netag: {tag}")));
-    let (headers, body) = send(address, "GET", "/native-cache-own", "", b"", 200).await;
+    let (headers, body) = send_with_headers(
+        address,
+        "GET",
+        "/native-cache-snapshot",
+        "",
+        b"",
+        304,
+        &format!("If-None-Match: \"other\"\r\nIf-None-Match: W/{tag}\r\n"),
+    )
+    .await;
+    assert!(body.is_empty());
+    assert!(headers.contains(&format!("\r\netag: {tag}")));
+    let (headers, body) = send_with_headers(
+        address,
+        "GET",
+        "/native-cache-own",
+        "",
+        b"",
+        200,
+        "If-None-Match: \"explicit\"\r\n",
+    )
+    .await;
+    assert!(headers.contains("\r\netag: \"explicit\""));
     assert_eq!(body, "mine");
     assert!(headers.contains("\r\ncache-control: no-store"));
     let (headers, body) = send(address, "GET", "/native-cache-stream", "", b"", 200).await;
