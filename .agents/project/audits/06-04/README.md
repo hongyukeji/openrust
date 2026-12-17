@@ -72,9 +72,11 @@ LR-04 对照 7837d40d8 client/sending.rs:35、client/retry.rs:70，PendingReques
 
 对照固定上游 `7837d40d8` 的 `crates/http/src/broadcast/channels.rs`。macOS、Rust 1.100.0 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-reverb --test transport --test user_auth_contract`，12 项通过。Reverb 与 Pusher 真实 HTTP 验证 200 字节连接 ID 的私有频道签名，201 字节、非法格式及空私有和在线频道返回 400，公开及加密频道返回 403。非法请求在解析守卫或用户前结束。用户授权另验 198 位首段、签名原文、访客 403、正文超时 408 和跨请求闪存保留。自定义驱动仍负责解析自己的请求。
 
-## LR-04/05 广播消息与发布批次（待验）
+## LR-04/05 广播消息与发布批次
 
-对照 7837d40d8 crates/events/src/broadcast.rs 与 broadcast/reverb.rs，Message 校验事件名和对象载荷，按 100 个频道借用生成 Event。扩展逐批取应用时间签名，非 2xx 停止后续发布，保留永久拒绝分类。尚未编译，待实际 HTTP 和 Worker 核对 100/101 频道、socket_id 省略、签名时间、3xx、4xx 与整条任务重试。
+对照 `7837d40d8` 的 `crates/events/src/broadcast.rs` 与 `broadcast/reverb.rs`。macOS、Rust 1.100.0 默认功能，经构建守卫运行 `cargo test --locked -p openrust-reverb --test publish_batches`，2 项通过。本机 HTTP 接收器验证 100、101 个频道分别发送一批和两批，保留顺序与载荷，省略未指定的 `socket_id`。应用时钟前移两天后逐批核对签名、时间和正文摘要。第二批遇到 307 不跟随跳转且停止发布。
+
+SQLite 内存队列通过 `TestApp::artisan` 运行 `queue:work --once --tries=2 --backoff=0`。201 个频道的第二批遇到 429 或 503 后任务重新入队，第二次执行从第一批重新发送，接收器共收到五次请求。消费者可能重复收到第一批。403 后任务直接结束。此处验证同进程 Artisan，未覆盖跨进程重启。
 
 ## LR-04/05 类型化广播连接（待验）
 
