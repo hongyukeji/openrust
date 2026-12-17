@@ -1219,14 +1219,15 @@ async fn real_http_normalizes_input_bags_and_keeps_application_exceptions_separa
         }),
         start("normalization-default"),
     );
-    let raw = r#"{"name":"\u00a0 Ada \u200b","blank":"  ","password":" secret ","password_confirmation":"","rows":[{"sealed":" keep ","password":" nested "}],"zero":0,"flag":false}"#;
+    let raw = r#"{"name":"\u00a0 Ada \u200b","padded":"\u0000\u3000Ada\u00a0\u0000","blank":"  ","password":" secret ","current_password":" old ","password_confirmation":" secret ","rows":[{"sealed":" keep ","password":" nested "}],"zero":0,"flag":false}"#;
     let uri = "/normalize-input?from=%20query%20&empty=";
     let (_, body) = send(custom, "POST", uri, "application/json", raw.as_bytes(), 200).await;
     let value: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(
         value["input"],
         json!({
-            "name":"Ada", "blank":null, "password":" secret ", "password_confirmation":null,
+            "name":"Ada \u{200b}", "padded":"Ada", "blank":null, "password":" secret ",
+            "current_password":" old ", "password_confirmation":" secret ",
             "rows":[{"sealed":" keep ","password":"nested"}], "zero":0, "flag":false,
             "from":"query", "empty":null,
         })
@@ -3028,7 +3029,13 @@ async fn real_http_native_route_responses_run_through_response_preparation() {
         )
         .await;
         assert!(body.is_empty());
-        assert!(!headers.contains("content-length") && !headers.contains("content-type"));
+        for (name, _) in headers.lines().filter_map(|line| line.split_once(':')) {
+            assert!(
+                !name.eq_ignore_ascii_case("content-length")
+                    && !name.eq_ignore_ascii_case("content-type"),
+                "{status}: {headers}"
+            );
+        }
     }
     let (_, body) = send(address, "GET", "/native/missing", "", b"", 404).await;
     assert_eq!(

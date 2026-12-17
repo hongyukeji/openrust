@@ -447,7 +447,9 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
     };
 
     fn configure(config: &mut MiddlewareConfig) {
-        let trim = TrimStrings::except(["keep"]);
+        let mut trim = TrimStrings::except(["keep"]);
+        trim.skip_when(|request| request.has_header("x-skip-trim"))
+            .extend_exceptions(["extra"]);
         config
             .append((Stamp("x-old-global"), layer(InspectLayer)))
             .web(|group| {
@@ -472,7 +474,8 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
             let keep = request.input("keep").await?;
             let trim = request.input("trim").await?;
             let blank = request.input("blank").await?;
-            Response::json(StatusCode::OK, json!([keep, trim, blank]))
+            let extra = request.input("extra").await?;
+            Response::json(StatusCode::OK, json!([keep, trim, blank, extra]))
         })
     }
 
@@ -491,6 +494,14 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
                     })
                     .api(|route: &mut Router| {
                         route.get("/sample", query);
+                        fn query_only(
+                            request: &mut Request,
+                        ) -> HttpFuture<'_, Result<Response, HttpError>> {
+                            Box::pin(
+                                async move { Response::json(StatusCode::OK, request.query(None)?) },
+                            )
+                        }
+                        route.put("/query-only", query_only);
                         Ok(())
                     }),
             )
@@ -513,17 +524,36 @@ async fn middleware_configuration_replaces_and_removes_across_stacks() {
                 .any(|name| name == std::any::type_name::<InspectLayer>())
         );
     }
-    for path in ["/plain", "/web", "/api/sample"] {
-        app.get(&format!("{path}?keep=+keep+&trim=+trim+&blank="))
+    for skip in [false, true] {
+        let mut request = http::Request::put("/api/query-only?trim=+query+")
+            .header("content-type", "application/json");
+        if skip {
+            request = request.header("x-skip-trim", "yes");
+        }
+        let unread = Body::from_stream(futures_util::stream::poll_fn(
+            |_| -> std::task::Poll<Option<Result<axum::body::Bytes, std::io::Error>>> {
+                panic!("仅读取查询参数时不应读取正文")
+            },
+        ));
+        app.call(request.body(unread).unwrap())
             .await
             .unwrap()
             .assert_ok()
-            .assert_exact_json(json!([" keep ", "trim", ""]))
-            .assert_header("x-new", "seen")
-            .assert_header_missing("x-old-global")
-            .assert_header_missing("x-old-web")
-            .assert_header_missing("x-old-api")
-            .assert_header_missing("x-tower-out");
+            .assert_exact_json(json!({"trim":if skip {" query "} else {"query"}}));
+    }
+    for path in ["/plain", "/web", "/api/sample"] {
+        app.get(&format!(
+            "{path}?keep=+keep+&trim=+trim+&blank=&extra=+extra+"
+        ))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!([" keep ", "trim", "", " extra "]))
+        .assert_header("x-new", "seen")
+        .assert_header_missing("x-old-global")
+        .assert_header_missing("x-old-web")
+        .assert_header_missing("x-old-api")
+        .assert_header_missing("x-tower-out");
     }
 }
 
