@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+经守卫 `rel-v01-linux-abi` 从 `f06bdb65d` 的默认 tar.gz 读取与账本摘要一致的 ELF。程序依赖 x86_64 动态加载器、`libpcre2-8.so.0`、`libgcc_s.so.1`、`libm.so.6` 和 `libc.so.6`。Debian Bookworm 的 glibc 2.36 加载该程序时退出 1，报告缺少强版本 `GLIBC_2.38` 和弱版本 `GLIBC_2.39`。同一归档已在 WSL2 Ubuntu 24.04 通过运行。P0-09 最终制品按目标系统重新构建并核对 ABI。日志位于 `target/tmp/rel-v01-full-d74cfa885/` 下的 `linux-abi.log` 和 `linux-debian-runtime.log`。
+
 32 GB 停线清理后，复核 `f06bdb65d` 的默认 Linux x86_64 tar.gz 摘要一致。WSL2 Ubuntu 24.04 用 Python 3.12.3 经守卫 `rel-v01-linux-post-cleanup-wsl` 解包并通过 SQLite 迁移、Worker、HTTP 和搬迁重启。Debian 容器内 Python 3.11.2 缺少 `tarfile.data_filter`，验收脚本在解包前报出该环境要求。日志 `target/tmp/rel-v01-full-d74cfa885/post-cleanup-wsl-smoke.log` 和 `post-cleanup-archive-unsupported.log`。
 
 Windows x64 MSVC 使用 `05a6858e4dc1e282080b0fce231ff38202733e85` 的 Git 归档，以 Rust 1.99.0 经守卫 `rel-win-x64-05a6858e4` 运行 `cargo build --locked --release --features standalone --bin main --jobs 4`。复用依赖缓存，11 分 24 秒成功。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `0E0B7ED45D13C63DD2BBD5B690404D5CE5C18D12038E8AB81396EA940CCA1285`。守卫 `rel-win-x64-smoke-05a6858e4` 的 `tests/release_app_smoke.py --standalone` 退出 0，覆盖 SQLite 迁移与重跑、Artisan、Worker 重启、配置及路由缓存、HTTP、带空格的目录搬迁和两次 Ctrl+C 关停。日志见 `target/tmp/rel-win-x64-05a6858e4/{build,smoke}.log`。独立无工具链主机、SCM、ARM64 和最终候选仍按发布矩阵验收。
