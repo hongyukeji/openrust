@@ -30,7 +30,8 @@ impl Dashboard {
     pub(crate) fn repository(&self) -> Result<Arc<Repository>> {
         Store::get_facade_root().map_err(|_| Error::Unavailable)
     }
-    async fn allowed(&self, request: &mut Request) -> std::result::Result<bool, HttpError> {
+    /// 使用当前应用的仪表盘授权回调检查访问权限。
+    pub async fn allowed(&self, request: &mut Request) -> std::result::Result<bool, HttpError> {
         let callback = *self
             .authorize
             .read()

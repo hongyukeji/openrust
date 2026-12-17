@@ -4,6 +4,13 @@ use openrust::{
     support::facades::{Config, Facade, Gate},
 };
 pub struct Authorize;
+impl Authorize {
+    /// 与仪表盘入口共享环境和 Gate 检查。
+    pub async fn allowed(request: &mut Request) -> Result<bool, HttpError> {
+        let local = Config::get_facade_root()?.get("app.env") == Some("local".into());
+        Ok(local || Gate::allows(request, "viewPulse", &[]).await?)
+    }
+}
 impl Middleware for Authorize {
     fn handle<'a>(
         &'a self,
@@ -11,12 +18,7 @@ impl Middleware for Authorize {
         next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let local = Config::get_facade_root()?
-                .get("app.env")
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .as_deref()
-                == Some("local");
-            if !local && !Gate::allows(request, "viewPulse", &[]).await? {
+            if !Self::allowed(request).await? {
                 return Ok(Response::empty(StatusCode::FORBIDDEN));
             }
             Ok(next.run(request).await)

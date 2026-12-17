@@ -99,6 +99,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 工作台统计 {#dashboard}
 
+同时启用后台和 `horizon`、`pulse` 或 `telescope` 时，`GET /dashboard` 的 `data.links` 提供工作台监控入口，每项含 `name` 和 `url`。后台检查命名路由及对应扩展的授权回调，检查失败时隐藏入口。打开链接时目标页面仍会执行自己的中间件。请配置同源监控路径，并让授权回调能在后台请求中判断当前用户。
+
 在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。
 
 ## 消息中心 {#notifications}

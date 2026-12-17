@@ -109,11 +109,11 @@ webhook-client = ["dep:openrust-webhook-client", "openrust-content-moderation?/w
 webhook-server = ["dep:openrust-webhook-server"]
 cashier = ["dep:openrust-cashier"]
 activitylog = ["dep:openrust-activitylog", "openrust-admin?/activitylog"]
-horizon = ["dep:openrust-horizon"]
+horizon = ["dep:openrust-horizon", "openrust-admin?/horizon"]
 pennant = ["dep:openrust-pennant"]
-pulse = ["dep:openrust-pulse"]
+pulse = ["dep:openrust-pulse", "openrust-admin?/pulse"]
 scout = ["dep:openrust-scout"]
-telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope"]
+telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-admin?/telescope"]
 
 [dependencies]
 openrust-sms = { path = "vendor/openrust-sms", optional = true }

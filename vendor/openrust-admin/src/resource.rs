@@ -248,7 +248,14 @@ pub(crate) fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response
                 counts.insert(path, scope(&user)?.count_column("*").await?);
             }
         }
-        Response::json(StatusCode::OK, ApiResult::success(json!({"counts":counts})))
+        #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+        let links = super::monitoring::links(request).await;
+        #[cfg(not(any(feature = "pulse", feature = "horizon", feature = "telescope")))]
+        let links: Vec<Value> = Vec::new();
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"counts":counts,"links":links})),
+        )
     })
 }
 

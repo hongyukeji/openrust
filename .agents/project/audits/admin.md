@@ -120,6 +120,10 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-09 监控入口
+
+`a431df246` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features horizon,pulse,telescope --test session monitoring_links`，使用真实 Provider 和同一会话。初始拒绝时没有入口，授权后 Horizon、Pulse、Telescope 三条链接均返回 200，撤权后清空。工作区与监控组合严格 Clippy、格式、前端构建、三语检查通过。普通依赖默认 441，两种后台各 442，同时启用三个监控包和后台为 458。分别单独启用监控扩展均未带入后台。未验跨域仪表盘和监控服务的实际工作负载。
+
 ## ADMIN-09 自定义页面、组件和主题
 
 `ac479a313` 后在 macOS SQLite 启用 `excel,settings,activitylog`，完整和纯 API 模式各通过 20 项，跳过 3 个手工预览。`page_scope_and_menu_follow_permission_changes` 覆盖访客、授权、撤权、菜单过滤和按账号统计。前端生产构建、工作区格式及三语正文通过。重编期间触及磁盘停线，守卫持锁清理后可用 131636482048 字节，复查 `df` 为 123 GiB。

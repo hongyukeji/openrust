@@ -15,6 +15,9 @@ default = ["ui"]
 ui = []
 activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
+horizon = ["dep:openrust-horizon"]
+pulse = ["dep:openrust-pulse"]
+telescope = ["dep:openrust-telescope"]
 excel = ["dep:calamine", "dep:rust_xlsxwriter", "dep:zip", "dep:tokio"]
 
 [dependencies]
@@ -26,6 +29,9 @@ clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 openrust-activitylog = { path = "../openrust-activitylog", optional = true }
 openrust-settings = { path = "../openrust-settings", optional = true }
+openrust-horizon = { path = "../openrust-horizon", optional = true }
+openrust-pulse = { path = "../openrust-pulse", optional = true }
+openrust-telescope = { path = "../openrust-telescope", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

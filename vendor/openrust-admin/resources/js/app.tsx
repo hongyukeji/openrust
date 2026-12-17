@@ -509,14 +509,20 @@ function Inbox() {
 }
 
 function Overview({navigation}:{navigation:MenuItem[]}) {
+    type Monitor = {name:string; url:string}
+    const [links,setLinks] = useState<Monitor[]>([])
     const [counts,setCounts] = useState<Record<string,number>>({})
     const [error,setError] = useState('')
     const [loading,setLoading] = useState(false)
     async function refresh() {
         setLoading(true)
         setError('')
-        try { setCounts((await request<{counts:Record<string,number>}>('dashboard')).data.counts) }
-        catch(e) { setCounts({}); setError((e as Error).message) }
+        try {
+            const {data} = await request<{counts:Record<string,number>;links:Monitor[]}>('dashboard')
+            setCounts(data.counts)
+            setLinks(data.links ?? [])
+        }
+        catch(e) { setCounts({}); setLinks([]); setError((e as Error).message) }
         finally { setLoading(false) }
     }
     useEffect(() => { refresh() }, [])
@@ -530,6 +536,8 @@ function Overview({navigation}:{navigation:MenuItem[]}) {
                 </Card></a>)}
             </div>
         </Card>}
+        {links.length > 0 && <Card title="运行监控"><Space wrap>{links.map(link =>
+            <Button key={link.name} href={link.url} target="_blank" rel="noopener noreferrer">{link.name}</Button>)}</Space></Card>}
         <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>
     </Space>
 }

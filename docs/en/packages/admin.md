@@ -99,6 +99,8 @@ For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `
 
 ## Dashboard counts {#dashboard}
 
+When you enable `horizon`, `pulse` or `telescope` alongside Admin, `GET /dashboard` returns monitoring links in `data.links`. Each entry has a `name` and a `url`. Admin checks the named route and the extension’s authorization callback, hiding links when checks fail. The destination still runs its own middleware. Configure same-origin dashboard paths and ensure your authorization callbacks can identify the user on an Admin request.
+
 Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.
 
 ## Inbox {#notifications}

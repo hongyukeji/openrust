@@ -15,6 +15,8 @@ mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
 mod menus;
+#[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
+mod monitoring;
 mod notifications;
 pub use notifications::{AdminRecipient, register_notifications};
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]

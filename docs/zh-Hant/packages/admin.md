@@ -99,6 +99,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 工作台統計 {#dashboard}
 
+同時啟用後台和 `horizon`、`pulse` 或 `telescope` 時，`GET /dashboard` 的 `data.links` 提供工作台監控入口，每項含 `name` 和 `url`。後台檢查具名路由及對應擴充套件的授權回呼，檢查失敗時隱藏入口。開啟連結時目標頁面仍會執行自己的中介層。請設定同源監控路徑，並讓授權回呼能在後台請求中判斷目前使用者。
+
 在資源的 `impl Resource` 中加入 `const DASHBOARD_COUNT: bool = true;`，工作台就會顯示該資源的記錄數。點選卡片進入清單。`GET /dashboard` 的 `data.counts` 以資源路徑為鍵。每個啟用統計且擁有 `view_any` 權限的資源執行一次計數查詢，沿用 `Operation::Index` 的資料範圍，不附加頁面篩選條件。
 
 ## 訊息中心 {#notifications}

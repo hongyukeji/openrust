@@ -11,6 +11,9 @@ use serde_json::json;
 mod delegated;
 #[path = "session/media.rs"]
 mod media;
+#[cfg(all(feature = "pulse", feature = "horizon", feature = "telescope"))]
+#[path = "session/monitoring.rs"]
+mod monitoring;
 #[path = "session/notifications.rs"]
 mod notifications;
 #[path = "session/organization.rs"]
@@ -66,7 +69,16 @@ async fn host(_with_settings: bool) -> TestApp {
 }
 
 async fn build_host(_with_settings: bool, inbox: bool) -> TestApp {
-    let providers = openrust_admin::package_providers();
+    host_with_providers(_with_settings, inbox, vec![]).await
+}
+
+async fn host_with_providers(
+    _with_settings: bool,
+    inbox: bool,
+    extra: Vec<Box<dyn openrust::support::ServiceProvider>>,
+) -> TestApp {
+    let mut providers = openrust_admin::package_providers();
+    providers.extend(extra);
     #[cfg(feature = "activitylog")]
     let providers = providers
         .into_iter()
