@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 在 Windows x64 使用 Rust 1.99.0 通过 `a1e70f939` 的干净源码默认应用复验，覆盖 SQLite、Artisan、Worker 重启和 HTTP。继续最终候选与安装器完整预设矩阵。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-10 已以 Rust 1.99.0 构建 `b29e4c2e6` 的 Windows x64 默认独立 Release，更新冒烟夹具的默认主机名后通过 SQLite、Artisan、Worker 和 HTTP 实测。继续最终候选、SCM 和 ARM64 矩阵。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-10 在 Windows x64 Docker Desktop 复验隔离 Compose，MySQL、PostgreSQL 和 Redis 原生客户端均通过。Buildx 仍需恢复构建器访问 Docker Hub 令牌与镜像端点。见[Docker 验收账本](audits/08-04/docker.md)。

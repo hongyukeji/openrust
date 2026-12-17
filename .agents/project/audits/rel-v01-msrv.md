@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+主线 `a1e70f939b0101448620dda9b0c2a26099cf71b9` 在 Windows x64 MSVC 通过干净源码默认应用验收。以 Rust 1.99.0 和锁文件运行 `python -B -X utf8 tests/build_guard.py --workflow rel-win-source-a1e70f939 -- python -B -X utf8 tests/release_app_smoke.py --fresh`，确认应用未启用可选 feature。重新构建用时 8 分 19 秒。生成密钥、Artisan 未知命令退出 1、SQLite 两次迁移后共 3 条记录、数据库 Worker 重启和缓存清理均通过。真实 HTTP 首页和 `/up` 返回 200，未知 API 的 GET 和 POST 返回 JSON 404。首轮触及 32 GB 停线，守卫持锁释放 8,112,648,192 字节，恢复至约 40.11 GB 后重跑通过。日志 `target/tmp/rel-win-source-a1e70f939/{smoke,smoke-rerun}.log`。完整预设和最终候选沿各自矩阵复验。
+
 Windows x64 MSVC 默认独立制品基于干净主线 `b29e4c2e6a24e13550021fd0fa1da0299477c9d6`。守卫 `rel-win-b29e4c2e6` 使用 Rust 1.99.0 和锁文件执行 `cargo build --locked --release --features standalone --bin main --jobs 4`，15m59s 成功。Cargo.lock SHA-256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，main.exe SHA-256 `2DE0C8B54E80E69B47B41FA960FA96AD534FB2C0154CBCE70AA131D64DCA40AA`。
 
 守卫 `rel-win-b29e4c2e6-smoke` 执行 `tests/release_app_smoke.py --standalone <main.exe>`。首次以 `127.0.0.1` 作为 HTTP Host，因默认 `APP_URL` 已改用 `localhost`，`/up` 返回 400。修正测试 Host 后，从空工作目录、仅含 System32 的进程 PATH 复验同一制品，生成密钥、SQLite 迁移及重跑、Artisan 退出码、独立 Worker 重启、数据库缓存清理均通过。首页与 `/up` 返回 200，未知 API 的 GET、POST 均返回 JSON 404。日志 `target/tmp/rel-win-b29e4c2e6/{release,smoke,smoke-rerun}.log`。源码安装模式的夹具改用同一主机名，仍需单独复验。管理员 SCM、独立无工具链主机、ARM64 及最终候选仍待验收。
