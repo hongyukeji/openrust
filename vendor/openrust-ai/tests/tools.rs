@@ -2015,6 +2015,14 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         let response = sse(&[visible.clone(), failed(error)]);
         replies.extend([response.clone(), response]);
     }
+    let conflict = sse(&[
+        visible,
+        json!({"type":"response.completed","response":{
+            "status":"completed","error":{"code":"invalid_api_key","message":"private xAI detail"},
+            "output":[{"type":"function_call","call_id":"call_fixture","name":"lookup","arguments":"{\"sku\":\"demo\"}"}]
+        }}),
+    ]);
+    replies.extend([conflict.clone(), conflict]);
     replies.push((
         "application/json",
         json!({
@@ -2068,6 +2076,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
                         AiError::ProviderAuthenticationFailed,
                         AiError::ProviderStatus(400),
                         AiError::ProviderOverloaded(503),
+                        AiError::ProviderAuthenticationFailed,
                     ] {
                         for with_tools in [false, true] {
                             let mut prompt = agent("").with_providers([
@@ -2115,7 +2124,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         ),
     )?;
     app.get("/xai-errors").await?.assert_ok();
-    assert_eq!(requests.await?.len(), 13);
+    assert_eq!(requests.await?.len(), 15);
     assert_eq!(backup_requests.await?.len(), 4);
     Ok(())
 }

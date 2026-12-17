@@ -2139,10 +2139,12 @@ fn openai_credit_error(error: &Value) -> bool {
 }
 
 pub(crate) fn responses_stream_error(event: &Value) -> AiError {
-    let error = match event["type"].as_str() {
-        Some("response.failed") => &event["response"]["error"],
-        _ if event["error"].is_object() => &event["error"],
-        _ => event,
+    let error = if !event["response"]["error"].is_null() {
+        &event["response"]["error"]
+    } else if event["error"].is_object() {
+        &event["error"]
+    } else {
+        event
     };
     if openai_credit_error(error) {
         return AiError::ProviderInsufficientCredits(429);

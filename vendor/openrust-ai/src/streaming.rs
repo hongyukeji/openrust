@@ -773,7 +773,7 @@ impl TextEndpoint {
                 })
             }
             Self::Responses => {
-                if error_event {
+                if error_event || !value["response"]["error"].is_null() {
                     return Err(crate::text::responses_stream_error(&value));
                 }
                 let response = &value["response"];

@@ -126,7 +126,7 @@ pub(crate) fn openai(
                     }
                 }
                 OpenAiProtocol::Responses | OpenAiProtocol::Xai => match data["type"].as_str() {
-                    _ if !data["error"].is_null() || frame.event == "error" => {
+                    _ if !data["error"].is_null() || !data["response"]["error"].is_null() || frame.event == "error" => {
                         Err(responses_stream_error(&data))?;
                     }
                     Some("response.output_text.delta") => {
