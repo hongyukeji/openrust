@@ -134,6 +134,10 @@ fn open_connection(options: &Options) -> DatabaseResult<NativeConnection> {
 }
 
 impl Pool {
+    pub(super) fn client_options(&self) -> &Options {
+        &self.0.options
+    }
+
     pub(super) fn new(
         options: Options,
         max: u32,

@@ -1,5 +1,11 @@
 # 00-03 Artisan 基线与发布目录
 
+## 数据库客户端
+
+2026-12-17 macOS 默认应用 `artisan list --format=json` 共 222 项，全部标记为已实现。根 `--test feature artisan_lists_supported` 与 `--test migrations artisan_db_selects` 验证帮助、PostgreSQL 直连与池端点、角色选择、口令不出现在参数中、客户端退出码 17、缺少客户端和 SQLite 文件不存在。工作区格式、严格 Clippy 和三语内容检查通过。
+
+通过标准输入向实际客户端发送查询，SQLite 文件读取和错误退出码 1、PostgreSQL 18.7、MariaDB 11.8.10 与 MySQL 8.4.13 通过。后三库使用项目隔离数据库脚本。宿主机 `mysql` 为 MariaDB 兼容程序，拒绝 MySQL 的 TLS 参数。复测使用 MySQL 容器内的原生客户端，转发时校验映射端口并改为容器内 3306，密码经环境传入。未测原生 Windows。SQL Server 目前返回不支持该客户端的错误。
+
 ## 配置发布
 
 2026-12-17 macOS 上运行框架 `test_app` 的 `artisan_publishes_registered_package_assets_and_migrations`，验证列出、未知名称拒绝、按名称发布、批量保留和显式覆盖，样式与迁移未被发布。`cargo test --locked -p openrust --features pulse --test pulse_configuration` 验证实际提供者、本地配置、二次发布及缓存。工作区格式与严格 Clippy 通过。

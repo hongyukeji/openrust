@@ -218,7 +218,14 @@ fn resolve(
     let (mut database, mut writer) = build_endpoint_group(&writers, root, server_test_owner, true)?;
     let mut reader = readers
         .as_ref()
-        .map(|options| build_endpoint_group(options, root, server_test_owner, false))
+        .map(|options| {
+            build_endpoint_group(
+                options,
+                root,
+                server_test_owner,
+                role == Some(QueryRole::Read),
+            )
+        })
         .transpose()?;
     let primary_write = &writers[0];
     let prefix = primary_write.string("prefix", "")?;

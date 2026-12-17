@@ -1,5 +1,6 @@
 //! Database Artisan commands.
 
+pub(crate) mod client_command;
 pub(crate) mod factories;
 pub(crate) mod inspect;
 pub(crate) mod migrations;

@@ -240,6 +240,8 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
     for name in [
         "about",
         "db:show",
+        "db",
+        "config:publish",
         "db:monitor",
         "model:show",
         "db:table",

@@ -44,6 +44,49 @@ pub(in crate::database) struct SchemaCredentials {
     pub ssl_identity: Option<(PathBuf, PathBuf)>,
 }
 
+pub(in crate::database) async fn client_command(
+    connection: &Connection,
+) -> DatabaseResult<Command> {
+    let generation = connection.pools.generation()?;
+    let endpoint = generation.writer.schema_endpoint().await?;
+    if let Pool::NativeSqlite(pool) = &endpoint.pool {
+        use rusqlite::OpenFlags;
+        let options = pool.client_options();
+        if options.flags.contains(OpenFlags::SQLITE_OPEN_MEMORY) {
+            return Err(DatabaseError::UnsupportedOperation(
+                "SQLite 内存数据库无法通过外部客户端访问",
+            ));
+        }
+        if !Path::new(connection.get_database_name()).is_file() {
+            return Err(DatabaseError::UnsupportedOperation(
+                "SQLite 数据库文件不存在",
+            ));
+        }
+        let mut command = Command::new("sqlite3");
+        if options.flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
+            command.arg("-readonly");
+        }
+        command.arg(&options.filename);
+        return Ok(command);
+    }
+    let credentials =
+        endpoint
+            .schema_credentials
+            .as_ref()
+            .ok_or(DatabaseError::UnsupportedOperation(
+                "此数据库驱动未提供客户端启动配置",
+            ))?;
+    if let Some(target) = &endpoint.postgres_schema_target {
+        return Ok(postgres::command("psql", target, credentials));
+    }
+    let state = SchemaState::resolve(&endpoint.pool, credentials, connection.is_mariadb()).await?;
+    let program = if state.mariadb { "mariadb" } else { "mysql" };
+    state.check_client(program).await?;
+    let mut command = state.command(program);
+    command.arg("--database").arg(state.database()?);
+    Ok(command)
+}
+
 /// The selected MySQL or MariaDB write endpoint for the native schema tools.
 pub(super) struct SchemaState<'a> {
     options: Arc<Endpoint>,

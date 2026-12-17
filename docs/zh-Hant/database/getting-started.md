@@ -125,6 +125,8 @@ PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL
 
 ## 查看資料庫結構 {#inspecting-the-database}
 
+執行 `./artisan db` 開啟預設連線的命令列用戶端，或用 `./artisan db pgsql` 指定連線。請將對應的 `sqlite3`、`mysql`、`mariadb` 或 `psql` 放入 `PATH`。SQLite 需要已有的資料庫檔案。PostgreSQL 設定直連時預設使用直連，`--pooled` 選擇連線池端點。`--read` 和 `--write` 分別選擇讀取、寫入連線，不能同時使用。用戶端結束代碼會傳回呼叫端。
+
 用 `db:show` 列出資料表與檢視表，用 `db:table` 查看資料表的欄位、索引和外部索引鍵。兩者預設使用應用程式的資料庫連線，可傳入 `--database` 選擇已設定的具名連線。
 
 ```sh

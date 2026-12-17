@@ -11,7 +11,7 @@ mod schema_dump;
 mod schema_state;
 
 pub(crate) use migrator::{TestMigrationBuild, WipeOptions};
-pub(super) use schema_state::{PostgresSchemaTarget, SchemaCredentials};
+pub(super) use schema_state::{PostgresSchemaTarget, SchemaCredentials, client_command};
 
 pub use database_migration_repository::DatabaseMigrationRepository;
 /// 可合并的编译期迁移组，保留每个条目的构建标识和来源路径。

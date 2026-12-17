@@ -737,6 +737,52 @@ async fn verify_batches(db: Connection) {
     assert!(repository.cancel(batch_id).await.unwrap().is_none());
 }
 
+#[cfg(unix)]
+#[test]
+fn artisan_db_selects_postgres_endpoint_and_preserves_client_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new();
+    let client = root.0.join("psql");
+    fs::write(&client, "#!/bin/sh\n[ \"$PGPASSWORD\" = probe-secret ] || exit 23\nprintf '%s\\n' \"$@\"\nexit 17\n").unwrap();
+    fs::set_permissions(&client, fs::Permissions::from_mode(0o700)).unwrap();
+    for (args, host) in [
+        (&["db"][..], "direct.example"),
+        (&["db", "pgsql", "--pooled"][..], "pool.example"),
+        (&["db", "--read"][..], "pool.example"),
+        (&["db", "--write"][..], "pool.example"),
+    ] {
+        let result = root
+            .command("local", None, args)
+            .env("PATH", &root.0)
+            .env("DB_CONNECTION", "pgsql")
+            .env("DB_HOST", "pool.example")
+            .env("DB_DIRECT_HOST", "direct.example")
+            .env("DB_DATABASE", "fixture")
+            .env("DB_PASSWORD", "probe-secret")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(17), "{args:?} {result:?}");
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert!(stdout.contains(host), "{args:?} {stdout}");
+        assert!(!stdout.contains("probe-secret"));
+    }
+    let missing = root
+        .command("local", None, &["db"])
+        .env("PATH", &root.0)
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("sqlite3"));
+    let path = root.0.join("missing.sqlite");
+    let absent = root
+        .command("local", None, &["db"])
+        .env("DB_DATABASE", &path)
+        .output()
+        .unwrap();
+    assert_eq!(absent.status.code(), Some(1));
+    assert!(!path.exists());
+}
+
 #[tokio::test]
 async fn artisan_migrations_use_a_real_sqlite_ledger() {
     verify(None).await;

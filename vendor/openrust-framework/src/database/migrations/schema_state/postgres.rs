@@ -108,7 +108,7 @@ fn restore_command(
     }
 }
 
-fn command(
+pub(super) fn command(
     program: &str,
     target: &PostgresSchemaTarget,
     credentials: &SchemaCredentials,

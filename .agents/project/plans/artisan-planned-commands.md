@@ -1,6 +1,6 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 20 项。剩余 `db` 保留占位。
+2026-12-17 已实现全部 21 项。默认应用 JSON 列表中 222 项均标记为已实现。
 
 ## 基线与建议
 
@@ -20,7 +20,7 @@
 | `completion` | 已验收 | 按当前应用的命令、公开别名和选项生成 Bash、Zsh、Fish、PowerShell 补全脚本。 |
 | `db:monitor` | 已实现 | 通过写连接读取服务端统计，达到阈值时派发 DatabaseBusy。SQL Server 待实测。 |
 | `model:show` | 已验收 | 从已编译声明读取字段、关系、转换和作用域。物理表信息由 `db:table` 负责。 |
-| `db` | 有替代，待开发者决策 | 使用 `psql`、`mysql` 或 `sqlite3`。 |
+| `db` | 已实现 | 启动 `psql`、`mysql`、`mariadb` 或 `sqlite3`，支持指定连接角色，SQL Server 客户端尚未支持。 |
 | `docs` | 已实现 | 按语言和章节输出 GitHub 文档链接，支持锚点与短名消歧。 |
 | `config:publish` | 已实现 | 筛选当前提供者登记的配置，支持按名称、全部发布和显式覆盖。 |
 | `make:cast` | 已实现 | 生成模型读写转换器，`--inbound` 仅生成写入转换。 |
@@ -36,7 +36,6 @@
 
 默认表的证据见[作业迁移](../../../database/migrations/0001_01_01_000002_create_jobs_table.rs)和[用户与会话迁移](../../../database/migrations/0001_01_01_000000_create_users_table.rs)。缺少默认表或需要自定义结构的应用继续用[通用迁移生成器](../../../docs/zh-Hans/database/migrations.md)。数据库诊断和会话维护优先复用[Schema 门面](../../../vendor/openrust-framework/src/database/schema/facade.rs)及[会话管理器](../../../vendor/openrust-framework/src/session/session_manager.rs)。
 
-## 建议开发与验收顺序
+## 验收与后续维护
 
-1. **先分析并提交开发者决策。** 验证现有消费者是否通过列表、帮助、别名或自定义同名命令依赖这些入口，记录替代行为是否等价及变更影响。等待决策期间保留现状。开发者明确决定移除的条目才调整占位、对应别名和三语说明。实测源码与独立制品的 `artisan list`、JSON 列表、同名应用命令、未知命令帮助和退出码。Pail、Tinker 和 AI 验证 feature 关闭时不列出、开启时可执行。占位清理无需修改包发现或应用的命令注册能力。
-2. **回填裁决和证据。** 三个按需项记录触发条件及归属批次。每批更新三语教程、[验收账本](../audits/00-03/README.md)和[待办](../todo.md)，保存实际 CLI 输出、退出码和相关组合，按[项目验收清单](../conventions.md#验收清单)检查后交付。
+各批次的命令列表、帮助、退出码、别名与实际消费者见[验收账本](../audits/00-03/README.md)。扩展命令继续按应用启用的功能注册。

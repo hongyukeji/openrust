@@ -125,6 +125,8 @@ Use `init_sql` in a PostgreSQL, MySQL, MariaDB, or SQLite connection configurati
 
 ## Inspecting the Database {#inspecting-the-database}
 
+Run `./artisan db` to open the default connection's client or `./artisan db pgsql` to select a named connection. Put the corresponding `sqlite3`, `mysql`, `mariadb`, or `psql` executable on `PATH`. SQLite requires an existing database file. PostgreSQL uses the direct endpoint when configured. Use `--pooled` to select the pool instead. Use either `--read` or `--write` to select a connection role. Artisan returns the client's exit code.
+
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.
 
 ```sh
