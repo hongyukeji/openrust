@@ -656,6 +656,65 @@ fn redis_connector_cycle_across_threads_releases_waiters_and_allows_retry() {
 
 #[cfg(feature = "redis")]
 #[tokio::test]
+#[ignore = "需要隔离的只读副本和可写 Redis"]
+async fn redis_readonly_reconnects_once_and_keeps_the_writable_connection() {
+    use openrust::redis::{Value, connections::Connection};
+    use tokio::net::{TcpListener, TcpStream};
+
+    let port = |name| {
+        std::env::var(name)
+            .unwrap()
+            .strip_prefix("redis://127.0.0.1:")
+            .unwrap()
+            .parse::<u16>()
+            .unwrap()
+    };
+    let replica = port("TEST_REDIS_REPLICA_URL");
+    let primary = port("TEST_REDIS_RECOVERY_URL");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client =
+        redis::Client::open(format!("redis://{}", listener.local_addr().unwrap())).unwrap();
+    let shared = Connection::new(client, Default::default(), String::new());
+    let connections = Arc::new(AtomicUsize::new(0));
+    let counter = connections.clone();
+    let proxy = tokio::spawn(async move {
+        loop {
+            let (mut downstream, _) = listener.accept().await.unwrap();
+            let target = if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                replica
+            } else {
+                primary
+            };
+            tokio::spawn(async move {
+                let mut server = TcpStream::connect(("127.0.0.1", target)).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut downstream, &mut server).await;
+            });
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let role = async || {
+            let Value::Array(fields) = shared.command("ROLE", &[]).await.unwrap() else {
+                panic!("无效的 Redis ROLE 响应")
+            };
+            fields.into_iter().next().unwrap()
+        };
+        assert_eq!(role().await, Value::BulkString(b"slave".to_vec()));
+        let key = format!("openrust:readonly:{}", std::process::id());
+        assert_eq!(
+            shared.command("INCR", &[key.as_bytes()]).await.unwrap(),
+            Value::Int(1)
+        );
+        assert_eq!(role().await, Value::BulkString(b"master".to_vec()));
+        assert_eq!(shared.get(&key).await.unwrap().unwrap(), b"1");
+        assert_eq!(connections.load(Ordering::SeqCst), 2);
+    })
+    .await
+    .unwrap();
+    proxy.abort();
+}
+
+#[cfg(feature = "redis")]
+#[tokio::test]
 #[ignore = "需要独立 Redis 验证回执丢失后的实际写入次数"]
 async fn redis_lost_replies_retry_reads_but_never_replay_writes() {
     use openrust::redis::connections::Connection;
