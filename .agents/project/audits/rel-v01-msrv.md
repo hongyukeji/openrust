@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，基于 `0035c34e5` 扩展 PostgreSQL 主备切换验收。WSL2、Rust 1.99.0、锁定依赖及隔离 PostgreSQL 18.7 双节点通过。默认应用进程在旧主库建立数据库会话，经 WAL 重放核对备库已有同一会话 ID。停旧主、提升备库并切换原写端地址后，向同一 HTTP 进程发送原 Cookie，收到 302 并查到新主库更新了原会话 ID 对应的 User-Agent。Artisan 迁移状态、回滚和重跑也通过。日志 `target/tmp/rel-v01-linux-tools/postgres-promotion-http.log`。MySQL 主从提升仍待验收。
+
 2026-12-17，基于 `8c367374c`，WSL2、Rust 1.99.0 和锁定依赖通过 PostgreSQL 18.7 实际主备切换。用同一个构建守卫运行 `cargo build --locked -p openrust --bin main --jobs 4` 和 `python3 -B tests/postgres_promotion_acceptance.py`。专用 Docker 网络内用基础备份建立热备，核对备库重放备份后产生的 WAL，再停止旧主库并提升备库。回环转发器将原写端地址切到新主库，真实 Artisan 读取三项迁移的状态、回滚最近一项并重新迁移，且保留复制的数据。日志 `target/tmp/rel-v01-linux-tools/postgres-promotion.log`。此批覆盖运维切换后的新 Artisan 进程，常驻应用所持连接的主备切换和 MySQL 主从提升仍待验。
 
 2026-12-17，基于 `9b2172612` 增加 PostgreSQL 原生连接断连回归。在 x86_64 WSL2 使用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-postgres-reconnect` 和 `tests/postgres_acceptance.py` 启动隔离 PostgreSQL 18.7。两轮各 1 项通过。空闲会话被服务端关闭后，框架下一次查询取得新会话。事务写入后关闭其会话，事务内查询返回错误，后续查询使用新会话并确认未提交写入已回滚。复跑在验收夹具内将 `TEST_POSTGRES_URL` 传入 `TEST_POSTGRES_RECONNECT_URL`，设置 `REQUIRE_POSTGRES_RECONNECT=1`，运行 `cargo test --locked -p openrust-framework --test database_sql postgres_recovers_after_a_server_disconnect`。日志 `target/tmp/rel-v01-linux-tools/postgres-reconnect.log`。真实主从切换继续待验。

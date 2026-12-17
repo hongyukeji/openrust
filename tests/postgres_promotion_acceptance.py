@@ -1,24 +1,27 @@
-"""在隔离的 PostgreSQL 主备上验收同一写端地址的 Artisan 迁移。"""
+"""在隔离的 PostgreSQL 主备上验收同一地址的 HTTP 会话和 Artisan 迁移。"""
 
 import json
 import os
 import secrets
+import socket
 import subprocess
 import tempfile
 import time
 from contextlib import ExitStack
+from http.client import HTTPConnection
+from http.cookies import SimpleCookie
 from pathlib import Path
 
 from postgres_acceptance import DATA_DIR, DATABASE, LABEL, cleanup, docker, ready
 from support.backend_gate import BackendGate, serve_in_thread
 
 
-def wait_for(predicate):
+def wait_for(predicate, timeout_message):
     for _ in range(60):
         if predicate():
             return
         time.sleep(0.5)
-    raise RuntimeError("等待备库重放 WAL 超时")
+    raise RuntimeError(timeout_message)
 
 
 def sql(container, statement):
@@ -30,6 +33,27 @@ def port(container):
     host, number = docker("port", container, "5432/tcp").split(":")
     assert host == "127.0.0.1"
     return int(number)
+
+
+def get(http_port, path, headers=None):
+    http = HTTPConnection("127.0.0.1", http_port, timeout=12)
+    try:
+        http.request("GET", path, headers=headers or {})
+        response = http.getresponse()
+        response.read()
+        return response.status, response.headers
+    finally:
+        http.close()
+
+
+def stop_http(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
 
 
 def main():
@@ -67,7 +91,9 @@ def main():
             (app / directory).mkdir(parents=True, exist_ok=True)
         env = dict(os.environ, APP_BASE_PATH=str(app), APP_ENV="testing", APP_KEY="k" * 32,
                    APP_LOCALE="en", APP_FALLBACK_LOCALE="en", DB_CONNECTION="postgres",
-                   SESSION_DRIVER="array", CACHE_STORE="array", QUEUE_CONNECTION="sync",
+                   SESSION_DRIVER="database", SESSION_COOKIE="promotion_session",
+                   CACHE_STORE="array", QUEUE_CONNECTION="sync",
+                   APP_DISABLED_RUNNERS="queue,schedule,grpc,reverb", APP_HOME_URL="/up",
                    DATABASE_URL=f"postgresql://acceptance:{password}@127.0.0.1:{gate.server_address[1]}/{DATABASE}")
 
         def artisan(*arguments):
@@ -88,10 +114,39 @@ def main():
                          'exec gosu postgres postgres -c listen_addresses=\'*\'', timeout=60)
         ready(standby, lambda: False)
         assert sql(standby, "SELECT pg_is_in_recovery()") == "t"
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            http_port = listener.getsockname()[1]
+        http_log = stack.enter_context((app / "http.log").open("wb"))
+        process = subprocess.Popen(
+            [binary], cwd=app, stdout=http_log, stderr=subprocess.STDOUT,
+            env=dict(env, APP_HOST="127.0.0.1", APP_PORT=str(http_port)),
+        )
+        stack.callback(stop_http, process)
+
+        def http_ready():
+            if process.poll() is not None:
+                raise RuntimeError(f"HTTP 进程启动失败，退出码 {process.returncode}")
+            try:
+                return get(http_port, "/up")[0] == 200
+            except ConnectionRefusedError:
+                return False
+
+        wait_for(http_ready, "等待 HTTP 应用启动超时")
+        status, headers = get(http_port, "/", {"User-Agent": "before-promotion"})
+        assert status == 302, status
+        cookies = SimpleCookie()
+        for header in headers.get_all("Set-Cookie", []):
+            cookies.load(header)
+        cookie = "promotion_session=" + cookies["promotion_session"].coded_value
         sql(primary, "CREATE TABLE promotion_probe (id integer PRIMARY KEY); INSERT INTO promotion_probe VALUES (7)")
+        session_id = sql(primary, "SELECT id FROM sessions WHERE user_agent = 'before-promotion'")
+        assert session_id
         lsn = sql(primary, "SELECT pg_current_wal_lsn()")
-        wait_for(lambda: sql(standby, f"SELECT pg_last_wal_replay_lsn() >= '{lsn}'::pg_lsn") == "t")
+        wait_for(lambda: sql(standby, f"SELECT pg_last_wal_replay_lsn() >= '{lsn}'::pg_lsn") == "t",
+                 "等待备库重放 WAL 超时")
         assert sql(standby, "SELECT id FROM promotion_probe") == "7"
+        assert sql(standby, "SELECT id FROM sessions WHERE user_agent = 'before-promotion'") == session_id
         print("备库已重放基础备份之后产生的 WAL", flush=True)
         with gate.interrupted():
             docker("stop", primary, timeout=35)
@@ -99,6 +154,11 @@ def main():
             assert sql(standby, "SELECT pg_is_in_recovery()") == "f"
             with gate.mutex:
                 gate.upstream = ("127.0.0.1", port(standby))
+        assert process.poll() is None
+        status, _ = get(http_port, "/", {"Cookie": cookie, "User-Agent": "after-promotion"})
+        assert status == 302, status
+        assert sql(standby, "SELECT id FROM sessions WHERE user_agent = 'after-promotion'") == session_id
+        print("同一 HTTP 进程已在新主库更新原 Cookie 对应的会话", flush=True)
         artisan("migrate:status")
         artisan("migrate:rollback", "--step=1", "--force", "--no-interaction")
         assert int(sql(standby, "SELECT count(*) FROM migrations")) == initial_migrations - 1

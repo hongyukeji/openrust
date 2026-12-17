@@ -1,6 +1,6 @@
 # 当前交接
 
-P0-03 已补验 PostgreSQL 18.7 流复制、旧主库停机、备库提升及同一写端地址的 Artisan 迁移状态、回滚和重跑。常驻应用连接池的主备切换与 MySQL 主从提升仍待验。见[最低工具链账本](audits/rel-v01-msrv.md)。
+P0-03 已补验 PostgreSQL 18.7 流复制、旧主库停机和备库提升。同一 HTTP 进程通过原写端地址及原 Cookie 更新新主库中的同一会话，Artisan 迁移状态、回滚和重跑均通过。继续验证 MySQL 主从提升。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-03 已补验 PostgreSQL 18.7 原生连接的空闲断连、活动事务失败、数据回滚及后续会话恢复。WSL2、Rust 1.99.0、隔离 Docker 两轮通过。继续验证真实主从切换。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
