@@ -1423,6 +1423,7 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
 
     struct MigrationProbe {
         queue: Arc<dyn openrust::contracts::queue::Queue>,
+        redis: Arc<openrust::redis::connections::Connection>,
         repository: Arc<Repository>,
         observations: std::sync::Mutex<Vec<(JobsMigrated, u64, u64, u64)>>,
     }
@@ -1448,11 +1449,32 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
                     }
                 }
                 let counts = self.queue.metrics(Some(&batch.queue)).await.unwrap();
+                // 公开指标将过期租约计入待领量，直接读取物理队列以区分两次迁移。
+                let ready = self.redis.key("queues:migration");
+                let reserved = self.redis.key("queues:migration:reserved");
+                let pending = self
+                    .redis
+                    .command("LLEN", &[ready.as_bytes()])
+                    .await
+                    .unwrap();
+                let held = self
+                    .redis
+                    .command("ZCARD", &[reserved.as_bytes()])
+                    .await
+                    .unwrap();
+                let (openrust::redis::Value::Int(pending), openrust::redis::Value::Int(held)) =
+                    (pending, held)
+                else {
+                    panic!("Redis 未返回队列长度")
+                };
+                if !batch.payloads.is_empty() && self.observations.lock().unwrap().len() < 2 {
+                    assert_eq!((counts.pending, counts.reserved), (Some(2), Some(0)));
+                }
                 self.observations.lock().unwrap().push((
                     batch.clone(),
-                    counts.pending.unwrap(),
+                    pending.try_into().unwrap(),
                     counts.delayed.unwrap(),
-                    counts.reserved.unwrap(),
+                    held.try_into().unwrap(),
                 ));
                 // 迁移已经发生，监听器错误不能妨碍后续保留。
                 if batch.payloads.is_empty() {
@@ -1504,6 +1526,7 @@ async fn redis_migration_events_precede_reservation_and_preserve_newer_attempts(
     }
     let probe = Arc::new(MigrationProbe {
         queue: queue.clone(),
+        redis,
         repository: repository.clone(),
         observations: Default::default(),
     });
@@ -2117,7 +2140,11 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
         })
         .unwrap();
         Horizon::tag_for::<Receipt>(|payload| {
-            assert_eq!(payload.data()["envelope"]["subject"], "Receipt");
+            assert!(payload.data().get("envelope").is_none());
+            let ciphertext = payload.data()["email"].as_str().unwrap();
+            let mail: Value =
+                serde_json::from_slice(&Crypt::decrypt_string(ciphertext).unwrap()).unwrap();
+            assert_eq!(mail["draft"]["envelope"]["subject"], "Receipt");
             vec!["mail".into(), "mail".into()]
         })
         .unwrap();
