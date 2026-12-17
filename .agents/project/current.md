@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 已在 Windows x64 默认独立制品上补验待执行队列表迁移、幂等重跑、数据库 Worker 和 SQLite 备份恢复。恢复后旧程序通过 HTTP 及优雅关停。含新迁移源码的版本差异、完整预设和最终候选继续按发布矩阵验收。见[完整安装账本](audits/00-03/init-full.md)。
+
 P0-07 的 Windows x64 默认独立程序已通过 `05a6858e4` 至 `803ba3d61` 的同 Schema 升级与回退。隔离数据库用户、迁移记录和 `.env` 均与基线一致，三轮 HTTP 与优雅关停通过。见[完整安装账本](audits/00-03/init-full.md)。
 
 P0-02 已在 `d1bce39b3` 的 Linux ARM64 默认镜像上补验两类配置失败，覆盖容器主进程和 Artisan。Docker Desktop 模拟环境共通过五次独立容器调用，原生环境和最终候选仍待验。见[镜像账本](audits/08-04/docker.md)。
