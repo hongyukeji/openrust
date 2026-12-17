@@ -94,6 +94,9 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         .get("/typed-session/start", start)
         .middleware(rewrite_after_dispatch());
     router.get("/typed-session/read", read);
+    router
+        .get("/typed-session/probe", read)
+        .middleware_name("precognitive");
     router.get("/typed-session/keep", keep);
     router.get("/typed-session/rotate", rotate);
     router.get("/typed-session/invalidate", invalidate);
@@ -198,6 +201,36 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
     let id = &seeded_payload["id"];
     let token = &seeded_payload["token"];
     assert_eq!(token.as_str().unwrap().len(), 40);
+
+    let navigation = MakesHttpRequests::get(app, "/typed-session/start?page=3").await;
+    navigation.assert_ok();
+    for (header, value) in [
+        ("X-Requested-With", "XMLHttpRequest"),
+        ("Sec-Purpose", "prefetch;prerender"),
+        ("Precognition", "true"),
+    ] {
+        let probe = MakesHttpRequests::get(app, "/typed-session/probe?internal=1")
+            .with_cookies_from(&navigation)
+            .header(header, value)
+            .await;
+        if header == "Precognition" {
+            probe.assert_header("precognition", "true");
+        } else {
+            probe.assert_ok();
+        }
+    }
+    let previous = MakesHttpRequests::get(app, "/typed-session/read")
+        .with_cookies_from(&navigation)
+        .await;
+    previous
+        .assert_ok()
+        .assert_json_path("id", &navigation.json()["id"]);
+    assert!(
+        previous.json()["previous_url"]
+            .as_str()
+            .unwrap()
+            .ends_with("/typed-session/start?page=3")
+    );
 
     let kept = MakesHttpRequests::get(app, "/typed-session/keep")
         .with_cookies_from(&seeded)
