@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+Windows x64 使用 Rust 1.99.0 和锁定依赖复验主线 `28fd6441a` 的默认组合。复用 `0078fbab0` 隔离快照，核对框架生产源码和根清单及锁文件与目标提交一致，再按 Git 摘要核对四份测试源码。`middleware_functions` 3 项、`request_id` 2 项、`typed_request_validation` 7 项、`typed_session` 3 项全部通过。覆盖按值中间件的会话归还、短路及取消后句柄失效、请求标识共享、实际 TCP 请求的授权与校验、会话轮换写入失败及 Cookie 行为。守卫 `rel-win-owned-request-28fd`，日志见 `target/tmp/rel-win-http-0078fbab0/owned-request.log`。本轮采用默认配置，数据库会话与 Inertia 组合继续按各自验收范围跟踪。
+
 ## 2026-12-17 macOS HTTP 与会话复验
 
 - `53b984d4b` 验证明文 4096 字节可恢复，4097 字节建立新会话。生产配置在加密后超限时报告并发送，明文超限时报告并跳过会话 Cookie，两次均保留正文和 XSRF。`session_http` 20 项、`cookies` 6 项通过。`bc93d7648` 验证 `ValidRequest::into_parts` 写入后会话归还，预验证 204 和错误 422 不覆盖已有的标题。`typed_request_validation` 7 项、`axum_extractors` 1 项通过。启用 `inertia` 运行 `inertia_http`、`inertia_navigation`、`inertia_errors`、`inertia_validation` 共 21 项通过，包括片段响应替换、一次性闪存及重定向错误袋。
