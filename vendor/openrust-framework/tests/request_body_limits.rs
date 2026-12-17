@@ -471,9 +471,10 @@ async fn native_defaults_split_buffered_body_upload_and_multipart_text_budgets()
         .assert_json_exact(3 * MIB);
 
     let media = "multipart/form-data; boundary=body-limit";
+    let metadata = "label".len() + "file".len() + "sample.bin".len();
     for (ordinary, expected) in [
-        (2 * MIB, StatusCode::OK),
-        (2 * MIB + 1, StatusCode::PAYLOAD_TOO_LARGE),
+        (2 * MIB - metadata, StatusCode::OK),
+        (2 * MIB - metadata + 1, StatusCode::PAYLOAD_TOO_LARGE),
     ] {
         let mut body =
             b"--body-limit\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\n".to_vec();

@@ -1257,8 +1257,17 @@ impl Request {
     }
 
     pub(super) fn effective_body_limit(&self) -> Option<usize> {
-        self.explicit_body_limit(false)
-            .unwrap_or(Some(self.body_limit.unwrap_or(DEFAULT_BODY_BYTES)))
+        self.configured_limit(self.storage_upload)
+    }
+
+    fn configured_limit(&self, upload: bool) -> Option<usize> {
+        let default = if upload {
+            DEFAULT_UPLOAD_BYTES
+        } else {
+            DEFAULT_BODY_BYTES
+        };
+        self.explicit_body_limit(upload)
+            .unwrap_or(Some(self.body_limit.unwrap_or(default)))
     }
 
     fn buffer_limit(&self) -> usize {
@@ -1266,9 +1275,7 @@ impl Request {
     }
 
     fn upload_limit(&self) -> usize {
-        self.explicit_body_limit(true)
-            .unwrap_or(Some(self.body_limit.unwrap_or(DEFAULT_UPLOAD_BYTES)))
-            .unwrap_or(usize::MAX)
+        self.configured_limit(true).unwrap_or(usize::MAX)
     }
 
     fn declared_body_limit(&self) -> usize {
