@@ -39,8 +39,7 @@ fn cookie(response: &TestResponse) -> String {
         .to_owned()
 }
 
-#[tokio::test]
-async fn login_rotates_cookie_and_logout_revokes_it() {
+async fn application() -> TestApp {
     let mut app=TestApp::create(|b|b.with_config(|root,_|{
         std::fs::write(root.join("users.sqlite"),[]).unwrap();
         Ok([
@@ -61,7 +60,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .connection(None)
         .unwrap();
     db.statement(
-        "CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,password TEXT,remember_token TEXT)",
+        "CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT DEFAULT '用户',email TEXT,password TEXT,remember_token TEXT)",
         &[],
     )
     .await
@@ -86,6 +85,19 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
             .assert_successful();
         app.artisan(["admin:user", "1"]).await.assert_successful();
     }
+    app
+}
+
+#[tokio::test]
+async fn login_rotates_cookie_and_logout_revokes_it() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
     let session = app.get("/api/admin/v1/session").await.unwrap();
     session
         .assert_ok()
@@ -171,4 +183,151 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .assert_successful();
     app.artisan(["admin:user", "1"]).await.assert_successful();
+}
+
+struct Client {
+    cookie: String,
+    token: String,
+}
+impl Client {
+    fn request(&self, method: &str, path: &str, data: serde_json::Value) -> http::Request<Body> {
+        http::Request::builder()
+            .method(method)
+            .uri(format!("/api/admin/v1/{path}"))
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("cookie", &self.cookie)
+            .header("x-csrf-token", &self.token)
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    }
+    fn from(response: &TestResponse) -> Self {
+        response.assert_ok();
+        Self {
+            cookie: cookie(response),
+            token: response.json()["data"]["csrf_token"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        }
+    }
+    async fn login(app: &mut TestApp, email: &str) -> Self {
+        let guest = Self::from(&app.get("/api/admin/v1/session").await.unwrap());
+        Self::from(
+            &app.call(guest.request(
+                "POST",
+                "login",
+                json!({"email":email,"password":"session-fixture"}),
+            ))
+            .await
+            .unwrap(),
+        )
+    }
+}
+
+#[tokio::test]
+async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,email,password) SELECT 2,'reader@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let role = json!({"name":"读者","abilities":["admin.access","report.view_any"]});
+    app.call(admin.request("POST", "roles", json!({"name":"","abilities":[]})))
+        .await
+        .unwrap()
+        .assert_status(422);
+    app.call(admin.request(
+        "POST",
+        "roles",
+        json!({"name":"未知","abilities":["unknown"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
+    app.call(admin.request("POST", "roles", role.clone()))
+        .await
+        .unwrap()
+        .assert_status(201)
+        .assert_json_path("data.id", 2);
+    app.call(admin.request("GET", "roles", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.1.name", "读者");
+    app.call(admin.request("PUT", "roles/1", role.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("PUT", "roles/2/users/1", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("PUT", "roles/2/users/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("DELETE", "roles/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    let reader = Client::login(&mut app, "reader@example.test").await;
+    let members = app
+        .call(admin.request("GET", "roles/2/users?page=1", json!({})))
+        .await
+        .unwrap();
+    members
+        .assert_ok()
+        .assert_json_path("data", json!([{"id":2,"name":"用户"}]))
+        .assert_json_path("meta.total", 1);
+    app.call(reader.request("GET", "roles/2/users", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(reader.request("GET", "menus", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.0.resource", "reports");
+    app.call(reader.request("PUT", "roles/1/users/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(reader.request(
+        "PUT",
+        "roles/2",
+        json!({"name":"读者","abilities":["admin.roles.manage"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
+    app.call(admin.request(
+        "PUT",
+        "roles/2",
+        json!({"name":"读者","abilities":["admin.access"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(reader.request("GET", "menus", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data", json!([]));
+    app.call(admin.request("DELETE", "roles/2/users/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(reader.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("DELETE", "roles/2", json!({})))
+        .await
+        .unwrap()
+        .assert_status(204);
 }

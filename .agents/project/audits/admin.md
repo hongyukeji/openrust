@@ -29,3 +29,9 @@
 `c63118808` 的完整后台和纯 API 独立程序均完成上述 HTTP 验收。随后 `/me` 增加 `abilities`，`/menus` 按 `view_any` 过滤应用登记的资源，侧栏读取同一接口。资源在 Provider 启动后登记，因此在登记路由时装配每个资源的默认 Gate，已有 Gate 优先。同一请求按用户缓存数据库权限，下一次请求重新读取。
 
 两种 feature 组合各通过 4 项自动化测试，手工预览各跳过 1 项。文章夹具撤销 Gate 后菜单为空，列表返回 403。真实会话中 `admin:user` 给已有用户授予 `reports` 能力，删除 `report.view_any` 后同一 Cookie 再次请求菜单为空。前端构建、工作区格式和严格 Clippy 通过。菜单排序和层级偏好尚待接入。
+
+## 角色管理及成员分配
+
+在 `87c55d51d` 后增加 `roles` 列表、创建、更新、删除和 `roles/{role}/users` 成员查询。`PUT` 和 `DELETE roles/{role}/users/{user}` 分配和移除已有用户。内置管理员由命令管理。普通角色只能分配操作者持有的已注册能力，有成员时删除返回 409。
+
+完整和纯 API 包测试各通过 5 项，手工预览各跳过 1 项。`role_changes_apply_to_live_sessions_and_protect_administrators` 使用两个 SQLite 会话，覆盖未授权能力、内置角色保护、自行分配、跨账号授权、成员投影、权限变更、撤销和删除。工作区格式、严格 Clippy 及前端生产构建通过。使用 `tests/admin_install.py --preview 18747`，浏览器从工作台进入角色管理，创建仅有后台准入权限的审稿员，添加用户 2 并确认移除，表格刷新为空，控制台未报告错误。菜单分组、三库事务和并发冲突另验。

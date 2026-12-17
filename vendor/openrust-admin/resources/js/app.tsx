@@ -4,6 +4,7 @@ import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Form, Input, 
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
+import { Roles } from './roles'
 
 type Row = { id: number } & Record<string, string | number>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean }
@@ -153,21 +154,25 @@ function Admin() {
 function Dashboard() {
     const [schema, setSchema] = useState<Schema>()
     const [menus, setMenus] = useState<{ resource: string; label: string }[]>([])
+    const [abilities, setAbilities] = useState<string[]>()
     const [error, setError] = useState('')
     useEffect(() => {
         request<typeof menus>('menus').then(r => setMenus(r.data)).catch(e => setError(e.message))
-        if (resource) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        request<{abilities:string[]}>('me').then(r => setAbilities(r.data.abilities)).catch(e => setError(e.message))
+        if (resource && resource !== 'roles') request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
+    const navigation = abilities?.includes('admin.roles.manage') ? [...menus, {resource:'roles',label:'角色管理'}] : menus
     return <Layout style={{ minHeight: '100vh' }}>
         <Layout.Sider breakpoint="lg" collapsedWidth={0} width={220}>
             <div className="brand">OpenRust Admin</div>
             <Menu theme="dark" selectedKeys={[resource]} items={[
-                {key:'', label:<a href="/admin">工作台</a>}, ...menus.map(item => ({key:item.resource,label:<a href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</a>})),
+                {key:'', label:<a href="/admin">工作台</a>}, ...navigation.map(item => ({key:item.resource,label:<a href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</a>})),
             ]}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
-            <header><Typography.Title level={3}>{menus.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><SignOut/></header>
-            {error ? <Alert type="error" title={error}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> : null}
+            <header><Typography.Title level={3}>{navigation.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><SignOut/></header>
+            {error ? <Alert type="error" title={error}/> : resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
+                <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</Button>)}</Space>}
         </Layout.Content>
     </Layout>
 }

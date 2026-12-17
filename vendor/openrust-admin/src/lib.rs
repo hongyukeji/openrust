@@ -11,6 +11,7 @@ use serde_json::json;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod resource;
+mod role_api;
 mod roles;
 mod session;
 #[cfg(feature = "ui")]
@@ -57,6 +58,7 @@ fn api_group() -> RouteGroup {
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
+        role_api::routes(router);
         router.get("/me", me).name("admin.api.me");
         router
             .get("/menus", resource::menus)

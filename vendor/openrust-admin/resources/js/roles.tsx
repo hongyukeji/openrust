@@ -1,0 +1,87 @@
+import { useRef, useState } from 'react'
+import { Alert, App, Button, Checkbox, Drawer, Form, Input, InputNumber, Popconfirm, Space, Tag } from 'antd'
+import { ProTable, type ActionType } from '@ant-design/pro-components'
+
+type Role = { id: number; name: string; abilities: string[] }
+type User = { id: number; name: string }
+type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
+const labels: Record<string, string> = {
+    'admin.access': '进入后台', 'admin.roles.manage': '管理角色',
+    'admin.users.manage': '分配成员', 'admin.menus.manage': '管理菜单',
+}
+const label = (name: string) => labels[name] ?? name
+
+export function Roles({ abilities, request }: { abilities: string[]; request: Request }) {
+    const { message } = App.useApp()
+    const table = useRef<ActionType>(undefined)
+    const [editing, setEditing] = useState<Partial<Role>>()
+    const [members, setMembers] = useState<Role>()
+    const [saving, setSaving] = useState(false)
+    if (!abilities.includes('admin.roles.manage')) return <Alert type="warning" title="没有管理角色的权限"/>
+    async function mutate(path: string, method: string, values?: unknown) {
+        setSaving(true)
+        try {
+            await request(path, method, values)
+            setEditing(undefined)
+            await table.current?.reload()
+            message.success('操作成功')
+        } catch (e) { message.error((e as Error).message) }
+        finally { setSaving(false) }
+    }
+    return <>
+        <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
+            headerTitle="角色列表" toolBarRender={() => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>新增角色</Button>]}
+            request={async () => ({ data: (await request<Role[]>('roles')).data, success: true })}
+            onRequestError={e => message.error(e.message)} pagination={false}
+            columns={[
+                {title:'角色', dataIndex:'name'},
+                {title:'权限', render:(_, row) => <Space wrap>{row.abilities.map(key => <Tag key={key}>{label(key)}</Tag>)}</Space>},
+                {title:'操作', valueType:'option', render:(_, row) => row.name === 'administrator' ? '内置管理员' : <Space>
+                    <Button type="link" onClick={() => setEditing(row)}>编辑</Button>
+                    {abilities.includes('admin.users.manage') && <Button type="link" onClick={() => setMembers(row)}>成员</Button>}
+                    <Popconfirm title="确认删除角色？" description="请先移除角色成员。" onConfirm={() => mutate(`roles/${row.id}`, 'DELETE')}>
+                        <Button type="link" danger>删除</Button>
+                    </Popconfirm>
+                </Space>},
+            ]}/>
+        <Drawer open={!!editing} title={editing?.id ? '编辑角色' : '新增角色'} onClose={() => setEditing(undefined)} destroyOnHidden>
+            {editing && <Form layout="vertical" initialValues={editing} onFinish={values => mutate(editing.id ? `roles/${editing.id}` : 'roles', editing.id ? 'PUT' : 'POST', values)}>
+                <Form.Item label="角色名称" name="name" rules={[{required:true, whitespace:true, message:'请输入角色名称'}]}><Input maxLength={100}/></Form.Item>
+                <Form.Item label="权限" name="abilities" rules={[{required:true, type:'array', min:1, message:'请选择权限'}]}>
+                    <Checkbox.Group options={abilities.map(value => ({value,label:label(value)}))}/>
+                </Form.Item>
+                <Button type="primary" htmlType="submit" loading={saving}>保存</Button>
+            </Form>}
+        </Drawer>
+        <Drawer open={!!members} title={`${members?.name} · 成员`} onClose={() => setMembers(undefined)} destroyOnHidden>
+            {members && <Members role={members} request={request}/>}
+        </Drawer>
+    </>
+}
+
+function Members({ role, request }: { role: Role; request: Request }) {
+    const { message } = App.useApp()
+    const table = useRef<ActionType>(undefined)
+    const path = `roles/${role.id}/users`
+    async function change(id: number, method: string) {
+        try {
+            await request(`${path}/${id}`, method)
+            await table.current?.reload()
+            message.success('角色成员已更新')
+        } catch (e) { message.error((e as Error).message) }
+    }
+    return <>
+        <Form layout="inline" onFinish={({id}) => change(id, 'PUT')}>
+            <Form.Item name="id" rules={[{required:true,message:'请输入用户编号'}]}><InputNumber min={1} precision={0} placeholder="用户编号"/></Form.Item>
+            <Button type="primary" htmlType="submit">添加成员</Button>
+        </Form>
+        <ProTable<User> rowKey="id" actionRef={table} search={false} options={false} pagination={{pageSize:20,showSizeChanger:false}}
+            request={async ({current}) => {
+                const result = await request<User[]>(`${path}?page=${current ?? 1}`)
+                return {data:result.data,total:result.meta?.total,success:true}
+            }} onRequestError={e => message.error(e.message)} columns={[
+                {title:'编号',dataIndex:'id'}, {title:'姓名',dataIndex:'name'},
+                {title:'操作',valueType:'option',render:(_,row) => <Popconfirm title="确认移除成员？" onConfirm={() => change(row.id,'DELETE')}><Button type="link" danger>移除</Button></Popconfirm>},
+            ]}/>
+    </>
+}

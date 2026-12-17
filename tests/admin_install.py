@@ -37,6 +37,7 @@ def run(root, args):
     with sqlite3.connect(db) as connection:
         connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
                            ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
+        connection.execute("INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM users WHERE id=1")
     artisan('admin:user', '1')
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 

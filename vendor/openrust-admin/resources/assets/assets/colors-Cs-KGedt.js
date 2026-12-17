@@ -1,1 +1,0 @@
-import{$ as e,yt as t}from"./jsx-runtime-BoK4aW2Z.js";function n(t,n){return e.reduce((e,r)=>{let i=t[`${r}1`],a=t[`${r}3`],o=t[`${r}6`],s=t[`${r}7`];return{...e,...n(r,{lightColor:i,lightBorderColor:a,darkColor:o,textColor:s})}},{})}var r=e.map(e=>`${e}-inverse`);function i(n,i=!0){return i?[].concat(t(r),t(e)).includes(n):e.includes(n)}export{n,i as t};

@@ -1,0 +1,303 @@
+use crate::resource::{Registry, abilities};
+use openrust::{
+    contracts::validation::Validator as _,
+    database::{Transaction, query::Values},
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::Router,
+    support::facades::{App, Db, Validator},
+    validation::{Data, RuleSet},
+};
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub fn routes(router: &mut Router) {
+    router
+        .get("/roles", index)
+        .name("admin.api.roles.index")
+        .can("admin.roles.manage", &[]);
+    router
+        .post("/roles", save)
+        .name("admin.api.roles.store")
+        .can("admin.roles.manage", &[]);
+    router
+        .put("/roles/{role}", save)
+        .name("admin.api.roles.update")
+        .can("admin.roles.manage", &[]);
+    router
+        .delete("/roles/{role}", destroy)
+        .name("admin.api.roles.destroy")
+        .can("admin.roles.manage", &[]);
+    router
+        .get("/roles/{role}/users", members)
+        .name("admin.api.roles.members")
+        .can("admin.users.manage", &[]);
+    router
+        .put("/roles/{role}/users/{user}", assign)
+        .name("admin.api.roles.attach")
+        .can("admin.users.manage", &[]);
+    router
+        .delete("/roles/{role}/users/{user}", assign)
+        .name("admin.api.roles.detach")
+        .can("admin.users.manage", &[]);
+}
+
+fn members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = id(request, "role")?;
+        if !Db::table("admin_roles")?
+            .r#where("id", "=", role)
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(404).into());
+        }
+        let page = match request.query(Some("page"))? {
+            None => 1,
+            Some(value) => value
+                .as_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|v| *v > 0)
+                .ok_or_else(|| openrust::abort(422))?,
+        } as u64;
+        let mut query = Db::table("admin_role_users")?
+            .join_columns("users", "users.id", "=", "admin_role_users.user_id")
+            .r#where("admin_role_users.role_id", "=", role);
+        let total = query.clone_query().count_column("*").await?;
+        let rows = query
+            .select(["users.id", "users.name"])
+            .order_by_column("users.id", "asc")
+            .offset((page - 1) * 20)
+            .limit(20)
+            .get_rows()
+            .await?;
+        let mut users = Vec::new();
+        for row in rows {
+            users.push(
+                json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}),
+            );
+        }
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(users).with_meta(openrust::http::PageMeta {
+                page,
+                per_page: 20,
+                total,
+                total_pages: total.div_ceil(20),
+            }),
+        )
+    })
+}
+
+fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
+    request
+        .route(key)
+        .and_then(|s| s.parse().ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(|| openrust::abort(404).into())
+}
+
+fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let registered = App::make::<Registry>().await?.names();
+        let mut permissions: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+        for row in Db::table("admin_role_permissions")?
+            .order_by_column("ability", "asc")
+            .get_rows()
+            .await?
+        {
+            let ability = row.try_get::<String>("ability")?;
+            if registered.contains(&ability) {
+                permissions
+                    .entry(row.try_get("role_id")?)
+                    .or_default()
+                    .push(ability);
+            }
+        }
+        let mut roles = Vec::new();
+        for row in Db::table("admin_roles")?
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await?
+        {
+            let id = row.try_get::<i64>("id")?;
+            roles.push(json!({"id":id,"name":row.try_get::<String>("name")?,"abilities":permissions.remove(&id).unwrap_or_default()}));
+        }
+        Response::json(StatusCode::OK, ApiResult::success(roles))
+    })
+}
+
+// 修改、分配和删除共用角色锁，防止检查后替换权限。
+async fn editable(tx: &mut Transaction, role: i64, allowed: &[String]) -> Result<(), HttpError> {
+    let row = tx
+        .table("admin_roles")
+        .r#where("id", "=", role)
+        .lock_for_update()
+        .first_row()
+        .await?
+        .ok_or_else(|| openrust::abort(404))?;
+    if row.try_get::<String>("name")? == "administrator" {
+        return Err(openrust::abort(403).into());
+    }
+    let current = tx
+        .table("admin_role_permissions")
+        .r#where("role_id", "=", role)
+        .pluck::<String>("ability")
+        .await?;
+    if current.iter().any(|name| !allowed.contains(name)) {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(())
+}
+
+fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = request
+            .route("role")
+            .map(|_| id(request, "role"))
+            .transpose()?;
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        let rules = RuleSet::parse([
+            ("name", "required|string|max:100"),
+            ("abilities", "required|array|max:500"),
+            ("abilities.*", "required|string|max:150|distinct"),
+        ])?;
+        let input = Validator::make(Data::new(body)?, rules)?
+            .validate()
+            .await?
+            .into_value();
+        let name = input["name"].as_str().unwrap_or_default().trim();
+        if name.is_empty() || name.eq_ignore_ascii_case("administrator") {
+            return Err(openrust::abort(422).into());
+        }
+        let requested = serde_json::from_value::<BTreeSet<String>>(input["abilities"].clone())
+            .map_err(|_| openrust::abort(422))?;
+        let allowed = abilities(request).await?;
+        if requested.iter().any(|key| !allowed.contains(key)) {
+            return Err(openrust::abort(403).into());
+        }
+        let mut tx = Db::begin_transaction().await?;
+        if let Some(role) = role {
+            editable(&mut tx, role, &allowed).await?;
+        }
+        let mut conflicts = tx.table("admin_roles").r#where("name", "=", name);
+        if let Some(role) = role {
+            conflicts = conflicts.r#where("id", "!=", role);
+        }
+        if conflicts.exists().await? {
+            return Err(openrust::abort(409).into());
+        }
+        let values = Values::new().set("name", name.to_owned());
+        let id = if let Some(role) = role {
+            tx.table("admin_roles")
+                .r#where("id", "=", role)
+                .update(values)
+                .await?;
+            tx.table("admin_role_permissions")
+                .r#where("role_id", "=", role)
+                .delete()
+                .await?;
+            role
+        } else {
+            tx.table("admin_roles").insert_get_id(values, "id").await?
+        };
+        let rows: Vec<_> = requested
+            .into_iter()
+            .map(|ability| {
+                BTreeMap::from([
+                    ("role_id".to_owned(), id.into()),
+                    (
+                        "ability".to_owned(),
+                        openrust::database::Value::from(ability),
+                    ),
+                ])
+            })
+            .collect();
+        tx.table("admin_role_permissions")
+            .insert(rows.as_slice())
+            .await?;
+        tx.commit().await?;
+        Response::json(
+            if role.is_some() {
+                StatusCode::OK
+            } else {
+                StatusCode::CREATED
+            },
+            ApiResult::success(json!({"id":id})),
+        )
+    })
+}
+
+fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = id(request, "role")?;
+        let user = id(request, "user")?;
+        let actor = openrust::auth::user_id(request)
+            .await?
+            .ok_or_else(openrust::auth::unauthenticated)?
+            .0;
+        if actor == user {
+            return Err(openrust::abort(403).into());
+        }
+        let allowed = abilities(request).await?;
+        let mut tx = Db::begin_transaction().await?;
+        editable(&mut tx, role, &allowed).await?;
+        if tx
+            .table("users")
+            .select(["id"])
+            .r#where("id", "=", user)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .is_none()
+        {
+            return Err(openrust::abort(404).into());
+        }
+        let links = tx.table("admin_role_users");
+        if request.method() == "DELETE" {
+            links
+                .r#where("role_id", "=", role)
+                .r#where("user_id", "=", user)
+                .delete()
+                .await?;
+        } else {
+            links
+                .insert_or_ignore(&[BTreeMap::from([
+                    ("role_id".into(), role.into()),
+                    ("user_id".into(), user.into()),
+                ])])
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}
+
+fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = id(request, "role")?;
+        let allowed = abilities(request).await?;
+        let mut tx = Db::begin_transaction().await?;
+        editable(&mut tx, role, &allowed).await?;
+        if tx
+            .table("admin_role_users")
+            .r#where("role_id", "=", role)
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(409).into());
+        }
+        tx.table("admin_role_permissions")
+            .r#where("role_id", "=", role)
+            .delete()
+            .await?;
+        tx.table("admin_roles")
+            .r#where("id", "=", role)
+            .delete()
+            .await?;
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}
