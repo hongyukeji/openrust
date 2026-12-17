@@ -1132,6 +1132,29 @@ def check_hint_retention(binary, env, driver, sql):
     assert sql("SELECT COUNT(*) FROM jobs") == "0"
     assert sql("SELECT COUNT(*) FROM webhook_calls") == before
     assert "已清理 0 条" in command(binary, env, *command_args, f"--scope={scope}")
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    # 同一批提示可能先被收尾再删除，也可能被直接删除。两种操作各自只能计数一次。
+    for suffix in range(7, 15):
+        insert_hint(suffix, "pending" if suffix % 2 else "running", 1)
+    barrier = Barrier(4)
+
+    def compete(args):
+        barrier.wait(timeout=10)
+        result = command(binary, env, *args)
+        match = re.search(r"已(?:收尾|清理) (\d+) 条", result)
+        assert match, result
+        return int(match[1])
+
+    prune = (*command_args, f"--scope={scope}")
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        counts = list(executor.map(compete, [recover, recover, prune, prune]))
+    assert sum(counts[:2]) <= 8 and sum(counts[2:]) == 8, counts
+    assert sql("SELECT COUNT(*) FROM webhook_hints") == "5"
+    assert [status(i) for i in (1, 3, 4, 6)] == ["running", "pending", "failed", "running"]
+    assert "已收尾 0 条" in command(binary, env, *recover)
+    assert "已清理 0 条" in command(binary, env, *prune)
     denied = subprocess.run([str(binary), "artisan", *command_args, f"--scope={scope}",
                              "--verification-audit"], env=env, capture_output=True, timeout=15)
     assert denied.returncode != 0
