@@ -728,6 +728,9 @@ def check_mass_pruning(binary, env, root, driver, sql):
     hard = "fixture::MassEntry"
     soft = "fixture::SoftMassEntry"
     model = ("model:prune", "--model=" + hard, "--model=" + soft, "--chunk=1")
+    original = sql("SELECT * FROM fixture_mass_entries ORDER BY id")
+    assert "已回滚批量清理" in command(binary, env | {"FIXTURE_MASS_PRUNE": "1"}, "webhooks:mass-prune-rollback")
+    assert sql("SELECT * FROM fixture_mass_entries ORDER BY id") == original
     preview = command(binary, current, *model, "--pretend")
     assert f"[{hard}] 可清理 3 条" in preview and f"[{soft}] 可清理 1 条" in preview, preview
     assert not event_log.exists()

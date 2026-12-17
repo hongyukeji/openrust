@@ -99,6 +99,25 @@ pub(super) async fn register(app: &Application) -> ProviderResult {
 
 pub(super) fn commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.command_with(
+        "webhooks:mass-prune-rollback",
+        AsyncCommandCallback::new(|app, _, output| {
+            Box::pin(async move {
+                use openrust::database::{DatabaseError, transaction};
+                const ROLLBACK: &str = "验证批量清理回滚";
+                let result: DatabaseResult<()> = transaction(async |tx| {
+                    assert_eq!(MassEntry::<false>::prune_all(app, 1).await.unwrap(), 3);
+                    assert_eq!(MassEntry::<true>::prune_all(app, 1).await.unwrap(), 2);
+                    assert_eq!(tx.table("fixture_mass_entries").count().await?, 3);
+                    Err(DatabaseError::InvalidQuery(ROLLBACK))
+                })
+                .await;
+                assert!(matches!(result, Err(DatabaseError::InvalidQuery(ROLLBACK))));
+                output.info("已回滚批量清理");
+                Ok(0)
+            })
+        }),
+    )?;
+    artisan.command_with(
         "webhooks:mass-prune",
         AsyncCommandCallback::new(|app, _, output| {
             Box::pin(async move {

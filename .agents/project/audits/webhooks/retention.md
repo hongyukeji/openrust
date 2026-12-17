@@ -36,6 +36,8 @@ Webhook 包注册 `openrust_webhook_client::models::WebhookCall`，默认应用�
 
 ## 模型批量清理 {#mass-prunable}
 
+2026-12-17 `tests/webhooks_routes_acceptance.py` 使用 `webhook-client,webhook-server` 联合应用在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 通过。`delete_pruning_batch` 要求绑定连接的查询，查询回调完成后恢复原执行器。独立 Artisan 命令在 `database::transaction` 内调用两种模型的 `prune_all`，普通模型删除三条，软删除模型永久删除两条。事务中确认剩余三条，主动回滚后独立连接读取全部八条并逐字段比对。随后正常清理及进度事件通过。每库公开路由部分另通过 148 个 HTTP 请求和 89 次独立 Worker。工作区格式、严格 Clippy 和联合应用严格 Clippy 通过。
+
 新增 `MassPrunable`、`ModelPruners::register_mass_prunable::<M>()` 和直接调用入口。批量执行在初始查询保留正数 limit，空或零 limit 取命令批次。普通模型使用带已应用作用域的查询，软删除模型按固定 Eloquent 永久删除语义直接使用显式条件。预演包含软删除记录并应用其余全局作用域，所以预演与软删除模型的实际永久删除范围可能不同。批量没有实例化或单条回调，按原生 SQL 报告的删除数逐批派发 `ModelsPruned`，零删除终止。Webhooks 继续使用存储策略维护范围、租约和附件事务。[固定 MassPrunable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/MassPrunable.php) · [固定 Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
 
 Rust 复用同一连接与候选查询，保留显式写入限制。查询回调把删除上限取消或设零时返回错误。已有 MySQL 联结限量写入限制继续生效。SQL Server 的批量联结和正偏移在发出 SQL 前拒绝，该驱动未做本批实机验收。PostgreSQL 继承及分区表中 `ctid` 只在所属物理表内标识行位置，限量更新和删除改用 `(tableoid, ctid)`，避免相同行位置匹配另一个分区。[PostgreSQL 18 系统列](https://www.postgresql.org/docs/18/ddl-system-columns.html)
