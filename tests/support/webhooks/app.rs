@@ -610,7 +610,13 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
         hint: &'a openrust_webhook_client::hints::WebhookHint,
     ) -> HttpFuture<'a, openrust_webhook_client::Result<bool>> {
         Box::pin(async move {
-            if std::env::var_os("FIXTURE_HINT_EXPIRE_ON_CHECK").is_some() {
+            let transition = match std::env::var("FIXTURE_HINT_TRANSITION").as_deref() {
+                Ok("replace") => Some(("task_id", "replacement".into())),
+                Ok("settle") => Some(("status", "completed".into())),
+                Ok("expire") => Some(("expires_at", 0_i64.into())),
+                _ => None,
+            };
+            if let Some((column, value)) = transition {
                 let changed = self
                     .0
                     .as_ref()
@@ -619,11 +625,14 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
                     .r#where("id", "=", hint.id())
                     .r#where("status", "=", "running")
                     .update(openrust::database::query::Record::from([(
-                        "expires_at".to_owned(),
-                        0_i64.into(),
+                        column.to_owned(),
+                        value,
                     )]))
                     .await?;
                 assert_eq!(changed, 1);
+            }
+            if std::env::var_os("FIXTURE_HINT_CHECK_ERROR").is_some() {
+                return Err(openrust_webhook_client::Error::HintProcessingFailed);
             }
             Ok(hint.task_id() == "local-task"
                 && hint.scope() == "webhook-acceptance"

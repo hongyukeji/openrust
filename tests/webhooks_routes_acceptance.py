@@ -938,9 +938,9 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
         finally:
             connection.close()
 
-    def worker(marker, **extra):
+    def worker(marker, queue="webhook-hints", **extra):
         command(binary, env | {"FIXTURE_HINT_MARKER": str(root / marker), **extra},
-                "queue:work", "database", "--queue=webhook-hints", "--once")
+                "queue:work", "database", f"--queue={queue}", "--once")
 
     with (root / "hint-missing-queue.log").open("w+") as log:
         broken = http_helpers["serve"](binary, env | {"DB_QUEUE_TABLE": "missing_hint_jobs"}, log)
@@ -979,7 +979,8 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             worker("hint-handled")
             claim = sql("SELECT claim_key FROM webhook_hints WHERE status='completed'")
             assert claim == expected_claim
-            worker("hint-duplicate")
+            write_database(driver, sql, "UPDATE jobs SET queue='other-hints'")
+            worker("hint-duplicate", queue="other-hints")
             assert sql("SELECT claim_key FROM webhook_hints WHERE status='completed'") == claim
             assert (root / "hint-handled").read_text() == "local-task"
             assert not (root / "hint-duplicate").exists()
@@ -988,7 +989,7 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             write_database(driver, sql,
                            "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
                            "SELECT queue,payload,0,NULL,available_at,created_at FROM jobs")
-            worker("hint-expired-on-check", FIXTURE_HINT_EXPIRE_ON_CHECK="1")
+            worker("hint-expired-on-check", FIXTURE_HINT_TRANSITION="expire")
             assert not (root / "hint-expired-on-check").exists()
             assert sql("SELECT COUNT(*) FROM webhook_hints WHERE status='expired'") == "1"
             # 复用剩余的同载荷任务，覆盖领取前已过期的分支。
@@ -999,6 +1000,26 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             send(target, 202)
             worker("hint-revoked", FIXTURE_HINT_REVOKED="1")
             assert not (root / "hint-revoked").exists()
+            # 复用已登记的提示与相同回执，逐次改变领取期间的写库状态。
+            for marker, transition, flags, expected in [
+                ("expired-revoked", "expire", {"FIXTURE_HINT_REVOKED": "1"}, "expired"),
+                ("expired-error", "expire", {"FIXTURE_HINT_CHECK_ERROR": "1"}, "expired"),
+                ("replaced", "replace", {}, "running"),
+                ("settled", "settle", {"FIXTURE_HINT_CHECK_ERROR": "1"}, "completed"),
+            ]:
+                write_database(driver, sql,
+                               f"UPDATE webhook_hints SET status='pending',task_id='local-task',"
+                               f"expires_at={int(time.time()) + 300} WHERE id='{stored_id}'")
+                payload = json.dumps(wire, separators=(",", ":")).replace("'", "''")
+                write_database(driver, sql,
+                               "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
+                               f"VALUES ('other-hints','{payload}',0,NULL,0,0)")
+                job = sql("SELECT id FROM jobs WHERE queue='other-hints'")
+                identity = json.dumps(["database", "other-hints", job, 1], separators=(",", ":"))
+                worker(marker, queue="other-hints", FIXTURE_HINT_TRANSITION=transition, **flags)
+                assert sql(f"SELECT claim_key FROM webhook_hints WHERE id='{stored_id}'") == hashlib.sha256(identity.encode()).hexdigest()
+                assert sql(f"SELECT status FROM webhook_hints WHERE id='{stored_id}'") == expected
+                assert not (root / marker).exists()
             assert sql("SELECT status FROM webhook_hints ORDER BY status").splitlines() == [
                 "completed", "expired", "ignored",
             ]
@@ -1025,7 +1046,7 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
     assert outcomes == {
         "invalid_signature": 4, "failed": 2, "unverified_hint": 4, "rate_limited": 1, "accepted": 1,
     }, outcomes
-    print(f"{driver}: 无签名提示 12 个真实 HTTP、5 次 Worker；限额、签名和范围隔离、入队回滚、重复、过期及撤销通过")
+    print(f"{driver}: 无签名提示 12 个真实 HTTP、10 次 Worker，跨队列、过期、撤销、替换及终态保护通过")
 
 
 def check_hint_retention(binary, env, driver, sql):
@@ -1889,6 +1910,10 @@ def main():
   else:env.pop("DB_URL",None)
   sql=lambda query:helpers["database_rows"](helpers["database_container"](),query).strip()
   command(binary,env,"migrate","--force")
+  if os.environ.get("WEBHOOK_HINTS_ONLY") == "1":
+   check_unverified_hints(binary,env,root,port,driver,sql)
+   check_hint_retention(binary,env,driver,sql)
+   return
   check_instance_pruning(binary,env,root,driver,sql)
   check_mass_pruning(binary,env,root,driver,sql)
   for phase in ("plain","cached","unique"):
@@ -1920,7 +1945,7 @@ def main():
       if host:headers["Host"]=host
       connection=http.client.HTTPConnection("127.0.0.1",port,timeout=10)
       try:
-       if status==413 and content_type!="application/json":
+       if status==413:
         # 以 Expect 预检大正文；读取真实 413，不把早期拒绝造成的写端 BrokenPipe 当验收。
         connection.putrequest(method,path)
         for key,value in headers.items():connection.putheader(key,value)
