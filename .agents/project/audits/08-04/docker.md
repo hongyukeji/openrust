@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-03／P0-09 使用 `cc91033ef` 的 Linux x86_64 默认镜像，在 Docker Desktop 复验隔离 MySQL 和 PostgreSQL 断连恢复。MySQL 启用 `offline_mode`，PostgreSQL 禁止目标库的新连接并终止现有会话。两组依赖数据库会话的首页均返回 HTTP 500，恢复数据库连接后同一应用 PID 的首页返回 200。两库仍各有三条迁移记录，Docker 关停状态为 0。守卫 `rel-cc910-mysql-outage` 与 `rel-cc910-postgres-outage` 均退出 0，日志位于 `target/tmp/rel-v01-docker-cc91033ef/{mysql,postgres}-outage.log`。
+
 P0-09 使用 `cc91033ef` Linux x86_64 默认镜像及同一 Git 归档的 Compose 配置，在 Docker Desktop 通过五服务部署及恢复验收。PostgreSQL、MySQL、Redis、应用和 Nginx 均达到 `healthy`，Redis 返回 `PONG`。通过回环随机端口向 Nginx 发送带公开 Host 的请求，`/up` 返回 200。停止应用后 Nginx 健康检查转为 `unhealthy`，应用重启后恢复健康，代理再次返回 200，PostgreSQL 仍保留三条迁移记录。隔离容器、网络和卷已清查回收。守卫 `rel-cc910-compose`，日志 `target/tmp/rel-v01-docker-cc91033ef/compose.log`。
 
 P0-09 使用 `cc91033ef` Linux x86_64 默认镜像连接隔离 PostgreSQL 18。设置 `APP_URL=https://release.example.test:8443/app` 后，经镜像默认入口首次启动及 `docker start` 重启均通过镜像健康检查。携带公开 Host 的首页请求两次返回 200，数据库始终保留三条迁移记录，两次 `docker stop` 均退出 0。构建守卫 `rel-cc910-default-entrypoint`，日志 `target/tmp/rel-v01-docker-cc91033ef/default-entrypoint.log`。本次覆盖 Docker Desktop 上的默认部署路径。
