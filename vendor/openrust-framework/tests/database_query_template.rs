@@ -1463,8 +1463,18 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
         manager.purge("reporting")?;
         let mut copied = manager.configuration("primary")?;
         assert_eq!(copied.max_connections, 1);
+        let original_primary = manager.default_connection()?;
         copied.max_connections = 2;
         assert_eq!(manager.configuration("primary")?.max_connections, 1);
+        manager.add_connection("primary", copied.clone())?;
+        assert_eq!(
+            manager
+                .default_connection()?
+                .configuration()
+                .max_connections,
+            2
+        );
+        assert_eq!(original_primary.configuration().max_connections, 1);
         manager.add_connection("copy", copied)?;
         assert_eq!(manager.configuration("copy")?.max_connections, 2);
         assert_eq!(

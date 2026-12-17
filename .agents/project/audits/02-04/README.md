@@ -68,7 +68,7 @@ LR-03 连接事务迁移裁决：7837d40d8 db/neutral.rs:273 的 Connection::tra
 
 对照 7837d40d8 db/literal.rs 与 tests/database_queries.rs，新增 db::Literal、Connection::escape，复用查询方言并扩展 SQL Server Unicode 文本和字节。Schema 二进制默认值接入同一渲染器；database_query_template.rs 已增加文本、二进制、负数、NULL 及非法输入断言。三库与实际 Schema 建表尚待验收。
 
-7837d40d8 db/neutral.rs:216、db/connection.rs:444：Connection 增加 configuration、driver_name、server_version 和 close。克隆共享关闭状态，取消等待不重新借出，disconnect 允许重建但不撤销管理器关闭。use_write_connection_when_reading 返回 &Self。database_query_template 已加三库版本查询及 SQLite 借用/克隆/重连断言；尚未编译或实测。
+7837d40d8 db/neutral.rs:216、db/connection.rs:444：Connection 增加 configuration、driver_name、server_version 和 close。克隆共享关闭状态，取消等待不重新借出，disconnect 允许重建但不撤销管理器关闭。use_write_connection_when_reading 返回 &Self。三库的版本查询、配置快照和 SQLite 连接关闭与重连已有实测证据。见[最低工具链账本](../rel-v01-msrv.md)。
 
 PostgreSQL 分批读取：ordinary_cursor_observes_first_response_and_resumes_listeners 在第 1001 行触发除零并断言应用 SQL、调用行及一次通知。待以 TEST_DATABASE_PRECISION_URL 实测。
 

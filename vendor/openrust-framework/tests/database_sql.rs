@@ -1442,7 +1442,7 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     refused.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let invalid = refused.local_addr().unwrap().to_string();
     let mut good_write = base.clone();
-    let postgres = base.scheme() == "postgres";
+    let postgres = matches!(base.scheme(), "postgres" | "postgresql");
     if postgres {
         base.query_pairs_mut()
             .append_pair("application_name", "endpoint-reader");
@@ -1509,14 +1509,15 @@ async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
             .await
             .is_err()
     );
-    assert!(
-        manager
-            .connection(Some("unavailable::write"))
-            .unwrap()
-            .scalar("SELECT 1", &[])
-            .await
-            .is_ok()
-    );
+    let writer = manager.connection(Some("unavailable::write")).unwrap();
+    let expected = writer
+        .query("SELECT version()")
+        .scalar::<String>()
+        .await
+        .unwrap()
+        .unwrap();
+    let split = manager.connection(Some("unavailable")).unwrap();
+    assert_eq!(split.server_version().await.unwrap(), expected);
 }
 
 #[tokio::test]
