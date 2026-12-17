@@ -1,0 +1,12 @@
+use openrust::database::{
+    DatabaseResult,
+    eloquent::{Builder, Model, Scope},
+};
+
+pub struct {{class}};
+
+impl<M: Model> Scope<M> for {{class}} {
+    fn apply(&self, _query: &mut Builder<'_, M>) -> DatabaseResult<()> {
+        Ok(())
+    }
+}

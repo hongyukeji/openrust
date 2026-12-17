@@ -100,6 +100,9 @@ pub(crate) enum Stub {
     Class,
     InvokableClass,
     Exception,
+    Cast,
+    InboundCast,
+    Scope,
     Enum,
     IntEnum,
     StringEnum,
@@ -160,6 +163,9 @@ impl Stub {
         Self::Class,
         Self::InvokableClass,
         Self::Exception,
+        Self::Cast,
+        Self::InboundCast,
+        Self::Scope,
         Self::Enum,
         Self::IntEnum,
         Self::StringEnum,
@@ -276,6 +282,18 @@ impl Stub {
             Self::ApiNestedSingletonController => (
                 "controller.nested.singleton.api.rs.stub",
                 include_str!("../foundation/console/stubs/controller.actions.rs.stub"),
+            ),
+            Self::Cast => (
+                "cast.rs.stub",
+                include_str!("../foundation/console/stubs/cast.rs.stub"),
+            ),
+            Self::InboundCast => (
+                "cast.inbound.rs.stub",
+                include_str!("../foundation/console/stubs/cast.inbound.rs.stub"),
+            ),
+            Self::Scope => (
+                "scope.rs.stub",
+                include_str!("../foundation/console/stubs/scope.rs.stub"),
             ),
             Self::Exception => (
                 "exception.rs.stub",

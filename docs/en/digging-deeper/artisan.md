@@ -713,6 +713,9 @@ Artisan generates Rust structs, traits and enums. Declare the resulting modules 
 
 ```sh
 ./artisan make:class Report
+./artisan make:cast Money
+./artisan make:cast Token --inbound
+./artisan make:scope Active
 ./artisan make:class SendReport --invokable
 ./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
@@ -721,6 +724,8 @@ Artisan generates Rust structs, traits and enums. Declare the resulting modules 
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:cast` creates a read and write cast in `app/casts/`. Use `--inbound` for a write-only cast. The templates pass values through unchanged. `make:scope` writes to `app/models/scopes/` if `app/models/` exists and to `app/scopes/` otherwise. Add query constraints in `apply`, then register the scope on your model.
 
 `make:exception` generates a type implementing `std::error::Error` in `app/exceptions/`. Declare the module and import the type, then call `exceptions.report(PaymentFailed::report).render(PaymentFailed::render);` inside `with_exceptions` to register both optional methods. If you omit a flag, skip its registration call too.
 

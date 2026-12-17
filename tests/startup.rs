@@ -1207,6 +1207,30 @@ fn artisan_generates_rust_types_with_reference_namespaces_and_options() {
             .code(),
         Some(1)
     );
+    assert!(run(&root.0, &["make:scope", "Active"]).status.success());
+    assert!(root.0.join("app/scopes/active.rs").is_file());
+    fs::create_dir_all(root.0.join("app/models")).unwrap();
+    assert!(
+        run(&root.0, &["make:scope", "Billing/Active"])
+            .status
+            .success()
+    );
+    assert!(root.0.join("app/models/scopes/billing/active.rs").is_file());
+    let cast = root.0.join("app/casts/money.rs");
+    assert!(run(&root.0, &["make:cast", "Money"]).status.success());
+    assert!(
+        fs::read_to_string(&cast)
+            .unwrap()
+            .contains("impl CastsAttributes for Money")
+    );
+    assert!(
+        run(&root.0, &["make:cast", "Money", "--inbound", "-f"])
+            .status
+            .success()
+    );
+    let inbound = fs::read_to_string(cast).unwrap();
+    assert!(inbound.contains("impl CastsInboundAttributes for Money"));
+    assert!(!inbound.contains("impl CastsAttributes"));
     let args = ["make:class", "Reports/SendReport.rs", "-i"];
     let outcomes = std::thread::scope(|scope| {
         let first = scope.spawn(|| run(&root.0, &args));

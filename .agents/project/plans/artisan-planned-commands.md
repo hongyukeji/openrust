@@ -1,6 +1,6 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 15 项。剩余 6 项已有替代入口，保留占位。
+2026-12-17 已实现 17 项。剩余 4 项已有替代入口，保留占位。
 
 ## 基线与建议
 
@@ -23,14 +23,14 @@
 | `db` | 有替代，待开发者决策 | 使用 `psql`、`mysql` 或 `sqlite3`。 |
 | `docs` | 有替代，待开发者决策 | 直接访问开发者文档站。 |
 | `config:publish` | 有替代，待开发者决策 | 套件使用 `vendor:publish --tag=…`，应用配置在 `config/` 维护。 |
-| `make:cast` | 有替代，待开发者决策 | 用 Rust 类型和转换实现。需要普通类型骨架时用 `make:class`。 |
+| `make:cast` | 已实现 | 生成模型读写转换器，`--inbound` 仅生成写入转换。 |
 | `make:channel` | 有替代，待开发者决策 | 在 `routes/channels.rs` 声明频道和授权处理器，未装配广播路由时用 `install:broadcasting`。 |
 | `make:config` | 已实现 | `config:make` 生成配置模块并在 `config/mod.rs` 登记。 |
 | `make:exception` | 已实现 | 生成标准错误类型，支持 `--report`、`--render` 和 `--force`。 |
 | `make:queue-batches-table` | 已实现 | `queue:batches-table` 生成批次和明细表迁移。 |
 | `make:queue-failed-table` | 已实现 | `queue:failed-table` 生成失败任务表迁移。 |
 | `make:queue-table` | 已实现 | `queue:table` 生成待处理任务表迁移。 |
-| `make:scope` | 有替代，待开发者决策 | 在模型声明查询作用域，业务查询按分层规范落入 Repository。 |
+| `make:scope` | 已实现 | 生成实现 `Scope<M>` 的查询作用域。 |
 | `make:session-table` | 已实现 | `session:table` 生成会话表迁移。 |
 | `make:view` | 已实现 | 创建 Blade 或 HTML 视图，支持自定义 `stubs/view.stub`。 |
 

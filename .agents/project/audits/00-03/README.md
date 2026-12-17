@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 模型属性转换与作用域生成器
+
+2026-12-17 macOS 上 `cargo test --locked -p openrust --test startup artisan_generates_rust_types` 通过，覆盖默认与仅写入转换、作用域目录回退和嵌套路径。独立 Rust 程序编译实际生成的 `Money`、`Token` 和 `Active`，验证缺失属性返回空值、整数读取和单列写入。工作区格式与严格 Clippy 通过。
+
 ## 异常生成器
 
 2026-12-17 对照固定 PHP `ExceptionMakeCommand`，macOS 运行 `cargo test --locked -p openrust --test startup artisan_generates_rust_types` 通过。覆盖四种报告与渲染组合、嵌套路径、显式覆盖与重复失败。独立 Rust 消费者编译生成的 `Billing/PaymentFailed`，向 `Exceptions` 注册两个方法并检查错误消息和 `ReportDecision::Continue`。工作区格式与严格 Clippy 通过。

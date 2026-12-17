@@ -714,6 +714,9 @@ Artisan 可生成 Rust 结构体、trait 和枚举。使用生成的类型前请
 
 ```sh
 ./artisan make:class Report
+./artisan make:cast Money
+./artisan make:cast Token --inbound
+./artisan make:scope Active
 ./artisan make:class SendReport --invokable
 ./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
@@ -722,6 +725,8 @@ Artisan 可生成 Rust 结构体、trait 和枚举。使用生成的类型前请
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:cast` 在 `app/casts/` 生成读写转换器，`--inbound` 仅生成写入方法。模板原样传递输入值。`make:scope` 在已有 `app/models/` 时写入 `app/models/scopes/`，否则写入 `app/scopes/`。在 `apply` 中添加查询条件，再为模型注册该作用域。
 
 `make:exception` 在 `app/exceptions/` 生成实现 `std::error::Error` 的类型。声明模块并导入类型后，在 `with_exceptions` 闭包中用 `exceptions.report(PaymentFailed::report).render(PaymentFailed::render);` 注册两个可选方法。省略某个选项时也省略对应的注册调用。
 

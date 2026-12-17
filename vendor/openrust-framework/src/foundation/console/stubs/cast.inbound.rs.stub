@@ -1,0 +1,15 @@
+use openrust::database::{
+    DatabaseResult, Value,
+    eloquent::{
+        Attributes,
+        casts::{CastWrite, CastsInboundAttributes},
+    },
+};
+
+pub struct {{class}};
+
+impl CastsInboundAttributes for {{class}} {
+    fn set(&self, _name: &str, value: Value, _attributes: &Attributes) -> DatabaseResult<CastWrite> {
+        Ok(CastWrite::Value(value))
+    }
+}

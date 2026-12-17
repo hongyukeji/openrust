@@ -14,6 +14,8 @@ use crate::{
 
 #[derive(Clone, Copy)]
 enum Kind {
+    Cast,
+    Scope,
     Exception,
     Class,
     Interface,
@@ -23,6 +25,8 @@ enum Kind {
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     for (kind, name, description) in [
+        (Kind::Cast, "make:cast", "创建模型属性转换类型"),
+        (Kind::Scope, "make:scope", "创建模型查询作用域"),
         (Kind::Exception, "make:exception", "创建应用异常类型"),
         (Kind::Class, "make:class", "Create a new class"),
         (Kind::Interface, "make:interface", "Create a new interface"),
@@ -34,6 +38,12 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .arg(Arg::new("name").required(true).help("The name of the type"))
             .arg(flag("force", 'f', "Replace an existing file"));
         let syntax = match kind {
+            Kind::Cast => syntax.arg(
+                Arg::new("inbound")
+                    .long("inbound")
+                    .action(ArgAction::SetTrue)
+                    .help("仅转换写入的值"),
+            ),
             Kind::Exception => syntax
                 .arg(
                     Arg::new("report")
@@ -139,6 +149,8 @@ impl Kind {
     fn label(self) -> &'static str {
         match self {
             Self::Exception => "Exception",
+            Self::Cast => "Cast",
+            Self::Scope => "Scope",
             Self::Class => "Class",
             Self::Interface => "Interface",
             Self::Trait => "Trait",
@@ -149,6 +161,9 @@ impl Kind {
     fn namespace(self, root: &Path) -> Option<&'static str> {
         let candidates: &[&str] = match self {
             Self::Exception => return Some("exceptions"),
+            Self::Cast => return Some("casts"),
+            Self::Scope if root.join("app/models").is_dir() => return Some("models/scopes"),
+            Self::Scope => return Some("scopes"),
             Self::Class => &[],
             Self::Interface => &["contracts", "interfaces"],
             Self::Trait => &["concerns", "traits"],
@@ -166,6 +181,9 @@ impl Kind {
         args: &ArgMatches,
     ) -> Result<std::borrow::Cow<'static, str>, ConsoleError> {
         let stub = match self {
+            Self::Cast if args.get_flag("inbound") => Stub::InboundCast,
+            Self::Cast => Stub::Cast,
+            Self::Scope => Stub::Scope,
             Self::Exception => {
                 let mut code = Stub::Exception
                     .load(root)
