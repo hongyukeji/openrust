@@ -1,5 +1,7 @@
 # 自定义驱动扩展验收
 
+P0-06 在 `233afef27` 使用 WSL2 x86_64 和 Rust 1.99.0 复验 SMS 普通依赖边界。经守卫运行 `cargo tree --locked --offline -p openrust --edges normal`，默认组合无 `openrust-sms`，追加 `--features sms` 后出现该扩展。日志 `target/tmp/rel-v01-sms-{default,enabled}-tree.log`。HTTP 与 Artisan 消费者按实际运行结果记录。
+
 ## 范围与依赖
 
 2026-11-25，持续目标从顺序2开始。顺序1由其他对话负责；不纳入其未提交改动。首批处理 DRV-01 存储接缝与 DRV-05 既有短信扩展消费者；其后按 Webhook 接收／发送、机器翻译、Pay、Lang Loader、四家内容审核、Reverb 登录、Cashier 范围与 New Relic 的依赖顺序继续。此记录不代表全部持续目标完成，供应商账号／合同／实际投递／发布权限单列，不伪造通过。
