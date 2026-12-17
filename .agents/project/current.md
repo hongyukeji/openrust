@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10／P0-12 的 `05a6858e4` Windows x64 默认 ZIP 已完成归档清单、许可和实际解包复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+
 P0-10 的 Windows x64 默认独立程序已从 `05a6858e4` 重新构建。Rust 1.99.0 锁定 Release 与实际程序冒烟均通过，继续最终制品和原生平台矩阵。[最低工具链账本](audits/rel-v01-msrv.md)
 
 Windows x64 在 `05a6858e4` 的主线工作区通过稳定版分批格式检查。P1-02 的历史占位命令已完成去留裁决，并以 `c4e8a82c3` 原生独立程序补验 PowerShell 的 `artisan.bat` 补全候选。见[最低工具链账本](audits/rel-v01-msrv.md)和[命令验收](audits/00-03/README.md#历史占位命令裁决)。

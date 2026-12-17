@@ -16,6 +16,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+`05a6858e4` 的 Rust 1.99.0 默认独立 Release 已生成本地 ZIP，SHA-256 为 `1c7eb286183ce490e65b17b3abd33f8cd947eee6948cddc9b747c7266061ddc8`。核对 17 个归档条目、空运行目录和程序摘要，确认归档不含运行时环境文件、数据库或日志。经守卫 `rel-win-x64-zip-licenses-05a6` 验证三个许可文件与原件逐字节一致。守卫 `rel-win-x64-zip-smoke-05a6` 解包后验证 SQLite 迁移重跑、Artisan、Worker 重启、缓存、HTTP、带空格的路径搬迁及两次 Ctrl+C 关停，退出 0。归档、`SHA256SUMS` 和日志位于 `target/tmp/rel-win-x64-05a6858e4/`。独立无工具链主机和 SCM 继续按最终候选验收。
+
 复用 `c4e8a82c3` Windows x64 ZIP 和 `f06bdb65d` WSL2 x86_64 tar.gz，分别经守卫 `rel-win-x64-zip-relocate` 和 `rel-v01-linux-archive-relocate` 通过搬迁回归。首次关停后把解包目录移动到含空格的新路径，从原独立工作目录生成两类缓存并重新启动。搬迁前后静态文件均返回 200 且正文逐字节一致。两次进程均正常关停，搬迁后的路由清单及三条 SQLite 迁移记录保持一致。日志分别为 `target/tmp/rel-win-x64-c4e8a82c3/zip-relocate.log` 和 `target/tmp/rel-v01-linux-archive-f06bdb65d/relocate.log`。
 
 `c4e8a82c3` 的 Rust 1.99.0 默认独立 Release 制品已生成本地 `openrust-0.0.0-windows-x64.zip`，SHA-256 为 `c49f0f887740a0ea55f827f882664046725ba66215c89ee163068f52335bc832`。守卫 `rel-win-x64-zip-licenses-c4e8` 复核根许可、第三方声明和 Rust 标准库版权报告均与原件逐字节一致。守卫 `rel-win-x64-zip-smoke-c4e8` 从 ZIP 解包后，在独立工作目录和仅含 System32 的进程 PATH 下通过 SQLite 迁移与重跑、Artisan、数据库 Worker 重启、配置与路由缓存、HTTP 及两次 Ctrl+C 关停。归档和日志 `zip-smoke.log` 位于 `target/tmp/rel-win-x64-c4e8a82c3/`。独立无工具链主机、Windows 服务管理器和最终候选复验仍开放。
