@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 独立 Worker、时钟与投递
+
+`e7f1ed5e4` 的 SQLite `queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。主动释放输出 `RELEASED` 和 `released`，异常重试输出 `RETRYING` 和 `released_after_exception`，第二次均为 `DONE`。`typed_queue_job` 筛选 `typed_batch_tracks_skipped`、`worker_checks_the_dispatch_clock`、`queue_fake_uses_application_time`、`runs_jobs_` 共通过 7 项。取消批次的两次领取分别输出 `DELETED` 和 `deleted`，连同失败链的剩余成员，数据库有 4 项 `skipped`。冻结派发时间后回拨一秒和到期前一毫秒均成功，恰好到期写入一条失败记录。独立尝试覆盖释放、失败、成功、链和批次变更，与真实派发分开核对。
+
+`e8a1e702b` 在 SQLite 独立 Worker 中验证 Slack Webhook 403 只投递一次，429 和 307 各向原地址重试一次，跳转目标没有收到请求。MySQL 8.4.13 和隔离 Redis 通过 `TEST_DELIVERY_MYSQL_URL`、`TEST_REDIS_PORT`、`REQUIRE_DELIVERY_SERVICES=1` 运行 `openrust-framework --features redis --test mail_notifications slack -- --test-threads=1`，共 6 项通过。Bot 使用 `ratelimited`，Webhook 使用 429，先检查首次释放与退避，再推进隔离队列到期时间。供应商接口均为回环 HTTP。
+
+`delivery_placement_resolves_each_default_independently`、`artisan_worker_delivers_mail_and_notification_after_commit` 通过。`openrust-sms --test sms_manager native_sms` 通过 4 项，独立 Worker 夹具由父测试调用。覆盖默认与显式连接及队列、提交后投递、回滚、短信加密及应用隔离。
+
 ## 2026-12-18 监听器生成与消费
 
 构建守卫内运行 `python3 -B tests/queued_listener_acceptance.py`。Artisan 生成事件和两种队列监听器，Rust 1.100.0 以 `-Dwarnings` 编译后执行 `ListenerRegistry` 注册。脚本按 Cargo 报告的框架编译配置选择 Serde，并从本次产物收集依赖搜索路径。
