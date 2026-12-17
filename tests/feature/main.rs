@@ -241,6 +241,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         "about",
         "db:show",
         "db:monitor",
+        "model:show",
         "db:table",
         "make:middleware",
         "session:garbage-collect",
@@ -251,7 +252,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
     assert_eq!(command("completion").unwrap()["implemented"], true);
 
     assert!(!artisan(&["help", "build"]).status.success());
-    let help = artisan(&["help", "model:show"]);
+    let help = artisan(&["help", "docs"]);
     assert!(help.status.success());
     assert!(
         String::from_utf8(help.stdout)
@@ -283,10 +284,31 @@ fn artisan_completion_uses_the_active_registry() {
         for candidate in ["route:list", "queue:continue", "--except-vendor", "inspire"] {
             assert!(script.contains(candidate), "{shell} {candidate}");
         }
-        assert!(!script.contains("model:show"));
+        assert!(!script.contains(" docs "));
         assert_eq!(script.contains("make:agent"), cfg!(feature = "ai"));
     }
     assert!(!artisan(&["completion", "unknown"]).status.success());
+}
+
+#[test]
+fn artisan_inspects_compiled_model_declarations() {
+    let result = artisan(&["model:show", "User", "--json"]);
+    assert!(result.status.success(), "{:?}", result.stderr);
+    let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(data["table"], "users");
+    assert_eq!(data["primary_key"], "id");
+    assert_eq!(data["casts"]["password"], "hashed");
+    assert_eq!(data["casts"]["email_verified_at"], "datetime");
+    assert!(
+        data["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "remember_token")
+    );
+    for unknown in ["Missing", "Admin/User", "../User"] {
+        assert!(!artisan(&["model:show", unknown]).status.success());
+    }
 }
 
 #[test]

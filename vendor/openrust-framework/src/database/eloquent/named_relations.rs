@@ -312,6 +312,10 @@ impl<M: Model> NamedRelations<M> {
         resolve(parent, child, binding).await
     }
 
+    pub(super) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.0.keys().copied()
+    }
+
     pub(super) fn contains(&self, name: &str) -> bool {
         self.0.contains_key(name)
     }

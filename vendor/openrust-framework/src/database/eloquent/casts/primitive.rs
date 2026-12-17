@@ -36,6 +36,31 @@ pub enum AttributeCast {
 }
 
 impl AttributeCast {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Boolean => "boolean",
+            Self::Integer => "integer",
+            Self::Float => "float",
+            Self::String => "string",
+            Self::Json => "json",
+            Self::Hashed => "hashed",
+            Self::Binary(_) => "binary",
+            Self::Vector => "vector",
+            Self::JsonCollection(_) => "json_collection",
+            Self::Decimal(_) => "decimal",
+            Self::Date | Self::DateWithFormat(_) => "date",
+            Self::DateTime | Self::DateTimeWithFormat(_) => "datetime",
+            Self::Timestamp => "timestamp",
+            Self::Enum(_) => "enum",
+            Self::EnumCollection(_) => "enum_collection",
+            Self::Object(_) => "object",
+            Self::Encrypted(_) => "encrypted",
+            Self::Custom(_) => "custom",
+            Self::Class(_) => "class",
+            Self::Inbound(_) => "inbound",
+        }
+    }
+
     pub(super) fn class_caster(self) -> Option<&'static dyn CastsInboundAttributes> {
         match self {
             Self::Custom(caster) => Some(caster),

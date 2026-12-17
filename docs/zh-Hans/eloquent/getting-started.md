@@ -279,6 +279,10 @@ let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?
 
 SQLite 支持检查单个标量或一组标量是否包含在 JSON 字段中。PostgreSQL 和 MySQL 也支持匹配部分 JSON 对象。`json_has_key` 检查键或数组元素是否存在，键值为 JSON null 时也视为存在。比较路径值时使用实际的 JSON 值类型。
 
+### 查看模型声明 {#inspecting-a-model}
+
+运行 `./artisan model:show User` 或 `./artisan model:show Admin/User --json`，查看 `app/models` 下已编译模型的列、转换、具名关系、全局作用域、具名作用域和持久化设置。命令读取 `#[model]` 或 `model_fields!` 模型块登记的声明，无需加载数据行或重新生成源码。要核对当前数据库结构，请使用 `db:table`。
+
 ### 模型字段引用（扩展） {#model-field-references}
 
 声明式模型由 `#[model]` 生成类型化列引用。模型属性中的 `fillable` 和 `casts` 为使用原始属性的调用方配置批量赋值和属性转换。类型化列在模型声明中维护。

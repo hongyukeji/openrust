@@ -89,7 +89,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("migrate:reset", "Roll back all applied migrations"),
     ("migrate:rollback", "Undo the latest migration batch"),
     ("migrate:status", "Show applied and pending migrations"),
-    ("model:show", "Inspect a model and its attributes"),
     (
         "package:discover",
         "Rebuild the discovered package manifest",

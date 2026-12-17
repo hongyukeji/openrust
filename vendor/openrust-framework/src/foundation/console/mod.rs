@@ -29,6 +29,7 @@ mod message_make_command;
 mod middleware_make_command;
 mod model_fields_command;
 mod model_make_command;
+mod model_show_command;
 mod notification_make_command;
 mod observer_make_command;
 mod package_manifest_command;
@@ -198,6 +199,7 @@ fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     stub_publish_command::register(artisan)?;
     model_make_command::register(artisan)?;
     model_fields_command::register(artisan)?;
+    model_show_command::register(artisan)?;
     observer_make_command::register(artisan)?;
     policy_make_command::register(artisan)?;
     provider_make_command::register(artisan)?;

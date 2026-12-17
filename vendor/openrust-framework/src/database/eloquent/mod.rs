@@ -79,6 +79,8 @@ pub use exists::{IntoHas, MorphOf, MorphRelation};
 pub use fields::FieldModel as __FieldModel;
 pub(crate) use fields::FieldModel;
 #[doc(hidden)]
+pub use fields::ModelDescription as __ModelDescription;
+#[doc(hidden)]
 pub use fill::{__FillReplicaColumn, __ReplicaColumn, FilledValue};
 pub use fill::{Assignments, Fill, FillRef, FillValue, Replica, update_filled};
 pub use hooks::{Change, Changes, Created, Deleted, Draft, Hooks, Updated};

@@ -11,6 +11,47 @@ pub struct FieldModel {
 
 inventory::collect!(FieldModel);
 
+/// 仅供模型宏登记静态声明，避免读取实例属性或执行关系查询。
+#[doc(hidden)]
+pub struct ModelDescription {
+    pub(crate) module: &'static str,
+    pub(crate) class: &'static str,
+    pub(crate) describe: fn() -> serde_json::Value,
+    pub(crate) columns: &'static [&'static str],
+}
+
+inventory::collect!(ModelDescription);
+
+impl ModelDescription {
+    pub const fn new<M: Model>(
+        module: &'static str,
+        class: &'static str,
+        columns: &'static [&'static str],
+    ) -> Self {
+        Self {
+            module,
+            class,
+            columns,
+            describe: || {
+                let meta = M::metadata();
+                let casts = M::casts()
+                    .iter()
+                    .map(|(name, cast)| (*name, cast.label()))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                serde_json::json!({
+                    "relations": M::named_relations().names().collect::<Vec<_>>(),
+                    "global_scopes": M::global_scopes().iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                    "named_scopes": M::named_scopes().iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                    "table":meta.table,"connection":meta.connection,"primary_key":meta.primary_key,
+                    "incrementing":meta.incrementing,"fillable":meta.fillable,"guarded":meta.guarded,
+                    "hidden":meta.hidden,"visible":meta.visible,"casts":casts,
+                    "created_at":meta.created_at,"updated_at":meta.updated_at,"deleted_at":meta.deleted_at
+                })
+            },
+        }
+    }
+}
+
 impl FieldModel {
     pub const fn new<M: Model>(module: &'static str, class: &'static str) -> Self {
         Self {
@@ -66,6 +107,9 @@ macro_rules! model_fields {
     ($model:ident { $($(#[$attribute:meta])* $field:ident = $column:literal;)* }) => {
         $crate::database::eloquent::__inventory::submit! {
             $crate::database::eloquent::__FieldModel::new::<$model>(module_path!(), stringify!($model))
+        }
+        $crate::database::eloquent::__inventory::submit! {
+            $crate::database::eloquent::__ModelDescription::new::<$model>(module_path!(), stringify!($model), &[$($column),*])
         }
         $crate::model_fields! {
             #[allow(dead_code, reason = "数据库列集合包含应用尚未引用的字段")]

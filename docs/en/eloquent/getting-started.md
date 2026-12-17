@@ -279,6 +279,10 @@ let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?
 
 SQLite supports scalar containment and an array of scalar candidates. PostgreSQL and MySQL also support partial JSON objects. `json_has_key` checks whether a key or array element exists, including a key with JSON null. Use the actual JSON value type in a path comparison.
 
+### Inspecting a Model {#inspecting-a-model}
+
+Run `./artisan model:show User` or `./artisan model:show Admin/User --json` to inspect a compiled model under `app/models`. The command lists declared columns, casts, named relationships, global and named scopes, and persistence settings. It reads the declarations registered by `#[model]` or the `model_fields!` model block. It does not load records or regenerate source files. Use `db:table` to inspect the current database schema.
+
 ### Model Field References (Extension) {#model-field-references}
 
 For a declared model, `#[model]` generates typed column references. `fillable` and `casts` on the model attribute configure mass assignment and attribute conversion for callers that use raw attributes. Maintain the typed columns in the model declaration.

@@ -279,6 +279,10 @@ let count = Account::query()?.filter(dark_email_subscribers()).count("*").await?
 
 SQLite 支援檢查單一純量或一組純量是否包含於 JSON 欄位中。PostgreSQL 和 MySQL 也支援比對部分 JSON 物件。`json_has_key` 檢查鍵或陣列元素是否存在，鍵值為 JSON null 時也視為存在。比較路徑值時使用實際的 JSON 值型別。
 
+### 查看模型宣告 {#inspecting-a-model}
+
+執行 `./artisan model:show User` 或 `./artisan model:show Admin/User --json`，查看 `app/models` 下已編譯模型的欄位、轉型、具名關聯、全域作用域、具名作用域與持久化設定。命令讀取 `#[model]` 或 `model_fields!` 模型區塊登記的宣告，無需載入資料列或重新產生原始碼。若要核對目前的資料庫結構，請使用 `db:table`。
+
 ### 模型欄位引用（擴充） {#model-field-references}
 
 宣告式模型由 `#[model]` 產生型別化欄位引用。模型屬性中的 `fillable` 和 `casts` 為使用原始屬性的呼叫端設定批次賦值和屬性轉換。型別化欄位在模型宣告中維護。
