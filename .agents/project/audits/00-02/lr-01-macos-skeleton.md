@@ -2,6 +2,10 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+macOS 经守卫运行 `console_artisan_signals` 和 `console_progress_tutorial`，分别通过 3 和 11 项。`tests/artisan_progress_terminal.py <console_progress_tutorial 可执行文件>` 扩至 10 组全部通过。覆盖真彩、256 色、ANSI、NO_COLOR、嵌套颜色与转义、控制字符过滤、状态行与空行、静默、终端和重定向输入、跨命令位置累计的三级诊断。`pipe:write` 首次以标记或普通行写入断管均退出 141，stderr 仍可用，显式取错后第二次检查成功。捕获及旧样式入口见 `application_prelude` 和 `console_io_tutorial`。
+
+`c965cf3a6` 固定英文样例的应用语言，`console_question_components`、`console_question_helpers`、`console_questions_tutorial`、`console_style_questions` 共通过 25 项。`tests/artisan_style_questions.py --binary <console_style_questions 可执行文件> --report target/tmp/cli-pty-dec/style-results.json` 验证隐藏密码、校验重试、默认确认、Ctrl+C 取消和终端属性恢复，退出 0 和 130。`application_prelude` 验证 `-q` 消费脚本、`-qn` 记录默认问题、`--no-interaction` 保留未使用应答且诊断不含应答值。
+
 `ed00000a9` 后核对命令错误与事件。`console_io_tutorial` 13 项、`console_artisan_exit_codes` 4 项、`console_artisan_events` 3 项通过。保留 PHP 固定事件样例，在比较时显式区分 OpenRust 缺少必填参数的退出码 2 和命令执行失败的退出码 1。实际 `-qv` 返回 2，输出冲突诊断。根包 `feature` 的未知选项、帮助两种形式、三语帮助和错误、列表格式四项通过。`application_prelude` 和 `console` 覆盖静默帮助和跨层冲突。`node docs/tests/check_content.mjs` 三语各 117 个导航章节和 119 个 Markdown 文件通过。
 
 `2fe8c67ce` 的 `application_prelude` 验证进度取消与异步失败保留原始错误类型、第二项失败即停止、诊断只写 stderr、静默时不输出。macOS 经守卫运行 `cargo test --locked -p openrust-framework --test console_progress_tutorial --test console_tables_tutorial`，11 项和 7 项通过，包含动态表格及模型投影。将前者可执行路径传给 `python3 -B tests/artisan_progress_terminal.py <binary>`，24 列和 80 列终端分别验证自动换行和原行、中文与显式换行、动画写 stderr、`-q` 静默、`-n` 纯文本，四组均恢复终端属性。`cargo test --locked -p openrust-framework --doc 'console::table::'` 通过 3 项编译拒绝，含错误列数。

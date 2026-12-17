@@ -6,6 +6,22 @@ use openrust::{
 use serde_json::{Value, json};
 fn register() -> Result<(), ConsoleError> {
     Artisan::command_with(
+        "presentation:terminal",
+        |input: &Input, output: &mut Output| {
+            let mut io = input.io(output);
+            io.line(format!("interactive={}", io.is_interactive()));
+            let raw = openrust::console::escape_markup("<fg=red>user</>\x1b[2J\x07");
+            io.markup(format!("<fg=#123456>A<bg=#abc>B</>C</>{raw}"));
+            io.note("title", "first\n\nthird");
+            io.error("error");
+            io.verbose("one");
+            io.very_verbose("two");
+            io.debug("three");
+            io.ensure_written()?;
+            Ok(0)
+        },
+    )?;
+    Artisan::command_with(
         "progress:terminal",
         openrust::console::AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {

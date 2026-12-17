@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import pty
+import re
 import struct
 import subprocess
 import sys
@@ -33,18 +34,23 @@ def capture(pair):
     return data.decode().replace("\r\n", "\n")
 
 
-def check(binary, width, flags):
+def run(binary, width, arguments, *, term="xterm-256color", color="", no_color=False, pipe=False):
     with ExitStack() as stack:
         root = stack.enter_context(tempfile.TemporaryDirectory())
         output, errors = terminal(stack, width), terminal(stack, width)
-        env = dict(os.environ, TERM="xterm-256color", COLUMNS=str(width), PROGRESS_ROOT=root,
-                   PROGRESS_ARGUMENTS=json.dumps(["progress:terminal", *flags]))
+        env = dict(os.environ, TERM=term, COLORTERM=color, COLUMNS=str(width), PROGRESS_ROOT=root,
+                   PROGRESS_ARGUMENTS=json.dumps(arguments))
         env.pop("NO_COLOR", None)
+        if no_color:
+            env["NO_COLOR"] = "1"
         subprocess.run([binary, "--exact", "progress_cli_fixture", "--ignored", "--nocapture"],
-                       stdin=output[1], stdout=output[1], stderr=errors[1], env=env,
+                       stdin=subprocess.DEVNULL if pipe else output[1], stdout=output[1], stderr=errors[1], env=env,
                        check=True, timeout=10)
-        table = capture(output).removeprefix("\nrunning 1 test\n")
-        progress = capture(errors)
+        return capture(output).removeprefix("\nrunning 1 test\n"), capture(errors)
+
+
+def check(binary, width, flags):
+    table, progress = run(binary, width, ["progress:terminal", *flags])
     if "-q" in flags:
         assert not table and not progress, (table, progress)
         return
@@ -60,7 +66,29 @@ def check(binary, width, flags):
         assert "\x1b[2K" in progress and progress.count("Import") >= 2, progress
 
 
+def presentation(binary):
+    command = "presentation:terminal"
+    for args, options, prefix, diagnostics in [
+        ([command], {"color": "truecolor"}, "\x1b[38;2;18;52;86m", ""),
+        ([command, "-v"], {}, "\x1b[38;5;", "one\n"),
+        (["-v", command, "-v"], {"term": "xterm"}, "\x1b[3", "one\ntwo\n"),
+        (["-v", command, "-vv"], {"no_color": True, "pipe": True}, "", "one\ntwo\nthree\n"),
+    ]:
+        out, err = run(binary, 80, args, **options)
+        interactive = "false" if options.get("pipe") else "true"
+        assert out.startswith(f"interactive={interactive}\n{prefix}"), out
+        if not prefix:
+            assert "\x1b" not in out + err, (out, err)
+        if options.get("term") == "xterm":
+            assert "38;" not in out and "48;" not in out, out
+        assert re.sub(r"\x1b\[[0-9;]*m", "", out) == f"interactive={interactive}\nABC<fg=red>user</>\n", out
+        assert re.sub(r"\x1b\[[0-9;]*m", "", err) == "● title\n  first\n\n  third\n■ error\n" + diagnostics, err
+    assert run(binary, 80, [command, "-q"], no_color=True) == ("", "■ error\n")
+    assert run(binary, 80, [command, "--silent"]) == ("", "")
+
+
 if __name__ == "__main__":
     for columns, options in [(24, []), (80, []), (24, ["-q"]), (24, ["-n"])]:
         check(sys.argv[1], columns, options)
-    print("Artisan 进度与表格的 4 组伪终端检查通过")
+    presentation(sys.argv[1])
+    print("Artisan 进度、表格和输出的 10 组伪终端检查通过")

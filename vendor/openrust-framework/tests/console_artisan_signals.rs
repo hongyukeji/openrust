@@ -163,7 +163,11 @@ fn commands() -> Result<(), ConsoleError> {
                     return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into());
                 } else {
                     let mut io = input.io(output);
-                    io.line("first");
+                    if mode == "markup" {
+                        io.markup("<fg=red>first</>");
+                    } else {
+                        io.line("first");
+                    }
                     io.line("second");
                     io.info("stderr survives");
                     if mode == "failure" {
@@ -281,6 +285,7 @@ fn artisan_distinguishes_a_closed_reader_from_command_failures() {
     use std::{io::Write, process::Stdio};
     for (mode, status) in [
         ("direct", 141),
+        ("markup", 141),
         ("buffer", 141),
         ("failure", 1),
         ("child", 1),
@@ -314,7 +319,7 @@ fn artisan_distinguishes_a_closed_reader_from_command_failures() {
         let result = child.wait_with_output().unwrap();
         let diagnostics = String::from_utf8_lossy(&result.stderr);
         assert_eq!(result.status.code(), Some(status), "{mode}: {diagnostics}");
-        if matches!(mode, "direct" | "explicit" | "failure") {
+        if matches!(mode, "direct" | "markup" | "explicit" | "failure") {
             assert!(diagnostics.contains("stderr survives"));
         }
         assert!(!diagnostics.contains("控制台输出已关闭"));
