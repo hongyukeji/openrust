@@ -68,6 +68,17 @@ async fn redirect_to_explicit_form(_: Valid<Booking>) -> Redirect {
         .with_errors(errors)
 }
 
+fn pending_errors() -> Redirect {
+    Redirect::to("/booking/errors")
+        .with("notice", "saved")
+        .with_errors(InvalidInput::new().with("name", "old").for_form("guest"))
+        .with_errors(
+            InvalidInput::new()
+                .with("date", "required")
+                .for_form("cart"),
+        )
+}
+
 async fn unscoped() -> Result<Json<Value>, HttpError> {
     invalid!(start => "Outside typed validation.");
 }
@@ -97,6 +108,10 @@ fn read_errors(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, Http
 }
 
 fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.put("/booking/named", || async { pending_errors() });
+    router.put("/booking/mixed", || async {
+        pending_errors().with_errors(InvalidInput::new().with("email", "invalid"))
+    });
     router.post("/booking", book);
     router.post("/booking/explicit", explicit_form);
     router.post("/booking/unscoped", unscoped);
@@ -118,6 +133,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
             Ok([
                 ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost", "key": "a".repeat(32)})),
                 ("session".into(), json!({"driver":"array", "cookie":"booking_session", "lottery":[0,100]})),
+                ("server".into(), json!({"body_timeout":1})),
             ].into())
         })
         .with_route_files(Routing::default().web(web).api(api))
@@ -147,6 +163,88 @@ async fn send(
 
 fn json_body(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn resolving_the_implicit_form_precedes_all_redirect_flash_writes() {
+    use openrust::http::Body;
+    let mut app = TestApp::create(build).unwrap();
+    let seed = app.get("/booking/errors").await.unwrap();
+    let cookie = seed
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|line| line.starts_with("booking_session="))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let put = |path: &str, body| {
+        http::Request::put(path)
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", cookie)
+            .header("content-type", "application/json")
+            .body(body)
+            .unwrap()
+    };
+    let unread = Body::from_stream(futures_util::stream::poll_fn(
+        |_| -> std::task::Poll<Option<Result<axum::body::Bytes, std::io::Error>>> {
+            panic!("显式表单不需要读取正文")
+        },
+    ));
+    app.call(put("/booking/named", unread))
+        .await
+        .unwrap()
+        .assert_status(302)
+        .assert_session_has("notice", json!("saved"))
+        .assert_session_has(
+            "errors",
+            json!({"guest":{"name":["old"]},"cart":{"date":["required"]}}),
+        );
+    app.call(put("/booking/mixed", Body::from(r#"{"_form":"guest"}"#)))
+        .await
+        .unwrap()
+        .assert_status(302)
+        .assert_session_has("notice", json!("saved"))
+        .assert_session_has(
+            "errors",
+            json!({"guest":{"email":["invalid"]},"cart":{"date":["required"]}}),
+        );
+    let read = || {
+        http::Request::get("/booking/errors")
+            .header("cookie", cookie)
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(read())
+        .await
+        .unwrap()
+        .assert_json_path("errors.guest.email.0", json!("invalid"));
+    let stalled = Body::from_stream(futures_util::stream::pending::<
+        Result<axum::body::Bytes, std::io::Error>,
+    >());
+    let oversized = Body::from_stream(futures_util::stream::iter([Ok::<_, std::io::Error>(
+        axum::body::Bytes::from(vec![b' '; 2 * 1024 * 1024 + 1]),
+    )]));
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    for (body, status) in [(stalled, 408), (oversized, 413)] {
+        let response = timeout(
+            Duration::from_secs(5),
+            kernel.clone().handle_transport(put("/booking/mixed", body)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), status);
+        app.call(read())
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_session_missing("notice")
+            .assert_session_missing("errors");
+    }
 }
 
 #[tokio::test]
