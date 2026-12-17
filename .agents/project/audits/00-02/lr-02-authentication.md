@@ -305,3 +305,9 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的授权教程及 `macros/http/src/policy.rs`。通过 `openrust::auth::policy` 检查类型自身 impl 中的能力签名、统一用户类型和异步 Send。一次声明同步 `before`，可接收能力名称。已认证用户得到 `Some(bool)` 时短路，`None` 执行动作。访客跳过钩子，由参数是否允许 `Option<&User>` 决定分派。沿用 `Ability`、`Decision`、`Access` 与实际请求认证。宏为既有决定类型转换提前返回，不要求旧 Decision 实现新增方法，也不自动注册命名 Gate。 [固定策略宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/http/src/policy.rs)
 - 基线消费者缺少属性而编译失败。最终六项编译负例实际拒绝异型用户、接收者、按值用户、过多参数、异步 before 与非 Send 能力。真实 TCP 覆盖认证提前允许、异步提前拒绝、访客分派、None 回退，以及动作原有 404 拒绝。macOS ARM64、Rust 1.95.0 默认组合 8 项通过，含 SQLite 实际授权和命名 Gate 查找。inertia,sanctum 组合 7 项通过。MySQL 和 PostgreSQL 的旧 Gate 用例本批未运行。
 - 实际 Artisan 运行由英文、简体及繁体授权教程提取的消费者 3 项通过。格式、全工作区严格 Clippy、三语站点、3 个锚点和 12 项浏览器检查通过。可选组合首次触及磁盘停线，守卫持锁清理释放 21,771,366,400 字节，冷恢复后完整通过。编译负例脚本首次断言的诊断措辞过窄，补入按值用户用例并分别核对接收者与用户类型拒绝。临时源码和文档构建产物已清理。证据保留于 `target/tmp/lr02-policy-attribute/`。
+
+## Windows 认证页面与测试请求身份复验
+
+原生 Windows x64 使用 Rust 1.99.0，基于 `0078fbab0` 隔离快照更新与 `4cbe8fb7d` 有关的两份框架生产源码及两份测试文件，核对 Git blob 与原锁文件。`Cargo.lock` 的 SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。
+
+经 `tests/build_guard.py` 运行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test auth_page_discovery --test testing_request_identity`。首次构建触及 32 GB 停线，守卫清理释放 64,143,396,864 字节。复跑将 `CARGO_PROFILE_DEV_DEBUG` 和 `CARGO_PROFILE_TEST_DEBUG` 设为 `0`，两组各通过 5 项。覆盖启动时报告路由冲突和被转义的参数占位符、生成重置和验证链接、请求身份隔离，以及 `Auth::of` 首次解析失败后重试且仅在当前请求复用成功结果。复跑日志为 `target/tmp/rel-win-http-0078fbab0/auth-4cbe-nodebug.log`。本批使用默认数组会话，后续主线变更及最终候选按对应矩阵复验。

@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-05／LR-02 已在原生 Windows x64 用 Rust 1.99.0 复验认证页面发现及测试请求身份，共 10 项通过。主线在复验后同步至 `29f4ba936`，新增守卫与限流顺序、失效会话及回跳边界变更待对应回归。见[认证账本](audits/00-02/lr-02-authentication.md#windows-认证页面与测试请求身份复验)。
+
 Windows x64 与 WSL2 x86_64 的独立归档冒烟已补验损坏配置缓存的诊断、删除重建与路由恢复。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-09／P0-10 已在 Windows x64 ZIP 和 WSL2 x86_64 tar.gz 验证维护模式、健康探针及常驻 HTTP 恢复，相关断言已加入独立归档冒烟。见[最低工具链账本](audits/rel-v01-msrv.md)。
