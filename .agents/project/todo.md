@@ -615,7 +615,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] WH-00 三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
-- [ ] Webhook：实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] Webhook 实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00 Webhook。按[原计划](plans/webhooks.md)逐项核对固定 Spatie Client／Server 契约与 WH-V01 至 WH-V27。接收优先，补完整收发、双拓扑、跨主机附件共享和托管存储、凭据失效、跨后端恢复、故障扩缩容及代理映射。复核模型批量清理的独立连接约束。 [阶段证据](audits/todo-2026-12-16.md#记录-1212)
 
 ## 内容安全与内容审核（实施中）

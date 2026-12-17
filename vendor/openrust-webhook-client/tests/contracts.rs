@@ -23,9 +23,18 @@ fn spatie_protocol_vectors_cover_original_bytes_and_rejection_boundaries() {
         let signature = vector["signature"].as_str().unwrap();
         let valid = request(body.clone(), "Signature", signature);
         assert!(DefaultSignatureValidator.is_valid(&valid, &config).unwrap());
+        let snapshot = valid.clone();
+        assert!(std::ptr::eq(valid.body(), snapshot.body()));
+        drop(valid);
+        assert_eq!(snapshot.body(), body);
+        assert!(
+            DefaultSignatureValidator
+                .is_valid(&snapshot, &config)
+                .unwrap()
+        );
         assert!(
             !DefaultSignatureValidator
-                .is_valid(&valid, &WebhookConfig::new("other", "wrong").unwrap())
+                .is_valid(&snapshot, &WebhookConfig::new("other", "wrong").unwrap())
                 .unwrap()
         );
         let mut changed = body.clone();
@@ -49,7 +58,7 @@ fn spatie_protocol_vectors_cover_original_bytes_and_rejection_boundaries() {
                     .unwrap()
             );
         }
-        let mut headers = valid.headers().clone();
+        let mut headers = snapshot.headers().clone();
         headers.append("signature", signature.parse().unwrap());
         assert!(
             !DefaultSignatureValidator

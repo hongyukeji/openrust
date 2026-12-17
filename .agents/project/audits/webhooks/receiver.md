@@ -1,5 +1,11 @@
 # Webhook 手动接收与原文持久化批次
 
+## 请求快照与读取失败
+
+2026-12-17 `cargo test --locked -p openrust-webhook-client --test contracts` 六项通过，签名向量核对克隆快照共享原始正文，原请求释放后仍能独立验签。工作区格式和严格 Clippy 通过。
+
+使用[拓扑验收](topology.md)的 Redis、S3 联合制品运行 `tests/webhooks_acceptance.py <binary>`。配置缓存前后手动入口与默认控制器均对未传完的正文返回 408。超限请求通过 `Expect: 100-continue` 预检得到 413，避免服务端提前拒绝导致写端断管。二进制、JSON、表单及 multipart 原文验签通过。另见[共享附件回放](topology.md)与[审核回调](../content-moderation/README.md)。
+
 ## 领取前的重复失败
 
 2026-12-17 在 SQLite 复现相同提示回执被复制到另一队列，重复任务耗尽次数后抢先将 `pending` 改为 `failed`。失败回调现在只收尾 `running` 且领取摘要匹配的记录。未领取提示仍由有效投递领取，过期后由恢复命令收尾。

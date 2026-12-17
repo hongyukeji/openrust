@@ -86,6 +86,18 @@ def exercise(binary,env,log):
     port=int(env["APP_PORT"])
     process=serve(binary,env,log)
     try:
+        for path in ("/api/webhooks/spatie", "/api/package/post"):
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                # 保持连接打开，令服务器在等待剩余正文时触发读取超时。
+                connection.request("POST", path, body=b"partial", headers={
+                    "Content-Type": "application/octet-stream", "Content-Length": "100",
+                    "Accept": "application/json",
+                })
+                response = connection.getresponse()
+                assert response.status == 408, (path, response.status, response.read()[:250])
+            finally:
+                connection.close()
         for body in [b"",b'{"id":1}',b'{ "id": 1 }\n',"中文繁體🙂".encode(),b"a=1&a=2",b"\x00\xff"]:
             signature=hmac.new(SPATIE.encode(),body,hashlib.sha256).hexdigest()
             exchange(port,"spatie",body,{"Signature":signature},200)
@@ -113,7 +125,16 @@ def exercise(binary,env,log):
                 duplicate_header(port,profile,body,headers,name)
         exchange(port,"spatie",b"unsigned",{},403)
         exchange(port,"unknown",b"no",{},404)
-        exchange(port,"spatie",b"x"*(1024*1024+1),{},413)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            connection.request("POST", "/api/webhooks/spatie", headers={
+                "Content-Type": "application/octet-stream", "Content-Length": str(1024 * 1024 + 1),
+                "Expect": "100-continue", "Accept": "application/json",
+            })
+            response = connection.getresponse()
+            assert response.status == 413, (response.status, response.read()[:250])
+        finally:
+            connection.close()
     finally:
         stop(process)
 
@@ -164,7 +185,7 @@ def main():
             listener.bind(("127.0.0.1",0));port=listener.getsockname()[1]
         env=os.environ|{"APP_BASE_PATH":tmp,"APP_ENV":"testing","APP_HOST":"127.0.0.1","APP_PORT":str(port),
             "APP_DEBUG":"false","APP_DISABLED_RUNNERS":"queue,schedule","CACHE_STORE":"file","SESSION_DRIVER":"array",
-            "APP_CONFIG_CACHE":str(root/"cached-config.json"),
+            "APP_CONFIG_CACHE":str(root/"cached-config.json"),"SERVER_BODY_TIMEOUT":"1",
             "APP_KEY":"base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","APP_SUPPORTED_LOCALES":"",
             "FIXTURE_SPATIE_SECRET":SPATIE,"FIXTURE_STANDARD_SECRET":STANDARD}
         with (root/"http.log").open("w+") as log:
