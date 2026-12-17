@@ -600,14 +600,17 @@ async fn encrypted_sessions_and_recallers_cross_only_the_configured_rotation_win
     )
     .await
     .unwrap();
-    let login = axum::http::Request::post("/login")
-        .header("sec-fetch-site", "same-origin")
-        .header("content-type", "application/json")
-        .body(Body::from(
-            json!({"email":"member@example.test","password":"secret","remember":true}).to_string(),
-        ))
-        .unwrap();
-    let initial = original.call(login).await.unwrap();
+    let login = || {
+        axum::http::Request::post("/login")
+            .header("sec-fetch-site", "same-origin")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"email":"member@example.test","password":"secret","remember":true})
+                    .to_string(),
+            ))
+            .unwrap()
+    };
+    let initial = original.call(login()).await.unwrap();
     initial.assert_ok().assert_authenticated();
     let fingerprint = |response: &TestResponse| {
         let bytes: Vec<u8> =
@@ -641,6 +644,37 @@ async fn encrypted_sessions_and_recallers_cross_only_the_configured_rotation_win
             .assert_status(401)
             .assert_guest();
     }
+    let untouched = original.call(login()).await.unwrap();
+    untouched.assert_ok();
+    let current = rotating.call(login()).await.unwrap();
+    current.assert_ok();
+    let active = async || {
+        db.table("sessions")
+            .r#where("user_id", "=", 7_i64)
+            .count()
+            .await
+            .unwrap()
+    };
+    assert!(active().await >= 2);
+    let change = axum::http::Request::post("/password")
+        .header("sec-fetch-site", "same-origin")
+        .header("accept", "application/json")
+        .header("content-type", "application/json")
+        .header("cookie", session_cookie(&current))
+        .body(Body::from(json!({"current_password":"secret","password":"replacement-secret","password_confirmation":"replacement-secret"}).to_string())).unwrap();
+    let changed = rotating.call(change).await.unwrap();
+    changed.assert_ok();
+    assert_eq!(active().await, 1);
+    rotating
+        .call(account(session_cookie(&untouched)))
+        .await
+        .unwrap()
+        .assert_status(401);
+    retired
+        .call(account(session_cookie(&changed)))
+        .await
+        .unwrap()
+        .assert_ok();
 }
 
 #[tokio::test]
