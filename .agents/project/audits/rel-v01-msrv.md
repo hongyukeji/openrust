@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC 从 `764b46fd3a2a2931efe6398880c7c53eaabb04a2` 的 Git 归档，以 Rust 1.99.0 和锁定依赖构建框架 `search`、`search_write_sync` 及 Scout `integration` 测试程序。经守卫 `rel-v01-search-764b46fd3`，使用 `tests/postgres_acceptance.py` 提供独立 PostgreSQL 并运行 `tests/search_database_acceptance.py pgsql`。三组分别通过 6、1 和 3 项，覆盖原生 `tsvector` 解码与空值、GIN、HTTP 搜索、事务和模型写入同步、Scout 排序分页及队列重载。日志 `target/tmp/rel-v01-search-764b46fd3/postgres-search.log`。
+
 P0-08 在 Windows x64 MSVC 使用 Rust 1.100.0 对 `84b9b74338834f04d6d37779483860062eacb2d9` 的隔离快照执行默认功能下的工作区全目标严格 Clippy。`rel-v01-clippy-84b9b7433` 守卫内运行 `cargo +stable clippy --workspace --all-targets --locked --jobs 4 -- -D warnings`，14 分 22 秒退出 0。日志 `target/tmp/rel-v01-clippy-84b9b7433/clippy.log`。最终候选和完整预设仍按发布矩阵复验。
 
 P0-08 在 Windows x64 从 `84b9b74338834f04d6d37779483860062eacb2d9` 的 Git 归档复核格式。Rust 1.100.0 经守卫 `rel-v01-fmt-84b9b7433` 按 edition 分批运行 `rustfmt --check`，38 个工作区成员的 847 个 edition／目标路径组合通过。锁文件摘要为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。日志 `target/tmp/rel-v01-clippy-84b9b7433/fmt.log`。
