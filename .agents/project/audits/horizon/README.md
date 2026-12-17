@@ -1,5 +1,11 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-17 Redis 主从切换
+
+macOS 经构建守卫执行 `cargo build --locked -p openrust-horizon --example horizon-acceptance`，再用 `python3 -B vendor/openrust-horizon/tests/metadata_recovery_acceptance.py <binary>` 运行四组隔离 Redis 8.12.2 主从实例。`27b5f6c3a` 记录启动失败的脱敏日志，并将本夹具的 Master 内存上限设为 256 MB。此前调试制品在 64 MB 限制下以 12 退出。
+
+短时断连后原 Master 在提升的副本上继续运行，切换前后任务各完成一次。属主丢失和属主替换均拒绝旧进程接管并保留待处理任务。持续断连时快速终止模式回收进程树，恢复连接后独立 Worker 完成待处理任务。使用本机代理切换端点，未覆盖托管服务。
+
 ## 范围与来源
 
 固定 [Laravel Horizon](https://github.com/laravel/horizon/tree/b86d5aa87ca474db352ea2668bdd1df3a90bf8aa) 提交 `b86d5aa87ca474db352ea2668bdd1df3a90bf8aa`，对应 MIT 许可保留在包的 `LICENSE-LARAVEL`。核对其配置、ProvisioningPlan、SupervisorOptions、MasterSupervisor、Supervisor、ProcessPool、AutoScaler、WorkerProcess、分仓储、标签、长等待通知、Console、路由与面板接口。上游官方完整源码保存在项目 `tmp/openrust-ecosystem-20261121/upstream/laravel-horizon`；联网入口读取未返回正文，源码对照以已取得的固定官方 Git checkout 为依据，未核实 GitHub 热门排名或 Star 数。
