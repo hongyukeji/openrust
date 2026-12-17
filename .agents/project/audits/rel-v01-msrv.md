@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+P0-09／P0-12 从 `cc91033ef` 的 Rust 1.99.0 Bookworm x86_64 默认镜像提取 `standalone` 程序，生成独立 tar.gz。归档 SHA-256 为 `61c19431333f7c4333ad8c6f6568383bf2ac4fa8a0e0db8cda9d63d0db18b54f`，ELF SHA-256 为 `cba429791d3dfefdde584958fa9a87f2c83eb16fa5673e2a7b05384ddc500d20`。17 个条目与 8 项字节校验通过，ELF 引用的最高 glibc 符号版本为 `GLIBC_2.34`。从同一归档解包，在 Docker Desktop 的 Debian Bookworm glibc 2.36 无 Cargo 环境通过迁移与重跑、Artisan、数据库 Worker、HTTP 和两轮 SIGTERM。WSL2 另通过带空格路径搬迁、启动与命令失败路径，以及 SQLite 队列配文件缓存。日志位于 `target/tmp/rel-v01-docker-cc91033ef/{archive,abi,archive-smoke,bookworm-smoke}.log`。原生生产主机与最终候选继续按发布矩阵验收。
+
 P0-00／P0-04 的默认轻量组合追加 SQLite 队列与文件缓存的制品回归。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `e8f3ca6ba` Bookworm tar.gz。两份 Rust 1.99.0 独立归档经守卫解包后，保留原数据库缓存测试，再以 `CACHE_STORE=file` 和 `QUEUE_CONNECTION=database` 启动独立 Worker。验证暂停、重启信号、恢复、文件记录清理、SQLite 缓存表为空、数据库 Worker 可再次启动并正常退出，以及迁移账本保持三条。初次探针只检查缓存根目录，改为检查实际子目录后两平台完整冒烟均退出 0。守卫 `rel-win-x64-file-cache-803` 与 `rel-linux-x64-file-cache-e8`，日志为各归档目录的 `file-cache-retry.log`。最终候选与原生 Linux 继续按矩阵验收。
 
 P0-02 在 Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `e8f3ca6ba` Bookworm tar.gz 上，从各自的 Rust 1.99.0 默认独立归档执行扩展后的 `tests/release_app_smoke.py --zip`／`--tar.gz`。注入无效 `APP_LOCALE` 和未定义 `QUEUE_CONNECTION`，四种配置与入口组合均退出 1，标准错误分别指出配置项或连接名。清除进程级覆盖后，同一解包目录通过 SQLite 迁移重跑、Artisan、Worker、缓存、HTTP、目录搬迁与两次关停。守卫分别为 `rel-win-x64-startup-failures-803` 和 `rel-linux-x64-startup-failures-e8`，日志为对应归档目录中的 `startup-failures.log`。完整预设与最终候选继续在对应平台复验。

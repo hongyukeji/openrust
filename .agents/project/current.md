@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-09／P0-12 已打包 `cc91033ef` Linux x86_64 Bookworm 默认独立归档，通过归档校验、glibc ABI 核对及 Debian 和 WSL2 解包冒烟。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-01／P0-09 已在 Docker Desktop 使用 `cc91033ef`、Rust 1.99.0 和锁定依赖构建 Linux x86_64 默认 Release 镜像，SQLite、MySQL 与 PostgreSQL 的独立运行冒烟均通过。见[镜像验收账本](audits/08-04/docker.md)。
 
 P0-03 已使用 Linux x86_64 独立归档和隔离 MariaDB 11.8.10 验证 Schema 导出、擦除后恢复、账本保留及数据库 Worker。见[镜像验收账本](audits/08-04/docker.md)。
