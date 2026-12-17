@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，主线 `74ee7dda1` 的干净源码在 x86_64 WSL2 使用 Rust 1.99.0 通过完整预设加 `standalone` 的离线编译检查。守卫 `rel-v01-full-feature-check` 运行 `cargo check --locked --offline -p openrust --bin main --features <43 项完整预设>,standalone --jobs 4`，用时 5 分 41 秒。预设取自安装验收脚本。启动前持有 Cargo 锁，从专用镜像回收 4,244,577,475 字节可重建的旧编译产物。日志位于 `target/tmp/rel-v01-linux-tools/full-feature-check.log`。安装器生成后的应用构建、链接、首装、迁移及重跑继续验收。
+
 2026-12-17，主线 `786e09fdb` 的干净源码在 WSL2 使用 Rust 1.99.0、锁定依赖和守卫 `rel-v01-full-feature-preflight` 解析 Linux x86_64 应用依赖。运行 `cargo tree --locked --target x86_64-unknown-linux-gnu -p openrust --edges normal,build`，默认组合为 461 个去重节点。从安装验收脚本提取 43 个预设 feature 并追加 `standalone` 后为 817 个节点，43 项覆盖清单中所有官方可选依赖。完整图包含 AI、网关、Fortify、Redis、SQS 和 Tonic，默认图未引入这些包。日志 `target/tmp/rel-v01-linux-tools/full-feature-preflight.log`，原始依赖树位于 `target/tmp/full-graph-Vumv2W/`。完整安装重编与 Linux 实际制品继续验收。
 
 2026-12-17，主线 `f7894eab5` 在 x86_64 WSL2 用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-ai-msrv-retry` 运行 `cargo test --locked -p openrust-ai --test conversations --test tools --jobs 4`。`conversations` 3 项与 `tools` 36 项通过，覆盖 HTTP 消费者替换会话存储、会话归属与分页、工具协议和失败处理。本批供应商响应来自测试夹具。首轮 WSL 构建镜像空间耗尽，停止后在构建守卫内清理 3,524,978,240 字节旧测试可执行文件，重跑退出码 0。日志 `target/tmp/rel-v01-linux-tools/ai-msrv-retry.log`。
