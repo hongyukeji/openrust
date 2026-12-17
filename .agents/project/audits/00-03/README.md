@@ -80,6 +80,8 @@ SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证默认应用迁移记录及独�
 
 ## 历史占位命令裁决
 
+Linux x86_64 Docker 运行器从 `f790f5dde` 使用 Rust 1.99.0 和锁定依赖构建默认应用。通过实际程序的 `artisan list --format=json` 核对 222 个注册命令均已实现，逐项运行 21 个历史占位命令的 `artisan help` 均成功。默认注册表未加载 Pail、Tinker 和 AI 生成器命令。测试与日志位于 `target/tmp/rel-v01-full-f790f5dde/（probe-artisan-catalog.py、artisan-catalog.log）`。
+
 Windows x64 通过守卫 `rel-win-artisan-completion` 使用 `c4e8a82c3` 的原生独立制品生成 PowerShell 补全脚本。加载脚本后，`TabExpansion2` 为 `./artisan.bat route:l` 返回 `route:list`，为 `./artisan.bat route:list --ex` 返回 `--except-vendor`。日志 `target/tmp/rel-win-x64-05a6858e4/artisan-completion.log`。
 
 2026-12-17 `model:show` 通过 `cargo test --locked -p openrust-framework --test model_show`，覆盖嵌套模型的具名关系和未配置连接的传统字段模型。根 `--test feature` 的模型检查、补全与列表三项通过，独立 `artisan model:show User` 核对表名、主键、字段、隐藏属性与转换。注册仅包含模型块和声明式模型。工作区全目标严格 Clippy、格式与三语内容检查通过。
