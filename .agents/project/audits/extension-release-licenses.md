@@ -18,6 +18,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+`05a6858e4` ZIP 内的 `main.exe` 与用于分析的程序 SHA-256 一致，均为 `0e0b7ed45d13c63dd2bbd5b690404d5ce5c18d12038e8ab81396ea940cca1285`。经守卫 `rel-v01-win-x64-pe-imports` 使用 WSL2 的 `objdump -f -p` 检查，确认为 x86-64 Windows 控制台程序，直接导入 `VCRUNTIME140.dll` 和多个 UCRT API 集，直接导入表中无 `sqlite3.dll`。记录见 `target/tmp/rel-win-x64-05a6858e4/pe-imports.log`。
+
 `05a6858e4` 的 Rust 1.99.0 默认独立 Release 已生成本地 ZIP，SHA-256 为 `1c7eb286183ce490e65b17b3abd33f8cd947eee6948cddc9b747c7266061ddc8`。核对 17 个归档条目、空运行目录和程序摘要，确认归档不含运行时环境文件、数据库或日志。经守卫 `rel-win-x64-zip-licenses-05a6` 验证三个许可文件与原件逐字节一致。守卫 `rel-win-x64-zip-smoke-05a6` 解包后验证 SQLite 迁移重跑、Artisan、Worker 重启、缓存、HTTP、带空格的路径搬迁及两次 Ctrl+C 关停，退出 0。归档、`SHA256SUMS` 和日志位于 `target/tmp/rel-win-x64-05a6858e4/`。独立无工具链主机和 SCM 继续按最终候选验收。
 
 复用 `c4e8a82c3` Windows x64 ZIP 和 `f06bdb65d` WSL2 x86_64 tar.gz，分别经守卫 `rel-win-x64-zip-relocate` 和 `rel-v01-linux-archive-relocate` 通过搬迁回归。首次关停后把解包目录移动到含空格的新路径，从原独立工作目录生成两类缓存并重新启动。搬迁前后静态文件均返回 200 且正文逐字节一致。两次进程均正常关停，搬迁后的路由清单及三条 SQLite 迁移记录保持一致。日志分别为 `target/tmp/rel-win-x64-c4e8a82c3/zip-relocate.log` 和 `target/tmp/rel-v01-linux-archive-f06bdb65d/relocate.log`。
