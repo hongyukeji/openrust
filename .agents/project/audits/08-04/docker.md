@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 MySQL 8.4.13 验证双向 TLS。服务端强制安全传输，并对应用账户配置 `REQUIRE X509`。Artisan 通过 `DB_URL` 与 `verify_identity` 实际连接，缺少客户端证书、服务端主机名不匹配和 CA 不受信任时均退出 1。首轮探针错误地要求缺证书时出现 MySQL 1045，实际日志显示 TLS 请求客户端证书而客户端无可用身份。按该诊断复验通过。使用正确证书与私钥后，迁移及幂等重跑、数据库 Worker、缓存清理、HTTP 和两轮 SIGTERM 关停均通过，账本保留三条记录。守卫 `rel-v01-docker-e8-mysql-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-release-mtls-retry.log`。原生 Linux、完整预设与最终候选继续按发布矩阵验收。
+
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 PostgreSQL 18 验证双向 TLS。服务端拒绝明文并要求客户端证书。实际 Artisan 通过 `DB_URL` 和 `sslmode=verify-full` 连接，缺少客户端身份、服务端主机名不匹配及 CA 不受信任时均退出 1，输出证书或 TLS 诊断且未输出夹具密码。匹配双方证书后，迁移及重跑、数据库 Worker、缓存清理、首页、健康检查、未知 API JSON 404 和两轮 SIGTERM 关停均通过。直接查询账本保留三条记录。守卫 `rel-v01-docker-e8-pg-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-release-tls.log`。原生 Linux 和最终候选继续按发布矩阵验收。
 
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 MySQL 8.4.13 的 TCP TLS 进行验收。服务端强制安全传输。以同一服务的错误 DNS 别名连接，或以不受信任的 CA 连接时，实际 Artisan 迁移均退出 1 且输出证书或 TLS 诊断。匹配证书主机名与 CA 后，迁移和幂等重跑、数据库 Worker、缓存清理、首页、健康检查、未知 API JSON 404 和两轮 SIGTERM 关停均通过。数据库账本保留三条迁移记录。守卫 `rel-v01-docker-e8-mysql-tls`，日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-release-tls.log`。最终候选的双向 TLS 继续按发布矩阵验收。
