@@ -97,7 +97,9 @@
 
 通过 `./artisan install:admin` 启用 `vendor/openrust-admin/`，由包发现加载 `AdminServiceProvider`。复用[官方扩展安装器、包迁移和资源发布](../../../docs/zh-Hans/digging-deeper/packages.md)。安装器预检依赖、路由前缀和文件冲突，引导重编、迁移和创建首位管理员。用 `./artisan admin:user` 交互创建或授权已有用户，默认入口 `/admin`，不设置通用密码。通过 `vendor:publish` 按需发布配置、视图或资产，重装保留定制。
 
-以 `./artisan make:admin-resource Article --generate` 为拟议入口。生成器读取模型及 Schema，在 `app/admin/resources/article_resource.rs` 生成可编辑源码，登记 Rust 模块和资源。自动排除密码、令牌、密钥，写入字段单独列出。关联路径和不确定类型交给开发者确认。应用还可按需添加 `app/admin/` 下的 `pages`、`actions`、`widgets`、`filters`。
+通过 `./artisan make:admin-resource Article --generate` 读取已编译模型及 Schema，在 `app/admin/resources/article_resource.rs` 生成可编辑源码，登记 Rust 模块和资源。自动排除密码、令牌、密钥，写入字段单独列出。关联路径和不确定类型交给开发者确认。应用还可按需添加 `app/admin/` 下的 `pages`、`actions`、`widgets`、`filters`。
+
+当前生成器支持默认连接、自增 `id` 的顶层模型。自定义全局范围和软删除需显式实现。已通过生成文章资源的双模式 HTTP CRUD 和关闭扩展后重编，详见[验收记录](../audits/admin.md)。ADMIN-03～05 还需验证关联、批量动作以及从生成资源继续实现文章授权与审核的独立客户端流程。
 
 | 文章资源入口 | 预期行为 |
 | --- | --- |

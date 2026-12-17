@@ -8,8 +8,8 @@ import urllib.request
 
 
 class Client:
-    def __init__(self, port, name):
-        self.base = f'http://localhost:{port}/service/admin/v1/'
+    def __init__(self, port, name, prefix='/service'):
+        self.base = f'http://localhost:{port}{prefix}/admin/v1/'
         self.http = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.token = self.call('session')['data']['csrf_token']
         session = self.call('login', 'POST', {'email': f'{name}@example.test', 'password': 'admin-session-fixture'})

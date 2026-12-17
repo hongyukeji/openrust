@@ -39,6 +39,14 @@ cargo build --locked
 
 从页头打开个人中心，查看本人的编号、姓名、邮箱、角色和当前权限。默认 `users` 会话可通过 `GET /me/profile` 读取资料，通过 `GET /me` 查询有效权限。`editable` 为 `true` 时，可向 `PATCH /me/profile` 提交 `{"name":"林编辑"}`，成功返回 204。姓名最多 100 个字符。启用 Fortify 或注册 `user-profile-information.update` 路由后，资料在后台只读，请通过应用修改。
 
+## 生成管理资源 {#generate}
+
+假设 `app/models/article.rs` 已声明 `Article`，应用已编译并完成迁移。先用 `./artisan model:show Article --json` 核对模型，再执行 `./artisan make:admin-resource Article --generate`。命令在 `app/admin/resources/article_resource.rs` 创建 `ArticleResource`，登记模块和资源。已有文件会保留。省略 `--generate` 时只生成编号字段。
+
+生成器支持默认连接、使用自增 `id` 的顶层模型。带全局作用域或软删除的模型需要手写资源。生成器比对模型和表结构，跳过隐藏字段、常见凭据和无法识别的类型。可写字段来自 `fillable`，外键和状态默认只读。检查 `FIELDS` 和验证规则，按业务调整 `scope()` 和 `creating()`。默认查询覆盖整张表，空表单会关闭新增和更新，删除权限单独控制。
+
+重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
+
 ## 导出资源接口 {#openapi}
 
 `./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。

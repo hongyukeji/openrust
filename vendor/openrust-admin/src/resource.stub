@@ -1,0 +1,28 @@
+use openrust::{
+    database::query::{Builder, Values},
+    http::HttpError,
+    support::facades::Db,
+};
+use openrust_admin::{Field, FieldType, Operation, Resource};
+use serde_json::Value;
+
+pub struct {{class}}Resource;
+
+openrust_admin::register_resource!({{class}}Resource);
+
+impl Resource for {{class}}Resource {
+    const PATH: &'static str = "{{table}}";
+    const ABILITY: &'static str = "{{name}}";
+    const FIELDS: &'static [Field] = &[
+        {{fields}},
+    ];
+
+    // 授权前按业务设置数据范围，默认查询整张表。
+    fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(Db::table("{{table}}")?)
+    }
+
+    fn creating(_: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values)
+    }
+}

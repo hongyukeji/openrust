@@ -221,6 +221,7 @@ async fn export_follows_host_routes_and_resource_projections() {
     let create = &articles["post"]["requestBody"]["content"]["application/json"]["schema"];
     assert_eq!(create["required"], json!(["title", "content"]));
     assert!(create["properties"].get("status").is_none());
+    assert_eq!(create["properties"]["title"]["maxLength"], 100);
     assert_eq!(
         paths["/articles/{record}/actions/publish"]["post"]["x-ability"],
         "article.publish"

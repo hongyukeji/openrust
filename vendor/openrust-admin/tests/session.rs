@@ -92,6 +92,28 @@ async fn application() -> TestApp {
 }
 
 #[tokio::test]
+async fn empty_form_omits_create_and_update_from_schema_and_grants() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    app.call(admin.request("GET", "schemas/reports", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.writable", json!([]))
+        .assert_json_path("data.actions", json!(["view", "delete"]));
+    let me = app
+        .call(admin.request("GET", "me", json!({})))
+        .await
+        .unwrap();
+    let data = me.json();
+    let grants = data["data"]["abilities"].as_array().unwrap();
+    assert!(grants.contains(&json!("report.view")));
+    for name in ["report.create", "report.update"] {
+        assert!(!grants.contains(&json!(name)));
+    }
+}
+
+#[tokio::test]
 async fn create_admin_is_atomic_and_supports_session_login() {
     let mut app = application().await;
     let db = app

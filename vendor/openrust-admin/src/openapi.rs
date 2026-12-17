@@ -61,6 +61,16 @@ fn fields(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
             FieldType::Text | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        if write
+            && kind == "string"
+            && let Some(max) = f.write_rules.and_then(|rules| {
+                rules
+                    .split('|')
+                    .find_map(|r| r.strip_prefix("max:")?.parse::<u64>().ok())
+            })
+        {
+            schema["properties"][f.name]["maxLength"] = json!(max);
+        }
         if !write
             || (!patch
                 && f.write_rules

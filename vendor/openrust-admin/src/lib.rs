@@ -8,6 +8,7 @@ use openrust::{
 };
 use serde_json::json;
 
+mod generator;
 mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
@@ -21,6 +22,25 @@ mod session;
 mod ui;
 pub use resource::{Action, Field, FieldType, Operation, Resource, register};
 
+#[doc(hidden)]
+pub use openrust::foundation::starter::__inventory;
+#[doc(hidden)]
+pub struct Registration(
+    pub &'static str,
+    pub fn(&mut Router) -> Result<(), RoutingError>,
+);
+__inventory::collect!(Registration);
+
+/// 将应用资源交给后台 Provider 在登记 API 路由时装配。
+#[macro_export]
+macro_rules! register_resource {
+    ($resource:ty) => {
+        $crate::__inventory::submit! {
+            $crate::Registration(<$resource as $crate::Resource>::PATH, $crate::register::<$resource>)
+        }
+    };
+}
+
 pub struct AdminServiceProvider;
 
 pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
@@ -33,6 +53,7 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
+            self.commands(app, generator::commands);
             roles::register(app).await
         })
     }
@@ -61,6 +82,11 @@ fn api_group() -> RouteGroup {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    let mut resources: Vec<_> = __inventory::iter::<Registration>.into_iter().collect();
+    resources.sort_by_key(|entry| entry.0);
+    for Registration(_, register) in resources {
+        register(router)?;
+    }
     router.group_with(api_group(), |router| {
         role_api::routes(router);
         router.get("/me", me).name("admin.api.me");

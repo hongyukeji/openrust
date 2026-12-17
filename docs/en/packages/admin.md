@@ -39,6 +39,14 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 Open your profile in the header to see your ID, name, email, roles, and effective permissions. With the default `users` session, call `GET /me/profile` for your profile and `GET /me` for effective permissions. When `editable` is `true`, send `{"name":"Alex"}` to `PATCH /me/profile` and expect 204. Names are limited to 100 characters. If Fortify is enabled or the host registers `user-profile-information.update`, the dashboard shows a read-only profile. Make changes through the host application.
 
+## Generate an admin resource {#generate}
+
+After compiling the `Article` model in `app/models/article.rs` and running migrations, inspect it with `./artisan model:show Article --json`. Run `./artisan make:admin-resource Article --generate` to create `ArticleResource` in `app/admin/resources/article_resource.rs` and register the modules and resource. The command preserves existing files. Omit `--generate` to start with just the ID field.
+
+The generator supports top-level models with an auto-incrementing `id` on the default connection. Write a custom resource for models with global scopes or soft deletes. The generator compares model fields with database columns and skips hidden fields, common credentials, and unknown types. Writable fields come from `fillable`. Foreign keys and status are read-only by default. Review `FIELDS` and validation rules, then adapt `scope()` and `creating()` to your application. The default query covers the entire table. An empty form disables creation and updates. Deletion has a separate permission.
+
+Rebuild and check `/articles` in `./artisan admin:openapi` before granting individual `article.*` permissions. The generated file registers the resource once through `openrust_admin::register_resource!`. Disabling Admin excludes the module from the application build.
+
 ## Export resource endpoints {#openapi}
 
 Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.

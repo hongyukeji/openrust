@@ -108,6 +108,7 @@ struct Entry {
     describe: fn(&mut Value),
     label: &'static str,
     ability: &'static str,
+    writable: bool,
     actions: &'static [Action],
 }
 
@@ -115,6 +116,7 @@ impl Entry {
     fn names(&self) -> impl Iterator<Item = String> + '_ {
         ["view_any", "view", "create", "update", "delete"]
             .into_iter()
+            .filter(|op| self.writable || !matches!(*op, "create" | "update"))
             .chain(self.actions.iter().map(|a| a.name))
             .map(|action| format!("{}.{action}", self.ability))
     }
@@ -183,6 +185,24 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
     Ok(items)
 }
 
+pub(crate) fn valid_path(path: &str) -> bool {
+    !path.is_empty()
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        && !matches!(
+            path,
+            "roles"
+                | "assignable-roles"
+                | "menus"
+                | "login"
+                | "logout"
+                | "session"
+                | "me"
+                | "schemas"
+        )
+}
+
 pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let grid = R::grid();
     let detail = R::detail();
@@ -199,27 +219,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .iter()
             .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
     };
-    if R::PATH.is_empty()
+    if !valid_path(R::PATH)
         || !R::ABILITY.split('.').all(valid)
         || R::ABILITY == "admin"
         || R::ABILITY.starts_with("admin.")
         || R::ACTIONS
             .iter()
             .any(|a| !valid(a.name) || !actions.insert(a.name))
-        || !R::PATH
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-        || matches!(
-            R::PATH,
-            "roles"
-                | "assignable-roles"
-                | "menus"
-                | "login"
-                | "logout"
-                | "session"
-                | "me"
-                | "schemas"
-        )
         || R::FIELDS
             .iter()
             .any(|f| !valid(f.name) || !names.insert(f.name))
@@ -238,10 +244,16 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let registry = App::get_container()?.make::<Registry>()?;
+    if registry.entries().contains_key(R::PATH) {
+        return Err(RoutingError::ExtensionRegistration {
+            source: format!("管理资源路径 {} 重复登记", R::PATH).into(),
+        });
+    }
     let entry = Entry {
         describe: super::openapi::describe::<R>,
         label: R::LABEL,
         ability: R::ABILITY,
+        writable: !form.is_empty(),
         actions: R::ACTIONS,
     };
     let gates = App::get_container()?.make::<openrust::auth::access::GateRegistry>()?;
@@ -273,14 +285,16 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .get(&item, show::<R>)
             .name(&name("show"))
             .can(&ability("view"), &[]);
-        router
-            .post(&path, store::<R>)
-            .name(&name("store"))
-            .can(&ability("create"), &[]);
-        router
-            .patch(&item, update::<R>)
-            .name(&name("update"))
-            .can(&ability("update"), &[]);
+        if !form.is_empty() {
+            router
+                .post(&path, store::<R>)
+                .name(&name("store"))
+                .can(&ability("create"), &[]);
+            router
+                .patch(&item, update::<R>)
+                .name(&name("update"))
+                .can(&ability("update"), &[]);
+        }
         router
             .delete(&item, destroy::<R>)
             .name(&name("destroy"))
@@ -317,7 +331,11 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 custom.push(json!({"name":action.name,"label":action.label}));
             }
         }
+        let writable: Vec<_> = R::form().into_iter().map(|f| f.name).collect();
         for action in ["view", "create", "update", "delete"] {
+            if writable.is_empty() && matches!(action, "create" | "update") {
+                continue;
+            }
             if gate
                 .allows(&format!("{}.{action}", R::ABILITY), &[])
                 .await?
@@ -325,7 +343,6 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 actions.push(action);
             }
         }
-        let writable: Vec<_> = R::form().into_iter().map(|f| f.name).collect();
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
