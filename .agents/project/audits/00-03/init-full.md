@@ -1,8 +1,8 @@
 # Artisan 完整初始化验收
 
-同一 `b75e3c968` Linux 验收在迁移持锁期间复跑 `install:full`，命令退出 1 并报告迁移仍在运行。释放锁后 `migrate --isolated=12` 退出 0。Redis Worker 领取任务后由夹具强制终止，重启后成功完成原任务。连续两次 `schedule:run` 均成功，调度标记仅写入一次。最终安装重跑和关闭默认 feature 的编译继续验收。
+同一 `b75e3c968` Linux 验收在迁移持锁期间复跑 `install:full`，命令退出 1 并报告迁移仍在运行。释放锁后 `migrate --isolated=12` 退出 0。Redis Worker 领取任务后由夹具强制终止，重启后成功完成原任务。连续两次 `schedule:run` 均成功，调度标记仅写入一次。最终重跑 `install:full` 退出 0，确认无待执行迁移，环境配置、Cargo 清单、定制路由和迁移文件列表保持一致。生成应用执行 `cargo check --locked -p openrust --no-default-features`，用时 8 分 44 秒，通过。整个验收进程退出 0，隔离构建、MySQL 和 Redis 容器均已回收。
 
-干净快照 `b75e3c968` 在 Windows x64 的 Docker Desktop Linux 容器中使用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-full-docker-b75e3c968` 及容器内守卫 `rel-v01-full-runner` 运行 `tests/init_full_acceptance.py --install-timeout 5400`。隔离 MySQL 8.4 和 Redis 8 就绪后，默认应用构建及五条预检拒绝路径通过。`install:full` 首装退出 0，生成 43 项默认 feature，完成重编译、MySQL 迁移及 HTTP、Artisan、Redis Worker 自检。后续通过双副本注册登录和会话共享、头像清理、双因素认证，以及模拟构建工具缺失后的配置和定制保留。持锁期间 `migrate --isolated=12` 返回 12。完整安装重跑的锁行为、强杀 Worker 恢复、调度去重及关闭默认 feature 的编译继续验收。日志 `target/tmp/rel-v01-full-docker-b75e3c968/{full,init-full-commands}.log`。
+干净快照 `b75e3c968` 在 Windows x64 的 Docker Desktop Linux 容器中使用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-full-docker-b75e3c968` 及容器内守卫 `rel-v01-full-runner` 运行 `tests/init_full_acceptance.py --install-timeout 5400`。隔离 MySQL 8.4 和 Redis 8 就绪后，默认应用构建及五条预检拒绝路径通过。`install:full` 首装退出 0，生成 43 项默认 feature，完成重编译、MySQL 迁移及 HTTP、Artisan、Redis Worker 自检。后续通过双副本注册登录和会话共享、头像清理、双因素认证，以及模拟构建工具缺失后的配置和定制保留。持锁期间 `migrate --isolated=12` 返回 12。日志 `target/tmp/rel-v01-full-docker-b75e3c968/{full,init-full-commands}.log`。
 
 `3c90b3fed` 在同一 Windows x64 快照和构建守卫目录复用默认应用、Redis 预检及安装器的 Cargo 中间产物。起始可用空间约 39.95 GB，Rust 1.99.0 锁定构建默认应用耗时 7 分 10 秒，五项拒绝路径再次通过。完整预设进入重编后仍触及 32 GB 停线，守卫退出 75，持锁清理 7,801,380,864 字节，恢复至约 39.78 GB。隔离 MySQL 与 Redis 容器已清除。连续首装尚待具备更多构建空间的 Windows x64 环境，现有条件下单靠复用中间产物无法完成。日志 `target/tmp/rel-win-full-3c90b3fed/{bootstrap,full,init-full-commands}.log`。
 
