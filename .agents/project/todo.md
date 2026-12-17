@@ -211,13 +211,13 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-02：验证 testing_request_builder 的来源设置顺序、跨协议地址及重定向回退。见[HTTP 测试账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
 - [x] LR-02：实测下载重复参数回退、失败诊断和 PHP 断言隔离，见 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
 - [x] LR-02：实测原生下载、文件和存储响应的 ASCII 与 UTF-8 文件名、控制字符及显式头覆盖，见 [HTTP 账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
-- [ ] LR-02：实测 InputValue::get、at、array、object 字面键、嵌套上传、精确数字及提交快照，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：实测直接声明与别名集合中非法键和越界值并存、可空成员、大映射尾部错误及自定义键回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：实测 JSON 与表单多个非法映射键、嵌套路径、选择性验证和诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：通过真实请求核对整数映射键、布尔别名冲突、时间键投影及错误路径，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：实测候选规则跨时区等值、浮点溢出、包装 JSON 与枚举回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：实测乱序稀疏列表的嵌套错误路径与诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
-- [ ] LR-02：HTTP 验证多错误袋顺序、显式表单免读正文、408/413 无部分闪存，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：实测 InputValue::get、at、array、object 字面键、嵌套上传、精确数字及提交快照，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：实测直接声明与别名集合中非法键和越界值并存、可空成员、大映射尾部错误及自定义键回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：实测 JSON 与表单多个非法映射键、嵌套路径、选择性验证和诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：通过真实请求核对整数映射键、布尔别名冲突、时间键投影及错误路径，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：实测候选规则跨时区等值、浮点溢出、包装 JSON 与枚举回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：实测乱序稀疏列表的嵌套错误路径与诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
+- [x] LR-02：HTTP 验证多错误袋顺序、显式表单免读正文、408/413 无部分闪存，见 [验证账本](audits/00-02/lr-02-validation.md)。
 - [ ] LR-02/05：HTTP 验证广播授权 200 字节连接 ID 边界、400/403/408、回调顺序及会话闪存，见 [06-04](audits/06-04/README.md)。
 
 #### 限流、请求解析与来源
