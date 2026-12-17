@@ -1,5 +1,9 @@
 # Artisan 完整初始化验收
 
+## 2026-12-17 · WSL2 完整安装预检
+
+从 `43bfd6722` 导出干净源码，WSL2 使用 Rust 1.99.0、锁定依赖、隔离 MySQL 8.4.13 和 Redis 8，经守卫 `rel-v01-init-full-preflight` 运行 `tests/init_full_acceptance.py --preflight-only`，退出码 0。真实 Artisan 验证命令注册、帮助和预览，并拒绝错误数据库驱动、未确认的生产迁移、缺失 MySQL 参数及不可达的 MySQL 和 Redis。预览和每项失败均验证应用启动入口、路由和 Cargo 清单无变更，也未生成 `.env`。Redis 预检经过安装器实际启动的 Redis feature 子进程。首次导出路径多嵌套一级，被隔离源码断言拒绝。改为 `target/tmp/<批次>/app` 后复跑通过。命令日志 `target/tmp/full-preflight-BXL9BC/init-full-commands.log`。完整安装、重编译及最终候选继续验收。
+
 ## 2026-12-17 · Windows x64 完整安装验收
 
 干净源码交互首装于 `b3b24b799` 补验。启动二进制来自 `927d63f36`，至本快照仅变更验收文档。Windows x64、Rust 1.99.0、守卫 `rel-v01-e19` 和 pywinpty 3.0.2，原生终端完成 `artisan install:init` 的扩展选择、中文应用名、SQLite 及数据库队列和缓存配置。确认前没有环境文件，退出码为 0，生成了应用密钥及安装后二进制。只读 SQLite 查询核实 3 条迁移以及 `users`、`jobs`、`cache` 表。日志位于 `target/tmp/rel-v01-conpty/install-init-conpty.log`，最终候选制品仍待复验。
