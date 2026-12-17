@@ -806,6 +806,33 @@ The methods return `None` when the chain is skipped and `Some(DispatchResult)` w
 
 Queue storage follows the framework layout. `jobs` holds pending database jobs, `failed_jobs` holds failures, `job_batches` holds batch counters and callback options, and `job_batch_jobs` records the status of typed batch members. Existing installations should drain pending publications and forwarding jobs with the previous worker before upgrading. This change leaves old tables and data intact; remove them only after confirming they are unused and backed up.
 
+### Choosing queue tables
+
+The default `openrust::queue::tables!()` migration creates all four tables. For a new application that only needs a database queue and failure records, move `0001_01_01_000002_create_jobs_table.rs` out of the migrations directory before the first migration and generate separate migrations. Skip the first command if Redis transports your jobs. Omit a table only when your application, workers and maintenance commands can all run without it.
+
+```bash
+./artisan make:queue-table
+./artisan make:queue-failed-table
+```
+
+To start batching later, run `./artisan make:queue-batches-table` to generate one migration for both batch tables. Rebuild the application after generating migrations and run `./artisan migrate`. Keep any previously applied combined migration and its ledger entry. Changing the queue driver does not create or drop tables.
+
+New `failed_jobs` tables index `failed_at` for pruning. If an existing table has no index starting with this column, you can run `CREATE INDEX failed_jobs_failed_at_index ON failed_jobs (failed_at)` in an upgrade migration.
+
+### Upgrading MySQL batch tables
+
+New batch tables store failed IDs and options as `LONGTEXT`. For an existing MySQL or MariaDB installation, back up the database and inspect the actual table name, column attributes and comments using `SHOW CREATE TABLE job_batches` on the batch connection. If the columns still use `TEXT`, widen them in a separate upgrade migration. This example uses the default table name and nullability. Preserve your existing character sets, collations, defaults and comments when adapting it.
+
+```sql
+ALTER TABLE job_batches
+    MODIFY failed_job_ids LONGTEXT NOT NULL,
+    MODIFY options LONGTEXT NULL;
+```
+
+Check the batch count and JSON values after the upgrade. You can keep the wider columns when rolling back application code. Before narrowing either column, use `OCTET_LENGTH` to verify that no value exceeds 65,535 bytes. SQLite and PostgreSQL need no column type change.
+
+### Dispatching batches
+
 Run `./artisan migrate` to create the `job_batches` table. Register the job handler during application boot, then dispatch the jobs together with `Bus::batch`.
 
 ```rust

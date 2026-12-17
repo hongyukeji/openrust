@@ -227,6 +227,7 @@ impl DatabaseBatchRepository {
                         if batch.tracks_members() {
                             return repository.record_members(transaction, batch, &update).await;
                         }
+                        let mut before = BatchState::capture(&batch);
                         let BatchMemberUpdate {
                             job,
                             added,
@@ -280,6 +281,7 @@ impl DatabaseBatchRepository {
                         if (canceled || terminal)
                             && let Some(raw) = batch.options.remove(BatchContinuation::OPTION)
                         {
+                            before.options_changed = true;
                             let next: BatchContinuation =
                                 serde_json::from_value(raw).map_err(|_| invalid())?;
                             if canceled {
@@ -288,10 +290,8 @@ impl DatabaseBatchRepository {
                                 continuation = Some(next);
                             }
                         }
-                        transaction
-                            .table(&repository.table)
-                            .r#where("id", "=", id.as_str())
-                            .update(state(&batch)?)
+                        before
+                            .persist(transaction, &repository.table, &batch)
                             .await?;
                         Ok(Some(BatchTransition {
                             batch,
@@ -316,6 +316,7 @@ impl DatabaseBatchRepository {
         mut batch: Batch,
         update: &BatchMemberUpdate,
     ) -> DatabaseResult<Option<BatchTransition>> {
+        let mut before = BatchState::capture(&batch);
         let BatchMemberUpdate {
             job,
             succeeded,
@@ -438,6 +439,7 @@ impl DatabaseBatchRepository {
         if (canceled || finished)
             && let Some(raw) = batch.options.remove(BatchContinuation::OPTION)
         {
+            before.options_changed = true;
             let mut next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
             if canceled {
                 chain_catches = std::mem::take(&mut next.catches);
@@ -515,11 +517,7 @@ impl DatabaseBatchRepository {
                 )
                 .await?;
         }
-        transaction
-            .table(&self.table)
-            .r#where("id", "=", batch.id.as_str())
-            .update(state(&batch)?)
-            .await?;
+        before.persist(transaction, &self.table, &batch).await?;
         Ok(Some(BatchTransition {
             started: first.then(|| batch.clone()),
             batch,
@@ -858,10 +856,33 @@ impl DatabaseBatchRepository {
                 .map(decode)
                 .collect::<DatabaseResult<Vec<_>>>()
                 .map_err(backend)?;
-            let mut count = 0;
-            for batch in batches {
-                count += u64::from(self.delete_locked(&mut transaction, &batch).await?);
+            if batches.is_empty() {
+                transaction.commit().await.map_err(backend)?;
+                return Ok(total);
             }
+            // 只清理本轮锁定的批次。普通批次可能没有成员表。
+            let mut tracked = Vec::new();
+            let mut ids = Vec::with_capacity(batches.len());
+            for batch in batches {
+                if batch.tracks_members() {
+                    tracked.push(batch.id.clone().into());
+                }
+                ids.push(batch.id.into());
+            }
+            if !tracked.is_empty() {
+                transaction
+                    .table(&self.jobs_table)
+                    .where_in("batch_id", tracked)
+                    .delete()
+                    .await
+                    .map_err(backend)?;
+            }
+            let count = transaction
+                .table(&self.table)
+                .where_in("id", ids)
+                .delete()
+                .await
+                .map_err(backend)?;
             transaction.commit().await.map_err(backend)?;
             total += count;
             if count == 0 {
@@ -894,12 +915,9 @@ impl DatabaseBatchRepository {
                             return Ok(None);
                         };
                         let mut batch = decode(row)?;
+                        let before = BatchState::capture(&batch);
                         apply(&mut batch)?;
-                        transaction
-                            .table(&table)
-                            .r#where("id", "=", id.as_str())
-                            .update(state(&batch)?)
-                            .await?;
+                        before.persist(transaction, &table, &batch).await?;
                         Ok(Some(batch))
                     })
                 },
@@ -933,7 +951,7 @@ pub(crate) fn new_batch(
 }
 
 fn insert_values(batch: &Batch) -> DatabaseResult<Record> {
-    let mut values = state(batch)?;
+    let mut values = state(batch, None)?;
     values.extend([
         ("id".into(), batch.id.as_str().into()),
         ("name".into(), batch.name.as_str().into()),
@@ -956,32 +974,90 @@ fn increment(value: u64, amount: u32) -> DatabaseResult<u64> {
         .ok_or(invalid())
 }
 
-fn state(batch: &Batch) -> DatabaseResult<Record> {
-    let count = |value: u64| {
-        i32::try_from(value)
-            .map(|count| Value::Integer(i64::from(count)))
-            .map_err(|_| invalid())
-    };
-    let failed_ids = serde_json::to_string(&batch.failed_job_ids).map_err(|_| invalid())?;
-    let time = |value: Option<Timestamp>| {
-        value.map_or(Value::Null, |date| {
-            crate::support::timestamp_seconds(date).into()
-        })
-    };
-    Ok([
-        ("total_jobs".into(), count(batch.total_jobs)?),
-        ("pending_jobs".into(), count(batch.pending_jobs)?),
-        ("failed_jobs".into(), count(batch.failed_jobs)?),
-        ("failed_job_ids".into(), failed_ids.into()),
-        (
+// 行锁内只保存标量快照。一次结算只会追加或移除失败 ID，不会就地替换。
+struct BatchState {
+    total: u64,
+    pending: u64,
+    failed: u64,
+    failed_ids: usize,
+    cancelled: Option<Timestamp>,
+    finished: Option<Timestamp>,
+    options_changed: bool,
+}
+
+impl BatchState {
+    fn capture(batch: &Batch) -> Self {
+        Self {
+            total: batch.total_jobs,
+            pending: batch.pending_jobs,
+            failed: batch.failed_jobs,
+            failed_ids: batch.failed_job_ids.len(),
+            cancelled: batch.cancelled_at,
+            finished: batch.finished_at,
+            options_changed: false,
+        }
+    }
+
+    async fn persist(
+        self,
+        transaction: &mut Transaction,
+        table: &str,
+        batch: &Batch,
+    ) -> DatabaseResult<()> {
+        let changes = state(batch, Some(&self))?;
+        if !changes.is_empty() {
+            transaction
+                .table(table)
+                .r#where("id", "=", batch.id.as_str())
+                .update(changes)
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+fn state(batch: &Batch, old: Option<&BatchState>) -> DatabaseResult<Record> {
+    let mut values = Record::new();
+    for (key, current, previous) in [
+        ("total_jobs", batch.total_jobs, old.map(|b| b.total)),
+        ("pending_jobs", batch.pending_jobs, old.map(|b| b.pending)),
+        ("failed_jobs", batch.failed_jobs, old.map(|b| b.failed)),
+    ] {
+        if Some(current) != previous {
+            let count = i32::try_from(current).map_err(|_| invalid())?;
+            values.insert(key.into(), Value::Integer(count.into()));
+        }
+    }
+    if old.is_none_or(|b| b.failed_ids != batch.failed_job_ids.len()) {
+        values.insert(
+            "failed_job_ids".into(),
+            serde_json::to_string(&batch.failed_job_ids)
+                .map_err(|_| invalid())?
+                .into(),
+        );
+    }
+    if old.is_none_or(|b| b.options_changed) {
+        values.insert(
             "options".into(),
-            Json::Object(batch.options.clone()).to_string().into(),
-        ),
-        ("cancelled_at".into(), time(batch.cancelled_at)),
-        ("finished_at".into(), time(batch.finished_at)),
-    ]
-    .into_iter()
-    .collect())
+            serde_json::to_string(&batch.options)
+                .map_err(|_| invalid())?
+                .into(),
+        );
+    }
+    for (key, current, previous) in [
+        ("cancelled_at", batch.cancelled_at, old.map(|b| b.cancelled)),
+        ("finished_at", batch.finished_at, old.map(|b| b.finished)),
+    ] {
+        if Some(current) != previous {
+            values.insert(
+                key.into(),
+                current.map_or(Value::Null, |date| {
+                    crate::support::timestamp_seconds(date).into()
+                }),
+            );
+        }
+    }
+    Ok(values)
 }
 
 fn decode(row: Row) -> DatabaseResult<Batch> {
