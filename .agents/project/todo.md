@@ -98,12 +98,12 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] **P0 #1087 请求正文超时**。真实 HTTP 验证累计等待、数据进度和关闭时限，Artisan 验证空闲超时。默认正文 60 秒、连接空闲 75 秒。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
 - [x] **P0 #1171、#1166 multipart 与请求内存**。真实 HTTP 验证正常上传、原始正文独立限额、头部和文件限制，覆盖透明 Tower 中间件。非 multipart 入口继续按下列 P1 核对结果补验。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
 - [x] **P0 #1066 无条件 `update_or_create`**。SQLite、MySQL 和 PostgreSQL 实测模型、查询构建器和事务入口拒绝无条件调用，现有记录不变，有条件查找、创建和更新通过。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
-- [ ] **P1 #1067 JSON 路径写入 SQL NULL**。PostgreSQL、MySQL 和 SQLite 已通过，待补 MariaDB。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
+- [x] **P1 #1067 JSON 路径写入 SQL NULL**。PostgreSQL、MySQL、SQLite 和 MariaDB 均通过。见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
 - [x] **P1 #1166 非 multipart 请求内存补验**。已验证 JSON 容器分配、回跳旧输入与 Cookie 会话、集合规则错误投影、Precognition 字段匹配和 Reverb 订阅解析。见[差异账本](audits/laravel-rust-v030-delta.md#1166-其余入口源码核对)。
 - [x] **P1 #1036 HEAD 路由与 GET 回退**。真实 HTTP 和路由缓存验证具体路径及同等路径优先级。
 - [x] **P1 #1172 嵌套存储挂载与规范化路径**。真实请求验证归属和同名回退。
 - [x] **P1 #1246 事务结果、#1094 关联主库读取**。三库验证事务结果，模型与已加载关联使用主库读取。
-- [ ] **P2 #1248 复合游标分页**。PostgreSQL 与 SQLite 验证索引范围，MySQL 双向分页通过，待补 MariaDB。
+- [x] **P2 #1248 复合游标分页**。PostgreSQL 与 SQLite 验证索引范围，MySQL 和 MariaDB 双向分页通过。
 - [x] **P2 #1064 Redis 共享连接恢复**。隔离 Redis 验证超时和空闲断开后恢复。
 - [x] **P2 #1124 唯一任务公开契约**。验证宏、取消、链式运行和 Queue Fake。以上各项见[实测记录](audits/laravel-rust-v030-delta.md#实测记录)。
 
@@ -137,7 +137,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-01：验证类型化单选、多选、筛选、非交互默认值、验证失败、AI 连接选择与旧 JSON 入口。
 - [ ] LR-01：验证 Artisan 命令发现、退出码边界、标准流诊断与网关命令断言。
 - [ ] LR-01/04：实测 Inertia 派生事件频道、别名、失败传播及 Reverb 局部刷新，见 [06-04](audits/06-04/README.md)。
-- [ ] LR-01/04：验证驱动工厂与异步服务的直接及并发循环、同轮成功与失败共享、重试、全部等待者取消及运行时终止后的恢复。
+- [x] LR-01/04：`fd21f506d` 在 macOS 通过 `cargo test --locked -p openrust --test cache_drivers lazy_driver` 的 3 项公开入口回归。缓存工厂与异步服务直接及并发循环后可重试，同轮成功与失败共享，全部等待者取消后沿用工厂，关闭运行时后可在新运行时重试。`cargo test --locked -p openrust-framework --test unit asynchronous_factories` 的 18 项通过。
 - [ ] Prelude。复核其余公开导入、Registrar 访问器及频道请求抽取组合，按领域验证实际消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-697)
 
 ### 2. LR-02 HTTP、认证、验证与测试

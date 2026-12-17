@@ -16,7 +16,9 @@
 
 ### 实测记录
 
-2026-12-17 在 macOS 对照 `dc1a14e322835302f4fa1098fe239aebe925f661`，通过 `tests/build_guard.py` 的 `orm-dec17` 工作流执行定向测试及严格 Clippy。数据库夹具使用 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，未覆盖 MariaDB、SQL Server、Linux 原生和 Windows。
+2026-12-17 在 macOS 对照 `dc1a14e322835302f4fa1098fe239aebe925f661`，通过 `tests/build_guard.py` 的 `orm-dec17` 工作流执行定向测试及严格 Clippy。数据库夹具使用 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，另在 MariaDB 11.8.10 补验 #1067 和 #1248。未覆盖 SQL Server、Linux 原生和 Windows。
+
+- `5c83845de` 通过 `python3 -B tests/mysql_acceptance.py --mariadb -- cargo test --locked -p openrust-framework --test database_query_writes --test pagination --test mariadb -- json_paths_initialize_null_documents_and_preserve_existing_values pagination_on_mariadb_and_http schema_and_query_over_mariadb` 分项验收。MariaDB 验证 SQL NULL 写入、HTTP 双向分页、复合游标 SQL、列重命名、文本与二进制转换。默认 MySQL 入口另验版本及清理。
 
 - #1094 `70616eeca` 验证模型重新读取、更新值和预加载关联使用主库。#1246 `231dea2df` 在三库验证嵌套保存点、事务观察与提交回调失败，另验 PostgreSQL `40003` 未知结果。
 - #1067 `446939875` 在三库验证 SQL NULL 按首个 JSON 路径段初始化对象或数组。#1248 `dd394fd2b` 在三库通过 HTTP 正反向翻页，补取缺失排序列。SQLite 和 PostgreSQL 检查索引范围，PostgreSQL 小夹具通过 `set local enable_seqscan = off` 验证索引可用性。
