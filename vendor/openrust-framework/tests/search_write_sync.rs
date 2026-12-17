@@ -965,37 +965,61 @@ async fn index_commands_can_run_without_an_indexed_driver() {
     }
 }
 
-#[tokio::test]
-async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
+async fn queued_app(shared: Option<&std::path::Path>, inline: bool) -> (TestApp, Arc<Recording>) {
     let recording = Arc::new(Recording::default());
     let mut app = TestApp::create(|builder| {
-        builder.with_config(|_, _| Ok(BTreeMap::from([
-            ("app".into(), json!({"locale":"en","env":"testing"})),
-            ("database".into(), json!({"default":"search","connections":{"search":{"driver":"sqlite","database":":memory:"}}})),
-            ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
-            ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","connection":"search","table":"jobs","queue":"search","retry_after":90}},"failed":{"driver":"null"}})),
-            ("search".into(), json!({
-                "engine":"recording","prefix":"site_","queue":true,
-                "debounce_for":120,"max_wait":120,
-                "engines":{"recording":{"tag":"write-fixture"}}
-            })),
-        ]))).with_services({
-            let recording = recording.clone();
-            move |services| {
-                services.search().extend("recording", move |_, definition| {
-                    let recording = recording.clone();
-                    async move {
-                        assert_eq!(definition.json_settings::<Value>()?["tag"], "write-fixture");
-                        assert!(definition.settings::<Arc<AtomicUsize>>().is_err());
-                        Ok(RecordingEngine(recording))
-                    }
-                });
-            }
-        })
-    }).unwrap();
+        builder
+            .with_config(|root, _| {
+                Ok(
+                    serde_json::from_slice(&std::fs::read(root.join("search.json")).unwrap())
+                        .unwrap(),
+                )
+            })
+            .with_services({
+                let recording = recording.clone();
+                move |services| {
+                    services.search().extend("recording", move |_, definition| {
+                        let recording = recording.clone();
+                        async move {
+                            assert_eq!(
+                                definition.json_settings::<Value>()?["tag"],
+                                "write-fixture"
+                            );
+                            assert!(definition.settings::<Arc<AtomicUsize>>().is_err());
+                            Ok(RecordingEngine(recording))
+                        }
+                    });
+                }
+            })
+    })
+    .unwrap();
+    let database = shared
+        .map(|path| path.join("search.sqlite"))
+        .unwrap_or_else(|| ":memory:".into());
+    let cache = match shared {
+        Some(path) => {
+            json!({"default":"file","stores":{"file":{"driver":"file","path":path.join("cache")}}})
+        }
+        None => json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+    };
+    let config = json!({
+        "app":{"locale":"en","env":"testing"},
+        "database":{"default":"search","connections":{"search":{"driver":"sqlite","database":database}}},
+        "cache":cache,
+        "queue":{"default":if inline {"sync"} else {"database"},"connections":{
+            "sync":{"driver":"sync"},
+            "database":{"driver":"database","connection":"search","table":"jobs","queue":"search","retry_after":90}
+        },"failed":{"driver":"null"}},
+        "search":{"engine":"recording","prefix":"site_","queue":true,
+            "debounce_for":86400,"max_wait":86400,"engines":{"recording":{"tag":"write-fixture"}}}
+    });
+    std::fs::write(app.root().join("search.json"), config.to_string()).unwrap();
     app.boot().await.unwrap();
-    let db = app
-        .app()
+    (app, recording)
+}
+
+async fn create_search_tables(app: &TestApp) {
+    app.app()
         .scope(async {
             let db = Db::connection(None).unwrap();
             let mut schema = db.get_schema_builder();
@@ -1020,7 +1044,141 @@ async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
                 })
                 .await
                 .unwrap();
+        })
+        .await;
+}
 
+#[tokio::test]
+async fn inline_search_waits_for_commit_and_skips_rollback() {
+    let (app, recording) = queued_app(None, true).await;
+    create_search_tables(&app).await;
+    app.app()
+        .scope(async {
+            for id in [1, 2] {
+                let result = Db::transaction(
+                    |_| {
+                        let recording = recording.clone();
+                        Box::pin(async move {
+                            add_entry(id, "inline", true).await?;
+                            assert_eq!(recording.changes(), 0);
+                            if id == 1 {
+                                return Err(DatabaseError::InvalidQuery("rollback"));
+                            }
+                            Ok(())
+                        })
+                    },
+                    1,
+                )
+                .await;
+                if id == 1 {
+                    assert!(matches!(
+                        result,
+                        Err(DatabaseError::InvalidQuery("rollback"))
+                    ));
+                    assert_eq!(recording.changes(), 0);
+                } else {
+                    result.unwrap();
+                    assert_eq!(
+                        recording.fields("site_entries", 2).unwrap()["title"],
+                        "inline"
+                    );
+                }
+            }
+            assert_eq!(
+                Db::connection(None)
+                    .unwrap()
+                    .table("jobs")
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                0
+            );
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn search_worker_reloads_claims_across_processes() {
+    const ROOT: &str = "OPENRUST_SEARCH_WORKER_FIXTURE";
+    if let Some(root) = std::env::var_os(ROOT) {
+        let root = std::path::Path::new(&root);
+        let (mut app, recording) = queued_app(Some(root), false).await;
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=search",
+            "--once",
+            "--sleep=0",
+            "--memory=0",
+        ])
+        .await
+        .assert_successful();
+        std::fs::write(
+            root.join("result.json"),
+            json!([recording.changes(), recording.fields("site_entries", 1)]).to_string(),
+        )
+        .unwrap();
+        return;
+    }
+    let shared = tempfile::tempdir().unwrap();
+    let root = shared.path();
+    std::fs::File::create(root.join("search.sqlite")).unwrap();
+    let (app, _) = queued_app(Some(root), false).await;
+    create_search_tables(&app).await;
+    let db = app
+        .app()
+        .scope(async {
+            let mut entry = add_entry(1, "first", true).await.unwrap();
+            entry.title = "second".into();
+            entry.save().await.unwrap();
+            let db = Db::connection(None).unwrap();
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 2);
+            assert_eq!(
+                db.table("jobs")
+                    .where_raw("available_at - created_at >= 86390", vec![])
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                2
+            );
+            db.unprepared("UPDATE jobs SET available_at = 0")
+                .await
+                .unwrap();
+            db.unprepared("UPDATE search_write_entries SET title = 'latest'")
+                .await
+                .unwrap();
+            db
+        })
+        .await;
+    for expected in [0, 1] {
+        let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
+        worker
+            .args(["--exact", "search_worker_reloads_claims_across_processes"])
+            .env(ROOT, root)
+            .kill_on_drop(true);
+        let result = tokio::time::timeout(Duration::from_secs(20), worker.output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let report: Value =
+            serde_json::from_slice(&std::fs::read(root.join("result.json")).unwrap()).unwrap();
+        assert_eq!(report[0], expected);
+        if expected == 1 {
+            assert_eq!(report[1]["title"], "latest");
+        }
+    }
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
+    let (mut app, recording) = queued_app(None, false).await;
+    create_search_tables(&app).await;
+    let db = app
+        .app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
             let rollback = Db::transaction(
                 |_| {
                     Box::pin(async {
