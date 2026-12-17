@@ -1,4 +1,4 @@
-"""用已链接的应用验证隔离 SQLite、命令入口和真实 HTTP。"""
+"""用已链接的应用或默认独立部署 ZIP 验证隔离 SQLite、命令入口和真实 HTTP。"""
 import json
 from contextlib import closing
 import os
@@ -78,7 +78,7 @@ def verify_worker_restart(executable, base, cwd, env, db, artisan):
     print("Worker restart and database cache clear PASS")
 
 
-def verify(executable, root, base, fresh=False, standalone=False):
+def verify(executable, root, base, fresh=False, standalone=False, archive=None):
     keep = {"SYSTEMROOT", "PATH", "WINDIR", "COMSPEC", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     # 复用已编译的程序时，不能让 Artisan 写入编译时的源码目录。
@@ -89,12 +89,21 @@ def verify(executable, root, base, fresh=False, standalone=False):
         cwd.mkdir()
         base = base / "release"
         base.mkdir()
-        executable = Path(shutil.copy2(executable, base / executable.name))
-        for folder in ("resources", "public"):
-            shutil.copytree(root / folder, base / folder)
+        if archive is None:
+            executable = Path(shutil.copy2(executable, base / executable.name))
+            for folder in ("resources", "public"):
+                shutil.copytree(root / folder, base / folder)
+            shutil.copyfile(root / ".env.example", base / ".env.example")
+        else:
+            with zipfile.ZipFile(archive) as release:
+                release.extractall(base)
+            executable = base / ("main.exe" if os.name == "nt" else "main")
+            if os.name != "nt":
+                executable.chmod(0o755)
         for folder in ("database", "storage/app/public"):
-            (base / folder).mkdir(parents=True)
-        shutil.copyfile(root / ".env.example", base / ".env")
+            (base / folder).mkdir(parents=True, exist_ok=True)
+        with (base / ".env").open("xb") as config:
+            config.write((base / ".env.example").read_bytes())
         env.pop("APP_BASE_PATH")
         env.update(APP_ENV="production", APP_DEBUG="false")
         env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if os.name == "nt" else "/usr/bin:/bin"
@@ -150,6 +159,9 @@ def verify(executable, root, base, fresh=False, standalone=False):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env.update(APP_PORT=str(port), APP_HOST="127.0.0.1")
+    if archive is not None:
+        # 归档部署可指定对外地址，测试监听仍固定在回环地址。
+        env["APP_URL"] = f"http://localhost:{port}"
     server = subprocess.Popen([executable], cwd=cwd, env=env)
     try:
         for _ in range(100):
@@ -199,6 +211,11 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(dir=root / "target/tmp", prefix="release-app-") as stage:
         fresh = sys.argv[1] == "--fresh"
-        standalone = sys.argv[1] == "--standalone"
-        executable = build_snapshot(root, Path(stage)) if fresh else Path(sys.argv[-1]).resolve(strict=True)
-        verify(executable, root, Path(stage), fresh, standalone)
+        archive = Path(sys.argv[-1]).resolve(strict=True) if sys.argv[1] == "--zip" else None
+        standalone = sys.argv[1] == "--standalone" or archive is not None
+        executable = None
+        if fresh:
+            executable = build_snapshot(root, Path(stage))
+        elif archive is None:
+            executable = Path(sys.argv[-1]).resolve(strict=True)
+        verify(executable, root, Path(stage), fresh, standalone, archive)

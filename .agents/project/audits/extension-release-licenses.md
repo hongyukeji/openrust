@@ -14,6 +14,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+在 `675b1c17e` 加本批测试改动上，通过守卫 `rel-v01-zip-smoke` 执行 `tests/release_app_smoke.py --zip <归档>`，复验下列同一默认归档。使用归档中的程序、资源和 `.env.example`，在空工作目录、仅含 System32 的进程 PATH 及显式 `localhost` 对外地址下，通过密钥生成、SQLite 迁移及重跑、Artisan 退出码、数据库 Worker 重启、缓存清理及四项 HTTP 断言。已有 `--standalone` 入口也通过。此轮范围为历史默认归档，最终候选和完整预设按各自矩阵复验。
+
 同一归档以守卫 `rel-win-default-cache` 补验生产环境缓存。从独立工作目录执行 `config:cache` 与 `route:cache`，确认产物写在解包目录的 `storage/framework/config.json` 和 `storage/framework/cache/routes.json`。使用缓存启动时健康检查和欢迎页均为 200。执行 `route:clear` 和 `config:clear` 后，`route:list --json` 与生成缓存前一致。日志 `target/tmp/rel-win-full-fea/default-package/verify-cache-retry.log`。
 
 2026-12-17，在 Windows x64 以 Rust 1.99.0 构建的 `c4d72d5f0` 默认独立制品上预验发行归档。打包采用同一提交中的运行资源、`.env.example`、`LICENSE` 与 `THIRD_PARTY_NOTICES.md`，以及构建工具链的 `COPYRIGHT-library.html`。归档解包后逐字节核对三个许可文件和可执行文件，确认归档内无运行时 `.env`。归档 SHA256 为 `e229197f2b642c90e5411f900442d70fa35a6354648f4ad636795d92352468ef`。在空工作目录通过解包后的二进制运行密钥生成和三份 SQLite 迁移，健康检查与欢迎页均返回 200。完整预设和正式候选的许可随附继续验收。
