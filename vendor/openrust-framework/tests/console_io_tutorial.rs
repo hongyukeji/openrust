@@ -435,13 +435,11 @@ async fn stream_fixture() {
     let command = std::env::var("COMMAND_IO_COMMAND").unwrap_or_else(|_| "io:pause".into());
     let mut arguments: Vec<_> = command.split_whitespace().map(Into::into).collect();
     arguments.push("--no-ansi".into());
-    assert_eq!(
-        app(Path::new(&root))
-            .handle_command(&arguments)
-            .await
-            .unwrap(),
-        0
-    );
+    let code = app(Path::new(&root))
+        .handle_command(&arguments)
+        .await
+        .unwrap();
+    std::process::exit(code);
 }
 #[tokio::test]
 async fn live_binary_emits_before_completion_and_nested_components_keep_order_without_duplication()
@@ -821,6 +819,13 @@ async fn explicit_quiet_messages_survive_capture_and_real_cli_but_silent_never_w
             .env("COMMAND_IO_COMMAND", format!("io:threshold-parent {flag}"))
             .output()
             .unwrap();
+        if flag == "-qv" {
+            assert_eq!(result.status.code(), Some(2));
+            let diagnostic = String::from_utf8(result.stderr).unwrap();
+            assert!(diagnostic.contains("--quiet") && diagnostic.contains("--verbose"));
+            assert!(!String::from_utf8_lossy(&result.stdout).contains("QUIET_INFO"));
+            continue;
+        }
         assert!(
             result.status.success(),
             "{}",
