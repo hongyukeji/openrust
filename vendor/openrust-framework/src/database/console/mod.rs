@@ -3,6 +3,7 @@
 pub(crate) mod factories;
 pub(crate) mod inspect;
 pub(crate) mod migrations;
+pub(crate) mod monitor_command;
 pub(crate) mod prune_command;
 pub(crate) mod seeds;
 

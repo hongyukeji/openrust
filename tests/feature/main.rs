@@ -240,6 +240,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
     for name in [
         "about",
         "db:show",
+        "db:monitor",
         "db:table",
         "make:middleware",
         "session:garbage-collect",
@@ -250,7 +251,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
     assert_eq!(command("completion").unwrap()["implemented"], true);
 
     assert!(!artisan(&["help", "build"]).status.success());
-    let help = artisan(&["help", "db:monitor"]);
+    let help = artisan(&["help", "model:show"]);
     assert!(help.status.success());
     assert!(
         String::from_utf8(help.stdout)
@@ -282,7 +283,7 @@ fn artisan_completion_uses_the_active_registry() {
         for candidate in ["route:list", "queue:continue", "--except-vendor", "inspire"] {
             assert!(script.contains(candidate), "{shell} {candidate}");
         }
-        assert!(!script.contains("db:monitor"));
+        assert!(!script.contains("model:show"));
         assert_eq!(script.contains("make:agent"), cfg!(feature = "ai"));
     }
     assert!(!artisan(&["completion", "unknown"]).status.success());

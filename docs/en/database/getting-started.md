@@ -135,6 +135,14 @@ Use `db:show` to list tables and views, and `db:table` to inspect a table's colu
 
 The commands read schema metadata without scanning table rows. Table names follow the Schema API, including configured prefixes and optional schema qualification. Pass `--json` for machine-readable output. An unknown connection, missing table or query error exits with status 1.
 
+### Monitoring Connections
+
+Run `./artisan db:monitor` to sample the default connection's write server. To check multiple configured connections and raise alerts, run `./artisan db:monitor --databases=mysql,pgsql --max=100`.
+
+MySQL and MariaDB report `Threads_connected`. PostgreSQL counts client backends across databases. SQL Server counts user sessions visible to the login. The count includes the monitoring connection. SQLite has no server count and returns exit code 1.
+
+When the count reaches or exceeds the positive threshold, the command prints `ALERT` and dispatches `openrust::database::events::DatabaseBusy` once per connection name with `connection_name` and `connections`. A successful check exits with code 0 even on alert. Omit `--max` to report counts without sending events.
+
 ## Running SQL Queries
 
 Inside an application lifecycle, use `Db::select`, `Db::select_one`, `Db::scalar`, `Db::insert`, `Db::update`, `Db::delete` and `Db::statement`. Use `?` placeholders and pass values separately. `select_one` returns an optional row, and `scalar` returns SQL null when no row matches. A scalar query must return one column. `update` and `delete` return the affected row count. `unprepared` executes raw SQL and should only receive application-controlled text.

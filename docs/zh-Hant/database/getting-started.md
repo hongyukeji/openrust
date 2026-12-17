@@ -135,6 +135,14 @@ PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL
 
 命令讀取結構中繼資料，無需掃描資料列。資料表名稱遵循 Schema API 的前綴和選用 schema 限定規則。指令碼可傳入 `--json`。連線未知、資料表缺少或查詢失敗時，傳回結束代碼 1。
 
+### 監控連線數
+
+執行 `./artisan db:monitor` 查看預設連線寫入伺服器的連線數。若要同時檢查多個具名連線並設定警示門檻，可執行 `./artisan db:monitor --databases=mysql,pgsql --max=100`。
+
+MySQL 和 MariaDB 讀取 `Threads_connected`，PostgreSQL 統計整個執行個體的用戶端連線，SQL Server 統計目前帳號可見的使用者工作階段。統計包含監控連線本身。SQLite 無伺服器統計，命令傳回結束代碼 1。
+
+當連線數達到或超過指定的正整數門檻時，命令顯示 `ALERT`，並為每個連線名稱派發一次 `openrust::database::events::DatabaseBusy` 事件，包含 `connection_name` 和 `connections`。檢查成功時即使觸發警示也傳回結束代碼 0。省略 `--max` 時只報告連線數。
+
 ## 執行 SQL
 
 在應用程式生命週期內使用 `Db::select`、`Db::select_one`、`Db::scalar`、`Db::insert`、`Db::update`、`Db::delete` 和 `Db::statement`。SQL 使用 `?` 預留位置，參數另行傳入。`select_one` 傳回可選資料列，`scalar` 在無相符資料列時傳回 SQL null，有結果時須只有一個欄位。`update` 和 `delete` 傳回受影響的列數。`unprepared` 執行原始 SQL，應傳入由應用程式控制的文字。

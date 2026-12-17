@@ -135,6 +135,14 @@ PostgreSQL、MySQL、MariaDB 和文件型 SQLite 可在具名连接或连接 URL
 
 命令读取结构元数据，不扫描数据行。表名遵循 Schema API 的前缀和可选 schema 限定规则。脚本可传入 `--json`。连接未知、表缺失或查询失败时返回退出码 1。
 
+### 监控连接数
+
+运行 `./artisan db:monitor` 查看默认连接写库所在服务器的连接数。要同时检查多个具名连接并设置告警阈值，可运行 `./artisan db:monitor --databases=mysql,pgsql --max=100`。
+
+MySQL 和 MariaDB 读取 `Threads_connected`，PostgreSQL 统计整个实例的客户端连接，SQL Server 统计当前账号可见的用户会话。统计包括监控连接本身。SQLite 无服务端统计，命令返回退出码 1。
+
+当连接数达到或超过指定的正整数阈值时，命令显示 `ALERT`，并为每个连接名派发一次 `openrust::database::events::DatabaseBusy` 事件，包含 `connection_name` 和 `connections`。检查成功时即使触发告警也返回退出码 0。省略 `--max` 时只报告连接数。
+
 ## 执行 SQL
 
 在应用生命周期内使用 `Db::select`、`Db::select_one`、`Db::scalar`、`Db::insert`、`Db::update`、`Db::delete` 和 `Db::statement`。SQL 使用 `?` 占位符，参数单独传入。`select_one` 返回可选行，`scalar` 在无匹配行时返回 SQL null，有结果时必须只有一列。`update` 和 `delete` 返回受影响的行数。`unprepared` 执行原始 SQL，应传入由应用控制的文本。

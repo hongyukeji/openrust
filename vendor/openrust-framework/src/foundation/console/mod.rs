@@ -234,6 +234,7 @@ fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     crate::database::console::factories::register(artisan)?;
     crate::database::console::migrations::register(artisan)?;
     crate::database::console::inspect::register(artisan)?;
+    crate::database::console::monitor_command::register(artisan)?;
     crate::database::console::prune_command::register(artisan)?;
     crate::database::console::seeds::register(artisan)?;
     Ok(())

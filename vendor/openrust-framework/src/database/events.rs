@@ -23,6 +23,23 @@ use super::{
     Transaction, Value, bindings::render_query,
 };
 
+/// `db:monitor` 观测到服务端连接数达到指定阈值。
+#[derive(Clone, Debug)]
+pub struct DatabaseBusy {
+    pub connection_name: String,
+    pub connections: u64,
+}
+
+impl DatabaseBusy {
+    pub const NAME: &'static str = r"OpenRust\Database\Events\DatabaseBusy";
+}
+
+impl Event for DatabaseBusy {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
 pub struct ModelPruningStarting {
     pub models: Vec<&'static str>,
 }

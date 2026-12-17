@@ -754,6 +754,34 @@ impl Connection {
         }
     }
 
+    /// 从写库读取服务端连接数。SQLite 没有服务端统计。
+    pub async fn thread_count(&self) -> DatabaseResult<Option<u64>> {
+        let (sql, column) = match self.driver() {
+            super::Driver::Sqlite => return Ok(None),
+            super::Driver::MySql | super::Driver::MariaDb => {
+                ("SHOW GLOBAL STATUS LIKE 'Threads_connected'", 1)
+            }
+            super::Driver::Postgres => (
+                "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE backend_type = 'client backend'",
+                0,
+            ),
+            super::Driver::SqlServer => (
+                "SELECT COUNT_BIG(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1",
+                0,
+            ),
+        };
+        let rows = self.select_from_write_connection(sql, &[]).await?;
+        let count = match rows.first().and_then(|row| row.get_at(column)) {
+            Some(Value::Integer(n)) => u64::try_from(*n).ok(),
+            Some(Value::Unsigned(n)) => Some(*n),
+            Some(Value::Text(n)) => n.parse().ok(),
+            _ => None,
+        };
+        count
+            .map(Some)
+            .ok_or(DatabaseError::InvalidQuery("数据库未返回有效连接数"))
+    }
+
     /// 每次从写库读取版本，不缓存结果。
     pub async fn server_version(&self) -> DatabaseResult<String> {
         let sql = match self.driver() {

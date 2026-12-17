@@ -37,7 +37,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
         "Copy publishable configuration into the application",
     ),
     ("db", "Open an interactive database client"),
-    ("db:monitor", "Check database connection usage"),
     ("db:seed", "Populate the database with seed data"),
     ("db:wipe", "Drop database tables, views, and types"),
     ("docs", "Open the documentation for a topic"),
