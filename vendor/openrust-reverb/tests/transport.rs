@@ -505,6 +505,35 @@ async fn termination_includes_signed_in_sockets_without_subscriptions() {
 }
 
 #[tokio::test]
+async fn subscription_member_data_is_only_parsed_after_presence_authorization() {
+    let run = Running::start(vec![application("test", "test-key")]).await;
+    let mut socket = run.socket("test-key", ORIGIN).await;
+    let id = hello(&mut socket).await;
+    let invalid = "{invalid";
+    send(
+        &mut socket,
+        json!({"event":"pusher:subscribe","data":{"channel":"news","channel_data":invalid}}),
+    )
+    .await;
+    expected(&mut socket, "pusher_internal:subscription_succeeded").await;
+    let channel = "presence-room";
+    let signature = sign_channel(SECRET.as_bytes(), &id, channel, Some(invalid));
+    for (signature, code) in [("bad", 4009), (signature.as_str(), 4200)] {
+        send(
+            &mut socket,
+            json!({"event":"pusher:subscribe","data":{
+                "channel":channel,"channel_data":invalid,"auth":format!("test-key:{signature}")
+            }}),
+        )
+        .await;
+        assert_eq!(expected(&mut socket, "pusher:error").await["code"], code);
+    }
+    let joined = subscribe(&mut socket, &id, channel, Some(json!({"user_id":"7"}))).await;
+    assert_eq!(joined["presence"]["count"], 1);
+    run.stop().await;
+}
+
+#[tokio::test]
 async fn subscription_length_is_checked_before_authorization() {
     let run = Running::start(vec![application("test", "test-key")]).await;
     let mut socket = run.socket("test-key", ORIGIN).await;
