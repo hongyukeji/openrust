@@ -214,7 +214,9 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 ## 唯一任务 {#unique-jobs}
 
-在 `JobHandler::uniqueJob(&self, payload: &Payload) -> Option<UniqueJob>` 返回唯一策略。`id` 在已注册的任务名内标识任务。派发进程和 Worker 分开运行时，将 `via` 设为 `redis` 等共享缓存仓储。`for_seconds` 可指定锁租期。重复派发返回 `DispatchResult::Duplicate`。
+使用 `#[queue::job(unique)]` 按任务类型去重，或用 `#[queue::job(unique_for = 1.hours())]` 限制持锁时间。定义 `fn unique_id(&self) -> u32` 可按记录区分任务，返回值也可用其他实现 `Display` 的类型。两种选项只能选一个，且不能与 `debounce_for` 一起使用。`dispatch_sync()` 跳过去重。`queue::fake()` 在当前替身中独立去重。
+
+底层处理器可在 `JobHandler::unique_job(&self, payload: &Payload) -> Option<UniqueJob>` 返回唯一策略。`id` 在已注册的任务名内标识任务。派发进程和 Worker 分开运行时，将 `via` 设为 `redis` 等共享缓存仓储。`for_seconds` 可指定锁租期。重复派发返回 `DispatchResult::Duplicate`。
 
 默认策略在重试期间保留锁，在成功或最终失败时释放。设置 `until_processing: true` 可在处理器执行前释放。活动事务中的唯一任务在提交后取得锁，显式指定 `after_commit: false` 会返回错误。批次任务按批次派发规则处理。
 

@@ -202,6 +202,11 @@ pub(crate) struct ScopedLock {
 }
 
 impl ScopedLock {
+    /// 已持久化持有者标识，由接收方负责释放。
+    pub(crate) fn hand_off(mut self) {
+        self.lock = None;
+    }
+
     pub(super) async fn track<F: Future>(&mut self, work: F) -> F::Output {
         let (commits, work) = crate::database::commit_scope::PendingCommits::track(work);
         self.commits = Some(commits);

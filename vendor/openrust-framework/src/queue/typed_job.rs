@@ -51,6 +51,10 @@ pub trait Job: Queueable {
         super::MiddlewareGroup::new()
     }
 
+    fn unique_id(&self) -> String {
+        String::new()
+    }
+
     fn debounce_id(&self) -> String {
         String::new()
     }
@@ -314,6 +318,18 @@ async fn restore<J: Job>(context: &mut JobContext<'_>, payload: &Payload) -> Que
 }
 
 impl<J: Job> JobHandler for Handler<J> {
+    fn unique_job(&self, payload: &Payload) -> Option<super::UniqueJob> {
+        let ttl = payload.options().unique_for?;
+        Some(super::UniqueJob {
+            id: payload.unique_id.clone()?,
+            for_seconds: (ttl != std::time::Duration::MAX).then(|| {
+                ttl.as_secs()
+                    .saturating_add(u64::from(ttl.subsec_nanos() != 0))
+            }),
+            ..Default::default()
+        })
+    }
+
     fn queue_subject_type(&self) -> &'static str {
         std::any::type_name::<J>()
     }
@@ -422,6 +438,9 @@ pub(super) fn encode_job<J: Job>(job: &J) -> Result<Payload> {
     payload.dispatched_rows = Some(Arc::new(rows));
     if !settings.fail_when_missing_models {
         payload = payload.delete_when_missing_models();
+    }
+    if settings.unique_for.is_some() {
+        payload.unique_id = Some(job.unique_id());
     }
     if settings.debounce_for.is_some() {
         payload.debounce_id = Some(job.debounce_id());
@@ -541,6 +560,7 @@ impl<J: Job> PendingDispatch<J> {
         use_default_queue(&mut self.options, &payload);
         if immediate {
             payload.debounce_id = None;
+            payload.unique_id = None;
         }
         if let Some(group) = self.group {
             payload = payload.on_group(group);

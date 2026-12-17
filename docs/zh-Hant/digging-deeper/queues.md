@@ -214,7 +214,9 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 ## 唯一工作 {#unique-jobs}
 
-在 `JobHandler::uniqueJob(&self, payload: &Payload) -> Option<UniqueJob>` 傳回唯一策略。`id` 在已註冊的工作名稱內識別工作。派送程序和 Worker 分開執行時，將 `via` 設為 `redis` 等共享快取儲存庫。`for_seconds` 可指定鎖租期。重複派送傳回 `DispatchResult::Duplicate`。
+使用 `#[queue::job(unique)]` 依工作類型去重，或用 `#[queue::job(unique_for = 1.hours())]` 限制持鎖時間。定義 `fn unique_id(&self) -> u32` 可依記錄區分工作，傳回值也可使用其他實作 `Display` 的型別。兩種選項只能選一個，且不能與 `debounce_for` 一起使用。`dispatch_sync()` 跳過去重。`queue::fake()` 在目前替身中獨立去重。
+
+底層處理器可在 `JobHandler::unique_job(&self, payload: &Payload) -> Option<UniqueJob>` 傳回唯一策略。`id` 在已註冊的工作名稱內識別工作。派送程序和 Worker 分開執行時，將 `via` 設為 `redis` 等共享快取儲存庫。`for_seconds` 可指定鎖租期。重複派送傳回 `DispatchResult::Duplicate`。
 
 預設策略在重試期間保留鎖，在成功或最終失敗時釋放。設定 `until_processing: true` 可在處理常式執行前釋放。使用中交易的唯一工作在提交後取得鎖，明確指定 `after_commit: false` 會傳回錯誤。批次工作依批次派送規則處理。
 

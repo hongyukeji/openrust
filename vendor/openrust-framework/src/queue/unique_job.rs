@@ -29,7 +29,7 @@ pub(super) async fn acquire(
     app: &Container,
     payload: &mut Payload,
     policy: UniqueJob,
-) -> QueueResult<bool> {
+) -> QueueResult<Option<crate::cache::ScopedLock>> {
     let manager = cache_manager(app)?;
     let store = match policy.via {
         Some(store) => store,
@@ -47,17 +47,21 @@ pub(super) async fn acquire(
         .for_seconds
         .filter(|seconds| *seconds != 0)
         .map(Duration::from_secs);
-    let mut lock = repository.lock(&key, lease, None).map_err(backend)?;
-    if !lock.get().await.map_err(backend)? {
-        return Ok(false);
-    }
+    let lock = repository.lock(&key, lease, None).map_err(backend)?;
+    let owner = lock.owner().to_owned();
+    let Some(guard) = crate::cache::acquire_scoped_lock(lock, None)
+        .await
+        .map_err(backend)?
+    else {
+        return Ok(None);
+    };
     payload.unique_lock = Some(UniqueJobLock {
         key,
-        owner: lock.owner().into(),
+        owner,
         store,
         until_processing: policy.until_processing,
     });
-    Ok(true)
+    Ok(Some(guard))
 }
 
 pub(super) async fn release(app: &Container, payload: &Payload) -> QueueResult<()> {

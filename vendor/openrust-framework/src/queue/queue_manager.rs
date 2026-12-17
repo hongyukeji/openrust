@@ -2204,7 +2204,7 @@ async fn dispatch_unique(
     let Some(policy) = unique else {
         return dispatch(queue, &payload, options, &owner).await;
     };
-    if !super::unique_job::acquire(&owner, &mut payload, policy).await? {
+    let Some(guard) = super::unique_job::acquire(&owner, &mut payload, policy).await? else {
         let dispatcher = owner.make::<Dispatcher>()?;
         if dispatcher.observes(UniqueJobSkipped::NAME) {
             application_scope(owner, async {
@@ -2219,12 +2219,13 @@ async fn dispatch_unique(
             .map_err(backend)?;
         }
         return Ok(DispatchResult::Duplicate);
-    }
+    };
     let result = dispatch(queue, &payload, options, &owner).await;
     if !matches!(result, Ok(DispatchResult::Queued(_))) {
-        let released = super::unique_job::release(&owner, &payload).await;
+        let released = guard.release().await.map_err(backend);
         return result.and(released.map(|()| DispatchResult::Completed));
     }
+    guard.hand_off();
     result
 }
 

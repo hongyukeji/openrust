@@ -10,6 +10,7 @@ pub(super) struct Options {
     pub name: Option<LitStr>,
     pub setters: Vec<TokenStream>,
     pub debounce: bool,
+    pub unique: bool,
 }
 
 pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
@@ -46,7 +47,8 @@ pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
                     value => setters.push(quote!(.backoff([#value]))),
                 }
             }
-            "timeout" | "retry_for" | "debounce_for" | "max_wait" => {
+            "unique" => setters.push(quote!(.unique())),
+            "timeout" | "retry_for" | "debounce_for" | "max_wait" | "unique_for" => {
                 let value: Expr = meta.value()?.parse()?;
                 let method = format_ident!("{option}");
                 setters.push(quote!(.#method(#value)));
@@ -63,7 +65,21 @@ pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
             "max_wait 需要 debounce_for",
         ));
     }
+    let unique = seen.contains("unique") || seen.contains("unique_for");
+    if seen.contains("unique") && seen.contains("unique_for") {
+        return Err(Error::new(
+            proc_macro2::Span::call_site(),
+            "unique 与 unique_for 只能选择一个",
+        ));
+    }
+    if unique && seen.contains("debounce_for") {
+        return Err(Error::new(
+            proc_macro2::Span::call_site(),
+            "唯一任务不能同时设置 debounce_for",
+        ));
+    }
     Ok(Options {
+        unique,
         name,
         setters,
         debounce: seen.contains("debounce_for"),
@@ -117,6 +133,7 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
         name,
         setters,
         debounce,
+        unique,
     } = options(args)?;
     if item.trait_.is_some()
         || !item.generics.params.is_empty()
@@ -172,6 +189,19 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
             }
         })
     }).transpose()?;
+    let unique_id = item.items.iter().find_map(|entry| match entry {
+        ImplItem::Fn(method) if method.sig.ident == "unique_id" => Some(&method.sig),
+        _ => None,
+    }).map(|sig| {
+        if !unique || sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || !sig.generics.params.is_empty() || sig.inputs.len() != 1 || !matches!(sig.inputs.first(), Some(FnArg::Receiver(receiver)) if receiver.reference.is_some() && receiver.mutability.is_none() && receiver.colon_token.is_none()) {
+            return Err(Error::new_spanned(sig, "unique_id 需要 unique 或 unique_for，且须为同步 &self 方法"));
+        }
+        Ok(quote! {
+            fn unique_id(&self) -> String {
+                ::std::string::ToString::to_string(&<#ty>::unique_id(self))
+            }
+        })
+    }).transpose()?;
     let failed = method(&item, "failed")?.map(|method| {
         let call = call(ty, method, true)?;
         Ok::<_, Error>(quote! {
@@ -189,6 +219,7 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
             async fn handle(self, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #handle_call }
             #middleware
             #debounce_id
+            #unique_id
             #failed
         }
         impl #ty {

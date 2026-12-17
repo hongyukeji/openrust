@@ -214,7 +214,9 @@ Await `Bus::dispatch_after_response(payload, options)` within an HTTP request to
 
 ## Unique jobs {#unique-jobs}
 
-Return a policy from `JobHandler::uniqueJob(&self, payload: &Payload) -> Option<UniqueJob>` to make a job unique. `id` identifies a job within its registered name. Set `via` to a shared cache store such as `redis` when producers and workers run in separate processes. `for_seconds` sets an optional lock lease. A competing dispatch returns `DispatchResult::Duplicate`.
+Use `#[queue::job(unique)]` to suppress duplicate jobs of the same type, or `#[queue::job(unique_for = 1.hours())]` to limit how long the lock lasts. Define `fn unique_id(&self) -> u32` to distinguish records. The method can return any type implementing `Display`. Choose one uniqueness option and omit `debounce_for`. `dispatch_sync()` bypasses uniqueness. Each `queue::fake()` tracks duplicates independently.
+
+Low-level handlers can return a policy from `JobHandler::unique_job(&self, payload: &Payload) -> Option<UniqueJob>`. `id` identifies a job within its registered name. Set `via` to a shared cache store such as `redis` when producers and workers run in separate processes. `for_seconds` sets an optional lock lease. A competing dispatch returns `DispatchResult::Duplicate`.
 
 The default policy keeps the lock through retries and releases it on completion or terminal failure. Set `until_processing: true` to release it immediately before the handler runs. Unique dispatch within an active transaction acquires the lock after commit and rejects an explicit `after_commit: false`. Batch jobs use their batch delivery rules.
 

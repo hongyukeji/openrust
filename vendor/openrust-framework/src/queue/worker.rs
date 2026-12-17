@@ -1307,6 +1307,9 @@ impl Worker {
             && let Some(next) = edited_next.or_else(|| job.payload().next_chain_job())
         {
             let mut next = next.for_dispatch().into_owned();
+            if job.payload().unique_id.is_some() {
+                super::unique_job::release(&self.app, job.payload()).await?;
+            }
             if next.chain_route.is_none() && next.dispatch_options.is_none() {
                 return job.advance_chain(&next).await;
             }
@@ -1327,6 +1330,20 @@ impl Worker {
             }
             let target = manager.connection(options.connection.as_deref())?;
             if target.get_connection_name() == job.get_connection_name() {
+                let unique = if next.unique_id.is_some()
+                    && let Some(policy) = manager
+                        .command_handler(next.name())
+                        .and_then(|handler| handler.unique_job(&next))
+                {
+                    let Some(guard) =
+                        super::unique_job::acquire(&self.app, &mut next, policy).await?
+                    else {
+                        return job.delete().await;
+                    };
+                    Some(guard)
+                } else {
+                    None
+                };
                 let claim = application_scope(
                     self.app.clone(),
                     super::debounce::claim(&mut next, &mut options),
@@ -1335,6 +1352,13 @@ impl Worker {
                 let result = job
                     .advance_chain_to(&next, options.queue.as_deref(), options.delay)
                     .await;
+                if let Some(guard) = unique {
+                    if result.is_ok() {
+                        guard.hand_off();
+                    } else {
+                        guard.release().await.map_err(super::backend)?;
+                    }
+                }
                 if result.is_err()
                     && let Some(claim) = claim
                 {

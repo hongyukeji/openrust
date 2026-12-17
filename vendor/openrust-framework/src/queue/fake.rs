@@ -2,7 +2,7 @@
 
 use std::{
     any::type_name,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt,
     ops::Deref,
     sync::{Arc, Mutex, PoisonError},
@@ -20,6 +20,7 @@ pub(super) struct Fakes(Mutex<Vec<Arc<Mutex<Recording>>>>);
 
 #[derive(Default)]
 struct Recording {
+    unique: HashMap<(String, String), Option<std::time::SystemTime>>,
     only: Option<HashSet<&'static str>>,
     except: HashSet<&'static str>,
     jobs: Vec<Record>,
@@ -660,6 +661,18 @@ impl super::QueueManager {
             return Ok(false);
         }
         let (connection, queue) = self.route_chain_step(options)?;
+        if let (Some(id), Some(ttl)) = (&payload.unique_id, payload.options().unique_for) {
+            let now = crate::time::as_system_time(crate::time::clock_timestamp());
+            let key = (payload.name().to_owned(), id.clone());
+            if state
+                .unique
+                .get(&key)
+                .is_some_and(|expires| expires.is_none_or(|at| at > now))
+            {
+                return Ok(true);
+            }
+            state.unique.insert(key, now.checked_add(ttl));
+        }
         let delay = match options.delay {
             Some(delay) => delay.remaining(),
             None => payload.options().debounce_for.unwrap_or_default(),

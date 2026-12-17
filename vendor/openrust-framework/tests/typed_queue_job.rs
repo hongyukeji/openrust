@@ -2158,6 +2158,156 @@ mod queue_migration {
 }
 
 #[derive(queue::Queueable)]
+struct UniqueRecord(u32);
+
+#[queue::job(queue = "people", unique_for = 1.hours())]
+impl UniqueRecord {
+    fn unique_id(&self) -> u32 {
+        self.0
+    }
+    async fn handle(self) -> openrust::Result<()> {
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO unique_records (id) VALUES (?)",
+                &[self.0.into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[derive(queue::Queueable)]
+struct CancellableUnique(bool);
+
+static UNIQUE_STARTED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+#[queue::job(unique)]
+impl CancellableUnique {
+    async fn handle(self) -> openrust::Result<()> {
+        if self.0 {
+            UNIQUE_STARTED.notify_one();
+            std::future::pending::<()>().await;
+        }
+        Db::connection(None)?
+            .statement("INSERT INTO cancelled_records (id) VALUES (1)", &[])
+            .await?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_unique_jobs_release_after_inline_cancellation() {
+    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE cancelled_records (id INTEGER)")
+                .await
+                .unwrap();
+            let dispatch = |wait| CancellableUnique(wait).dispatch().on_connection("sync");
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::select! {
+                result = async { dispatch(true).await } => panic!("任务提前返回 {result:?}"),
+                () = async {
+                    UNIQUE_STARTED.notified().await;
+                    dispatch(false).await.unwrap();
+                    assert_eq!(Db::table("cancelled_records").unwrap().count().await.unwrap(), 0);
+                } => {}
+            }
+            loop {
+                dispatch(false).await.unwrap();
+                if Db::table("cancelled_records").unwrap().count().await.unwrap() == 1 { break; }
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        })
+        .await;
+}
+
+#[derive(queue::Queueable)]
+struct UniqueSweep;
+
+#[queue::job(unique)]
+impl UniqueSweep {
+    async fn handle(self) -> openrust::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_unique_jobs_use_scoped_fakes_and_release_in_an_independent_worker() {
+    use openrust::{database::migrations::MigrationEntry, time::ToSpan};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let fake = queue::fake();
+            for key in [1, 1, 2] {
+                UniqueRecord(key).dispatch().await.unwrap();
+            }
+            fake.assert_pushed_times::<UniqueRecord>(2);
+            UniqueSweep.dispatch().await.unwrap();
+            app.app().travel(1.hours());
+            UniqueSweep.dispatch().await.unwrap();
+            fake.assert_pushed_times::<UniqueSweep>(1);
+            UniqueRecord(1).dispatch().await.unwrap();
+            fake.assert_pushed_times::<UniqueRecord>(3);
+            drop(fake);
+            app.app().travel_back();
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE unique_records (id INTEGER)")
+                .await
+                .unwrap();
+            queue::chain((UniqueRecord(1), UniqueRecord(1)))
+                .await
+                .unwrap();
+            UniqueRecord(1).dispatch().await.unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+    for step in 1..=2 {
+        let output = tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        app.app()
+            .scope(async {
+                assert_eq!(
+                    Db::table("unique_records").unwrap().count().await.unwrap(),
+                    step
+                );
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2 - step);
+                UniqueRecord(1).dispatch().await.unwrap();
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+            })
+            .await;
+    }
+}
+
+#[derive(queue::Queueable)]
 struct DebouncedRecord {
     key: String,
     message: String,

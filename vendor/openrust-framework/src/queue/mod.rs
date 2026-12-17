@@ -330,6 +330,8 @@ pub struct JobOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debounce_for: Option<Duration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique_for: Option<Duration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_wait: Option<Duration>,
     pub max_tries: Option<u32>,
     /// Maximum number of unhandled job exceptions within the worker's counting window.
@@ -374,6 +376,16 @@ impl JobOptions {
 
     pub fn fail_when_missing_models(mut self) -> Self {
         self.fail_when_missing_models = true;
+        self
+    }
+
+    pub fn unique(mut self) -> Self {
+        self.unique_for = Some(Duration::MAX);
+        self
+    }
+
+    pub fn unique_for(mut self, duration: impl Into<crate::time::ExactDuration>) -> Self {
+        self.unique_for = Some(duration.into().into());
         self
     }
 
@@ -453,6 +465,8 @@ pub struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     debounce_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    unique_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     sqs_group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sqs_deduplication: Option<String>,
@@ -527,6 +541,7 @@ impl Payload {
             dispatched_at: None,
             delete_when_missing_models: false,
             debounce_id: None,
+            unique_id: None,
             sqs_group: None,
             sqs_deduplication: None,
             sqs_deduplicator: None,
