@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 视图生成
+
+2026-12-17 对照固定 [ViewMakeCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/ViewMakeCommand.php)，采用本仓视图查找器支持的 `blade.html` 和 `html` 后缀。macOS 通过构建守卫运行 `cargo test --locked -p openrust-framework --test routing_shortcuts` 三项通过。实测 `make:view` 生成嵌套页面、重复失败保留原文件、显式覆盖、非法路径和符号链接拒绝、发布及覆盖 `stubs/view.stub`，以及路由缓存前后的 HTTP 渲染。
+
 ## 会话清理与中间件生成
 
 两条命令从占位进入正式注册。固定 Laravel PHP 的[会话清理命令](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Session/Console/SessionGarbageCollectCommand.php)委托已配置的会话处理器执行过期清理，[中间件生成器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Console/MiddlewareMakeCommand.php)使用可覆盖的模板。生成结果遵循本项目的 Rust Middleware 接口，应用可按[Laravel Rust 中间件的注册方式](https://laravel.com/rust/docs/middleware)自行挂载。旧 OpenRust 未查到可复用的同名入口。

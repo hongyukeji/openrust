@@ -2,6 +2,10 @@
 
 Blade 模板使用 `.blade.html` 后缀。普通 `.html` 视图以 UTF-8 HTML 输出。
 
+运行 `./artisan make:view admin.users.index` 创建 `resources/views/admin/users/index.blade.html`。也可以写成 `admin/users/index`。命令保留名称大小写，拒绝路径中的符号链接。已有模板需要显式传入 `--force` 才会被覆盖。
+
+用 `--extension=html` 生成普通 HTML 视图。运行 `./artisan stub:publish` 后，编辑 `stubs/view.stub` 可以自定义新视图的初始内容。
+
 ## 显示数据
 
 在 `resources/views/greeting.blade.html` 中显示[路由](./views.md)传入的 `name`。

@@ -244,6 +244,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         "model:show",
         "db:table",
         "make:middleware",
+        "make:view",
         "session:garbage-collect",
     ] {
         assert_eq!(command(name).unwrap()["implemented"], true, "{name}");
@@ -281,7 +282,13 @@ fn artisan_completion_uses_the_active_registry() {
         let result = artisan(&["completion", shell]);
         assert!(result.status.success(), "{shell}: {:?}", result.stderr);
         let script = String::from_utf8(result.stdout).unwrap();
-        for candidate in ["route:list", "queue:continue", "--except-vendor", "inspire"] {
+        for candidate in [
+            "route:list",
+            "queue:continue",
+            "--except-vendor",
+            "inspire",
+            "make:view",
+        ] {
             assert!(script.contains(candidate), "{shell} {candidate}");
         }
         assert!(!script.contains(" docs "));

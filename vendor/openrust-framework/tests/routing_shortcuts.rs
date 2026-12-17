@@ -161,6 +161,7 @@ fn facade_routes() -> Result<(), RoutingError> {
         },
     )?;
     Route::view("/missing-template", "does-not-exist", Default::default())?;
+    Route::view("/generated", "Admin.users.index", Default::default())?;
     Route::view("/failure", "failure", Default::default())?;
     Route::group(RouteGroup::new().prefix("facade"), |router| {
         assert!(matches!(
@@ -259,6 +260,57 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
     )
     .unwrap();
     std::fs::write(views.join("failure.blade.html"), "unreachable").unwrap();
+    let generate = async |name: &str, force: bool| {
+        let mut args = vec![OsString::from("make:view"), OsString::from(name)];
+        if force {
+            args.push(OsString::from("--force"));
+        }
+        application(root.path())
+            .handle_command(&args)
+            .await
+            .unwrap()
+    };
+    assert_eq!(generate("Admin.users.index", false).await, 0);
+    let page = views.join("Admin/users/index.blade.html");
+    let stub = std::fs::read_to_string(&page).unwrap();
+    std::fs::write(&page, "custom").unwrap();
+    assert_ne!(generate("Admin/users/index", false).await, 0);
+    assert_eq!(std::fs::read_to_string(&page).unwrap(), "custom");
+    assert_eq!(generate("Admin/users/index", true).await, 0);
+    assert_eq!(
+        application(root.path())
+            .handle_command(&[OsString::from("stub:publish")])
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("stubs/view.stub")).unwrap(),
+        stub
+    );
+    std::fs::write(root.path().join("stubs/view.stub"), "<p>Custom</p>").unwrap();
+    let args = ["make:view", r"Admin\help", "--extension=html"].map(OsString::from);
+    assert_eq!(
+        application(root.path())
+            .handle_command(&args)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        std::fs::read_to_string(views.join("Admin/help.html")).unwrap(),
+        "<p>Custom</p>"
+    );
+    for invalid in ["../outside", "Admin..users", "/absolute"] {
+        assert_ne!(generate(invalid, true).await, 0);
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.path(), views.join("linked")).unwrap();
+        assert_ne!(generate("linked.outside", true).await, 0);
+        assert!(!root.path().join("outside.blade.html").exists());
+        std::fs::remove_file(views.join("linked")).unwrap();
+    }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -405,6 +457,13 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
                 .unwrap(),
             0
         );
+        let generated = client
+            .get(format!("{base}/generated"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(generated.status(), 200);
+        assert_eq!(generated.text().await.unwrap(), stub);
         let response = client
             .get(format!("{base}/welcome/Ada"))
             .send()

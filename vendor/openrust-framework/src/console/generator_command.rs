@@ -141,6 +141,7 @@ pub(crate) enum Stub {
     Seeder,
     Test,
     UnitTest,
+    View,
     ViewComponent,
 }
 
@@ -199,6 +200,7 @@ impl Stub {
         Self::Seeder,
         Self::Test,
         Self::UnitTest,
+        Self::View,
         Self::ViewComponent,
     ];
 
@@ -408,6 +410,7 @@ impl Stub {
                 "test.unit.rs.stub",
                 include_str!("../foundation/console/stubs/test.unit.rs.stub"),
             ),
+            Self::View => ("view.stub", "<div>\n</div>\n"),
             Self::ViewComponent => (
                 "view-component.rs.stub",
                 include_str!("../foundation/console/stubs/view-component.rs.stub"),

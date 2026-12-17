@@ -2,6 +2,10 @@
 
 Blade 範本使用 `.blade.html` 副檔名。一般 `.html` 視圖以 UTF-8 HTML 輸出。
 
+執行 `./artisan make:view admin.users.index` 建立 `resources/views/admin/users/index.blade.html`。也可以寫成 `admin/users/index`。命令保留名稱大小寫，拒絕路徑中的符號連結。已有範本需明確傳入 `--force` 才會被覆寫。
+
+用 `--extension=html` 產生一般 HTML 視圖。執行 `./artisan stub:publish` 後，編輯 `stubs/view.stub` 可以自訂新視圖的初始內容。
+
 ## 顯示資料
 
 在 `resources/views/greeting.blade.html` 中顯示[路由](./views.md)傳入的 `name`。

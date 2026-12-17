@@ -2,6 +2,10 @@
 
 Save Blade templates as `.blade.html`. A plain `.html` view is served as UTF-8 HTML.
 
+Run `./artisan make:view admin.users.index` to create `resources/views/admin/users/index.blade.html`. You can also use `admin/users/index`. The command preserves case and rejects symbolic links in the view path. Pass `--force` to replace an existing template.
+
+Use `--extension=html` to generate a plain HTML view. To customize the initial content of new views, run `./artisan stub:publish` and edit `stubs/view.stub`.
+
 ## Displaying Data
 
 In `resources/views/greeting.blade.html`, display the `name` passed by the [route](./views.md).
