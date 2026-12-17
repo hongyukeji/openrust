@@ -1,5 +1,25 @@
 # 当前交接
 
+P0-03 的 Linux x86_64 默认镜像已通过 PostgreSQL 双向 TLS，覆盖客户端证书缺失、主机名与 CA 拒绝，以及正确配置下的迁移重跑、数据库 Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
+P0-03 的 Linux x86_64 默认镜像已通过 MySQL 强制 TCP TLS、主机名与 CA 拒绝、迁移重跑、Worker 及实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
+P0-03 已在 Docker Desktop 使用 Linux x86_64 默认制品连接隔离 MySQL 和 PostgreSQL 的 IPv6 字面地址，两库均通过迁移重跑、Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
+默认轻量组合的 SQLite 队列与文件缓存已在 Windows x64 和 WSL2 x86_64 的 Rust 1.99.0 独立归档通过真实 Worker 暂停、重启、恢复与缓存落盘检查。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
+P0-07 已在 Windows x64 默认独立制品上补验待执行队列表迁移、幂等重跑、数据库 Worker 和 SQLite 备份恢复。恢复后旧程序通过 HTTP 及优雅关停。含新迁移源码的版本差异、完整预设和最终候选继续按发布矩阵验收。见[完整安装账本](audits/00-03/init-full.md)。
+
+P0-07 的 Windows x64 默认独立程序已通过 `05a6858e4` 至 `803ba3d61` 的同 Schema 升级与回退。隔离数据库用户、迁移记录和 `.env` 均与基线一致，三轮 HTTP 与优雅关停通过。见[完整安装账本](audits/00-03/init-full.md)。
+
+P0-02 已在 `d1bce39b3` 的 Linux ARM64 默认镜像上补验两类配置失败，覆盖容器主进程和 Artisan。Docker Desktop 模拟环境共通过五次独立容器调用，原生环境和最终候选仍待验。见[镜像账本](audits/08-04/docker.md)。
+
+P0-02 的独立归档冒烟新增配置错误回归。Windows x64 与 WSL2 x86_64 均确认无效语言标签和未定义队列连接会使服务及 Artisan 入口退出 1，并给出对应诊断。修正配置后同一安装继续通过迁移、Worker 和 HTTP 验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
+P0-10／P0-12 的 `803ba3d61` Windows x64 默认测试 ZIP 已通过归档清单、三份许可和实际解包运行复验。许可脚本修复了 Windows GBK 环境下的文本解码失败。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+
+P0-01／P0-10 在 Windows x64 使用 Rust 1.99.0 通过 `803ba3d61` 锁定 Release、独立程序冒烟及安装向导真实 ConPTY 验收。继续最终候选、Windows 服务管理器、无工具链主机和 ARM64。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-07 已从 `d74cfa885` 的干净源码完成 Linux x86_64 Docker 复验。首装、迁移互斥、双副本共享会话、Redis Worker 故障恢复、调度去重、安装重跑及关闭默认 feature 后的编译均通过。最终候选按发布矩阵复验。见[完整安装账本](audits/00-03/init-full.md)。
 
 P0-10／P0-12 的 `05a6858e4` Windows x64 默认 ZIP 已完成归档清单、许可和实际解包复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。

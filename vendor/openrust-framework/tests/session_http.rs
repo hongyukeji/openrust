@@ -319,6 +319,20 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 
+async fn create_session_table(db: &openrust::database::Connection, name: &str) {
+    db.get_schema_builder()
+        .create(name, |table| {
+            table.string("id", 255).primary();
+            table.big_integer("user_id").nullable();
+            table.string("ip_address", 45).nullable();
+            table.text("user_agent").nullable();
+            table.long_text("payload");
+            table.integer("last_activity");
+        })
+        .await
+        .unwrap();
+}
+
 async fn start(
     driver: &'static str,
     protected: bool,
@@ -349,7 +363,8 @@ async fn start(
         if driver == "database" {
             let url = std::env::var("TEST_SESSION_MYSQL_URL").unwrap();
             config.insert("database".into(), json!({
-                "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true}}
+                "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true,
+                    "prefix":format!("http_{}_", uuid::Uuid::now_v7().simple())}}
             }));
         }
         config
@@ -398,7 +413,7 @@ async fn start(
             .unwrap()
             .connection(None)
             .unwrap();
-        db.statement("create table sessions (id varchar(255) primary key, user_id bigint null, ip_address varchar(45) null, user_agent text null, payload longtext not null, last_activity integer not null)", &[]).await.unwrap();
+        create_session_table(&db, "sessions").await;
         Some(db)
     } else {
         None
@@ -526,7 +541,7 @@ async fn verify(driver: &'static str) {
         let (_, expired) = read(&expired_response);
         assert_ne!(expired["id"], renewed["id"]);
         assert_ne!(expired["token"], renewed["token"]);
-        db.statement("drop table sessions", &[]).await.unwrap();
+        db.get_schema_builder().drop("sessions").await.unwrap();
         let unavailable = send(address, "read", invalidated_cookie).await;
         assert!(unavailable.starts_with("HTTP/1.1 500 "));
         assert!(!unavailable.contains("set-cookie:"));
@@ -999,7 +1014,8 @@ async fn session_data_operations_persist_on_mysql() {
     server.abort();
     database
         .unwrap()
-        .statement("DROP TABLE sessions", &[])
+        .get_schema_builder()
+        .drop("sessions")
         .await
         .unwrap();
 }
@@ -1061,7 +1077,8 @@ async fn verify_session_cache(driver: &'static str) {
 
     if let Some(database) = database {
         database
-            .statement("drop table sessions", &[])
+            .get_schema_builder()
+            .drop("sessions")
             .await
             .unwrap();
     }
@@ -1116,7 +1133,8 @@ async fn verify_blocking(mysql_redis: bool, global: bool, cached: bool) {
             let url = std::env::var("TEST_SESSION_MYSQL_URL").unwrap();
             let port = std::env::var("TEST_REDIS_PORT").unwrap();
             config.insert("database".into(), json!({
-                "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true}},
+                "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true,
+                    "prefix":format!("http_{}_", uuid::Uuid::now_v7().simple())}},
                 "redis":{"options":{"prefix":""},"default":{"url":format!("redis://127.0.0.1:{port}/")}}
             }));
         }
@@ -1151,7 +1169,7 @@ async fn verify_blocking(mysql_redis: bool, global: bool, cached: bool) {
             .unwrap()
     });
     if let Some(db) = &database {
-        db.statement("create table blocking_sessions (id varchar(255) primary key, user_id bigint null, ip_address varchar(45) null, user_agent text null, payload longtext not null, last_activity integer not null)", &[]).await.unwrap();
+        create_session_table(db, "blocking_sessions").await;
     }
     let cache = container
         .get::<openrust::cache::CacheManager>("cache")
@@ -1220,7 +1238,8 @@ async fn verify_blocking(mysql_redis: bool, global: bool, cached: bool) {
 
     server.abort();
     if let Some(db) = database {
-        db.statement("drop table blocking_sessions", &[])
+        db.get_schema_builder()
+            .drop("blocking_sessions")
             .await
             .unwrap();
     }
@@ -1506,7 +1525,8 @@ async fn verify_request_flashing(driver: &'static str) {
     server.abort();
     if let Some(database) = database {
         database
-            .statement("DROP TABLE sessions", &[])
+            .get_schema_builder()
+            .drop("sessions")
             .await
             .unwrap();
     }

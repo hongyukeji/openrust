@@ -18,7 +18,7 @@
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 和 Windows x64 完整安装已验，WSL2 干净首装、故障恢复和安装重跑已验，最终候选及适用升级路径待验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | Windows x64 工作区格式和严格 Clippy 已有阶段结果，待冻结候选并完成矩阵回归 | [最低工具链账本](audits/rel-v01-msrv.md) · [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | WSL2 默认独立 Release 和 Docker Desktop amd64 默认镜像冒烟通过，原生主机与最终交付组合待验 | [最低工具链](audits/rel-v01-msrv.md) · [镜像验收](audits/08-04/docker.md) |
-| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | x64 默认与完整预设独立 Release 冒烟通过，服务管理器、无工具链主机、ARM64 与最终矩阵待验 | [平台记录](audits/extension-parity.md) · [工具链](audits/rel-v01-msrv.md) |
+| P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | x64 默认与完整预设独立 Release 冒烟通过，默认预设 ConPTY 安装取消通过，服务管理器、无工具链主机、ARM64 与最终矩阵待验 | [平台记录](audits/extension-parity.md) · [工具链](audits/rel-v01-msrv.md) |
 | P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | 两份独立构建的三语文档拼装及浏览器双前缀复验通过，正式版快照、最终地址与剩余契约待验 | [导航账本](audits/laravel-rust-navigation.md) · [文档指南](guides/documentation.md) |
 | P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | 待前置验收及授权 | [许可记录](audits/extension-release-licenses.md) · [发布条件](#平台与发布条件) |
 
@@ -85,7 +85,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 以下归并早期首发 P0 与 LR-03 的多轮记录。框架的 SQLx 连接池、租约、类型化查询和服务端驱动替换已由[最低工具链账本](audits/rel-v01-msrv.md)覆盖。可选 EVM 钱包仍依赖 SQLx SQLite，保留相应补丁。旧版对照见[阶段证据](audits/todo-2026-12-16.md#记录-651)。
 
 - [x] P0-01 以 Rust 1.99.0 锁定构建复核 AI 的 `conversations` 与 `tools`，WSL2 共 39 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)与[历史工具链记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
-- [ ] P0-03 / LR-03 已在 WSL2 实测 MySQL 原生 Unix 套接字查询、TCP 明文回退、无效 TLS 组合、受管测试库及默认应用的 Artisan 建库、迁移和快照恢复。继续验收 TCP TLS、IPv6、连接池并发换代、建库超时、断连和真实主从切换。按候选组合补 MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。见[最低工具链账本](audits/rel-v01-msrv.md)。
+- [ ] P0-03 / LR-03 已在 WSL2 实测 MySQL 原生 Unix 套接字查询、TCP 明文回退、无效 TLS 组合、受管测试库及默认应用的 Artisan 建库、迁移和快照恢复。Docker Desktop 的 Linux x86_64 默认制品已通过 MySQL 和 PostgreSQL 的 IPv6 字面地址验收。按候选组合复验 TCP TLS、连接池并发换代、建库超时、断连、主从切换、MySQL 双向 TLS、两库快照及适用的 MariaDB 路径。见[最低工具链账本](audits/rel-v01-msrv.md)与[镜像验收账本](audits/08-04/docker.md)。
 - [ ] P0-04 / LR-04 SQLite、MySQL、PostgreSQL 与 Redis 的独立 Worker 已在 WSL2 通过领取期间关停、同主机竞争及重启接续。继续原生平台、多节点和最终制品验收。保留 [Windows x64 四后端证据及 WSL2 结果](audits/rel-v01-msrv.md)与[本地领取交接](audits/todo-2026-12-16.md#记录-1129)。托管 SQS 和 Agent 按外部条件验收。
 - [ ] P0-07 / P0-10 Windows 使用新安装命令复验默认空 feature、独立宿主及完整预设，覆盖双副本会话、头像异步清理、双因素恢复码与动态口令挑战。核对测试目标、真实作业、关停和恢复，沿用[历史分段实测](audits/rel-v01-msrv.md)。
 
@@ -116,7 +116,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 1. LR-01 骨架、容器与运行入口
 
 - [x] LR-01 [显式环境配置复用、Artisan 环境切换、三库刷新保护和队列驱动启动错误](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
-- [ ] LR-01 继续核对其他启动错误的分类和传播。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
@@ -698,7 +698,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 [REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。最终部署组合仍待冻结，原生 Linux 主机及其 Docker 权限为运行验收恢复条件。
 
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
-- [ ] **最终 Windows 矩阵**。`c4e8a82c3` 的 Windows x64 默认 ZIP 已通过[解包运行和许可复查](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。P0-10 继续使用原生 NTFS 和对应架构工具链，覆盖最终候选的 x64 与 ARM64 真实终端、服务、Docker 后端。复用[旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
+- [ ] **最终 Windows 矩阵**。`803ba3d61` 的 Windows x64 默认测试 ZIP 已通过[解包运行和许可复查](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。P0-10 继续使用原生 NTFS 和对应架构工具链，覆盖最终候选的 x64 与 ARM64 真实终端、服务、Docker 后端。复用[旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
 - [ ] **最终分发批准**：确定发布版本与目标硬件、复核实际交付物的依赖许可和升级说明，完成用户验收后，再按明确授权改版本、打 tag、推送、创建 Release 或部署。当前 `0.0.0` 仍为开发版本，本地验收不代表已发布。
 
 <a id="webhook-recovery-handoff"></a>

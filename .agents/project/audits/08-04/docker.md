@@ -1,5 +1,11 @@
 # Docker 开发与部署
 
+P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 PostgreSQL 18 验证双向 TLS。服务端拒绝明文并要求客户端证书。实际 Artisan 通过 `DB_URL` 和 `sslmode=verify-full` 连接，缺少客户端身份、服务端主机名不匹配及 CA 不受信任时均退出 1，输出证书或 TLS 诊断且未输出夹具密码。匹配双方证书后，迁移及重跑、数据库 Worker、缓存清理、首页、健康检查、未知 API JSON 404 和两轮 SIGTERM 关停均通过。直接查询账本保留三条记录。守卫 `rel-v01-docker-e8-pg-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-release-tls.log`。原生 Linux 和最终候选继续按发布矩阵验收。
+
+P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 MySQL 8.4.13 的 TCP TLS 进行验收。服务端强制安全传输。以同一服务的错误 DNS 别名连接，或以不受信任的 CA 连接时，实际 Artisan 迁移均退出 1 且输出证书或 TLS 诊断。匹配证书主机名与 CA 后，迁移和幂等重跑、数据库 Worker、缓存清理、首页、健康检查、未知 API JSON 404 和两轮 SIGTERM 关停均通过。数据库账本保留三条迁移记录。守卫 `rel-v01-docker-e8-mysql-tls`，日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-release-tls.log`。最终候选的双向 TLS 继续按发布矩阵验收。
+
+P0-03 在 Docker Desktop 用 `e8f3ca6ba` amd64 默认独立镜像补验 IPv6。MySQL 8.4.13 和 PostgreSQL 18.7 分别使用无宿主端口映射的临时存储，应用通过 IPv6 专用网络连接两库的字面 IPv6 地址。两库均通过迁移及幂等重跑，直接查询各保留三条迁移记录。数据库 Worker、缓存清理、依赖数据库会话的首页、健康检查、未知 API JSON 404 和两次 SIGTERM 关停均通过。初次使用 Windows PowerShell 5.1 时 MySQL 客户端警告中断夹具，切换 PowerShell 7 后整轮退出 0。容器和专用网络已回收。守卫 `rel-v01-docker-e8-ipv6`，日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/{mysql-ipv6,pgsql-ipv6}.log`。最终候选与原生 Linux 继续按发布矩阵验收。
+
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-my-outage` 验证 MySQL 8.4.13 断连恢复。隔离数据库启用 `offline_mode` 后，使用数据库会话的首页返回 HTTP 500。恢复连接后，同一应用 PID 的首页返回 200，三条迁移记录保留，`docker stop` 退出 0。首轮夹具误用 PostgreSQL 就绪命令，修正后整轮通过。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-outage-retry.log`。
 
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-pg-outage` 验证常驻 HTTP 进程从数据库断连恢复。在隔离 PostgreSQL 18 中暂停目标库的新连接并终止现有连接，依赖数据库的首页返回 HTTP 500。恢复数据库连接后，同一应用 PID 的首页返回 200，迁移账本仍有三条记录，随后 `docker stop` 退出 0。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-outage.log`。
@@ -15,6 +21,8 @@
 使用本地 `db25d219e` amd64 镜像复核既有 Debian Bookworm 制品。经守卫 `rel-v01-bookworm-abi` 在隔离的只读容器中运行 glibc 加载器及 `artisan --version`，退出 0。运行环境为 glibc 2.36，镜像内 ELF 所引用的最高 glibc 符号版本为 `GLIBC_2.34`。程序 SHA-256 为 `0936ff23ae5c67719987e166e5cdc4ab3c5b790955d5093522b651e5a5be8968`。日志见 `target/tmp/rel-v01-full-d74cfa885/bookworm-release-abi.log`。最终候选的独立归档继续按目标发行版复验。
 
 以 `d1bce39b38310d7c2d460426041fa0297720ce10` 的 Git 归档，在 Windows x64 Docker Desktop 以 Rust 1.99.0、锁定依赖及 `standalone` 交叉构建 Linux ARM64 默认镜像。首次拉取 Debian 基础镜像令牌超时，单独拉取 ARM64 基础镜像后复跑通过。Release 编译用时 22 分 18 秒，镜像摘要为 `sha256:c75fb209e206c965a654ce3b8cb2a0fc76f74a88122fcea9ea1cf23772c2f52a`。经 `rel-v01-docker-arm64-smoke` 在 Docker Desktop 的 ARM64 模拟环境运行，SQLite 迁移与重跑、数据库 Worker、缓存清理、首页和 `/up`、未知 API JSON 404 以及两轮 SIGTERM 正常退出均通过。日志 `target/tmp/rel-v01-docker-arm64-d1bce39b3/{build-retry,smoke}.log`。原生 ARM64 和最终候选仍待验。
+
+同一镜像以守卫 `rel-v01-docker-arm64-startup-d1bce` 启动五个独立的禁用网络容器，补验 P0-02。无效 `APP_LOCALE` 和未定义 `QUEUE_CONNECTION` 经容器默认入口及 `artisan route:list --json` 各退出 1，并在标准错误给出对应配置项或连接名。使用有效配置的对照容器退出 0，Artisan 返回 `home` 路由。日志与探针分别位于 `target/tmp/rel-v01-docker-arm64-d1bce39b3/startup-failures.log` 和 `verify_startup.py`。
 
 默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-mariadb-db25d219e`，使用 `DB_CONNECTION=mariadb` 连接 tmpfs 中的隔离 MariaDB 11.8.10。镜像默认入口通过 3 项迁移及幂等重跑、首页 200、容器健康检查、数据库 Worker 和两轮 Docker 关停。验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mariadb.log`。
 

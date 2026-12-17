@@ -1,5 +1,9 @@
 # Artisan 完整初始化验收
 
+P0-07 在 Windows x64 用 `05a6858e4` 和 `803ba3d61` 的 Rust 1.99.0 默认独立 ZIP 验证待执行迁移和备份恢复。旧程序通过 Artisan 将隔离 SQLite 回退至前两条迁移，然后写入测试用户并备份。新程序执行 `migrate --force` 创建 `jobs`、`job_batches` 和 `failed_jobs`，迁移账本增至三条，重跑不增加记录，数据库 Worker 正常退出。恢复备份后，旧程序再次成功启动，账本恢复为两条，队列表随备份状态移除。各阶段测试用户和 `.env` 字节相同，HTTP 与 Ctrl+C 关停均通过。基线和恢复阶段使用同步队列。两个制品包含相同的迁移源码，本次覆盖已有待执行迁移及备份恢复。守卫 `rel-win-x64-schema-05a6-to-803`，证据位于 `target/tmp/rel-win-x64-803ba3d61/{verify_schema_upgrade.py,schema-upgrade.log}`。
+
+P0-07 在 Windows x64 用 Rust 1.99.0 默认独立 ZIP 验证 `05a6858e4` 升级至 `803ba3d61` 并回退。两个快照的骨架迁移一致。守卫 `rel-win-x64-upgrade-05a6-to-803` 校验两个程序摘要，使用同一带空格的部署目录、独立工作目录和 SQLite 数据库。基线、升级、回退三轮均通过配置及路由缓存清除、迁移重跑、路由清单比较、HTTP 首页与健康检查、未知 API JSON 404、静态文件和 Ctrl+C 关停。三轮的测试用户、三条迁移记录和 `.env` 字节均与基线一致。探针及日志位于 `target/tmp/rel-win-x64-803ba3d61/{verify_upgrade.py,upgrade-rollback.log}`。涉及 Schema 变化、完整预设及最终候选的升级路径继续单独验收。
+
 macOS 从 `3272b4d08` 导出干净源码，使用 Rust 1.99.0、MySQL 8.4.13 和独立 Redis 运行 `tests/init_full_acceptance.py`。完整预设的 43 项功能、可选包覆盖、生成源码检查及 `--no-default-features` 编译通过。单机注册登录、同机双副本共享 Redis 会话、Worker 强杀恢复、迁移互斥、调度去重和幂等重跑通过。三语安装指南均已核对按需选择、完整安装前提和自检说明。最终制品安装归 P0-07。
 
 Windows x64 使用 `05a6858e4` 的 Rust 1.99.0 独立 Release 制品，经守卫 `rel-v01-win-x64-init-terminal` 运行 `tests/init_windows_terminal.ps1`。真实 ConPTY 验证密码输入不回显、连接失败后取消、原配置字节保持一致及未生成 API 路由。夹具退出 0，日志位于 `target/tmp/rel-win-x64-05a6858e4/init-terminal/`。

@@ -8,7 +8,7 @@ use openrust::{
         foundation::Application as _,
         hashing::Hasher,
     },
-    database::{DatabaseManager, Value},
+    database::{DatabaseManager, Value, query::Record},
     foundation::configuration::Routing,
     hash::{HashOptions, Password},
     http::{Body, HttpError, HttpFuture, IntoStatusCode, Json, Request, Response, StatusCode},
@@ -173,7 +173,7 @@ fn app(marked_pages: bool) -> TestApp {
         builder
             .with_config(|_, _| {
                 let database = match std::env::var("TEST_ELOQUENT_MYSQL_URL") {
-                    Ok(url) => json!({"url": url}),
+                    Ok(url) => json!({"url": url, "prefix":format!("auth_{}_", uuid::Uuid::now_v7().simple())}),
                     Err(_) => json!({"driver":"sqlite","database":":memory:"}),
                 };
                 Ok([
@@ -240,17 +240,23 @@ async fn setup(
         .connection(None)
         .unwrap();
     connection
-        .statement(
-            "CREATE TABLE users (id VARCHAR(32) PRIMARY KEY, email VARCHAR(191), password VARCHAR(128) NOT NULL, remember_token VARCHAR(128))",
-            &[],
-        )
+        .get_schema_builder()
+        .create("users", |table| {
+            table.string("id", 32).primary();
+            table.string("email", 191).nullable();
+            table.string("password", 128);
+            table.string("remember_token", 128).nullable();
+        })
         .await
         .unwrap();
     connection
-        .statement(
-            "INSERT INTO users (id, password) VALUES ('001', 'hash'), ('002', 'hash')",
-            &[],
-        )
+        .table("users")
+        .insert(&["001", "002"].map(|id| {
+            Record::from([
+                ("id".into(), Value::from(id)),
+                ("password".into(), Value::from("hash")),
+            ])
+        }))
         .await
         .unwrap();
     let manager = container.make::<AuthManager>().unwrap();
@@ -651,14 +657,12 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
         .unwrap()
         .connection(None)
         .unwrap()
-        .statement(
-            "UPDATE users SET email = ?, password = ? WHERE id = ?",
-            &[
-                Value::from("member@example.test"),
-                Value::from(password_hash),
-                Value::from("001"),
-            ],
-        )
+        .table("users")
+        .r#where("id", "=", "001")
+        .update(Record::from([
+            ("email".into(), Value::from("member@example.test")),
+            ("password".into(), Value::from(password_hash)),
+        ]))
         .await
         .unwrap();
 
