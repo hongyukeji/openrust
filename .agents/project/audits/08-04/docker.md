@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+`e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-my-outage` 验证 MySQL 8.4.13 断连恢复。隔离数据库启用 `offline_mode` 后，使用数据库会话的首页返回 HTTP 500。恢复连接后，同一应用 PID 的首页返回 200，三条迁移记录保留，`docker stop` 退出 0。首轮夹具误用 PostgreSQL 就绪命令，修正后整轮通过。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-outage-retry.log`。
+
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-pg-outage` 验证常驻 HTTP 进程从数据库断连恢复。在隔离 PostgreSQL 18 中暂停目标库的新连接并终止现有连接，依赖数据库的首页返回 HTTP 500。恢复数据库连接后，同一应用 PID 的首页返回 200，迁移账本仍有三条记录，随后 `docker stop` 退出 0。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-outage.log`。
 
 `e8f3ca6ba` 的 amd64 镜像与同一快照的 Compose 文件经守卫 `rel-v01-docker-e8f3-compose` 通过五服务验收。隔离项目使用临时存储，仅在回环地址随机发布 Nginx 端口。PostgreSQL、MySQL、Redis、应用和 Nginx 均达到 `healthy`，Redis 返回 `PONG`。以带端口和路径的 HTTPS `APP_URL` 配置公开 Host，通过 Nginx 请求 `/up` 返回 200。应用停止后 Nginx 探针转为 `unhealthy`，应用重启后探针和代理请求均恢复。PostgreSQL 迁移重跑和应用重启后仍保留三条迁移记录。容器和网络已回收。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/compose-fixture.log`。
