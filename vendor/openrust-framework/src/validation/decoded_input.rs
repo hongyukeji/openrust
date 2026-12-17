@@ -404,9 +404,13 @@ fn failed_decode_at(
 ) -> DecodeFailure {
     let mut path = Vec::new();
     let mut sequences = Vec::new();
+    let mut failure = lists.map(ListOrders::take_map_failure).unwrap_or_default();
     for segment in value {
         match segment {
             Segment::Map { key } | Segment::Enum { variant: key } => {
+                if matches!(segment, Segment::Map { .. }) {
+                    failure.values.pop();
+                }
                 submitted = submitted.and_then(|value| value.get(key));
                 path.push(key.clone());
             }
@@ -423,7 +427,15 @@ fn failed_decode_at(
                 sequences.push((path.len(), *index));
                 path.push(index.to_string());
             }
-            Segment::Unknown => {}
+            Segment::Unknown => {
+                if let Some(remaining) = failure.values.pop()
+                    && let Some(map) = submitted.and_then(Value::as_object)
+                    && let Some((key, value)) = map.iter().nth_back(remaining)
+                {
+                    path.push(key.clone());
+                    submitted = Some(value);
+                }
+            }
         }
     }
     // 缺字段和重复字段的错误由 Serde 结构体访问器报告，路径位于父对象。
@@ -434,7 +446,6 @@ fn failed_decode_at(
             .strip_suffix("`, there are no fields")
             .or_else(|| message.rsplit_once("`, expected ").map(|(field, _)| field))
     });
-    let failed_key = lists.and_then(ListOrders::take_failed_key);
     if let Some(field) = missing.or_else(|| named_field("duplicate field `")) {
         path.push(field.to_owned());
     } else if let Some(field) = unknown
@@ -442,7 +453,7 @@ fn failed_decode_at(
     {
         path.push(field.to_owned());
     } else if unknown.is_none()
-        && let Some(remaining) = failed_key
+        && let Some(remaining) = failure.key
         && let Some(map) = submitted.and_then(Value::as_object)
         && let Some(key) = map.keys().nth_back(remaining)
     {

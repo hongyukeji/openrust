@@ -274,22 +274,17 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     )
     .await;
     assert_eq!(mapped, json!({"items":{"7":"one"},"options":null}));
-    let mapped = send(
-        address,
-        "GET",
-        "/api/mapped?rows[7]=one&rows[07]=two&opts[8]=three",
-        "",
-        400,
-    )
-    .await;
-    assert_eq!(
-        mapped["errors"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        ["rows"]
-    );
+    for query in ["rows[07]=two", "rows[7]=one&rows[07]=two&opts[8]=three"] {
+        let mapped = send(address, "GET", &format!("/api/mapped?{query}"), "", 400).await;
+        assert_eq!(
+            mapped["errors"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            ["rows.07"]
+        );
+    }
     let fallback = json!({
         "q": "Rust", "pageNumber": 1, "keyword": "", "limit": 20, "active": null, "country": "",
     });

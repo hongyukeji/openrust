@@ -10,6 +10,32 @@ use serde_json::{Value, json};
 
 type Counts = IndexMap<u16, Option<u8>>;
 
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+enum Channel {
+    #[serde(rename = "01")]
+    Primary,
+    #[serde(rename = "backup")]
+    Backup,
+}
+
+#[openrust::input]
+struct Group {
+    #[serde(alias = "numbers")]
+    counts: Counts,
+    channels: BTreeMap<Channel, u8>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Report {
+    #[serde(alias = "departments")]
+    groups: Vec<Group>,
+}
+
+async fn report(Valid(input): Valid<Report>) -> Json<Value> {
+    Json(json!(input.groups[0].channels))
+}
+
 #[openrust::input]
 struct Reading {
     #[validate(min_value(1))]
@@ -54,6 +80,7 @@ fn fixture() -> TestApp {
         builder.with_route_files(Routing::default().api(|router: &mut Router| {
             router.post("/parse", parse);
             router.post("/samples", samples);
+            router.post("/report", report);
             router
                 .post("/metrics", store)
                 .middleware_name("precognitive");
@@ -61,6 +88,47 @@ fn fixture() -> TestApp {
         }))
     })
     .unwrap()
+}
+
+#[tokio::test]
+async fn custom_keys_follow_serde_and_errors_preserve_nested_aliases() {
+    let fixture = fixture();
+    let post = || {
+        fixture
+            .app()
+            .post("/api/report")
+            .header("accept", "application/json")
+    };
+    post()
+        .json(json!({"departments":[{"numbers":{"1":2},"channels":{"01":3}}]}))
+        .await
+        .assert_ok()
+        .assert_json_path("01", json!(3));
+    let data =
+        json!({"departments":[{"numbers":{"01":2,"2":256},"channels":{"01":1,"backup":256}}]});
+    for request in [
+        post().json(data),
+        post().form([
+            ("departments[0][numbers][01]", "2"),
+            ("departments[0][numbers][2]", "256"),
+            ("departments[0][channels][01]", "1"),
+            ("departments[0][channels][backup]", "256"),
+        ]),
+    ] {
+        let response = request.await;
+        response.assert_status(422).assert_json_validation_errors(&[
+            "departments.0.numbers.01",
+            "departments.0.numbers.2",
+            "departments.0.channels.backup",
+        ]);
+        assert_eq!(response.json()["errors"].as_object().unwrap().len(), 3);
+    }
+    let unknown = json!({"departments":[{"numbers":{"1":2},"channels":{"unknown":1}}]});
+    post()
+        .json(unknown)
+        .await
+        .assert_status(422)
+        .assert_json_validation_errors(&["departments.0.channels.unknown"]);
 }
 
 #[tokio::test]

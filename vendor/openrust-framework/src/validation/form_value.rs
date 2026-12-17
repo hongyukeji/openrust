@@ -419,6 +419,11 @@ impl<'de> MapAccess<'de> for Mapping<'_> {
                 .take()
                 .ok_or_else(|| de::Error::custom("缺少映射值"))?,
         )
+        .inspect_err(|_| {
+            if let Some(lists) = self.lists {
+                lists.failed_value(self.entries.len());
+            }
+        })
     }
 }
 

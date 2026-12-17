@@ -20,7 +20,13 @@ pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
 pub(super) struct ListOrders {
     orders: Arc<Mutex<ListOrderCache>>,
     enum_hint: OnceLock<&'static str>,
-    failed_key: Arc<Mutex<Option<usize>>>,
+    failure: Arc<Mutex<MapFailure>>,
+}
+
+#[derive(Default)]
+pub(super) struct MapFailure {
+    pub(super) key: Option<usize>,
+    pub(super) values: Vec<usize>,
 }
 
 type ListOrderCache = HashMap<Vec<String>, Option<Arc<[String]>>>;
@@ -31,17 +37,26 @@ impl ListOrders {
         Self {
             orders: self.orders.clone(),
             enum_hint: OnceLock::new(),
-            failed_key: Arc::default(),
+            failure: Arc::default(),
         }
     }
 
     // 键解码失败时 Serde 只能提供父映射路径。保存游标，避免为每个成功键复制文本。
     pub(super) fn failed_key(&self, remaining: usize) {
-        *self.failed_key.lock().expect("映射键位置未被破坏") = Some(remaining);
+        self.failure.lock().expect("映射位置未被破坏").key = Some(remaining);
     }
 
-    pub(super) fn take_failed_key(&self) -> Option<usize> {
-        self.failed_key.lock().expect("映射键位置未被破坏").take()
+    pub(super) fn take_map_failure(&self) -> MapFailure {
+        std::mem::take(&mut *self.failure.lock().expect("映射位置未被破坏"))
+    }
+
+    // 枚举键的值解码失败时，Serde 路径只保留未知段。按从内到外的顺序记录映射游标。
+    pub(super) fn failed_value(&self, remaining: usize) {
+        self.failure
+            .lock()
+            .expect("映射位置未被破坏")
+            .values
+            .push(remaining);
     }
 
     pub(super) fn failed_enum(&self, variants: &'static [&'static str]) {
@@ -527,10 +542,17 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Mapping<'_, A> {
             return self.trace.inner.next_value_seed(inner);
         };
         let path = Path::Key(self.trace.location.path, key);
-        self.trace.inner.next_value_seed(Trace {
-            inner,
-            location: self.trace.location.child(&path, Some(value)),
-        })
+        self.trace
+            .inner
+            .next_value_seed(Trace {
+                inner,
+                location: self.trace.location.child(&path, Some(value)),
+            })
+            .inspect_err(|_| {
+                if let Some(entries) = &self.entries {
+                    self.trace.location.lists.failed_value(entries.len());
+                }
+            })
     }
 
     fn size_hint(&self) -> Option<usize> {
