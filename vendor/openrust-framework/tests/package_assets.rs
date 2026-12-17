@@ -519,6 +519,78 @@ impl openrust::mail::Mailable for ContextMail {
 }
 
 #[tokio::test]
+async fn csrf_helpers_and_templates_use_only_the_current_session() {
+    use openrust::session::{Session, csrf_field, csrf_token};
+    use openrust::support::facades::{App, Facade as _};
+    const EXPECTED: &str = r#"<input type="hidden" name="_token" value="&quot;&lt;&amp;&gt;&#039;" autocomplete="off">"#;
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"key":"t".repeat(32),"locale":"en"})),
+                    ("session".into(), json!({"driver":"array"})),
+                ]
+                .into())
+            })
+            .with_route_files(
+                Routing::default()
+                    .web(|router: &mut Router| {
+                        for template in ["blade-token", "jinja-token"] {
+                            router.get(
+                                &format!("/{template}"),
+                                move |session: Session| async move {
+                                    session.put("_token", "\"<&>'");
+                                    assert_eq!(csrf_token().unwrap(), "\"<&>'");
+                                    let other =
+                                        openrust::testing::TestApp::create(|builder| builder)
+                                            .unwrap();
+                                    App::set_facade_application(Some(other.app()), async {
+                                        assert!(csrf_token().is_err());
+                                        assert!(csrf_field().is_err());
+                                    })
+                                    .await;
+                                    assert_eq!(csrf_field().unwrap().as_str(), EXPECTED);
+                                    view(template, ())
+                                },
+                            );
+                        }
+                        Ok(())
+                    })
+                    .api(|router: &mut Router| {
+                        router.get("/no-session", || {
+                            assert!(csrf_token().is_err());
+                            assert!(csrf_field().is_err());
+                            "unavailable"
+                        });
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+    let directory = app.root().join("resources/views");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("blade-token.blade.html"), "@csrf").unwrap();
+    fs::write(directory.join("jinja-token.html"), "{{ csrf_field() }}").unwrap();
+    app.get("/blade-token")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content(EXPECTED);
+    #[cfg(feature = "minijinja")]
+    app.get("/jinja-token")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content(EXPECTED);
+    app.get("/api/no-session")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("unavailable");
+    assert!(csrf_token().is_err());
+}
+
+#[tokio::test]
 async fn view_input_is_filtered_at_capture_time_without_consuming_the_body() {
     struct Snapshot;
     impl Engine for Snapshot {
