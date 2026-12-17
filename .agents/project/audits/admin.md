@@ -120,6 +120,12 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-07 独立 Worker 与 ADMIN-10 三库双进程
+
+macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当前 `RUSTUP_TOOLCHAIN`。脚本导出 HEAD 隔离源码，登记 `register_notifications!()` 和消息命令，构建 `admin-api`，生成通知迁移并重编。SQLite 的首个独立数据库 Worker 遇到写入故障，记录 RETRYING 且作业尝试数为 1，解除故障后第二个 Worker 记录 DONE。队列和失败作业均为空，消息表仅一条，HTTP 列表和已读回写通过。未验进程崩溃后的重复投递。
+
+宿主启用 `admin,admin-excel,settings,activitylog`，按 `tests/admin_databases.py --binary target/tmp/admin-core/cargo-target/debug/main --driver sqlite` 运行。另两轮分别用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 在 `--` 后调用相同脚本，驱动为 `mysql` 和 `pgsql`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 全部通过。核实空库、重复迁移、回滚后五张后台表消失及重装。两个独立进程使用同一文件会话，第二进程识别用户，首进程撤销附件权限再移除角色，第二进程的原会话分别在附件和身份接口收到 403。管理员上传、列表、删除附件与回查空表通过。未验跨主机文件同步、三库 Excel 与三库队列。
+
 ## ADMIN-07 Excel
 
 `4b559bbe3` 后在 macOS、SQLite 启用 `excel,settings,activitylog`，`cargo test -q --locked -p openrust-admin` 的完整与纯 API 组合各通过 17 项，手工预览各跳过 3 项。`excel_honors_grid_scope_create_rules_and_atomicity` 验证范围、列表投影与关联、筛选和排序，公式单元格与只读字段拒绝，文本 `=1+1` 导出不执行，超过 100 行导入或 1000 行导出返回 422。第二行违反唯一约束时第一行回滚，撤销新增或列表权限后返回 403。组合严格 Clippy、工作区格式、前端构建和三语正文通过。

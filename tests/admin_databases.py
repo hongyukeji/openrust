@@ -1,0 +1,132 @@
+"""使用独立 SQLite 或仓库的 MySQL、PostgreSQL 临时容器验证后台迁移与 HTTP。"""
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from admin_articles import Client
+
+
+def database(driver, root):
+    if driver == 'sqlite':
+        path = root / 'admin.sqlite'
+        path.touch()
+
+        def execute(query):
+            with sqlite3.connect(path) as db:
+                return [str(row[0]) for row in db.execute(query)]
+
+        return {'DB_DATABASE': str(path)}, execute, "SELECT name FROM sqlite_master WHERE type='table'"
+    mysql = driver == 'mysql'
+    name = 'MYSQL' if mysql else 'POSTGRES'
+    container = os.environ[f'ACCEPTANCE_{name}_CONTAINER']
+    url = urllib.parse.urlsplit(os.environ[f'TEST_{name}_URL'])
+    details, = json.loads(subprocess.check_output(['docker', 'inspect', container]))
+    port = '3306/tcp' if mysql else '5432/tcp'
+    if (not details['Config']['Labels'].get('org.openrust.acceptance.run')
+            or url.hostname != '127.0.0.1' or url.path != '/acceptance_fixture'
+            or details['NetworkSettings']['Ports'][port] != [{'HostIp': url.hostname, 'HostPort': str(url.port)}]):
+        raise RuntimeError('数据库连接与临时验收容器不符')
+
+    def execute(query):
+        cmd = (['sh', '-c', 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -N -B acceptance_fixture'] if mysql
+               else ['psql', '-U', 'acceptance', '-d', 'acceptance_fixture', '-XAtq', '-v', 'ON_ERROR_STOP=1'])
+        return subprocess.check_output(['docker', 'exec', '-i', container, *cmd], input=query+';\n', text=True).splitlines()
+
+    schema = 'DATABASE()' if mysql else 'current_schema()'
+    return ({'DB_HOST': url.hostname, 'DB_PORT': str(url.port), 'DB_USERNAME': url.username,
+             'DB_PASSWORD': url.password, 'DB_DATABASE': 'acceptance_fixture'}, execute,
+            f'SELECT table_name FROM information_schema.tables WHERE table_schema={schema}')
+
+
+@contextmanager
+def replica(executable, root, env):
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        port = listener.getsockname()[1]
+    base = f'http://localhost:{port}'
+    server = subprocess.Popen([executable], cwd=root, env=dict(env, APP_URL=base, APP_PORT=str(port)))
+    try:
+        for _ in range(100):
+            try:
+                with urllib.request.urlopen(base + '/up', timeout=3):
+                    break
+            except urllib.error.URLError:
+                assert server.poll() is None
+                time.sleep(0.1)
+        else:
+            raise TimeoutError('启动超时')
+        yield port
+    finally:
+        if server.poll() is None:
+            server.send_signal(signal.SIGINT)
+            server.wait(timeout=15)
+
+
+def run(root, binary, driver):
+    params, sql, tables = database(driver, root)
+    executable = root / binary.name
+    shutil.copy2(binary, executable)
+    env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV='testing', APP_KEY='a' * 32,
+               APP_URL='http://localhost', APP_HOST='127.0.0.1',
+               DB_CONNECTION=driver, DB_URL='', DATABASE_URL='', DB_PREFIX='', SESSION_DRIVER='file',
+               CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4', **params)
+
+    def artisan(*command):
+        subprocess.run([executable, 'artisan', *command], cwd=root, env=env, check=True, timeout=45)
+
+    expected = {'admin_media','admin_roles','admin_role_users','admin_role_permissions','admin_menus'}
+    assert not sql(tables)
+    artisan('migrate','--force')
+    artisan('migrate','--force')
+    assert expected.issubset(sql(tables))
+    artisan('migrate:rollback','--force')
+    assert expected.isdisjoint(sql(tables))
+    artisan('migrate','--force')
+    assert expected.issubset(sql(tables))
+    sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+    artisan('admin:user','1')
+    sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
+    with replica(executable, root, env) as port, replica(executable, root, env) as second:
+        client = Client(port, 'admin', '/api')
+        assert 'admin.media.view' in client.call('me')['data']['abilities']
+        role = client.call('roles', 'POST', {'name':'验收角色','abilities':['admin.access','admin.media.view']}, 201)['data']['id']
+        client.call(f'roles/{role}/users/2', 'PUT', {}, 204)
+        writer = Client(port, 'writer', '/api')
+        writer.base = f'http://localhost:{second}/api/admin/v1/'
+        assert writer.call('me')['data']['id'] == 2
+        writer.call('media')
+        client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
+        writer.call('media', expected=403)
+        client.call(f'roles/{role}/users/2', 'DELETE', expected=204)
+        writer.call('me', expected=403)
+        payload = b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="file.png"\r\nContent-Type: image/png\r\n\r\n\x89PNG\r\n\x1a\nfixture\r\n--fixture--\r\n'
+        headers = {'Content-Type':'multipart/form-data; boundary=fixture','X-CSRF-TOKEN':client.token,'Accept':'application/json'}
+        with client.http.open(urllib.request.Request(client.base+'media',payload,headers),timeout=5) as response:
+            assert response.status == 201
+        assert client.call('media')['data'][0]['name']=='file.png'
+        client.call('media/1','DELETE',expected=204)
+        assert sql('SELECT COUNT(*) FROM admin_media')==['0']
+        sql('DELETE FROM admin_role_users')
+        client.call('me',expected=403)
+    print('Admin database PASS',driver)
+
+
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--binary',type=Path,required=True)
+    parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],required=True)
+    args=parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='admin-database-') as directory:
+        run(Path(directory),args.binary,args.driver)

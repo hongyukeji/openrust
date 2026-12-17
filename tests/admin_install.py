@@ -127,6 +127,8 @@ def run(root, args):
                DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
                SESSION_DRIVER='file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
                INERTIA_HOME='true' if args.inertia_build else 'false')
+    if args.inbox:
+        env['QUEUE_CONNECTION'] = 'database'
     if args.inertia_build:
         shutil.copytree(args.inertia_build, root / 'public/build')
 
@@ -143,6 +145,9 @@ def run(root, args):
         connection.execute("INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM users WHERE id=1")
     if not args.create_admin:
         artisan('admin:user', '1')
+    if args.inbox:
+        from admin_worker import retry
+        retry(artisan, db)
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def request(path, status=200, body=None, token='', method=None):
@@ -206,6 +211,11 @@ def run(root, args):
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
         assert json.loads(request(api + 'me'))['data']['id'] == 1
+        if args.inbox:
+            messages = json.loads(request(api + 'notifications?unread=1'))['data']
+            assert len(messages) == 1 and messages[0]['title'] == '后台任务完成' and 'internal' not in messages[0]
+            request(api + 'notifications/' + messages[0]['id'] + '/read', 204, {}, login['csrf_token'], 'PUT')
+            assert not json.loads(request(api + 'notifications?unread=1'))['data']
         if args.activitylog:
             audit = json.loads(request(api + 'audit'))['data']
             if not args.fortify:
@@ -247,6 +257,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--inbox', action='store_true', help='验证独立 Worker 和消息中心')
     parser.add_argument('--activitylog', action='store_true', help='验证后台操作审计和权限撤销')
     parser.add_argument('--site-settings', action='store_true', help='验证指南中的网站设置组')
     parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
