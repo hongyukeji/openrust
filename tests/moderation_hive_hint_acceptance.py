@@ -134,7 +134,10 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
                     gate.mkdir()
                     clock = {"sqlite": "unixepoch()", "pgsql": "floor(extract(epoch from statement_timestamp()))::bigint",
                              "mysql": "unix_timestamp()"}[driver]
-                    if before_write == "expiry":
+                    retry = before_write in ("retry-expiry", "retry-backoff")
+                    if retry:
+                        (gate / "pause-retry").touch()
+                    if before_write in ("expiry", "retry-expiry"):
                         sql(f"UPDATE webhook_hints SET expires_at={clock}+5")
                     worker = subprocess.Popen([str(binary), "artisan", "queue:work", "database",
                                                f"--queue={HINT_QUEUE}", "--once"],
@@ -146,28 +149,42 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
                             assert worker.poll() is None and time.monotonic() < deadline, "未进入提示写入"
                             time.sleep(0.02)
                         assert sql("SELECT status FROM webhook_hints") == "running"
-                        if before_write == "expiry":
-                            while int(sql(f"SELECT expires_at - {clock} FROM webhook_hints")) > 0:
+                        if retry:
+                            sql(f"UPDATE moderation_reviews SET version=version+1 WHERE id='{intent['id']}'")
+                            (gate / "resume-0").touch()
+                            while not (gate / "write-1").exists():
+                                assert worker.poll() is None and time.monotonic() < deadline, "未进入版本重试"
+                                time.sleep(0.02)
+                        if before_write in ("expiry", "retry-expiry"):
+                            while (remaining := int(sql(f"SELECT expires_at - {clock} FROM webhook_hints"))) > 0:
                                 assert time.monotonic() < deadline
                                 time.sleep(0.1)
+                            assert remaining == 0, "未命中提示到期秒"
+                        elif before_write == "retry-backoff":
+                            backoff = int(sql(f"SELECT {clock}")) + 180
+                            sql(f"UPDATE moderation_checks SET available_at={backoff},provider_retry_at={backoff} "
+                                f"WHERE review_id='{intent['id']}'")
                         elif before_write == "version":
                             sql(f"UPDATE moderation_reviews SET version=version+1 WHERE id='{intent['id']}'")
                         else:
                             sql("UPDATE moderation_checks SET remote_task_id='8069a216-a581-43ab-8440-3b642a8f169d' "
                                 f"WHERE review_id='{intent['id']}'")
-                        (gate / "resume").touch()
+                        (gate / ("resume-1" if retry else "resume-0")).touch()
                         assert worker.wait(timeout=15) == 0
                     finally:
                         if worker.poll() is None:
                             worker.kill()
                             worker.wait(timeout=5)
                     after = review("find", intent["id"])
-                    applied = before_write == "version"
-                    assert len(list(gate.glob("write-*"))) == (2 if applied else 1)
+                    applied = before_write in ("version", "retry-backoff")
+                    assert len(list(gate.glob("write-*"))) == (2 if retry or applied else 1)
                     assert sql("SELECT status FROM webhook_hints") == ("completed" if applied else "ignored")
                     if applied:
                         assert after["lookup_hint"] == sql("SELECT id FROM webhook_hints")
-                        assert after["next_query_at"] < submitted["next_query_at"]
+                        if before_write == "retry-backoff":
+                            assert after["next_query_at"] == backoff
+                        else:
+                            assert after["next_query_at"] < submitted["next_query_at"]
                     else:
                         assert after["lookup_hint"] is None and after["next_query_at"] == submitted["next_query_at"]
                     assert after["query_attempts"] == 0 and vendor.summary_calls == []
@@ -269,7 +286,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     changes = parser.add_mutually_exclusive_group()
-    changes.add_argument("--before-write", choices=("expiry", "version", "replacement"), help="在提示更新语句执行前制造竞争")
+    changes.add_argument("--before-write", choices=("expiry", "version", "replacement", "retry-expiry", "retry-backoff"),
+                         help="在提示更新语句执行前制造竞争")
     changes.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
     changes.add_argument("--duplicate-after-enqueue", action="store_true", help="验证排队后同账号新增重号任务")
     changes.add_argument("--tombstone-after-enqueue", action="store_true", help="验证清理标记在两次提示消费之间过期")

@@ -631,7 +631,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] CM-00：三库验证查单中途替换任务后的事务回滚、迟到查单和签名回调诊断隔离。
 - [ ] CM-00：三库真实 Worker 核对签名回调确认与查单写回竞争、二次延期、取消及重号，见 [内容审核账本](audits/content-moderation/README.md)。
 - [x] CM-00 / WH-00 三库通过 Hive 提示写入前过期、任务替换与版本冲突后补写一次，见 [内容审核账本](audits/content-moderation/README.md)。
-- [ ] CM-00 / WH-00 三库核对 Hive 版本冲突重试时刚好到期的提示。
+- [x] CM-00 / WH-00 三库核对 Hive 版本冲突重试时刚好到期的提示和供应商退避保护。
 - [ ] CM-00：验证 Hive 提示与查单写回并发、重号和过期拒绝、失败退避不变，见 [内容审核账本](audits/content-moderation/README.md)。
 
 恢复调度的非注入故障未复现。若再次出现，按[补派诊断](audits/laravel-rust-v030-delta.md#补派诊断三库复验)分阶段定位。

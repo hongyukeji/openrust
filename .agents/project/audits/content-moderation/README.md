@@ -2,6 +2,8 @@
 
 ## Hive 提示写入前竞争
 
+`bebcc7220` 后增加 `--before-write retry-expiry` 和 `--before-write retry-backoff`。同一三库六组通过。首次写入前推进审核版本，第二次写入前分别在数据库到期秒放行、设置新的供应商退避时间。到期的提示被忽略，查单时间不变。退避中的有效提示完成关联并保留更新后的查单时间。两组均仅尝试两次写入，未触发额外查单。
+
 2026-12-17 在 macOS 通过守卫编译 `cargo test --locked -p openrust --features sms,s3,content-moderation,webhook-client --test driver_extensions_app --no-run`。使用 `tests/moderation_hive_hint_acceptance.py <binary> --before-write` 分别传入 `expiry`、`version`、`replacement`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 九组通过。隔离 SeaweedFS 与模拟 Hive 接收实际请求，独立 Worker 在更新 `lookup_hint_id` 前暂停。提示到期或任务号替换时忽略提示，保留原查单时间。仅推进审核版本后重新核对并补写一次。三个场景均检查其他租户、失败队列和供应商查单次数。工作区格式、严格 Clippy 及联合功能组合严格 Clippy 通过。
 
 ## 2026-12-17 视频回调与查单

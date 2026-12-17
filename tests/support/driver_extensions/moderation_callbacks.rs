@@ -185,9 +185,9 @@ impl ServiceProvider for CallbackFixtureProvider {
                                 tokio::fs::write(gate.join(format!("write-{index}")), b"ready")
                                     .await
                                     .unwrap();
-                                if index == 0 {
+                                if index == 0 || gate.join("pause-retry").exists() {
                                     tokio::time::timeout(Duration::from_secs(20), async {
-                                        while !gate.join("resume").exists() {
+                                        while !gate.join(format!("resume-{index}")).exists() {
                                             tokio::time::sleep(Duration::from_millis(20)).await;
                                         }
                                     })
