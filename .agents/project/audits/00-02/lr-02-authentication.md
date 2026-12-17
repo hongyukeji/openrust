@@ -317,6 +317,8 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 
 ## Windows 认证页面与测试请求身份复验
 
+后续在相同 Windows x64、Rust 1.99.0、锁文件及 `inertia,sanctum` 组合下，按 `d2a67976f` 更新相关快照文件并核对 Git blob，经守卫运行 `native_file_response`、`native_request_guard`、`native_user_provider`、`session_authentication` 和 `testing_request_builder`。实际执行的 21 项通过，覆盖文件名编码与显式响应头、守卫默认及显式优先级、类型化提供器生命周期、SQLite 会话、失效会话清理和跨协议回跳。另有 1 项 MySQL 测试因缺少连接变量提前返回，本轮不计入 MySQL 实测。日志为 `target/tmp/rel-win-http-0078fbab0/consumer-d2a67976f.log`。
+
 原生 Windows x64 使用 Rust 1.99.0，基于 `0078fbab0` 隔离快照更新与 `4cbe8fb7d` 有关的两份框架生产源码及两份测试文件，核对 Git blob 与原锁文件。`Cargo.lock` 的 SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。
 
 经 `tests/build_guard.py` 运行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test auth_page_discovery --test testing_request_identity`。首次构建触及 32 GB 停线，守卫清理释放 64,143,396,864 字节。复跑将 `CARGO_PROFILE_DEV_DEBUG` 和 `CARGO_PROFILE_TEST_DEBUG` 设为 `0`，两组各通过 5 项。覆盖启动时报告路由冲突和被转义的参数占位符、生成重置和验证链接、请求身份隔离，以及 `Auth::of` 首次解析失败后重试且仅在当前请求复用成功结果。复跑日志为 `target/tmp/rel-win-http-0078fbab0/auth-4cbe-nodebug.log`。本批使用默认数组会话，后续主线变更及最终候选按对应矩阵复验。
