@@ -933,6 +933,65 @@ async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
 }
 
 #[tokio::test]
+async fn native_upload_fakes_read_relative_files_and_provider_redirects_stop_at_the_first_hop() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("q3.pdf"), b"%PDF\0\xff").unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let received = hits.clone();
+    let (origin, task) = serve(
+        Router::new()
+            .route(
+                "/upload",
+                any(|| async {
+                    (
+                        StatusCode::TEMPORARY_REDIRECT,
+                        [(header::LOCATION, "/sink")],
+                    )
+                }),
+            )
+            .route(
+                "/sink",
+                any(move || async move {
+                    received.fetch_add(1, Ordering::Relaxed);
+                    StatusCode::OK
+                }),
+            ),
+    )
+    .await;
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let client = client::Client::for_provider();
+        let url = format!("{origin}/upload");
+        let raw = || client.post(&url).body_file("q3.pdf", "application/pdf");
+        {
+            let fake = client::fake();
+            client
+                .post(&url)
+                .attach("report", client::Attachment::from_path("q3.pdf"))
+                .form([("quarter", "3")])
+                .await
+                .unwrap();
+            raw().await.unwrap();
+            let sent = fake.sent();
+            assert_eq!(sent.len(), 2);
+            assert!(sent[0].has_file("report", "q3.pdf"));
+            assert_eq!(sent[0].files()[0].contents(), b"%PDF\0\xff");
+            assert_eq!(sent[0].files()[0].content_type(), "application/pdf");
+            assert_eq!(sent[0].data()["quarter"], "3");
+            assert_eq!(sent[1].body(), b"%PDF\0\xff");
+            assert!(sent[1].has_header("content-type", "application/pdf"));
+        }
+        let response = raw().await.unwrap();
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(response.url(), url);
+        assert_eq!(hits.load(Ordering::Relaxed), 0);
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_upload_replays_files_and_reuses_the_configured_transport() {
     use openrust::{foundation::Application, http::client};
     let attempts = Arc::new(AtomicUsize::new(0));
