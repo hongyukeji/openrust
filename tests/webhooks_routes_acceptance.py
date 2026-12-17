@@ -1000,6 +1000,19 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             send(target, 202)
             worker("hint-revoked", FIXTURE_HINT_REVOKED="1")
             assert not (root / "hint-revoked").exists()
+
+            def enqueue_again(payload):
+                write_database(driver, sql,
+                               f"UPDATE webhook_hints SET status='pending',task_id='local-task',"
+                               f"expires_at={int(time.time()) + 300} WHERE id='{stored_id}'")
+                payload = json.dumps(payload, separators=(",", ":")).replace("'", "''")
+                write_database(driver, sql,
+                               "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
+                               f"VALUES ('other-hints','{payload}',0,NULL,0,0)")
+                job = sql("SELECT id FROM jobs WHERE queue='other-hints'")
+                identity = json.dumps(["database", "other-hints", job, 1], separators=(",", ":"))
+                return hashlib.sha256(identity.encode()).hexdigest()
+
             # 复用已登记的提示与相同回执，逐次改变领取期间的写库状态。
             for marker, transition, flags, expected in [
                 ("expired-revoked", "expire", {"FIXTURE_HINT_REVOKED": "1"}, "expired"),
@@ -1007,19 +1020,28 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
                 ("replaced", "replace", {}, "running"),
                 ("settled", "settle", {"FIXTURE_HINT_CHECK_ERROR": "1"}, "completed"),
             ]:
-                write_database(driver, sql,
-                               f"UPDATE webhook_hints SET status='pending',task_id='local-task',"
-                               f"expires_at={int(time.time()) + 300} WHERE id='{stored_id}'")
-                payload = json.dumps(wire, separators=(",", ":")).replace("'", "''")
-                write_database(driver, sql,
-                               "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
-                               f"VALUES ('other-hints','{payload}',0,NULL,0,0)")
-                job = sql("SELECT id FROM jobs WHERE queue='other-hints'")
-                identity = json.dumps(["database", "other-hints", job, 1], separators=(",", ":"))
+                expected_claim = enqueue_again(wire)
                 worker(marker, queue="other-hints", FIXTURE_HINT_TRANSITION=transition, **flags)
-                assert sql(f"SELECT claim_key FROM webhook_hints WHERE id='{stored_id}'") == hashlib.sha256(identity.encode()).hexdigest()
+                assert sql(f"SELECT claim_key FROM webhook_hints WHERE id='{stored_id}'") == expected_claim
                 assert sql(f"SELECT status FROM webhook_hints WHERE id='{stored_id}'") == expected
                 assert not (root / marker).exists()
+
+            import uuid
+            for transition, expected in [("keep", "failed"), ("transfer", "running"), ("settle", "completed")]:
+                timed = wire | {"uuid": str(uuid.uuid4()), "options": wire["options"] | {
+                    "timeout": {"secs": 1, "nanos": 0},
+                }}
+                expected_claim = enqueue_again(timed)
+                worker("hint-timeout", queue="other-hints", FIXTURE_HINT_TRANSITION=transition,
+                       FIXTURE_HINT_TIMEOUT="1")
+                if transition == "transfer":
+                    expected_claim = "a" * 64
+                assert sql(f"SELECT claim_key FROM webhook_hints WHERE id='{stored_id}'") == expected_claim
+                assert sql(f"SELECT status FROM webhook_hints WHERE id='{stored_id}'") == expected
+                failure = sql(f"SELECT exception FROM failed_jobs WHERE uuid='{timed['uuid']}'")
+                assert "queued job timed out" in failure, failure
+                assert not (root / "hint-timeout").exists()
+                write_database(driver, sql, f"DELETE FROM failed_jobs WHERE uuid='{timed['uuid']}'")
             assert sql("SELECT status FROM webhook_hints ORDER BY status").splitlines() == [
                 "completed", "expired", "ignored",
             ]
@@ -1046,7 +1068,7 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
     assert outcomes == {
         "invalid_signature": 4, "failed": 2, "unverified_hint": 4, "rate_limited": 1, "accepted": 1,
     }, outcomes
-    print(f"{driver}: 无签名提示 12 个真实 HTTP、10 次 Worker，跨队列、过期、撤销、替换及终态保护通过")
+    print(f"{driver}: 无签名提示 12 个真实 HTTP、13 次 Worker，跨队列、过期、撤销、替换、超时及终态保护通过")
 
 
 def check_hint_retention(binary, env, driver, sql):

@@ -613,6 +613,7 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
             let transition = match std::env::var("FIXTURE_HINT_TRANSITION").as_deref() {
                 Ok("replace") => Some(("task_id", "replacement".into())),
                 Ok("settle") => Some(("status", "completed".into())),
+                Ok("transfer") => Some(("claim_key", "a".repeat(64).into())),
                 Ok("expire") => Some(("expires_at", 0_i64.into())),
                 _ => None,
             };
@@ -630,6 +631,9 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
                     )]))
                     .await?;
                 assert_eq!(changed, 1);
+            }
+            if std::env::var_os("FIXTURE_HINT_TIMEOUT").is_some() {
+                std::future::pending::<()>().await;
             }
             if std::env::var_os("FIXTURE_HINT_CHECK_ERROR").is_some() {
                 return Err(openrust_webhook_client::Error::HintProcessingFailed);
