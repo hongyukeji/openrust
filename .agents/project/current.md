@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02 在 Windows x64 使用 Rust 1.99.0 与 `inertia` feature 通过 22 项 Inertia HTTP 测试和 2 项独立 Axum 中间件测试。见[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。
+
 LR-02 在 Windows x64 使用 Rust 1.99.0 和 `28fd6441a` 的测试源码通过 15 项中间件、请求标识、校验和会话回归。见[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。
 
 LR-02 在 Windows x64 使用 Rust 1.99.0 通过 26 项正文限额、路由与签名 URL 回归。multipart 暂存测试直接读取请求结束前写入的字节。见[路由验收账本](audits/00-02/lr-02-routing.md)。
