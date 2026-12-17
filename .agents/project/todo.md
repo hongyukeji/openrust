@@ -509,7 +509,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 事件、队列驱动与其他公开契约
 
-- [ ] 搜索队列同步已接入实际连接及替身拦截，待验收同步连接、回滚、长窗口派发失败恢复与 Worker 去重。 [开发记录](audits/06-04/lr-04-workflows.md)
+- [ ] `06c97342e` 在 SQLite、MySQL 和 PostgreSQL 通过 `search_write_sync` 6 项，含 SQLite 队列回滚、派发失败恢复、零等待窗口去重和 Artisan 重试。待验收同步连接、长窗口和独立进程 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 搜索自动同步已接入类型化事件，待验收普通保存、计数器、静默范围、回滚、软删除恢复与独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 模型生命周期事件、队列恢复、类型化替身与显式事务派发已开发，待集中验收无监听器记录、嵌套事务、空更新、删除和 Worker 缺行恢复。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 类型化队列监听器已对齐事件级 at_dispatch，待集中验收事务提交、回滚和独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
@@ -610,11 +610,11 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Webhook 提示任务：待验证 Worker 终态失败、超时及重复失败回调的状态保护。[接收账本](audits/webhooks/receiver.md)
 - [ ] Webhook 共享请求快照：待比对默认与自定义 HTTP 入口的原文、请求目标、414／431 无副作用和读取失败路径。[接收账本](audits/webhooks/receiver.md)
 - [ ] Webhook 原始方法与请求目标预算已开发，待实测控制器和手动处理器的方法覆盖、431／414／413／400、拒绝观测及拒绝后无验签、无提示、无收件和无派发。 [开发记录](audits/webhooks/receiver.md)
-- [ ] WH-00：三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
-- [ ] WH-00：三库 Worker 验证未登记和核对异常期间过期、任务替换及迟到失败，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] WH-00 三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
+- [x] WH-00 三库 Worker 验证未登记和核对异常期间过期、任务替换及迟到失败，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00：三库核对重复投递失败、失去租约的旧尝试、持有者超时和恢复收尾，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00：三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
-- [ ] WH-00：三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] WH-00 三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00：验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] Webhook：实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] WH-00 Webhook。按[原计划](plans/webhooks.md)逐项核对固定 Spatie Client／Server 契约与 WH-V01 至 WH-V27。接收优先，补完整收发、双拓扑、跨主机附件共享和托管存储、凭据失效、跨后端恢复、故障扩缩容及代理映射。复核模型批量清理的独立连接约束。 [阶段证据](audits/todo-2026-12-16.md#记录-1212)

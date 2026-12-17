@@ -1,5 +1,13 @@
 # Webhook 手动接收与原文持久化批次
 
+## 2026-12-17 三库接收与提示任务
+
+macOS 在 `330083369` 和 `26ec4ecdc` 上通过构建守卫编译 `cargo test --locked -p openrust --features webhook-client,webhook-server --test webhooks_app --no-run`，用输出的可执行文件运行 `python3 -B tests/webhooks_routes_acceptance.py <binary>`。SQLite 设置 `TEST_SMS_SQLITE=1`，MySQL 8.4.13 和 PostgreSQL 18.7 分别使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 隔离实例。三个完整流程均退出 0，公开路由部分各 148 个真实 HTTP 请求、89 次独立 Worker。另验签名去重、延期唤醒、进程终止及接管、私有附件、防篡改、保留期、跨数据库补派和授权重放。JSON 与二进制大正文通过 `Expect` 读取 413。
+
+设置 `WEBHOOK_HINTS_ONLY=1` 可单独复跑提示任务。三库分别通过 12 个 HTTP 请求和 13 次 Worker。按实际 jobs 记录复算领取摘要，核对跨队列重复、登记后过期、撤销、核对异常、任务替换和终态保护。真实超时写入 failed_jobs，持有者收尾为 failed，转移领取后仍为 running，已完成记录保持 completed。Artisan 验证查单字段脱敏、跨范围隔离、宽限、预演、限批、幂等和清理。SQLite 完整流程后单独补跑三种超时。仍需独立核对提示恢复与清理并发、跨主机共享后端和托管存储。
+
+## 早期开发记录
+
 WH-00：HintJob 的 handle/failed 共用连接名、队列名、记录 ID、尝试次数的 JSON 元组摘要，消除分隔符歧义，Receipt 仍仅含 id 与 revision。tests/webhooks_routes_acceptance.py 按首次 jobs 记录独立计算预期 SHA-256；未运行。
 
 新增 WebhookHint::expires_at() -> i64。PendingHint 仅供入队，Worker 从写库恢复原始 Unix 秒截止时间，队列 Receipt 仍只有 id 和 revision。消费者为 HiveLookupHint，待三库查单和队列载荷实测。
