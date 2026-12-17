@@ -16,6 +16,10 @@ import urllib.request
 import zipfile
 
 
+PUBLIC_PROBE = "release-smoke-probe.txt"
+PUBLIC_PROBE_CONTENT = b"OpenRust standalone static asset\n"
+
+
 def export_snapshot(root, base):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     print("源码快照", revision, flush=True)
@@ -113,6 +117,8 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         env.update(APP_ENV="production", APP_DEBUG="false")
         env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if os.name == "nt" else "/usr/bin:/bin"
         db = base / "database/database.sqlite"
+        with (base / "public" / PUBLIC_PROBE).open("xb") as probe:
+            probe.write(PUBLIC_PROBE_CONTENT)
     elif fresh:
         shutil.copyfile(base / ".env.example", base / ".env")
         db = base / "database/database.sqlite"
@@ -169,6 +175,14 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         env["APP_URL"] = f"http://localhost:{port}"
     verify_http(executable, root, cwd, env, port, fresh or standalone, standalone)
     if standalone:
+        relocated = base.with_name("relocated release")
+        executable_name = executable.name
+        base.rename(relocated)
+        base = relocated
+        executable = base / executable_name
+        db = base / "database/database.sqlite"
+        print("独立制品已迁移到带空格的目录", flush=True)
+        assert json.loads(artisan("route:list", "--json")) == routes
         config_cache = base / "storage/framework/config.json"
         route_cache = base / "storage/framework/cache/routes.json"
         assert not config_cache.exists() and not route_cache.exists()
@@ -206,10 +220,13 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
         else:
             raise TimeoutError("应用启动超时")
         client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        for method, path, status in [
+        requests = [
             ("GET", "/up", 200), ("GET", "/", 200),
             ("GET", "/api/unknown", 404), ("POST", "/api/unknown", 404),
-        ]:
+        ]
+        if graceful:
+            requests.append(("GET", f"/{PUBLIC_PROBE}", 200))
+        for method, path, status in requests:
             request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
             if use_localhost:
                 request.add_header("Host", f"localhost:{port}")
@@ -223,6 +240,8 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
                 if status == 404:
                     assert response.headers.get_content_type() == "application/json"
                     assert json.load(response)["code"] == "not_found"
+                elif path == f"/{PUBLIC_PROBE}":
+                    assert response.read() == PUBLIC_PROBE_CONTENT
                 else:
                     assert b"<html" in response.read().lower()
         if graceful:
