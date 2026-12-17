@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02 已在 Windows x64 补验隔离 MySQL 8.4.13 的类型化会话，覆盖导航、Cookie 与 Facade 共享状态。见[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。
+
 `7884f7491` 已在 Windows x64 通过默认 Blade 与 Inertia 客户端及 SSR 交付复验，独立 Axum 补验 7 项通过。见[依赖账本](audits/dependency-decoupling.md)与[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。
 
 LR-02 在 Windows x64 使用 Rust 1.99.0 与 `inertia` feature 通过 22 项 Inertia HTTP 测试和 2 项独立 Axum 中间件测试。见[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。
