@@ -10,7 +10,7 @@ type Row = { id: number } & Record<string, string | number | boolean>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean' }
 type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
-    custom: { name: string; label: string }[]; searchable: boolean
+    custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
 }
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
@@ -38,7 +38,9 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 }
 
 function ResourceTable({ schema }: { schema: Schema }) {
-    const { message } = App.useApp()
+    const { message, modal } = App.useApp()
+    const [selection, setSelection] = useState<React.Key[]>([])
+    const bulk = schema.custom.filter(action => action.bulk)
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
     const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row }>()
@@ -57,6 +59,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         setSaving(true)
         try {
             await request(path, method, values)
+            setSelection([])
             setPanel(undefined)
             await table.current?.reload()
             message.success('操作成功')
@@ -82,10 +85,18 @@ function ResourceTable({ schema }: { schema: Schema }) {
     </Space> })
     return <>
         <ProTable<Row> rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+            rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
+            onChange={() => setSelection([])}
+            tableAlertOptionRender={() => <Space>{bulk.map(action => <Button key={action.name} disabled={saving || !selection.length}
+                onClick={() => modal.confirm({title:`确认${action.label}所选的 ${selection.length} 条记录？`,
+                    content:'任一记录处理失败时，整批数据库更改都会撤销。',
+                    onOk:() => mutate(`${resource}/bulk/${action.name}`, 'POST', {ids:selection}),
+                })}>批量{action.label}</Button>)}</Space>}
             headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
             options={{ search: schema.searchable }}
             toolBarRender={() => can('create') ? [<Button key="create" type="primary" onClick={() => open('create')}>新增</Button>] : []}
             request={async ({ current, pageSize, keyword, ...filters }, sort) => {
+                setSelection([])
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (keyword) query.set('search', String(keyword))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))

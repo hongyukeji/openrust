@@ -60,6 +60,16 @@ def run(port):
     author.call(action, 'POST', {}, 403)
     editor.call(action, 'POST', {})
     assert author.call(path)['data']['status'] == 'published'
+    bulk = 'articles/bulk/publish'
+    pending = [author.call('articles', 'POST', dict(draft, title=title), 201)['data']['id']
+               for title in ['批量草稿甲', '批量草稿乙']]
+    author.call(bulk, 'POST', {'ids': pending}, 403)
+    editor.call(bulk, 'POST', {'ids': [pending[0], 999999]}, 404)
+    assert author.call(f'articles/{pending[0]}')['data']['status'] == 'draft'
+    assert editor.call(bulk, 'POST', {'ids': pending})['data']['ids'] == pending
+    for item in pending:
+        assert author.call(f'articles/{item}')['data']['status'] == 'published'
+        author.call(f'articles/{item}', 'DELETE')
     role = next(item for item in admin.call('roles')['data'] if item['name'] == '编辑')
     original = {'name': role['name'], 'abilities': role['abilities']}
     target = 'roles/' + str(role['id'])
@@ -68,6 +78,7 @@ def run(port):
     admin.call(target, 'PUT', dict(original, abilities=reduced))
     try:
         editor.call('articles/1/actions/publish', 'POST', {}, 403)
+        editor.call(bulk, 'POST', {'ids': [1]}, 403)
         assert author.call('articles/1')['data']['status'] == 'draft'
     finally:
         admin.call(target, 'PUT', original)

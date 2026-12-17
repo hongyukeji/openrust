@@ -151,9 +151,11 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
         fields(R::detail(), false, false),
         false,
     );
+    let csrf =
+        json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
     let write = |name: &str, status: &str| {
         let mut op = operation(&ability(name), status, id.clone(), false);
-        op["parameters"] = json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
+        op["parameters"] = csrf.clone();
         op
     };
     if !R::form().is_empty() {
@@ -168,6 +170,14 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
     }
     paths[&item]["delete"] = write("delete", "200");
     for action in R::ACTIONS {
+        if R::BULK_ACTIONS.contains(&action.name) {
+            let ids = json!({"type":"object","required":["ids"],"additionalProperties":false,"properties":{"ids":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"integer","minimum":1,"format":"int64"}}}});
+            let mut op = operation(&ability(action.name), "200", ids.clone(), false);
+            op["parameters"] = csrf.clone();
+            op["requestBody"] =
+                json!({"required":true,"content":{"application/json":{"schema":ids}}});
+            paths[format!("{path}/bulk/{}", action.name)] = json!({"post":op});
+        }
         paths[format!("{item}/actions/{}", action.name)] =
             json!({"parameters":[record],"post":write(action.name,"200")});
     }

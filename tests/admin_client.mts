@@ -48,4 +48,30 @@ try {
     const removed = await author.client.DELETE('/articles/{record}', {params})
     if (!removed.response.ok) throw Error('删除失败')
 }
+const ids: number[] = []
+try {
+    for (const title of ['批量联调甲', '批量联调乙']) {
+        const created = await author.client.POST('/articles', {
+            params: {header: author.header}, body: {title, content: '批量发布'},
+        })
+        if (!created.data) throw Error('批量联调创建失败')
+        ids.push(created.data.data.id)
+    }
+    const denied = await author.client.POST('/articles/bulk/publish', {
+        params: {header: author.header}, body: {ids},
+    })
+    if (denied.response.status !== 403) throw Error('作者批量发布权限异常')
+    const published = await editor.client.POST('/articles/bulk/publish', {
+        params: {header: editor.header}, body: {ids},
+    })
+    if (published.data?.data.ids.join() !== ids.join()) throw Error('批量发布结果不一致')
+    for (const record of ids) {
+        const result = await author.client.GET('/articles/{record}', {params: {path: {record}}})
+        if (result.data?.data.status !== 'published') throw Error('批量发布状态不一致')
+    }
+} finally {
+    for (const record of ids) await author.client.DELETE('/articles/{record}', {
+        params: {path: {record}, header: author.header},
+    })
+}
 console.log('Admin TypeScript PASS')

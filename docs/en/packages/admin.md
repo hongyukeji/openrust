@@ -47,6 +47,12 @@ The generator supports top-level models with an auto-incrementing `id` on the de
 
 Rebuild and check `/articles` in `./artisan admin:openapi` before granting individual `article.*` permissions. The generated file registers the resource once through `openrust_admin::register_resource!`. Disabling Admin excludes the module from the application build.
 
+## Bulk actions {#bulk}
+
+After registering `publish` in `ACTIONS`, add `const BULK_ACTIONS: &'static [&'static str] = &["publish"];` to the same `impl Resource`. Users with publishing permission can select rows and confirm publication. Separate clients can post `{"ids":[2,3]}` to `POST /articles/bulk/publish`. A successful response returns the IDs in ascending order in `data.ids`.
+
+Send 1 to 100 distinct positive integer IDs. The server checks `article.publish`, applies `scope()` to each ID, and runs the original action. If any record fails, the database rolls back all changes on the same connection. Schedule email, notifications, and other external effects after the transaction commits.
+
 ## Export resource endpoints {#openapi}
 
 Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.

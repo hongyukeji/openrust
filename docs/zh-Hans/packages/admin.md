@@ -47,6 +47,12 @@ cargo build --locked
 
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
 
+## 批量操作 {#bulk}
+
+在资源的 `ACTIONS` 中登记 `publish` 后，在同一个 `impl Resource` 中添加 `const BULK_ACTIONS: &'static [&'static str] = &["publish"];`。拥有发布权限的用户可以在表格中勾选记录并确认批量发布。独立客户端向 `POST /articles/bulk/publish` 提交 `{"ids":[2,3]}`，成功后从 `data.ids` 读取按升序排列的编号。
+
+每次提交 1 至 100 个互不重复的正整数编号。服务端检查 `article.publish`，按编号逐条应用 `scope()` 并执行原动作。同一连接上的数据库变更在任何一条失败时整批回滚。将邮件、通知和其他外部操作安排在事务提交后执行。
+
 ## 导出资源接口 {#openapi}
 
 `./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。

@@ -29,6 +29,7 @@ impl Resource for Articles {
         Field::new("status", "状态").filterable(),
     ];
     const SEARCH: Option<&'static str> = Some("title");
+    const BULK_ACTIONS: &'static [&'static str] = &["publish"];
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS
             .iter()
@@ -214,6 +215,10 @@ async fn export_follows_host_routes_and_resource_projections() {
     assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
     let paths = &spec["paths"];
     let articles = &paths["/articles"];
+    assert_eq!(
+        paths["/articles/bulk/publish"]["post"]["x-ability"],
+        "article.publish"
+    );
     let grid = &articles["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
         ["data"]["items"];
     assert_eq!(grid["required"], json!(["id", "title", "status"]));
@@ -376,11 +381,48 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data.custom.0.name", "publish");
+        .assert_json_path("data.custom.0.name", "publish")
+        .assert_json_path("data.custom.0.bulk", true);
+    for (body, status) in [
+        (json!({"ids":[]}), 422),
+        (json!({"ids":[1,1]}), 422),
+        (json!({"ids":[1,"2"]}), 422),
+        (json!({"ids":[1], "status":"published"}), 422),
+        (json!({"ids":(1..=101).collect::<Vec<_>>()}), 422),
+        (json!({"ids":[1,999]}), 404),
+    ] {
+        app.call(request("POST", "/bulk/publish?10", body))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    app.call(request("POST", "/bulk/publish?7", json!({"ids":[1,2]})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(request("POST", "/1/actions/publish?7", json!({})))
         .await
         .unwrap()
         .assert_status(403);
+    app.app()
+        .make::<GateRegistry>()
+        .await
+        .unwrap()
+        .define("article.publish", |_, _| {
+            Box::pin(async { Ok(true.into()) })
+        });
+    app.call(request("POST", "/bulk/publish?7", json!({"ids":[1,2]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    assert_eq!(
+        db.table("articles")
+            .r#where("status", "=", "draft")
+            .count_column("*")
+            .await
+            .unwrap(),
+        2
+    );
     app.call(request("POST", "/2/actions/publish?10", json!({})))
         .await
         .unwrap()
@@ -389,6 +431,37 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_json_path("data.status", "published");
+    app.call(request("POST", "/bulk/publish?10", json!({"ids":[1,2]})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.get("/service/admin/v1/articles/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.status", "draft");
+    for _ in 0..2 {
+        app.call(request(
+            "POST",
+            "?9",
+            json!({"title":"批量","content":"正文"}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(201);
+    }
+    app.call(request("POST", "/bulk/publish?10", json!({"ids":[4,3]})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.ids", json!([3, 4]));
+    assert_eq!(
+        db.table("articles")
+            .r#where("status", "=", "published")
+            .count_column("*")
+            .await
+            .unwrap(),
+        3
+    );
     app.app()
         .make::<GateRegistry>()
         .await
@@ -451,5 +524,5 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_ok();
-    assert_eq!(db.table("articles").count_column("*").await.unwrap(), 1);
+    assert_eq!(db.table("articles").count_column("*").await.unwrap(), 3);
 }

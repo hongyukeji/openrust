@@ -87,6 +87,8 @@ pub trait Resource: Send + Sync + 'static {
     const FIELDS: &'static [Field];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
+    /// 仅登记能在同一数据库事务中逐条执行的动作。
+    const BULK_ACTIONS: &'static [&'static str] = &[];
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS.iter().collect()
     }
@@ -220,6 +222,9 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
     };
     if !valid_path(R::PATH)
+        || R::BULK_ACTIONS
+            .iter()
+            .any(|name| !R::ACTIONS.iter().any(|a| a.name == *name))
         || !R::ABILITY.split('.').all(valid)
         || R::ABILITY == "admin"
         || R::ABILITY.starts_with("admin.")
@@ -268,6 +273,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let ability = |op: &str| format!("{}.{op}", R::ABILITY);
     let name = |op: &str| format!("admin.api.{}.{op}", R::PATH);
     router.group_with(super::api_group(), |router| {
+        if !R::BULK_ACTIONS.is_empty() {
+            router
+                .post(&format!("{path}/bulk/{{action}}"), bulk::<R>)
+                .name(&name("bulk"));
+        }
         if !R::ACTIONS.is_empty() {
             router
                 .post(&format!("{item}/actions/{{action}}"), run_action::<R>)
@@ -303,6 +313,76 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     })
 }
 
+fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let action = R::ACTIONS
+            .iter()
+            .find(|a| Some(a.name) == request.route("action") && R::BULK_ACTIONS.contains(&a.name))
+            .ok_or_else(bad_record)?;
+        Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| invalid("ids"))?;
+        let values = body
+            .as_object()
+            .filter(|o| o.len() == 1)
+            .and_then(|o| o.get("ids"))
+            .and_then(Value::as_array)
+            .filter(|v| (1..=100).contains(&v.len()))
+            .ok_or_else(|| invalid("ids"))?;
+        let mut ids = std::collections::BTreeSet::new();
+        for value in values {
+            if !ids.insert(
+                value
+                    .as_i64()
+                    .filter(|v| *v > 0)
+                    .ok_or_else(|| invalid("ids"))?,
+            ) {
+                return Err(invalid("ids"));
+            }
+        }
+        let user = actor(request).await?;
+        let operation = Operation::Action(action.name);
+        let connection = R::scope(&user, operation)?.get_connection()?;
+        let mut tx = connection.begin().await?;
+        // 使用稳定的主键顺序加锁，业务错误保留原 HTTP 响应。
+        let result = tx
+            .scope(async |tx| {
+                for &id in &ids {
+                    let mut query = match R::scope(&user, operation) {
+                        Ok(q) => q.r#where("id", "=", id),
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    if !tx.belongs_to(&query.get_connection()?) {
+                        return Ok(Err(invalid("connection")));
+                    }
+                    if query
+                        .clone_query()
+                        .select(["id"])
+                        .lock_for_update()
+                        .first_row()
+                        .await?
+                        .is_none()
+                    {
+                        return Ok(Err(bad_record()));
+                    }
+                    if let Err(e) = (action.handle)(query).await {
+                        return Ok(Err(e));
+                    }
+                }
+                Ok(Ok(()))
+            })
+            .await?;
+        if let Err(e) = result {
+            tx.rollback().await?;
+            return Err(e);
+        }
+        tx.commit().await?;
+        Response::json(StatusCode::OK, ApiResult::success(json!({"ids":ids})))
+    })
+}
+
 fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let action = R::ACTIONS
@@ -328,7 +408,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .allows(&format!("{}.{}", R::ABILITY, action.name), &[])
                 .await?
             {
-                custom.push(json!({"name":action.name,"label":action.label}));
+                custom.push(json!({"name":action.name,"label":action.label,"bulk":R::BULK_ACTIONS.contains(&action.name)}));
             }
         }
         let writable: Vec<_> = R::form().into_iter().map(|f| f.name).collect();
