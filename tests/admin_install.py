@@ -61,6 +61,57 @@ def fortify_login(request, api, session, credentials):
     return current()
 
 
+def create_admin(binary, root, env):
+    import fcntl
+    import pty
+    import select
+    import termios
+
+    def terminal():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+    master, slave = pty.openpty()
+    # 等待退出前读取完整输出，避免终端关闭时阻塞。
+    password = b'admin-session-fixture'
+    try:
+        with subprocess.Popen([binary, 'artisan', 'admin:user', '--create'], cwd=root, env=env,
+                              stdin=slave, stdout=slave, stderr=slave, preexec_fn=terminal) as child:
+            original = termios.tcgetattr(slave)
+            try:
+                for label, answer in [('姓名', b'Fixture'), ('邮箱', b'admin@example.test'),
+                                      ('密码', password), ('确认密码', password), ('创建用户', b'yes')]:
+                    output = b''
+                    while label.encode() not in output or not output.endswith(b' > '):
+                        assert select.select([master], [], [], 5)[0], label
+                        output += os.read(master, 65536)
+                        assert password not in output
+                    if answer == password:
+                        assert not termios.tcgetattr(slave)[3] & termios.ECHO
+                    os.write(master, answer + b'\r')
+                result = b''
+                deadline = time.monotonic() + 15
+                while '授予后台管理角色'.encode() not in result:
+                    if select.select([master], [], [], 0.1)[0]:
+                        result += os.read(master, 65536)
+                    assert password not in result
+                    if time.monotonic() > deadline:
+                        raise TimeoutError('确认后命令未结束', result[-400:])
+                assert termios.tcgetattr(master) == original
+                while child.poll() is None:
+                    if select.select([master], [], [], 0.1)[0]:
+                        result += os.read(master, 65536)
+                    if time.monotonic() > deadline:
+                        raise TimeoutError('授权成功后命令未结束')
+                assert child.returncode == 0 and password not in result
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    finally:
+        os.close(slave)
+        os.close(master)
+
+
 def run(root, args):
     binary = root / args.binary.name
     shutil.copy2(args.binary, binary)
@@ -83,11 +134,15 @@ def run(root, args):
         subprocess.run([binary, 'artisan', *command], cwd=root, env=env, check=True, timeout=30)
 
     artisan('migrate', '--force')
+    if args.create_admin:
+        create_admin(binary, root, env)
     with sqlite3.connect(db) as connection:
-        connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
-                           ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
+        if not args.create_admin:
+            connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
+                               ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
         connection.execute("INSERT INTO users(name,email,password) SELECT 'Reader','reader@example.test',password FROM users WHERE id=1")
-    artisan('admin:user', '1')
+    if not args.create_admin:
+        artisan('admin:user', '1')
     client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def request(path, status=200, body=None, token=''):
@@ -173,6 +228,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
     parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')
     parser.add_argument('--preview', type=int)
     parser.add_argument('--inertia-build', type=Path, help='使用已构建的 Inertia public/build 目录验证首页')

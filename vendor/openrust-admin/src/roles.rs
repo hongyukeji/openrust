@@ -2,13 +2,16 @@ use crate::resource::Registry;
 use openrust::{
     auth::{AuthIdentifier, access::GateRegistry},
     console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
-    contracts::{container::Container as _, foundation::Application as _},
+    contracts::{
+        container::Container as _, foundation::Application as _, validation::Validator as _,
+    },
     database::{DatabaseError, DatabaseManager, Value, query::Values},
     foundation::Application,
     support::{
         ProviderResult,
-        facades::{App, Artisan, Db},
+        facades::{App, Artisan, Db, Hash, Validator},
     },
+    validation::{Data, RuleSet},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -79,13 +82,67 @@ pub(crate) fn define(gates: &Arc<GateRegistry>, names: impl IntoIterator<Item = 
 struct Grant(CommandDefinition);
 pub fn commands() -> Result<(), ConsoleError> {
     let syntax = clap::Command::new("admin:user")
-        .about("为已有用户授予后台管理角色")
+        .about("创建后台管理员或为已有用户授予后台管理角色")
+        .arg(
+            clap::Arg::new("create")
+                .long("create")
+                .action(clap::ArgAction::SetTrue)
+                .conflicts_with("id")
+                .help("交互创建用户并授予管理员角色"),
+        )
         .arg(
             clap::Arg::new("id")
                 .help("已有用户编号，省略时交互输入")
                 .value_parser(clap::value_parser!(i64).range(1..)),
         );
     Artisan::add(Box::new(Grant(CommandDefinition::new(syntax))))
+}
+
+enum Account {
+    Existing(i64),
+    New {
+        name: String,
+        email: String,
+        hash: String,
+    },
+}
+
+async fn create_account(input: &Input, output: &mut Output) -> Result<Account, ConsoleError> {
+    let mut io = input.io(output);
+    let name = io.ask("姓名").required(true).await?.trim().to_owned();
+    let email = io.ask("邮箱").required(true).await?.trim().to_lowercase();
+    let invalid = |_| ConsoleError::new("请输入有效的姓名和邮箱");
+    let data = Data::new(serde_json::json!({"name":name,"email":email})).map_err(invalid)?;
+    let rules = RuleSet::parse([
+        ("name", "required|string|max:100"),
+        ("email", "required|email|max:255"),
+    ])
+    .map_err(|e| ConsoleError::new(e.to_string()))?;
+    Validator::make(data, rules)
+        .map_err(|e| ConsoleError::new(e.to_string()))?
+        .validate()
+        .await
+        .map_err(|_| ConsoleError::new("请输入有效的姓名和邮箱"))?;
+    let password = io.password("密码").required(true).await?;
+    if password.chars().count() < 12 || password.len() > 72 {
+        return Err(ConsoleError::new("密码至少 12 个字符，最多 72 字节"));
+    }
+    if password != io.password("确认密码").required(true).await? {
+        return Err(ConsoleError::new("两次输入的密码不一致"));
+    }
+    if !io
+        .confirm(format!(
+            "创建用户 {email} 并为管理员角色授予全部已登记能力？"
+        ))
+        .default(false)
+        .await?
+    {
+        return Err(ConsoleError::new("已取消创建"));
+    }
+    let hash = Hash::make(&password, &Default::default())
+        .await
+        .map_err(|_| ConsoleError::new("密码哈希失败"))?;
+    Ok(Account::New { name, email, hash })
 }
 
 impl ArtisanCommand for Grant {
@@ -99,8 +156,9 @@ impl ArtisanCommand for Grant {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let id = match input.matches().get_one::<i64>("id") {
-                Some(id) => *id,
+            let account = match input.matches().get_one::<i64>("id") {
+                Some(id) => Account::Existing(*id),
+                None if input.matches().get_flag("create") => create_account(input, output).await?,
                 None => {
                     let mut io = input.io(output);
                     let id = io
@@ -121,7 +179,7 @@ impl ArtisanCommand for Grant {
                     {
                         return Err(ConsoleError::new("已取消授权"));
                     }
-                    id
+                    Account::Existing(id)
                 }
             };
             let db = app
@@ -135,41 +193,68 @@ impl ArtisanCommand for Grant {
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?
                 .names();
-            db.transaction(async |tx| {
-                if !tx.table("users").r#where("id", "=", id).exists().await? {
-                    return Err(DatabaseError::InvalidQuery("用户不存在"));
-                }
-                let role = match tx
-                    .table("admin_roles")
-                    .r#where("name", "=", "administrator")
-                    .first_row()
-                    .await?
-                {
-                    Some(row) => row.try_get::<i64>("id")?,
-                    None => {
-                        tx.table("admin_roles")
-                            .insert_get_id(Values::new().set("name", "administrator"), "id")
-                            .await?
+            let id = db
+                .transaction(async |tx| {
+                    let id = match account {
+                        Account::Existing(id) => {
+                            if !tx.table("users").r#where("id", "=", id).exists().await? {
+                                return Err(DatabaseError::InvalidQuery("用户不存在"));
+                            }
+                            id
+                        }
+                        Account::New { name, email, hash } => {
+                            if tx
+                                .table("users")
+                                .r#where("email", "=", email.clone())
+                                .exists()
+                                .await?
+                            {
+                                return Err(DatabaseError::InvalidQuery(
+                                    "邮箱已注册，请使用已有用户编号授权",
+                                ));
+                            }
+                            tx.table("users")
+                                .insert_get_id(
+                                    Values::new()
+                                        .set("name", name)
+                                        .set("email", email)
+                                        .set("password", hash),
+                                    "id",
+                                )
+                                .await?
+                        }
+                    };
+                    let role = match tx
+                        .table("admin_roles")
+                        .r#where("name", "=", "administrator")
+                        .first_row()
+                        .await?
+                    {
+                        Some(row) => row.try_get::<i64>("id")?,
+                        None => {
+                            tx.table("admin_roles")
+                                .insert_get_id(Values::new().set("name", "administrator"), "id")
+                                .await?
+                        }
+                    };
+                    for ability in abilities {
+                        tx.table("admin_role_permissions")
+                            .insert_or_ignore(&[BTreeMap::from([
+                                ("role_id".into(), Value::from(role)),
+                                ("ability".into(), Value::from(ability)),
+                            ])])
+                            .await?;
                     }
-                };
-                for ability in abilities {
-                    tx.table("admin_role_permissions")
+                    tx.table("admin_role_users")
                         .insert_or_ignore(&[BTreeMap::from([
                             ("role_id".into(), Value::from(role)),
-                            ("ability".into(), Value::from(ability)),
+                            ("user_id".into(), Value::from(id)),
                         ])])
                         .await?;
-                }
-                tx.table("admin_role_users")
-                    .insert_or_ignore(&[BTreeMap::from([
-                        ("role_id".into(), Value::from(role)),
-                        ("user_id".into(), Value::from(id)),
-                    ])])
-                    .await?;
-                Ok(())
-            })
-            .await
-            .map_err(|e| ConsoleError::new(e.to_string()))?;
+                    Ok(id)
+                })
+                .await
+                .map_err(|e| ConsoleError::new(e.to_string()))?;
             output.info(&format!("已为用户 {id} 授予后台管理角色。\n"));
             Ok(0)
         })

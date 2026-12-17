@@ -177,6 +177,9 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
             items.insert(path.into(), label.into());
         }
     }
+    if !items.contains_key("roles") && gate.allows("admin.users.manage", &[]).await? {
+        items.insert("roles".into(), "成员管理".into());
+    }
     Ok(items)
 }
 
@@ -208,7 +211,14 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         || matches!(
             R::PATH,
-            "roles" | "menus" | "login" | "logout" | "session" | "me" | "schemas"
+            "roles"
+                | "assignable-roles"
+                | "menus"
+                | "login"
+                | "logout"
+                | "session"
+                | "me"
+                | "schemas"
         )
         || R::FIELDS
             .iter()

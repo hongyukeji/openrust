@@ -7,6 +7,9 @@ use openrust::{
 };
 use serde_json::json;
 
+#[path = "session/delegated.rs"]
+mod delegated;
+
 struct Reports;
 impl openrust_admin::Resource for Reports {
     const PATH: &'static str = "reports";
@@ -86,6 +89,72 @@ async fn application() -> TestApp {
         app.artisan(["admin:user", "1"]).await.assert_successful();
     }
     app
+}
+
+#[tokio::test]
+async fn create_admin_is_atomic_and_supports_session_login() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    app.app()
+        .command("admin:user --create -n")
+        .await
+        .assert_failed();
+    app.app()
+        .command("admin:user --create")
+        .expects_question("姓名", "编辑")
+        .expects_question("邮箱", "invalid")
+        .await
+        .assert_failed();
+    let confirm = "创建用户 editor@example.test 并为管理员角色授予全部已登记能力？";
+    for password in ["short", &"字".repeat(25)] {
+        app.app()
+            .command("admin:user --create")
+            .expects_question("姓名", "编辑")
+            .expects_question("邮箱", "editor@example.test")
+            .expects_password("密码", password)
+            .await
+            .assert_failed();
+    }
+    app.app()
+        .command("admin:user --create")
+        .expects_question("姓名", "编辑")
+        .expects_question("邮箱", "editor@example.test")
+        .expects_password("密码", "session-fixture")
+        .expects_password("确认密码", "mismatch")
+        .await
+        .assert_failed();
+    for (step, approved) in [false, true, true, true].into_iter().enumerate() {
+        if step == 1 {
+            db.statement("CREATE TRIGGER deny_grant BEFORE INSERT ON admin_role_users BEGIN SELECT RAISE(ABORT,'deny'); END",&[]).await.unwrap();
+        }
+        if step == 2 {
+            db.statement("DROP TRIGGER deny_grant", &[]).await.unwrap();
+        }
+        app.app()
+            .command("admin:user --create")
+            .expects_question("姓名", "编辑")
+            .expects_question("邮箱", "Editor@example.test")
+            .expects_password("密码", "session-fixture")
+            .expects_password("确认密码", "session-fixture")
+            .expects_confirmation(confirm, approved)
+            .await
+            .assert_exit_code(u8::from(step != 2));
+        assert_eq!(
+            db.table("users").count_column("*").await.unwrap(),
+            if step < 2 { 1 } else { 2 }
+        );
+    }
+    let editor = Client::login(&mut app, "editor@example.test").await;
+    app.call(editor.request("GET", "roles", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
 }
 
 #[tokio::test]

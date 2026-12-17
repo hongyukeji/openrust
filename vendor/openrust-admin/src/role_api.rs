@@ -12,6 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn routes(router: &mut Router) {
     router
+        .get("/assignable-roles", assignable)
+        .name("admin.api.roles.assignable")
+        .can("admin.users.manage", &[]);
+    router
         .get("/roles", index)
         .name("admin.api.roles.index")
         .can("admin.roles.manage", &[]);
@@ -50,13 +54,9 @@ fn members<const CANDIDATES: bool>(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let role = id(request, "role")?;
-        if !Db::table("admin_roles")?
-            .r#where("id", "=", role)
-            .exists()
-            .await?
-        {
-            return Err(openrust::abort(404).into());
-        }
+        let allowed = abilities(request).await?;
+        let mut tx = Db::begin_transaction().await?;
+        editable(&mut tx, role, &allowed).await?;
         let page = match request.query(Some("page"))? {
             None => 1,
             Some(value) => value
@@ -65,19 +65,21 @@ fn members<const CANDIDATES: bool>(
                 .filter(|v| *v > 0)
                 .ok_or_else(|| openrust::abort(422))?,
         } as u64;
-        let mut links =
-            Db::table("admin_role_users")?.r#where("admin_role_users.role_id", "=", role);
         let mut query = if CANDIDATES {
             let actor = openrust::auth::user_id(request)
                 .await?
                 .and_then(|id| id.0.as_i64())
                 .ok_or_else(openrust::auth::unauthenticated)?;
-            links = links.select(["user_id"]);
-            Db::table("users")?
+            let mut links = Db::table("admin_role_users")?
+                .select(["user_id"])
+                .r#where("role_id", "=", role);
+            tx.table("users")
                 .r#where("users.id", "<>", actor)
                 .where_not_in_sub("users.id", &mut links)?
         } else {
-            links.join_columns("users", "users.id", "=", "admin_role_users.user_id")
+            tx.table("admin_role_users")
+                .r#where("admin_role_users.role_id", "=", role)
+                .join_columns("users", "users.id", "=", "admin_role_users.user_id")
         };
         if let Some(value) = request.query(Some("search"))? {
             let search = value
@@ -98,6 +100,7 @@ fn members<const CANDIDATES: bool>(
             .limit(20)
             .get_rows()
             .await?;
+        tx.commit().await?;
         let mut users = Vec::new();
         for row in rows {
             users.push(
@@ -122,6 +125,36 @@ fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
         .and_then(|s| s.parse().ok())
         .filter(|id| *id > 0)
         .ok_or_else(|| openrust::abort(404).into())
+}
+
+fn assignable(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let allowed = abilities(request).await?;
+        let mut excluded = BTreeSet::new();
+        for row in Db::table("admin_role_permissions")?
+            .select(["role_id", "ability"])
+            .get_rows()
+            .await?
+        {
+            if !allowed.contains(&row.try_get::<String>("ability")?) {
+                excluded.insert(row.try_get::<i64>("role_id")?);
+            }
+        }
+        let mut roles = Vec::new();
+        for row in Db::table("admin_roles")?
+            .select(["id", "name"])
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await?
+        {
+            let id = row.try_get::<i64>("id")?;
+            let name = row.try_get::<String>("name")?;
+            if name != "administrator" && !excluded.contains(&id) {
+                roles.push(json!({"id":id,"name":name}));
+            }
+        }
+        Response::json(StatusCode::OK, ApiResult::success(roles))
+    })
 }
 
 fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

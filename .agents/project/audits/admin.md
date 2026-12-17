@@ -85,3 +85,9 @@
 从 `e58f9b778` 导出隔离宿主，启用 `admin,fortify` 后运行 `fortify:install --no-interaction`，设置 `views=false`、增加 `email-verification`，保留 Passkeys 并使用 HTTP localhost。同步新版后台资产并重编后运行 `tests/admin_install.py --binary target/tmp/admin-install/cargo-target/debug/main --fortify` 通过。密码直登入口返回 404，宿主登录后资料只读。用动态验证码确认启用双因素，退出再登录时挑战完成前访问管理数据返回 401。错误验证码与恢复码重用分别触发对应字段 422，使用未用恢复码返回 204 并轮换 CSRF，撤权后 403，退出后 401。
 
 浏览器在 18759 显示验证码错误，切换恢复码时清空旧输入。脚本与浏览器共用账号触发 429，限流期过后原页面重试进入工作台。首次复制保留旧时间戳导致增量程序返回旧脚本，刷新快照文件时间后重编，脚本新增 JS 和 CSS 字节比对。前端生产构建、完整模式 8 项测试和三语内容检查通过。未覆盖动态验证码直接完成登录和 Passkeys 登录。
+
+## ADMIN-01～02 创建首位管理员与委派成员管理
+
+`dcd98ce57` 后新增 `admin:user --create`。在 macOS 使用 `tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --create-admin` 通过真实 POSIX 终端创建首位管理员，核对隐藏输入、授权后终端属性恢复、账号登录、撤权与退出。SQLite 回归覆盖非交互拒绝、邮箱校验、密码长度与确认、取消、重复邮箱、角色写入失败时用户创建回滚。尚未验证 Windows 终端。
+
+`GET /assignable-roles` 只列出操作者可分配的角色，成员与候选查询按相同角色权限检查。三账号覆盖独立成员入口、角色详情权限隔离、超范围与内置角色拒绝、允许分配和撤权后旧会话 403。两种模式各 10 项通过，手动预览各跳过 1 项。前端生产构建、格式和三语正文检查通过。

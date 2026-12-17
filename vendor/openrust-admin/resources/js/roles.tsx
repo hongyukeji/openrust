@@ -17,7 +17,9 @@ export function Roles({ abilities, request }: { abilities: string[]; request: Re
     const [editing, setEditing] = useState<Partial<Role>>()
     const [members, setMembers] = useState<Role>()
     const [saving, setSaving] = useState(false)
-    if (!abilities.includes('admin.roles.manage')) return <Alert type="warning" title="没有管理角色的权限"/>
+    const canEdit = abilities.includes('admin.roles.manage')
+    const canAssign = abilities.includes('admin.users.manage')
+    if (!canEdit && !canAssign) return <Alert type="warning" title="没有管理角色的权限"/>
     async function mutate(path: string, method: string, values?: unknown) {
         setSaving(true)
         try {
@@ -30,18 +32,18 @@ export function Roles({ abilities, request }: { abilities: string[]; request: Re
     }
     return <>
         <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
-            headerTitle="角色列表" toolBarRender={() => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>新增角色</Button>]}
-            request={async () => ({ data: (await request<Role[]>('roles')).data, success: true })}
+            headerTitle={canEdit ? '角色列表' : '可分配的角色'} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>新增角色</Button>] : false}
+            request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
             columns={[
                 {title:'角色', dataIndex:'name'},
-                {title:'权限', render:(_, row) => <Space wrap>{row.abilities.map(key => <Tag key={key}>{label(key)}</Tag>)}</Space>},
+                {title:'权限', hideInTable:!canEdit, render:(_, row) => <Space wrap>{row.abilities?.map(key => <Tag key={key}>{label(key)}</Tag>)}</Space>},
                 {title:'操作', valueType:'option', render:(_, row) => row.name === 'administrator' ? '内置管理员' : <Space>
-                    <Button type="link" onClick={() => setEditing(row)}>编辑</Button>
-                    {abilities.includes('admin.users.manage') && <Button type="link" onClick={() => setMembers(row)}>成员</Button>}
-                    <Popconfirm title="确认删除角色？" description="请先移除角色成员。" onConfirm={() => mutate(`roles/${row.id}`, 'DELETE')}>
+                    {canEdit && <Button type="link" onClick={() => setEditing(row)}>编辑</Button>}
+                    {canAssign && <Button type="link" onClick={() => setMembers(row)}>成员</Button>}
+                    {canEdit && <Popconfirm title="确认删除角色？" description="请先移除角色成员。" onConfirm={() => mutate(`roles/${row.id}`, 'DELETE')}>
                         <Button type="link" danger>删除</Button>
-                    </Popconfirm>
+                    </Popconfirm>}
                 </Space>},
             ]}/>
         <Drawer open={!!editing} title={editing?.id ? '编辑角色' : '新增角色'} onClose={() => setEditing(undefined)} destroyOnHidden>

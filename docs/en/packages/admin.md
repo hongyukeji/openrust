@@ -15,6 +15,8 @@ cargo build --locked
 
 Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, and `admin_menus`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
 
+If the application has no users yet, replace the last command with `./artisan admin:user --create`. Enter a name, email, and password, then confirm. The password must contain at least 12 characters and fit within 72 bytes. The command creates the user and grants the role in one transaction. For an existing email, grant access by user ID.
+
 Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
 
 ## Sign in with Fortify {#fortify}
@@ -30,6 +32,8 @@ Create a role in the dashboard. Select `admin.access` for users who need access 
 `GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with 20 users per page. Numeric input matches an exact ID. Other input searches names.
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
+
+For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open the members page or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
 ## Personal profile {#profile}
 

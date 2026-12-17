@@ -15,6 +15,8 @@ cargo build --locked
 
 重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions` 和 `admin_menus`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
+新應用程式還沒有使用者時，將最後一行換成 `./artisan admin:user --create`。依提示輸入姓名、電子郵件和密碼，再確認建立。密碼至少 12 個字元，最多 72 位元組。建立使用者和授予管理角色在同一交易中完成。已註冊的電子郵件請使用原使用者編號授權。
+
 在終端機執行 `./artisan admin:user` 可依提示輸入現有使用者編號並確認授權。自動化部署時使用 `./artisan admin:user 42 --no-interaction`，省略編號會失敗。
 
 ## 使用 Fortify 登入 {#fortify}
@@ -30,6 +32,8 @@ cargo build --locked
 `GET /roles/{role}/candidates` 傳回可加入的使用者編號和姓名，排除自己與現有成員。此介面和 `GET /roles/{role}/users` 皆相對於管理 API 前綴，需要 `admin.users.manage`，支援 `page` 和 `search`。每頁 20 筆，數字精確比對編號，其他輸入依姓名搜尋。
 
 選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
+
+只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「成員管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
 ## 個人中心 {#profile}
 
