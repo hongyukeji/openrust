@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC 用 `c4e8a82c3ba1f5c213c57d4ea0191e187d024fc3` 的 Git 归档、Rust 1.99.0 和 `--locked --release --features standalone --bin main` 构建默认独立程序，用时 15 分 35 秒。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `A00703FE4B1155B1466684B78A783ED23E0B31554BF2684C19C3FB8DBF70B41A`。构建守卫 `rel-win-x64-smoke-c4e8a82c3` 的实际程序冒烟退出 0，覆盖 SQLite 迁移与重跑、Artisan、独立 Worker 重启、数据库缓存清理，以及两轮 HTTP 请求和关停。配置、路由缓存生成后重启并复查，最终清除缓存。日志 `target/tmp/rel-win-x64-c4e8a82c3/{build,smoke}.log`。最终归档、独立无工具链主机、服务管理器及 ARM64 继续验收。
+
 以 `f06bdb65d` 已核对的 WSL2 x86_64 Release 二进制及对应源码资源，构建本地 `openrust-0.0.0-linux-x86_64.tar.gz`。归档包含环境样例、空存储目录、许可证、运行说明和构建清单。SHA-256 `d16b2c0c02863876d12b7735fa2f0f0ec6ed5b6c11189f83f55147e8f99748d9`。守卫 `rel-v01-linux-archive-f06bdb65d` 下的 `tests/release_app_smoke.py --tar.gz` 从归档解包后完成 SQLite 幂等迁移、Artisan、Worker 重启、缓存与真实 HTTP，含两轮正常关停。日志 `target/tmp/rel-v01-linux-archive-f06bdb65d.log`。原生主机及最终候选按发布矩阵复验。
 
 WSL2 Ubuntu 24.04 x86_64 从 `f06bdb65d5c603f91d5e9329593ccc0a944e6e5b` 的 Git 归档构建默认独立应用。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。Rust 1.99.0 经守卫 `rel-v01-linux-release-f06bdb65d` 执行 `cargo build --locked --release --features standalone --bin main --jobs 4`，用时 27 分 31 秒。动态链接的 x86-64 ELF SHA-256 为 `0eb01d694a105d70207316b63464bb0fa6e5cdb5afa4cf211265574e943d8bfc`。
