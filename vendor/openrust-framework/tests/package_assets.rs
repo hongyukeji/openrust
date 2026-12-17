@@ -519,6 +519,78 @@ impl openrust::mail::Mailable for ContextMail {
 }
 
 #[tokio::test]
+async fn old_input_paths_follow_the_session_api_used_by_each_template() {
+    use openrust::{
+        contracts::foundation::Application as _,
+        session::Session,
+        support::facades::Session as SessionFacade,
+        testing::{MakesHttpRequests, TestApp},
+    };
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .registered(|app| {
+                app.config()?.set("app.key", "x".repeat(32).into())?;
+                app.config()?.set("session.driver", "array".into())?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.post("/submit", || async {
+                    SessionFacade::flash_input(json!({
+                        "profile":{"town":"nested"}, "profile.town":"flat",
+                        "items":[{"code":"first"},{"code":"second"}], "only.flat":"literal"
+                    }))?;
+                    Ok::<_, HttpError>("saved")
+                });
+                for name in ["old-blade", "old-jinja"] {
+                    router.get(&format!("/{name}"), move |session: Session| async move {
+                        assert_eq!(
+                            session.old::<String>("profile.town").as_deref(),
+                            Some("nested")
+                        );
+                        assert_eq!(
+                            session
+                                .try_old::<String>("items.1.code")
+                                .unwrap()
+                                .as_deref(),
+                            Some("second")
+                        );
+                        assert!(session.old::<String>("only.flat").is_none());
+                        assert!(session.old::<String>("items.2.code").is_none());
+                        assert_eq!(
+                            SessionFacade::get_old_input(Some("profile.town")).unwrap(),
+                            Some(json!("flat"))
+                        );
+                        view(name, ())
+                    });
+                }
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let directory = fixture.root().join("resources/views");
+    fs::create_dir_all(&directory).unwrap();
+    let source =
+        r#"{{ old("profile.town") }}|{{ old("items.1.code") }}|{{ old("only.flat", "missing") }}"#;
+    fs::write(directory.join("old-blade.blade.html"), source).unwrap();
+    fs::write(directory.join("old-jinja.html"), source).unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    for (path, expected) in [
+        ("/old-blade", "flat|second|literal"),
+        #[cfg(feature = "minijinja")]
+        ("/old-jinja", "nested|second|missing"),
+    ] {
+        let saved = MakesHttpRequests::post(app, "/submit").await;
+        saved.assert_ok();
+        MakesHttpRequests::get(app, path)
+            .with_cookies_from(&saved)
+            .await
+            .assert_ok()
+            .assert_content(expected);
+    }
+}
+
+#[tokio::test]
 async fn csrf_helpers_and_templates_use_only_the_current_session() {
     use openrust::session::{Session, csrf_field, csrf_token};
     use openrust::support::facades::{App, Facade as _};
