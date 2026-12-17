@@ -7999,7 +7999,13 @@ async fn gateway_localizes_native_and_bridged_sse_errors() -> TestResult {
         )
     };
     let router = axum::Router::new()
-        .route("/v1/responses", axum::routing::post(fail))
+        .route("/v1/responses", axum::routing::post(move |axum::Json(body): axum::Json<Value>| async move {
+            if body["input"].to_string().contains("nested-error") {
+                return ([(http::header::CONTENT_TYPE, "text/event-stream")],
+                    "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[],\"error\":{\"message\":\"private upstream diagnostic\"}}}\n\n");
+            }
+            fail().await
+        }))
         .route(
             "/v1beta/models/private-gemini:streamGenerateContent",
             axum::routing::post(fail),
@@ -8056,6 +8062,18 @@ async fn gateway_localizes_native_and_bridged_sse_errors() -> TestResult {
             catalog["stream"].clone()
         };
         for (path, body, error_field, kind) in [
+            (
+                "/v1/responses",
+                json!({"model":"public-openai","input":"nested-error","stream":true}),
+                "code",
+                "upstream_error",
+            ),
+            (
+                "/v1/messages",
+                json!({"model":"public-openai","messages":[{"role":"user","content":"nested-error"}],"max_tokens":8,"stream":true}),
+                "type",
+                "api_error",
+            ),
             (
                 "/v1/responses",
                 json!({"model":"public-openai","input":"fixture","stream":true}),

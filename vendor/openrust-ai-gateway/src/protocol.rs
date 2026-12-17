@@ -2402,9 +2402,9 @@ async fn stream(
                 yield Ok(format.error(&error));
                 return;
             }
-            if matches!(data["type"].as_str(), Some("error" | "response.failed")) || event.event == "error" || data.get("error").is_some_and(|value| !value.is_null()) {
+            if event.event == "error" || stream_event_failed(&data) {
                 call.observe_bedrock_error_usage(&data);
-                if endpoint == TextEndpoint::Responses && data["type"] == "response.failed" {
+                if endpoint == TextEndpoint::Responses && (data["type"] == "response.failed" || !data["response"]["error"].is_null()) {
                     call.observe_usage(&data["response"]);
                     call.observe_final_cost(&data["response"]);
                 }
@@ -2485,6 +2485,12 @@ async fn stream(
     Ok(Response::stream(status, stream).with_headers(headers))
 }
 
+fn stream_event_failed(data: &Value) -> bool {
+    matches!(data["type"].as_str(), Some("error" | "response.failed"))
+        || !data["error"].is_null()
+        || !data["response"]["error"].is_null()
+}
+
 fn bridged_stream(
     body: client::ResponseStream,
     mut state: crate::compatibility::Stream,
@@ -2516,8 +2522,9 @@ fn bridged_stream(
                     yield Ok(error_frame);
                     return;
                 };
-                if data.get("error").is_some_and(|value| !value.is_null()) {
+                if stream_event_failed(&data) {
                     call.observe_bedrock_error_usage(&data);
+                    call.observe_usage(&data["response"]);
                     call.outcome("upstream_error");
                     call.settle().await;
                     yield Ok(error_frame);
