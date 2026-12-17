@@ -435,6 +435,36 @@ function Media({abilities}:{abilities:string[]}) {
         ]}/>
 }
 
+type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
+
+function Inbox() {
+    const [unread,setUnread] = useState(false)
+    const [busy,setBusy] = useState(false)
+    const table = useRef<ActionType>(null)
+    const {message} = App.useApp()
+    async function mark(row:Notice) {
+        setBusy(true)
+        try {
+            await request(`notifications/${row.id}/read`,row.unread ? 'PUT' : 'DELETE')
+            await table.current?.reload(unread)
+        } catch(e) { message.error((e as Error).message) }
+        finally { setBusy(false) }
+    }
+    return <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
+        scroll={{x:'max-content'}} headerTitle="消息中心" onRequestError={e => message.error(e.message)}
+        params={{unread:Number(unread)}} request={async ({current,unread}) => {
+            const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
+            return {data:result.data,total:result.meta?.total,success:true}
+        }} toolBarRender={() => [<Space key="filter">仅看未读<Switch aria-label="仅看未读" checked={unread} onChange={setUnread}/></Space>]}
+        columns={[
+            {title:'状态',render:(_,row) => row.unread ? <Tag color="blue">未读</Tag> : '已读'},
+            {title:'标题',dataIndex:'title',width:200,ellipsis:true},
+            {title:'正文',dataIndex:'body',width:360,render:(_,row) => <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.body}</div>},
+            {title:'时间 (UTC)',dataIndex:'created_at'},
+            {title:'操作',valueType:'option',render:(_,row) => <Button type="link" disabled={busy} onClick={() => mark(row)}>{row.unread ? '标为已读' : '标为未读'}</Button>},
+        ]}/>
+}
+
 function Dashboard() {
     const appearance = React.useContext(Appearance)
     const [user, setUser] = useState<number>()
@@ -446,7 +476,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit','settings','media'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit','settings','media','notifications'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -472,7 +502,7 @@ function Dashboard() {
                 ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
                 <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
             {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
-            {error ? <Alert type="error" title={error}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
+            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :

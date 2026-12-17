@@ -11,7 +11,8 @@ use serde_json::json;
 mod delegated;
 #[path = "session/media.rs"]
 mod media;
-#[cfg(feature = "settings")]
+#[path = "session/notifications.rs"]
+mod notifications;
 #[path = "support/preview.rs"]
 mod preview;
 #[cfg(feature = "settings")]
@@ -55,6 +56,10 @@ async fn application() -> TestApp {
 }
 
 async fn host(_with_settings: bool) -> TestApp {
+    build_host(_with_settings, false).await
+}
+
+async fn build_host(_with_settings: bool, inbox: bool) -> TestApp {
     let providers = openrust_admin::package_providers();
     #[cfg(feature = "activitylog")]
     let providers = providers
@@ -85,6 +90,7 @@ async fn host(_with_settings: bool) -> TestApp {
     }).with_route_files(openrust::foundation::configuration::Routing::default().api(move |router:&mut openrust::routing::Router| {
         #[cfg(feature="settings")]
         if _with_settings {openrust_admin::register_settings::<settings::Site>(router)?;}
+        if inbox { notifications::routes(router)?; }
         openrust_admin::register::<Reports>(router)
     })).with_providers(providers)).unwrap();
     app.boot().await.unwrap();

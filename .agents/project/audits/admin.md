@@ -120,6 +120,12 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-06 消息中心
+
+`6fb785be2` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 及追加 `--no-default-features`，各通过 16 项，各跳过 3 项手工预览。`notifications_are_opt_in_and_scoped_to_the_recipient` 验证未登记 404、其他接收者与同编号不同类型 404、隐藏属性排除、重复标记和未读总数。框架数据库渠道首次写入由 SQLite 触发器拒绝，解除故障后同一队列载荷重投成功，收件箱只显示一条。另验 `AdminRecipient(2).notify`。未验独立 Worker 重启重试和跨库投递。
+
+`inbox_preview` 浏览器访问 `/admin/notifications`，仅看未读时标为已读移出列表，刷新后恢复未读成功。验收后主动结束预览。格式、工作区严格 Clippy、前端生产构建和三语正文通过。
+
 ## ADMIN-06 私有附件
 
 `b11afb7ef` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 和追加 `--no-default-features`，各通过 15 项，跳过 2 项预览。纯 API 首轮复用了隔离快照的旧包，守卫内 `cargo clean -p openrust-admin --locked` 后重编通过。`private_media_checks_content_ownership_and_revocation` 覆盖重复迁移、伪造类型、后缀不匹配、跨账号 404、下载内容和缓存头、撤权、删除和插入失败后的磁盘清理。

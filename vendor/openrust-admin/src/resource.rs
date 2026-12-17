@@ -174,6 +174,9 @@ pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, Http
 pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let mut items = BTreeMap::new();
+    if openrust::support::facades::Url::route("admin.api.notifications", &[], false).is_ok() {
+        items.insert("notifications".into(), "消息中心".into());
+    }
     #[cfg(feature = "settings")]
     if !super::settings::visible(request).await?.is_empty() {
         items.insert("settings".into(), "应用设置".into());
@@ -208,6 +211,7 @@ pub(crate) fn valid_path(path: &str) -> bool {
         && path != "audit"
         && path != "settings"
         && path != "media"
+        && path != "notifications"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))

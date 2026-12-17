@@ -39,6 +39,14 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 訊息中心 {#notifications}
+
+依照[資料庫通知](../digging-deeper/notifications.md)建立並遷移 `notifications` 資料表，在應用程式模組頂層寫入 `openrust_admin::register_notifications!();`，重新編譯後即可使用訊息中心。未登記時沒有訊息路由和選單。
+
+讓通知的 `via` 傳回 `database` 通道，在 `to_database` 的 `DatabaseMessage.data` 中提供字串 `title` 和 `body`。匯入 `use openrust::notifications::Notifiable;`，在請求或工作中呼叫 `openrust_admin::AdminRecipient(user_id).notify(&notice).await?`。`user_id` 為使用者的 `i64` 編號。
+
+`GET /notifications?page=1` 每頁列出本人的 20 筆後台訊息，附加 `&unread=1` 只看未讀。向 `/notifications/{uuid}/read` 傳送 `PUT` 標為已讀，傳送 `DELETE` 恢復未讀。兩者均傳回 204。
+
 ## 附件管理 {#media}
 
 升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件寫入 `local` 磁碟，預設位於 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。

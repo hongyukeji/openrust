@@ -39,6 +39,14 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Inbox {#notifications}
+
+Create and migrate the `notifications` table as described in [Database notifications](../digging-deeper/notifications.md). Add `openrust_admin::register_notifications!();` at module scope in your application and rebuild. The inbox menu and API routes are available only after registration.
+
+Return the `database` channel from `via`. In `to_database`, set `title` and `body` to strings in `DatabaseMessage.data`. Import `use openrust::notifications::Notifiable;` and call `openrust_admin::AdminRecipient(user_id).notify(&notice).await?` from a request or job. Use the recipient’s `i64` user ID.
+
+`GET /notifications?page=1` returns up to 20 Admin messages for the current user. Append `&unread=1` to show only unread messages. Send `PUT` to `/notifications/{uuid}/read` to mark a message as read or `DELETE` to mark it as unread. Both return 204.
+
 ## Attachments {#media}
 
 After upgrading, run `./artisan migrate` to create `admin_media`. Run `./artisan admin:user 1` with an actual administrator ID to synchronize the built-in role. Attachments use the `local` disk under `storage/app/private/admin/media` by default. Keep this directory private and share it across application replicas.

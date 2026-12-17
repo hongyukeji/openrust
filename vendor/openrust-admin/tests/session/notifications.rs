@@ -1,0 +1,123 @@
+use super::*;
+use openrust::{
+    http::{HttpError, HttpFuture, Request, Response},
+    notifications::{
+        DatabaseNotification, Notifiable, Notification, NotificationResult,
+        channels::{Channel, DatabaseChannel},
+        messages::DatabaseMessage,
+    },
+    routing::{Router, RoutingError},
+};
+use openrust_admin::AdminRecipient;
+
+struct Notice(&'static str);
+impl Notification for Notice {
+    fn id(&self) -> Option<&str> {
+        Some(self.0)
+    }
+    fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
+        Ok(vec!["database".into()])
+    }
+    fn to_database(&self, _: &dyn Notifiable) -> NotificationResult<Option<DatabaseMessage>> {
+        Ok(Some(DatabaseMessage {
+            data: json!({"title":"导出完成","body":"请查看报表","token":"private-token"}),
+            kind: Some("test.export".into()),
+            read_at: None,
+        }))
+    }
+}
+const MINE: &str = "00000000-0000-4000-8000-000000000001";
+const OTHER: &str = "00000000-0000-4000-8000-000000000002";
+
+fn deliver(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let db = openrust::database::Db::connection(None).unwrap();
+        let mine = DatabaseChannel
+            .queue_payload(&AdminRecipient(1), &Notice(MINE))
+            .await
+            .unwrap()
+            .unwrap();
+        db.statement("CREATE TRIGGER reject_message BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT,'temporary failure'); END", &[]).await.unwrap();
+        assert!(DatabaseChannel.send_queued(mine.clone()).await.is_err());
+        db.statement("DROP TRIGGER reject_message", &[])
+            .await
+            .unwrap();
+        DatabaseChannel.send_queued(mine).await.unwrap();
+        AdminRecipient(2).notify(&Notice(OTHER)).await.unwrap();
+        Ok(Response::no_content())
+    })
+}
+
+pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    openrust_admin::register_notifications(router)?;
+    router.get("/fixture-send", deliver);
+    Ok(())
+}
+
+async fn inbox() -> TestApp {
+    let mut app = build_host(false, true).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.get_schema_builder()
+        .create("notifications", |table| {
+            DatabaseNotification::schema(table, |table| {
+                table.unsigned_big_integer("notifiable_id");
+            })
+        })
+        .await
+        .unwrap();
+    app.get("/api/fixture-send")
+        .await
+        .unwrap()
+        .assert_status(204);
+    db.statement("INSERT INTO notifications(id,type,notifiable_type,notifiable_id,data,created_at) SELECT '00000000-0000-4000-8000-000000000003',type,'users',notifiable_id,data,created_at FROM notifications WHERE id=?",&[MINE.into()]).await.unwrap();
+    app
+}
+
+#[tokio::test]
+#[ignore = "手工消息中心联调，使用 ADMIN_PREVIEW_PORT 指定本地端口"]
+async fn inbox_preview() {
+    super::preview::serve(inbox().await).await;
+}
+
+#[tokio::test]
+async fn notifications_are_opt_in_and_scoped_to_the_recipient() {
+    let mut disabled = application().await;
+    disabled
+        .get("/api/admin/v1/notifications")
+        .await
+        .unwrap()
+        .assert_status(404);
+    let mut app = inbox().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let get = || admin.request("GET", "notifications?unread=1", json!({}));
+    let first = app.call(get()).await.unwrap();
+    first
+        .assert_ok()
+        .assert_json_path("meta.total", 1)
+        .assert_json_path("data.0.id", MINE)
+        .assert_json_path("data.0.title", "导出完成")
+        .assert_json_path("data.0.unread", true);
+    assert!(!first.json().to_string().contains("private-token"));
+    let mark = |method: &str, id: &str| {
+        admin.request(method, &format!("notifications/{id}/read"), json!({}))
+    };
+    for id in [OTHER, "00000000-0000-4000-8000-000000000003", "invalid"] {
+        app.call(mark("PUT", id)).await.unwrap().assert_status(404);
+    }
+    for method in ["PUT", "PUT", "DELETE", "DELETE"] {
+        app.call(mark(method, MINE))
+            .await
+            .unwrap()
+            .assert_status(204);
+        app.call(get())
+            .await
+            .unwrap()
+            .assert_json_path("meta.total", usize::from(method == "DELETE"));
+    }
+}
