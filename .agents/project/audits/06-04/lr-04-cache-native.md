@@ -22,7 +22,9 @@
 
 ## 连续限流与 HTTP Throttle（开发中）
 
-对照 7837d40d8 的 crates/cache/src/rate_limit.rs 和 crates/http/src/http/middleware/throttle.rs，Limit::per 使用应用 UTC 时钟换算日历跨度，额度按周期减去已占时间计算，避免绝对截止时间饱和造成误差。比较交换冲突采用最大 64 毫秒窗口的随机退避，100 次冲突仍返回 LimiterTimeout。保留多周期失败补偿。未编译，待验证冻结时钟、超长周期、故障注入、并发竞争、请求守卫与访客分桶、429 及嵌套限流响应头。
+对照 `7837d40d8` 的 `crates/cache/src/rate_limit.rs` 和 `crates/http/src/http/middleware/throttle.rs`。冻结到 2024 年 2 月 1 日时，原实现对 550 年两次的额度放行第三次请求，下一次扣费时间和截止时间均饱和到 `u64::MAX`。`e90b8a383` 改用 `Duration` 计算。旧的纳秒整数仍可读写，超出范围时存储秒和纳秒。旧版进程无法读取这种超长截止时间。
+
+macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p openrust-framework --test continuous_limits` 通过 3 项。数组缓存验证闰年二月、超长周期拒绝与等待时间、32 个并发请求恰好放行 8 个、小时额度拒绝后分钟额度归还、429 响应头及 30 秒后恢复。`b81afc694` 的 `native_user_provider` 通过 1 项，SQLite 验证访客 IP 分桶、会话与请求守卫共享同账号额度、不同账号及另一用户类型独立。待补故障注入、持续比较交换冲突和嵌套限流响应头。
 
 对照 7837d40d8 tests/cache_extensions.rs 的 a_driver_that_fails_to_build_keeps_its_status_and_headers：CacheError::Backend 直接包装框架应用错误时，转入 Error 与 HttpError 均恢复原对象，不透传普通后端错误。待实际 API 请求验证 503 与 Retry-After，未编译。
 
