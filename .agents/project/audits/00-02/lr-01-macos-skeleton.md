@@ -1,5 +1,7 @@
 # LR-01 P2 macOS 默认骨架验收
 
+Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `e8f3ca6ba` Bookworm tar.gz 的默认独立应用均通过 Artisan 退出码复验。`help migrate --format=md` 返回 0，未知命令返回 1，未知选项及非交互命令缺少必填参数均返回 2。扩展后的 `tests/release_app_smoke.py` 在两平台完整退出 0，日志为对应归档目录中的 `cli-status.log`。
+
 ## 2026-12-17 日志刷新与命令断管
 
 `6fb8ae301` 后 macOS 经守卫运行 `config_cache` 4 项、`environment_lifecycle` 3 项、`local_startup_callbacks` 3 项和 `testing_environment_builder` 3 项。显式覆盖在 `try_create` 加载一次，普通 `boot` 复用配置，Artisan 指定 `--env=staging` 后第二次加载读取 `.env.staging`。`queues` 的自定义驱动两项验证 Provider 注册后才校验、未注册时 `BootstrapError::Queue` 指明连接和驱动、不同应用隔离及 HTTP 派发。

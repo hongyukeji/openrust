@@ -1,5 +1,9 @@
 # 当前交接
 
+LR-01 的 Artisan 退出码说明已用 Windows x64 与 WSL2 x86_64 独立制品复验。帮助、未知命令和参数解析错误分别返回 0、1 和 2。见[骨架验收账本](audits/00-02/lr-01-macos-skeleton.md)。
+
+P0-03 的 Linux x86_64 默认镜像已补验 MySQL 双向 TLS，覆盖强制客户端证书、服务端主机名及 CA 拒绝，以及正确配置下的迁移重跑、Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
 P0-03 的 Linux x86_64 默认镜像已通过 PostgreSQL 双向 TLS，覆盖客户端证书缺失、主机名与 CA 拒绝，以及正确配置下的迁移重跑、数据库 Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
 
 P0-03 的 Linux x86_64 默认镜像已通过 MySQL 强制 TCP TLS、主机名与 CA 拒绝、迁移重跑、Worker 及实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。

@@ -356,18 +356,19 @@ async fn verify(database: Json, database_sessions: bool) {
                 }
             })),
         ].into()))
+        .registered(move |app| {
+            let config = app.container().get::<dyn Repository>("config")?;
+            config.set("database.default", json!("test"))?;
+            config.set("database.connections.test", database)?;
+            if database_sessions {
+                config.set("session.driver", json!("database"))?;
+                config.set("session.table", json!("auth_test_sessions"))?;
+                config.set("session.encrypt", json!(true))?;
+            }
+            Ok(())
+        })
         .with_route_files(Routing::default().web(web).api(api)).create();
     app.boot().await.unwrap();
-    let config = app.container().get::<dyn Repository>("config").unwrap();
-    config.set("database.default", json!("test")).unwrap();
-    config.set("database.connections.test", database).unwrap();
-    if database_sessions {
-        config.set("session.driver", json!("database")).unwrap();
-        config
-            .set("session.table", json!("auth_test_sessions"))
-            .unwrap();
-        config.set("session.encrypt", json!(true)).unwrap();
-    }
     let connection = app
         .container()
         .make::<DatabaseManager>()

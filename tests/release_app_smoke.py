@@ -165,6 +165,10 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         artisan("inspire")
     routes = json.loads(artisan("route:list", "--json"))
     assert any(route["name"] == "home" for route in routes)
+    if standalone:
+        artisan("help", "migrate", "--format=md")
+        artisan("migrate", "--release-smoke-unknown-option", status=2)
+        artisan("cache:forget", "--no-interaction", status=2)
     artisan("not:a:command", status=1)
     migrate_args = () if fresh else ("--force",)
     for _ in range(2):
