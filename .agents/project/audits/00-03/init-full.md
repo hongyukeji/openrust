@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+干净快照 `f790f5dde` 在 Docker Desktop 的 Linux x86_64 运行器使用 Rust 1.99.0 与锁定依赖通过默认应用构建、命令预览及五条失败预检。正式首装在隔离快照生成配置并启用 43 个默认 feature。重编触及 32 GB 停线，验收退出 75。构建守卫持锁清理后释放 74,783,621,120 字节，D 盘恢复至 106,631,532,544 字节。已回收本批 MySQL、Redis 和构建容器及专用网络。从干净主线 `d74cfa885` 启动重验。日志见 `target/tmp/rel-v01-full-f790f5dde/` 与 `target/tmp/rel-v01-full-d74cfa885/`。
+
 同一 `b75e3c968` Linux 验收在迁移持锁期间复跑 `install:full`，命令退出 1 并报告迁移仍在运行。释放锁后 `migrate --isolated=12` 退出 0。Redis Worker 领取任务后由夹具强制终止，重启后成功完成原任务。连续两次 `schedule:run` 均成功，调度标记仅写入一次。最终重跑 `install:full` 退出 0，确认无待执行迁移，环境配置、Cargo 清单、定制路由和迁移文件列表保持一致。生成应用执行 `cargo check --locked -p openrust --no-default-features`，用时 8 分 44 秒，通过。整个验收进程退出 0，隔离构建、MySQL 和 Redis 容器均已回收。
 
 干净快照 `b75e3c968` 在 Windows x64 的 Docker Desktop Linux 容器中使用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-full-docker-b75e3c968` 及容器内守卫 `rel-v01-full-runner` 运行 `tests/init_full_acceptance.py --install-timeout 5400`。隔离 MySQL 8.4 和 Redis 8 就绪后，默认应用构建及五条预检拒绝路径通过。`install:full` 首装退出 0，生成 43 项默认 feature，完成重编译、MySQL 迁移及 HTTP、Artisan、Redis Worker 自检。后续通过双副本注册登录和会话共享、头像清理、双因素认证，以及模拟构建工具缺失后的配置和定制保留。持锁期间 `migrate --isolated=12` 返回 12。日志 `target/tmp/rel-v01-full-docker-b75e3c968/{full,init-full-commands}.log`。

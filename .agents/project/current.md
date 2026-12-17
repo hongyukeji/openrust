@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 的 `f790f5dde` 完整预设通过五条安装预检，重编触及 32 GB 停线。守卫持锁释放约 74.8 GB，已从 `d74cfa885` 的干净源码重验。见[完整安装账本](audits/00-03/init-full.md)。
+
 P0-10／P0-12 的 `05a6858e4` Windows x64 默认 ZIP 已完成归档清单、许可和实际解包复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
 P0-10 的 Windows x64 默认独立程序已从 `05a6858e4` 重新构建。Rust 1.99.0 锁定 Release 与实际程序冒烟均通过，继续最终制品和原生平台矩阵。[最低工具链账本](audits/rel-v01-msrv.md)
