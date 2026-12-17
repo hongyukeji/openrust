@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+Windows x64 上以 `0078fbab0` 的隔离快照和本批测试修正，用 Rust 1.99.0 锁定依赖运行 `request_body_limits`、`routing_literal_patterns`、`url_defaults_tutorial` 和 `urls`，分别通过 14、3、1、8 项。首轮 multipart 测试在等待目录项元数据时超时，改为直接读取暂存文件并匹配请求结束前写入的 1,024 字节后通过。验收覆盖真实 HTTP、路由缓存、受信 Host、签名上传限额和文件保留。定向 rustfmt 与稳定版严格 Clippy 通过。守卫 `rel-win-http-0078fbab0`，日志位于 `target/tmp/rel-win-http-0078fbab0/`。
+
 ## 2026-12-17 路由缓存与本地上传
 
 `fdd1b41fc` 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证长绑定字段 `external_public_record_identifier_v2` 生成 `public%2F19`，经 HTTP 绑定回 ID 19。`8ec5fe8c7` 修正省略扩展名后生成 `/file.` 的错误。固定上游 `7837d40d8` 仅允许完整尾段可选，本仓保留带分隔符的可选参数。实际 TCP 经 302 和 Artisan 路由缓存前后验证 `/%7Btag%7D/file` 与 `/%7Btag%7D/file.txt` 均可访问。`routing_compiled_matrix`、`routing_literal_patterns`、`routing_named`、`wildcard_routes` 和 `handler_urls` 共 16 项通过。

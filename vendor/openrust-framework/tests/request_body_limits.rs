@@ -236,8 +236,8 @@ async fn multipart_writes_a_file_before_reading_the_end_of_the_request() {
         loop {
             let written = directory.read_dir().unwrap().any(|entry| {
                 entry
-                    .and_then(|entry| entry.metadata())
-                    .is_ok_and(|metadata| metadata.len() != 0)
+                    .and_then(|entry| std::fs::read(entry.path()))
+                    .is_ok_and(|bytes| bytes == [b'x'; 1024])
             });
             if written {
                 break Ok(b"end\r\n--test--\r\n".to_vec());
