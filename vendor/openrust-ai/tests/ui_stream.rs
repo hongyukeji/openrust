@@ -167,11 +167,24 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                             complete.fetch_add(1, Ordering::Relaxed);
                         })
                         .catch(|_| panic!("成功流不应调用失败回调"));
+                    let locales = Arc::new(std::sync::Mutex::new(Vec::new()));
+                    let mut stream = stream;
+                    for locale in ["fr", "ja"] {
+                        let seen = locales.clone();
+                        stream = Lang::with_locale(locale, async {
+                            stream.then(move |_| {
+                                seen.lock().unwrap().push(Lang::get_locale().unwrap());
+                            })
+                        })
+                        .await
+                        .unwrap();
+                    }
                     let stream = stream
                         .each(|event| !matches!(event.data, StreamEventData::TextDelta { .. }))
                         .await
                         .unwrap();
                     assert_eq!(observed.load(Ordering::Relaxed), 0);
+                    assert!(locales.lock().unwrap().is_empty());
                     let mut deltas = 0;
                     let stream = stream
                         .each(|event| {
@@ -183,6 +196,8 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                         .await
                         .unwrap();
                     assert_eq!(deltas, 1);
+                    assert_eq!(*locales.lock().unwrap(), ["fr", "ja"]);
+                    assert_eq!(Lang::get_locale().unwrap(), "en");
                     assert_eq!(observed.load(Ordering::Relaxed), 1);
                     let complete = observed.clone();
                     let stream = stream.then(move |result| {
@@ -199,19 +214,33 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                 Route::get("/stream-callback-error", || async {
                     let errors = Arc::new(AtomicUsize::new(0));
                     let observed = errors.clone();
-                    let result = agent("")
+                    let stream = agent("")
                         .stream("test")
                         .await
                         .unwrap()
-                        .then(|_| panic!("失败流不应调用完成回调"))
-                        .catch(move |error| {
+                        .then(|_| panic!("失败流不应调用完成回调"));
+                    let stream = Lang::with_locale("fr", async {
+                        stream.catch(move |error| {
+                            assert_eq!(Lang::get_locale().unwrap(), "fr");
                             assert_eq!(*error, AiError::ProviderStatus(500));
                             observed.fetch_add(1, Ordering::Relaxed);
                         })
-                        .each(|_| true)
-                        .await;
+                    })
+                    .await
+                    .unwrap();
+                    let observed = errors.clone();
+                    let stream = Lang::with_locale("ja", async {
+                        stream.catch(move |_| {
+                            assert_eq!(Lang::get_locale().unwrap(), "ja");
+                            assert_eq!(observed.fetch_add(1, Ordering::Relaxed), 1);
+                        })
+                    })
+                    .await
+                    .unwrap();
+                    let result = stream.each(|_| true).await;
                     assert!(matches!(result, Err(AiError::ProviderStatus(500))));
-                    assert_eq!(errors.load(Ordering::Relaxed), 1);
+                    assert_eq!(errors.load(Ordering::Relaxed), 2);
+                    assert_eq!(Lang::get_locale().unwrap(), "en");
                     Ok::<_, openrust::http::HttpError>(openrust::http::Response::empty(
                         openrust::http::StatusCode::OK,
                     ))
