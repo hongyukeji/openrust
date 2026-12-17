@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+WSL2 在 `230670050` 的中断快照上，以 Rust 1.99.0 和锁定依赖完成分段恢复。守卫 `rel-v01-generated-full-build` 用 `cargo build --locked --offline -p openrust --bin main --jobs 2` 完成完整预设链接，耗时 8 分 55 秒。首轮运行通过迁移与重跑，网页注册返回 404。核对到中断时尚未执行资源安装，随后用真实 Artisan 执行 `install:resources --extensions=full --no-interaction`，重新构建并清理配置缓存。守卫 `rel-v01-generated-full-smoke` 用新建隔离 MySQL 8.4.13 和 Redis 8 通过空库迁移及幂等重跑、双副本注册与资料访问、独立 Redis Worker 及翻译入口。日志位于 `target/tmp/rel-v01-linux-tools/` 的 `build-generated-full.log` 和 `smoke-generated-full-resources.log`。最新干净快照的一次性完整安装与安装命令重跑继续验收。
+
 基于 `a6d6f9ae6` 修正应用环境模板的本地公开地址。WSL2 使用真实 Artisan 在无 `.env` 的隔离快照运行 `install:init --extensions=passkeys --dry-run`。旧模板随监听地址展开为 `http://127.0.0.1:8000`，预览被拒绝。新模板使用 `localhost` 并保留端口变量，预览通过且没有生成 `.env`。三语配置指南已同步。
 
 WSL2 在完整安装中断后，使用 Rust 1.99.0、原锁文件及守卫 `rel-v01-generated-full-check`，直接对安装器已生成的隔离应用运行 `cargo check --locked --offline -p openrust --bin main --features standalone --jobs 4`。生成清单默认启用 43 项预设，保留安装验收的 Artisan 探针。编译检查耗时 4 分 08 秒并通过。生成后的链接、实际迁移、双副本及重跑仍待验证。日志位于 `target/tmp/rel-v01-linux-tools/check-generated-full.log`。
