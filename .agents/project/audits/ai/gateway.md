@@ -2,6 +2,18 @@
 
 基线为 Sub2API [`0f6671457132425d1b84f3d80536b53e02942424` 的路由与中间件装配](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go)。固定源码用于确定可访问的路径及准入方式。下表中「待验收」表示 OpenRust 尚无对应的端到端证据。
 
+## 2026-12-17 网关计量与图片批次回归
+
+macOS 经构建守卫运行 `cargo test --locked -p openrust-ai-gateway --test <目标>`。三库使用 SQLite、`tests/mysql_acceptance.py` 的 MySQL 8.4.13 和 `tests/postgres_acceptance.py` 的 PostgreSQL 18.7。供应商响应由本地服务提供，真实项目账单仍需另行核对。
+
+| 目标与修订 | 实测结果 |
+|---|---|
+| `token_counts` · `97ae4d9e7` | 默认 18 项，启用 `bedrock` 后 19 项。Bedrock 模型、密钥与预算只在对应场景注册。 |
+| `http` · `28b02ae31`、`c60f45d46` | 三库各 29 项。七种未获授权的托管资源在生成、压缩和计量入口共拒绝 21 次，未访问上游。PostgreSQL 用独立 schema 隔离显式索引，子进程复用对应 schema。 |
+| `fallback` · `fa494cea2` | 三库各 11 项。402 与 503 回退按 `ai_gateway.call` 核对四次调用，并独立核对数据库用量和八条费用记录。 |
+| `migrations` · `bced6f0bc` | SQLite 3 项，MySQL 与 PostgreSQL 各 2 项。命令结束后重建应用检查配置缓存和数据库，MySQL 使用独立表前缀。 |
+| `gemini`、`vertex_batches` · `9ba19a1de` | 三库默认线程栈下分别通过 6 和 2 项，含独立进程读取。图片批次管理对读取、删除与取消后复查分支使用 `Box::pin`，修复删除结果时查询上游导致的栈溢出。 |
+
 ## 主协议
 
 | 固定基线路由 | 鉴权和行为 | OpenRust 裁决 |
