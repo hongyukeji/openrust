@@ -38,7 +38,7 @@ async fn initial_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn E
                         (Some(url), _) => json!({"driver":"pgsql","url":url,
                             "search_path":format!("ai_migration_{name}")}),
                         (_, Some(url)) => json!({"driver":"mysql","url":url,
-                            "prefix":format!("{name}_")}),
+                            "prefix":format!("init_{name}_")}),
                         _ => json!({"driver":"sqlite","database":root.join(format!("{name}.sqlite"))}),
                     };
                     (name.to_owned(), config)
@@ -342,25 +342,32 @@ async fn cached_configuration_keeps_the_migration_selection()
         }),
     )?;
 
-    let mut cached = Application::configure_at(directory.path().canonicalize()?)
-        .with_providers(openrust_ai_gateway::package_providers())
-        .with_config(|_, _| {
-            Ok([(
-                "ai_gateway".into(),
-                json!({"enabled":false,"managed_keys":{"enabled":true}}),
-            )]
-            .into())
-        })
-        .try_create()?;
+    let root = directory.path().canonicalize()?;
+    let application = || {
+        Application::configure_at(root.clone())
+            .with_providers(openrust_ai_gateway::package_providers())
+            .with_config(|_, _| {
+                Ok([(
+                    "ai_gateway".into(),
+                    json!({"enabled":false,"managed_keys":{"enabled":true}}),
+                )]
+                .into())
+            })
+            .try_create()
+    };
+    let mut cached = application()?;
     cached.boot().await?;
     assert!(cached.configuration_is_cached());
-    let db = cached.make::<DatabaseManager>().await?.connection(None)?;
     assert_eq!(
         cached
             .handle_command(&["migrate".into(), "--force".into()])
             .await?,
         0
     );
+    let mut reader = application()?;
+    reader.boot().await?;
+    assert!(reader.configuration_is_cached());
+    let db = reader.make::<DatabaseManager>().await?.connection(None)?;
     assert!(
         db.get_schema_builder()
             .has_table("ai_gateway_usage")
