@@ -35,6 +35,8 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 
 ## 2026-12-17 macOS 可选扩展依赖边界
 
+单开 `sqs` 时，`tests/sqs_acceptance.py` 接收 `queues` 测试程序的绝对路径，在独立 ElasticMQ 1.6.15 上通过 HTTP 派发、Worker 重试窗口和批次过期测试。`cloud` 与 `queue_worker` 按 `sqs` 筛选另通过 3 和 1 项，覆盖协议、部分拒绝和关停交接。单开 `image` 的 `image_limits` 通过 4 项，启用 `avif` 的 `images` 通过 28 项。
+
 `f4fcc7bdf` 后使用 `cargo test --locked -p openrust-framework --features s3 --test filesystem_s3 --no-run` 生成独立测试程序。经守卫执行 `python3 -B tests/s3_acceptance.py <可执行文件>`，SeaweedFS 上的 7 项全部通过。每次启动独立服务，随机凭据和独立桶覆盖上传路径、流式读写、失败清理、允许和禁止 ACL、时间参数、预签名 URL 及临时来源的路径和版本。
 
 在 `b9c7e360e` 上验证 `openrust-framework` 的 `optional_drivers` 和 `mail_notifications`。默认配置未启用 S3、Redis、SQS、DynamoDB 时，直接解析返回不支持的驱动或操作，显式注册 DynamoDB 存储时启动返回 `BootstrapError::Cache`。回环监听器未收到连接。`ses_transports_resolve` 在默认、`ses`、`sesv2` 和 `ses,sesv2` 四个组合通过。单开各自通过一项回环投递，两者同时启用通过两项投递。SESv2 原始 MIME 发件人用 `lettre` 核对唯一头、显示名称与邮箱地址，接受带引号的显示名称。
