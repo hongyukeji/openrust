@@ -13,6 +13,62 @@ use serde_json::json;
 use std::time::Duration;
 
 #[tokio::test]
+async fn first_tagged_operation_initializes_value_drivers_for_artisan_and_memo()
+-> openrust::Result<()> {
+    use openrust::{
+        cache::{ArrayStore, Value},
+        contracts::cache::{Repository as _, Store as _},
+    };
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"console","stores":{
+                        "console":{"driver":"legacy"},"request":{"driver":"legacy"}
+                    }}),
+                )]
+                .into())
+            })
+            .with_services(|services| {
+                services.cache().extend_value("legacy", |_, _| async {
+                    let store = Arc::new(ArrayStore::new());
+                    for tag in ["clear", "keep"] {
+                        let tagged = store.clone().tags(&[tag])?;
+                        tagged.forever("key", &Value::from(tag)).await?;
+                    }
+                    Ok(Arc::try_unwrap(store).unwrap_or_else(|_| panic!("标签句柄未释放")))
+                });
+            })
+    })
+    .unwrap();
+    app.artisan(["cache:clear", "console", "--tags=clear"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let manager = cache::manager()?;
+            let console = manager.store(Some("console"))?;
+            assert_eq!(console.tags(&["clear"])?.get("key").await?, None);
+            assert_eq!(
+                console.tags(&["keep"])?.get("key").await?,
+                Some(Value::from("keep"))
+            );
+            let memo = manager.memo(Some("request"))?;
+            let tagged = memo.tags_async(&["clear"]).await?;
+            assert_eq!(tagged.get("key").await?, Some(Value::from("clear")));
+            assert!(tagged.flush().await?);
+            assert_eq!(tagged.get("key").await?, None);
+            assert_eq!(
+                memo.tags(&["keep"])?.get("key").await?,
+                Some(Value::from("keep"))
+            );
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn shared_string_driver_isolates_batches_swaps_and_restored_locks() -> openrust::Result<()> {
     use openrust::cache::{ErasedStore, Value};
     let backend = MemoryStore::default();
