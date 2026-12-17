@@ -846,7 +846,21 @@ return 1
             ]
             .map(|kind| self.index(kind)),
         );
-        self.0.eval("redis.call('DEL',KEYS[1],KEYS[1]..':retries',KEYS[1]..':parents');for i=2,8 do redis.call('ZREM',KEYS[i],ARGV[1]) end;return 1",keys,vec![id.clone()]).await?;
+        // 最近任务按连接、队列和投递 ID 索引，重试共用的载荷 UUID 不能用于清理。
+        let member = job_member(record)?;
+        keys.extend([self.0.key(&format!("job:{member}")), self.0.key("recent")]);
+        self.0
+            .eval(
+                r"
+                redis.call('DEL', KEYS[1], KEYS[1]..':retries', KEYS[1]..':parents', KEYS[9])
+                for i=2,8 do redis.call('ZREM', KEYS[i], ARGV[1]) end
+                redis.call('ZREM', KEYS[10], ARGV[2])
+                return 1
+                ",
+                keys,
+                vec![id.clone(), member],
+            )
+            .await?;
         Ok(())
     }
     pub async fn delete_monitored(&self, ids: &[String]) -> Result<()> {

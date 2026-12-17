@@ -2915,6 +2915,9 @@ async fn native_retries_keep_transport_ids_separate_from_the_failed_payload_uuid
         .unwrap();
     assert!(failures.find(payload.uuid()).await.unwrap().is_some());
     assert!(jobs.find_failed(&retry).await.unwrap().is_some());
+    let recent = repository.recent(100).await.unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].id, retry);
     app.artisan(["horizon:forget", &retry])
         .await
         .assert_successful();

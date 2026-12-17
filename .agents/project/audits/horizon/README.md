@@ -1,5 +1,11 @@
 # Horizon Redis 队列管理扩展
 
+## 2026-12-17 失败投递清理与进程接管
+
+`d46f9a1eb` 移除的最近任务清理仍被 `Repository::recent` 和 `horizon:failed` 依赖。独立 Redis 8.12.2 复现删除失败详情后命令仍列出旧投递。现在同一 Lua 脚本按连接、队列和投递 ID 清除最近记录与索引。删除历史投递后同一 UUID 的重试仍可见，删除重试后最近列表为空。
+
+macOS 上经守卫与 `vendor/openrust-horizon/tests/redis_acceptance.py` 隔离运行 `cargo test --locked -p openrust-horizon --test runtime native_retries_keep_transport_ids_separate_from_the_failed_payload_uuid -- --ignored` 通过。`horizon-acceptance` 夹具的 Master 默认内存上限调整为 256 MB，专用 1 MB 超限用例仍验证退出码和事件。`process_acceptance.py` 全流程及 `ownership_acceptance.py` 默认和 `--blocking` 均通过。旧 Worker 失去领取权时，Redis 保留一条待领任务和一条唤醒通知，继任者完成后待领、通知和保留集合均为空。工作区格式与严格 Clippy 通过。
+
 ## 2026-12-17 Redis 主从切换
 
 macOS 经构建守卫执行 `cargo build --locked -p openrust-horizon --example horizon-acceptance`，再用 `python3 -B vendor/openrust-horizon/tests/metadata_recovery_acceptance.py <binary>` 运行四组隔离 Redis 8.12.2 主从实例。`27b5f6c3a` 记录启动失败的脱敏日志，并将本夹具的 Master 内存上限设为 256 MB。此前调试制品在 64 MB 限制下以 12 退出。

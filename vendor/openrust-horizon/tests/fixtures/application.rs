@@ -71,7 +71,7 @@ fn config(base: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Confi
                 "retention": 3600,
                 "fast_termination": std::env::var("HORIZON_PROBE_FAST_TERMINATION").as_deref() == Ok("1"),
                 "memory_limit": std::env::var("HORIZON_PROBE_MEMORY_LIMIT")
-                    .ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(64),
+                    .ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(256),
                 "defaults": defaults,
                 "environments": {
                     "testing": {},

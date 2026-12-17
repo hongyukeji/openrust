@@ -134,8 +134,8 @@ def main():
             assert not completed_job(job), "stale Worker processed a job published after takeover"
             assert json.loads(redis("LINDEX", ready, "0"))["attempts"] == 0
             assert redis("ZCARD", f"{ready}:reserved") == "0"
-            if blocking:
-                assert redis("LLEN", f"{ready}:notify") == "0", "BLPOP did not consume the wake-up"
+            # 旧 Worker 在 BLPOP 后失去领取权时须为继任者补回唤醒通知。
+            assert redis("LLEN", f"{ready}:notify") == "1", "继任者缺少唯一的唤醒通知"
 
             stale = dict(env, HORIZON_MASTER_NAME=name, HORIZON_MASTER_OWNER=old_token)
             current = dict(stale, HORIZON_MASTER_OWNER=token)
@@ -145,6 +145,8 @@ def main():
             result = artisan(*args, environment=current)
             assert result.returncode == 0, (result.stdout, result.stderr)
             assert completed_job(job)
+            assert redis("LLEN", ready) == redis("LLEN", f"{ready}:notify") == "0"
+            assert redis("ZCARD", f"{ready}:reserved") == "0"
             ordinary = dispatch()
             result = artisan("queue:work", "redis", "--once", "--force", environment=stale)
             assert result.returncode == 0 and completed_job(ordinary), (result.stdout, result.stderr)
