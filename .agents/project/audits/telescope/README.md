@@ -263,6 +263,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用实际 HTTP 内核、Web 会话�
 
 ### RequestWatcher 的筛选与响应分类
 
+2026-12-17 SQLite 复现入站 `size_limit` 设为字符串 `"1.5"` 时误用默认值，导致 2000 字符完整入库。入站与出站现共用数值解析，入站按千字符整除，出站保留小数。`openrust-telescope` 的 `provider` 测试在 SQLite 通过 37 项。MySQL 8.4.13、PostgreSQL 18.7 各通过 `request_watcher_applies_fixed_filters_and_buffered_response_rules` 和 `real_client_responses_preserve_php_body_shape_and_configured_size_limit`，核对入站 1999／2000 和出站 40／41 字符边界。工作区格式与严格 Clippy 通过。
+
 固定 PHP 8.5.12 探针确认方法选项大小写不敏感且按字面匹配，状态码选项可使用数值字符串。缓冲纯文本按千字符整除比较，配置为 1 时保留 1999 字符、清除 2000 字符。带 JSON 或纯文本的 302 记录缓冲正文，实际重定向记录目标，304 返回空响应提示。Rust 已对齐这些规则，并复用出站 HTTP 的关联数组形状转换处理入站响应 JSON。未知正文或流仍标记为 `Not Captured`。 [固定 RequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L69-L233)
 
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用实际 HTTP 内核验证方法字面匹配、数字状态码、两侧字符边界、302 和 304，以及路由元数据与敏感响应遮罩。Pulse Provider 24 项、Telescope Provider 24 项、Watchers 19 项和仓储 14 项通过，独占 Redis 用例沿用环境条件。框架 HTTP 观察 4 项、URL 与重定向 7 项、隔离快照格式、三扩展相关严格 Clippy、三语构建和六组浏览器检查通过。首轮新增夹具使用框架默认 HTML 响应类型，改为显式纯文本后重新完成整套验收。证据为 `target/tmp/observability-parity/telescope-request-options-{upstream,macos-baseline,macos-final,macos-retry,docs}.log`。

@@ -2505,7 +2505,7 @@ fn request_watcher_options_config(
     let watcher = &mut config.get_mut("telescope").unwrap()["watchers"]["RequestWatcher"];
     watcher["ignore_http_methods"] = json!(["gEt", "P*"]);
     watcher["ignore_status_codes"] = json!(["0202", "201x"]);
-    watcher["size_limit"] = json!(1);
+    watcher["size_limit"] = json!("1.5");
     Ok(config)
 }
 

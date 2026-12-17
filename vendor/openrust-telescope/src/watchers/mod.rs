@@ -247,11 +247,11 @@ impl NativeWatcher {
         let content = event.response_content.as_deref();
         if let Some(bytes) = content {
             let text = String::from_utf8_lossy(bytes);
-            let limit = self
-                .option("RequestWatcher", "size_limit")
-                .and_then(|value| value.as_u64())
-                .unwrap_or(64);
-            let within = (text.chars().count() as u64) / 1000 <= limit;
+            let limit = self.option("RequestWatcher", "size_limit");
+            // 入站按完整千字符计数，出站保留小数。
+            #[allow(clippy::cast_precision_loss, reason = "按 PHP 数值上限比较千字符数")]
+            let within =
+                (text.chars().count() / 1000) as f64 <= response_size_limit(limit.as_ref());
             if let Ok(value @ (Value::Array(_) | Value::Object(_))) =
                 serde_json::from_slice::<Value>(bytes)
             {
@@ -787,14 +787,17 @@ fn priority(level: &str) -> u16 {
 )]
 fn client_response_within_limit(bytes: &[u8], limit: Option<&Value>) -> bool {
     let characters = String::from_utf8_lossy(bytes).chars().count();
-    let limit = limit
+    characters as f64 / 1000.0 <= response_size_limit(limit)
+}
+
+fn response_size_limit(limit: Option<&Value>) -> f64 {
+    limit
         .and_then(|value| match value {
             Value::String(text) => openrust::support::php_numeric_json_string(text, false)
                 .and_then(|number| number.parse::<f64>().ok()),
             _ => value.as_f64(),
         })
-        .unwrap_or(64.0);
-    characters as f64 / 1000.0 <= limit
+        .unwrap_or(64.0)
 }
 
 fn diagnostic_json_shape(value: Value) -> Value {
