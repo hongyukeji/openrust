@@ -25,6 +25,7 @@ struct Article {
     id: i64,
     #[column("public_slug")]
     slug: String,
+    external_public_record_identifier_v2: String,
     title: String,
     visible: bool,
 }
@@ -148,6 +149,10 @@ async fn article_by_slug(article: Article) -> Json<i64> {
     Json(article.id)
 }
 
+async fn article_by_external_id(article: Article) -> Json<i64> {
+    Json(article.id)
+}
+
 async fn signed_article(article: Article) -> Json<i64> {
     Json(article.id)
 }
@@ -181,6 +186,7 @@ async fn article_links(article: Article) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({
         "default": route!(declared_article, &article)?,
         "slug": route!(article_by_slug, article = article.clone())?,
+        "external": route!(article_by_external_id, &article)?,
         "column": route!(article_by_column, &article)?,
         "key": url::route(article_by_primary_key, &article)?,
         "signed": url::signed_route(signed_article, &article)?,
@@ -216,6 +222,10 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
                 router.get("/unsupported/{article:visible}", unsupported_article_field);
                 router.get("/article-by-flag/{article_by_flag}", article_by_flag);
                 router.get("/article-by-slug/{article:slug}", article_by_slug);
+                router.get(
+                    "/external/{article:external_public_record_identifier_v2}",
+                    article_by_external_id,
+                );
                 router.get("/article-links/{article}", article_links);
                 router.get("/article-redirect/{article}", article_redirect);
                 router
@@ -234,12 +244,12 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
         .connection(None)
         .unwrap();
     connection
-        .statement("CREATE TABLE route_articles (id BIGINT PRIMARY KEY, public_slug VARCHAR(80) NOT NULL, title VARCHAR(80) NOT NULL, visible BOOLEAN NOT NULL)", &[])
+        .statement("CREATE TABLE route_articles (id BIGINT PRIMARY KEY, public_slug VARCHAR(80) NOT NULL, title VARCHAR(80) NOT NULL, visible BOOLEAN NOT NULL, external_public_record_identifier_v2 VARCHAR(80) NOT NULL)", &[])
         .await
         .unwrap();
     connection
         .statement(
-            "INSERT INTO route_articles VALUES (17, 'launch-note', 'Release notes', TRUE), (19, 'feature/notes', 'Feature notes', TRUE)",
+            "INSERT INTO route_articles VALUES (17, 'launch-note', 'Release notes', TRUE, 'feature/notes'), (19, 'feature/notes', 'Feature notes', TRUE, 'public/19')",
             &[],
         )
         .await
@@ -294,6 +304,7 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
             json!({"id":19,"slug":"feature/notes","title":"Feature notes"}),
         ),
         ("slug", "/api/article-by-slug/feature%2Fnotes", json!(19)),
+        ("external", "/api/external/public%2F19", json!(19)),
         (
             "column",
             "/api/article-by-column/feature%2Fnotes",
