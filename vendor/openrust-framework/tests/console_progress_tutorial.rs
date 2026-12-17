@@ -6,6 +6,25 @@ use openrust::{
 use serde_json::{Value, json};
 fn register() -> Result<(), ConsoleError> {
     Artisan::command_with(
+        "progress:terminal",
+        openrust::console::AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let mut io = input.io(output);
+                io.spin("Import", || async {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    Ok(())
+                })
+                .await
+                .map_err(|error| ConsoleError::new(error.to_string()))?;
+                io.table(
+                    ["Name", "Status"],
+                    [["中文", "First second third fourth\nNext"]],
+                );
+                Ok(0)
+            })
+        }),
+    )?;
+    Artisan::command_with(
         "progress:probe {case}",
         |input: &Input, output: &mut Output| {
             let case: Value =

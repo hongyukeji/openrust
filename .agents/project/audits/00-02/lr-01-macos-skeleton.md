@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`2fe8c67ce` 的 `application_prelude` 验证进度取消与异步失败保留原始错误类型、第二项失败即停止、诊断只写 stderr、静默时不输出。macOS 经守卫运行 `cargo test --locked -p openrust-framework --test console_progress_tutorial --test console_tables_tutorial`，11 项和 7 项通过，包含动态表格及模型投影。将前者可执行路径传给 `python3 -B tests/artisan_progress_terminal.py <binary>`，24 列和 80 列终端分别验证自动换行和原行、中文与显式换行、动画写 stderr、`-q` 静默、`-n` 纯文本，四组均恢复终端属性。`cargo test --locked -p openrust-framework --doc 'console::table::'` 通过 3 项编译拒绝，含错误列数。
+
 macOS 在 `e515cfc81` 后复跑 `console_artisan_signals`，3 个父测试通过，3 个驱动由子进程执行。两个订阅者并发收到 SIGTERM，取消其一后另一订阅仍收到通知，重新订阅有效，最后释放后由父进程核对标记和 SIGTERM 终止状态。嵌套命令以含重复编号的切片调用 `trap`，原信号顺序断言通过。根包 `application_prelude` 验证重复编号数组、空数组、不可捕获信号和克隆关停句柄。
 
 构建守卫运行 `cargo test --locked -p openrust-framework --test queue_worker --no-run`，SQLite、`tests/mysql_acceptance.py` 的 MySQL 8.4.13、`tests/postgres_acceptance.py` 的 PostgreSQL 18.7 分别执行 `artisan_worker_finishes_a_{database,mysql,postgres}_claim_during_shutdown`。另启用 `--features redis`，向独立 Redis 8.12.2 容器传入 `TEST_REDIS_PORT` 和 `REQUIRE_REDIS=1`，执行 `artisan_worker_finishes_a_redis_claim_during_shutdown`。四组各由原 Worker、竞争 Worker 和重启 Worker 完成三个不同 UUID，均只尝试一次，无待领和保留项。Redis 另验阻塞通知恢复。Horizon 同机进程验收见[故障及接管记录](../horizon/README.md#2026-12-17-失败投递清理与进程接管)。
