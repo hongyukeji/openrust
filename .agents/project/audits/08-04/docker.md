@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-01／P0-09 在 Docker Desktop 从 `cc91033ef` 的 Git 归档构建 Linux x86_64 默认 `standalone` Release。Rust 1.99.0 Bookworm 构建阶段执行锁定构建，用时 9 分 45 秒，Cargo.lock SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。镜像索引摘要为 `sha256:4d6cc5e09306d2506ea2d190e7812cceb67498b0b97d78621765e7470371a31b`。SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 均通过三条迁移及重跑、数据库 Worker、缓存清理、首页与健康检查、未知 API JSON 404 和两轮 SIGTERM 关停。构建守卫 `rel-v01-docker-cc91033ef`，冒烟守卫 `rel-v01-cc910-sqlite` 和 `rel-v01-cc910-db`。日志位于 `target/tmp/rel-v01-docker-cc91033ef/`。原生 Linux 和完整预设仍需按最终候选验收。
+
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 Bookworm 独立归档，在 Docker Desktop 配合隔离 MariaDB 11.8.10 及同版客户端验证 Schema 导出和恢复。解包并复制 `.env.example` 后生成密钥，运行 Artisan 迁移，建立带业务行的探针表与视图。`schema:dump --database=mariadb` 导出成功，`db:wipe --database=mariadb --drop-views --force` 擦除隔离库后，`migrate --force` 从快照恢复三条迁移记录和视图，业务探针行计数为零，数据库 Worker 正常退出。首轮探针漏复制环境文件，补齐后退出 0。守卫 `rel-mariadb-release-schema`，日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mariadb-schema-release-retry.log`。
 
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 MySQL 8.4.13 验证双向 TLS。服务端强制安全传输，并对应用账户配置 `REQUIRE X509`。Artisan 通过 `DB_URL` 与 `verify_identity` 实际连接，缺少客户端证书、服务端主机名不匹配和 CA 不受信任时均退出 1。首轮探针错误地要求缺证书时出现 MySQL 1045，实际日志显示 TLS 请求客户端证书而客户端无可用身份。按该诊断复验通过。使用正确证书与私钥后，迁移及幂等重跑、数据库 Worker、缓存清理、HTTP 和两轮 SIGTERM 关停均通过，账本保留三条记录。守卫 `rel-v01-docker-e8-mysql-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-release-mtls-retry.log`。原生 Linux、完整预设与最终候选继续按发布矩阵验收。
