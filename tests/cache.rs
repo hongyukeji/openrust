@@ -2657,6 +2657,70 @@ async fn verify_shared_pruning(root: &Sandbox) {
     }
 }
 
+async fn verify_cancelled_commit_locks(root: &Sandbox) {
+    use openrust::{cache, database};
+    use tokio::sync::oneshot;
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    let observer = root.cache(None).await;
+    app.scope(async {
+        let store = cache::manager()?.default_store()?;
+        let ttl = Duration::from_secs(60);
+        let outer = store.lock("outer", ttl);
+        let inner = store.lock("inner", ttl);
+        let mut left = observer.lock("outer", Some(ttl), None)?;
+        let mut right = observer.lock("inner", Some(ttl), None)?;
+        for fail in [false, true] {
+            let (started, waiting) = oneshot::channel();
+            let (release, resume) = oneshot::channel();
+            let (done, finished) = oneshot::channel();
+            {
+                let work = outer.get(|| async {
+                    inner
+                        .get(|| async {
+                            database::transaction(async move |tx| {
+                                tx.after_commit(move || async move {
+                                    started.send(()).unwrap();
+                                    resume.await.unwrap();
+                                    done.send(()).unwrap();
+                                    if fail {
+                                        return Err(database::DatabaseError::UnsupportedOperation(
+                                            "after-commit-probe",
+                                        ));
+                                    }
+                                    Ok(())
+                                })
+                                .await
+                            })
+                            .await?;
+                            Ok(())
+                        })
+                        .await
+                });
+                tokio::select! {
+                    result = work => panic!("提交回调提前结束 {result:?}"),
+                    result = waiting => result.unwrap(),
+                }
+            }
+            // 请求已取消，独立提交任务仍在等待。另一应用不能接管任一把锁。
+            tokio::task::yield_now().await;
+            assert!(!left.acquire_exclusive().await?);
+            assert!(!right.acquire_exclusive().await?);
+            release.send(()).unwrap();
+            finished.await.unwrap();
+            for lock in [&mut left, &mut right] {
+                lock.block(Duration::from_secs(3)).await?;
+                assert!(lock.release().await?);
+            }
+        }
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
 async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
     use openrust::{
         cache,
@@ -2978,6 +3042,7 @@ async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
         }
         root.success(&["migrate"]);
         verify_shared_pruning(&root).await;
+        verify_cancelled_commit_locks(&root).await;
         verify_cache_rollback(&root, driver).await;
         verify_typed_refresh(&root).await;
         root.success(&["migrate:reset"]);
