@@ -5193,6 +5193,42 @@ async fn verify_declared_updated_event(url: Option<&str>) {
         1
     );
 
+    // 损坏的模型标识应立即失败，不能当作缺行删除或再次投递。
+    request(address, "entry-create").await;
+    let Value::Text(encoded) = db.scalar("select payload from jobs", &[]).await.unwrap() else {
+        panic!("队列载荷应为文本");
+    };
+    let mut broken: Json = serde_json::from_str(&encoded).unwrap();
+    assert!(broken["data"]["model"].is_object());
+    broken["data"]["model"] = json!(false);
+    db.statement("update jobs set payload = ?", &[broken.to_string().into()])
+        .await
+        .unwrap();
+    let output = run(
+        &root.0,
+        &[
+            "queue:work",
+            "--queue=created-entry",
+            "--once",
+            "--tries=3",
+            "--json",
+        ],
+    )
+    .await;
+    let rows = json_lines(&output);
+    assert_eq!(rows[1]["status"], "failed", "{output}");
+    assert_eq!(rows[1]["attempts"], 1);
+    assert_eq!(rows[1]["uuid"], broken["uuid"]);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(
+        db.table("failed_jobs")
+            .r#where("uuid", "=", broken["uuid"].as_str().unwrap())
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+
     db.statement(
         "update queue_updated_entries set label = ?, updated_at = ? where id = 1",
         &["初始值".into(), "2002-03-04 05:06:07".into()],
@@ -5210,7 +5246,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     )
     .await;
     assert_eq!(json_lines(&output)[1]["status"], "missing_models");
-    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 1);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "模型创建队列")
@@ -5222,7 +5258,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     let output = run(&root.0, &run_queue).await;
     assert_eq!(json_lines(&output)[1]["status"], "failed");
     assert_eq!(db.table("jobs").count().await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 1);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 2);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "模型更新队列")
