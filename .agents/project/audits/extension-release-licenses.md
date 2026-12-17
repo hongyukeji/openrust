@@ -1,5 +1,7 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+Windows x64 的两份历史部署归档已通过可重复的 `tests/webhooks_licenses.py --zip` 复验。经守卫 `rel-v01-zip-licenses` 使用 Rust 1.99.0 的标准库版权报告原件，默认归档的 3 份和完整预设归档的 11 份许可文件均逐字节匹配。将完整归档按默认组合检查时，脚本按预期报告多出的 Webhook 许可。归档摘要见下列对应记录。最终交付归档按实际启用的包复验。
+
 ## 框架与路由宏的源码归档清单
 
 Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/project/tools/check_branding.py --cargo-package-list`。锁定离线 Cargo 清单分别含框架 2,784 项、路由宏 56 项。包内来源索引、引用路径、固定提交及 MIT 授权原文复核通过，品牌检查的 16 项回归也通过。最终平台二进制与容器的许可随附继续按制品复验。
