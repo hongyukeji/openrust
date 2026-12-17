@@ -102,6 +102,56 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 }
 
 #[tokio::test]
+async fn rotation_failures_do_not_issue_a_cookie_or_revive_a_deleted_session() {
+    let mut fixture = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([
+            ("app".into(), json!({"key":"a".repeat(32)})),
+            ("session".into(), json!({"driver":"database","cookie":"typed_session","lottery":[0,100]})),
+            ("database".into(), json!({"default":"fixture","connections":{"fixture":{"driver":"sqlite","database":":memory:"}}})),
+        ].into())).with_route_files(Routing::default().web(routes))
+    }).unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let db = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER, ip_address TEXT, user_agent TEXT, payload TEXT NOT NULL, last_activity INTEGER NOT NULL)", &[]).await.unwrap();
+    let original = MakesHttpRequests::get(app, "/typed-session/start").await;
+    original.assert_ok().assert_cookie_present("typed_session");
+    let id = original.json()["id"].clone();
+    for (operation, remaining) in [("DELETE", 1), ("INSERT", 0)] {
+        db.statement(&format!("CREATE TRIGGER fail_rotation BEFORE {operation} ON sessions BEGIN SELECT RAISE(ABORT, 'rotation'); END"), &[]).await.unwrap();
+        MakesHttpRequests::get(app, "/typed-session/rotate")
+            .with_cookies_from(&original)
+            .await
+            .assert_internal_server_error()
+            .assert_cookie_missing("typed_session");
+        assert_eq!(
+            db.table("sessions").count_column("*").await.unwrap(),
+            remaining
+        );
+        db.statement("DROP TRIGGER fail_rotation", &[])
+            .await
+            .unwrap();
+        let replay = MakesHttpRequests::get(app, "/typed-session/read")
+            .with_cookies_from(&original)
+            .await;
+        replay.assert_ok();
+        if remaining == 1 {
+            replay
+                .assert_json_path("id", &id)
+                .assert_json_path("cart", json!(["first", null, "appended"]));
+        } else {
+            assert_ne!(replay.json()["id"], id);
+            replay.assert_json_path("cart", &Value::Null);
+        }
+    }
+}
+
+#[tokio::test]
 async fn typed_session_and_facade_share_one_cookie_backed_store() {
     let mut fixture = TestApp::create(|builder| {
         builder
