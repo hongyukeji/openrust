@@ -2197,7 +2197,24 @@ impl CancellableUnique {
 
 #[tokio::test]
 async fn typed_unique_jobs_release_after_inline_cancellation() {
-    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    verify_inline_cancellation::<false>().await;
+    verify_inline_cancellation::<true>().await;
+}
+
+async fn verify_inline_cancellation<const MEMORY: bool>() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|root, env| {
+            let mut settings = database_config(root, env)?;
+            if MEMORY {
+                settings.insert(
+                    "cache".into(),
+                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                );
+            }
+            Ok(settings)
+        })
+    })
+    .unwrap();
     app.boot().await.unwrap();
     app.app()
         .scope(async {
@@ -2222,6 +2239,11 @@ async fn typed_unique_jobs_release_after_inline_cancellation() {
                 tokio::task::yield_now().await;
             }
         }).await.unwrap();
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE cancelled_records")
+                .await
+                .unwrap();
         })
         .await;
 }
