@@ -2,7 +2,8 @@ use axum::extract::{Extension, FromRequest, FromRequestParts};
 use openrust::{
     foundation::configuration::Routing,
     http::{
-        AxumBody, AxumParts, Body, HttpError, Json, RequestId, Response, StatusCode, abort_response,
+        AxumBody, AxumParts, Body, BorrowedNext, HttpError, Json, Next, Request, RequestId,
+        Response, StatusCode, abort_response, middleware,
     },
     routing::{Params, Router, RoutingError, debug_handler},
     testing::TestApp,
@@ -29,6 +30,73 @@ impl FromRequestParts<()> for Client {
                 "missing client",
             ))
     }
+}
+
+#[middleware]
+async fn identify(client: Client, request: Request, next: Next, prefix: &'static str) -> Response {
+    next.run(request).await.header(
+        http::HeaderName::from_static("x-identity"),
+        format!("{prefix}{}", client.0).parse().unwrap(),
+    )
+}
+
+#[middleware]
+async fn mark_response(request: &mut Request, next: BorrowedNext<'_>) -> Response {
+    next.run(request).await.header(
+        http::HeaderName::from_static("x-borrowed"),
+        http::HeaderValue::from_static("yes"),
+    )
+}
+
+#[tokio::test]
+async fn owned_middleware_keeps_rejections_and_passes_streams_to_the_handler() {
+    use futures_util::TryStreamExt as _;
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().api(|router: &mut Router| {
+            router
+                .post("/stream", |mut request: Request| async move {
+                    let chunks: Vec<_> = request.take_streaming_body()?.try_collect().await?;
+                    Ok::<_, HttpError>(Json(chunks.concat()))
+                })
+                .streaming_body(4)
+                .middleware((mark_response(), identify("client-")));
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let request = |client: bool, tail: &'static str| {
+        let mut builder = http::Request::post("/api/stream");
+        if client {
+            builder = builder.header("x-client", "web");
+        }
+        builder
+            .body(Body::from_stream(futures_util::stream::iter([
+                Ok::<_, std::io::Error>("ab"),
+                Ok(tail),
+            ])))
+            .unwrap()
+    };
+    app.call(request(false, "cde"))
+        .await
+        .unwrap()
+        .assert_status(422)
+        .assert_header("x-extractor", "client")
+        .assert_content("missing client")
+        .assert_header("x-borrowed", "yes")
+        .assert_header_missing("x-identity");
+    app.call(request(true, "cd"))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_exact(b"abcd")
+        .assert_header("x-identity", "client-web")
+        .assert_header("x-borrowed", "yes");
+    app.call(request(true, "cde"))
+        .await
+        .unwrap()
+        .assert_status(413)
+        .assert_header("x-identity", "client-web")
+        .assert_header("x-borrowed", "yes");
 }
 
 struct Message {
