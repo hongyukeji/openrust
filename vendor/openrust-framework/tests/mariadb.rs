@@ -63,6 +63,15 @@ async fn schema_and_query_over_mariadb() {
         .unwrap();
     assert_eq!(
         db.table(&table).value_untyped("renamed").await.unwrap(),
+        Value::Text("a,b'()".into())
+    );
+    assert_eq!(
+        db.scalar(
+            &format!("select cast(renamed as binary) from `{table}`"),
+            &[]
+        )
+        .await
+        .unwrap(),
         Value::Bytes(b"a,b'()".to_vec())
     );
     let columns = schema.get_columns(&table).await.unwrap();

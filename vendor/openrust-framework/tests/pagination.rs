@@ -620,7 +620,7 @@ async fn prepare_typed_cursor_keys(connection: &Connection) -> DatabaseResult<()
             "UUID",
             "DECIMAL(60, 30)",
         ],
-        "mysql" => [
+        "mysql" | "mariadb" => [
             "DATE",
             "TIME(6)",
             "DATETIME(6)",
@@ -3610,7 +3610,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
                 "{detail}"
             );
         }
-        "mysql" => assert!(sql.to_lowercase().contains(" or "), "{sql}"),
+        "mysql" | "mariadb" => assert!(sql.to_lowercase().contains(" or "), "{sql}"),
         _ => {}
     }
     let reverse = ranked()
@@ -4419,6 +4419,16 @@ async fn pagination_on_mysql_and_http() {
     let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
     assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
+        verify(json!({"url":url})).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn pagination_on_mariadb_and_http() {
+    let url = std::env::var("TEST_MARIADB_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_MARIADB").is_none());
+    if let Some(url) = url {
+        assert!(url.starts_with("mariadb://"));
         verify(json!({"url":url})).await.unwrap();
     }
 }
