@@ -16,7 +16,7 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
         Editor,
     }
     use openrust::console::{
-        AsyncCommandCallback, ChoiceQuestion, ConsoleError, ConsoleStyle, Question,
+        AsyncCommandCallback, ChoiceQuestion, ConsoleError, ConsoleStyle, PromptError, Question,
         QuestionCallback, Signal,
     };
     use std::future::IntoFuture;
@@ -79,6 +79,42 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                         group.finish("Done").map_err(ConsoleError::from_source)?;
                         io.line(format!("{results:?}"));
                         Ok(0)
+                    })
+                }),
+            )?;
+            artisan.command_with(
+                "prelude:progress-errors",
+                AsyncCommandCallback::new(|_, input, output| {
+                    Box::pin(async move {
+                        let mut io = input.io(output);
+                        let cancelled = io
+                            .spin("Refresh", || async {
+                                tokio::task::yield_now().await;
+                                Err::<(), _>(PromptError::Cancelled.into())
+                            })
+                            .await
+                            .unwrap_err();
+                        assert!(matches!(
+                            cancelled.downcast_ref::<PromptError>(),
+                            Some(PromptError::Cancelled)
+                        ));
+                        let error = io
+                            .progress_each("Import", [1, 2, 3], |row, mut update| async move {
+                                assert!(row < 3);
+                                update.message(format!("Row {row}"));
+                                tokio::task::yield_now().await;
+                                if row == 2 {
+                                    return Err(std::io::Error::other("row failure").into());
+                                }
+                                Ok(row)
+                            })
+                            .await
+                            .unwrap_err();
+                        assert_eq!(
+                            error.downcast_ref::<std::io::Error>().unwrap().to_string(),
+                            "row failure"
+                        );
+                        Ok(23)
                     })
                 }),
             )?;
@@ -155,7 +191,6 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
                 "prelude:prompt-errors",
                 AsyncCommandCallback::new(|_, input, output| {
                     Box::pin(async move {
-                        use openrust::console::PromptError;
                         let mut io = input.io(output);
                         assert!(matches!(
                             io.ask("Name?").await,
@@ -276,6 +311,17 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
     let quiet = app.command("prelude:progress -q").await;
     quiet.assert_successful().assert_no_output();
     assert!(quiet.error_output().is_empty());
+    for (command, expected) in [
+        (
+            "prelude:progress-errors",
+            "Refresh\nCancelled: Refresh\nImport\nFailed: Row 2\n",
+        ),
+        ("prelude:progress-errors -q", ""),
+    ] {
+        let result = app.command(command).await;
+        assert_eq!(result.assert_exit_code(23).output(), "");
+        assert_eq!(result.error_output(), expected);
+    }
     let table = app.command("prelude:table").await;
     table
         .assert_successful()
