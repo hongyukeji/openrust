@@ -2618,6 +2618,36 @@ async fn verify_shared_pruning(root: &Sandbox) {
             if !enabled {
                 assert!(store.prune().await?);
                 assert_eq!(expired().await?, 0);
+                let lease = store.lock("live-lease", Duration::from_secs(60));
+                assert!(lease.acquire().await?);
+                let rows = (0..1001)
+                    .map(|index| format!("('stale-{index}', '1', 1)"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                for name in ["cache", "cache_locks"] {
+                    let target = format!("{}{name}", db.get_table_prefix());
+                    db.statement(&format!("INSERT INTO {target} VALUES {rows}"), &[])
+                        .await?;
+                    assert_eq!(
+                        db.table(name)
+                            .r#where("expiration", "=", 1_i64)
+                            .count()
+                            .await?,
+                        1001
+                    );
+                }
+                root.success(&["cache:prune", "database"]);
+                for name in ["cache", "cache_locks"] {
+                    assert_eq!(
+                        db.table(name)
+                            .r#where("expiration", "=", 1_i64)
+                            .count()
+                            .await?,
+                        0
+                    );
+                }
+                assert!(lease.is_owned().await?);
+                assert!(lease.release().await?);
             }
             assert_eq!(store.get::<u64>("live").await?, Some(elapsed));
             Ok::<_, openrust::Error>(())
