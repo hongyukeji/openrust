@@ -994,15 +994,23 @@ async fn verify(database: serde_json::Value) {
             .unwrap(),
         0
     );
-    assert!(
-        sanctum
-            .personal_access_tokens(&db, "")
-            .unwrap()
-            .find_token(&regular)
-            .await
-            .unwrap()
-            .is_none()
-    );
+    // 命令退出后原应用已释放，通过新节点核对持久化清理结果。
+    let observer = application(&root).await;
+    App::set_facade_application(Some(&observer), async {
+        let db = observer.make::<DatabaseManager>().await.unwrap();
+        let sanctum = observer.make::<Sanctum>().await.unwrap();
+        assert!(
+            sanctum
+                .personal_access_tokens(&db, "")
+                .unwrap()
+                .find_token(&regular)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    })
+    .await;
+    drop(observer);
     drop(limited);
     drop(remote);
     drop(kernel);
