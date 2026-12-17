@@ -211,6 +211,9 @@ async fn read_responses(
         if observed && !call.persist_observation().await {
             return Err("usage_storage_error");
         }
+        if frame.event == "error" || !event["error"].is_null() || !response["error"].is_null() {
+            return Err("incomplete_stream");
+        }
         match kind {
             "response.output_text.delta" => {
                 if let Some(delta) = event["delta"].as_str() {

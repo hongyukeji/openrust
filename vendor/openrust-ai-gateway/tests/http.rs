@@ -2168,15 +2168,21 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         }
         assert_eq!(request.url().path(), "/v1/responses");
         let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        if attempt == 7 {
-            let event = json!({"type":"response.completed","response":{
+        if matches!(attempt, 7 | 10..=12) {
+            let mut event = json!({"type":"response.completed","response":{
                 "status":"completed","model":"alpha-fixture","output":[],
                 "usage":{"input_tokens":14,"output_tokens":5}
             }});
+            let kind = if attempt == 10 { "error" } else { "response.completed" };
+            if attempt == 11 {
+                event["error"] = json!({"message":"private search detail"});
+            } else if attempt == 12 {
+                event["response"]["error"] = json!({"message":"private search detail"});
+            }
             let mut headers = http::HeaderMap::new();
             headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
             return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers,
-                format!("event: response.completed\ndata: {event}\n\n"))));
+                format!("event: {kind}\ndata: {event}\n\n"))));
         }
         if attempt == 8 {
             let mut headers = http::HeaderMap::new();
@@ -2426,13 +2432,34 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             outbound_count
         );
     }
+    for _ in 0..3 {
+        let response = send(
+            &mut app,
+            "/v1/alpha/search",
+            Some("Bearer first-caller"),
+            Some(json!({"model":"public-alpha-bridge","input":"fixture"})),
+        )
+        .await?;
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let error = response.try_json::<Value>()?;
+        assert_eq!(error["error"]["code"], "invalid_upstream_response");
+        assert!(!error.to_string().contains("private search detail"));
+    }
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
     let report: Value = serde_json::from_str(&output.stdout)?;
     let usages = report["usage"].as_array().unwrap();
     let charges = report["charges"].as_array().unwrap();
-    assert_eq!(usages.len(), 10);
-    assert_eq!(charges.len(), 20);
+    assert_eq!(usages.len(), 13);
+    assert_eq!(charges.len(), 26);
+    assert_eq!(
+        usages
+            .iter()
+            .filter(|usage| usage["provider"] == "alpha-bridge"
+                && usage["outcome"] == "incomplete_stream")
+            .count(),
+        3
+    );
     let throttled = usages.iter().find(|usage| usage["status"] == 429).unwrap();
     assert_eq!(throttled["endpoint"], "web_search");
     assert!(throttled["resource_usage"].is_null());
@@ -2469,7 +2496,12 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 assert_eq!(usage["resource_usage"], json!({"search_requests":1}));
                 assert_eq!(receivable["amount"], "0.05");
             } else {
-                assert_eq!(usage["outcome"], "invalid_upstream_response");
+                let expected = if usage["provider"] == "alpha-bridge" {
+                    "incomplete_stream"
+                } else {
+                    "invalid_upstream_response"
+                };
+                assert_eq!(usage["outcome"], expected);
                 assert_eq!(receivable["amount"], "0");
             }
         } else if usage["endpoint"] == "responses" {
