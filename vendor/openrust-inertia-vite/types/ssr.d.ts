@@ -3,14 +3,14 @@
  *
  * This module handles SSR rendering during development. Instead of running
  * a separate Node.js SSR server, the Vite dev server exposes an HTTP endpoint
- * that Laravel can call to render pages server-side.
+ * that the application can call to render pages server-side.
  *
  * How it works:
- * 1. Laravel detects that the Vite dev server is running
- * 2. Laravel POSTs the page data to `/__inertia_ssr`
+ * 1. The application detects that the Vite dev server is running
+ * 2. The application POSTs the page data to `/__inertia_ssr`
  * 3. This module loads the SSR entry file via Vite's SSR module loader
  * 4. The entry file's default export is called with the page data
- * 5. The rendered HTML is returned to Laravel
+ * 5. The rendered HTML is returned to the application
  *
  * This approach provides:
  * - Hot Module Replacement (HMR) for SSR code during development

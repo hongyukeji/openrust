@@ -9,11 +9,6 @@
         {
           "line": "1. 在[固定基线](../../project/plans/laravel-rebuild-baseline.md)区分骨架调用点、框架定义与后续修复。对照[验收标准](../../project/conventions.md#对齐审计与缺口闭环)，逐个类型列出上游示例、本仓公开路径、当前调用方及差异。"
         }
-      ],
-      "AGENTS.md": [
-        {
-          "line": "- 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、旧版实现和本仓相邻代码。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。"
-        }
       ]
     }
   },
@@ -72,17 +67,6 @@
           "line": "Derived from `inertia-laravel-rust` 0.1.1 and `inertia-laravel-rust-macros` 0.1.0 respectively. The license below is included in each package."
         }
       ],
-      "vendor/openrust-fortify/stubs/starter/passkeys.NOTICE": [
-        {
-          "line": "@laravel/passkeys 0.4.1"
-        },
-        {
-          "line": "Source: https://github.com/laravel/passkeys/tree/c4ee7572993aadb40c630dedc349fe74cca0c89f"
-        },
-        {
-          "line": "Package metadata: MIT; author Laravel."
-        }
-      ],
       "vendor/openrust-framework/licenses/head-metadata.txt": [
         {
           "line": "Copyright (c) Laravel Holdings Inc."
@@ -138,120 +122,6 @@
   {
     "reason": "真实前端包坐标、安装地址、导入、消费者和对应文档断言。",
     "files": {
-      "docs/en/packages/fortify.md": [
-        {
-          "line": "import { Passkeys } from '@laravel/passkeys';"
-        }
-      ],
-      "docs/en/packages/precognition.md": [
-        {
-          "line": "import { client } from 'laravel-precognition';"
-        }
-      ],
-      "docs/en/packages/reverb.md": [
-        {
-          "line": "Install `laravel-echo` and `pusher-js`. This example connects to a local non-TLS Reverb listener. Set `wsPath` to the configured server path when using a path prefix."
-        },
-        {
-          "line": "import Echo from \"laravel-echo\""
-        }
-      ],
-      "docs/tests/check_fortify.mjs": [
-        {
-          "line": "for(const term of ['Fortify 1.43.0','fortify:install','FortifyResourcesServiceProvider','fortify-options.two-factor-authentication','RateLimiter::for_async','update_from_request','current_password:web','Password::default()','password.reset','/two-factor-challenge','/reset-password','/email/verify/{id}/{hash}','confirmed-password-status','@laravel/passkeys','0.4.1','PasskeyAuthenticatable','Passkeys::use_user_model','/user/passkeys/options','/passkeys/login/options','/passkeys/confirm','PASSKEYS_USER_HANDLE_SECRET','Passkeys::authorize_login_using','AAGUID','Passkeys::use_passkey_model','PasskeyRecord','PasskeyRelation','PasskeysResourcesServiceProvider','passkeys-config','passkeys-migrations','authenticator_icon_light']) assert(article.includes(term),`${lang}: missing ${term}`);"
-        }
-      ],
-      "docs/zh-Hans/packages/fortify.md": [
-        {
-          "line": "import { Passkeys } from '@laravel/passkeys';"
-        }
-      ],
-      "docs/zh-Hans/packages/precognition.md": [
-        {
-          "line": "import { client } from 'laravel-precognition';"
-        }
-      ],
-      "docs/zh-Hans/packages/reverb.md": [
-        {
-          "line": "安装 `laravel-echo` 和 `pusher-js`。以下示例连接本地未启用 TLS 的 Reverb 监听器。配置路径前缀时，将 `wsPath` 设为服务端路径。"
-        },
-        {
-          "line": "import Echo from \"laravel-echo\""
-        }
-      ],
-      "docs/zh-Hant/packages/fortify.md": [
-        {
-          "line": "import { Passkeys } from '@laravel/passkeys';"
-        }
-      ],
-      "docs/zh-Hant/packages/precognition.md": [
-        {
-          "line": "import { client } from 'laravel-precognition';"
-        }
-      ],
-      "docs/zh-Hant/packages/reverb.md": [
-        {
-          "line": "安裝 `laravel-echo` 與 `pusher-js`。下列範例連線到本機未啟用 TLS 的 Reverb 監聽器。設定路徑前綴時，請將 `wsPath` 設為伺服器路徑。"
-        },
-        {
-          "line": "import Echo from \"laravel-echo\""
-        }
-      ],
-      "package-lock.json": [
-        {
-          "line": "\"laravel-vite-plugin\": \"3.2.0\","
-        },
-        {
-          "line": "\"node_modules/laravel-vite-plugin\": {"
-        },
-        {
-          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-vite-plugin/-/laravel-vite-plugin-3.2.0.tgz\","
-        }
-      ],
-      "package.json": [
-        {
-          "line": "\"laravel-vite-plugin\": \"3.2.0\","
-        }
-      ],
-      "resources/js/package-lock.json": [
-        {
-          "line": "\"laravel-vite-plugin\": \"3.2.0\","
-        },
-        {
-          "line": "\"laravel-precognition\": \"^2.1.0\"",
-          "count": 2
-        },
-        {
-          "line": "\"node_modules/laravel-precognition\": {"
-        },
-        {
-          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-precognition/-/laravel-precognition-2.1.1.tgz\","
-        },
-        {
-          "line": "\"node_modules/laravel-vite-plugin\": {"
-        },
-        {
-          "line": "\"resolved\": \"https://registry.npmjs.org/laravel-vite-plugin/-/laravel-vite-plugin-3.2.0.tgz\","
-        }
-      ],
-      "resources/js/package.json": [
-        {
-          "line": "\"laravel-vite-plugin\": \"3.2.0\""
-        }
-      ],
-      "resources/js/vite.config.ts": [
-        {
-          "line": "import assetPlugin from 'laravel-vite-plugin';"
-        }
-      ],
-      "tests/precognition_browser.mjs": [
-        {
-          "line": "const pkg = JSON.parse(await readFile(`${root}/node_modules/laravel-precognition/package.json`, 'utf8'));"
-        },
-        {
-          "line": "const bundle = await build({stdin:{contents:'import {client, createValidator} from \"laravel-precognition\"; window.precognition = {client, createValidator};', resolveDir:root},bundle:true,write:false,format:'iife',platform:'browser'});"
-        }
-      ],
       "tests/reverb_echo.mjs": [
         {
           "line": "await page.addScriptTag({ path: join(modules, \"laravel-echo/dist/echo.iife.js\") });"
@@ -271,11 +141,6 @@
       "vendor/openrust-framework/tests/fixtures/precognition/frontend-package.json": [
         {
           "line": "\"laravel-precognition\": \"^2.0.0\","
-        }
-      ],
-      "vite.config.ts": [
-        {
-          "line": "import assetPlugin from 'laravel-vite-plugin';"
         }
       ]
     }
@@ -384,6 +249,87 @@
       "vendor/openrust-inertia/README.md": [
         {
           "line": "This package derives from [`inertia-laravel-rust`](https://github.com/inertiajs/inertia-laravel-rust) 0.1.1. Application code imports this integration through `openrust::inertia`. The package keeps the pinned upstream version and supports Rust 1.99."
+        }
+      ]
+    }
+  },
+  {
+    "reason": "项目入口引用固定上游基线及补充参考。",
+    "files": {
+      "AGENTS.md": [
+        {
+          "line": "- 设计前按[调研与复用](.agents/project/conventions.md#方案调研与复用)核对成熟实践、`main` 上的相邻代码和回归测试。应用与框架优先对齐[固定版本 Laravel Rust](.agents/project/plans/laravel-rebuild-baseline.md)，先查对应文档、源码和测试，再查本仓实现与消费者。Laravel PHP 仅作补充。"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "交付依赖检查保留检测表达式、固定上游发布名称和隔离反例坐标。",
+    "files": {
+      "tests/delivery_dependencies.py": [
+        {
+          "line": "FORBIDDEN = re.compile(r\"(?<![\\w-])(?:@laravel/|laravel[-_])\", re.I)"
+        },
+        {
+          "line": "\"openrust-precognition-client\": \"laravel-precognition\","
+        },
+        {
+          "line": "for alias in [{\"safe\": \"npm:@laravel/passkeys@1\"}, {\"safe\": {\"package\": \"laravel-rust\"}},"
+        },
+        {
+          "line": "{\"packages\": {\"node_modules/a/node_modules/b\": {\"name\": \"laravel-echo\"}}}]:"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "浏览器协议对照夹具按原始包名选择外部客户端。",
+    "files": {
+      "tests/precognition_browser.mjs": [
+        {
+          "line": "const name = local ? 'openrust-precognition-client' : 'laravel-precognition';"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "派生 Vite 适配器识别外部上游插件提供的占位 origin。",
+    "files": {
+      "vendor/openrust-inertia-vite/dist/index.js": [
+        {
+          "line": "var PLACEHOLDER_ORIGINS = [\"http://__laravel_vite_placeholder__.test\"];"
+        }
+      ]
+    }
+  },
+  {
+    "reason": "派生包保留原始项目网址、维护者与固定上游发布来源。",
+    "files": {
+      "vendor/openrust-inertia-vite/package.json": [
+        {
+          "line": "\"Pascal Baljet <pascal@laravel.com>\""
+        }
+      ],
+      "vendor/openrust-precognition-client/NOTICE.md": [
+        {
+          "line": "laravel-precognition 2.1.1 (MIT)"
+        },
+        {
+          "line": "https://github.com/laravel/precognition/tree/de0dc85120f99f3079658bdb8cfeb3fc1c0faec0"
+        },
+        {
+          "line": "https://registry.npmjs.org/laravel-precognition/-/laravel-precognition-2.1.1.tgz"
+        }
+      ],
+      "vendor/openrust-precognition-client/package.json": [
+        {
+          "line": "\"homepage\": \"https://github.com/laravel/precognition\","
+        },
+        {
+          "line": "\"url\": \"https://github.com/laravel/precognition\""
+        },
+        {
+          "line": "\"author\": \"Laravel\","
         }
       ]
     }

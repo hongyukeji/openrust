@@ -8,7 +8,7 @@
  *    boilerplate glob code in every project.
  *
  * 2. **SSR dev server** - During development, wraps the SSR entry file with server bootstrap
- *    code and exposes an HTTP endpoint that Laravel can call to render pages server-side.
+ *    code and exposes an HTTP endpoint that the application can call to render pages server-side.
  *    This eliminates the need to run a separate Node.js SSR server during development.
  *
  * The plugin is framework-agnostic - it detects which Inertia adapter (Vue, React, Svelte)

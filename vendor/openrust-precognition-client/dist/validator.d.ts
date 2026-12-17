@@ -14,7 +14,7 @@ export declare const createValidator: (callback: ValidationCallback, initialData
  */
 export declare const toSimpleValidationErrors: (errors: ValidationErrors | SimpleValidationErrors) => SimpleValidationErrors;
 /**
- * Normalise the validation errors as Laravel formatted errors.
+ * Normalise the validation errors to the standard validation format.
  */
 export declare const toValidationErrors: (errors: ValidationErrors | SimpleValidationErrors) => ValidationErrors;
 /**

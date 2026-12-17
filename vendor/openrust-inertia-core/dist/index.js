@@ -2899,7 +2899,7 @@ var Response = class _Response {
     return Array.from(newRescued);
   }
   /**
-   * By default, the Laravel adapter shares validation errors via Inertia::always(),
+   * By default, the server adapter shares validation errors via Inertia::always(),
    * so responses always include errors, even when empty. Components like
    * InfiniteScroll and WhenVisible, as well as loading deferred props,
    * perform async requests that should practically never reset errors.

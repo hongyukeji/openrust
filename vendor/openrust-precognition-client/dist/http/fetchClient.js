@@ -2,7 +2,7 @@ import { HttpResponseError, HttpCancelledError, HttpNetworkError } from './error
 import { buildUrl } from './url.js';
 import { hasFiles } from '../form.js';
 /**
- * Get the X-Requested-With header from Laravel's bootstrap config if available.
+ * Get the X-Requested-With header from the application bootstrap config if available.
  */
 function getAjaxHeader() {
     if (typeof window === 'undefined') {
@@ -107,7 +107,7 @@ export function createFetchClient(options = {}) {
             const url = buildUrl(config.url, config.baseURL, config.params);
             const method = config.method.toUpperCase();
             const headers = {};
-            // Inherit X-Requested-With from Laravel's bootstrap config if available
+            // Inherit X-Requested-With from the application bootstrap config if available
             const ajaxHeader = getAjaxHeader();
             if (ajaxHeader) {
                 headers['X-Requested-With'] = ajaxHeader;

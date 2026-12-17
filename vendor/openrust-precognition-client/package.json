@@ -1,9 +1,8 @@
 {
   "name": "openrust-precognition-client",
   "version": "2.1.1",
-  "description": "Laravel Precognition.",
+  "description": "Client-side helpers for request prevalidation.",
   "keywords": [
-    "laravel",
     "precognition"
   ],
   "homepage": "https://github.com/laravel/precognition",

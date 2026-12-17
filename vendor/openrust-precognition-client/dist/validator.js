@@ -409,7 +409,7 @@ export const toSimpleValidationErrors = (errors) => {
     }), {});
 };
 /**
- * Normalise the validation errors as Laravel formatted errors.
+ * Normalise the validation errors to the standard validation format.
  */
 export const toValidationErrors = (errors) => {
     return Object.keys(errors).reduce((carry, key) => ({
