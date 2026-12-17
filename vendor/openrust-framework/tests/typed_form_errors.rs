@@ -114,6 +114,14 @@ fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     });
     router.post("/booking", book);
     router.post("/booking/explicit", explicit_form);
+    router.post("/booking/wrapped", |input: Valid<Booking>| async move {
+        explicit_form(input).await.map_err(openrust::Error::from)
+    });
+    router.post("/booking/conflict", |input: Valid<Booking>| async move {
+        explicit_form(input)
+            .await
+            .map_err(|error| openrust::Error::new(409, error))
+    });
     router.post("/booking/unscoped", unscoped);
     router.post("/booking/legacy", legacy);
     router.post("/booking/redirect", redirect_with_errors);
@@ -290,6 +298,13 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             Some("Room is unavailable."),
         ),
         (
+            "/booking/wrapped",
+            r#"{"starts_on":"today","_form":"row-9"}"#,
+            "desk",
+            "starts_on",
+            Some("Wrong venue."),
+        ),
+        (
             "/booking/explicit",
             r#"{"starts_on":"today","_form":"row-9"}"#,
             "desk",
@@ -398,6 +413,16 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         }
     }
 
+    let conflict = send(
+        address,
+        "POST",
+        "/booking/conflict",
+        r#"{"starts_on":"today"}"#,
+        "Accept: application/json\r\n",
+        409,
+    )
+    .await;
+    assert!(json_body(&conflict).get("errors").is_none());
     let typed = (
         "/booking/explicit",
         r#"{"starts_on":"today","password":"hidden"}"#,
