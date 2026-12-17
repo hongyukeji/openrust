@@ -249,6 +249,61 @@ async fn uses_trusted_proxy_metadata_without_changing_the_route_path() {
 }
 
 #[tokio::test]
+async fn validates_direct_and_trusted_authorities_before_building_urls() {
+    let (address, server) = start(&["REMOTE_ADDR"], TrustedProxyHeaders::DEFAULT).await;
+    for host in ["[2001:db8::1]:65535", "edge_1.test:1"] {
+        let direct = request_with_host(address, "/probe", host, "", 200).await;
+        let forwarded = request(
+            address,
+            "/probe",
+            &format!("X-Forwarded-Host: {host}\r\n"),
+            200,
+        )
+        .await;
+        assert_eq!(direct["url"], format!("http://{host}/probe"));
+        assert_eq!(forwarded["url"], direct["url"]);
+    }
+    for host in [
+        "[invalid]",
+        "[127.0.0.1]",
+        "bad!host",
+        "user@edge.test",
+        "edge.test:65536",
+        "edge.test:000080",
+        "edge.test:+80",
+    ] {
+        request_with_host(address, "/probe", host, "", 400).await;
+        request(
+            address,
+            "/probe",
+            &format!("X-Forwarded-Host: {host}\r\n"),
+            400,
+        )
+        .await;
+    }
+    for port in ["0", "65536", "000080", "+80"] {
+        request(
+            address,
+            "/probe",
+            &format!("X-Forwarded-Port: {port}\r\n"),
+            400,
+        )
+        .await;
+    }
+    server.abort();
+    let (address, server) = start(&["10.0.0.0/8"], TrustedProxyHeaders::DEFAULT).await;
+    let direct = request(
+        address,
+        "/probe",
+        "X-Forwarded-Host: [invalid]\r\nX-Forwarded-Port: 65536\r\n",
+        200,
+    )
+    .await;
+    assert_eq!(direct["url"], "http://backend.test/probe");
+    server.abort();
+}
+
+#[tokio::test]
 async fn wildcard_only_trusts_the_connected_proxy() {
     let policies: [&[&str]; 2] = [&["*", "198.51.100.0/24"], &["**", "198.51.100.0/24"]];
     for proxies in policies {
