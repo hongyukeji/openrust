@@ -144,7 +144,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data.0.resource", "reports");
+        .assert_json_path("data.1.resource", "reports");
     db.statement(
         "DELETE FROM admin_role_permissions WHERE ability='report.view_any'",
         &[],
@@ -155,7 +155,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data", json!([]));
+        .assert_json_path("data", json!([{"resource":"menus","label":"菜单设置"},{"resource":"roles","label":"角色管理"}]));
     let next = login.json()["data"]["csrf_token"]
         .as_str()
         .unwrap()
@@ -277,6 +277,58 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_status(409);
     let reader = Client::login(&mut app, "reader@example.test").await;
+    let layout = json!({"items":[{"resource":"reports","label":"报表","group":"统计"},{"resource":"roles","label":"角色","group":"系统"},{"resource":"menus","label":"导航","group":"系统"}]});
+    app.call(reader.request("PUT", "menus", layout.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("PUT", "menus", layout.clone()))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request(
+        "PUT",
+        "menus",
+        json!({"items":[{"resource":"unknown","label":"未登记"}]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
+    app.call(admin.request(
+        "PUT",
+        "menus",
+        json!({"items":[layout["items"][0],layout["items"][0]]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(422);
+    app.call(admin.request("GET", "menus", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data", &layout["items"]);
+    app.call(admin.request(
+        "PUT",
+        "menus",
+        json!({"items":[{"resource":"reports","label":"月报"}]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    app.call(admin.request("GET", "menus", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path(
+            "data",
+            json!([{"resource":"reports","label":"月报"},layout["items"][1],layout["items"][2]]),
+        );
+    assert_eq!(
+        db.table("admin_menus")
+            .where_null("resource")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
     let members = app
         .call(admin.request("GET", "roles/2/users?page=1", json!({})))
         .await
@@ -292,7 +344,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     app.call(reader.request("GET", "menus", json!({})))
         .await
         .unwrap()
-        .assert_json_path("data.0.resource", "reports");
+        .assert_json_path("data", json!([{"resource":"reports","label":"月报"}]));
     app.call(reader.request("PUT", "roles/1/users/2", json!({})))
         .await
         .unwrap()

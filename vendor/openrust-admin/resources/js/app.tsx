@@ -151,27 +151,65 @@ function Admin() {
     </section></main>
 }
 
+type MenuItem = {resource: string; label: string; group?: string}
+
+function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise<void>}) {
+    const { message } = App.useApp()
+    const [saving, setSaving] = useState(false)
+    return <Form initialValues={{items:menus}} layout="vertical" onFinish={async values => {
+        setSaving(true)
+        try {
+            await request('menus','PUT',values)
+            await reload()
+            message.success('菜单已保存')
+        } catch(e) {message.error((e as Error).message)}
+        finally {setSaving(false)}
+    }}>
+        <Form.List name="items">{(fields, {move}) => fields.map(({key,name}) => <Space wrap key={key} align="baseline">
+            <Form.Item name={[name,'resource']} label="资源"><Input readOnly/></Form.Item>
+            <Form.Item name={[name,'label']} label="菜单名称" rules={[{required:true,whitespace:true,message:'请输入名称'}]}><Input maxLength={100}/></Form.Item>
+            <Form.Item name={[name,'group']} label="分组"><Input maxLength={100} placeholder="留空为顶级菜单" allowClear/></Form.Item>
+            <Button disabled={!name} onClick={() => move(name, name-1)}>上移</Button>
+            <Button disabled={name===fields.length-1} onClick={() => move(name, name+1)}>下移</Button>
+        </Space>)}</Form.List>
+        <Button type="primary" htmlType="submit" loading={saving}>保存菜单</Button>
+    </Form>
+}
+
 function Dashboard() {
     const [schema, setSchema] = useState<Schema>()
-    const [menus, setMenus] = useState<{ resource: string; label: string }[]>([])
+    const [menus, setMenus] = useState<MenuItem[]>([])
     const [abilities, setAbilities] = useState<string[]>()
     const [error, setError] = useState('')
+    async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
     useEffect(() => {
-        request<typeof menus>('menus').then(r => setMenus(r.data)).catch(e => setError(e.message))
+        loadMenus().catch(e => setError(e.message))
         request<{abilities:string[]}>('me').then(r => setAbilities(r.data.abilities)).catch(e => setError(e.message))
-        if (resource && resource !== 'roles') request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation = abilities?.includes('admin.roles.manage') ? [...menus, {resource:'roles',label:'角色管理'}] : menus
+    const navigation = menus
+    const link = (item: MenuItem) => ({ key:item.resource, label:<a href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</a> })
+    const groups = new Map<string, ReturnType<typeof link>[]>()
+    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href="/admin">工作台</a>}]
+    for (const item of navigation) {
+        if (!item.group) { items.push(link(item)); continue }
+        if (!groups.has(item.group)) {
+            const children: ReturnType<typeof link>[] = []
+            groups.set(item.group, children)
+            items.push({key:`group:${item.group}`, label:item.group, children})
+        }
+        groups.get(item.group)!.push(link(item))
+    }
     return <Layout style={{ minHeight: '100vh' }}>
         <Layout.Sider breakpoint="lg" collapsedWidth={0} width={220}>
             <div className="brand">OpenRust Admin</div>
-            <Menu theme="dark" selectedKeys={[resource]} items={[
-                {key:'', label:<a href="/admin">工作台</a>}, ...navigation.map(item => ({key:item.resource,label:<a href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</a>})),
-            ]}/>
+            <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
             <header><Typography.Title level={3}>{navigation.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><SignOut/></header>
-            {error ? <Alert type="error" title={error}/> : resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
+            {error ? <Alert type="error" title={error}/> : resource === 'menus' && abilities ?
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
+                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
                 <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</Button>)}</Space>}
         </Layout.Content>
     </Layout>

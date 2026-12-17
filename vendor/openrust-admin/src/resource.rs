@@ -123,20 +123,26 @@ pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, Http
     Ok(allowed)
 }
 
-pub(crate) fn menus(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move {
-        let gate = Gate::for_request(request).await?;
-        let mut items = Vec::new();
-        for (path, entry) in App::make::<Registry>().await?.entries() {
-            if gate
-                .allows(&format!("{}.view_any", entry.ability), &[])
-                .await?
-            {
-                items.push(json!({"resource":path,"label":entry.label}));
-            }
+pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
+    let gate = Gate::for_request(request).await?;
+    let mut items = BTreeMap::new();
+    for (path, entry) in App::make::<Registry>().await?.entries() {
+        if gate
+            .allows(&format!("{}.view_any", entry.ability), &[])
+            .await?
+        {
+            items.insert(path.to_owned(), entry.label.to_owned());
         }
-        Response::json(StatusCode::OK, ApiResult::success(items))
-    })
+    }
+    for (path, label, ability) in [
+        ("roles", "角色管理", "admin.roles.manage"),
+        ("menus", "菜单设置", "admin.menus.manage"),
+    ] {
+        if gate.allows(ability, &[]).await? {
+            items.insert(path.into(), label.into());
+        }
+    }
+    Ok(items)
 }
 
 pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {

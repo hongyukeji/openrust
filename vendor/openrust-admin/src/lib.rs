@@ -8,6 +8,7 @@ use openrust::{
 };
 use serde_json::json;
 
+mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod resource;
@@ -60,9 +61,11 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
         role_api::routes(router);
         router.get("/me", me).name("admin.api.me");
+        router.get("/menus", menus::index).name("admin.api.menus");
         router
-            .get("/menus", resource::menus)
-            .name("admin.api.menus");
+            .put("/menus", menus::save)
+            .name("admin.api.menus.update")
+            .can("admin.menus.manage", &[]);
         Ok(())
     })
 }
