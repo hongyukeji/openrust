@@ -331,6 +331,32 @@ async fn named_store() -> (TestApp, cache::TypedRepository) {
 }
 
 #[tokio::test]
+async fn ordinary_batch_counter_and_flush_invalidate_memo_hits_and_misses() -> openrust::Result<()>
+{
+    let (app, store) = named_store().await;
+    app.app()
+        .scope(async {
+            let memo = cache::memo()?;
+            let ttl = Duration::from_secs(60);
+            store.put("a", 1, ttl).await?;
+            let batch = || memo.many::<i64>(["a", "b", "a"]);
+            assert_eq!(batch().await?, [Some(1), None, Some(1)]);
+            store.put_many([("a", 2), ("b", 3)], ttl).await?;
+            assert_eq!(batch().await?, [Some(2), Some(3), Some(2)]);
+            assert_eq!(store.increment("a", 5).await?, Some(7));
+            assert_eq!(store.decrement("b", 1).await?, Some(2));
+            assert_eq!(batch().await?, [Some(7), Some(2), Some(7)]);
+            store.flush().await?;
+            assert_eq!(batch().await?, [None, None, None]);
+            assert_eq!(store.increment_or_add("a", 4, ttl).await?, 4);
+            assert!(store.add("b", 9, ttl).await?);
+            assert_eq!(batch().await?, [Some(4), Some(9), Some(4)]);
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn named_memo_tracks_the_calling_scope_and_ordinary_writes() -> openrust::Result<()> {
     let (app, store) = named_store().await;
     let memo = store.memo();
