@@ -866,6 +866,49 @@ fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 #[tokio::test]
+async fn signed_local_put_uses_the_configured_upload_limit() {
+    use openrust::{
+        http::middleware::{LimitBody, LimitUploads},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([
+            ("app".into(), json!({"url":"http://localhost","key":"a".repeat(32),"locale":"en"})),
+            ("filesystems".into(), json!({"default":"local","disks":{"local":{"driver":"local","root":"private","serve":true},"custom":{"driver":"local","root":"custom"}}})),
+        ].into())).with_middleware(|middleware, _| {
+            middleware.append(Arc::new(LimitBody::bytes(4)));
+            middleware.append(Arc::new(LimitUploads::bytes(8)));
+        }).with_route_files(Routing::default().routes(|router: &mut Router| {
+            router.get("/links", local_links);
+            router.put("/ordinary", |mut request: Request| async move {
+                request.body_bytes().await.map(|_| "ok")
+            });
+            Ok(())
+        }))
+    }).unwrap();
+    app.boot().await.unwrap();
+    app.app().freeze_second();
+    let links = app.get("/links").await.unwrap();
+    let document = links.assert_ok().json();
+    let upload = document["upload"].as_str().unwrap();
+    for (url, body, status) in [
+        ("/ordinary", "12345", 413),
+        (upload, "12345678", 204),
+        (upload, "123456789", 413),
+    ] {
+        let request = http::Request::put(url)
+            .header("content-length", body.len())
+            .body(Body::from(body))
+            .unwrap();
+        app.call(request).await.unwrap().assert_status(status);
+    }
+    assert_eq!(
+        std::fs::read(app.root().join("private").join(SIGNED_FILE)).unwrap(),
+        b"12345678"
+    );
+}
+
+#[tokio::test]
 async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     let root = std::env::temp_dir().join(format!("signed-files-{:016x}", fastrand::u64(..)));
     let root_guard = TestRoot(root.clone());
