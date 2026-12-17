@@ -298,6 +298,8 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 
 `testing_request_identity` 的 4 项分别在默认数组会话、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 通过。每个并行用例使用独立会话表，消除共享建表竞争。覆盖类型化与动态身份、重定向和克隆请求，以及测试身份没有写入持久登录字段。原生用户提供器的三库验证见[最低工具链账本](../rel-v01-msrv.md)。日志位于 `target/tmp/rel-v01-linux-tools/request-identity.log`。
 
+基于 `a5bb402b1`，同一环境通过 `validation_database_exclusion` 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项，覆盖实际路由模型绑定、当前守卫的自定义主键和校验排除。授权 HTTP 消费者在三库各通过 1 项，另通过 2 项授权决策与事件。MySQL 和 PostgreSQL 专项为对应 URL 设置必需标志，以确认测试连接了隔离数据库。应用骨架的 `typed_auth_configuration` 7 项通过。框架的 `derived_authenticatable` 2 项、`broadcasting` 14 项、`test_response_auth` 7 项通过，覆盖 HTTP、Artisan 广播及会话身份。日志位于 `target/tmp/rel-v01-linux-tools/` 下的 `validation-exclusion.log` 和 `authorization-three-db.log`。
+
 ## 类型化策略属性与授权前置钩子
 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的授权教程及 `macros/http/src/policy.rs`。通过 `openrust::auth::policy` 检查类型自身 impl 中的能力签名、统一用户类型和异步 Send。一次声明同步 `before`，可接收能力名称。已认证用户得到 `Some(bool)` 时短路，`None` 执行动作。访客跳过钩子，由参数是否允许 `Option<&User>` 决定分派。沿用 `Ability`、`Decision`、`Access` 与实际请求认证。宏为既有决定类型转换提前返回，不要求旧 Decision 实现新增方法，也不自动注册命名 Gate。 [固定策略宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/http/src/policy.rs)
