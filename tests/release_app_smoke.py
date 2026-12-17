@@ -1,4 +1,4 @@
-"""用已链接的应用或默认独立部署 ZIP 验证隔离 SQLite、命令入口和真实 HTTP。"""
+"""用已链接的应用或默认独立部署归档验证隔离 SQLite、命令入口和真实 HTTP。"""
 import json
 from contextlib import closing
 import os
@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -95,8 +96,12 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
                 shutil.copytree(root / folder, base / folder)
             shutil.copyfile(root / ".env.example", base / ".env.example")
         else:
-            with zipfile.ZipFile(archive) as release:
-                release.extractall(base)
+            if archive.name.endswith(".tar.gz"):
+                with tarfile.open(archive, "r:gz") as release:
+                    release.extractall(base, filter="data")
+            else:
+                with zipfile.ZipFile(archive) as release:
+                    release.extractall(base)
             executable = base / ("main.exe" if os.name == "nt" else "main")
             if os.name != "nt":
                 executable.chmod(0o755)
@@ -248,7 +253,7 @@ if __name__ == "__main__":
         scratch = project_tmp
     with tempfile.TemporaryDirectory(dir=scratch, prefix="release-app-") as stage:
         fresh = sys.argv[1] == "--fresh"
-        archive = Path(sys.argv[-1]).resolve(strict=True) if sys.argv[1] == "--zip" else None
+        archive = Path(sys.argv[-1]).resolve(strict=True) if sys.argv[1] in ("--zip", "--tar.gz") else None
         standalone = sys.argv[1] == "--standalone" or archive is not None
         executable = None
         if fresh:
