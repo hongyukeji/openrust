@@ -60,6 +60,60 @@ fn send_signal(signal: CommandSignal) {
     assert_ne!(sent, 0, "{}", std::io::Error::last_os_error());
 }
 
+#[cfg(unix)]
+#[test]
+fn sigterm_returns_to_default_after_the_last_subscription() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let result = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "isolated_subscription_driver",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.signal(), Some(libc::SIGTERM), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("released-last-subscription"),
+        "{result:?}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "由父测试核对最后一次 SIGTERM 的默认终止行为"]
+async fn isolated_subscription_driver() {
+    use openrust::console::unix::signal;
+    use tokio::signal::unix::SignalKind;
+
+    let mut first = signal(SignalKind::terminate()).unwrap();
+    let mut second = signal(SignalKind::terminate()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        send_signal(PRIMARY);
+        assert_eq!(
+            tokio::join!(first.recv(), second.recv()),
+            (Some(()), Some(()))
+        );
+        let waiting = tokio::spawn(async move { first.recv().await });
+        tokio::task::yield_now().await;
+        waiting.abort();
+        assert!(waiting.await.unwrap_err().is_cancelled());
+        send_signal(PRIMARY);
+        assert_eq!(second.recv().await, Some(()));
+        drop(second);
+        let mut renewed = signal(SignalKind::terminate()).unwrap();
+        send_signal(PRIMARY);
+        assert_eq!(renewed.recv().await, Some(()));
+        drop(renewed);
+    })
+    .await
+    .unwrap();
+    eprintln!("released-last-subscription");
+    send_signal(PRIMARY);
+    panic!("最后一个订阅结束后 SIGTERM 未终止进程");
+}
+
 #[derive(Default)]
 struct Observed {
     events: Mutex<Vec<(&'static str, String)>>,
