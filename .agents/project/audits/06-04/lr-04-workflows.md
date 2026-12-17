@@ -1,5 +1,9 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 租约冲突后重试前的排期变化
+
+`cargo test --locked -p openrust-framework --lib workflow::advance::unit_tests` 通过 3 项。内存仓储返回 `Advanced::Held` 后，将原排期延后 1 纳秒。旧通知不再入队，新排期和即时通知均尝试派发并返回预设的 `UnknownConnection`。取消后两类通知均停止，步骤记录为空。
+
 ## 2026-12-18 批次计数与事件
 
 macOS arm64，Rust 1.100.0。`59fea53c8`、`c365f6d53` 使用 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 运行 `cargo test --locked -p openrust --test migrations --test job_batches -- artisan_migrations_use_a_real_ dispatches_and_tracks_batches_on_ --test-threads=1`，两组各通过 3 项。先跑批次再复用数据库跑迁移曾因残留 `job_batch_jobs` 失败，补全迁移夹具清表清单后按原顺序通过。总数和失败数到达 2,147,483,647 后再增加一项均被拒绝，回读整条记录一致。覆盖完成事件、重试失败回滚、重新派发、批次 JSON 和 UTC 时间戳。`typed_queue_job` 中 `runs_jobs_executes_single_attempt_and_callbacks_without_queue` 另验 `u64::MAX` 的模拟回调。

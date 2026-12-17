@@ -380,12 +380,12 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] LR-04 运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约冲突后重试通知遇到取消和改期时的队列计数。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 验证工作流调度错误链、损坏载荷首次失败和三库恢复。[记录](audits/06-04/lr-04-workflows.md)
-- [ ] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。
 - [x] LR-04 运行 declared_model_updates_dispatch_through_http_and_independent_worker，验证监听器损坏载荷不重试。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [x] LR-04 执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
-- [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。
+- [x] LR-04 验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [x] LR-04 执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [x] LR-04 运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。[记录](audits/06-04/lr-04-workflows.md)
 - [x] LR-04 运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。[记录](audits/06-04/lr-04-workflows.md)
@@ -396,7 +396,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。
 - [x] LR-04 验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。[记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。[记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04：验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。
+- [x] LR-04 验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。[记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证单机 Redis 空闲探活、READONLY 后重连可写节点、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。[记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。[记录](audits/06-04/lr-04-cache-native.md)
 
