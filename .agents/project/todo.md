@@ -607,7 +607,6 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
-- [ ] Webhook 提示任务：待验证 Worker 终态失败、超时及重复失败回调的状态保护。[接收账本](audits/webhooks/receiver.md)
 - [ ] Webhook 共享请求快照：待比对默认与自定义 HTTP 入口的原文、请求目标、414／431 无副作用和读取失败路径。[接收账本](audits/webhooks/receiver.md)
 - [ ] Webhook 原始方法与请求目标预算已开发，待实测控制器和手动处理器的方法覆盖、431／414／413／400、拒绝观测及拒绝后无验签、无提示、无收件和无派发。 [开发记录](audits/webhooks/receiver.md)
 - [x] WH-00 三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
