@@ -56,6 +56,189 @@ async fn manager() -> (TestApp, Arc<CacheManager>) {
     (app, manager)
 }
 
+fn configure_lazy(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_config(|_, _| {
+        Ok([(
+            "cache".into(),
+            json!({"default":"reports","stores":{"reports":{"driver":"project"}}}),
+        )]
+        .into())
+    })
+}
+
+#[derive(Default)]
+struct Attempt {
+    calls: AtomicUsize,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+async fn lazy_store(attempt: Arc<Attempt>, fail_first: bool) -> (TestApp, Arc<Repository>) {
+    let mut app = TestApp::create(|builder| {
+        configure_lazy(builder).with_services(move |services| {
+            services.cache().extend_value("project", move |_, _| {
+                let attempt = attempt.clone();
+                async move {
+                    if attempt.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                        attempt.started.notify_one();
+                        attempt.release.notified().await;
+                        if fail_first {
+                            return Err(openrust::fail("首次初始化失败"));
+                        }
+                    }
+                    Ok(ArrayStore::new())
+                }
+            });
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let store = app
+        .app()
+        .container()
+        .make::<CacheManager>()
+        .unwrap()
+        .store(None)
+        .unwrap();
+    (app, store)
+}
+
+#[tokio::test]
+async fn lazy_driver_shares_results_and_survives_all_waiters_cancelling() {
+    for (fail, cancel) in [(false, false), (true, false), (false, true)] {
+        let attempt = Arc::new(Attempt::default());
+        let (_app, store) = lazy_store(attempt.clone(), fail).await;
+        let mut first = Box::pin(store.get("a"));
+        tokio::select! {
+            result = &mut first => panic!("工厂提前返回 {result:?}"),
+            _ = attempt.started.notified() => {}
+        }
+        let mut second = Box::pin(store.get("b"));
+        std::future::poll_fn(|cx| {
+            assert!(second.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        if cancel {
+            drop((first, second));
+            attempt.release.notify_one();
+        } else {
+            attempt.release.notify_one();
+            let (a, b) = tokio::join!(first, second);
+            assert_eq!(a.is_err(), fail);
+            assert_eq!(b.is_err(), fail);
+        }
+        assert_eq!(store.get("c").await.unwrap(), None);
+        assert_eq!(
+            attempt.calls.load(Ordering::SeqCst),
+            if fail { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn lazy_driver_retries_after_the_initial_runtime_stops() {
+    let runtime = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    };
+    let attempt = Arc::new(Attempt::default());
+    let first = runtime();
+    let (_app, store) = first.block_on(lazy_store(attempt.clone(), false));
+    first.block_on(async {
+        tokio::select! {
+            result = store.get("a") => panic!("工厂提前返回 {result:?}"),
+            _ = attempt.started.notified() => {}
+        }
+    });
+    drop(first);
+    runtime().block_on(async {
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), store.get("b"))
+                .await
+                .unwrap()
+                .unwrap(),
+            None
+        );
+        assert_eq!(attempt.calls.load(Ordering::SeqCst), 2);
+    });
+}
+
+#[tokio::test]
+async fn lazy_driver_and_service_detect_cycles_and_retry_in_the_same_application() {
+    use openrust::contracts::container::BindingResolutionError;
+    struct Report;
+    for concurrent in [false, true] {
+        let calls = Arc::new(AtomicUsize::default());
+        let counter = calls.clone();
+        let mut app = TestApp::create(|builder| {
+            configure_lazy(builder).with_services(move |services| {
+                let ready = Arc::new(tokio::sync::Barrier::new(if concurrent { 2 } else { 1 }));
+                let gate = ready.clone();
+                let service_calls = AtomicUsize::default();
+                services.singleton(move |container| {
+                    let gate = gate.clone();
+                    let initial = service_calls.fetch_add(1, Ordering::SeqCst) == 0;
+                    Box::pin(async move {
+                        if initial {
+                            gate.wait().await;
+                        }
+                        let manager = container.make::<CacheManager>()?;
+                        manager
+                            .store(None)
+                            .unwrap()
+                            .get("report")
+                            .await
+                            .map_err(|error| BindingResolutionError::FactoryFailed {
+                                service: "Report",
+                                source: Box::new(error),
+                            })?;
+                        Ok(Report)
+                    })
+                });
+                services
+                    .cache()
+                    .extend_value("project", move |container, _| {
+                        let ready = ready.clone();
+                        let initial = counter.fetch_add(1, Ordering::SeqCst) == 0;
+                        async move {
+                            if initial {
+                                ready.wait().await;
+                                container.resolve::<Report>().await?;
+                            }
+                            Ok(ArrayStore::new())
+                        }
+                    });
+            })
+        })
+        .unwrap();
+        app.boot().await.unwrap();
+        let container = app.app().container();
+        let store = container
+            .make::<CacheManager>()
+            .unwrap()
+            .store(None)
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            if concurrent {
+                let (service, driver) =
+                    tokio::join!(container.resolve::<Report>(), store.get("report"));
+                assert!(service.is_err() && driver.is_err());
+            } else {
+                assert!(store.get("report").await.is_err());
+            }
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            container.resolve::<Report>().await.unwrap();
+            assert_eq!(store.get("report").await.unwrap(), None);
+            assert_eq!(calls.load(Ordering::SeqCst), 2);
+        })
+        .await
+        .unwrap();
+    }
+}
+
 #[tokio::test]
 async fn custom_driver_lifetime_dispatch_and_named_configuration() {
     let (app, manager) = manager().await;
