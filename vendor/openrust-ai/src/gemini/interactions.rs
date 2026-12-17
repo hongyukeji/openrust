@@ -71,6 +71,9 @@ pub(super) async fn stream_step(
                 break;
             }
             let mut event: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
+            if frame.event == "error" || !event["error"].is_null() {
+                Err(super::stream_error(&event["error"]))?;
+            }
             match event["event_type"].as_str().unwrap_or(&frame.event) {
                 "interaction.created" if id.is_none() => {
                     id = Some(event["interaction"]["id"].as_str().filter(|id| !id.is_empty()).ok_or(AiError::InvalidResponse)?.into());

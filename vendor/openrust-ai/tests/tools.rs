@@ -3016,6 +3016,19 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
         .filter(|line| !line.contains("\"event_type\":\"interaction.completed\""))
         .collect::<Vec<_>>()
         .join("\n");
+    let conflicting = |prefix: &str, error: Value| {
+        let end = json!({"event_type":"interaction.completed","interaction":{
+            "id":"fixture","status":"requires_action"},"error":error});
+        (
+            "text/event-stream",
+            format!("{incomplete}\n{prefix}data: {end}\n\n"),
+        )
+    };
+    let marked_error = conflicting("event: error\n", Value::Null);
+    let embedded_error = conflicting(
+        "",
+        json!({"status":"PERMISSION_DENIED","message":"private Gemini detail"}),
+    );
     let failure = (
         "text/event-stream",
         format!(
@@ -3036,6 +3049,8 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
             completed,
             structured,
             ("text/event-stream", incomplete),
+            marked_error,
+            embedded_error,
             failure,
             ("application/json", json!({"status":"completed","steps":[
                 {"type":"google_search_call","id":"search_1","arguments":{"queries":["fixture query"]}},
@@ -3138,7 +3153,7 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                     "verified"
                 })?;
                 Route::get("/interaction-stream-failure", || async {
-                    for expected in [AiError::InvalidResponse, AiError::ProviderOverloaded(503)] {
+                    for expected in [AiError::InvalidResponse, AiError::InvalidResponse, AiError::ProviderStatus(403), AiError::ProviderOverloaded(503)] {
                         let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                         let mut stream = agent("")
                             .with_tools(vec![tool.clone()])
@@ -3194,8 +3209,8 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
     app.get("/interaction-stream-failure").await?.assert_ok();
     app.get("/interaction-search").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 7);
-    assert_eq!(requests[6]["tools"], json!([{"type":"google_search"}]));
+    assert_eq!(requests.len(), 9);
+    assert_eq!(requests[8]["tools"], json!([{"type":"google_search"}]));
     assert_eq!(requests[0]["tools"], json!([{"type":"google_search"}]));
     for request in &requests[1..3] {
         assert_eq!(request["tools"][0], json!({"type":"google_search"}));
@@ -3210,7 +3225,7 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
         json!(["name"])
     );
     assert!(
-        requests[..6]
+        requests[..8]
             .iter()
             .all(|request| request["stream"] == true && request["store"] == false)
     );
