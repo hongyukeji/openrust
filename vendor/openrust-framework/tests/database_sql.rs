@@ -3661,6 +3661,70 @@ async fn mysql_read_write_routing_recovers_after_a_server_disconnect() {
 }
 
 #[tokio::test]
+async fn postgres_recovers_after_a_server_disconnect_without_replaying_a_transaction() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_RECONNECT_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_RECONNECT").is_none());
+        return;
+    };
+    let root = Root::new();
+    let db = manager(
+        &root,
+        json!({"default":"writer","connections":{
+            "writer":{"url":url,"max_connections":1,"acquire_timeout":3},
+            "control":{"url":url,"max_connections":1,"acquire_timeout":3}
+        }}),
+    );
+    let writer = db.default_connection().unwrap();
+    let control = db.connection(Some("control")).unwrap();
+    assert!(writer.uses_native_driver());
+    let backend_query = "SELECT pg_backend_pid()";
+    let terminate = "SELECT pg_terminate_backend($1::integer, 3000)";
+    let original = writer.scalar(backend_query, &[]).await.unwrap();
+    assert_eq!(
+        control
+            .scalar(terminate, std::slice::from_ref(&original))
+            .await
+            .unwrap(),
+        true.into()
+    );
+    let replacement = writer.scalar(backend_query, &[]).await.unwrap();
+    assert_ne!(replacement, original);
+
+    writer
+        .statement(
+            "CREATE TABLE reconnect_transaction_probe (id INTEGER PRIMARY KEY)",
+            &[],
+        )
+        .await
+        .unwrap();
+    let mut transaction = writer.begin_transaction().await.unwrap();
+    transaction
+        .statement("INSERT INTO reconnect_transaction_probe VALUES (1)", &[])
+        .await
+        .unwrap();
+    let active = transaction.scalar(backend_query, &[]).await.unwrap();
+    assert_eq!(
+        control
+            .scalar(terminate, std::slice::from_ref(&active))
+            .await
+            .unwrap(),
+        true.into()
+    );
+    assert!(transaction.scalar(backend_query, &[]).await.is_err());
+    drop(transaction);
+
+    assert_ne!(writer.scalar(backend_query, &[]).await.unwrap(), active);
+    assert_eq!(
+        writer
+            .table("reconnect_transaction_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
 async fn mysql_retries_a_nested_deadlock_from_the_outer_transaction() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Notify;

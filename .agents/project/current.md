@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 已补验 PostgreSQL 18.7 原生连接的空闲断连、活动事务失败、数据回滚及后续会话恢复。WSL2、Rust 1.99.0、隔离 Docker 两轮通过。继续验证真实主从切换。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-03 在 WSL2 以 Rust 1.99.0 复验 SQLite 连接关闭、重连、清除及管理器关闭，以及隔离 MySQL 的服务端断连与活动事务期间重连，共 4 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-02 在 WSL2 以 Rust 1.99.0 复验主线默认组合，共 26 项通过。覆盖延迟 Provider、同步回调、配置缓存、Artisan 环境及退出码和真实 HTTP。继续完整预设与最终候选矩阵。见[骨架账本](audits/00-02/lr-01-macos-skeleton.md#2026-12-17--延迟-provider-启动配置)。

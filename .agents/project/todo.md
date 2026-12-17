@@ -307,7 +307,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：验证 Connection::transaction、transaction_boxed、SQLite schema:dump 和活动日志消费者，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收开启事务并发失败、异驱动错误隔离、保存点重试边界和提交后错误，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 SQL 字面量的三库往返、输入拒绝与 Schema 二进制默认值，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：SQLite 已实测连接 close、disconnect、purge 和管理器 shutdown，MySQL 已实测服务端断连和活动事务期间重连。继续验证配置快照、写库版本与其余后端边界。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
+- [ ] LR-03：SQLite 已实测连接 close、disconnect、purge 和管理器 shutdown。MySQL 已实测服务端断连和活动事务期间重连。PostgreSQL 已实测空闲及事务内服务端断连、回滚及新会话恢复。继续验证配置快照、写库版本和真实主从切换。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证普通游标首次响应前后失败、事务中途失败和 PostgreSQL 跨批取行错误定位，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收类型化诊断、执行失败与绑定隐藏，包括 SQL Server 的连接和事务。见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证事务控制语句的 QueryInfo 通知、两级查询监听、事务前置钩子和事件消费者，见 [查询账本](audits/02-04/README.md)。
