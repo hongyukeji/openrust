@@ -482,7 +482,7 @@ async fn sdk_gateway_fallback_billing(
             let prefix = env.get("FALLBACK_BILLING_PREFIX");
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
-                    json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true})
+                    json!({"driver":"pgsql","url":url,"search_path":prefix})
                 }
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                 _ => json!({"driver":"sqlite","database":path.join("sdk-retry.sqlite")}),
@@ -500,6 +500,16 @@ async fn sdk_gateway_fallback_billing(
             "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\nFALLBACK_BILLING_PREFIX={prefix}\n"
         ),
     )?;
+    gateway.boot().await?;
+    let db = gateway
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    if db.get_driver_name() == "pgsql" {
+        // 显式命名的索引在同一 schema 内共享名称，两个计费场景需独立迁移。
+        db.unprepared(&format!("CREATE SCHEMA {prefix}")).await?;
+    }
     gateway
         .artisan(["migrate", "--force"])
         .await
@@ -563,16 +573,13 @@ async fn sdk_gateway_fallback_billing(
     first.await?;
     second.await?;
     let calls = fs::read_to_string(gateway.root().join("calls.log"))?;
-    let rows: Vec<Value> = calls
+    let mut rows: Vec<Value> = calls
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
+    // 同一通道还会写入 HTTP 访问日志，只统计上游调用。
+    rows.retain(|row| row["message"] == "ai_gateway.call");
     assert_eq!(rows.len(), 4);
-    let db = gateway
-        .app()
-        .make::<openrust::database::DatabaseManager>()
-        .await?
-        .connection(None)?;
     assert_ne!(
         rows[0]["context"]["request_id"],
         rows[2]["context"]["request_id"]
