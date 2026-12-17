@@ -60,6 +60,8 @@ macOS、Rust 1.100.0，`0b0b30757` 运行 `cargo test --locked -p openrust-frame
 
 ## 2026-12-18 Redis 连接与集群
 
+使用 `tests/redis_cache_acceptance.py` 的 `redis()` 分别启动独立实例，设置 `CACHE_FACADE_DRIVER=redis` 和 `CACHE_FACADE_REDIS_URL`。`cargo test --locked -p openrust-framework --features redis --test cache_facade -- --ignored cache_span_subscriber_fixture` 和 `redis,opentelemetry` 各通过 1 项。六次逻辑调用各有一条日志，开启追踪时另核对六条 span。Lua 模拟首次拒写，第二次返回计数 2，成功记录不带错误。命令和管道的标准错误保留 `ERR`，自定义错误归为 `_OTHER`，字段均不含测试私有值。
+
 `8063c946a`、`11ac07624`、`59bd3a389` 在构建守卫内运行 `python3 -B tests/redis_recovery_acceptance.py`，7 项通过。主从在同一容器内，确认复制链接已建立且初次同步完成。代理先连只读副本，`ROLE` 确认角色，`INCR` 被拒绝后新连接转到主节点，计数为 1，后续查询复用第二条连接。此处由代理选择目标，未执行自动选主。另一组代理等到收到完整响应再断开，`GET` 重试成功，单次递增、两条命令的管道和事务都向调用方报错，直连回读计数依次为 1、2、2。
 
 macOS arm64，Rust 1.100.0。使用 `tests/redis_cache_acceptance.py` 的独立服务设置 `TEST_REDIS_RECOVERY_URL` 和 `ALIGNMENT_REDIS_URL`，运行 `--features redis --test alignment_services redis_ -- --include-ignored` 通过 4 项。覆盖嵌套连接、配置替换、保留名称、无效 URL 和集群节点、超时重连、空闲探活和清除后旧连接继续读写。`ee251be6b` 单独运行 `redis_connector_cycle_across_threads_releases_waiters_and_allows_retry` 通过，两线程相互等待均收到配置错误，替换依赖后重新解析成功。应用 `--features redis --test redis named_redis_connections` 设置 `TEST_REDIS_PORT` 通过，使用两个逻辑库验证连接管理、缓存和跨进程锁。
