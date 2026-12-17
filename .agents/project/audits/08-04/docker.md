@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+主线 `3f35d6b2b` 在 Windows x64 Docker Desktop 经守卫 `rel-v01-compose-retry` 复验隔离 Compose。MySQL 8.4、PostgreSQL 18 和 Redis 8 均达健康状态，容器内原生客户端分别返回 `1`、`1` 和 `PONG`。退出后容器和网络已删除，未留下该批次的卷。守卫 `rel-v01-buildx-retry` 的 amd64 与 arm64 Dockerfile 检查仍在读取 Rust 和 Debian 基础镜像时因 Docker Hub 匿名令牌连接超时退出。
+
 2026-12-17，在 Windows x64 Docker Desktop 的 `desktop-linux` 构建器，用守卫 `rel-win-docker-buildx-check` 对 `3cf067b84` 执行 `docker buildx build --check --platform linux/amd64,linux/arm64 -f docker/Dockerfile .`。BuildKit 已读取 Dockerfile。解析 `rust:1.99.0-bookworm` 与 `debian:bookworm-slim` 的基础镜像元数据时，获取 Docker Hub 匿名令牌的连接超时。本机 IPv4 请求同一令牌端点也超时。日志 `target/tmp/rel-win-full-fea/buildx-check.log`。恢复条件是构建器可访问 Docker Hub 的基础镜像和令牌端点，随后复跑两架构检查。
 
 现行用法见[Docker指南](../../guides/docker.md)及本文末尾[当前核对](#当前配置与关联资料核对2026-11-21)。下列各批结果对应当时提交和配置，不作为旧项目名、profile、端口与环境变量的现行指引。
