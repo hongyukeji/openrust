@@ -1,5 +1,7 @@
 # GW-00 网关端点账本
 
+`727d9a744` 修复 Responses 完成事件携带嵌套错误时泄露上游诊断的问题。`gateway_localizes_native_and_bridged_sse_errors` 在 18 语及瑞典语回退下验证原生和桥接流。`responses_websocket_reuses_upstream_and_discards_interrupted_connections` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各核对 39 条用量。两次冲突帧均返回脱敏错误，分别记录 73 个输入和 2 个输出 Token，下一次调用重新连接。使用本机回环上游，真实 OpenAI 项目与账单待验。
+
 `6cf2aca6f` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 运行 `http` 的 `xai_standalone_search_uses_request_rate_and_reported_cost`。Responses 搜索桥接遇到 SSE 错误事件、顶层错误或嵌套响应错误与完成帧冲突时，均返回 502，登记 `incomplete_stream`，应收为零。每库核对 13 条用量和 26 条费用记录。上游使用 HTTP 夹具，未核对供应商账单。
 
 基线为 Sub2API [`0f6671457132425d1b84f3d80536b53e02942424` 的路由与中间件装配](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go)。固定源码用于确定可访问的路径及准入方式。下表中「待验收」表示 OpenRust 尚无对应的端到端证据。

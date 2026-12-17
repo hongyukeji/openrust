@@ -2806,6 +2806,15 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                     assert_eq!(data["type"], "response.create");
                     assert_eq!(data["model"], "private-responses");
                     assert!(data.get("stream").is_none());
+                    if connection >= 20 {
+                        assert!(data["previous_response_id"].is_null());
+                        let event = json!({"type":"response.completed","response":{
+                            "id":format!("resp_conflict_{connection}"),"object":"response","status":"completed",
+                            "output":[],"error":{"message":"private upstream detail"},
+                            "usage":{"input_tokens":73,"output_tokens":2}}});
+                        socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                        continue;
+                    }
                     let input = data["input"].as_str().unwrap_or_else(|| {
                         let items = data["input"].as_array().unwrap();
                         let last = items.last().unwrap()["content"].as_str().unwrap();
@@ -3785,8 +3794,22 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     let error: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(error["error"]["code"], "upstream_error", "{error}");
     assert!(!error.to_string().contains("private upstream detail"));
-    rejected.close(None).await?;
     assert_eq!(connections.load(Ordering::SeqCst), 20);
+    for expected in 21..=22 {
+        let request =
+            json!({"type":"response.create","model":"public-responses","input":"conflict"});
+        rejected
+            .send(WebSocketMessage::Text(request.to_string().into()))
+            .await?;
+        let frame = timeout(Duration::from_secs(5), rejected.next())
+            .await?
+            .unwrap()?;
+        let error: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(error["error"]["code"], "upstream_error", "{error}");
+        assert!(!error.to_string().contains("private upstream detail"));
+        assert_eq!(connections.load(Ordering::SeqCst), expected);
+    }
+    rejected.close(None).await?;
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -3807,7 +3830,16 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 37, "{report}");
+    assert_eq!(rows.len(), 39, "{report}");
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["input_tokens"] == 73
+                && row["output_tokens"] == 2
+                && row["outcome"] == "upstream_error"
+                && !row["finished_at"].is_null())
+            .count(),
+        2
+    );
     assert_eq!(
         rows.iter()
             .filter(|row| row["status"] == 429
