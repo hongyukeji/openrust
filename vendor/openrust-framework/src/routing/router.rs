@@ -48,6 +48,35 @@ struct HostMatches<'a> {
     fallback: Option<(usize, &'a Route, bool)>,
 }
 
+fn path_precedence(
+    route: &Route,
+    previous: &Route,
+    method: &Method,
+    path: &RequestPath<'_>,
+    segments: &mut Option<usize>,
+) -> std::cmp::Ordering {
+    let shape = route.shape_at(path, segments);
+    let other = previous.shape_at(path, segments);
+    let (more, less) = if shape.uri == other.uri {
+        (
+            route.is_more_specific_than(previous),
+            previous.is_more_specific_than(route),
+        )
+    } else {
+        (
+            shape.is_more_specific_than(other),
+            other.is_more_specific_than(shape),
+        )
+    };
+    more.cmp(&less).then_with(|| {
+        if method == Method::HEAD {
+            previous.implicit_head.cmp(&route.implicit_head)
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    })
+}
+
 impl<'a> HostMatches<'a> {
     fn consider(
         &mut self,
@@ -70,26 +99,10 @@ impl<'a> HostMatches<'a> {
 
         if let Some(previous) = self.routes.iter_mut().find(|entry| entry.0 == method) {
             let (_, previous_index, previous_route) = *previous;
-            let prefer_route =
-                if method == Method::HEAD && route.implicit_head != previous_route.implicit_head {
-                    !route.implicit_head
-                } else {
-                    let shape = route.shape_at(path, segments);
-                    let previous_shape = previous_route.shape_at(path, segments);
-                    let (more_specific, less_specific) = if shape.uri == previous_shape.uri {
-                        (
-                            route.is_more_specific_than(previous_route),
-                            previous_route.is_more_specific_than(route),
-                        )
-                    } else {
-                        (
-                            shape.is_more_specific_than(previous_shape),
-                            previous_shape.is_more_specific_than(shape),
-                        )
-                    };
-                    more_specific || (!less_specific && index < previous_index)
-                };
-            if prefer_route {
+            if path_precedence(route, previous_route, method, path, segments)
+                .then_with(|| previous_index.cmp(&index))
+                .is_gt()
+            {
                 *previous = (method, index, route);
             }
         } else {
@@ -964,13 +977,7 @@ impl Router {
         // 同一个域名组先比较路径。多个域名均命中时保留先匹配的域名组。
         let mut takes_precedence = |route: &Route, previous: Option<&Route>| {
             previous.is_none_or(|previous| {
-                let priority = |route: &Route| {
-                    (
-                        route.storage_mount,
-                        route.domain.is_none(),
-                        method == Method::HEAD && route.implicit_head,
-                    )
-                };
+                let priority = |route: &Route| (route.storage_mount, route.domain.is_none());
                 if !route.is_fallback && priority(route) != priority(previous) {
                     return priority(route) < priority(previous);
                 }
@@ -978,13 +985,7 @@ impl Router {
                     if route.is_fallback {
                         route.is_more_specific_than(previous)
                     } else {
-                        let shape = route.shape_at(path, &mut segments);
-                        let previous_shape = previous.shape_at(path, &mut segments);
-                        if shape.uri == previous_shape.uri {
-                            route.is_more_specific_than(previous)
-                        } else {
-                            shape.is_more_specific_than(previous_shape)
-                        }
+                        path_precedence(route, previous, method, path, &mut segments).is_gt()
                     }
                 } else {
                     previous.domain.is_none()
@@ -1075,13 +1076,7 @@ impl Router {
                 && let Some((_, _, route)) = domains
                     .values()
                     .flat_map(|matches| &matches.routes)
-                    .min_by_key(|(_, index, route)| {
-                        (
-                            route.domain.is_none(),
-                            verb == Method::HEAD && route.implicit_head,
-                            *index,
-                        )
-                    })
+                    .min_by_key(|(_, index, route)| (route.domain.is_none(), *index))
             {
                 return RouteResolution::Matched(route);
             }

@@ -54,7 +54,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 多個指定方法共用處理器時使用 `r#match`，集合包含 GET 時自動補充 HEAD。空集合回傳 `RoutingError::MissingMethods`。只有端點確實需要接受七種一般方法時才使用 `any`，集合依序為 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS，不包含 TRACE 或 CONNECT。
 
-同一方法、網域和路徑的後一次明確註冊覆蓋前一次。明確的 HEAD 優先於 GET 自動提供的 HEAD，宣告順序不影響此規則。
+同一網域內，HEAD 請求先選擇更具體的路徑。僅在路徑同等具體時，明確註冊的 HEAD 優先於 GET 自動提供的 HEAD。例如，`HEAD /reports/latest` 優先符合 `GET /reports/latest`，而非 `HEAD /reports/{year}`。
 
 ## 檢視路由
 
@@ -301,7 +301,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### 路由比對優先順序 {#route-specificity}
 
-路由器依 HTTP 方法分別比對路徑。同一方法和網域內，固定路徑段優先於參數，參數優先於萬用字元。依照下方宣告，GET `/contacts/create` 符合 `/contacts/{id}`，POST `/contacts/create` 符合固定路徑。不受支援的方法會傳回 405 和 `Allow: GET, HEAD, POST`。自動 OPTIONS 傳回 200 和相同的方法清單。符合條件的網域路由優先於無網域路由。網域和 HEAD 優先順序均相同時，多個網域群組依選中處理器的註冊順序決定結果。
+路由器依 HTTP 方法分別比對路徑。同一方法和網域內，固定路徑段優先於參數，參數優先於萬用字元。依照下方宣告，GET `/contacts/create` 符合 `/contacts/{id}`，POST `/contacts/create` 符合固定路徑。不受支援的方法會傳回 405 和 `Allow: GET, HEAD, POST`。自動 OPTIONS 傳回 200 和相同的方法清單。符合條件的網域路由優先於無網域路由。多個網域群組符合時，依各群組選中處理器的註冊順序決定結果。
 
 ```rust
 use openrust::support::facades::Route;

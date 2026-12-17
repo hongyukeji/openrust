@@ -54,7 +54,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 Use `r#match` to share a handler across an explicit set of methods. GET in that set also adds HEAD. An empty set returns `RoutingError::MissingMethods`. Use `any` only when the same endpoint should accept the seven standard methods: GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS, in that order. It does not include TRACE or CONNECT.
 
-A later explicit registration for the same method, domain and path replaces the earlier handler. An explicit HEAD handler takes priority over the HEAD supplied by GET, regardless of declaration order.
+Within a domain, HEAD requests select the most specific path. An explicit HEAD handler wins a tie with the HEAD supplied by GET. For example, `HEAD /reports/latest` selects `GET /reports/latest` ahead of `HEAD /reports/{year}`.
 
 ## View Routes
 
@@ -301,7 +301,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### Route matching priority {#route-specificity}
 
-The router matches paths separately for each HTTP method. Within a method and domain, a literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. With the declarations below, GET `/contacts/create` matches `/contacts/{id}` and POST `/contacts/create` matches the literal path. An unsupported method returns 405 with `Allow: GET, HEAD, POST`. An automatic OPTIONS request returns 200 with the same list. Routes with a matching domain take precedence over routes without a domain. After applying domain and HEAD precedence, ties between domain groups use the selected handlers' registration order.
+The router matches paths separately for each HTTP method. Within a method and domain, a literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. With the declarations below, GET `/contacts/create` matches `/contacts/{id}` and POST `/contacts/create` matches the literal path. An unsupported method returns 405 with `Allow: GET, HEAD, POST`. An automatic OPTIONS request returns 200 with the same list. Routes with a matching domain take precedence over routes without a domain. When multiple domain groups match, the router uses the registration order of the selected handlers.
 
 ```rust
 use openrust::support::facades::Route;

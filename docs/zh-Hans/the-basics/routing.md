@@ -54,7 +54,7 @@ Route::any("/callback", CallbackController::handle)?;
 
 多个指定方法共用处理器时使用 `r#match`，集合包含 GET 时自动补充 HEAD。空集合返回 `RoutingError::MissingMethods`。只有端点确实需要接受七种常规方法时才使用 `any`，集合依次为 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS，不包含 TRACE 或 CONNECT。
 
-同一方法、域名和路径的后一次显式注册覆盖前一次。显式 HEAD 优先于 GET 自动提供的 HEAD，声明顺序不影响这一规则。
+同一域名内，HEAD 请求先选择更具体的路径。仅在路径同等具体时，显式 HEAD 优先于 GET 自动提供的 HEAD。例如，`HEAD /reports/latest` 优先匹配 `GET /reports/latest`，而非 `HEAD /reports/{year}`。
 
 ## 视图路由
 
@@ -301,7 +301,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### 路由匹配优先级 {#route-specificity}
 
-路由器按 HTTP 方法分别匹配路径。同一方法和域名内，字面段优先于参数，参数优先于通配符。按下方声明，GET `/contacts/create` 命中 `/contacts/{id}`，POST `/contacts/create` 命中字面路径。不支持的方法返回 405 和 `Allow: GET, HEAD, POST`。自动 OPTIONS 返回 200 和相同的方法列表。符合条件的域名路由优先于无域名路由。域名和 HEAD 优先级均相同时，多个域名组按选中处理器的注册顺序决出结果。
+路由器按 HTTP 方法分别匹配路径。同一方法和域名内，字面段优先于参数，参数优先于通配符。按下方声明，GET `/contacts/create` 命中 `/contacts/{id}`，POST `/contacts/create` 命中字面路径。不支持的方法返回 405 和 `Allow: GET, HEAD, POST`。自动 OPTIONS 返回 200 和相同的方法列表。符合条件的域名路由优先于无域名路由。多个域名组匹配时，按各组选中处理器的注册顺序决出结果。
 
 ```rust
 use openrust::support::facades::Route;

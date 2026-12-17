@@ -20,6 +20,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/report", || "from GET").name("report.get");
     router.get("/reports/latest", || "implicit HEAD");
     router.on(&[Method::HEAD], "/reports/{year}", || "explicit");
+    router.on(&[Method::HEAD], "/files/{*rest}", || "catch-all");
+    router.get("/files/{id}/download", || "download");
 
     router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
@@ -148,13 +150,25 @@ async fn paths_match_within_each_method_and_host() {
             .await
             .unwrap();
         assert_eq!(head.headers()["content-length"], "7");
-        let head = client
-            .head(format!("{origin}/reports/latest"))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(head.headers()["content-length"], "8");
-        assert!(head.bytes().await.unwrap().is_empty());
+        for (path, body) in [
+            ("reports/latest", "implicit HEAD"),
+            ("reports/2026", "explicit"),
+            ("files/7/download", "download"),
+            ("files/7/preview", "catch-all"),
+        ] {
+            let head = client
+                .head(format!("{origin}/{path}"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(head.content_length().unwrap_or_default(), 0);
+            assert_eq!(
+                head.headers()["content-length"],
+                body.len().to_string(),
+                "{path}"
+            );
+            assert!(head.bytes().await.unwrap().is_empty());
+        }
 
         for (host, content) in [
             ("acme.example.test", "literal host"),
