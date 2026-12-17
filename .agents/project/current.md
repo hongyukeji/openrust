@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-02 的独立归档冒烟新增配置错误回归。Windows x64 与 WSL2 x86_64 均确认无效语言标签和未定义队列连接会使服务及 Artisan 入口退出 1，并给出对应诊断。修正配置后同一安装继续通过迁移、Worker 和 HTTP 验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-10／P0-12 的 `803ba3d61` Windows x64 默认测试 ZIP 已通过归档清单、三份许可和实际解包运行复验。许可脚本修复了 Windows GBK 环境下的文本解码失败。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
 P0-01／P0-10 在 Windows x64 使用 Rust 1.99.0 通过 `803ba3d61` 锁定 Release、独立程序冒烟及安装向导真实 ConPTY 验收。继续最终候选、Windows 服务管理器、无工具链主机和 ARM64。见[最低工具链账本](audits/rel-v01-msrv.md)。

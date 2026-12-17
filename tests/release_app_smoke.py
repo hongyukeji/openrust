@@ -138,6 +138,20 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         )
     db.touch(exist_ok=False)
 
+    if standalone:
+        for key, value, diagnostic in (
+            ("APP_LOCALE", "not_a_locale!", "APP_LOCALE"),
+            ("QUEUE_CONNECTION", "release-smoke-undefined", "release-smoke-undefined"),
+        ):
+            for args in ((), ("artisan", "route:list", "--json")):
+                result = subprocess.run(
+                    [executable, *args], cwd=cwd, env={**env, key: value},
+                    capture_output=True, timeout=30, encoding="utf-8",
+                )
+                if result.returncode != 1 or diagnostic not in result.stderr:
+                    raise RuntimeError((key, args, result.returncode, result.stdout, result.stderr))
+            print(f"{key} startup failure through server and Artisan PASS")
+
     def artisan(*args, status=0):
         result = subprocess.run(
             [executable, "artisan", *args], cwd=cwd, env=env,
