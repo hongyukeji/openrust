@@ -38,6 +38,74 @@ async fn array_storage_physically_removes_only_other_matching_sessions() {
     );
 }
 
+#[tokio::test]
+async fn failed_save_keeps_other_devices_until_a_successful_request() {
+    use openrust::{
+        foundation::configuration::Routing,
+        routing::Router,
+        session::{Session, SessionInternals, USER_ID_KEY},
+        testing::{MakesHttpRequests, TestApp},
+    };
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"key":"s".repeat(32)})),
+                    (
+                        "session".into(),
+                        json!({"driver":"array","cookie":"device_session"}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                for (path, id) in [("/member", 7), ("/other", 8)] {
+                    router.get(path, move |session: Session| async move {
+                        session.put(USER_ID_KEY, id);
+                        "seeded"
+                    });
+                }
+                for (path, fail) in [("/fail", true), ("/cleanup", false)] {
+                    router.get(path, move |session: Session| async move {
+                        assert_eq!(session.get::<i32>(USER_ID_KEY), Some(7));
+                        session.destroy_other_sessions(json!(7));
+                        if fail {
+                            session.put("oversized", "x".repeat(1024 * 1024));
+                        }
+                        "done"
+                    });
+                }
+                router.get("/identity", |session: Session| async move {
+                    session
+                        .get::<i32>(USER_ID_KEY)
+                        .unwrap_or_default()
+                        .to_string()
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let current = app.get("/member").await.unwrap();
+    let second = app.get("/member").await.unwrap();
+    let other = app.get("/other").await.unwrap();
+    for (path, status, expected) in [("/fail", 500, "7"), ("/cleanup", 200, "0")] {
+        let result = MakesHttpRequests::get(app.app(), path)
+            .with_cookies_from(&current)
+            .await;
+        result.assert_status(status);
+        if status == 500 {
+            result.assert_cookie_missing("device_session");
+        }
+        for (device, identity) in [(&current, "7"), (&second, expected), (&other, "8")] {
+            MakesHttpRequests::get(app.app(), "/identity")
+                .with_cookies_from(device)
+                .await
+                .assert_ok()
+                .assert_content(identity);
+        }
+    }
+}
+
 fn settings(encrypt: bool) -> BTreeMap<String, Json> {
     let driver = std::env::var("SESSION_DEVICE_DATABASE").unwrap_or_else(|_| "sqlite".into());
     let connection = if driver == "sqlite" {
