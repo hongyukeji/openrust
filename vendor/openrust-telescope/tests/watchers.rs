@@ -671,8 +671,22 @@ fn relationship_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response
 
         let only = HasOne::<Record, Record>::new("id", "owner_id");
         let one = line!() + 1;
-        let single = only.create(&parent, label("single")).await.unwrap();
+        let mut single = only.create(&parent, label("single")).await.unwrap();
         assert_eq!(single.get_attribute("owner_id"), parent.get_key());
+        single.set_attribute("label", "saved single");
+        let one_save = line!() + 1;
+        let pending = only.save(&parent, &mut single);
+        assert!(pending.await.unwrap());
+        let one_update = line!() + 2;
+        let changed = only
+            .update_or_create(&parent, label("saved single"), label("changed single"))
+            .await
+            .unwrap();
+        assert_eq!(numeric_key(&changed), numeric_key(&single));
+        assert_eq!(
+            changed.get_attribute("label"),
+            Some(&Value::from("changed single"))
+        );
 
         let morph = MorphMany::<Record, Record>::new("id", "subject_id", "subject_type", "probe");
         let morph_many = line!() + 1;
@@ -765,6 +779,8 @@ fn relationship_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response
                 (quiet, 1),
                 (batch, 2),
                 (one, 1),
+                (one_save, 1),
+                (one_update, 2),
                 (morph_many, 1),
                 (morph_one, 1),
                 (pivot, 2),
