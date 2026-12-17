@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+Windows x64 使用 `05a6858e4` 的 Rust 1.99.0 独立 Release 制品，经守卫 `rel-v01-win-x64-init-terminal` 运行 `tests/init_windows_terminal.ps1`。真实 ConPTY 验证密码输入不回显、连接失败后取消、原配置字节保持一致及未生成 API 路由。夹具退出 0，日志位于 `target/tmp/rel-win-x64-05a6858e4/init-terminal/`。
+
 macOS 使用 Rust 1.99.0、独立 MySQL 8.4.13 和 `INIT_TEST_INTERACTIVE=1` 经 `tests/mysql_acceptance.py` 执行 `tests/init_acceptance.py`。API 首装、补装广播与 gRPC、交互重跑、迁移失败保护、选择环境均通过。`cargo run` 启动后，`/api/user` 与 `/api/admin/user` 匿名请求返回 401，认证请求返回 200。三语首页及 `/up` 通过。`tests/support/installed_sources.py` 在生成应用上通过，并用跨行条件属性、`cfg_attr` 和 `cfg!` 反例检查拒绝路径。完整预设接入共享检查，本次未重新执行 `install:full`。
 
 macOS 在 `0d3a1648c` 后通过守卫运行根包 `init` 31 项和三语内容检查，每种语言 117 个导航章节、119 个 Markdown 文件。`python3 -B tests/init_cancel.py <默认应用可执行文件>` 通过伪终端选择 gRPC、修改应用名并在确认时取消。命令退出 1，环境文件、清单和源码与原始字节一致，无新增路由，允许应用写入取消日志。
