@@ -25,6 +25,10 @@ cargo build --locked
 
 菜单设置可更改名称、顺序和一级分组。各用户只能看到具有查看权限的入口。未登记业务资源时，工作台只显示用户有权访问的内置入口。
 
+## 个人中心 {#profile}
+
+从页头打开个人中心，查看本人的编号、姓名、邮箱、角色和当前权限。默认 `users` 会话可通过 `GET /me/profile` 读取资料，通过 `GET /me` 查询有效权限。`editable` 为 `true` 时，可向 `PATCH /me/profile` 提交 `{"name":"林编辑"}`，成功返回 204。姓名最多 100 个字符。启用 Fortify 或注册 `user-profile-information.update` 路由后，资料在后台只读，请通过应用修改。
+
 ## 导出资源接口 {#openapi}
 
 `./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。

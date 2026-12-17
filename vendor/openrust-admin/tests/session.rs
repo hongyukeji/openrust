@@ -259,6 +259,31 @@ impl Client {
 }
 
 #[tokio::test]
+async fn host_profile_management_disables_direct_updates() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    app.app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap()
+        .set("fortify", json!({}))
+        .unwrap();
+    app.call(admin.request("GET", "me/profile", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.editable", false);
+    app.call(admin.request("PATCH", "me/profile", json!({"name":"禁止修改"})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(admin.request("GET", "me/profile", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.name", "用户");
+}
+
+#[tokio::test]
 async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     let mut app = application().await;
     let db = app
@@ -327,6 +352,43 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_status(409);
     let reader = Client::login(&mut app, "reader@example.test").await;
+    let profile = "me/profile";
+    app.call(reader.request("GET",profile,json!({}))).await.unwrap().assert_ok().assert_json_path("data",json!({"id":2,"name":"用户","email":"reader@example.test","roles":["读者"],"editable":true}));
+    for body in [
+        json!({"id":1,"name":"冒名"}),
+        json!({"abilities":["admin.roles.manage"],"name":"越权"}),
+        json!({"email":"other@example.test"}),
+    ] {
+        app.call(reader.request("PATCH", profile, body))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    for name in [
+        json!(null),
+        json!("  "),
+        json!(false),
+        json!("字".repeat(101)),
+    ] {
+        let invalid = app
+            .call(reader.request("PATCH", profile, json!({"name":name})))
+            .await
+            .unwrap();
+        invalid.assert_status(422);
+        assert!(invalid.json()["errors"]["name"].is_array());
+    }
+    app.call(reader.request("PATCH", profile, json!({"name":" 阅读者 "})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(reader.request("GET", profile, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.name", "阅读者");
+    app.call(admin.request("GET", profile, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.name", "用户");
     app.call(admin.request("GET", "roles/2/candidates", json!({})))
         .await
         .unwrap()
@@ -393,7 +455,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap();
     members
         .assert_ok()
-        .assert_json_path("data", json!([{"id":2,"name":"用户"}]))
+        .assert_json_path("data", json!([{"id":2,"name":"阅读者"}]))
         .assert_json_path("meta.total", 1);
     app.call(reader.request("GET", "roles/2/users", json!({})))
         .await
@@ -433,6 +495,10 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_status(204);
     app.call(reader.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(reader.request("PATCH", profile, json!({"name":"撤权后"})))
         .await
         .unwrap()
         .assert_status(403);

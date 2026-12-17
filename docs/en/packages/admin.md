@@ -25,6 +25,10 @@ Create a role in the dashboard. Select `admin.access` for users who need access 
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 
+## Personal profile {#profile}
+
+Open your profile in the header to see your ID, name, email, roles, and effective permissions. With the default `users` session, call `GET /me/profile` for your profile and `GET /me` for effective permissions. When `editable` is `true`, send `{"name":"Alex"}` to `PATCH /me/profile` and expect 204. Names are limited to 100 characters. If Fortify is enabled or the host registers `user-profile-information.update`, the dashboard shows a read-only profile. Make changes through the host application.
+
 ## Export resource endpoints {#openapi}
 
 Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.

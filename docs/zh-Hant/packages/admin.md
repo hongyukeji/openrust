@@ -25,6 +25,10 @@ cargo build --locked
 
 選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
 
+## 個人中心 {#profile}
+
+從頁首開啟個人中心，查看本人的編號、姓名、電子郵件、角色和目前權限。預設 `users` 工作階段可透過 `GET /me/profile` 讀取資料，透過 `GET /me` 查詢有效權限。`editable` 為 `true` 時，可向 `PATCH /me/profile` 提交 `{"name":"林編輯"}`，成功傳回 204。姓名最多 100 個字元。啟用 Fortify 或註冊 `user-profile-information.update` 路由後，後台僅供檢視，請透過應用程式修改。
+
 ## 匯出資源介面 {#openapi}
 
 `./artisan admin:openapi > admin.json` 將已註冊業務資源的 CRUD 與自訂動作匯出為 OpenAPI 3.1。沒有註冊資源時 `paths` 為空。內建工作階段、角色與選單介面見下一節。

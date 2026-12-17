@@ -116,6 +116,53 @@ function SignOut() {
     }}>退出登录</Button>
 }
 
+type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
+
+function Profile() {
+    const { message } = App.useApp()
+    const [account, setAccount] = useState<Account>()
+    const [abilities, setAbilities] = useState<string[]>([])
+    const [busy, setBusy] = useState(false)
+    const [form] = Form.useForm()
+    async function open() {
+        setBusy(true)
+        try {
+            const [profile, me] = await Promise.all([request<Account>('me/profile'), request<{abilities:string[]}>('me')])
+            setAbilities(me.data.abilities)
+            setAccount(profile.data)
+        } catch (e) { message.error((e as Error).message) }
+        finally { setBusy(false) }
+    }
+    async function save({name}: {name: string}) {
+        setBusy(true)
+        try {
+            await request('me/profile', 'PATCH', {name})
+            setAccount(undefined)
+            message.success('姓名已更新')
+        } catch (e) {
+            if (e instanceof RequestError && e.fields?.name) form.setFields([{name:'name', errors:e.fields.name}])
+            else message.error((e as Error).message)
+        } finally { setBusy(false) }
+    }
+    return <>
+        <Button type="text" loading={!account && busy} onClick={open}>个人中心</Button>
+        <Drawer title="个人中心" open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
+            {account && <>
+                <Descriptions column={1} items={[
+                    {key:'id', label:'用户编号', children:account.id},
+                    {key:'email', label:'邮箱', children:account.email},
+                    {key:'roles', label:'角色', children:account.roles.join('、') || '无'},
+                    {key:'abilities', label:'当前权限', children:abilities.join('、')},
+                ]}/>
+                {account.editable ? <Form form={form} layout="vertical" clearOnDestroy initialValues={{name:account.name}} onFinish={save}>
+                    <Form.Item label="姓名" name="name" rules={[{required:true,whitespace:true,message:'请输入姓名'}]}><Input maxLength={100}/></Form.Item>
+                    <Button type="primary" htmlType="submit" loading={busy}>保存姓名</Button>
+                </Form> : <Alert type="info" title={account.name} description="请在应用的账号设置中修改个人资料。"/>}
+            </>}
+        </Drawer>
+    </>
+}
+
 function Admin() {
     const [session, setSession] = useState<Session>()
     const [challenge, setChallenge] = useState(false)
@@ -212,7 +259,7 @@ function Dashboard() {
             <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
-            <header><Typography.Title level={3}>{navigation.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><SignOut/></header>
+            <header><Typography.Title level={3}>{navigation.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><Space><Profile/><SignOut/></Space></header>
             {error ? <Alert type="error" title={error}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :

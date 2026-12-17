@@ -12,6 +12,7 @@ mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod openapi;
+mod profile;
 mod resource;
 mod role_api;
 mod roles;
@@ -63,6 +64,12 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
         role_api::routes(router);
         router.get("/me", me).name("admin.api.me");
+        router
+            .get("/me/profile", profile::show)
+            .name("admin.api.profile");
+        router
+            .patch("/me/profile", profile::update)
+            .name("admin.api.profile.update");
         router.get("/menus", menus::index).name("admin.api.menus");
         router
             .put("/menus", menus::save)
