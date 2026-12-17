@@ -661,11 +661,26 @@ async fn timed_out_operations_leave_one_driver_for_the_other_waiters() -> openru
         };
         tokio::pin!(waiters);
         assert!(futures_util::poll!(&mut waiters).is_pending());
+        let replacement = app
+            .app()
+            .scope(async {
+                let manager = cache::manager()?;
+                manager.add_store("slow", MemoryStore::default());
+                manager.add_store("extra", MemoryStore::default());
+                assert_eq!(manager.store_names(), ["extra", "slow"]);
+                let replacement = manager.default_store()?;
+                replacement.put("other", 9, ttl).await?;
+                Ok::<_, openrust::Error>(replacement)
+            })
+            .await?;
         gate.notify_one();
         timeout(Duration::from_secs(5), waiters)
             .await
             .expect("工厂应唤醒所有等待者")?;
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
+        assert_eq!(replacement.get::<i64>("other").await?, Some(9));
+        let current = app.app().scope(async { cache::store("slow") }).await?;
+        assert_eq!(current.get::<i64>("other").await?, Some(9));
     }
     Ok(())
 }
