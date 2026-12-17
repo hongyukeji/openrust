@@ -13,6 +13,8 @@ mod delegated;
 mod media;
 #[path = "session/notifications.rs"]
 mod notifications;
+#[path = "session/organization.rs"]
+mod organization;
 #[path = "support/preview.rs"]
 mod preview;
 #[cfg(feature = "settings")]
@@ -26,10 +28,14 @@ impl openrust_admin::Resource for Reports {
     const FIELDS: &'static [openrust_admin::Field] =
         &[openrust_admin::Field::new("id", "编号").sortable()];
     fn scope(
-        _: &serde_json::Value,
+        actor: &serde_json::Value,
         _: openrust_admin::Operation,
     ) -> Result<openrust::database::query::Builder<'static>, openrust::http::HttpError> {
-        Ok(openrust::support::facades::Db::table("reports")?)
+        openrust_admin::organization::same_department(
+            openrust::support::facades::Db::table("reports")?,
+            "owner_id",
+            actor,
+        )
     }
     fn creating(
         _: &serde_json::Value,
@@ -319,9 +325,9 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .assert_ok()
         .assert_json_path(
             if cfg!(feature = "activitylog") {
-                "data.3.resource"
+                "data.4.resource"
             } else {
-                "data.2.resource"
+                "data.3.resource"
             },
             "reports",
         );
@@ -401,6 +407,10 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
 }
 
 fn expected_menus(mut menus: serde_json::Value, position: usize) -> serde_json::Value {
+    menus.as_array_mut().unwrap().insert(
+        if position == 0 { 1 } else { position },
+        json!({"resource":"organization","label":"部门岗位"}),
+    );
     menus
         .as_array_mut()
         .unwrap()

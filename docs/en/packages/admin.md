@@ -39,6 +39,14 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Departments, positions and data access {#organization}
+
+After upgrading, run `./artisan migrate` to create `admin_departments`, `admin_positions` and `admin_assignments`. Run `./artisan admin:user 42` with an actual administrator ID to refresh permissions. Grant `admin.organization.manage` only to trusted administrators. They can manage all departments and positions and change other users’ assignments, which can affect access to business data.
+
+Create a department and a position, then search for members by name or ID. Users can hold multiple positions across departments. `GET /organization?user=7` returns the directory and that user’s assignments. Send `PUT` or `DELETE` to `/organization/members/7/2/3` to assign or remove position 3 in department 2 for user 7. You cannot change your own assignments. Deleting a department or position in use returns 409.
+
+In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
+
 ## Excel imports and exports {#excel}
 
 Enable `admin-api,admin-excel` for API access or `admin,admin-excel` for the built-in UI. Add `const EXPORT: bool = true;` or `const IMPORT: bool = true;` to the resource’s `impl Resource` as needed. Rebuild and grant the corresponding permissions. Send a CSRF token with both requests.

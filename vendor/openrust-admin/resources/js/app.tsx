@@ -5,6 +5,7 @@ import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
+import { Organization } from './organization'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean' }
@@ -537,7 +538,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit','settings','media','notifications'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -566,6 +567,7 @@ function Dashboard() {
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
+                resource === 'organization' && abilities ? <Organization request={request}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
                 <Overview navigation={navigation}/>}
         </Layout.Content>

@@ -39,6 +39,14 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 部門職位與資料範圍 {#organization}
+
+升級後執行 `./artisan migrate` 建立 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理員權限。將 `42` 換成實際管理員編號。`admin.organization.manage` 允許管理所有部門、職位及其他使用者的任職。它能改變業務資料的可見範圍，只授予可信任的組織管理員。
+
+新增部門和職位，再依姓名或編號尋找成員。一人可以跨部門兼任多個職位。`GET /organization?user=7` 傳回目錄和該使用者的任職。向 `/organization/members/7/2/3` 傳送 `PUT` 或 `DELETE`，即可新增或解除使用者 7 在部門 2 的職位 3。無法自行指派或解除任職，刪除仍有人任職的部門或職位會傳回 409。
+
+在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
+
 ## Excel 匯入匯出 {#excel}
 
 純 API 啟用 `admin-api,admin-excel`，使用內建介面時啟用 `admin,admin-excel`。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。

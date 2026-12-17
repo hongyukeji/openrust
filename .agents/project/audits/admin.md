@@ -120,6 +120,12 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-08 部门岗位
+
+`b3c2f327c` 后在 macOS 启用 `excel,settings,activitylog`，完整与纯 API 包测试各通过 18 项，跳过 3 个预览。`department_scope_follows_live_memberships` 验证未任职时无记录、自行分配被拒、多岗位无重复、调岗后原会话访问旧部门详情和删除均返回 404。工作区与包组合严格 Clippy、格式和前端构建通过。
+
+按下节三库脚本复验八张表迁移、回滚重装，新增部门和岗位、重名冲突、改名、姓名搜索、重复分配、在用删除 409 和解除后删除均通过。用 `tests/admin_install.py --activitylog --preview 18765` 指向同一制品，在 `/admin/organization` 创建编辑部、校对岗位，为 Reader 添加和解除任职，PUT 和 DELETE 均为 204。业务报表范围在 SQLite 验证，尚未覆盖并发重名写入和跨库业务报表。
+
 ## ADMIN-07 独立 Worker 与 ADMIN-10 三库双进程
 
 macOS 上通过守卫运行 `tests/admin_worker.py`，调用守卫前指定当前 `RUSTUP_TOOLCHAIN`。脚本导出 HEAD 隔离源码，登记 `register_notifications!()` 和消息命令，构建 `admin-api`，生成通知迁移并重编。SQLite 的首个独立数据库 Worker 遇到写入故障，记录 RETRYING 且作业尝试数为 1，解除故障后第二个 Worker 记录 DONE。队列和失败作业均为空，消息表仅一条，HTTP 列表和已读回写通过。未验进程崩溃后的重复投递。

@@ -57,15 +57,7 @@ fn members<const CANDIDATES: bool>(
         let allowed = abilities(request).await?;
         let mut tx = Db::begin_transaction().await?;
         editable(&mut tx, role, &allowed).await?;
-        let page = match request.query(Some("page"))? {
-            None => 1,
-            Some(value) => value
-                .as_str()
-                .and_then(|s| s.parse::<u32>().ok())
-                .filter(|v| *v > 0)
-                .ok_or_else(|| openrust::abort(422))?,
-        } as u64;
-        let mut query = if CANDIDATES {
+        let query = if CANDIDATES {
             let actor = openrust::auth::user_id(request)
                 .await?
                 .and_then(|id| id.0.as_i64())
@@ -81,45 +73,59 @@ fn members<const CANDIDATES: bool>(
                 .r#where("admin_role_users.role_id", "=", role)
                 .join_columns("users", "users.id", "=", "admin_role_users.user_id")
         };
-        if let Some(value) = request.query(Some("search"))? {
-            let search = value
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && s.len() <= 255)
-                .ok_or_else(|| openrust::abort(422))?;
-            query = match search.parse::<i64>() {
-                Ok(id) => query.r#where("users.id", "=", id),
-                Err(_) => query.where_like("users.name", &format!("%{search}%"), false),
-            };
-        }
-        let total = query.clone_query().count_column("*").await?;
-        let rows = query
-            .select(["users.id", "users.name"])
-            .order_by_column("users.id", "asc")
-            .offset((page - 1) * 20)
-            .limit(20)
-            .get_rows()
-            .await?;
+        let response = user_page(request, query).await?;
         tx.commit().await?;
-        let mut users = Vec::new();
-        for row in rows {
-            users.push(
-                json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}),
-            );
-        }
-        Response::json(
-            StatusCode::OK,
-            ApiResult::success(users).with_meta(openrust::http::PageMeta {
-                page,
-                per_page: 20,
-                total,
-                total_pages: total.div_ceil(20),
-            }),
-        )
+        Ok(response)
     })
 }
 
-fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
+pub(super) async fn user_page(
+    request: &mut Request,
+    mut query: openrust::database::query::Builder<'_>,
+) -> Result<Response, HttpError> {
+    let page = match request.query(Some("page"))? {
+        None => 1,
+        Some(value) => value
+            .as_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|v| *v > 0)
+            .ok_or_else(|| openrust::abort(422))?,
+    } as u64;
+    if let Some(value) = request.query(Some("search"))? {
+        let search = value
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 255)
+            .ok_or_else(|| openrust::abort(422))?;
+        query = match search.parse::<i64>() {
+            Ok(id) => query.r#where("users.id", "=", id),
+            Err(_) => query.where_like("users.name", &format!("%{search}%"), false),
+        };
+    }
+    let total = query.clone_query().count_column("*").await?;
+    let rows = query
+        .select(["users.id", "users.name"])
+        .order_by_column("users.id", "asc")
+        .offset((page - 1) * 20)
+        .limit(20)
+        .get_rows()
+        .await?;
+    let mut users = Vec::new();
+    for row in rows {
+        users.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}));
+    }
+    Response::json(
+        StatusCode::OK,
+        ApiResult::success(users).with_meta(openrust::http::PageMeta {
+            page,
+            per_page: 20,
+            total,
+            total_pages: total.div_ceil(20),
+        }),
+    )
+}
+
+pub(super) fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
     request
         .route(key)
         .and_then(|s| s.parse().ok())

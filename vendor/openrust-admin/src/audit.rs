@@ -32,7 +32,7 @@ impl Middleware for Audit {
             let login = route == "admin.api.login";
             let mut actor = if login { None } else { identity(request).await };
             let mut properties = json!({});
-            for name in ["role", "user", "record"] {
+            for name in ["role", "user", "record", "department", "position"] {
                 if let Some(id) = request.route(name).and_then(|v| v.parse::<u64>().ok()) {
                     properties[name] = json!(id);
                 }
@@ -113,7 +113,7 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
         "actor": row.causer.map(|s| s.id),
         "created_at": row.created_at,
     });
-    for name in ["status", "role", "user", "record"] {
+    for name in ["status", "role", "user", "record", "department", "position"] {
         if let Some(id) = row.properties[name].as_u64() {
             item[name] = json!(id);
         }

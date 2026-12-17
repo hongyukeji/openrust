@@ -86,7 +86,8 @@ def run(root, binary, driver):
     def artisan(*command):
         subprocess.run([executable, 'artisan', *command], cwd=root, env=env, check=True, timeout=45)
 
-    expected = {'admin_media','admin_roles','admin_role_users','admin_role_permissions','admin_menus'}
+    expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
+                'admin_departments', 'admin_positions', 'admin_assignments'}
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -107,6 +108,21 @@ def run(root, binary, driver):
         writer.base = f'http://localhost:{second}/api/admin/v1/'
         assert writer.call('me')['data']['id'] == 2
         writer.call('media')
+        writer.call('organization', expected=403)
+        assert client.call('organization/users?search=Writer')['data'] == [{'id': 2, 'name': 'Writer'}]
+        for kind in ['departments', 'positions']:
+            path = 'organization/' + kind
+            client.call(path, 'POST', {'name': '编辑'}, 201)
+            client.call(path, 'POST', {'name': '编辑'}, 409)
+            client.call(path + '/1', 'PUT', {'name': '审核'})
+        assignment = 'organization/members/2/1/1'
+        for _ in range(2):
+            client.call(assignment, 'PUT', {}, 204)
+        assert client.call('organization?user=2')['data']['assignments'] == [{'department': 1, 'position': 1}]
+        client.call('organization/positions/1', 'DELETE', expected=409)
+        client.call(assignment, 'DELETE', expected=204)
+        for kind in ['departments', 'positions']:
+            client.call('organization/' + kind + '/1', 'DELETE', expected=204)
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
         writer.call('media', expected=403)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)

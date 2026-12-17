@@ -20,6 +20,9 @@ pub use notifications::{AdminRecipient, register_notifications};
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod openapi;
+pub mod organization;
+#[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
+mod organization_migration;
 mod profile;
 mod relation;
 pub use relation::BelongsTo;
@@ -66,6 +69,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.load_migrations_from(app, media_migration::ENTRIES)
                 .await?;
+            self.load_migrations_from(app, organization_migration::ENTRIES)
+                .await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
             self.commands(app, generator::commands);
@@ -110,6 +115,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
         role_api::routes(router);
         media::routes(router);
+        organization::routes(router);
         router
             .get("/dashboard", resource::dashboard)
             .name("admin.api.dashboard");

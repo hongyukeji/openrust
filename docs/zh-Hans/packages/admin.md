@@ -39,6 +39,14 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 部门岗位与数据范围 {#organization}
+
+升级后运行 `./artisan migrate` 创建 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理员权限。将 `42` 换成实际管理员编号。`admin.organization.manage` 允许管理所有部门、岗位和其他用户的任职。它可以改变业务数据的可见范围，只授予可信的组织管理员。
+
+在“部门岗位”中新增部门和岗位，再到“成员任职”按姓名或编号查找用户。一个人可以跨部门兼任多个岗位。`GET /organization?user=7` 返回目录和该用户的任职。向 `/organization/members/7/2/3` 发送 `PUT` 或 `DELETE`，可以添加或解除用户 7 在部门 2 的岗位 3。不能给自己分配或解除任职，删除仍有人任职的部门或岗位会返回 409。
+
+在 `Resource::scope` 中使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查询所有者与当前用户至少共有一个部门的报表。没有任职时结果为空。岗位不授予操作权限，新增时仍需在 `creating` 中设置可信的所有者并校验任职资格。
+
 ## Excel 导入导出 {#excel}
 
 纯 API 启用 `admin-api,admin-excel`，使用内置界面时启用 `admin,admin-excel`。在资源的 `impl Resource` 中按需加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新编译并授予对应权限。两个接口均需发送 CSRF 令牌。

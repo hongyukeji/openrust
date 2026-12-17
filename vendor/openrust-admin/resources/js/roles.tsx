@@ -4,10 +4,11 @@ import { ProTable, type ActionType } from '@ant-design/pro-components'
 
 type Role = { id: number; name: string; abilities: string[] }
 type User = { id: number; name: string }
-type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
+export type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
 const labels: Record<string, string> = {
     'admin.access': '进入后台', 'admin.roles.manage': '管理角色',
     'admin.users.manage': '分配成员', 'admin.menus.manage': '管理菜单',
+    'admin.organization.manage': '管理部门岗位与成员归属',
 }
 const label = (name: string) => labels[name] ?? name
 
