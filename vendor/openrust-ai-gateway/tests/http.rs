@@ -2540,7 +2540,12 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
         providers.extend(openrust_ai_gateway::package_providers());
-        builder.with_providers(providers).with_config(config)
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
+                json!(["responses", "responses/compact", "responses/input_tokens"]);
+            Ok(values)
+        })
     })?;
     fs::write(
         app.root().join(".env.testing"),
@@ -2557,18 +2562,25 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
         json!({"type":"shell_call","id":"sh_fixture","call_id":"call_fixture","action":{"commands":["echo fixture"]},"environment":{"type":"container_reference","container_id":"cntr_fixture"}}),
         json!({"type":"computer_call_output","call_id":"call_fixture","output":{"type":"computer_screenshot","file_id":"file_fixture"}}),
     ] {
-        let response = send(
-            &mut app,
-            "/v1/responses",
-            Some("Bearer caller-fixture"),
-            Some(json!({"model":"public-responses","input":[item]})),
-        )
-        .await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{item}");
-        assert_eq!(
-            response.try_json::<Value>()?["error"]["code"],
-            "unsupported_state"
-        );
+        for (path, code) in [
+            ("/v1/responses", "unsupported_state"),
+            ("/v1/responses/compact", "unsupported_state"),
+            ("/v1/responses/input_tokens", "unsupported_count_input"),
+        ] {
+            let response = send(
+                &mut app,
+                path,
+                Some("Bearer caller-fixture"),
+                Some(json!({"model":"public-responses","input":[item]})),
+            )
+            .await?;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path} {item}");
+            assert_eq!(
+                response.try_json::<Value>()?["error"]["code"],
+                code,
+                "{path} {item}"
+            );
+        }
     }
     assert!(
         timeout(Duration::from_millis(50), upstream.accept())
