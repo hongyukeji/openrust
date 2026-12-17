@@ -210,7 +210,8 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         artisan("route:cache")
         assert config_cache.is_file() and route_cache.is_file()
         assert json.loads(artisan("route:list", "--json")) == routes
-        verify_http(executable, root, cwd, env, port, use_localhost=True, graceful=True)
+        verify_http(executable, root, cwd, env, port, use_localhost=True, graceful=True,
+                    maintenance=True)
         artisan("route:clear")
         artisan("config:clear")
         assert not config_cache.exists() and not route_cache.exists()
@@ -231,7 +232,7 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
 
 
-def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
+def verify_http(executable, root, cwd, env, port, use_localhost, graceful, *, maintenance=False):
     flags = 0
     if graceful and os.name == "nt":
         from ctypes import WinDLL
@@ -257,15 +258,17 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
         ]
         if graceful:
             requests.append(("GET", f"/{PUBLIC_PROBE}", 200))
-        for method, path, status in requests:
+        def open_request(method, path):
             request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
             if use_localhost:
                 request.add_header("Host", f"localhost:{port}")
             try:
-                response = client.open(request, timeout=5)
+                return client.open(request, timeout=5)
             except urllib.error.HTTPError as error:
-                response = error
-            with response:
+                return error
+
+        for method, path, status in requests:
+            with open_request(method, path) as response:
                 print(method, path, response.status)
                 assert response.status == status, (method, path, status, response.status)
                 if status == 404:
@@ -275,6 +278,20 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
                     assert response.read() == PUBLIC_PROBE_CONTENT
                 else:
                     assert b"<html" in response.read().lower()
+        if maintenance:
+            command = [executable, "artisan"]
+            subprocess.run([*command, "down", "--retry=60"], cwd=cwd, env=env, check=True, timeout=30)
+            try:
+                with open_request("GET", "/") as response:
+                    assert response.status == 503 and response.headers["Retry-After"] == "60"
+                with open_request("GET", "/up") as response:
+                    assert response.status == 200 and response.headers.get("Retry-After") is None
+            finally:
+                subprocess.run([*command, "up"], cwd=cwd, env=env, check=True, timeout=30)
+            with open_request("GET", "/") as response:
+                assert response.status == 200 and b"<html" in response.read().lower()
+            assert server.poll() is None
+            print("Live maintenance mode and recovery PASS")
         if graceful:
             if os.name == "nt":
                 sender = "import runpy,sys; runpy.run_path(sys.argv[1])['interrupt'](int(sys.argv[2]))"

@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-09／P0-10 已在 Windows x64 ZIP 和 WSL2 x86_64 tar.gz 验证维护模式、健康探针及常驻 HTTP 恢复，相关断言已加入独立归档冒烟。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-03／P0-09 的 `cc91033ef` Linux x86_64 默认镜像已在隔离 MySQL 与 PostgreSQL 上验证断连后的常驻 HTTP 进程恢复。见[镜像验收账本](audits/08-04/docker.md)。
 
 LR-02 已在 Windows x64 补验隔离 MySQL 8.4.13 的类型化会话，覆盖导航、Cookie 与 Facade 共享状态。见[HTTP 复验账本](audits/00-02/lr-02-http-testing.md)。

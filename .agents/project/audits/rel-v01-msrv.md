@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+P0-09／P0-10 的独立归档冒烟新增维护模式切换。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `cc91033ef` Bookworm tar.gz。两边均在搬迁后生成配置与路由缓存，随后由独立 Artisan 进程执行 `down --retry=60`。原服务的首页返回 503 并携带 `Retry-After: 60`，`/up` 仍返回 200。执行 `artisan up` 后，同一进程的首页恢复 200，后续优雅关停与完整冒烟均通过。守卫 `rel-win-archive-maintenance` 与 `rel-linux-archive-maintenance`，证据为对应归档目录的 `maintenance.log`。
+
 P0-09／P0-12 从 `cc91033ef` 的 Rust 1.99.0 Bookworm x86_64 默认镜像提取 `standalone` 程序，生成独立 tar.gz。归档 SHA-256 为 `61c19431333f7c4333ad8c6f6568383bf2ac4fa8a0e0db8cda9d63d0db18b54f`，ELF SHA-256 为 `cba429791d3dfefdde584958fa9a87f2c83eb16fa5673e2a7b05384ddc500d20`。17 个条目与 8 项字节校验通过，ELF 引用的最高 glibc 符号版本为 `GLIBC_2.34`。从同一归档解包，在 Docker Desktop 的 Debian Bookworm glibc 2.36 无 Cargo 环境通过迁移与重跑、Artisan、数据库 Worker、HTTP 和两轮 SIGTERM。WSL2 另通过带空格路径搬迁、启动与命令失败路径，以及 SQLite 队列配文件缓存。日志位于 `target/tmp/rel-v01-docker-cc91033ef/{archive,abi,archive-smoke,bookworm-smoke}.log`。原生生产主机与最终候选继续按发布矩阵验收。
 
 P0-00／P0-04 的默认轻量组合追加 SQLite 队列与文件缓存的制品回归。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `e8f3ca6ba` Bookworm tar.gz。两份 Rust 1.99.0 独立归档经守卫解包后，保留原数据库缓存测试，再以 `CACHE_STORE=file` 和 `QUEUE_CONNECTION=database` 启动独立 Worker。验证暂停、重启信号、恢复、文件记录清理、SQLite 缓存表为空、数据库 Worker 可再次启动并正常退出，以及迁移账本保持三条。初次探针只检查缓存根目录，改为检查实际子目录后两平台完整冒烟均退出 0。守卫 `rel-win-x64-file-cache-803` 与 `rel-linux-x64-file-cache-e8`，日志为各归档目录的 `file-cache-retry.log`。最终候选与原生 Linux 继续按矩阵验收。
