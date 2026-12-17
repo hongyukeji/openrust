@@ -1,5 +1,7 @@
 # 設定
 
+用 `./artisan config:publish` 列出已安裝提供者登記的設定檔。啟用 Pulse 後，執行 `./artisan config:publish pulse` 發布 `config/pulse.rs`。用 `--all` 發布全部列出的檔案。預設保留已有檔案，傳入 `--force` 可覆寫。發布後依擴充套件說明註冊設定模組並重新編譯應用程式。
+
 執行 `./artisan make:config billing_rules`（別名 `config:make`）建立 `config/billing_rules.rs` 並在 `config/mod.rs` 註冊。設定名稱使用小寫 Rust 模組名。編輯產生的 `load` 函式後重新編譯應用程式。若有設定快取，先執行 `./artisan config:clear`，再用 `./artisan config:show billing_rules` 查看結果。
 
 應用程式名稱和版本預設使用應用程式 `Cargo.toml` 中的 `name` 和 `version`，在編譯時嵌入。可在 `.env` 中透過 `APP_NAME` 和 `APP_VERSION` 分別覆寫。骨架的 `.env.example` 設定了 `APP_NAME=OpenRust`，可在 `.env` 中填寫自己的應用程式名稱。

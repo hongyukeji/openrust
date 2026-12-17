@@ -1,6 +1,6 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 19 项。剩余 2 项已有替代入口，保留占位。
+2026-12-17 已实现 20 项。剩余 `db` 保留占位。
 
 ## 基线与建议
 
@@ -22,7 +22,7 @@
 | `model:show` | 已验收 | 从已编译声明读取字段、关系、转换和作用域。物理表信息由 `db:table` 负责。 |
 | `db` | 有替代，待开发者决策 | 使用 `psql`、`mysql` 或 `sqlite3`。 |
 | `docs` | 已实现 | 按语言和章节输出 GitHub 文档链接，支持锚点与短名消歧。 |
-| `config:publish` | 有替代，待开发者决策 | 套件使用 `vendor:publish --tag=…`，应用配置在 `config/` 维护。 |
+| `config:publish` | 已实现 | 筛选当前提供者登记的配置，支持按名称、全部发布和显式覆盖。 |
 | `make:cast` | 已实现 | 生成模型读写转换器，`--inbound` 仅生成写入转换。 |
 | `make:channel` | 已实现 | 生成默认拒绝订阅的处理器，应用在 `routes/channels.rs` 注册。 |
 | `make:config` | 已实现 | `config:make` 生成配置模块并在 `config/mod.rs` 登记。 |

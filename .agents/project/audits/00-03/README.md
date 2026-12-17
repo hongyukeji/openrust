@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 配置发布
+
+2026-12-17 macOS 上运行框架 `test_app` 的 `artisan_publishes_registered_package_assets_and_migrations`，验证列出、未知名称拒绝、按名称发布、批量保留和显式覆盖，样式与迁移未被发布。`cargo test --locked -p openrust --features pulse --test pulse_configuration` 验证实际提供者、本地配置、二次发布及缓存。工作区格式与严格 Clippy 通过。
+
 ## 文档查询
 
 2026-12-17 macOS 上 `cargo test --locked -p openrust --test feature -- artisan_docs artisan_completion artisan_lists_supported` 三项通过。逐项调用 `artisan docs` 检查每种语言 117 个导航目标，核对输出路径及本地文件，共 351 项。验证同一目标多次出现时去重、重名候选提示、缺少导航时的完整路径、语言与锚点。命令输出 GitHub 链接，未启动浏览器或请求远端页面。工作区格式、严格 Clippy 和三语内容检查通过。

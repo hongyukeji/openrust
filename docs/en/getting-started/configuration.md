@@ -1,5 +1,7 @@
 # Configuration
 
+Run `./artisan config:publish` to list configuration files offered by installed providers. Use `./artisan config:publish pulse` to publish `config/pulse.rs` when Pulse is enabled. `--all` publishes all listed files. Existing files are preserved unless you pass `--force`. Follow the package instructions to register the published module and rebuild your application.
+
 Run `./artisan make:config billing_rules` (alias `config:make`) to create `config/billing_rules.rs` and register it in `config/mod.rs`. Choose a lowercase Rust module name. Edit the generated `load` function, rebuild the application, and run `./artisan config:clear` if configuration was cached. Check the result with `./artisan config:show billing_rules`.
 
 The application name and version default to the application package’s `name` and `version` in `Cargo.toml`, embedded at compile time. Set `APP_NAME` or `APP_VERSION` in `.env` to override them. The skeleton sets `APP_NAME=OpenRust` in `.env.example`. You can set your own application name in `.env`.

@@ -92,6 +92,14 @@ fn native_artisan_discovers_pulse_and_preserves_published_and_cached_configurati
     run(&["migrate", "--force", "--no-interaction"], false);
     run(&["pulse:work", "--stop-when-empty"], false);
     run(&["pulse:clear", "--force"], false);
+    let listed = run(&["config:publish"], false);
+    assert!(
+        String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .any(|name| name == "pulse")
+    );
+    run(&["config:publish", "pulse"], false);
+    assert!(root.join("config/pulse.rs").is_file());
     run(
         &["vendor:publish", "--tag=pulse-config", "--no-interaction"],
         false,

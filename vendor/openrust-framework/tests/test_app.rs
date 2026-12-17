@@ -294,6 +294,30 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
     let stylesheet = root.join("frontend/dist/fixture.css");
     let migrations = root.join("database/migrations");
 
+    let listed = test.artisan(["config:publish"]).await;
+    listed.assert_successful();
+    assert_eq!(listed.stdout.trim(), "fixture");
+    assert!(!config.exists());
+    test.artisan(["config:publish", "missing"])
+        .await
+        .assert_exit_code(1);
+    test.artisan(["config:publish", "fixture"])
+        .await
+        .assert_successful();
+    assert_eq!(fs::read(&config)?, b"config");
+    fs::write(&config, "custom")?;
+    test.artisan(["config:publish", "--all"])
+        .await
+        .assert_successful();
+    assert_eq!(fs::read(&config)?, b"custom");
+    test.artisan(["config:publish", "--all", "--force"])
+        .await
+        .assert_successful();
+    assert_eq!(fs::read(&config)?, b"config");
+    assert!(!stylesheet.exists());
+    assert!(!migrations.exists());
+    fs::remove_file(&config)?;
+
     test.artisan(["vendor:publish", "--no-interaction"])
         .await
         .assert_successful();

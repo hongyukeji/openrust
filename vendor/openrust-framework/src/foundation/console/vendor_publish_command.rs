@@ -21,6 +21,24 @@ use crate::{
 };
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    artisan.add_command(Box::new(ConfigPublishCommand(CommandDefinition::new(
+        Syntax::new("config:publish")
+            .about("列出或发布已注册的配置文件")
+            .arg(Arg::new("name").help("配置名，例如 pulse"))
+            .arg(
+                Arg::new("all")
+                    .long("all")
+                    .conflicts_with("name")
+                    .action(ArgAction::SetTrue)
+                    .help("发布所有可用配置"),
+            )
+            .arg(
+                Arg::new("force")
+                    .long("force")
+                    .action(ArgAction::SetTrue)
+                    .help("覆盖已有配置"),
+            ),
+    ))))?;
     artisan.add_command(Box::new(VendorPublishCommand(CommandDefinition::new(
         Syntax::new("vendor:publish")
             .about("Publish files supplied by installed packages")
@@ -57,6 +75,110 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
 }
 
 pub struct VendorPublishCommand(CommandDefinition);
+
+struct ConfigPublishCommand(CommandDefinition);
+
+impl Command for ConfigPublishCommand {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let args = input.matches();
+            let name = args.get_one::<String>("name");
+            let root = app.base_path().to_path_buf();
+            let mut configs = std::collections::BTreeMap::new();
+            for asset in app
+                .publishable()
+                .lock()
+                .expect("publish registry lock")
+                .iter()
+            {
+                let target = root.join(&asset.path);
+                if asset.migration
+                    || target.parent() != Some(root.join("config").as_path())
+                    || target.extension().and_then(|s| s.to_str()) != Some("rs")
+                {
+                    continue;
+                }
+                let Some(key) = target.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if key == "mod" || name.is_some_and(|name| name != key) {
+                    continue;
+                }
+                if let Some(previous) = configs.insert(key.to_owned(), asset.clone())
+                    && previous.source_path() != asset.source_path()
+                {
+                    return Err(ConsoleError::new(format!(
+                        "配置 {key} 有多个发布源，请用 vendor:publish 指定提供者"
+                    )));
+                }
+            }
+            if configs.is_empty() {
+                if let Some(name) = name {
+                    return Err(ConsoleError::new(format!("没有可发布的配置 {name}")));
+                }
+                output.info("没有可发布的配置");
+                return Ok(0);
+            }
+            if name.is_none() && !args.get_flag("all") {
+                for key in configs.keys() {
+                    output.stdout.push_str(key);
+                    output.stdout.push('\n');
+                }
+                return Ok(0);
+            }
+            let force = args.get_flag("force");
+            let paths = configs
+                .values()
+                .map(|asset| (asset.source_path(), root.join(&asset.path)))
+                .collect();
+            let publication = tokio::task::spawn_blocking(move || {
+                for asset in configs.values() {
+                    if let PublishSource::Path(source) = &asset.source
+                        && !source.is_file()
+                    {
+                        return Err(io::Error::other(format!(
+                            "无法读取配置源文件 {}",
+                            source.display()
+                        )));
+                    }
+                }
+                publish(&root, configs.into_values(), false, force, &mut None)
+            })
+            .await
+            .map_err(console_error)?
+            .map_err(console_error)?;
+            for notice in publication.notices {
+                match notice {
+                    PublishNotice::Missing(path) => {
+                        return Err(ConsoleError::new(format!(
+                            "缺少配置源文件 {}",
+                            path.display()
+                        )));
+                    }
+                    PublishNotice::Copied(_, _, path) => {
+                        output.info(&format!("已发布配置 {}", path.display()))
+                    }
+                    PublishNotice::Skipped(path, _) => {
+                        output.comment(&format!("保留已有配置 {}", path.display()))
+                    }
+                }
+            }
+            Event::dispatch(VendorTagPublished { tag: None, paths })
+                .await
+                .map_err(console_error)?;
+            Ok(0)
+        })
+    }
+}
 
 impl VendorPublishCommand {
     /// Preserve package migration timestamps for this application.
