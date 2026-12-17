@@ -333,6 +333,107 @@ async fn create_session_table(db: &openrust::database::Connection, name: &str) {
         .unwrap();
 }
 
+#[tokio::test]
+async fn automatic_gc_follows_save_skips_precognition_and_preserves_responses_on_failure() {
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(|root, _| {
+                Ok([
+                    ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
+                    (
+                        "session".into(),
+                        json!({"driver":"database","lottery":[1,1],"cookie":"gc_session"}),
+                    ),
+                    (
+                        "database".into(),
+                        json!({"default":"fixture","connections":{"fixture":{
+                            "driver":"sqlite","database":root.join("writer.sqlite"),
+                            "read":{"database":root.join("reader.sqlite")},"sticky":true
+                        }}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(
+                Routing::default().web(|router: &mut openrust::routing::Router| {
+                    router
+                        .get("/collect", || async {
+                            let db = openrust::database::Db::connection(None).unwrap();
+                            assert_eq!(
+                                db.scalar("PRAGMA user_version", &[]).await.unwrap(),
+                                0.into()
+                            );
+                            "saved"
+                        })
+                        .middleware_name("precognitive");
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap();
+    for file in ["writer.sqlite", "reader.sqlite"] {
+        std::fs::File::create(app.root().join(file)).unwrap();
+    }
+    app.boot().await.unwrap();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(Some("fixture::direct"))
+        .unwrap();
+    db.unprepared("PRAGMA user_version = 21").await.unwrap();
+    assert_eq!(
+        db.scalar("PRAGMA user_version", &[]).await.unwrap(),
+        21.into()
+    );
+    create_session_table(&db, "sessions").await;
+    let seed = "INSERT INTO sessions (id, payload, last_activity) VALUES ('expired', '', 1)";
+    db.statement(seed, &[]).await.unwrap();
+    let expired = || async {
+        db.table("sessions")
+            .r#where("id", "=", "expired")
+            .count_column("*")
+            .await
+            .unwrap()
+    };
+    let request = http::Request::get("/collect")
+        .header("Precognition", "true")
+        .body(openrust::http::Body::empty())
+        .unwrap();
+    app.call(request)
+        .await
+        .unwrap()
+        .assert_header("precognition", "true");
+    assert_eq!(db.table("sessions").count_column("*").await.unwrap(), 1);
+    assert_eq!(expired().await, 1);
+    db.statement("CREATE TRIGGER require_save BEFORE DELETE ON sessions WHEN NOT EXISTS (SELECT 1 FROM sessions WHERE id <> 'expired') BEGIN SELECT RAISE(ABORT, 'missing save'); END", &[]).await.unwrap();
+    app.get("/collect")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("saved");
+    assert_eq!(expired().await, 0);
+    db.statement(seed, &[]).await.unwrap();
+    db.statement("CREATE TRIGGER fail_cleanup BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'fixture'); END", &[]).await.unwrap();
+    app.get("/collect")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("saved");
+    app.artisan(["session:garbage-collect"])
+        .await
+        .assert_exit_code(1);
+    assert_eq!(expired().await, 1);
+    db.statement("DROP TRIGGER fail_cleanup", &[])
+        .await
+        .unwrap();
+    app.artisan(["session:garbage-collect"])
+        .await
+        .assert_successful();
+    assert_eq!(expired().await, 0);
+}
+
 async fn start(
     driver: &'static str,
     protected: bool,
