@@ -2672,7 +2672,7 @@ async fn verify_typed_refresh(root: &Sandbox) {
         let ttl = Duration::from_secs(60);
         let mut expected = Vec::new();
         for key in [
-            "refresh", "write", "delete", "recreate", "failure", "expire",
+            "refresh", "write", "delete", "recreate", "failure", "expire", "elapsed",
         ] {
             let version = format!("illuminate:cache:flexible:created:{key}");
             let original = memo
@@ -2715,6 +2715,20 @@ async fn verify_typed_refresh(root: &Sandbox) {
                     Some(1)
                 }
                 "failure" => Some(1),
+                "elapsed" => {
+                    for name in [key, &version] {
+                        assert!(store.touch(name, Duration::from_millis(5)).await?);
+                    }
+                    tokio::time::timeout(Duration::from_secs(3), async {
+                        while store.has(key).await? || store.has(&version).await? {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
+                        Ok::<_, openrust::Error>(())
+                    })
+                    .await
+                    .expect("原值和版本应在刷新期间过期")?;
+                    None
+                }
                 "expire" => None,
                 _ => Some(2),
             };
@@ -2733,7 +2747,7 @@ async fn verify_typed_refresh(root: &Sandbox) {
                     assert!(updated.is_some());
                     assert_ne!(updated, Some(first));
                 }
-                "expire" => assert_eq!(updated, None),
+                "expire" | "elapsed" => assert_eq!(updated, None),
                 _ => assert_eq!(updated, current, "{key}"),
             }
         }
