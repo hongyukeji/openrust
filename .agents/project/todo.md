@@ -627,7 +627,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 审核回调与 Hive 提示三库实测复核后写入前的任务号变更、同账号重号、跨账号同号、清理标记生效和到期。 [开发记录](audits/content-moderation/README.md)
 - [x] Hive 查单提示三库覆盖入队后新增重号、清理标记、正常提前查单和重复消费，验证审核状态与查单时间。 [开发记录](audits/content-moderation/README.md)
 - [x] 阿里云点播回调三库通过重复 Content-Type、无效转义、无效 UTF-8 与合法加号编码验收。 [开发记录](audits/content-moderation/README.md)
-- [ ] CM-00：验证配置替换后的取消确认、远端租约、送审与查单写回和清理回滚。
+- [x] CM-00 三库验证配置替换后的取消确认、远端租约、升级和回滚保护，见[审核账本](audits/content-moderation/README.md)。
+- [ ] CM-00：验证配置替换后的送审与查单写回和清理回滚。
 - [ ] CM-00：三库验证查单中途替换任务后的事务回滚、迟到查单和签名回调诊断隔离。
 - [ ] CM-00：三库真实 Worker 核对签名回调确认与查单写回竞争、二次延期、取消及重号，见 [内容审核账本](audits/content-moderation/README.md)。
 - [x] CM-00 / WH-00 三库通过 Hive 提示写入前过期、任务替换与版本冲突后补写一次，见 [内容审核账本](audits/content-moderation/README.md)。

@@ -412,7 +412,12 @@ def exercise(binary, driver, url, root, storage_env, storage, *, test_in_flight=
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/"
                 "2026_11_26_000002_create_moderation_checks_table.rs", successful=False)
-        assert sql("SELECT COUNT(*) FROM moderation_checks WHERE provider_cancellation IS NOT NULL") == "8"
+        outcomes = sql("SELECT provider_cancellation,COUNT(*) FROM moderation_checks "
+                       "WHERE provider_cancellation IS NOT NULL GROUP BY provider_cancellation")
+        assert dict(line.split("\t") for line in outcomes.splitlines()) == {
+            "no_task": "2", "acknowledged": "1", "task_unknown": "1", "rejected": "1",
+            "unconfirmed": "2", "unsupported": "1", "unavailable": "1",
+        }, outcomes
         artisan("migrate:rollback", "--force",
                 "--path=vendor/openrust-content-moderation/database/migrations/"
                 "2026_11_26_000015_create_moderation_late_notices_table.rs", successful=False)
