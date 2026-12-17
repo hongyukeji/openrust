@@ -1,5 +1,7 @@
 # 双包应用的目标平台依赖许可核对
 
+Windows x64 在 `4a27d9c80` 经构建守卫 `rel-v01-source-licenses` 运行 `python -B -X utf8 tests/webhooks_licenses.py`，核对两项新增锁定依赖的版本和校验和，以及发送与接收包自带的 MIT、ISC 许可原文。最终制品的随附文件仍须在分发前逐字节复验。
+
 使用 `d1677c1b0` 的根清单及锁定依赖、Rust 1.94.0 和 cargo-deny 0.20.2，在 macOS ARM64 检查正式应用只启用 `webhook-client,webhook-server` 时的依赖图。对每个目标分别执行 Cargo 的普通及构建依赖树和 cargo-deny 的许可清单，排除开发依赖及其他可选扩展。
 
 | 目标 | 普通依赖图条目 | 普通与构建依赖图条目 | 无许可标签的条目 |

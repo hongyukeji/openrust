@@ -1,5 +1,9 @@
 # 统一框架版本管理
 
+## 首发版本入口复验
+
+在 `4a27d9c80` 的隔离源码上，Windows x64 使用 Rust 1.99.0 和构建守卫 `rel-v01-versions-4a27d9c80` 运行 `tests/workspace_versions.py --source <快照>`。首次离线解析缺少跨平台依赖，通过 `cargo fetch --locked` 补齐后，默认版本、框架单点升级和业务应用独立版本三组均通过。完整 Cargo metadata 覆盖 38 个工作区成员，应用单独声明 `9.8.7` 时框架保持测试版本 `999.0.0-workspace-probe`。日志 `target/tmp/rel-v01-versions-4a27d9c80/metadata-rerun.log`。实际消费者与最终制品按各自验收记录跟踪。
+
 2026-11-24。根清单的 `[workspace.package].version` 是框架及随版本发布的官方包的唯一版本入口；当前保留开发版本 `0.0.0`，本轮不实际发版、不建标签、不推送。
 
 ## 方案与范围
