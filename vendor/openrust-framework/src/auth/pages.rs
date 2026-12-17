@@ -127,7 +127,7 @@ impl Pages {
                 }
                 found = true;
                 for parameter in required {
-                    if !route.uri.contains(&format!("{{{parameter}}}")) {
+                    if !route.has_path_placeholder(parameter) {
                         problems.push(format!(
                             "{kind:?} 认证页面 {} ({}) 的路由 {} 缺少参数 {{{parameter}}}",
                             page.handler.name, page.location, route.uri

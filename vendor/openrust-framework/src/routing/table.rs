@@ -27,6 +27,12 @@ pub struct RouteInfo {
     pub middleware: Vec<String>,
 }
 
+impl RouteInfo {
+    pub(crate) fn has_path_placeholder(&self, name: &str) -> bool {
+        super::route_pattern::placeholders(&self.uri).any(|slot| slot == name)
+    }
+}
+
 /// 应用已装配的路由快照。按登记顺序列出普通路由，后备路由排在末尾。
 #[derive(Debug, Default)]
 pub struct RouteTable {
