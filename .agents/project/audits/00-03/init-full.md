@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+WSL2 在完整安装中断后，使用 Rust 1.99.0、原锁文件及守卫 `rel-v01-generated-full-check`，直接对安装器已生成的隔离应用运行 `cargo check --locked --offline -p openrust --bin main --features standalone --jobs 4`。生成清单默认启用 43 项预设，保留安装验收的 Artisan 探针。编译检查耗时 4 分 08 秒并通过。生成后的链接、实际迁移、双副本及重跑仍待验证。日志位于 `target/tmp/rel-v01-linux-tools/check-generated-full.log`。
+
 在 `2c7d71089` 的站点构建上补验完整安装小节。Windows x64 经守卫 `rel-v01-install-origin-browser` 使用 Edge，在 `/`、`/docs/` 两个挂载路径及 375、1440 像素下访问三语安装指南，12 组均能打开 `#complete-initialization`，定位来源设置和 `install:full --dry-run` 命令。探针位于 `target/tmp/rel-v01-install-origin-docs/check-install-origin-browser.cjs`。
 
 基于 `62bcd52b3` 补齐三语安装指南的 Passkeys 来源要求。WSL2 的实际 Artisan 预览接受 `http://localhost:8000` 和 `https://example.test`，拒绝 `http://127.0.0.1:8000`，全程未生成 `.env`。Windows x64 经构建守卫通过 VitePress 构建、4 项文档入口与版本测试，以及三语内容检查。
