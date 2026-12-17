@@ -13,6 +13,9 @@ use openrust::{
 use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::{Value, json};
 
+#[path = "access/forum.rs"]
+mod forum;
+
 struct Articles;
 impl Resource for Articles {
     const PATH: &'static str = "articles";
@@ -252,6 +255,10 @@ async fn export_follows_host_routes_and_resource_projections() {
 }
 
 fn build_app<const SESSION: bool>() -> TestApp {
+    resource_app::<Articles, SESSION>()
+}
+
+fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
     TestApp::create(move |b| {
         let mut providers = openrust_admin::package_providers();
         if !SESSION {providers.push(Box::new(Fixture));}
@@ -274,7 +281,7 @@ fn build_app<const SESSION: bool>() -> TestApp {
             ]
             .into())
         })
-        .with_route_files(openrust::foundation::configuration::Routing::default().api(|router: &mut openrust::routing::Router|openrust_admin::register::<Articles>(router)))
+        .with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<R>))
         .with_providers(providers)
     })
     .unwrap()
