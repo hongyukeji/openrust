@@ -2,6 +2,8 @@
 
 ## 首发版本入口复验
 
+同一隔离快照补齐 Settings 测试宿主的 BCP 47 语言配置后，Rust 1.99.0 的完整 `--runtime` 回归退出 0。应用 72 项、框架 9 项、Socialite 8 项和 Settings 1 项共 90 项通过，覆盖真实 HTTP、Artisan 和 SQLite 迁移。日志 `target/tmp/rel-v01-versions-4a27d9c80/runtime-settings-rerun.log`，各目标的详细结果在同目录的 `versions/` 下。
+
 在同一快照的运行时复验中，Windows 的绝对 SQLite 路径导致两份 `.env` 夹具解析失败，CRLF 导致扩展命令夹具无法读取 Cargo feature 段。更新夹具使用默认 SQLite 路径和逐行读取后，`tests/workspace_versions.py --runtime` 的应用批次 72 项全部通过，包括真实 HTTP 配置缓存、Artisan 和 30 项安装测试。日志 `target/tmp/rel-v01-versions-4a27d9c80/versions/application.log`。
 
 在 `4a27d9c80` 的隔离源码上，Windows x64 使用 Rust 1.99.0 和构建守卫 `rel-v01-versions-4a27d9c80` 运行 `tests/workspace_versions.py --source <快照>`。首次离线解析缺少跨平台依赖，通过 `cargo fetch --locked` 补齐后，默认版本、框架单点升级和业务应用独立版本三组均通过。完整 Cargo metadata 覆盖 38 个工作区成员，应用单独声明 `9.8.7` 时框架保持测试版本 `999.0.0-workspace-probe`。日志 `target/tmp/rel-v01-versions-4a27d9c80/metadata-rerun.log`。实际消费者与最终制品按各自验收记录跟踪。

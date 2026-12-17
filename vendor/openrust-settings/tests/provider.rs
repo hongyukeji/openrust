@@ -19,6 +19,7 @@ impl ServiceProvider for Host {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let config = app.config()?;
+            config.set("app.locale", json!("en"))?;
             config.set("database", json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":self.database}},"migrations":{"table":"migrations"}}))?;
             config.set("settings.repositories.database.table", json!(self.table))?;
             config.set(
