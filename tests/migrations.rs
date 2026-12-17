@@ -465,6 +465,7 @@ async fn verify(mysql: Option<&str>) {
         "job_batches_additions",
         "job_batches_outbox",
         "job_batches_jobs",
+        "job_batch_jobs",
         "job_batches",
         "failed_jobs",
         "jobs",
