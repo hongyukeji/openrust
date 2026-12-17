@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+在 Windows x64 Docker Desktop 使用 `7f6a5446b` 的 Compose、`db25d219e` 的默认应用镜像及隔离项目名，经守卫 `rel-v01-compose-five` 运行五服务验收。覆盖层为各服务分配独立名称，使用 tmpfs 存储并仅发布 Nginx 随机回环端口。PostgreSQL、MySQL、Redis、应用及 Nginx 均达到 `healthy`。应用经 PostgreSQL 完成三项迁移及幂等重跑，Redis PING 返回 `PONG`。使用带端口和路径的公开 HTTPS `APP_URL`，外部请求经 Nginx 到 `/up` 返回 200。应用两次正常退出，Nginx 最先检出上游失效，应用重启后探针均恢复健康。已核对测试容器和网络均已回收。日志 `target/tmp/rel-v01-compose-five.log`。
+
 在 Windows x64 Docker Desktop 的隔离网络中，用 `db25d219e` 的应用镜像和 `nginx:stable-alpine` 复验 Compose 的 Nginx 探针。公开 HTTPS `APP_URL` 带端口和路径时，旧探针令 Nginx 报 `unhealthy`，带公开 Host 的代理请求返回 200。修正后用 `docker compose run --no-deps` 启动 Nginx 服务，确认容器达到 `healthy`、代理 `/up` 返回 200、应用停止后探针变为 `unhealthy`。覆盖文件只指定隔离网络和缩短探测间隔。验收结束后回收两个容器和网络。守卫 `rel-v01-nginx-compose`，日志 `target/tmp/rel-v01-nginx-compose.log`。
 
 复用 `db25d219e` 的同一 amd64 镜像与守卫 `rel-v01-docker-mysql-db25d219e`，切换至 tmpfs 中的隔离 MySQL 8.4.13。以镜像默认入口和 `http://localhost:8000` 验证 3 项迁移、幂等重跑、首页、容器健康检查、数据库 Worker 和两轮 Docker 关停。均通过，验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mysql.log`。
