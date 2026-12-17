@@ -2753,6 +2753,53 @@ async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
             store.many::<i64>(["invoice", version]).await?,
             [Some(7), Some(7)]
         );
+        if driver != "sqlite" {
+            use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+            let mut keys = db
+                .table("cache")
+                .r#where("value", "=", serde_json::to_string(&Value::from(7)).unwrap())
+                .pluck::<String>("key")
+                .await?;
+            keys.sort();
+            assert_eq!(keys.len(), 2);
+            let now = Date::now(Some(DateTimezone::UTC))?;
+            Clock::set_test_now(Some(now.clone()))?;
+            let second_expiry = now.as_date_time().timestamp().as_millisecond() + 120_000;
+            db.table("cache")
+                .r#where("key", "=", keys[1].as_str())
+                .update(std::collections::BTreeMap::from([("expiration".into(), second_expiry.into())]))
+                .await?;
+            let mut blocker = db.begin_transaction().await?;
+            let second = blocker.table("cache").r#where("key", "=", keys[1].as_str());
+            assert!(second.lock_for_update().first_row().await?.is_some());
+            let next = [("invoice".to_owned(), Value::from(8)), (version.to_owned(), Value::from(8))];
+            let mut update = backend.replace_pair(
+                &next,
+                [&changes[0].1, &changes[1].1],
+                std::num::NonZeroU64::new(60_000),
+            );
+            // 第三条连接跳过被锁定的行，确认更新已取得第一把锁。
+            let first_locked = async {
+                loop {
+                    let first = db.table("cache").r#where("key", "=", keys[0].as_str());
+                    if first.skip_locked().first_row().await?.is_none() {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+                Ok::<_, DatabaseError>(())
+            };
+            tokio::select! {
+                result = &mut update => panic!("第二行仍被锁定，更新提前结束 {result:?}"),
+                locked = tokio::time::timeout(Duration::from_secs(5),first_locked) => locked.unwrap()?,
+            }
+            let later = now.as_date_time().timestamp().checked_add(Duration::from_secs(61)).unwrap();
+            Clock::set_test_now(Some(Date::from_utc(later, DateTimezone::UTC)))?;
+            blocker.commit().await?;
+            assert_eq!(update.await?, Some(false));
+            Clock::set_test_now(None)?;
+            assert_eq!(store.many::<i64>(["invoice", version]).await?, [Some(7), Some(7)]);
+        }
         Ok::<_, openrust::Error>(())
     })
     .await
