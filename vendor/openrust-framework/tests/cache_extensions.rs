@@ -12,6 +12,146 @@ use openrust::{
 use serde_json::json;
 use std::time::Duration;
 
+#[test]
+fn named_cache_connections_and_custom_settings_survive_json_round_trip() {
+    use openrust::config::{
+        Environment,
+        cache::{Cache, DatabaseStore, RedisStore, StoreConfig},
+    };
+    let env = Environment::from_iter([
+        ("APP_NAME", "Example Shop"),
+        ("CACHE_STORE", "chain"),
+        ("CACHE_PREFIX", "shop:"),
+        ("REDIS_CACHE_CONNECTION", "objects"),
+        ("REDIS_CACHE_LOCK_CONNECTION", "leases"),
+        ("DB_CACHE_CONNECTION", "shared"),
+        ("DB_CACHE_LOCK_CONNECTION", "primary"),
+        ("DB_CACHE_TABLE", "items"),
+        ("DB_CACHE_LOCK_TABLE", "owners"),
+    ]);
+    let mut config = Cache::from_env(&env);
+    config
+        .add_store("chain", StoreConfig::failover(["external", "database"]))
+        .add_store(
+            "external",
+            StoreConfig::custom("probe")
+                .json_settings(json!({"nested":{"ttl":25}}))
+                .unwrap(),
+        );
+    let restored: Cache = serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
+    assert_eq!(restored, config);
+    assert_eq!(restored.default, "chain");
+    assert_eq!(restored.prefix, "shop:");
+    assert_eq!(
+        restored.stores["redis"],
+        RedisStore::new()
+            .connection("objects")
+            .lock_connection("leases")
+            .into()
+    );
+    assert_eq!(
+        restored.stores["database"],
+        DatabaseStore::new()
+            .connection("shared")
+            .lock_connection("primary")
+            .table("items")
+            .lock_table("owners")
+            .into()
+    );
+    config.add_store(
+        "external",
+        StoreConfig::custom("probe").settings(AtomicUsize::new(0)),
+    );
+    assert!(serde_json::to_vec(&config).is_err());
+}
+
+#[tokio::test]
+async fn factories_receive_original_settings_and_named_builtin_config() -> openrust::Result<()> {
+    use openrust::config::cache::{RedisStore, StoreConfig};
+    let calls = Arc::new(AtomicUsize::new(0));
+    let runtime = StoreConfig::custom("probe").settings(calls.clone());
+    assert!(serde_json::to_value(&runtime).is_err());
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"local","stores":{
+                        "local":{"driver":"memory"},
+                        "remote":{"driver":"redis","connection":"data","lock_connection":"leases"},
+                        "file_settings":{"driver":"probe","settings":{"port":1234},"region":"west"},
+                        "chain":{"driver":"failover","stores":["runtime","local"]}
+                    }}),
+                )]
+                .into())
+            })
+            .with_services(move |services| {
+                let drivers = services.cache();
+                drivers.add_store("runtime", runtime);
+                drivers.extend("memory", |_, definition| async move {
+                    assert_eq!(definition.config(), &StoreConfig::Memory);
+                    Ok(MemoryStore::default())
+                });
+                drivers.extend("redis", |_, definition| async move {
+                    assert_eq!(definition.name(), "remote");
+                    assert_eq!(
+                        definition.config(),
+                        &StoreConfig::Redis(
+                            RedisStore::new()
+                                .connection("data")
+                                .lock_connection("leases")
+                        )
+                    );
+                    Ok(MemoryStore::default())
+                });
+                drivers.extend("probe", |_, definition| async move {
+                    assert!(definition.settings::<String>().is_err());
+                    match definition.name() {
+                        "runtime" => {
+                            assert!(definition.json_settings::<serde_json::Value>().is_err());
+                            definition
+                                .settings::<Arc<AtomicUsize>>()?
+                                .fetch_add(1, Ordering::SeqCst);
+                        }
+                        "file_settings" => {
+                            assert!(definition.json_settings::<u64>().is_err());
+                            assert_eq!(
+                                definition.json_settings::<serde_json::Value>()?,
+                                &json!({"port":1234})
+                            );
+                            assert_eq!(
+                                serde_json::to_value(definition.config())?,
+                                json!({"driver":"probe","settings":{"port":1234},"region":"west"})
+                            );
+                        }
+                        name => panic!("未知缓存存储 {name}"),
+                    }
+                    Ok(MemoryStore::default())
+                });
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            for name in ["local", "remote", "file_settings", "chain"] {
+                let store = cache::store(name)?;
+                store.put("key", name, Duration::from_secs(60)).await?;
+                assert_eq!(store.get::<String>("key").await?.as_deref(), Some(name));
+            }
+            assert_eq!(
+                cache::store("runtime")?
+                    .get::<String>("key")
+                    .await?
+                    .as_deref(),
+                Some("chain")
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            Ok(())
+        })
+        .await
+}
+
 #[tokio::test]
 async fn only_one_waiter_probes_the_primary_after_cooldown() -> openrust::Result<()> {
     use openrust::{cache::events::CacheFailedOver, events::Dispatcher};
