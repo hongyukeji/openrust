@@ -7,8 +7,8 @@ use openrust::{
     },
     foundation::configuration::Routing,
     head::{self, Head, Link, OgImage},
-    http::{HttpError, HttpFuture, Request, Response, StatusCode},
-    inertia::{self, Middleware, Page, Props, props},
+    http::{AxumParts, HttpError, HttpFuture, Request, Response, StatusCode},
+    inertia::{self, Inertia, Middleware, Page, Props, props},
     routing::Router,
     testing::{MakesHttpRequests, TestApp},
 };
@@ -194,6 +194,11 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                 router.get("/pages", visit).middleware(middleware.clone());
                 router.get("/plans", plans).middleware(middleware.clone()).middleware(openrust::http::middleware::CacheHeaders::new().private().etag());
                 router.get("/without", visit);
+                router.get("/handles", handles).middleware(middleware.clone());
+                router.get("/required", handles);
+                router.get("/optional", |AxumParts(current): AxumParts<Option<Inertia>>| async move {
+                    if current.is_none() { "absent" } else { "present" }
+                });
                 router.get("/composed", || {
                     Response::new((
                         StatusCode::ACCEPTED,
@@ -481,6 +486,64 @@ async fn wrapped_pages_use_the_existing_protocol_layer() {
         .assert_inertia()
         .component("Pages/Borrowed")
         .equals("mode", "borrowed");
+}
+
+async fn handles(
+    AxumParts(required): AxumParts<Inertia>,
+    AxumParts(optional): AxumParts<Option<Inertia>>,
+) -> Page {
+    optional.unwrap().share("source", "optional");
+    required.render("Pages/Handles", props! {})
+}
+
+#[tokio::test]
+async fn required_and_optional_handles_share_only_the_current_layer() {
+    use ::inertia::{Config, axum::InertiaLayer};
+    use axum::extract::FromRequestParts;
+    use std::convert::Infallible;
+
+    let fixture = fixture();
+    let app = fixture.app();
+    MakesHttpRequests::get(app, "/handles")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Pages/Handles")
+        .equals("source", "optional");
+    MakesHttpRequests::get(app, "/optional")
+        .await
+        .assert_ok()
+        .assert_content("absent");
+    MakesHttpRequests::get(app, "/required")
+        .await
+        .assert_status(500)
+        .assert_content("Internal Server Error");
+
+    let request = http::Request::get("/standalone")
+        .header("x-inertia", "true")
+        .body(openrust::http::Body::empty())
+        .unwrap();
+    let response = InertiaLayer::new(Config::new())
+        .handle(request, |request| async move {
+            let (mut parts, _) = request.into_parts();
+            let required = Inertia::from_request_parts(&mut parts, &()).await.unwrap();
+            let optional = Option::<Inertia>::from_request_parts(&mut parts, &())
+                .await
+                .unwrap();
+            let page = handles(AxumParts(required), AxumParts(optional)).await;
+            Ok::<_, Infallible>(Response::new(page).into_http())
+        })
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["component"], "Pages/Handles");
+    assert_eq!(page["props"]["source"], "optional");
 }
 
 #[tokio::test]
