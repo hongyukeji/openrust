@@ -336,23 +336,57 @@ async fn create_session_table(db: &openrust::database::Connection, name: &str) {
 #[tokio::test]
 async fn automatic_gc_follows_save_skips_precognition_and_preserves_responses_on_failure() {
     let mut app = openrust::testing::TestApp::create(|builder| {
-        builder.with_config(|_, _| Ok([
-            ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
-            ("session".into(), json!({"driver":"database","lottery":[1,1],"cookie":"gc_session"})),
-            ("database".into(), json!({"default":"fixture","connections":{"fixture":{"driver":"sqlite","database":":memory:"}}})),
-        ].into())).with_route_files(Routing::default().web(|router: &mut openrust::routing::Router| {
-            router.get("/collect", || "saved").middleware_name("precognitive");
-            Ok(())
-        }))
-    }).unwrap();
+        builder
+            .with_config(|root, _| {
+                Ok([
+                    ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
+                    (
+                        "session".into(),
+                        json!({"driver":"database","lottery":[1,1],"cookie":"gc_session"}),
+                    ),
+                    (
+                        "database".into(),
+                        json!({"default":"fixture","connections":{"fixture":{
+                            "driver":"sqlite","database":root.join("writer.sqlite"),
+                            "read":{"database":root.join("reader.sqlite")},"sticky":true
+                        }}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(
+                Routing::default().web(|router: &mut openrust::routing::Router| {
+                    router
+                        .get("/collect", || async {
+                            let db = openrust::database::Db::connection(None).unwrap();
+                            assert_eq!(
+                                db.scalar("PRAGMA user_version", &[]).await.unwrap(),
+                                0.into()
+                            );
+                            "saved"
+                        })
+                        .middleware_name("precognitive");
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap();
+    for file in ["writer.sqlite", "reader.sqlite"] {
+        std::fs::File::create(app.root().join(file)).unwrap();
+    }
     app.boot().await.unwrap();
     let db = app
         .app()
         .make::<DatabaseManager>()
         .await
         .unwrap()
-        .connection(None)
+        .connection(Some("fixture::direct"))
         .unwrap();
+    db.unprepared("PRAGMA user_version = 21").await.unwrap();
+    assert_eq!(
+        db.scalar("PRAGMA user_version", &[]).await.unwrap(),
+        21.into()
+    );
     create_session_table(&db, "sessions").await;
     let seed = "INSERT INTO sessions (id, payload, last_activity) VALUES ('expired', '', 1)";
     db.statement(seed, &[]).await.unwrap();
