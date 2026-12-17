@@ -2561,6 +2561,65 @@ async fn remember_reports_warmth_and_only_resolves_missing_non_null_values() {
     assert!(cache.missing("error").await.unwrap());
 }
 
+async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
+    use openrust::{
+        cache,
+        database::{self, DatabaseError},
+    };
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    let observer = root.cache(None).await;
+    app.scope(async {
+        let store = cache::manager()?.default_store()?;
+        let ttl = Duration::from_secs(60);
+        let version = "illuminate:cache:flexible:created:invoice";
+        store
+            .flexible("invoice", ttl, ttl, || async { Ok(1) })
+            .await?;
+        let initial = store.get::<String>(version).await?.unwrap();
+        let lock = store.lock("invoice", ttl);
+        let mut external = observer.lock("invoice", Some(ttl), None)?;
+        let result = database::transaction(async |_| {
+            assert!(lock.acquire().await.unwrap());
+            store.forget("invoice").await.unwrap();
+            store
+                .flexible("invoice", ttl, ttl, || async { Ok(2) })
+                .await
+                .unwrap();
+            assert_eq!(store.get::<i64>("invoice").await.unwrap(), Some(2));
+            assert_ne!(
+                store.get::<String>(version).await.unwrap().unwrap(),
+                initial
+            );
+            assert_eq!(observer.get("invoice").await.unwrap(), Some(Value::from(1)));
+            assert_eq!(external.is_locked().await.unwrap(), driver != "sqlite");
+            Err::<(), _>(DatabaseError::UnsupportedOperation("rollback-probe"))
+        })
+        .await;
+        assert!(
+            matches!(
+                result,
+                Err(DatabaseError::UnsupportedOperation("rollback-probe"))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(store.get::<i64>("invoice").await?, Some(1));
+        assert_eq!(store.get::<String>(version).await?, Some(initial));
+        assert_eq!(external.is_locked().await?, driver != "sqlite");
+        if driver != "sqlite" {
+            assert!(!external.acquire_exclusive().await?);
+            assert!(lock.release().await?);
+        }
+        assert!(external.acquire_exclusive().await?);
+        assert!(external.release().await?);
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
 async fn verify_typed_refresh(root: &Sandbox) {
     use openrust::cache;
     use tokio::sync::oneshot;
@@ -2680,6 +2739,7 @@ async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
             fs::File::create(root.0.join("database/database.sqlite")).unwrap();
         }
         root.success(&["migrate"]);
+        verify_cache_rollback(&root, driver).await;
         verify_typed_refresh(&root).await;
         root.success(&["migrate:reset"]);
     }
