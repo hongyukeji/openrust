@@ -391,14 +391,14 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。
 - [x] LR-04 运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。[记录](audits/06-04/lr-04-workflows.md)
-- [ ] LR-04：运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。
-- [ ] LR-04：运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。
+- [x] LR-04 运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。[记录](audits/06-04/lr-04-workflows.md)
 - [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。
-- [ ] LR-04：验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。
-- [ ] LR-04：验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。
+- [x] LR-04 验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。[记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。[记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04：验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。
 - [ ] LR-04：验证单机 Redis 空闲探活、READONLY 换主、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。
-- [ ] LR-04：回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。
+- [x] LR-04 回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。[记录](audits/06-04/lr-04-cache-native.md)
 
 #### HTTP 客户端与执行边界
 

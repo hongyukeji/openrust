@@ -58,6 +58,12 @@ macOS、Rust 1.100.0，`0b0b30757` 运行 `cargo test --locked -p openrust-frame
 
 `manager.store("")` 返回 `UnknownStore`，`manager.store(Some(""))` 与 `manager.store(None)` 返回同一默认仓储。泛型选择不自动将 `Some(&String)` 转为 `Option<&str>`，可用 `driver(Some(&name))` 或 `Some(name.as_str())`。`382d96eef` 运行 `--test maintenance_state --test typed_queue_job -- memory_maintenance typed_unique_jobs_release_after_inline_cancellation` 通过两项。具名内存维护状态在 Artisan 与 HTTP 间共享，文件和内存唯一任务都在取消后释放锁。
 
+## 2026-12-18 Redis 连接与集群
+
+macOS arm64，Rust 1.100.0。使用 `tests/redis_cache_acceptance.py` 的独立服务设置 `TEST_REDIS_RECOVERY_URL` 和 `ALIGNMENT_REDIS_URL`，运行 `--features redis --test alignment_services redis_ -- --include-ignored` 通过 4 项。覆盖嵌套连接、配置替换、保留名称、无效 URL 和集群节点、超时重连、空闲探活和清除后旧连接继续读写。`ee251be6b` 单独运行 `redis_connector_cycle_across_threads_releases_waiters_and_allows_retry` 通过，两线程相互等待均收到配置错误，替换依赖后重新解析成功。应用 `--features redis --test redis named_redis_connections` 设置 `TEST_REDIS_PORT` 通过，使用两个逻辑库验证连接管理、缓存和跨进程锁。
+
+`3cfd1927e` 在守卫内运行 `sh tests/redis_cluster.sh`，Redis 8.12.2 同一容器内建立三主三从集群、独立三主集群及单机服务。七个目标各实际通过一项，覆盖 Horizon、跨分片命令与锁、独立锁库清理、标签、HTTP 与 Worker 限流以及槽迁移恢复。代理在服务端完成 `INCR` 后丢弃回执，客户端返回错误，服务端计数为 1。Worker 测试显式启用 `redis`，限流释放延迟两秒以跨过一秒窗口，并核对第二次领取成功。未覆盖跨物理主机部署。
+
 对照 7837d40d8 crates/cache/src/cache.rs：CacheManager::add_store 注册或替换字符串存储，复用仓储解析缓存并保留旧句柄；store_names 合并配置与运行期名称。default_store 返回类型化仓储，default_store_name 因运行时配置可变返回 CacheResult<String> 而非上游 &str。待验并发替换、旧句柄、记忆缓存和跨应用隔离。
 
 `48dab688d` 用 `ErasedStore` 回读共用后端的原始键和锁持有者，验证不同前缀下批量读写、比较交换及恢复锁隔离。`8fa850fb5` 从 `cache:clear --tags` 和 `memo().tags_async()` 首次访问 `extend_value` 工厂，验证清理保留其他标签。`40b91d487` 验证 `discard` 不保存数据或排斥同名锁、`add_to_integer` 拒绝非整数和溢出、锁初始化前设置的 1 毫秒间隔生效。

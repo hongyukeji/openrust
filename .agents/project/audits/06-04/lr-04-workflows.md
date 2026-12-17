@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 批次计数与事件
+
+macOS arm64，Rust 1.100.0。`59fea53c8`、`c365f6d53` 使用 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 运行 `cargo test --locked -p openrust --test migrations --test job_batches -- artisan_migrations_use_a_real_ dispatches_and_tracks_batches_on_ --test-threads=1`，两组各通过 3 项。先跑批次再复用数据库跑迁移曾因残留 `job_batch_jobs` 失败，补全迁移夹具清表清单后按原顺序通过。总数和失败数到达 2,147,483,647 后再增加一项均被拒绝，回读整条记录一致。覆盖完成事件、重试失败回滚、重新派发、批次 JSON 和 UTC 时间戳。`typed_queue_job` 中 `runs_jobs_executes_single_attempt_and_callbacks_without_queue` 另验 `u64::MAX` 的模拟回调。
+
+`cargo test --locked -p openrust-telescope --test provider batch` 通过 5 项。`3b6e60367` 加强后单跑 `native_database_worker_and_batch_bulk` 通过，两个批次成员均完成，另一个独立任务失败，批次失败数仍为零，进度 100%，创建和完成时间可按 UTC 解析且顺序正确。
+
 Windows x64 MSVC 使用 `e91fb9f81` 的独立 Git 归档、Rust 1.99.0 和锁定依赖，在守卫 `rel-win-p0-04-e91fb9f81` 下运行 `cargo test -p openrust --locked --config profile.dev.debug=0 --test migrations` 的三条独立账本用例。SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。真实 Artisan 迁移后，三个数据库均验证批次计数的增量更新保留原有选项和失败 ID，以及清理 199、200、201 个批次后成员表无残留。SQLite 另以触发器验证禁止重写 JSON 字段，并在父批次删除失败时回滚成员清理。首次工具会话中断后复用原快照与 Cargo 缓存重跑，三条用例完整退出 0。日志见 `target/tmp/rel-win-p0-04-e91fb9f81/{sqlite-retry,mysql,postgres}.log`。
 
 ## 2026-12-17 搜索模型写入与队列同步
