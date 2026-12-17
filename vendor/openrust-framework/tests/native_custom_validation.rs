@@ -477,6 +477,24 @@ impl ValidationRule for ExactAmounts {
                 .map(|number| number.as_str().to_owned())
         };
         let related = field.input.get("entries.0.amount");
+        for input in [field.input, field.input.submitted()] {
+            let entries = input.get("entries");
+            let indexed = entries
+                .and_then(|items| items.at(0))
+                .and_then(|entry| entry.get("amount"));
+            let iterated = entries
+                .and_then(InputValue::array)
+                .and_then(|mut entries| entries.next())
+                .and_then(InputValue::object)
+                .and_then(|mut fields| fields.find(|(name, _)| *name == "amount"))
+                .map(|(_, value)| value);
+            if [indexed, iterated]
+                .into_iter()
+                .any(|value| spelling(value).as_deref() != Some(self.related_amount))
+            {
+                return Err(field.reject("The nested number spelling is invalid."));
+            }
+        }
         let nested = field
             .input
             .object("entries.0")
