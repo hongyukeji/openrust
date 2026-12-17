@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+P0-01／P0-10 在 Windows x64 MSVC 从 `803ba3d61a0a794c8f3256b441f70c6e235c3c6b` 的 Git 归档，以 Rust 1.99.0 执行 `cargo build --locked --release --features standalone --bin main`，16 分 22 秒通过。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `A6E66F209E56349C70D5CE943380E38026356EFB890EE16203F2EDC95E8DA1D9`。守卫内运行 `tests/release_app_smoke.py --standalone` 和 `tests/init_windows_terminal.ps1`，均退出 0。冒烟覆盖 SQLite 迁移重跑、Artisan 成功及错误退出码、独立 Worker 重启、调度、HTTP、带空格路径搬迁、缓存生成及清除和两次优雅关停。ConPTY 通过安装向导密码输入不回显、数据库连接失败后取消及保留原配置。日志位于 `target/tmp/rel-win-x64-803ba3d61/{build,smoke,terminal-run}.log`。最终候选、Windows 服务管理器、无工具链主机和 ARM64 仍待验收。
+
 同一 `764b46fd3` Windows x64 Rust 1.99.0 测试程序补验 MySQL 8.4.13 和 SQLite，各通过 7 项。MySQL 使用隔离数据库验证索引、HTTP 搜索、写入同步和 Scout。SQLite 验证索引作用域、文本主键解码、写入同步及 Scout，并确认查询构建器的全文搜索表达式返回不支持错误。SQLite 首轮误选需要服务端数据库 URL 的 HTTP 用例，换用 SQLite 适用用例后通过。日志位于 `target/tmp/rel-v01-search-764b46fd3/` 的 `mysql-search.log` 和 `sqlite-search-retry.log`。
 
 Windows x64 MSVC 从 `764b46fd3a2a2931efe6398880c7c53eaabb04a2` 的 Git 归档，以 Rust 1.99.0 和锁定依赖构建框架 `search`、`search_write_sync` 及 Scout `integration` 测试程序。经守卫 `rel-v01-search-764b46fd3`，使用 `tests/postgres_acceptance.py` 提供独立 PostgreSQL 并运行 `tests/search_database_acceptance.py pgsql`。三组分别通过 6、1 和 3 项，覆盖原生 `tsvector` 解码与空值、GIN、HTTP 搜索、事务和模型写入同步、Scout 排序分页及队列重载。日志 `target/tmp/rel-v01-search-764b46fd3/postgres-search.log`。
