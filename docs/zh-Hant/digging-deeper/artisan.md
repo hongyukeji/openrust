@@ -202,6 +202,8 @@ Shell 命令用 `register` 登記，套件管理器命令用 `node` 或 `node_ex
 
 ## 命令說明和輸出格式 {#command-help-and-output-formats}
 
+`./artisan docs` 輸出應用程式目前語言的文件連結。用 `./artisan docs routing --lang=zh-Hant` 按短名查找章節。遇到同名章節或部署時未附帶 `docs/` 目錄，請使用完整路徑，例如 `./artisan docs the-basics/routing route-groups --lang=en`。第二個參數是選用的章節錨點。
+
 `./artisan help migrate` 與 `./artisan migrate --help` 從同一命令定義讀取引數、選項和說明。檢視說明時不會執行目標命令。精確的命令名稱和別名優先，可依完整名稱或冒號分隔的各段使用唯一縮寫。
 
 ```sh

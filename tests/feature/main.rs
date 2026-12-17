@@ -245,6 +245,7 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         "db:table",
         "make:middleware",
         "make:view",
+        "docs",
         "session:garbage-collect",
     ] {
         assert_eq!(command(name).unwrap()["implemented"], true, "{name}");
@@ -253,13 +254,6 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
     assert_eq!(command("completion").unwrap()["implemented"], true);
 
     assert!(!artisan(&["help", "build"]).status.success());
-    let help = artisan(&["help", "docs"]);
-    assert!(help.status.success());
-    assert!(
-        String::from_utf8(help.stdout)
-            .unwrap()
-            .contains("not implemented yet")
-    );
 
     for arguments in [
         ["queue:restart", "--help"],
@@ -291,10 +285,45 @@ fn artisan_completion_uses_the_active_registry() {
         ] {
             assert!(script.contains(candidate), "{shell} {candidate}");
         }
-        assert!(!script.contains(" docs "));
+        assert!(script.contains("docs"));
         assert_eq!(script.contains("make:agent"), cfg!(feature = "ai"));
     }
     assert!(!artisan(&["completion", "unknown"]).status.success());
+}
+
+#[test]
+fn artisan_docs_resolves_localized_topics_and_standalone_links() {
+    let url = |result: Output| {
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stdout).unwrap().trim().to_owned()
+    };
+    assert!(url(artisan(&["docs"])).ends_with("/en/README.md"));
+    assert!(url(artisan(&["docs", "dusk"])).ends_with("/en/packages/dusk.md"));
+    assert!(
+        url(artisan_in(&["docs", "routing"], "zh-Hans", None))
+            .ends_with("/zh-Hans/the-basics/routing.md")
+    );
+    assert!(
+        url(artisan(&["docs", "blade", "--lang=zh-Hant"]))
+            .ends_with("/zh-Hant/the-basics/blade.md")
+    );
+    let ambiguous = artisan(&["docs", "getting-started"]);
+    assert!(!ambiguous.status.success());
+    assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("eloquent/getting-started"));
+    for name in ["../private", "missing-topic"] {
+        assert!(!artisan(&["docs", name]).status.success());
+    }
+    let empty = std::env::temp_dir().join(format!("openrust-artisan-docs-{}", std::process::id()));
+    std::fs::create_dir(&empty).unwrap();
+    assert!(
+        url(artisan_in(
+            &["docs", "the-basics/routing.md", "Route Groups"],
+            "en",
+            Some(&empty)
+        ))
+        .ends_with("/en/the-basics/routing.md#route-groups")
+    );
+    std::fs::remove_dir_all(empty).unwrap();
 }
 
 #[test]

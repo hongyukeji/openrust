@@ -202,6 +202,8 @@ Use `register` for shell commands and `node` or `node_exec` for package-manager 
 
 ## Command Help and Output Formats {#command-help-and-output-formats}
 
+`./artisan docs` prints a link to the documentation in your application language. Use `./artisan docs routing --lang=en` to look up a page by its short name. When several chapters share a name or the deployment omits `docs/`, use the full path, for example `./artisan docs the-basics/routing route-groups --lang=en`. The second argument is an optional section anchor.
+
 `./artisan help migrate` and `./artisan migrate --help` read the same registered definition. They display arguments, options and descriptions without running the command. Exact command names and aliases take precedence. A unique abbreviation can shorten a complete name or its colon-separated segments.
 
 ```sh

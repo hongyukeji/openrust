@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 文档查询
+
+2026-12-17 macOS 上 `cargo test --locked -p openrust --test feature -- artisan_docs artisan_completion artisan_lists_supported` 三项通过。逐项调用 `artisan docs` 检查每种语言 117 个导航目标，核对输出路径及本地文件，共 351 项。验证同一目标多次出现时去重、重名候选提示、缺少导航时的完整路径、语言与锚点。命令输出 GitHub 链接，未启动浏览器或请求远端页面。工作区格式、严格 Clippy 和三语内容检查通过。
+
 ## 频道生成器
 
 2026-12-17 macOS 运行 `startup` 的 `artisan_generates_rust_types` 和框架 `broadcasting` 的 `typed_channel_routes_register`、`actual_channel_requests_use_guard` 通过。隔离副本编译实际生成的 `OrderChannel`，注册 `generated` 后核对 `channel:list`，携带 Cookie 和 CSRF 令牌向 `/broadcasting/auth` 发送 POST，身份 42、99 和访客均得到 403。已有授权规则的成功与拒绝分支通过。工作区格式与严格 Clippy 通过。

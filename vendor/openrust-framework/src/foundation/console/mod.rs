@@ -10,6 +10,7 @@ mod controller_make_command;
 pub(super) mod dev_command;
 mod dev_list_command;
 mod dev_terminal;
+mod docs_command;
 mod environment_command;
 mod environment_encryption_command;
 mod event_cache_command;
@@ -179,6 +180,7 @@ fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.register_task_commands()?;
     environment_command::register(artisan)?;
     about_command::register(artisan)?;
+    docs_command::register(artisan)?;
     config_cache_command::register(artisan)?;
     configuration_command::register(artisan)?;
     environment_encryption_command::register(artisan)?;

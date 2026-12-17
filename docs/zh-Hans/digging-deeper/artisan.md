@@ -203,6 +203,8 @@ Shell 命令用 `register` 登记，包管理器命令用 `node` 或 `node_exec`
 
 ## 命令帮助和输出格式 {#command-help-and-output-formats}
 
+`./artisan docs` 输出应用当前语言的文档链接。用 `./artisan docs routing --lang=zh-Hans` 按短名查找章节。遇到重名章节或部署时未附带 `docs/` 目录，请使用完整路径，例如 `./artisan docs the-basics/routing route-groups --lang=en`。第二个参数是可选的章节锚点。
+
 `./artisan help migrate` 与 `./artisan migrate --help` 从同一命令定义读取参数、选项和说明。查看帮助时不会执行目标命令。精确的命令名称和别名优先，可按完整名称或冒号分隔的各段使用唯一缩写。
 
 ```sh
