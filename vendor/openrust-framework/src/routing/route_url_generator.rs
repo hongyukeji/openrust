@@ -4,7 +4,7 @@ use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
 use super::{
     RouteParameter, UrlError, UrlResult, UrlValue,
-    route_pattern::{literal_text, placeholders, split_parameter},
+    route_pattern::{literal_text, placeholders, split_parameter, split_separator},
     url_generator::query_string,
 };
 
@@ -477,7 +477,8 @@ impl RouteUrlGenerator {
                 }
             } else if optional {
                 skipped = true;
-                output.push_str(&literal_text(literal.strip_suffix('/').unwrap_or(literal)));
+                let (prefix, _) = split_separator(literal);
+                output.push_str(&literal_text(prefix));
             } else {
                 return Err(UrlError::MissingParameter);
             }

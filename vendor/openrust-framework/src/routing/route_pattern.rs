@@ -5,6 +5,15 @@ use regex::{Regex, RegexBuilder};
 use super::{RoutingError, request_path::RequestPath};
 
 const SEPARATORS: &str = "/,;.:-_~+*=@|";
+
+pub(super) fn split_separator(literal: &str) -> (&str, &str) {
+    let start = literal
+        .char_indices()
+        .next_back()
+        .filter(|(_, ch)| SEPARATORS.contains(*ch))
+        .map_or(literal.len(), |(index, _)| index);
+    literal.split_at(start)
+}
 const PCRE_LIMITS: &str = "(*LIMIT_MATCH=100000)(*LIMIT_DEPTH=1000)(*LIMIT_HEAP=8192)";
 // PCRE2's public compile error codes for unresolved absolute and relative references.
 const PCRE_BAD_SUBPATTERN_REFERENCE: i32 = 115;
@@ -232,12 +241,7 @@ impl RoutePattern {
                 return Err(invalid());
             }
 
-            let separator_start = literal
-                .char_indices()
-                .next_back()
-                .filter(|(_, ch)| SEPARATORS.contains(*ch))
-                .map_or(literal.len(), |(index, _)| index);
-            let (literal, separator) = literal.split_at(separator_start);
+            let (literal, separator) = split_separator(literal);
             if !literal.is_empty() {
                 tokens.push(Token::Literal(literal));
             }

@@ -28,6 +28,18 @@ fn method_report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
     Box::pin(async move { Ok(Response::from(methods)) })
 }
 
+async fn download() -> &'static str {
+    "download"
+}
+
+async fn download_redirect() -> openrust::http::Redirect {
+    openrust::http::redirect!(download)
+}
+
+async fn download_with_extension() -> openrust::http::Redirect {
+    openrust::http::redirect!(download, ext = "txt")
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/", || "root");
@@ -57,6 +69,9 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/café/文件", || "unicode");
     router.get("/with space", || "space");
     router.get("/encoded%7B", || "encoded");
+    router.get("/{{tag}}/file.{ext?}", download);
+    router.get("/download", download_redirect);
+    router.get("/download-text", download_with_extension);
     router.get("/defaults", report).defaults("seed", "preset");
     router.get("/earlier/{value}", || "dynamic-first");
     router.get("/earlier/fixed", || "literal-later");
@@ -107,7 +122,10 @@ async fn transport(
 #[tokio::test]
 async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registration() {
     let root = tempfile::tempdir().unwrap();
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
     for cached in [false, true] {
         if cached {
             assert_eq!(
@@ -130,6 +148,21 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
             )
             .into_future(),
         );
+        for (from, target) in [
+            ("/download", "/%7Btag%7D/file"),
+            ("/download-text", "/%7Btag%7D/file.txt"),
+        ] {
+            let response = client.get(format!("{base}{from}")).send().await.unwrap();
+            assert_eq!(response.status(), 302);
+            assert_eq!(response.headers()["location"], format!("{base}{target}"));
+            let resolved = client
+                .get(response.headers()["location"].to_str().unwrap())
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(resolved.status(), 200);
+            assert_eq!(resolved.text().await.unwrap(), "download");
+        }
         for (path, status, body) in [
             ("/", 200, "root"),
             ("/literal+(x)[y].txt", 200, "literal"),
