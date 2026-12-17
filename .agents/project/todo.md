@@ -382,10 +382,10 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：运行 malformed_advance_is_not_retried，验证 Worker 损坏载荷失败表、重试次数与调度错误链。
 - [ ] LR-04：最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。
 - [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。
-- [ ] LR-04：运行 declared_model_updates_dispatch_through_http_and_independent_worker，并验证监听器损坏载荷不重试。
-- [ ] LR-04：执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。
+- [x] LR-04 运行 declared_model_updates_dispatch_through_http_and_independent_worker，验证监听器损坏载荷不重试。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。
-- [ ] LR-04：执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。
+- [x] LR-04 执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] LR-04：运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。
 - [ ] LR-04：运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。
 - [ ] LR-04：运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。
@@ -506,8 +506,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 三库验证数据库缓存配置、亚秒清理间隔、禁用清理、事务内锁可见性、回滚后锁和值的差异及 SQLite 单写者行为。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证类型化普通写、批量、计数、清空和 flexible 刷新使同一作用域的 memo 命中与未命中失效，覆盖跨作用域复用与并发读写。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] Registrar::cache 待实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] Registrar::cache 实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Registrar::sessions 与 MemoryStore 待实测 HTTP 跨请求复用、身份更新、加密、并发注销、工厂重试、时间推进和独立实例隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] console::commands 待实测程序名、嵌套与跨应用隔离、定义副本和 CommandResult 非零退出码及错误传播；覆盖手写 Command、结构体宏注入和动态 ArtisanCommand 生成模板。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)

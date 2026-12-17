@@ -52,13 +52,15 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 `3c5759aac` 运行默认 `cache_extensions` 共 9 项通过。普通仓储批量写入、计数、清空、首次累加和添加均使同作用域 memo 命中或未命中失效，批量读取保留重复键顺序。并发作用域与后台刷新另见本页对应记录。
 
-类型化 memo() 使用原仓储实例和原容器弱引用，不再经 Facade 按名称重新解析。待验替换前取得的句柄在替换后首次进入 memo()、容器释放及跨作用域隔离。
+## 内存驱动、工厂与锁
 
-接口影响：按 7837d40d8 cache.rs 增加 manager.store(&str) 类型化入口。原 Option<&str> 返回值不变；泛型选择不再自动将 Some(&String) 转为 Option<&str>，改用 driver(Some(&name)) 或 Some(name.as_str())。故障转移、维护模式、唯一任务使用 driver。memory.rs 的值和锁分开过期，接入冻结时钟；待验空名称、运行期替换、过期扫描和 flush 保锁。未编译。
+macOS、Rust 1.100.0，`0b0b30757` 运行 `cargo test --locked -p openrust-framework --test cache_extensions` 通过 18 项。首次读、写、加锁等待工厂期间替换同名存储，名称合并去重，原等待者与新仓储分别保留各自写入。`83b8b9cf1` 在替换后首次调用旧句柄的 `memo()` 仍读到原值。冻结时钟验证计数保留首次期限，回拨后确认扫描已删除过期值和锁，克隆共享数据，清空保留有效锁。
+
+`manager.store("")` 返回 `UnknownStore`，`manager.store(Some(""))` 与 `manager.store(None)` 返回同一默认仓储。泛型选择不自动将 `Some(&String)` 转为 `Option<&str>`，可用 `driver(Some(&name))` 或 `Some(name.as_str())`。`382d96eef` 运行 `--test maintenance_state --test typed_queue_job -- memory_maintenance typed_unique_jobs_release_after_inline_cancellation` 通过两项。具名内存维护状态在 Artisan 与 HTTP 间共享，文件和内存唯一任务都在取消后释放锁。
 
 对照 7837d40d8 crates/cache/src/cache.rs：CacheManager::add_store 注册或替换字符串存储，复用仓储解析缓存并保留旧句柄；store_names 合并配置与运行期名称。default_store 返回类型化仓储，default_store_name 因运行时配置可变返回 CacheResult<String> 而非上游 &str。待验并发替换、旧句柄、记忆缓存和跨应用隔离。
 
-对照 7837d40d8 crates/cache/src/cache/repository.rs 的 key、lock 与 restore_lock，字符串适配层统一使用 CacheManager::prefix 处理单键、批量、计数、CAS 和锁名。旧 extend_value 路径不重复加前缀。flush 与 prune 仍由驱动决定范围。共用后端的不同前缀隔离未实测。
+`48dab688d` 用 `ErasedStore` 回读共用后端的原始键和锁持有者，验证不同前缀下批量读写、比较交换及恢复锁隔离。`8fa850fb5` 从 `cache:clear --tags` 和 `memo().tags_async()` 首次访问 `extend_value` 工厂，验证清理保留其他标签。`40b91d487` 验证 `discard` 不保存数据或排斥同名锁、`add_to_integer` 拒绝非整数和溢出、锁初始化前设置的 1 毫秒间隔生效。
 
 续接 7837d40d8 crates/cache/src/cache/store.rs：字符串 Store 与 ErasedStore 已接入惰性工厂，批量、计数、CAS、触碰、清理和锁经同一实例转发。字符串适配器拒绝原始二进制值，旧值接口保留。待独立扩展验收，未编译。
 
@@ -76,7 +78,7 @@ macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p o
 
 对照 cache/lock.rs，新增 lock、restore_lock、owner_token、TypedLock、Block 和 LockTimeout（423）。原 cache::Lock 已是 ArrayLock、DatabaseLock 等的公开底层类型，暂不替换。新路径通过 acquire_exclusive 禁止数据库同持有者重入，原 get 保持既有行为。待验收竞争、超时、跨进程恢复、续租、取消、异常释放及旧接口回归。
 
-对照固定版 crates/core/src/db/callbacks.rs 的 Commits，根事务提交任务继承锁回调的所有外层跟踪作用域，ScopedLock 正常释放和取消释放均等待提交和提交后回调结束。已接入类型化锁、原有 run_locked 和 flexible。待三库验证嵌套锁、提交中止等待、提交后回调阻塞与失败、租期耗尽后的新持有者保护。
+`fc0980cda`、`a7b1fb9fd` 在本页 `typed_refresh_preserves` 三库夹具中验证嵌套锁。取消请求后，第二个应用在提交后回调结束前无法取得任一锁。回调成功或报错后，两把锁均可取得。推进应用时钟至旧租期结束，接管后等待旧请求正常结束，新持有者仍可释放锁。
 
 对照固定版 src/cache/commands.rs、database.rs 及 crates/cache/src/cache/memory.rs，新增 cache:prune [store]、Repository 和 TypedRepository 的 prune。array 和 database 按同一时点清理值和锁，memo、failover 转发，其余驱动默认返回 false。待验收空表、过期边界、在用锁、独立锁连接、未知存储及不支持主动清理的驱动。
 

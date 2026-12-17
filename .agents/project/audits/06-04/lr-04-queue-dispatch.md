@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 独立 Worker 与同步派发
+
+macOS、Rust 1.100.0。`086e9c007` 修正 Cloud Agent 关停测试缺少 `sqs` 功能条件的问题。关闭时启动返回含连接名和驱动名的 `BootstrapError::Queue`。启用时使用 Unix 套接字模拟 Agent，验证等待和已领取两条关停路径。
+
+`5b80288d9`、`f2f9da7dd` 经隔离脚本在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上运行 `--test queue_worker declared_model_updates_dispatch_through_http_and_independent_worker` 和 `--test typed_queue_job typed_jobs_restore_models_in_an_independent_worker`。前者设置 `TEST_TYPED_MYSQL_URL` 与 `TEST_TYPED_POSTGRES_URL`，后者逐库设置 `TEST_TYPED_JOB_URL`。监听器模型标识损坏、类型化任务模型键损坏，允许三次尝试，首次即进入失败表。按 UUID 查询字段诊断。另验正常缺行默认删除、显式失败和 `Person` 主键 2 诊断。
+
+`3e944c7d0` 之前默认栈下 `workflow_queueable_restores_models_and_fake_snapshots` 和 `timed_workflow_recovers_sleep_timeout_and_ordered_inbox` 先后触发栈溢出。`QueueManager::dispatch` 将内部派发任务放到堆上，每次调用增加一次分配。通过守卫运行 `cargo test --locked -p openrust-framework --test workflow_store` 通过 21 项，`--test broadcasting --test queue_worker --test typed_queue_job` 分别通过 14、11、56 项。上述套件合计标记忽略 5 项。部分外部服务用例缺少环境变量时提前返回，计数不代表实测所有服务。启用 `sqs` 后两个溢出场景与 Cloud Agent 关停均通过。默认 `--lib` 筛选 `wakeups_respect_rescheduling_and_cancellation`、`malformed_advance_is_not_retried`、`replaced_error_is_dropped_after_unlocking_attempt` 通过 3 项。
+
 对照 7837d40d8 queue/delivery.rs、client/error.rs。delivery::refused 改接收框架 Error，标准错误入口迁为 refused_source，邮件、广播及通知同步调整。HTTP 客户端错误沿用 RequestFailed，新增 response、is_timeout、is_permanent 判定。待验拒绝与重试分流。
 
 对照 7837d40d8 queue/delivery.rs:15，公开 queue::Placement，用本仓 Container 解析连接及队列；通知沿用原路径，邮件和短信 PendingQueue 共用同一类型。短信模拟器按提交时刻换算绝对延迟。delivery_placement_resolves_each_default_independently 已补，未运行。
