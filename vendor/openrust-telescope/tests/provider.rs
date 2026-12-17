@@ -2011,8 +2011,19 @@ async fn native_database_worker_and_batch_bulk_keep_attempts_isolated_from_the_c
         .await
         .unwrap();
     assert_eq!(batches.len(), 1);
-    assert_eq!(batches[0].content["pending_jobs"], 0);
-    assert!(batches[0].content["finished_at"].as_str().is_some());
+    let batch = &batches[0].content;
+    assert_eq!(batch["name"], "observed batch");
+    assert_eq!(batch["total_jobs"], 2);
+    assert_eq!(batch["processed_jobs"], 2);
+    assert_eq!(batch["pending_jobs"], 0);
+    assert_eq!(batch["failed_jobs"], 0);
+    assert_eq!(batch["progress"], 100);
+    let timestamp = |field: &str| {
+        let value = batch[field].as_str().unwrap();
+        assert!(value.ends_with('Z'), "{field}={value}");
+        value.parse::<jiff::Timestamp>().unwrap()
+    };
+    assert!(timestamp("finished_at") >= timestamp("created_at"));
     let commands = repository
         .get(Some(EntryType::Command), EntryQueryOptions::default())
         .await
