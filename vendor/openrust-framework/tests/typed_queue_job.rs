@@ -6436,6 +6436,9 @@ async fn typed_worker_fixture() {
     } else {
         args.push("--once".into());
     }
+    if let Ok(tries) = std::env::var("TYPED_WORKER_TRIES") {
+        args.push(format!("--tries={tries}").into());
+    }
     assert_eq!(app.handle_command(&args).await.unwrap(), 0);
 }
 
@@ -6634,10 +6637,14 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
     }).await;
-    for _ in 0..4 {
+    let run_once = async |tries: Option<u32>| {
+        let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
+        if let Some(tries) = tries {
+            worker.env("TYPED_WORKER_TRIES", tries.to_string());
+        }
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(20),
-            tokio::process::Command::new(std::env::current_exe().unwrap())
+            worker
                 .args([
                     "--exact",
                     "typed_worker_fixture",
@@ -6657,11 +6664,46 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+    };
+    for _ in 0..4 {
+        run_once(None).await;
     }
-    app.app()
+    let uuid = application
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 2);
+            let person = Person::find_or_fail(1).await.unwrap();
+            RequiredPerson { person }.dispatch().await.unwrap();
+            let encoded = Db::table("jobs")
+                .unwrap()
+                .value::<String>("payload")
+                .await
+                .unwrap()
+                .unwrap();
+            let mut payload: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(payload["data"]["person"], 1);
+            payload["data"]["person"] = json!([-1]);
+            Db::connection(None)
+                .unwrap()
+                .statement("UPDATE jobs SET payload = ?", &[payload.to_string().into()])
+                .await
+                .unwrap();
+            payload["uuid"].as_str().unwrap().to_owned()
+        })
+        .await;
+    run_once(Some(3)).await;
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 3);
+            let error = Db::table("failed_jobs")
+                .unwrap()
+                .r#where("uuid", "=", uuid)
+                .value::<String>("exception")
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(error.contains("person"), "{error}");
             assert_eq!(
                 Db::table("failed_jobs")
                     .unwrap()
