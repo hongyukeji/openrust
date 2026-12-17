@@ -2,9 +2,12 @@ use std::{sync::Arc, time::Duration};
 
 use openrust::{
     config::Repository,
-    contracts::session::SessionHandler,
+    contracts::session::{Session as _, SessionHandler},
     database::{Connection, DatabaseManager, Value, query::Record},
-    session::{DatabaseSessionHandler, DatabaseSessionMetadata, SessionError, Write},
+    encryption::{Cipher, Encrypter},
+    session::{
+        DatabaseSessionHandler, DatabaseSessionMetadata, EncryptedStore, SessionError, Store, Write,
+    },
 };
 use serde_json::{Value as Json, json};
 
@@ -81,7 +84,32 @@ async fn verify(db: Connection) {
     ));
     assert!(!second.validate_id("too-large").await.unwrap());
 
+    let key = Arc::new(Encrypter::new([b'a'; 32], Cipher::Aes256Cbc).unwrap());
+    let encrypted = || {
+        EncryptedStore::new(
+            Box::new(DatabaseSessionHandler::new(db.clone(), "sessions", 120).unwrap()),
+            key.clone(),
+        )
+    };
+    let id = "c".repeat(40);
+    assert!(encrypted().read(&id).await.unwrap().is_none());
+    for damaged in [br#"{"_auth":{"web":{"id":7}}}"#.as_slice(), b"\xff"] {
+        first.write(&id, damaged).await.unwrap();
+        let mut store = Store::new("encrypted", Box::new(encrypted())).unwrap();
+        store.set_id(Some(&id)).unwrap();
+        store.start().await.unwrap();
+        assert!(store.get("_auth").is_none());
+        assert_eq!(first.read(&id).await.unwrap().as_deref(), Some(damaged));
+        first.destroy(&id).await.unwrap();
+        store.put("late", json!(true)).unwrap();
+        store.save().await.unwrap();
+        assert!(!first.validate_id(&id).await.unwrap());
+    }
     db.statement("drop table sessions", &[]).await.unwrap();
+    assert!(matches!(
+        encrypted().read(&id).await,
+        Err(SessionError::Storage)
+    ));
 }
 
 #[tokio::test]
