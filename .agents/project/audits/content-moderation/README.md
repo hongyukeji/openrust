@@ -1,5 +1,9 @@
 # 内容审核工程核对
 
+## 复合审核清理回滚
+
+2026-12-17 macOS 联合应用运行 `tests/moderation_review_group_acceptance.py <binary>`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过。删除第二个子项时注入数据库错误，确认整组回滚。移除故障后八个并发清理请求只有一个删除两个子项，其余均返回零。独立 Worker、并发取消与裁决、修订撤回和迁移回滚保护均通过。
+
 ## 送审和查单期间替换配置
 
 2026-12-17 使用联合应用执行 `tests/moderation_submission_acceptance.py <binary> --replace-profile`，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 通过。模拟 Sightengine 在送审或查单响应前暂停，写库替换审核快照中的账号后再放行。逐项比较原审核版本、状态、任务号、领取期限、查单次数、排期和结论，核对在途租约仍保留且没有迟到通知。每库两次送审和一次查单。
