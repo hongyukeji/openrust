@@ -191,7 +191,9 @@ The refresh removes the selected old snapshot before booting the fresh applicati
 
 The default location is `storage/framework/config.json`. Set `APP_CONFIG_CACHE` to an absolute path or a path relative to the application root to select a different file. Export the override in the process environment to make that path available before loading `.env`. Use a separate cache path for each deployment environment.
 
-A cache hit found before dotenv loading skips that file. The cache contains effective settings and may contain secrets. Keep it with private deployment data. Invalid JSON stops startup. If the cache file is damaged, remove that file before rebuilding it.
+A cache hit found before dotenv loading skips that file. The cache contains effective settings and may contain secrets. Keep it with private deployment data.
+
+If startup reports `invalid configuration cache`, find the cache file using the service's `APP_CONFIG_CACHE` or the default path above. Remove the damaged file, then run `./main artisan config:cache` from the deployment directory with the service's environment. Run `./main artisan route:list --json` to verify that the rebuilt configuration loads and the expected routes are present. On Windows, use `.\main.exe artisan` for both commands.
 
 Use `./artisan config:show app.name` to inspect a key, or `./artisan config:show app` to inspect a section. The command displays the active values, which may contain credentials.
 

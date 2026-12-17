@@ -191,7 +191,9 @@ let output = document.content();
 
 預設路徑為 `storage/framework/config.json`。可用 `APP_CONFIG_CACHE` 指定絕對路徑或相對於應用程式根目錄的檔案路徑。將它設定在程序環境中，可在讀取 `.env` 前選定路徑。不同部署環境請使用各自的快取檔案。
 
-若在載入 dotenv 前命中快取，應用程式會略過 dotenv 解析。快取包含生效設定，可能含有金鑰等秘密，請與私有部署資料一起保管。無效的 JSON 會中止啟動。快取損壞時，請先移除檔案再重建。
+若在載入 dotenv 前命中快取，應用程式會略過 dotenv 解析。快取包含生效設定，可能含有金鑰等秘密，請與私有部署資料一起保管。
+
+如果啟動時顯示 `invalid configuration cache`，先依服務環境中的 `APP_CONFIG_CACHE` 或上述預設路徑找到快取檔案。移除損壞的檔案後，在部署目錄使用服務的環境執行 `./main artisan config:cache`。再執行 `./main artisan route:list --json`，確認重建的設定可讀取且預期路由均已登記。Windows 上這兩條命令均使用 `.\main.exe artisan`。
 
 以 `./artisan config:show app.name` 查看單一鍵，或以 `./artisan config:show app` 查看設定區段。指令會顯示目前生效的值，其中可能包含憑證。
 

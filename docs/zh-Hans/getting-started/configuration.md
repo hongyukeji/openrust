@@ -191,7 +191,9 @@ let output = document.content();
 
 默认路径为 `storage/framework/config.json`。可用 `APP_CONFIG_CACHE` 指定绝对路径或相对于应用根目录的文件路径。将它设置在进程环境中，可以在读取 `.env` 前选定路径。不同部署环境请使用各自的缓存文件。
 
-如果在加载 dotenv 前命中缓存，应用会跳过 dotenv 解析。缓存包含生效配置，可能含有密钥等秘密，应与私有部署数据一起保管。无效 JSON 会中止启动。缓存损坏时，先移除该文件再重建。
+如果在加载 dotenv 前命中缓存，应用会跳过 dotenv 解析。缓存包含生效配置，可能含有密钥等秘密，应与私有部署数据一起保管。
+
+如果启动时报 `invalid configuration cache`，先按服务环境中的 `APP_CONFIG_CACHE` 或上述默认路径找到缓存文件。移除损坏的文件后，在部署目录使用服务的环境运行 `./main artisan config:cache`。再运行 `./main artisan route:list --json`，确认重建的配置可读取且预期路由均已登记。Windows 上这两条命令均使用 `.\main.exe artisan`。
 
 用 `./artisan config:show app.name` 查看单个键，或用 `./artisan config:show app` 查看配置节。命令显示当前生效的值，其中可能包含凭据。
 
