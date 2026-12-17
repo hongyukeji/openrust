@@ -2,6 +2,7 @@
 
 ## 2026-12-17 macOS HTTP 与会话复验
 
+- `53b984d4b` 验证明文 4096 字节可恢复，4097 字节建立新会话。生产配置在加密后超限时报告并发送，明文超限时报告并跳过会话 Cookie，两次均保留正文和 XSRF。`session_http` 20 项、`cookies` 6 项通过。`bc93d7648` 验证 `ValidRequest::into_parts` 写入后会话归还，预验证 204 和错误 422 不覆盖已有的标题。`typed_request_validation` 7 项、`axum_extractors` 1 项通过。启用 `inertia` 运行 `inertia_http`、`inertia_navigation`、`inertia_errors`、`inertia_validation` 共 21 项通过，包括片段响应替换、一次性闪存及重定向错误袋。
 - `0fe345464` 的 SQLite 触发器分别拒绝连续轮换中的删除和插入，两种失败均返回 500 且不签发会话 Cookie。删除失败时原身份数据仍可读取，删除成功后插入失败则原 Cookie 只能得到空会话。`6053200c3` 的 `session_database` 分别接入 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，确认缺失记录返回空，未加密身份 JSON 与无效 UTF-8 均丢弃身份，旧请求保存不会恢复已删除行，缺表时返回存储错误。
 - `b00fe64c2` 的 `typed_session` 通过数组与 MySQL 会话验证入口地址和查询参数跨 AJAX、预取及预验证请求保留。`typed_redirect_navigation` 另验同源 Referer 和会话回退。`040b30152` 的 `package_assets` 默认 9 项、MiniJinja 12 项通过，两个引擎均输出正确转义的 CSRF 隐藏字段并关闭自动填充。无会话或切换应用时辅助函数报错，返回原应用后令牌可用。
 - `103a29173` 对照 Laravel Rust v0.3.0 `src/testing/response.rs`，计数失败区分路径不存在、不可计数及数量不符，保留分段字段名。`test_response_assertions` 39 项、`test_response_json_matches` 9 项通过，覆盖空路径、空键、带点键、嵌套结构、重复项和片段。`axum_extractors`、`controller_resource_middleware`、`middleware_exclusions`、`middleware_functions`、`middleware_lifecycle` 共 12 项通过。

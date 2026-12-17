@@ -1,5 +1,11 @@
 # LR-02 路由公开契约
 
+## 2026-12-17 路由缓存与本地上传
+
+`fdd1b41fc` 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证长绑定字段 `external_public_record_identifier_v2` 生成 `public%2F19`，经 HTTP 绑定回 ID 19。`8ec5fe8c7` 修正省略扩展名后生成 `/file.` 的错误。固定上游 `7837d40d8` 仅允许完整尾段可选，本仓保留带分隔符的可选参数。实际 TCP 经 302 和 Artisan 路由缓存前后验证 `/%7Btag%7D/file` 与 `/%7Btag%7D/file.txt` 均可访问。`routing_compiled_matrix`、`routing_literal_patterns`、`routing_named`、`wildcard_routes` 和 `handler_urls` 共 16 项通过。
+
+在 `fdd1b41fc` 独立工作树复现签名上传断管、multipart 边界 413 和默认参数教程 400。`c4ee306fb` 恢复签名 PUT 的 16 MiB 默认上传限额，3 MiB 文件写入成功，分块超限返回 413 且保留旧文件。multipart 字段名与文件名计入普通文本预算，合计 2 MiB 通过，再多 1 字节被拒绝。`8a7b8766b` 另验普通正文限额 4 字节、上传限额 8 字节，上传 9 字节未覆盖原文件。`9c6669224` 的教程以配置的受信主机和本机动态端口复验默认参数、模型绑定和路由优先级。`request_body_limits` 14 项、`request_route_limits` 10 项和 `alignment_http` 8 项均通过。
+
 ## 2026-12-17 域名、签名和会话回收
 
 `4013b11f0` 的 `routing_params` 5 项通过，包括错误注册后仍可匹配其他路由、非法域名的启动错误和自定义正则不能跨标签匹配。`handler_urls` 默认与 MiniJinja 各 4 项通过。`signature` 优先于字段投影失败，`expires` 优先于未注册处理器，另验延迟转换、可选引用和带签名的模型链接。`routing_literal_patterns` 3 项、`routing_methods` 2 项通过。带前缀的可选段和重定向仍需单独核对。会话回收见 [HTTP 复验](lr-02-http-testing.md#2026-12-17-macos-http-与会话复验)。

@@ -2,6 +2,8 @@
 
 ## 2026-12-17 连续提交与视图旧输入
 
+`c1e7a393a` 的 `package_assets` 默认 10 项、MiniJinja 13 项通过。POST 闪存后携带 Cookie 访问模板。传统 `get_old_input` 和 Blade 优先返回带点的同名扁平键，类型化 `Session::old` 与 MiniJinja 按点分段，只有扁平键时返回缺省值。两种模板均能读取数组第二项。
+
 `4013b11f0` 的 `typed_form_errors` 在默认与 MiniJinja 各 2 项通过。传统验证器合并具名错误袋，类型化表单替换上一轮错误，两种提交顺序均核对下一轮过期。`fa4452bdd` 的 `package_assets` 默认 8 项、MiniJinja 11 项通过。直接构造的 JSON 请求在加载前捕获空快照，再加载仍可读取密码。通过 HTTP 内核的 POST 在加载后保留正文优先的普通字段和查询参数，排除嵌套密码及 `users.*.pin`。数据库与会话组合见 [HTTP 复验](lr-02-http-testing.md#2026-12-17-macos-http-与会话复验)。
 
 对照 7837d40d8 view/mod.rs 的 request_data：自定义 Engine 在请求层从 errors.default 迁移到 errors，全部错误袋从 form_errors 读取。显式请求层 form_errors 阻止会话注入，视图层仍优先，Blade 原有数据不变。package_assets 待运行。前批 1a15a8369 已推送 master。
