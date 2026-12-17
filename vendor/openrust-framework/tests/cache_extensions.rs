@@ -13,6 +13,135 @@ use serde_json::json;
 use std::time::Duration;
 
 #[tokio::test]
+async fn only_one_waiter_probes_the_primary_after_cooldown() -> openrust::Result<()> {
+    use openrust::{cache::events::CacheFailedOver, events::Dispatcher};
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let builds = attempts.clone();
+    let pending = gate.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"chain","stores":{
+                        "chain":{"driver":"failover","stores":["primary","backup"]},
+                        "primary":{"driver":"probe"},"backup":{"driver":"array"}
+                    }}),
+                )]
+                .into())
+            })
+            .with_services(move |services| {
+                services.cache().extend("probe", move |_, _| {
+                    let attempt = builds.fetch_add(1, Ordering::SeqCst);
+                    let pending = pending.clone();
+                    async move {
+                        if attempt < 2 {
+                            return Err(openrust::fail("暂时离线"));
+                        }
+                        pending.notified().await;
+                        Ok(MemoryStore::default())
+                    }
+                });
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.freeze_second().await.unwrap();
+    let dispatcher = app.app().make::<Dispatcher>().await.unwrap();
+    let events = dispatcher.fake(&[CacheFailedOver::NAME]);
+    let chain = app
+        .app()
+        .scope(async { cache::store("chain").unwrap() })
+        .await;
+    app.app()
+        .scope(chain.put("key", 42, Duration::from_secs(60)))
+        .await?;
+    app.travel(9).seconds().await.unwrap();
+    assert_eq!(app.app().scope(chain.get::<i64>("key")).await?, Some(42));
+    assert_eq!(attempts.load(Ordering::SeqCst), 1);
+    app.travel(1).seconds().await.unwrap();
+    assert_eq!(app.app().scope(chain.get::<i64>("key")).await?, Some(42));
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    assert_eq!(events.dispatched(CacheFailedOver::NAME).len(), 1);
+    app.travel(10).seconds().await.unwrap();
+    let probe = app.app().scope(chain.get::<i64>("key"));
+    tokio::pin!(probe);
+    assert!(futures_util::poll!(&mut probe).is_pending());
+    let other = app.app().scope(chain.get::<i64>("key"));
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), other)
+            .await
+            .unwrap()?,
+        Some(42)
+    );
+    gate.notify_one();
+    assert_eq!(probe.await?, None);
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+    assert_eq!(app.app().scope(chain.get::<i64>("key")).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn replacing_a_member_preserves_live_chains_and_lock_ownership() -> openrust::Result<()> {
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([(
+                "cache".into(),
+                json!({"default":"chain","stores":{
+                    "chain":{"driver":"failover","stores":["primary","backup"]},
+                    "primary":{"driver":"array"},"backup":{"driver":"array"}
+                }}),
+            )]
+            .into())
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let ttl = Duration::from_secs(60);
+            let manager = cache::manager()?;
+            let old = cache::store("chain")?;
+            old.put("key", 1, ttl).await?;
+            let old_lock = old.lock("lease", ttl);
+            assert!(old_lock.acquire().await?);
+            manager.add_store("primary", MemoryStore::default());
+            let replacement = cache::store("primary")?;
+            replacement.put("key", 2, ttl).await?;
+            let new_lock = replacement.lock("lease", ttl);
+            assert!(new_lock.acquire().await?);
+            assert_eq!(cache::store("chain")?.get::<i64>("key").await?, Some(1));
+            manager.forget_driver(Some("chain"))?;
+            let rebuilt = cache::store("chain")?;
+            assert_eq!(rebuilt.get::<i64>("key").await?, Some(2));
+            old.put("key", 3, ttl).await?;
+            assert_eq!(old.get::<i64>("key").await?, Some(3));
+            assert_eq!(replacement.get::<i64>("key").await?, Some(2));
+            assert!(
+                !rebuilt
+                    .restore_lock("lease", old_lock.owner())
+                    .release()
+                    .await?
+            );
+            assert!(
+                old.restore_lock("lease", old_lock.owner())
+                    .release()
+                    .await?
+            );
+            assert!(new_lock.is_owned().await?);
+            assert!(
+                rebuilt
+                    .restore_lock("lease", new_lock.owner())
+                    .release()
+                    .await?
+            );
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn malformed_values_stay_on_the_primary_until_rebuilt() -> openrust::Result<()> {
     use cache::Store;
     let primary = MemoryStore::default();

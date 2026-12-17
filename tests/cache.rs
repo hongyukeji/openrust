@@ -470,11 +470,28 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
         .unwrap();
 
     let value = Value::from("redis fallback");
+    use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+    let start = Date::now(Some(DateTimezone::UTC))
+        .unwrap()
+        .as_date_time()
+        .timestamp();
+    let at = |seconds| {
+        Date::from_utc(
+            start.checked_add(Duration::from_secs(seconds)).unwrap(),
+            DateTimezone::UTC,
+        )
+    };
     assert!(
-        failover
-            .put("cached", &value, Some(Ttl::Seconds(30)))
+        app.scope(async {
+            Clock::with_test_now(
+                Some(at(0)),
+                failover.put("cached", &value, Some(Ttl::Seconds(30))),
+            )
             .await
             .unwrap()
+        })
+        .await
+        .unwrap()
     );
     assert_eq!(backup.get("cached").await.unwrap(), Some(value.clone()));
     assert_eq!(failover.get("cached").await.unwrap(), Some(value.clone()));
@@ -488,7 +505,17 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
     );
 
     db.statement("CREATE TABLE failover_probe (`key` VARCHAR(255) PRIMARY KEY, `value` LONGTEXT NOT NULL, expiration BIGINT NOT NULL)", &[]).await.unwrap();
-    assert_eq!(failover.get("cached").await.unwrap(), None);
+    for (seconds, expected) in [(9, Some(value.clone())), (10, None)] {
+        let result = app
+            .scope(async {
+                Clock::with_test_now(Some(at(seconds)), failover.get("cached"))
+                    .await
+                    .unwrap()
+            })
+            .await
+            .unwrap();
+        assert_eq!(result, expected);
+    }
     assert!(matches!(
         failover.increment("new-counter", 1).await,
         Err(CacheError::MissingCounter)
@@ -574,11 +601,20 @@ async fn failover_resolves_named_stores_lazily_and_keeps_the_last_error() {
         failover.get("value").await.unwrap(),
         Some(Value::from("saved"))
     );
-    let mut lock = failover
+    assert!(matches!(
+        failover.lock("lease", None, None),
+        Err(CacheError::UnknownStore { name }) if name == "unconfigured"
+    ));
+    assert!(matches!(
+        failover.restore_lock("lease", "owner"),
+        Err(CacheError::UnknownStore { name }) if name == "unconfigured"
+    ));
+    let locks = manager.store(Some("lock-failover")).unwrap();
+    let mut lock = locks
         .lock("lease", Some(Duration::from_secs(10)), Some("owner"))
         .unwrap();
     assert!(lock.get().await.unwrap());
-    let mut restored = failover.restore_lock("lease", "owner").unwrap();
+    let mut restored = locks.restore_lock("lease", "owner").unwrap();
     assert!(restored.release().await.unwrap());
     let isolated = manager.store(Some("isolated")).unwrap();
     assert!(
@@ -599,16 +635,9 @@ async fn failover_resolves_named_stores_lazily_and_keeps_the_last_error() {
     let mut second_lock = second.lock("batch", None, None).unwrap();
     assert!(first_lock.get().await.unwrap());
     assert!(second_lock.get().await.unwrap());
-    assert!(
-        manager
-            .store(Some("lock-failover"))
-            .unwrap()
-            .flush_locks()
-            .await
-            .unwrap()
-    );
-    assert!(first_lock.get().await.unwrap());
-    assert!(second_lock.get().await.unwrap());
+    assert!(locks.flush_locks().await.unwrap());
+    assert!(!first_lock.is_locked().await.unwrap());
+    assert!(second_lock.is_locked().await.unwrap());
     assert!(matches!(
         manager.store(Some("cycle-a")).unwrap().flush_locks().await,
         Err(CacheError::FailoverCycle)
