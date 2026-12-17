@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-06／P0-07 的 Windows x64 默认程序已复验 43 个官方扩展的初始状态与完整安装预览。预览涵盖全部官方扩展，启动入口、路由、Cargo 清单及锁文件与 Git 归档一致。见[完整安装账本](audits/00-03/init-full.md)。
+
 P0-10 的 `803ba3d61` Windows x64 默认独立 ZIP 在中文及空格路径下通过解包、搬迁与完整运行冒烟。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
 P0-09 的 `cc91033ef` Linux x86_64 默认镜像通过 Docker Compose 五服务验收，包括 Nginx 检出应用停止、恢复代理请求和保留 PostgreSQL 迁移记录。见[镜像验收账本](audits/08-04/docker.md)。

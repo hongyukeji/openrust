@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+P0-06／P0-07 在 Windows x64 使用 `e91fb9f81` 的 Rust 1.99.0 默认程序，经守卫 `rel-win-full-plan-e91` 执行 `artisan install:list` 和 `artisan install:full --dry-run`。默认清单的 43 个官方扩展均报告未启用。完整预览列出 48 个入口，覆盖官方清单，其中 Sanctum 由 `api` 入口装配。预览确认 MySQL 与 Redis 后端选择。命令退出 0，复核 `Cargo.toml`、`Cargo.lock`、启动入口和路由等六个文件与 Git 归档字节一致，环境文件和 OAuth 密钥均未生成。证据位于 `target/tmp/rel-win-p0-04-e91fb9f81/{full-list,full-plan,full-plan-verification}.log`。最终候选的实际安装与重编译继续按发布矩阵验收。
+
 P0-07 在 Windows x64 用 `05a6858e4` 和 `803ba3d61` 的 Rust 1.99.0 默认独立 ZIP 验证待执行迁移和备份恢复。旧程序通过 Artisan 将隔离 SQLite 回退至前两条迁移，然后写入测试用户并备份。新程序执行 `migrate --force` 创建 `jobs`、`job_batches` 和 `failed_jobs`，迁移账本增至三条，重跑不增加记录，数据库 Worker 正常退出。恢复备份后，旧程序再次成功启动，账本恢复为两条，队列表随备份状态移除。各阶段测试用户和 `.env` 字节相同，HTTP 与 Ctrl+C 关停均通过。基线和恢复阶段使用同步队列。两个制品包含相同的迁移源码，本次覆盖已有待执行迁移及备份恢复。守卫 `rel-win-x64-schema-05a6-to-803`，证据位于 `target/tmp/rel-win-x64-803ba3d61/{verify_schema_upgrade.py,schema-upgrade.log}`。
 
 P0-07 在 Windows x64 用 Rust 1.99.0 默认独立 ZIP 验证 `05a6858e4` 升级至 `803ba3d61` 并回退。两个快照的骨架迁移一致。守卫 `rel-win-x64-upgrade-05a6-to-803` 校验两个程序摘要，使用同一带空格的部署目录、独立工作目录和 SQLite 数据库。基线、升级、回退三轮均通过配置及路由缓存清除、迁移重跑、路由清单比较、HTTP 首页与健康检查、未知 API JSON 404、静态文件和 Ctrl+C 关停。三轮的测试用户、三条迁移记录和 `.env` 字节均与基线一致。探针及日志位于 `target/tmp/rel-win-x64-803ba3d61/{verify_upgrade.py,upgrade-rollback.log}`。涉及 Schema 变化、完整预设及最终候选的升级路径继续单独验收。
