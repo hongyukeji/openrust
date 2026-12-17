@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Typography } from 'antd'
+import { Alert, App, Breadcrumb, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Tabs, Typography, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
 
-type Row = { id: number } & Record<string, string | number | boolean>
+type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean' }
 type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
@@ -48,7 +48,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const can = (name: string) => schema.actions.includes(name)
     const field = (name: string) => schema.fields.find(f => f.name === name)!
     const grid = schema.grid.map(field)
-    const display = (f: Field, row?: Row) => f.kind === 'boolean' ? (row?.[f.name] ? '是' : '否') : row?.[f.name]
+    const display = (f: Field, row?: Row) => row?.[f.name] == null ? '—' : f.kind === 'boolean' ? (row[f.name] ? '是' : '否') : row[f.name]
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         try {
             const row = item && (await request<Row>(`${resource}/${item.id}`)).data
@@ -250,21 +250,57 @@ function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise
     </Form>
 }
 
+const currentPath = location.pathname.replace(/\/+$/u, '')
+const adminHome = resource ? currentPath.slice(0, currentPath.lastIndexOf('/')) : currentPath
+const homeTab = '@home'
+const pageUrl = (key: string) => key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome
+
+function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
+    const storage = `openrust.admin.tabs.${adminHome}.${user}`
+    const [keys, setKeys] = useState<string[]>(() => {
+        try {
+            const saved: unknown = JSON.parse(sessionStorage.getItem(storage) ?? '[]')
+            if (Array.isArray(saved)) return saved.filter(k => typeof k === 'string')
+        } catch { /* 隐私模式下仍能访问当前页面。 */ }
+        return []
+    })
+    const labels = new Map(menus.map(item => [item.resource, item.label]))
+    const open = [...new Set([...keys, resource])].filter(key => labels.has(key))
+    function persist(next: string[]) {
+        try { sessionStorage.setItem(storage, JSON.stringify(next)) } catch { /* 浏览器禁用存储。 */ }
+    }
+    useEffect(() => { persist(open) }, [menus])
+    return <Tabs type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(key === homeTab ? adminHome : pageUrl(key))}
+        items={[{key:homeTab,label:'工作台',closable:false}, ...open.map(key => ({key,label:labels.get(key)}))]}
+        onEdit={(key, action) => {
+            if (action !== 'remove' || typeof key !== 'string') return
+            const next = open.filter(item => item !== key)
+            persist(next)
+            setKeys(next)
+            if (key === resource) location.assign(pageUrl(next.at(-1) ?? ''))
+        }}/>
+}
+
+const Appearance = React.createContext({ dark: false, toggle: () => {} })
+
 function Dashboard() {
+    const appearance = React.useContext(Appearance)
+    const [user, setUser] = useState<number>()
     const [schema, setSchema] = useState<Schema>()
-    const [menus, setMenus] = useState<MenuItem[]>([])
+    const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [error, setError] = useState('')
     async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
-        request<{abilities:string[]}>('me').then(r => setAbilities(r.data.abilities)).catch(e => setError(e.message))
+        request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
         if (resource && !['roles','menus'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation = menus
-    const link = (item: MenuItem) => ({ key:item.resource, label:<a href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</a> })
+    const navigation = menus ?? []
+    const current = navigation.find(item => item.resource === resource)
+    const link = (item: MenuItem) => ({ key:item.resource, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
     const groups = new Map<string, ReturnType<typeof link>[]>()
-    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href="/admin">工作台</a>}]
+    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href={adminHome}>工作台</a>}]
     for (const item of navigation) {
         if (!item.group) { items.push(link(item)); continue }
         if (!groups.has(item.group)) {
@@ -280,13 +316,33 @@ function Dashboard() {
             <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
-            <header><Typography.Title level={3}>{navigation.find(item => item.resource === resource)?.label ?? (resource || '工作台')}</Typography.Title><Space><Profile/><SignOut/></Space></header>
+            <header><Breadcrumb items={[{title:'工作台',href:resource ? adminHome : undefined},
+                ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
+                <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
+            {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
             {error ? <Alert type="error" title={error}/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
-                <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={`/admin/${encodeURIComponent(item.resource)}`}>{item.label}</Button>)}</Space>}
+                <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>}
         </Layout.Content>
     </Layout>
 }
 
-createRoot(root).render(<ConfigProvider locale={zhCN}><App><Admin/></App></ConfigProvider>)
+function Shell() {
+    const [dark, setDark] = useState(() => {
+        try {
+            const saved = localStorage.getItem('openrust.admin.theme')
+            if (saved) return saved === 'dark'
+        } catch { /* 使用系统主题。 */ }
+        return matchMedia('(prefers-color-scheme: dark)').matches
+    })
+    function toggle() {
+        setDark(!dark)
+        try { localStorage.setItem('openrust.admin.theme', dark ? 'light' : 'dark') } catch { /* 仅当前页面生效。 */ }
+    }
+    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={zhCN} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm}}>
+        <App className={dark ? 'dark' : undefined}><Admin/></App>
+    </ConfigProvider></Appearance.Provider>
+}
+
+createRoot(root).render(<Shell/>)
