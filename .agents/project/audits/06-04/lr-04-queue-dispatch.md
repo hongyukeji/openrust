@@ -2,6 +2,8 @@
 
 ## 2026-12-18 独立 Worker 与同步派发
 
+设置 `TEST_FAIL_EXCEPTION_ONLY=1`，分别以 `TEST_WORKER_BACKEND=sqlite`、`mysql` 和 `pgsql` 运行 `cargo test --locked -p openrust --features redis --test queue_hard_timeout`。外部库通过 `TEST_WORKER_MYSQL_URL` 和 `TEST_WORKER_POSTGRES_URL` 指向隔离 MySQL 8.4.13 和 PostgreSQL 18.7。三库均通过。父进程按 UUID 查 `failed_jobs`，确认子进程回传 `IsolatedJobRow` 和完整主键 `9223372036854775807`，旧式错误保留 `users` 表名。两种任务启用缺行删除时都返回 `missing_models`，不写失败表。
+
 macOS、Rust 1.100.0。`086e9c007` 修正 Cloud Agent 关停测试缺少 `sqs` 功能条件的问题。关闭时启动返回含连接名和驱动名的 `BootstrapError::Queue`。启用时使用 Unix 套接字模拟 Agent，验证等待和已领取两条关停路径。
 
 `5b80288d9`、`f2f9da7dd` 经隔离脚本在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上运行 `--test queue_worker declared_model_updates_dispatch_through_http_and_independent_worker` 和 `--test typed_queue_job typed_jobs_restore_models_in_an_independent_worker`。前者设置 `TEST_TYPED_MYSQL_URL` 与 `TEST_TYPED_POSTGRES_URL`，后者逐库设置 `TEST_TYPED_JOB_URL`。监听器模型标识损坏、类型化任务模型键损坏，允许三次尝试，首次即进入失败表。按 UUID 查询字段诊断。另验正常缺行默认删除、显式失败和 `Person` 主键 2 诊断。

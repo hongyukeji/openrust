@@ -87,6 +87,23 @@ mod acceptance {
 
     struct FailProbe(Probe);
 
+    #[openrust::model::model(table = "jobs")]
+    struct IsolatedJobRow {
+        id: i64,
+    }
+
+    #[derive(openrust::queue::Queueable)]
+    struct RestoreIsolatedRow {
+        row: IsolatedJobRow,
+    }
+
+    #[openrust::queue::job(name = "restore-isolated-row")]
+    impl RestoreIsolatedRow {
+        async fn handle(self) {
+            panic!("已删除的行不应进入处理器");
+        }
+    }
+
     impl JobHandler for FailProbe {
         fn middleware(&self) -> Vec<Arc<dyn JobMiddleware>> {
             vec![Arc::new(FailOnException::for_exception::<FailProbeError>())]
@@ -372,8 +389,9 @@ mod acceptance {
                 let event = event
                     .downcast_ref::<JobFailed>()
                     .ok_or(EventError::InvalidPayload)?;
-                let kind = event.job.payload.data().as_str().unwrap();
-                if matches!(kind, "callback-terminal" | "callback-error") {
+                if let Some(kind @ ("callback-terminal" | "callback-error")) =
+                    event.job.payload.data().as_str()
+                {
                     assert!(self.0.join(format!("{kind}.failed")).is_file());
                     std::fs::write(self.0.join(format!("{kind}.event")), &event.exception).unwrap();
                 }
@@ -1467,7 +1485,11 @@ mod acceptance {
         server.abort();
     }
 
-    async fn verify_fail_on_exception(root: &Path, manager: &QueueManager) {
+    async fn verify_fail_on_exception(
+        root: &Path,
+        manager: &QueueManager,
+        db: &DatabaseConnection,
+    ) {
         let options = || DispatchOptions {
             queue: Some("fail-exception-probe".into()),
             ..Default::default()
@@ -1489,14 +1511,18 @@ mod acceptance {
             assert!(std::fs::read_to_string(&marker).unwrap().contains(":1:"));
             std::fs::remove_file(marker).unwrap();
         }
-        for discard in [false, true] {
-            let payload = Payload::new("fail-on-exception-probe", "missing-model")
-                .unwrap()
-                .with_options(JobOptions {
-                    hard_timeout: true,
-                    max_tries: Some(3),
-                    ..Default::default()
-                });
+        for (typed, discard) in [(false, false), (false, true), (true, false), (true, true)] {
+            let payload = if typed {
+                Payload::new("restore-isolated-row", json!({"row": i64::MAX}))
+            } else {
+                Payload::new("fail-on-exception-probe", "missing-model")
+            }
+            .unwrap()
+            .with_options(JobOptions {
+                hard_timeout: true,
+                max_tries: Some(3),
+                ..Default::default()
+            });
             let payload = if discard {
                 payload.delete_when_missing_models()
             } else {
@@ -1511,6 +1537,23 @@ mod acceptance {
                 if discard { "missing_models" } else { "failed" }
             );
             assert!(!root.join("missing-model.failed").exists());
+            let failure = db
+                .table("failed_jobs")
+                .r#where("uuid", "=", uuid.as_str())
+                .value::<String>("exception")
+                .await
+                .unwrap();
+            if discard {
+                assert!(failure.is_none(), "{failure:?}");
+            } else {
+                let message = failure.unwrap();
+                let expected = if typed {
+                    "no `IsolatedJobRow` has the key `9223372036854775807` any more"
+                } else {
+                    "queued model in \"users\" was not found"
+                };
+                assert!(message.contains(expected), "{message}");
+            }
             if !discard {
                 let output = tokio::process::Command::new(std::env::current_exe().unwrap())
                     .args(["artisan", "queue:forget", &uuid])
@@ -3281,7 +3324,7 @@ mod acceptance {
             return;
         }
         if std::env::var_os("TEST_FAIL_EXCEPTION_ONLY").is_some() {
-            verify_fail_on_exception(&root.0, &manager).await;
+            verify_fail_on_exception(&root.0, &manager, &db).await;
             assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
             eprintln!("FailOnException process acceptance passed on {backend}");
             return;
@@ -3420,7 +3463,7 @@ mod acceptance {
                 .unwrap()
         });
         verify_bus_dispatch(&root.0).await;
-        verify_fail_on_exception(&root.0, &manager).await;
+        verify_fail_on_exception(&root.0, &manager, &db).await;
         db.statement(
             "delete from failed_jobs where queue = 'fail-exception-probe'",
             &[],
