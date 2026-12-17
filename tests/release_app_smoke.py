@@ -162,7 +162,22 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
     if archive is not None:
         # 归档部署可指定对外地址，测试监听仍固定在回环地址。
         env["APP_URL"] = f"http://localhost:{port}"
-    server = subprocess.Popen([executable], cwd=cwd, env=env)
+    for _ in range(2 if standalone else 1):
+        verify_http(executable, root, cwd, env, port, fresh or standalone, standalone)
+    if standalone:
+        with closing(sqlite3.connect(db)) as connection:
+            assert connection.execute("select count(*) from migrations").fetchone() == (3,)
+        assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
+
+
+def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
+    flags = 0
+    if graceful and os.name == "nt":
+        from ctypes import WinDLL
+        if not WinDLL("kernel32", use_last_error=True).SetConsoleCtrlHandler(None, False):
+            raise OSError("无法恢复控制台 Ctrl+C 处理")
+        flags = subprocess.CREATE_NEW_CONSOLE
+    server = subprocess.Popen([executable], cwd=cwd, env=env, creationflags=flags)
     try:
         for _ in range(100):
             if server.poll() is not None:
@@ -180,7 +195,7 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
             ("GET", "/api/unknown", 404), ("POST", "/api/unknown", 404),
         ]:
             request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
-            if fresh or standalone:
+            if use_localhost:
                 request.add_header("Host", f"localhost:{port}")
             try:
                 response = client.open(request, timeout=5)
@@ -194,6 +209,16 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
                     assert json.load(response)["code"] == "not_found"
                 else:
                     assert b"<html" in response.read().lower()
+        if graceful:
+            if os.name == "nt":
+                sender = "import runpy,sys; runpy.run_path(sys.argv[1])['interrupt'](int(sys.argv[2]))"
+                subprocess.run([sys.executable, "-B", "-c", sender,
+                                str(root / "tests/artisan_dev_windows.py"), str(server.pid)],
+                               check=True, timeout=15)
+            else:
+                server.terminate()
+            assert server.wait(timeout=20) == 0
+            print("HTTP server graceful shutdown PASS")
     finally:
         if server.poll() is None:
             server.terminate()
@@ -203,9 +228,6 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
             server.kill()
             server.wait()
             raise
-    if standalone:
-        assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
-
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]

@@ -14,6 +14,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+在 `0c6ea8445` 加本批测试改动上，经守卫 `rel-v01-zip-shutdown` 从同一个解包目录连续启动同一默认归档的应用两次。两次均通过首页、健康路由及未知 API GET、POST 断言。每次向独立 Windows 控制台发送 Ctrl+C，进程均以状态 0 退出。第二次关停后，SQLite 迁移账本仍可读取且保留三条记录。服务管理器及最终候选仍随发布矩阵验收。
+
 在 `675b1c17e` 加本批测试改动上，通过守卫 `rel-v01-zip-smoke` 执行 `tests/release_app_smoke.py --zip <归档>`，复验下列同一默认归档。使用归档中的程序、资源和 `.env.example`，在空工作目录、仅含 System32 的进程 PATH 及显式 `localhost` 对外地址下，通过密钥生成、SQLite 迁移及重跑、Artisan 退出码、数据库 Worker 重启、缓存清理及四项 HTTP 断言。已有 `--standalone` 入口也通过。此轮范围为历史默认归档，最终候选和完整预设按各自矩阵复验。
 
 同一归档以守卫 `rel-win-default-cache` 补验生产环境缓存。从独立工作目录执行 `config:cache` 与 `route:cache`，确认产物写在解包目录的 `storage/framework/config.json` 和 `storage/framework/cache/routes.json`。使用缓存启动时健康检查和欢迎页均为 200。执行 `route:clear` 和 `config:clear` 后，`route:list --json` 与生成缓存前一致。日志 `target/tmp/rel-win-full-fea/default-package/verify-cache-retry.log`。
