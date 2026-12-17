@@ -2561,6 +2561,72 @@ async fn remember_reports_warmth_and_only_resolves_missing_non_null_values() {
     assert!(cache.missing("error").await.unwrap());
 }
 
+async fn verify_shared_pruning(root: &Sandbox) {
+    use openrust::{
+        cache,
+        config::cache::DatabaseStore,
+        database,
+        support::{Date, DateTimezone, facades::Date as Clock},
+    };
+    let start = Date::now(Some(DateTimezone::UTC))
+        .unwrap()
+        .as_date_time()
+        .timestamp();
+    for (elapsed, enabled, expected) in [
+        (0, true, 0),
+        (249, true, 1),
+        (250, true, 0),
+        (500, false, 1),
+    ] {
+        let mut app = Application::configure_at(root.0.clone())
+            .with_config(config::load)
+            .create();
+        app.boot().await.unwrap();
+        let instant = Date::from_utc(
+            start.checked_add(Duration::from_millis(elapsed)).unwrap(),
+            DateTimezone::UTC,
+        );
+        app.scope(async {
+            Clock::set_test_now(Some(instant))?;
+            let manager = cache::manager()?;
+            let config = if enabled {
+                DatabaseStore::new().prune_every(Duration::from_millis(250))
+            } else {
+                DatabaseStore::new().without_pruning()
+            };
+            manager.define_store("probe", config);
+            let store = cache::store("probe")?;
+            let db = database::default_connection()?;
+            let table = format!("{}cache", db.get_table_prefix());
+            let expired = async || {
+                db.table("cache")
+                    .r#where("expiration", "=", 1_i64)
+                    .count()
+                    .await
+            };
+            if elapsed != 250 {
+                db.statement(
+                    &format!("INSERT INTO {table} VALUES ('expired', '1', 1)"),
+                    &[],
+                )
+                .await?;
+            }
+            assert_eq!(expired().await?, 1);
+            store.put("live", elapsed, Duration::from_secs(60)).await?;
+            app.finish_background().await;
+            assert_eq!(expired().await?, expected, "{elapsed} ms");
+            if !enabled {
+                assert!(store.prune().await?);
+                assert_eq!(expired().await?, 0);
+            }
+            assert_eq!(store.get::<u64>("live").await?, Some(elapsed));
+            Ok::<_, openrust::Error>(())
+        })
+        .await
+        .unwrap();
+    }
+}
+
 async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
     use openrust::{
         cache,
@@ -2834,6 +2900,7 @@ async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
             fs::File::create(root.0.join("database/database.sqlite")).unwrap();
         }
         root.success(&["migrate"]);
+        verify_shared_pruning(&root).await;
         verify_cache_rollback(&root, driver).await;
         verify_typed_refresh(&root).await;
         root.success(&["migrate:reset"]);
