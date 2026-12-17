@@ -13,6 +13,86 @@ use serde_json::json;
 use std::time::Duration;
 
 #[tokio::test]
+async fn discard_does_not_retain_values_or_exclude_lock_contenders() -> openrust::Result<()> {
+    let (app, _) = named_store().await;
+    app.app()
+        .scope(async {
+            let discard = cache::store("discard")?;
+            let ttl = Duration::from_secs(60);
+            discard.put("key", 1, ttl).await?;
+            assert_eq!(discard.get::<i64>("key").await?, None);
+            assert!(!discard.add("key", 1, ttl).await?);
+            assert_eq!(discard.increment("key", 1).await?, None);
+            assert_eq!(discard.increment_or_add("key", 3, ttl).await?, 3);
+            assert!(!discard.forget("key").await?);
+            for value in [7, 8] {
+                let result = discard.remember("key", ttl, || async { Ok(value) }).await?;
+                assert_eq!(result, value);
+            }
+            let lock = discard.lock("reports", ttl);
+            assert!(lock.acquire().await?);
+            assert!(discard.lock("reports", ttl).acquire().await?);
+            assert!(!lock.is_locked().await?);
+            assert!(lock.release().await?);
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
+async fn lazy_lock_uses_the_retry_interval_set_before_resolution() -> openrust::Result<()> {
+    use openrust::contracts::cache::LockProvider as _;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"custom","stores":{"custom":{"driver":"lazy"}}}),
+                )]
+                .into())
+            })
+            .with_services(|services| {
+                services
+                    .cache()
+                    .extend("lazy", |_, _| async { Ok(MemoryStore::default()) });
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let store = cache::manager()?.store(None)?;
+            let mut first = store.lock("key", None, None)?;
+            let mut second = store
+                .lock("key", None, None)?
+                .between_blocked_attempts_sleep_for(1)?;
+            assert!(first.get().await?);
+            let mut pending = second.block(Duration::from_millis(200));
+            assert!(futures_util::poll!(&mut pending).is_pending());
+            assert!(first.release().await?);
+            pending.await?;
+            assert!(second.release().await?);
+            Ok(())
+        })
+        .await
+}
+
+#[test]
+fn custom_counter_arithmetic_rejects_invalid_and_overflowing_values() {
+    use cache::{CacheError, add_to_integer};
+    assert_eq!(add_to_integer("count", "-2", 3).unwrap(), 1);
+    for (value, by) in [(i64::MAX, 1), (i64::MIN, -1)] {
+        assert!(matches!(
+            add_to_integer("count", &value.to_string(), by),
+            Err(CacheError::InvalidValue)
+        ));
+    }
+    assert!(
+        matches!(add_to_integer("count", "1.5", 1), Err(CacheError::InvalidType { key, .. }) if key == "count")
+    );
+}
+
+#[tokio::test]
 async fn first_tagged_operation_initializes_value_drivers_for_artisan_and_memo()
 -> openrust::Result<()> {
     use openrust::{
