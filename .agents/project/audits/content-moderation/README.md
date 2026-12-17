@@ -1,5 +1,9 @@
 # 内容审核工程核对
 
+## Hive 提示写入前竞争
+
+2026-12-17 在 macOS 通过守卫编译 `cargo test --locked -p openrust --features sms,s3,content-moderation,webhook-client --test driver_extensions_app --no-run`。使用 `tests/moderation_hive_hint_acceptance.py <binary> --before-write` 分别传入 `expiry`、`version`、`replacement`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 九组通过。隔离 SeaweedFS 与模拟 Hive 接收实际请求，独立 Worker 在更新 `lookup_hint_id` 前暂停。提示到期或任务号替换时忽略提示，保留原查单时间。仅推进审核版本后重新核对并补写一次。三个场景均检查其他租户、失败队列和供应商查单次数。工作区格式、严格 Clippy 及联合功能组合严格 Clippy 通过。
+
 ## 2026-12-17 视频回调与查单
 
 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 分别用 `MODERATION_TEST_LATE_CALLBACK=1` 和 `MODERATION_TEST_PURGE_CALLBACK=1` 运行 `tests/moderation_callback_association_acceptance.py`。Sightengine 模拟服务经 HTTP、Artisan 和独立 Worker 验证取消确认、无效签名零诊断、迟到签名回调去重、终态隔离、删除后的任务清理标记、到期清理与陈旧任务隔离。

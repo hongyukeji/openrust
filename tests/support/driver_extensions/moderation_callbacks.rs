@@ -169,6 +169,36 @@ impl ServiceProvider for CallbackFixtureProvider {
             let store = Arc::new(DatabaseWebhookStore::new(connection.clone(), SCOPE)?);
             let queue = app.make::<QueueManager>().await?;
             if std::env::var_os("MODERATION_CALLBACK_FIXTURE_HIVE").is_some() {
+                if let Some(gate) = std::env::var_os("MODERATION_HINT_WRITE_GATE") {
+                    let gate = PathBuf::from(gate);
+                    let writes = std::sync::atomic::AtomicUsize::new(0);
+                    connection.before_executing_with_transaction(move |sql, _, _, _| {
+                        let statement = sql.to_ascii_lowercase();
+                        let pause = statement.starts_with("update ")
+                            && statement.contains("moderation_checks")
+                            && statement.contains("lookup_hint_id");
+                        let gate = gate.clone();
+                        let index = pause
+                            .then(|| writes.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                        Box::pin(async move {
+                            if let Some(index) = index {
+                                tokio::fs::write(gate.join(format!("write-{index}")), b"ready")
+                                    .await
+                                    .unwrap();
+                                if index == 0 {
+                                    tokio::time::timeout(Duration::from_secs(20), async {
+                                        while !gate.join("resume").exists() {
+                                            tokio::time::sleep(Duration::from_millis(20)).await;
+                                        }
+                                    })
+                                    .await
+                                    .expect("等待提示写入竞争夹具超时");
+                                }
+                            }
+                            Ok(())
+                        })
+                    });
+                }
                 let manager = app.make::<ModerationManager>().await?;
                 let profile = manager.pin_profile("hive-videos", "original")?;
                 let reviews = ModerationStore::new(connection.clone(), "app", "tenant")?;

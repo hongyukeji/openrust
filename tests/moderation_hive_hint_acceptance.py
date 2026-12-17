@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import tempfile
 import threading
+import time
 from urllib.parse import urlsplit
 
 
@@ -26,7 +27,7 @@ PRIVATE = "hint-body-confidential-canary"
 
 
 def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_enqueue=False,
-             duplicate_after_enqueue=False, tombstone_after_enqueue=False):
+             duplicate_after_enqueue=False, tombstone_after_enqueue=False, before_write=None):
     first, _, original, _ = VIDEO["versioned_clips"](root, storage)
     vendor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HIVE["Supplier"])
     vendor.storage = urlsplit(storage_env["AWS_ENDPOINT"])
@@ -127,6 +128,52 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
                 assert vendor.summary_calls == []
                 submitted = review("submit", intent["id"])
                 assert submitted["submission"] == expected, submitted["submission"]
+                if before_write:
+                    notify()
+                    gate = root / "hint-gate"
+                    gate.mkdir()
+                    clock = {"sqlite": "unixepoch()", "pgsql": "floor(extract(epoch from statement_timestamp()))::bigint",
+                             "mysql": "unix_timestamp()"}[driver]
+                    if before_write == "expiry":
+                        sql(f"UPDATE webhook_hints SET expires_at={clock}+5")
+                    worker = subprocess.Popen([str(binary), "artisan", "queue:work", "database",
+                                               f"--queue={HINT_QUEUE}", "--once"],
+                                              env=env | {"MODERATION_HINT_WRITE_GATE": str(gate)},
+                                              stdout=log, stderr=log)
+                    try:
+                        deadline = time.monotonic() + 15
+                        while not (gate / "write-0").exists():
+                            assert worker.poll() is None and time.monotonic() < deadline, "未进入提示写入"
+                            time.sleep(0.02)
+                        assert sql("SELECT status FROM webhook_hints") == "running"
+                        if before_write == "expiry":
+                            while int(sql(f"SELECT expires_at - {clock} FROM webhook_hints")) > 0:
+                                assert time.monotonic() < deadline
+                                time.sleep(0.1)
+                        elif before_write == "version":
+                            sql(f"UPDATE moderation_reviews SET version=version+1 WHERE id='{intent['id']}'")
+                        else:
+                            sql("UPDATE moderation_checks SET remote_task_id='8069a216-a581-43ab-8440-3b642a8f169d' "
+                                f"WHERE review_id='{intent['id']}'")
+                        (gate / "resume").touch()
+                        assert worker.wait(timeout=15) == 0
+                    finally:
+                        if worker.poll() is None:
+                            worker.kill()
+                            worker.wait(timeout=5)
+                    after = review("find", intent["id"])
+                    applied = before_write == "version"
+                    assert len(list(gate.glob("write-*"))) == (2 if applied else 1)
+                    assert sql("SELECT status FROM webhook_hints") == ("completed" if applied else "ignored")
+                    if applied:
+                        assert after["lookup_hint"] == sql("SELECT id FROM webhook_hints")
+                        assert after["next_query_at"] < submitted["next_query_at"]
+                    else:
+                        assert after["lookup_hint"] is None and after["next_query_at"] == submitted["next_query_at"]
+                    assert after["query_attempts"] == 0 and vendor.summary_calls == []
+                    assert review("find", foreign["id"], tenant="other")["lookup_hint"] is None
+                    assert sql("SELECT COUNT(*) FROM failed_jobs") == "0"
+                    return
                 if expire_after_enqueue or duplicate_after_enqueue:
                     notify()
                     assert sql("SELECT status FROM webhook_hints") == "pending"
@@ -222,6 +269,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     changes = parser.add_mutually_exclusive_group()
+    changes.add_argument("--before-write", choices=("expiry", "version", "replacement"), help="在提示更新语句执行前制造竞争")
     changes.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
     changes.add_argument("--duplicate-after-enqueue", action="store_true", help="验证排队后同账号新增重号任务")
     changes.add_argument("--tombstone-after-enqueue", action="store_true", help="验证清理标记在两次提示消费之间过期")
@@ -232,8 +280,10 @@ if __name__ == "__main__":
         exercise(args.binary.resolve(), driver, url, Path(root), env, storage,
                  expire_after_enqueue=args.expire_after_enqueue,
                  duplicate_after_enqueue=args.duplicate_after_enqueue,
-                 tombstone_after_enqueue=args.tombstone_after_enqueue)
-    if args.expire_after_enqueue:
+                 tombstone_after_enqueue=args.tombstone_after_enqueue, before_write=args.before_write)
+    if args.before_write:
+        print(f"{driver} 的 Hive 提示写入前竞争 {args.before_write} 通过")
+    elif args.expire_after_enqueue:
         print(f"{driver}: Hive 审核过期后提示由独立 Worker 忽略")
     elif args.duplicate_after_enqueue:
         print(f"{driver} 的 Hive 同账号任务重号后，独立 Worker 忽略提示并保留两条审核的原查单时间")
