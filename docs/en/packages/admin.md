@@ -19,6 +19,10 @@ If the application has no users yet, replace the last command with `./artisan ad
 
 Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
 
+## Interface language {#language}
+
+Sign-in, the dashboard, default menus, common resource actions and Excel import and export prompts use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Some management screens still use Simplified Chinese.
+
 ## Sign in with Fortify {#fortify}
 
 When Fortify is enabled, the dashboard uses the host application's login flow. If you have two-factor authentication enabled, enter your password and then use an authenticator code or a single-use recovery code.

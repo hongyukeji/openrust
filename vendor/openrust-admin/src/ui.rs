@@ -1,7 +1,7 @@
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     routing::{RouteGroup, Router, RoutingError},
-    support::facades::{Auth, Config, Gate, Url},
+    support::facades::{App, Auth, Config, Gate, Url},
     url::vendor_asset,
 };
 
@@ -42,6 +42,18 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let css = attribute(&vendor_asset("admin", "app.css"));
         let js = attribute(&vendor_asset("admin", "admin.js"));
         let config = Config::get("admin")?.unwrap_or_default();
+        let current = App::current_locale()?;
+        let language =
+            openrust::localization::bundled_locale(&current).unwrap_or_else(|| "en".into());
+        let parameter = request
+            .extensions()
+            .get::<openrust::http::middleware::LocaleSelection>()
+            .filter(|selection| selection.from_query)
+            .and_then(|selection| selection.query_parameter.as_deref())
+            .map(attribute)
+            .unwrap_or_default();
+        let current = attribute(&current);
+        let direction = if language == "ar" { "rtl" } else { "ltr" };
         let title = attribute(
             config["title"]
                 .as_str()
@@ -66,9 +78,9 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             })
             .unwrap_or_default();
         let html = format!(
-            r#"<!DOCTYPE html><html lang="zh-Hans"><head><meta charset="utf-8">
+            r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}"></div>
+<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );
         Ok(Response::new(html)

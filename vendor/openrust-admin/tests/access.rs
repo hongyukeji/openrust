@@ -313,9 +313,44 @@ fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
 }
 
 #[tokio::test]
+#[cfg(feature = "ui")]
+async fn page_uses_request_language_and_direction() {
+    let mut app = application();
+    for lang in [
+        "en", "zh-Hans", "zh-Hant", "ja", "ko", "fr", "de", "es", "pt", "it", "ru", "ar", "hi",
+        "id", "vi", "th", "tr", "nl", "en",
+    ] {
+        let direction = if lang == "ar" { "rtl" } else { "ltr" };
+        let req = http::Request::get("/admin")
+            .header("accept-language", lang)
+            .body(Body::empty())
+            .unwrap();
+        app.call(req)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_see(&format!("<html lang=\"{lang}\" dir=\"{direction}\">"))
+            .assert_see("data-locale-key=\"\"");
+    }
+    app.get("/admin?locale=ar&unrelated=private-marker")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see("data-locale-key=\"locale\" data-locale=\"ar\"")
+        .assert_dont_see("private-marker");
+}
+
+#[tokio::test]
 async fn page_and_embedded_assets_follow_the_ui_feature() {
     let mut app = application();
     let page = app.get("/admin/articles?7").await.unwrap();
+    #[cfg(feature = "ui")]
+    let script = include_bytes!("../resources/assets/admin.js");
+    #[cfg(feature = "ui")]
+    app.with_response_capture(openrust::testing::ResponseCaptureOptions {
+        max_bytes: script.len(),
+        ..Default::default()
+    });
     let asset = app.get("/vendor/admin/admin.js").await.unwrap();
     if cfg!(feature = "ui") {
         page.assert_ok()
@@ -324,6 +359,8 @@ async fn page_and_embedded_assets_follow_the_ui_feature() {
             .assert_see("data-components=\"/service/briefing.js\"")
             .assert_see("data-api=\"/service/admin/v1\"");
         asset.assert_ok();
+        #[cfg(feature = "ui")]
+        assert!(asset.body() == script, "后台脚本与预构建资源不一致");
         app.get("/admin/articles?8")
             .await
             .unwrap()

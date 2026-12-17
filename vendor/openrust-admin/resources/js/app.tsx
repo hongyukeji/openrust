@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
+import { locale, menuLabel, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
@@ -62,7 +62,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
         if (value == null) return '—'
-        if (f.kind === 'boolean') return value ? '是' : '否'
+        if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
         return f.options?.find(([key]) => key === value)?.[1] ?? value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
@@ -78,7 +78,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
             setSelection([])
             setPanel(undefined)
             await table.current?.reload()
-            message.success('操作成功')
+            message.success(rowText.success)
         } catch (error) {
             if (error instanceof RequestError && error.fields && panel) {
                 form.setFields(Object.entries(error.fields).map(([name, errors]) => ({ name, errors })))
@@ -106,14 +106,14 @@ function ResourceTable({ schema }: { schema: Schema }) {
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
-    columns.push({ title: '操作', valueType: 'option', fixed: 'right', render: (_, row) => <Space>
-        {can('view') && <Button type="link" onClick={() => open('view', row)}>查看</Button>}
-        {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>编辑</Button>}
-        {schema.custom.map(a => <Popconfirm key={a.name} title={`确认${a.label}？`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
+    columns.push({ title: rowText.actions, valueType: 'option', fixed: 'end', render: (_, row) => <Space>
+        {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
+        {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
+        {schema.custom.map(a => <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
             <Button type="link">{a.label}</Button>
         </Popconfirm>)}
-        {can('delete') && <Popconfirm title="确认删除这条记录？" onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE')}>
-            <Button type="link" danger>删除</Button>
+        {can('delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE')}>
+            <Button type="link" danger>{rowText.remove}</Button>
         </Popconfirm>}
     </Space> })
     return <>
@@ -121,25 +121,27 @@ function ResourceTable({ schema }: { schema: Schema }) {
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
             onChange={() => setSelection([])}
             tableAlertOptionRender={() => <Space>{bulk.map(action => <Button key={action.name} disabled={saving || !selection.length}
-                onClick={() => modal.confirm({title:`确认${action.label}所选的 ${selection.length} 条记录？`,
-                    content:'任一记录处理失败时，整批数据库更改都会撤销。',
+                onClick={() => modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
+                    content:rowText.rollback,
                     onOk:() => mutate(`${resource}/bulk/${action.name}`, 'POST', {ids:selection}),
-                })}>批量{action.label}</Button>)}</Space>}
-            headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
+                })}>{rowText.bulk} · {action.label}</Button>)}</Space>}
+            headerTitle={rowText.records} pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
             options={{ search: schema.searchable }}
             toolBarRender={() => [
-                can('export') && <Button key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>导出 Excel</Button>,
+                can('export') && <Button key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
                     if (!file) return
-                    if (file.size > 2 * 1024 * 1024) {message.error('导入文件不能超过 2 MiB'); return}
+                    if (file.size > 2 * 1024 * 1024) {message.error(sheetText.size); return}
                     const data = new FormData()
                     data.append('file',file)
-                    modal.confirm({title:`确认从 ${file.name} 批量新增记录？`,content:'最多导入 100 行，任一记录失败将撤销整批写入。',onOk:() => mutate(`${resource}/import`,'POST',data)})
+                    modal.confirm({title:<>{sheetText.upload} · <bdi>{file.name}</bdi></>,content:`${sheetText.rows} ${rowText.rollback}`,onOk:() => mutate(`${resource}/import`,'POST',data)})
                 }}/>,
-                can('import') && <Button key="import" disabled={saving} onClick={() => modal.info({title:'导入 Excel',content:`使用单张工作表，首行填写字段名：${schema.writable.join('、')}。文件最大 2 MiB。`,okText:'选择文件',onOk:() => importPicker.current?.click()})}>导入 Excel</Button>,
-                can('create') && <Button key="create" type="primary" onClick={() => open('create')}>新增</Button>,
+                can('import') && <Button key="import" disabled={saving} onClick={() => modal.info({title:sheetText.upload,
+                    content:<>{sheetText.headers}<div dir="ltr">{schema.writable.join(', ')}</div>{sheetText.size}</>,
+                    okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.upload}</Button>,
+                can('create') && <Button key="create" type="primary" onClick={() => open('create')}>{rowText.create}</Button>,
             ]}
             request={async ({ current, pageSize, keyword, ...filters }, sort) => {
                 setSelection([])
@@ -155,12 +157,12 @@ function ResourceTable({ schema }: { schema: Schema }) {
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}
-            title={panel?.mode === 'view' ? '记录详情' : panel?.row ? '编辑记录' : '新增记录'}>
+            title={panel && rowText[panel.mode]}>
             {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
                 panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
                     onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
                     {schema.writable.map(field).map(fieldInput)}
-                    <Button type="primary" loading={saving} htmlType="submit">保存</Button>
+                    <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
                 </Form>}
         </Drawer>
     </>
@@ -171,7 +173,7 @@ function SignOut() {
     return <Button onClick={async () => {
         try { await request('logout', 'POST', {}); location.reload() }
         catch (error) { message.error((error as Error).message) }
-    }}>退出登录</Button>
+    }}>{text.signOut}</Button>
 }
 
 type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
@@ -203,12 +205,12 @@ function Profile() {
         } finally { setBusy(false) }
     }
     return <>
-        <Button type="text" loading={!account && busy} onClick={open}>个人中心</Button>
-        <Drawer title="个人中心" open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
+        <Button type="text" loading={!account && busy} onClick={open}>{text.profile}</Button>
+        <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
             {account && <>
                 <Descriptions column={1} items={[
                     {key:'id', label:'用户编号', children:account.id},
-                    {key:'email', label:'邮箱', children:account.email},
+                    {key:'email', label:text.email, children:account.email},
                     {key:'roles', label:'角色', children:account.roles.join('、') || '无'},
                     {key:'abilities', label:'当前权限', children:abilities.join('、')},
                 ]}/>
@@ -254,20 +256,20 @@ function Admin() {
     return <main className="login"><section>
         <Typography.Title level={3}>{document.title}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
-        {!session ? error ? <Button onClick={() => location.reload()}>重试</Button> : <Spin/> : session.authenticated ?
-            <Space direction="vertical"><Alert type="warning" title="当前账号没有后台访问权限"/><SignOut/></Space> :
+        {!session ? error ? <Button onClick={() => location.reload()}>{text.retry}</Button> : <Spin/> : session.authenticated ?
+            <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> :
             <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} layout="vertical" onFinish={login}>
                 {challenge ? <>
-                    {recovery ? <Form.Item label="恢复码" name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
-                        <Form.Item label="动态验证码" name="code" rules={[{ required: true }]}><Input inputMode="numeric" autoComplete="one-time-code"/></Form.Item>}
+                    {recovery ? <Form.Item label={text.recovery} name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
+                        <Form.Item label={text.code} name="code" rules={[{ required: true }]}><Input inputMode="numeric" autoComplete="one-time-code"/></Form.Item>}
                     <Button type="link" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>
-                        {recovery ? '使用动态验证码' : '使用恢复码'}
+                        {recovery ? text.code : text.recovery}
                     </Button>
                 </> : <>
-                    <Form.Item name="email" label="邮箱" rules={[{ required: true, type: 'email', message: '请输入有效邮箱' }]}><Input autoComplete="username"/></Form.Item>
-                    <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoComplete="current-password"/></Form.Item>
+                    <Form.Item name="email" label={text.email} rules={[{ required: true, type: 'email' }]}><Input dir="ltr" autoComplete="username"/></Form.Item>
+                    <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password autoComplete="current-password"/></Form.Item>
                 </>}
-                <Button block loading={busy} type="primary" htmlType="submit">{challenge ? '验证' : '登录'}</Button>
+                <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>
             </Form>}
     </section></main>
 }
@@ -300,7 +302,9 @@ function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise
 const currentPath = location.pathname.replace(/\/+$/u, '')
 const adminHome = resource ? currentPath.slice(0, currentPath.lastIndexOf('/')) : currentPath
 const homeTab = '@home'
-const pageUrl = (key: string) => key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome
+const localeQuery = root.dataset.localeKey && root.dataset.locale
+    ? '?' + new URLSearchParams([[root.dataset.localeKey,root.dataset.locale]]) : ''
+const pageUrl = (key: string) => (key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome) + localeQuery
 
 function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
     const storage = `openrust.admin.tabs.${adminHome}.${user}`
@@ -317,8 +321,8 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
         try { sessionStorage.setItem(storage, JSON.stringify(next)) } catch { /* 浏览器禁用存储。 */ }
     }
     useEffect(() => { persist(open) }, [menus])
-    return <Tabs type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(key === homeTab ? adminHome : pageUrl(key))}
-        items={[{key:homeTab,label:'工作台',closable:false}, ...open.map(key => ({key,label:labels.get(key)}))]}
+    return <Tabs type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(pageUrl(key === homeTab ? '' : key))}
+        items={[{key:homeTab,label:text.home,closable:false}, ...open.map(key => ({key,label:labels.get(key)}))]}
         onEdit={(key, action) => {
             if (action !== 'remove' || typeof key !== 'string') return
             const next = open.filter(item => item !== key)
@@ -528,15 +532,15 @@ function Overview({navigation}:{navigation:MenuItem[]}) {
     useEffect(() => { refresh() }, [])
     const cards = navigation.filter(item => Object.hasOwn(counts,item.resource))
     return <Space orientation="vertical" size="large" style={{width:'100%'}}>
-        {error && <Alert type="error" title={error} action={<Button onClick={refresh}>重试</Button>}/>}
-        {cards.length > 0 && <Card title="数据概览" extra={<Button loading={loading} onClick={refresh}>刷新统计</Button>}>
+        {error && <Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
+        {cards.length > 0 && <Card title={text.overview} extra={<Button loading={loading} onClick={refresh}>{text.refresh}</Button>}>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:16}}>
                 {cards.map(item => <a key={item.resource} href={pageUrl(item.resource)}><Card hoverable size="small">
                     <Statistic title={item.label} value={counts[item.resource]}/>
                 </Card></a>)}
             </div>
         </Card>}
-        {links.length > 0 && <Card title="运行监控"><Space wrap>{links.map(link =>
+        {links.length > 0 && <Card title={text.monitoring}><Space wrap>{links.map(link =>
             <Button key={link.name} href={link.url} target="_blank" rel="noopener noreferrer">{link.name}</Button>)}</Space></Card>}
         <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>
     </Space>
@@ -594,11 +598,11 @@ function Dashboard() {
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
         if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation = menus ?? []
+    const navigation = (menus ?? []).map(item => ({...item,label:menuLabel(item.resource,item.label)}))
     const current = navigation.find(item => item.resource === resource)
     const link = (item: MenuItem) => ({ key:item.resource, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
     const groups = new Map<string, ReturnType<typeof link>[]>()
-    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href={adminHome}>工作台</a>}]
+    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href={pageUrl('')}>{text.home}</a>}]
     for (const item of navigation) {
         if (!item.group) { items.push(link(item)); continue }
         if (!groups.has(item.group)) {
@@ -614,10 +618,10 @@ function Dashboard() {
             <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
-            <header><Breadcrumb items={[{title:'工作台',href:resource ? adminHome : undefined},
+            <header><Breadcrumb items={[{title:text.home,href:resource ? pageUrl('') : undefined},
                 ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
-                <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
-            {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
+                <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? text.light : text.dark}</Button><Profile/><SignOut/></Space></header>
+            {menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
@@ -641,7 +645,7 @@ function Shell() {
         setDark(!dark)
         try { localStorage.setItem('openrust.admin.theme', dark ? 'light' : 'dark') } catch { /* 仅当前页面生效。 */ }
     }
-    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={zhCN} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token:root.dataset.primary ? {colorPrimary:root.dataset.primary} : undefined}}>
         <App className={dark ? 'dark' : undefined}><Admin/></App>
     </ConfigProvider></Appearance.Provider>
