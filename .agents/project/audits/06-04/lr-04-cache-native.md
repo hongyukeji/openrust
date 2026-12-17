@@ -60,6 +60,8 @@ macOS、Rust 1.100.0，`0b0b30757` 运行 `cargo test --locked -p openrust-frame
 
 ## 2026-12-18 Redis 连接与集群
 
+`8063c946a`、`11ac07624`、`59bd3a389` 在构建守卫内运行 `python3 -B tests/redis_recovery_acceptance.py`，7 项通过。主从在同一容器内，确认复制链接已建立且初次同步完成。代理先连只读副本，`ROLE` 确认角色，`INCR` 被拒绝后新连接转到主节点，计数为 1，后续查询复用第二条连接。此处由代理选择目标，未执行自动选主。另一组代理等到收到完整响应再断开，`GET` 重试成功，单次递增、两条命令的管道和事务都向调用方报错，直连回读计数依次为 1、2、2。
+
 macOS arm64，Rust 1.100.0。使用 `tests/redis_cache_acceptance.py` 的独立服务设置 `TEST_REDIS_RECOVERY_URL` 和 `ALIGNMENT_REDIS_URL`，运行 `--features redis --test alignment_services redis_ -- --include-ignored` 通过 4 项。覆盖嵌套连接、配置替换、保留名称、无效 URL 和集群节点、超时重连、空闲探活和清除后旧连接继续读写。`ee251be6b` 单独运行 `redis_connector_cycle_across_threads_releases_waiters_and_allows_retry` 通过，两线程相互等待均收到配置错误，替换依赖后重新解析成功。应用 `--features redis --test redis named_redis_connections` 设置 `TEST_REDIS_PORT` 通过，使用两个逻辑库验证连接管理、缓存和跨进程锁。
 
 `3cfd1927e` 在守卫内运行 `sh tests/redis_cluster.sh`，Redis 8.12.2 同一容器内建立三主三从集群、独立三主集群及单机服务。七个目标各实际通过一项，覆盖 Horizon、跨分片命令与锁、独立锁库清理、标签、HTTP 与 Worker 限流以及槽迁移恢复。代理在服务端完成 `INCR` 后丢弃回执，客户端返回错误，服务端计数为 1。Worker 测试显式启用 `redis`，限流释放延迟两秒以跨过一秒窗口，并核对第二次领取成功。未覆盖跨物理主机部署。

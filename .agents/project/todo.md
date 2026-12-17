@@ -397,7 +397,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。[记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。[记录](audits/06-04/lr-04-cache-native.md)
 - [ ] LR-04：验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。
-- [ ] LR-04：验证单机 Redis 空闲探活、READONLY 换主、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。
+- [x] LR-04 验证单机 Redis 空闲探活、READONLY 后重连可写节点、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。[记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。[记录](audits/06-04/lr-04-cache-native.md)
 
 #### HTTP 客户端与执行边界
