@@ -50,6 +50,8 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const bulk = schema.custom.filter(action => action.bulk)
     const [form] = Form.useForm()
     const table = useRef<ActionType>(undefined)
+    const importPicker = useRef<HTMLInputElement>(null)
+    const [exportQuery,setExportQuery] = useState<string>()
     const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row }>()
     const [saving, setSaving] = useState(false)
     const can = (name: string) => schema.actions.includes(name)
@@ -76,6 +78,22 @@ function ResourceTable({ schema }: { schema: Schema }) {
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
     }
+    async function exportExcel() {
+        if (exportQuery === undefined) return
+        setSaving(true)
+        try {
+            const response = await fetch(`${api}/${resource}/export?${exportQuery}`, {
+                method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},
+            })
+            if (!response.ok) throw new Error((await response.json()).message)
+            const link = document.createElement('a')
+            link.href = URL.createObjectURL(await response.blob())
+            link.download = `${resource}.xlsx`
+            link.click()
+            setTimeout(() => URL.revokeObjectURL(link.href),1000)
+        } catch (error) { message.error((error as Error).message) }
+        finally { setSaving(false) }
+    }
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
         render: (_, row) => display(f, row),
@@ -101,14 +119,31 @@ function ResourceTable({ schema }: { schema: Schema }) {
                 })}>批量{action.label}</Button>)}</Space>}
             headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
             options={{ search: schema.searchable }}
-            toolBarRender={() => can('create') ? [<Button key="create" type="primary" onClick={() => open('create')}>新增</Button>] : []}
+            toolBarRender={() => [
+                can('export') && <Button key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>导出 Excel</Button>,
+                can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    if (file.size > 2 * 1024 * 1024) {message.error('导入文件不能超过 2 MiB'); return}
+                    const data = new FormData()
+                    data.append('file',file)
+                    modal.confirm({title:`确认从 ${file.name} 批量新增记录？`,content:'最多导入 100 行，任一记录失败将撤销整批写入。',onOk:() => mutate(`${resource}/import`,'POST',data)})
+                }}/>,
+                can('import') && <Button key="import" disabled={saving} onClick={() => modal.info({title:'导入 Excel',content:`使用单张工作表，首行填写字段名：${schema.writable.join('、')}。文件最大 2 MiB。`,okText:'选择文件',onOk:() => importPicker.current?.click()})}>导入 Excel</Button>,
+                can('create') && <Button key="create" type="primary" onClick={() => open('create')}>新增</Button>,
+            ]}
             request={async ({ current, pageSize, keyword, ...filters }, sort) => {
                 setSelection([])
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (keyword) query.set('search', String(keyword))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
+                setExportQuery(undefined)
                 const result = await request<Row[]>(`${resource}?${query}`)
+                query.delete('page')
+                query.delete('per_page')
+                setExportQuery(query.toString())
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}

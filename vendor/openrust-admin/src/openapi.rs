@@ -156,6 +156,34 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
     );
     let csrf =
         json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
+    #[cfg(feature = "excel")]
+    {
+        if R::EXPORT {
+            let mut op = operation(&ability("export"), "200", Value::Null, false);
+            op["x-required-abilities"] = json!([ability("view_any"), ability("export")]);
+            op["parameters"] = json!(
+                csrf.as_array()
+                    .unwrap()
+                    .iter()
+                    .chain(params.iter().skip(2))
+                    .collect::<Vec<_>>()
+            );
+            op["responses"]["200"]["content"] = json!({"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{"schema":{"type":"string","format":"binary"}}});
+            paths[format!("{path}/export")]["post"] = op;
+        }
+        if R::IMPORT && !R::form().is_empty() {
+            let mut op = operation(
+                &ability("import"),
+                "201",
+                json!({"type":"object","required":["ids"],"properties":{"ids":{"type":"array","items":{"type":"integer"}}}}),
+                false,
+            );
+            op["x-required-abilities"] = json!([ability("create"), ability("import")]);
+            op["parameters"] = csrf.clone();
+            op["requestBody"] = json!({"required":true,"content":{"multipart/form-data":{"schema":{"type":"object","required":["file"],"properties":{"file":{"type":"string","format":"binary"}}}}}});
+            paths[format!("{path}/import")]["post"] = op;
+        }
+    }
     let write = |name: &str, status: &str| {
         let mut op = operation(&ability(name), status, id.clone(), false);
         op["parameters"] = csrf.clone();

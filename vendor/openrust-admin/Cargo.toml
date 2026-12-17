@@ -15,8 +15,13 @@ default = ["ui"]
 ui = []
 activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
+excel = ["dep:calamine", "dep:rust_xlsxwriter", "dep:zip", "dep:tokio"]
 
 [dependencies]
+calamine = { version = "0.40", optional = true }
+rust_xlsxwriter = { version = "0.106", optional = true }
+tokio = { version = "1.54.1", features = ["rt"], optional = true }
+zip = { version = "9.1", default-features = false, features = ["deflate"], optional = true }
 clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "../openrust-framework" }
 openrust-activitylog = { path = "../openrust-activitylog", optional = true }

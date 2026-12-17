@@ -13,6 +13,9 @@ use openrust::{
 use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::{Value, json};
 
+#[cfg(feature = "excel")]
+#[path = "access/excel.rs"]
+mod excel;
 #[path = "access/forum.rs"]
 mod forum;
 #[path = "support/preview.rs"]
@@ -23,6 +26,8 @@ impl Resource for Articles {
     const PATH: &'static str = "articles";
     const LABEL: &'static str = "文章";
     const DASHBOARD_COUNT: bool = true;
+    const IMPORT: bool = true;
+    const EXPORT: bool = true;
     const ABILITY: &'static str = "article";
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").kind(FieldType::Integer),
@@ -142,6 +147,13 @@ impl ServiceProvider for Fixture {
                     Box::pin(async move { Ok(allowed.into()) })
                 });
             let gate = app.make::<GateRegistry>().await?;
+            #[cfg(feature = "excel")]
+            for op in ["import", "export"] {
+                gate.define(format!("article.{op}"), |user, _| {
+                    let allowed = user.get_auth_identifier() == Actor(7).get_auth_identifier();
+                    Box::pin(async move { Ok(allowed.into()) })
+                });
+            }
             gate.define("article.publish", |user, _| {
                 let allowed = user.get_auth_identifier() == Actor(10).get_auth_identifier();
                 Box::pin(async move { Ok(allowed.into()) })
@@ -214,6 +226,18 @@ async fn export_follows_host_routes_and_resource_projections() {
     assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
     let paths = &spec["paths"];
     let articles = &paths["/articles"];
+    if cfg!(feature = "excel") {
+        assert_eq!(
+            paths["/articles/export"]["post"]["x-required-abilities"],
+            json!(["article.view_any", "article.export"])
+        );
+        assert_eq!(
+            paths["/articles/import"]["post"]["x-ability"],
+            "article.import"
+        );
+    } else {
+        assert!(paths.get("/articles/export").is_none() && paths.get("/articles/import").is_none());
+    }
     assert_eq!(
         paths["/articles/bulk/publish"]["post"]["x-ability"],
         "article.publish"

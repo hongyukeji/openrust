@@ -1,0 +1,174 @@
+use super::{Field, Operation, Resource, actor, invalid, listing, validate_values};
+use calamine::{DataRef, Reader, Xlsx};
+use openrust::http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode};
+use rust_xlsxwriter::{Workbook, XlsxError};
+use serde_json::{Value, json};
+use std::io::{Cursor, Read};
+
+const EXPORT_LIMIT: u64 = 1000;
+const IMPORT_LIMIT: u32 = 100;
+
+fn workbook(fields: Vec<&Field>, rows: Vec<Value>) -> Result<Vec<u8>, XlsxError> {
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    for (column, field) in fields.into_iter().enumerate() {
+        let col = column as u16;
+        sheet.write_string(0, col, field.name)?;
+        for (index, record) in rows.iter().enumerate() {
+            let row = index as u32 + 1;
+            match &record[field.name] {
+                Value::String(text) => {
+                    sheet.write_string(row, col, text)?;
+                }
+                Value::Bool(flag) => {
+                    sheet.write_boolean(row, col, *flag)?;
+                }
+                Value::Number(n) => {
+                    sheet.write_string(row, col, n.to_string())?;
+                }
+                _ => {}
+            }
+        }
+    }
+    book.save_to_buffer()
+}
+
+pub(super) fn export<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = actor(request).await?;
+        let fields = R::grid();
+        let params = request.query(None)?.unwrap_or_default();
+        let query = listing::<R>(R::scope(&user, Operation::Index)?, &params, &fields)?;
+        let rows = query
+            .select(crate::relation::columns::<R>(&fields))
+            .limit(EXPORT_LIMIT + 1)
+            .get_rows()
+            .await?;
+        if rows.len() > EXPORT_LIMIT as usize {
+            return Err(openrust::abort_with(422, "导出最多支持 1000 行，请先筛选记录").into());
+        }
+        let records = crate::relation::project::<R>(&user, rows, &fields).await?;
+        let data = tokio::task::spawn_blocking(move || workbook(fields, records))
+            .await
+            .map_err(|_| openrust::abort(500))?
+            .map_err(|_| openrust::abort(422))?;
+        Ok(Response::new(data)
+            .with_header(
+                "content-type",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            .with_header(
+                "content-disposition",
+                format!("attachment; filename=\"{}.xlsx\"", R::PATH),
+            )
+            .with_header("cache-control", "private, no-store"))
+    })
+}
+
+// 在解析共享字符串和工作表前，校验实际解压字节数。
+fn bounded(bytes: &[u8]) -> Option<()> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut remaining = 8 * 1024 * 1024u64;
+    if zip.len() > 128 {
+        return None;
+    }
+    for index in 0..zip.len() {
+        let file = zip.by_index(index).ok()?;
+        if file.size() > remaining {
+            return None;
+        }
+        let size = std::io::copy(&mut file.take(remaining + 1), &mut std::io::sink()).ok()?;
+        remaining = remaining.checked_sub(size)?;
+    }
+    Some(())
+}
+
+fn records<R: Resource>(bytes: Vec<u8>) -> Option<Vec<Value>> {
+    bounded(&bytes)?;
+    let mut book = Xlsx::new(Cursor::new(bytes)).ok()?;
+    let sheets = book.sheet_names();
+    if sheets.len() != 1 {
+        return None;
+    }
+    let mut reader = book.worksheet_cells_reader(&sheets[0]).ok()?;
+    let fields = R::form();
+    let mut headers = Vec::new();
+    let mut rows: Vec<Value> = Vec::new();
+    let mut remaining = 8 * 1024 * 1024usize;
+    while let Some(cell) = reader.next_cell_with_formula().ok()? {
+        let (row, col) = cell.pos;
+        if cell.formula.is_some() || row > IMPORT_LIMIT || col as usize >= fields.len() {
+            return None;
+        }
+        let value = match cell.value {
+            DataRef::SharedString(s) => Value::String(s.to_owned()),
+            DataRef::String(s) => Value::String(s),
+            DataRef::Bool(b) => json!(b),
+            DataRef::Int(i) => json!(i),
+            DataRef::Float(n) if n.fract() == 0. && n.abs() < 1e15 => json!(n as i64),
+            DataRef::Empty => continue,
+            _ => return None,
+        };
+        remaining = remaining.checked_sub(value.as_str().map_or(8, str::len))?;
+        if row == 0 {
+            let name = fields.iter().find(|f| Some(f.name) == value.as_str())?.name;
+            if col as usize != headers.len() || headers.contains(&name) {
+                return None;
+            }
+            headers.push(name);
+        } else {
+            let key = *headers.get(col as usize)?;
+            if row as usize == rows.len() + 1 {
+                rows.push(json!({}));
+            }
+            let record = rows.get_mut(row as usize - 1)?;
+            if record.get(key).is_some() {
+                return None;
+            }
+            record[key] = value;
+        }
+    }
+    (!rows.is_empty()).then_some(rows)
+}
+
+pub(super) fn import<R: Resource>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = actor(request).await?;
+        let file = request
+            .file("file")
+            .await?
+            .filter(|file| {
+                file.size() <= 2 * 1024 * 1024
+                    && file
+                        .client_extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("xlsx"))
+            })
+            .ok_or_else(|| invalid("file"))?;
+        let bytes = file.bytes().await?;
+        let rows = tokio::task::spawn_blocking(move || records::<R>(bytes))
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| invalid("file"))?;
+        let mut values = Vec::new();
+        for row in rows {
+            values.push(R::creating(&user, validate_values::<R>(row, false).await?)?);
+        }
+        let mut query = R::scope(&user, Operation::Create)?;
+        let connection = query.get_connection()?;
+        let ids = connection
+            .transaction(async |_| {
+                let mut ids = Vec::new();
+                for value in values {
+                    ids.push(query.clone_query().insert_get_id(value, "id").await?);
+                }
+                Ok(ids)
+            })
+            .await?;
+        Response::json(StatusCode::CREATED, ApiResult::success(json!({"ids":ids})))
+    })
+}

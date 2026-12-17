@@ -39,6 +39,14 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## Excel 导入导出 {#excel}
+
+纯 API 启用 `admin-api,admin-excel`，使用内置界面时启用 `admin,admin-excel`。在资源的 `impl Resource` 中按需加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新编译并授予对应权限。两个接口均需发送 CSRF 令牌。
+
+以文章为例，`POST /articles/export?filter[status]=draft&sort=-title` 需要 `article.view_any` 和 `article.export`。响应是 XLSX 文件。导出沿用列表的数据范围、搜索、筛选、排序和 `grid()` 列，忽略分页。超过 1000 条时返回 422，请缩小范围。数字按文本写入，以保留长编号。
+
+`POST /articles/import` 需要 `article.create` 和 `article.import`。提交 `multipart/form-data` 的 `file` 字段，使用不超过 2 MiB 的单工作表 XLSX，解压后最多 8 MiB。首行从 A1 开始连续填写 `form()` 的字段名，例如 `title` 和 `content`，后续最多 100 行。不要包含公式、只读列或空行。空表单不提供导入。每行沿用新增校验和 `creating`，整批在同一事务内新增，成功返回 201 和 `data.ids`。
+
 ## 工作台统计 {#dashboard}
 
 在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。

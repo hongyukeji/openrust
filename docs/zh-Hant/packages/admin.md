@@ -39,6 +39,14 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## Excel 匯入匯出 {#excel}
+
+純 API 啟用 `admin-api,admin-excel`，使用內建介面時啟用 `admin,admin-excel`。在資源的 `impl Resource` 中依需要加入 `const EXPORT: bool = true;` 或 `const IMPORT: bool = true;`，重新編譯並授予對應權限。兩個介面均需傳送 CSRF 權杖。
+
+以文章為例，`POST /articles/export?filter[status]=draft&sort=-title` 需要 `article.view_any` 和 `article.export`。回應是 XLSX 檔案。匯出沿用清單的資料範圍、搜尋、篩選、排序和 `grid()` 欄位，忽略分頁。超過 1000 筆時傳回 422，請縮小範圍。數字以文字寫入，以保留長編號。
+
+`POST /articles/import` 需要 `article.create` 和 `article.import`。提交 `multipart/form-data` 的 `file` 欄位，使用不超過 2 MiB 的單工作表 XLSX，解壓縮後最多 8 MiB。首列從 A1 開始連續填寫 `form()` 的欄位名稱，例如 `title` 和 `content`，後續最多 100 筆。請勿包含公式、唯讀欄位或空白列。空表單不提供匯入。每筆沿用新增驗證和 `creating`，整批在同一交易內新增，成功傳回 201 和 `data.ids`。
+
 ## 工作台統計 {#dashboard}
 
 在資源的 `impl Resource` 中加入 `const DASHBOARD_COUNT: bool = true;`，工作台就會顯示該資源的記錄數。點選卡片進入清單。`GET /dashboard` 的 `data.counts` 以資源路徑為鍵。每個啟用統計且擁有 `view_any` 權限的資源執行一次計數查詢，沿用 `Operation::Index` 的資料範圍，不附加頁面篩選條件。

@@ -39,6 +39,14 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Excel imports and exports {#excel}
+
+Enable `admin-api,admin-excel` for API access or `admin,admin-excel` for the built-in UI. Add `const EXPORT: bool = true;` or `const IMPORT: bool = true;` to the resource’s `impl Resource` as needed. Rebuild and grant the corresponding permissions. Send a CSRF token with both requests.
+
+For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `article.view_any` and `article.export`. The response is an XLSX file. Exports use the list scope, search, filters, sort order and `grid()` columns, ignoring pagination. Narrow the filters if the result exceeds 1,000 rows and returns 422. Numbers are written as text to preserve long IDs.
+
+`POST /articles/import` requires `article.create` and `article.import`. Submit a single-sheet XLSX in the `file` field of a `multipart/form-data` request. The limits are 2 MiB compressed and 8 MiB uncompressed. Start at A1 with consecutive `form()` field names such as `title` and `content`, followed by up to 100 rows. Omit formulas, read-only fields and blank rows. An empty form disables imports. Each row uses the create rules and `creating` hook. All inserts share a transaction. Success returns 201 with `data.ids`.
+
 ## Dashboard counts {#dashboard}
 
 Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.

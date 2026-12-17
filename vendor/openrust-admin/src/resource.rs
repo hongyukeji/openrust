@@ -13,6 +13,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+#[cfg(feature = "excel")]
+#[path = "excel.rs"]
+mod excel;
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldType {
@@ -86,6 +90,8 @@ pub trait Resource: Send + Sync + 'static {
     const ABILITY: &'static str;
     /// 在工作台统计当前用户能列出的记录数。
     const DASHBOARD_COUNT: bool = false;
+    const EXPORT: bool = false;
+    const IMPORT: bool = false;
     const FIELDS: &'static [Field];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
@@ -117,6 +123,8 @@ struct Entry {
     label: &'static str,
     ability: &'static str,
     writable: bool,
+    export: bool,
+    import: bool,
     actions: &'static [Action],
 }
 
@@ -125,6 +133,8 @@ impl Entry {
         ["view_any", "view", "create", "update", "delete"]
             .into_iter()
             .filter(|op| self.writable || !matches!(*op, "create" | "update"))
+            .chain(self.export.then_some("export"))
+            .chain(self.import.then_some("import"))
             .chain(self.actions.iter().map(|a| a.name))
             .map(|action| format!("{}.{action}", self.ability))
     }
@@ -271,6 +281,12 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .iter()
             .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
     };
+    if R::EXPORT {
+        actions.insert("export");
+    }
+    if R::IMPORT {
+        actions.insert("import");
+    }
     if !valid_path(R::PATH)
         || R::BELONGS_TO.iter().any(|relation| {
             !relations.insert(relation.field)
@@ -328,6 +344,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         label: R::LABEL,
         ability: R::ABILITY,
         writable: !form.is_empty(),
+        export: cfg!(feature = "excel") && R::EXPORT,
+        import: cfg!(feature = "excel") && R::IMPORT && !form.is_empty(),
         actions: R::ACTIONS,
     };
     let gates = App::get_container()?.make::<openrust::auth::access::GateRegistry>()?;
@@ -342,6 +360,22 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let ability = |op: &str| format!("{}.{op}", R::ABILITY);
     let name = |op: &str| format!("admin.api.{}.{op}", R::PATH);
     router.group_with(super::api_group(), |router| {
+        #[cfg(feature = "excel")]
+        if R::EXPORT {
+            router
+                .post(&format!("{path}/export"), excel::export::<R>)
+                .name(&name("export"))
+                .can(&ability("view_any"), &[])
+                .can(&ability("export"), &[]);
+        }
+        #[cfg(feature = "excel")]
+        if R::IMPORT && !form.is_empty() {
+            router
+                .post(&format!("{path}/import"), excel::import::<R>)
+                .name(&name("import"))
+                .can(&ability("create"), &[])
+                .can(&ability("import"), &[]);
+        }
         if !R::BULK_ACTIONS.is_empty() {
             router
                 .post(&format!("{path}/bulk/{{action}}"), bulk::<R>)
@@ -505,6 +539,16 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 actions.push(action);
             }
         }
+        if cfg!(feature = "excel") {
+            for (enabled, op) in [
+                (R::EXPORT, "export"),
+                (R::IMPORT && actions.contains(&"create"), "import"),
+            ] {
+                if enabled && gate.allows(&format!("{}.{op}", R::ABILITY), &[]).await? {
+                    actions.push(op);
+                }
+            }
+        }
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
@@ -559,10 +603,56 @@ fn record(request: &Request) -> Result<i64, HttpError> {
         .ok_or_else(bad_record)
 }
 
+fn listing<R: Resource>(
+    mut query: Builder<'static>,
+    params: &Value,
+    grid: &[&Field],
+) -> Result<Builder<'static>, HttpError> {
+    if let Some(value) = params.get("search") {
+        let field = R::SEARCH.ok_or_else(|| invalid("search"))?;
+        let text = value
+            .as_str()
+            .filter(|s| s.len() <= 512)
+            .ok_or_else(|| invalid("search"))?;
+        query = query.where_like(field, &format!("%{text}%"), false);
+    }
+    if let Some(filters) = params.get("filter") {
+        for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {
+            let field = grid
+                .iter()
+                .find(|f| f.name == name && f.filterable)
+                .ok_or_else(|| invalid("filter"))?;
+            query = query.r#where(
+                field.name,
+                "=",
+                value.as_str().ok_or_else(|| invalid("filter"))?,
+            );
+        }
+    }
+    let sort = match params.get("sort") {
+        Some(v) => v.as_str().ok_or_else(|| invalid("sort"))?,
+        None => "id",
+    };
+    let column = sort.strip_prefix('-').unwrap_or(sort);
+    let field = grid
+        .iter()
+        .find(|f| f.name == column && (f.sortable || params.get("sort").is_none()))
+        .ok_or_else(|| invalid("sort"))?;
+
+    query = query.order_by_column(
+        field.name,
+        if sort.starts_with('-') { "desc" } else { "asc" },
+    );
+    if column != "id" {
+        query = query.order_by_column("id", "asc");
+    }
+    Ok(query)
+}
+
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let mut query = R::scope(&user, Operation::Index)?;
+        let query = R::scope(&user, Operation::Index)?;
         let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
         let number = |key: &str, default: u64| match params.get(key) {
@@ -582,44 +672,8 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             .checked_mul(per_page)
             .filter(|n| *n <= i64::MAX as u64)
             .ok_or_else(|| invalid("page"))?;
-        if let Some(value) = params.get("search") {
-            let field = R::SEARCH.ok_or_else(|| invalid("search"))?;
-            let text = value
-                .as_str()
-                .filter(|s| s.len() <= 512)
-                .ok_or_else(|| invalid("search"))?;
-            query = query.where_like(field, &format!("%{text}%"), false);
-        }
-        if let Some(filters) = params.get("filter") {
-            for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {
-                let field = grid
-                    .iter()
-                    .find(|f| f.name == name && f.filterable)
-                    .ok_or_else(|| invalid("filter"))?;
-                query = query.r#where(
-                    field.name,
-                    "=",
-                    value.as_str().ok_or_else(|| invalid("filter"))?,
-                );
-            }
-        }
-        let sort = match params.get("sort") {
-            Some(v) => v.as_str().ok_or_else(|| invalid("sort"))?,
-            None => "id",
-        };
-        let column = sort.strip_prefix('-').unwrap_or(sort);
-        let field = grid
-            .iter()
-            .find(|f| f.name == column && (f.sortable || params.get("sort").is_none()))
-            .ok_or_else(|| invalid("sort"))?;
+        let mut query = listing::<R>(query, &params, &grid)?;
         let total = query.clone_query().count_column("*").await?;
-        query = query.order_by_column(
-            field.name,
-            if sort.starts_with('-') { "desc" } else { "asc" },
-        );
-        if column != "id" {
-            query = query.order_by_column("id", "asc");
-        }
         let rows = query
             .select(crate::relation::columns::<R>(&grid))
             .offset(offset)
@@ -662,6 +716,10 @@ async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values
         .json_field(None)
         .await?
         .ok_or_else(|| invalid("body"))?;
+    validate_values::<R>(data, patch).await
+}
+
+async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values, HttpError> {
     let fields = data
         .as_object()
         .filter(|m| !m.is_empty())

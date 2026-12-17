@@ -120,6 +120,14 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-07 Excel
+
+`4b559bbe3` 后在 macOS、SQLite 启用 `excel,settings,activitylog`，`cargo test -q --locked -p openrust-admin` 的完整与纯 API 组合各通过 17 项，手工预览各跳过 3 项。`excel_honors_grid_scope_create_rules_and_atomicity` 验证范围、列表投影与关联、筛选和排序，公式单元格与只读字段拒绝，文本 `=1+1` 导出不执行，超过 100 行导入或 1000 行导出返回 422。第二行违反唯一约束时第一行回滚，撤销新增或列表权限后返回 403。组合严格 Clippy、工作区格式、前端构建和三语正文通过。
+
+使用 `ADMIN_PREVIEW_PORT=18764` 和 `ADMIN_PREVIEW_SPEC` 运行 `browser_preview`，依次运行 `tests/admin_articles.py --port 18764` 和 `tests/admin_excel.py --port 18764`。`openpyxl` 3.1.5 生成两行并回读导出，其他作者的同条件结果只有表头，撤权后 403。浏览器下载 `articles.xlsx` 后，通过文件控件导入独立生成的工作表，确认后 201 并刷新两行。`openapi-typescript` 7.13.0 生成类型，严格 TypeScript 编译后使用 `openapi-fetch` 的 `parseAs: 'arrayBuffer'` 按标题下载 5541 字节，文件头 PK。验收后主动结束预览。普通依赖默认与仅 `admin-excel` 均为 441 个包，后台两种模式各 442，加 Excel 各 456。未实测桌面 Excel。
+
+构建守卫触及 32 GB 停线后持锁清理，可用空间由 31.95 GB（29.75 GiB）增至 132.07 GB（123.00 GiB），净释放 100125257728 字节。复查 `df` 为 123 GiB 后恢复构建。
+
 ## ADMIN-06 工作台统计
 
 `ecebd7877` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 及追加 `--no-default-features`，各通过 16 项，跳过 3 项手工预览。两位作者各见 1 条，编辑见 2 条。撤销 `view_any` 后在未建文章表的应用中返回空统计。`browser_preview` 配合 `tests/admin_articles.py --port 18763` 通过四账号 HTTP。第二位作者新增后自己的统计为 1，浏览器中编辑刷新卡片从 1 变为 2，点击进入列表有 2 行。验收后主动结束预览。格式、工作区和组合严格 Clippy、前端构建、三语正文通过。未测大表计数性能。
