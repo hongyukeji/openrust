@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+在 `2c7d71089` 的站点构建上补验完整安装小节。Windows x64 经守卫 `rel-v01-install-origin-browser` 使用 Edge，在 `/`、`/docs/` 两个挂载路径及 375、1440 像素下访问三语安装指南，12 组均能打开 `#complete-initialization`，定位来源设置和 `install:full --dry-run` 命令。探针位于 `target/tmp/rel-v01-install-origin-docs/check-install-origin-browser.cjs`。
+
 基于 `62bcd52b3` 补齐三语安装指南的 Passkeys 来源要求。WSL2 的实际 Artisan 预览接受 `http://localhost:8000` 和 `https://example.test`，拒绝 `http://127.0.0.1:8000`，全程未生成 `.env`。Windows x64 经构建守卫通过 VitePress 构建、4 项文档入口与版本测试，以及三语内容检查。
 
 在 `03fc6f742` 基础上将安装超时验证纳入 `tests/build_guard_test.py`。验收命令启动实际子进程和孙进程，核对超时后保留先前输出，并验证孙进程未写入延迟标记。经构建守卫运行，Windows x64 通过 18 项、按平台跳过 9 项，WSL2 通过 25 项、按平台跳过 2 项。
