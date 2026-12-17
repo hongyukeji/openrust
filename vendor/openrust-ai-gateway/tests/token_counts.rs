@@ -69,12 +69,10 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
             gateway["models"]=json!({
                 "openai-public":{"provider":"openai","model":"openai-private"},
                 "claude-public":{"provider":"anthropic","model":"claude-private"},
-                "bedrock-public":{"provider":"bedrock","model":"aws-private","endpoints":["messages/count_tokens","responses/input_tokens"]},
                 "hidden":{"provider":"deepseek","model":"hidden"},
             });
             gateway["keys"]=json!({
                 "caller":{"key_env":"CALLER_KEY","models":["openai-public","claude-public"],"requests_per_minute":3},
-                "bedrock":{"key_env":"BEDROCK_CALLER_KEY","models":["bedrock-public"]},
             });
             if env.get("COUNT_FALLBACK_FIXTURE").is_some() {
                 gateway["models"]["openai-public"] = json!({"provider":"deepseek","model":"generation-only",
@@ -247,10 +245,12 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
             }
             if env.get("BEDROCK_COUNT_BUDGET").is_some() {
                 let gateway = values.get_mut("ai_gateway").unwrap();
+                gateway["models"]["bedrock-public"] = json!({"provider":"bedrock","model":"aws-private",
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]});
+                gateway["keys"]["bedrock"] = json!({"key_env":"BEDROCK_CALLER_KEY","models":["bedrock-public"],"group":"count"});
                 let budget = json!({"currency":"USD","daily_limit":"0.01","max_output_tokens":1});
                 gateway["groups"]["count"] = json!({"models":["bedrock-public"],
                     "budget":budget,"quota":{"output_tokens_per_day":1,"max_output_tokens":1}});
-                gateway["keys"]["bedrock"]["group"] = "count".into();
                 gateway["accounts"]["bedrock"]["budget"] = budget;
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
                 gateway["billing"] = json!({"enabled":true,"reconciliation":true,"version":"fixture"});
@@ -271,7 +271,7 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
     for context in [&enabled, &disabled] {
         fs::write(
             context.root().join(".env.testing"),
-            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-fixture\nMEDIA_ALIAS_FIXTURE=true\n",
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nMEDIA_ALIAS_FIXTURE=true\n",
         )?;
     }
     let mut routes_by_switch = Vec::new();
@@ -649,7 +649,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         }
     });
     let fixture_env = format!(
-        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nGROQ_URL=http://{address}/groq/v1\nGROQ_API_KEY=groq-fixture\nOPENROUTER_URL=http://{address}/openrouter/v1\nOPENROUTER_API_KEY=openrouter-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\nCOUNT_RESTRICTED_KEY=restricted-caller\n"
+        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nGROQ_URL=http://{address}/groq/v1\nGROQ_API_KEY=groq-fixture\nOPENROUTER_URL=http://{address}/openrouter/v1\nOPENROUTER_API_KEY=openrouter-fixture\nCALLER_KEY=caller-fixture\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\nCOUNT_RESTRICTED_KEY=restricted-caller\n"
     );
     let mut app = app::<true>()?;
     fs::write(
@@ -990,7 +990,7 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=gemini-fixture\nGEMINI_CALLER_KEY=gemini-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=gemini-fixture\nGEMINI_CALLER_KEY=gemini-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, body, status, count) in [
@@ -1394,7 +1394,7 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/v1\nXAI_API_KEY=xai-upstream\nXAI_COUNT_KEY=xai-count-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=openai-count-upstream\n"
+            "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/v1\nXAI_API_KEY=xai-upstream\nXAI_COUNT_KEY=xai-count-caller\nCALLER_KEY=caller-fixture\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=openai-count-upstream\n"
         ),
     )?;
     for (path, body, status) in [
@@ -1567,7 +1567,7 @@ async fn ark_count_uses_native_tokenization_for_literal_text_only() -> Result<()
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_API_KEY=ark-fixture\nARK_COUNT_KEY=ark-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_API_KEY=ark-fixture\nARK_COUNT_KEY=ark-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, input) in [
@@ -1690,7 +1690,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nKIMI_URL=http://{address}/v1\nMOONSHOT_API_KEY=kimi-fixture\nKIMI_COUNT_KEY=kimi-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nKIMI_URL=http://{address}/v1\nMOONSHOT_API_KEY=kimi-fixture\nKIMI_COUNT_KEY=kimi-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, responses) in [
@@ -1895,7 +1895,7 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nZAI_URL=http://{address}/api/paas/v4\nZAI_API_KEY=glm-fixture\nGLM_COUNT_KEY=glm-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nZAI_URL=http://{address}/api/paas/v4\nZAI_API_KEY=glm-fixture\nGLM_COUNT_KEY=glm-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     let history = json!([
@@ -2079,7 +2079,7 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nQWEN_URL=http://{address}/compatible-mode/v1\nDASHSCOPE_TOKENIZER_URL=http://{address}/api/v1\nDASHSCOPE_API_KEY=qwen-count-fixture\nQWEN_COUNT_KEY=qwen-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nQWEN_URL=http://{address}/compatible-mode/v1\nDASHSCOPE_TOKENIZER_URL=http://{address}/api/v1\nDASHSCOPE_API_KEY=qwen-count-fixture\nQWEN_COUNT_KEY=qwen-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, responses) in [
@@ -2212,7 +2212,7 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nMISTRAL_URL=http://{address}/v1\nMISTRAL_API_KEY=mistral-fixture\nMISTRAL_CALLER_KEY=mistral-caller\nOPENAI_URL=http://{address}/backup/v1\nOPENAI_API_KEY=openai-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nMISTRAL_URL=http://{address}/v1\nMISTRAL_API_KEY=mistral-fixture\nMISTRAL_CALLER_KEY=mistral-caller\nOPENAI_URL=http://{address}/backup/v1\nOPENAI_API_KEY=openai-fixture\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, body, status, expected) in [
@@ -2355,7 +2355,7 @@ async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestErro
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOHERE_URL=http://{address}/cohere/v2\nCOHERE_API_KEY=cohere-fixture\nCOHERE_COUNT_KEY=cohere-caller\n"
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nCOHERE_URL=http://{address}/cohere/v2\nCOHERE_API_KEY=cohere-fixture\nCOHERE_COUNT_KEY=cohere-caller\n"
         ),
     )?;
     for (input, status) in [
@@ -2562,7 +2562,7 @@ async fn azure_count_uses_compatible_path_and_preserves_upstream_rejection() -> 
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=azure-fixture\nAZURE_COUNT_KEY=azure-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=azure-fixture\nAZURE_COUNT_KEY=azure-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (path, body, status) in [
@@ -2635,7 +2635,7 @@ async fn minimax_estimates_conversation_history_through_both_protocols() -> Resu
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nMINIMAX_COUNT_URL=http://{address}/v1\nMINIMAX_API_KEY=minimax-fixture\nMINIMAX_COUNT_KEY=minimax-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nMINIMAX_COUNT_URL=http://{address}/v1\nMINIMAX_API_KEY=minimax-fixture\nMINIMAX_COUNT_KEY=minimax-caller\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     let history = json!([
@@ -2728,7 +2728,7 @@ async fn native_anthropic_count_validates_the_reported_total() -> Result<(), Tes
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nANTHROPIC_URL=http://{address}/v1\nANTHROPIC_API_KEY=claude-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nANTHROPIC_URL=http://{address}/v1\nANTHROPIC_API_KEY=claude-fixture\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
     for (input, status) in [
@@ -2777,7 +2777,7 @@ async fn ollama_native_connection_cannot_publish_count_routes() -> Result<(), Te
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nOLLAMA_COUNT_FIXTURE=true\nOLLAMA_URL=http://{}\n",
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nOLLAMA_COUNT_FIXTURE=true\nOLLAMA_URL=http://{}\n",
             listener.local_addr()?
         ),
     )?;
@@ -2800,7 +2800,7 @@ async fn root_aliases_are_opt_in() -> Result<(), TestError> {
     let mut app = app::<false>()?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n",
+        "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\n",
     )?;
     assert_eq!(app.get("/models").await?.status(), StatusCode::NOT_FOUND);
     assert_eq!(
