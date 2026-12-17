@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+基于 `230670050` 的 WSL2 完整安装在 Rust 1.99.0、锁定依赖、隔离 MySQL 8.4.13 和 Redis 8 下通过预检并进入正式重编。原夹具在 900 秒超时，构建镜像可用空间降至 0，宿主 D 盘仍有 35.46 GB。已按快照路径核对并结束遗留 Cargo 进程。夹具将完整安装时限设为可配置的 3600 秒，超时后使用构建守卫的进程树收尾并记录脱敏输出。原生 Windows x64 及 WSL2 均实测正常与超时输出，构建守卫测试通过各自适用项。首装、迁移和重跑尚待同一轮验证。日志位于 `target/tmp/rel-v01-linux-tools/init-full-run.log`。
+
 主线 `8085bfcdc` 的干净源码在 WSL2 使用 Rust 1.99.0、锁定依赖和守卫 `rel-v01-install-default`，连续两次执行 `artisan install:init --extensions=broadcasting --no-interaction` 成功。广播为本次选定的轻量组合，SQLite 同时承载会话、缓存与队列。首轮重编应用并执行 3 个迁移，重跑报告无待执行迁移，`.env` 与 Cargo 清单的 SHA-256 均一致。真实 Artisan 迁移状态及 SQLite 只读查询确认 3 条迁移与 `users`、`sessions`、`jobs`、`cache` 表。此前省略扩展参数会选中含 Passkeys 的标准组合，在快照默认 APP_URL 上按预期拒绝。日志 `target/tmp/rel-v01-linux-tools/install-default.log`。
 
 WSL2、Rust 1.99.0、锁定依赖，基于 `5c069e921` 使用守卫 `rel-v01-init-regression` 运行 `cargo test --locked -p openrust --test init --jobs 4`。初轮 30 项通过，停用保护用例因缺少 `sqlite3` 命令而失败。改用框架原生 SQLite 连接准备和查询隔离数据后，31 项全通过，真实 Artisan 确认扩展停用会保留自定义队列、延迟与已领取任务、可重试失败任务和未完成工作流，并保护清单和环境文件。日志 `target/tmp/rel-v01-linux-tools/init-regression-retry.log`。

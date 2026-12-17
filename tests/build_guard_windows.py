@@ -121,7 +121,7 @@ class Job:
 
 
 @contextmanager
-def launch(command, env, cwd):
+def launch(command, env, cwd, **stdio):
     # 启动器先等事件。加入 Job 前没有机会启动 Cargo 或任何后代进程。
     job = Job()
     name = 'Local\\OpenRustBuildGuard-' + uuid4().hex
@@ -129,7 +129,8 @@ def launch(command, env, cwd):
         event = check(create_event(None, True, False, name))
         try:
             with subprocess.Popen([sys.executable, '-B', __file__, name, *command],
-                                  env=env, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) as child:
+                                  env=env, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+                                  **stdio) as child:
                 assigned = False
                 try:
                     process = check(open_process(0x0101, False, child.pid))  # SET_QUOTA | TERMINATE

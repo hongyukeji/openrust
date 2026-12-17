@@ -9,8 +9,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
+import tempfile
 import time
 import tomllib
 import urllib.error
@@ -18,6 +20,22 @@ import urllib.parse
 import urllib.request
 import uuid
 from contextlib import ExitStack, contextmanager
+
+from build_guard import launch
+
+
+def run_artisan(command, root, env, timeout):
+    # 冷构建可能超过普通 Artisan 命令的验收时限。
+    with tempfile.TemporaryFile(mode="w+b") as transcript:
+        with launch(command, env, root, stdin=subprocess.DEVNULL,
+                    stdout=transcript, stderr=subprocess.STDOUT) as (child, stop_tree):
+            try:
+                code = child.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                stop_tree(signal.SIGTERM)
+                code = None
+        transcript.seek(0)
+        return code, transcript.read().decode("utf-8", errors="replace")
 
 
 def port():
@@ -213,7 +231,11 @@ def verify_coordination(root, executable, env, cli):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--preflight-only", action="store_true", help="仅验证预检与失败时的源码隔离")
+    parser.add_argument("--install-timeout", type=int, default=3600,
+                        help="完整安装及重编译的最长秒数")
     args = parser.parse_args()
+    if args.install_timeout <= 0:
+        parser.error("--install-timeout 必须大于零")
     root = Path(__file__).resolve().parents[1]
     assert root.parent.parent.parent.name == "target", "请从项目 target/tmp 的隔离源码运行"
     target = Path(os.environ["CARGO_TARGET_DIR"])
@@ -271,13 +293,15 @@ def main():
         else:
             prefix = [str(executable), "artisan"]
         command = [*prefix, *args]
-        output = subprocess.run(command, cwd=root, env=env | (changes or {}), stdin=subprocess.DEVNULL,
-                                capture_output=True, text=True, timeout=900)
-        combined = (output.stdout + output.stderr).replace(database_url, "<数据库凭据>")
+        timeout = args.install_timeout if args[0] == "install:full" else 900
+        code, output = run_artisan(command, root, env | (changes or {}), timeout)
+        combined = output.replace(database_url, "<数据库凭据>")
         with event_log.open("a") as log:
-            log.write(f"{args[0]} 退出码 {output.returncode}\n{combined}\n")
-        assert database_url not in output.stdout + output.stderr, "输出泄露 DB_URL"
-        assert (output.returncode == status if status is not None else output.returncode != 0), combined
+            result = f"超时（{timeout} 秒）" if code is None else f"退出码 {code}"
+            log.write(f"{args[0]} {result}\n{combined}\n")
+        assert database_url not in output, "输出泄露 DB_URL"
+        assert code is not None, f"{args[0]} 超时，命令输出见 {event_log}"
+        assert (code == status if status is not None else code != 0), combined
         return combined
 
     manifest = root / "Cargo.toml"

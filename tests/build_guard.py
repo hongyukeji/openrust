@@ -276,12 +276,12 @@ def stop(child, signum):
 
 
 @contextmanager
-def launch(command, env, cwd):
+def launch(command, env, cwd, **stdio):
     if os.name == 'nt':
-        with build_guard_windows.launch(command, env, cwd) as (child, stop_tree):
+        with build_guard_windows.launch(command, env, cwd, **stdio) as (child, stop_tree):
             yield child, lambda _signum: stop_tree()
         return
-    with subprocess.Popen(command, env=env, cwd=cwd, start_new_session=True) as child:
+    with subprocess.Popen(command, env=env, cwd=cwd, start_new_session=True, **stdio) as child:
         yield child, lambda signum: stop(child, signum)
 
 
