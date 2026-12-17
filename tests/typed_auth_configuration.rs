@@ -552,6 +552,98 @@ async fn password_updates_respect_model_hooks() {
 }
 
 #[tokio::test]
+async fn encrypted_sessions_and_recallers_cross_only_the_configured_rotation_window() {
+    let root = TestApp::create(configure).unwrap();
+    let file = root.root().join("rotation.sqlite");
+    std::fs::File::create_new(&file).unwrap();
+    let node = |key: &str, previous: Vec<String>| {
+        let key = key.to_owned();
+        let file = file.clone();
+        TestApp::create(move |builder| {
+            configure(builder).registered(move |app| {
+                let config = app.config()?;
+                config.set(
+                    "database.connections.fixture",
+                    json!({"driver":"sqlite","database":file}),
+                )?;
+                config.set("app.key", json!(key))?;
+                config.set("app.previous_keys", json!(previous))?;
+                config.set("session.driver", json!("database"))?;
+                config.set("session.encrypt", json!(true))?;
+                config.set("auth.session_fingerprint_on_login", json!(true))?;
+                Ok(())
+            })
+        })
+        .unwrap()
+    };
+    let old = "a".repeat(32);
+    let new = "b".repeat(32);
+    let mut original = node(&old, vec![]);
+    original.boot().await.unwrap();
+    let container = original.app().container();
+    let db = container
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, password TEXT, remember_token TEXT, email_verified_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)", &[]).await.unwrap();
+    db.statement("CREATE TABLE sessions (id VARCHAR(40) PRIMARY KEY, user_id INTEGER, ip_address VARCHAR(45), user_agent TEXT, payload TEXT NOT NULL, last_activity BIGINT NOT NULL)", &[]).await.unwrap();
+    let hash = container
+        .make::<dyn Hasher>()
+        .unwrap()
+        .make(b"secret", &HashOptions::default())
+        .await
+        .unwrap();
+    db.statement(
+        "INSERT INTO users (id,name,email,password) VALUES (7,'Fixture','member@example.test',?)",
+        &[hash.into()],
+    )
+    .await
+    .unwrap();
+    let login = axum::http::Request::post("/login")
+        .header("sec-fetch-site", "same-origin")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"email":"member@example.test","password":"secret","remember":true}).to_string(),
+        ))
+        .unwrap();
+    let initial = original.call(login).await.unwrap();
+    initial.assert_ok().assert_authenticated();
+    let fingerprint = |response: &TestResponse| {
+        let bytes: Vec<u8> =
+            serde_json::from_value(response.session("password_hash_web").unwrap().clone()).unwrap();
+        assert_eq!(bytes.len(), 32);
+        bytes
+    };
+    let account = |cookie: &str| {
+        axum::http::Request::get("/account")
+            .header("accept", "application/json")
+            .header("cookie", cookie)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let mut rotating = node(&new, vec![old]);
+    let mut retired = node(&new, vec![]);
+    for value in [session_cookie(&initial), cookie(&initial, "remember_web")] {
+        let migrated = rotating.call(account(value)).await.unwrap();
+        migrated.assert_ok().assert_json_path("id", json!(7));
+        assert_ne!(fingerprint(&initial), fingerprint(&migrated));
+        let continued = retired
+            .call(account(session_cookie(&migrated)))
+            .await
+            .unwrap();
+        continued.assert_ok().assert_json_path("id", json!(7));
+        assert_eq!(fingerprint(&continued), fingerprint(&migrated));
+        retired
+            .call(account(value))
+            .await
+            .unwrap()
+            .assert_status(401)
+            .assert_guest();
+    }
+}
+
+#[tokio::test]
 async fn password_changes_keep_the_current_device_and_revoke_the_other_device() {
     let sessions = std::env::var("TEST_TYPED_AUTH_SESSIONS").ok();
     let database_sessions = sessions.is_some();
