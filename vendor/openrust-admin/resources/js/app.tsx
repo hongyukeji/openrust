@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Form, Input, Layout, Menu, Popconfirm, Space, Spin, Typography } from 'antd'
+import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Typography } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
 
-type Row = { id: number } & Record<string, string | number>
-type Field = { name: string; label: string; sortable: boolean; filterable: boolean }
+type Row = { id: number } & Record<string, string | number | boolean>
+type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean' }
 type Schema = {
-    resource: string; fields: Field[]; actions: string[]; writable: string[]
+    resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string }[]; searchable: boolean
 }
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
@@ -44,7 +44,9 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row }>()
     const [saving, setSaving] = useState(false)
     const can = (name: string) => schema.actions.includes(name)
-    const label = (name: string) => schema.fields.find(f => f.name === name)?.label ?? name
+    const field = (name: string) => schema.fields.find(f => f.name === name)!
+    const grid = schema.grid.map(field)
+    const display = (f: Field, row?: Row) => f.kind === 'boolean' ? (row?.[f.name] ? '是' : '否') : row?.[f.name]
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         try {
             const row = item && (await request<Row>(`${resource}/${item.id}`)).data
@@ -64,8 +66,9 @@ function ResourceTable({ schema }: { schema: Schema }) {
             } else message.error((error as Error).message)
         } finally { setSaving(false) }
     }
-    const columns: ProColumns<Row>[] = schema.fields.map(f => ({
+    const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
+        render: (_, row) => display(f, row),
     }))
     columns.push({ title: '操作', valueType: 'option', fixed: 'right', render: (_, row) => <Space>
         {can('view') && <Button type="link" onClick={() => open('view', row)}>查看</Button>}
@@ -79,23 +82,26 @@ function ResourceTable({ schema }: { schema: Schema }) {
     </Space> })
     return <>
         <ProTable<Row> rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
-            headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={schema.fields.some(f => f.filterable) ? {} : false}
+            headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
             options={{ search: schema.searchable }}
             toolBarRender={() => can('create') ? [<Button key="create" type="primary" onClick={() => open('create')}>新增</Button>] : []}
             request={async ({ current, pageSize, keyword, ...filters }, sort) => {
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
                 if (keyword) query.set('search', String(keyword))
-                for (const f of schema.fields) if (f.filterable && filters[f.name]) query.set(`filter[${f.name}]`, String(filters[f.name]))
+                for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
                 const result = await request<Row[]>(`${resource}?${query}`)
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}
             title={panel?.mode === 'view' ? '记录详情' : panel?.row ? '编辑记录' : '新增记录'}>
-            {panel?.mode === 'view' ? <Descriptions column={1} items={schema.fields.map(f => ({key:f.name, label:f.label, children:panel.row?.[f.name]}))}/> :
+            {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
                 panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
                     onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
-                    {schema.writable.map(name => <Form.Item key={name} name={name} label={label(name)}><Input.TextArea autoSize={{ minRows: 1, maxRows: 16 }}/></Form.Item>)}
+                    {schema.writable.map(field).map(f => <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+                        {f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
+                         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
+                    </Form.Item>)}
                     <Button type="primary" loading={saving} htmlType="submit">保存</Button>
                 </Form>}
         </Drawer>

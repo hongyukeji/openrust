@@ -1,0 +1,164 @@
+//! 从登记的资源导出数据接口。导出过程不查询业务表，也不执行用户请求。
+use crate::{Field, FieldType, Resource, resource::Registry};
+use openrust::{
+    console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    foundation::Application,
+    support::facades::{Artisan, Url},
+};
+use serde_json::{Value, json};
+
+struct Export(CommandDefinition);
+
+pub fn commands() -> Result<(), ConsoleError> {
+    Artisan::add(Box::new(Export(CommandDefinition::new(
+        clap::Command::new("admin:openapi").about("将管理资源的 OpenAPI 3.1 契约输出到标准输出"),
+    ))))
+}
+
+impl ArtisanCommand for Export {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        _: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let registry = app
+                .make::<Registry>()
+                .await
+                .map_err(|e| ConsoleError::new(e.to_string()))?;
+            let me = Url::route("admin.api.me", &[], false)
+                .map_err(|e| ConsoleError::new(e.to_string()))?;
+            let document = json!({
+                "openapi":"3.1.0", "info":{"title":"OpenRust Admin", "version":"1"},
+                "servers":[{"url":me.trim_end_matches("/me")}], "paths":registry.paths(),
+                "components":{"schemas":{"PageMeta":{
+                    "type":"object","required":["page","per_page","total","total_pages"],
+                    "properties":{"page":{"type":"integer"},"per_page":{"type":"integer"},
+                        "total":{"type":"integer"},"total_pages":{"type":"integer"}}
+                }}}
+            });
+            output
+                .write_raw(&format!("{document}\n"))
+                .map_err(|e| ConsoleError::new(e.to_string()))?;
+            Ok(0)
+        })
+    }
+}
+
+fn fields(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
+    let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
+    let mut required = Vec::new();
+    for f in selection {
+        let kind = match f.kind {
+            _ if f.name == "id" => "integer",
+            FieldType::Integer => "integer",
+            FieldType::Boolean => "boolean",
+            FieldType::Text | FieldType::Textarea => "string",
+        };
+        schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        if !write
+            || (!patch
+                && f.write_rules
+                    .is_some_and(|rules| rules.split('|').any(|r| r == "required")))
+        {
+            required.push(f.name);
+        }
+    }
+    if !required.is_empty() {
+        schema["required"] = json!(required);
+    }
+    if write {
+        schema["minProperties"] = json!(1);
+    }
+    schema
+}
+
+fn operation(ability: &str, status: &str, data: Value, paged: bool) -> Value {
+    let mut body = json!({"type":"object","required":["data"],"properties":{"data":data}});
+    if paged {
+        body["required"] = json!(["data", "meta"]);
+        body["properties"]["meta"] = json!({"$ref":"#/components/schemas/PageMeta"});
+    }
+    json!({"x-ability":ability,"responses":{
+        (status):{"description":"成功","content":{"application/json":{"schema":body}}},
+        "401":{"description":"请先登录"},"403":{"description":"无权操作或 CSRF 校验失败"},
+        "404":{"description":"记录不存在或不可见"},"422":{"description":"参数校验失败"}
+    }})
+}
+
+fn query(name: &str, schema: Value) -> Value {
+    json!({"in":"query","name":name,"schema":schema})
+}
+
+pub(super) fn describe<R: Resource>(paths: &mut Value) {
+    let path = format!("/{}", R::PATH);
+    let item = format!("{path}/{{record}}");
+    let record = json!({"in":"path","name":"record","required":true,"schema":{"type":"integer","minimum":1}});
+    let id = json!({"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}});
+    let ability = |name: &str| format!("{}.{name}", R::ABILITY);
+    let mut params = vec![
+        query("page", json!({"type":"integer","minimum":1})),
+        query(
+            "per_page",
+            json!({"type":"integer","minimum":1,"maximum":100}),
+        ),
+    ];
+    if R::SEARCH.is_some() {
+        params.push(query("search", json!({"type":"string"})));
+    }
+    let grid = R::grid();
+    let mut sorts = Vec::new();
+    for f in &grid {
+        if f.filterable {
+            params.push(query(
+                &format!("filter[{}]", f.name),
+                json!({"type":"string"}),
+            ));
+        }
+        if f.sortable {
+            sorts.extend([f.name.to_owned(), format!("-{}", f.name)]);
+        }
+    }
+    if !sorts.is_empty() {
+        params.push(query("sort", json!({"type":"string","enum":sorts})));
+    }
+    paths[&path]["get"] = operation(
+        &ability("view_any"),
+        "200",
+        json!({"type":"array","items":fields(grid,false,false)}),
+        true,
+    );
+    paths[&path]["get"]["parameters"] = json!(params);
+    paths[&item]["parameters"] = json!([record]);
+    paths[&item]["get"] = operation(
+        &ability("view"),
+        "200",
+        fields(R::detail(), false, false),
+        false,
+    );
+    let write = |name: &str, status: &str| {
+        let mut op = operation(&ability(name), status, id.clone(), false);
+        op["parameters"] = json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
+        op
+    };
+    if !R::form().is_empty() {
+        for (uri, method, name, status) in [
+            (&path, "post", "create", "201"),
+            (&item, "patch", "update", "200"),
+        ] {
+            let mut op = write(name, status);
+            op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":fields(R::form(),true,method=="patch")}}});
+            paths[uri][method] = op;
+        }
+    }
+    paths[&item]["delete"] = write("delete", "200");
+    for action in R::ACTIONS {
+        paths[format!("{item}/actions/{}", action.name)] =
+            json!({"parameters":[record],"post":write(action.name,"200")});
+    }
+}

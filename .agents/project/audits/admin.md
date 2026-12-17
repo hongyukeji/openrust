@@ -41,3 +41,13 @@
 在 `52b87177d` 后，`GET /menus` 同时返回资源和内置管理入口，`PUT /menus` 根据 `admin.menus.manage` 及各入口的查看权限写入名称、一级分组和顺序。部分更新保留其他入口。删除失效空组、批量重建选中入口在同一个事务中执行。前端通过相同接口生成工作台和侧栏。
 
 两种包测试各 5 项通过，手工预览各跳过 1 项。重复资源返回 422，越权改动返回 403，原布局保留。单项移出分组后对应空组清理，另一组及排序保留。前端构建、工作区格式及严格 Clippy 通过。使用 `tests/admin_install.py --preview 18748` 打开 `/admin/menus`，登录后将角色入口改为权限管理、移到首位，两个入口放入系统设置分组，刷新后核对名称、顺序和分组一致。
+
+## 文章真实会话与资源导出
+
+`3d2c86453` 加入三语安装和会话指南。文档站生产构建通过，每种语言 118 个导航章节，生成页都有 `installation` 锚点和管理员命令。隔离安装验收首次触发停线，守卫持锁清理后从约 32.26 GB（30.05 GiB）恢复至 137.72 GB（128.26 GiB），释放 105.46 GB（98.21 GiB），保留隔离源码及日志。
+
+完整模式及 `--no-default-features` 下 `cargo test --locked -p openrust-admin` 各通过 6 项、跳过手动预览 1 项。`grid()`、`form()`、`detail()` 共享字段定义，文章列表不查正文，详情返回正文，表单只接收标题和正文。测试覆盖默认编号排序、拒绝未开放的显式编号排序、非法筛选及分页边界。`admin:openapi` 从实际命名路由得到 `/service/admin/v1`，输出登记业务资源的 OpenAPI 3.1 数据接口，目前不含内置会话、菜单和角色接口。
+
+通过守卫在不同工作流运行 `cargo test --locked -p openrust-admin --test access browser_preview -- --ignored --nocapture`，完整模式设置 `ADMIN_PREVIEW_PORT=18752`，纯 API 在 `--test` 前加 `--no-default-features`，端口 18753。使用 `localhost` 匹配测试宿主。预览运行 300 秒，先执行 `python3 -B tests/admin_articles.py --port 18752`，再在另一个实例用 18753 复跑。两次均返回 `Admin article HTTP PASS`。管理员通过 API 新建角色、分配两位作者和一位编辑，独立客户端验证 422 字段错误、跨用户列表总数和读写隔离、搜索筛选排序分页、发布、撤权后旧会话 403、重新读取草稿状态不变、删除及退出后 401。在完整模式用 `editor@example.test`、`admin-session-fixture` 登录 `/admin/articles`，查看第 1 条正文并确认发布，列表自动更新，刷新后仍为 `published`。
+
+预览设置 `ADMIN_PREVIEW_SPEC` 为 `target/tmp/admin-client/admin.json` 的绝对路径。在此隔离目录安装 `openapi-typescript@7.13.0`、`openapi-fetch@0.17.0` 和 `typescript@5.9.3`，复制 `tests/admin_client.mts`。用 `openapi-typescript admin.json -o schema.d.ts` 生成类型，`tsc --strict --noEmit --module nodenext --target es2022 admin_client.mts` 通过。运行 `node admin_client.mts` 在已分配角色的纯 API 实例验证创建、查询、修改、作者发布被拒、编辑发布和删除，返回 `Admin TypeScript PASS`。两种客户端都不调用 UI Schema。

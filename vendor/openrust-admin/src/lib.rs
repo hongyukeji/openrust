@@ -11,13 +11,14 @@ use serde_json::json;
 mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
+mod openapi;
 mod resource;
 mod role_api;
 mod roles;
 mod session;
 #[cfg(feature = "ui")]
 mod ui;
-pub use resource::{Action, Field, Operation, Resource, register};
+pub use resource::{Action, Field, FieldType, Operation, Resource, register};
 
 pub struct AdminServiceProvider;
 
@@ -30,6 +31,7 @@ impl ServiceProvider for AdminServiceProvider {
         Box::pin(async move {
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.commands(app, roles::commands);
+            self.commands(app, openapi::commands);
             roles::register(app).await
         })
     }

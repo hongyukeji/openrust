@@ -10,7 +10,7 @@ use openrust::{
     support::{ProviderResult, ServiceProvider},
     testing::TestApp,
 };
-use openrust_admin::{Field, Operation, Resource};
+use openrust_admin::{Field, FieldType, Operation, Resource};
 use serde_json::{Value, json};
 
 struct Articles;
@@ -19,14 +19,22 @@ impl Resource for Articles {
     const LABEL: &'static str = "文章";
     const ABILITY: &'static str = "article";
     const FIELDS: &'static [Field] = &[
-        Field::new("id", "编号").sortable(),
+        Field::new("id", "编号").kind(FieldType::Integer),
         Field::new("title", "标题")
             .writable("required|string|max:100")
             .sortable(),
-        Field::new("content", "正文").writable("required|string"),
+        Field::new("content", "正文")
+            .kind(FieldType::Textarea)
+            .writable("required|string"),
         Field::new("status", "状态").filterable(),
     ];
     const SEARCH: Option<&'static str> = Some("title");
+    fn grid() -> Vec<&'static Field> {
+        Self::FIELDS
+            .iter()
+            .filter(|f| f.name != "content")
+            .collect()
+    }
     const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
         name: "publish",
         label: "发布",
@@ -45,7 +53,11 @@ impl Resource for Articles {
         },
     }];
     fn scope(actor: &Value, op: Operation) -> Result<Builder<'static>, HttpError> {
-        if op == Operation::Action("publish") && actor == 10 {
+        if matches!(
+            op,
+            Operation::Index | Operation::Show | Operation::Action("publish")
+        ) && actor == 10
+        {
             return Ok(openrust::support::facades::Db::table("articles")?);
         }
         Ok(openrust::support::facades::Db::table("articles")?.r#where(
@@ -93,10 +105,9 @@ impl ServiceProvider for Fixture {
                 .await?
                 .via_request("fixture", |request| {
                     let actor = request
-                        .headers()
-                        .get("x-admin-fixture")
-                        .and_then(|v| v.to_str().ok())
-                        .or_else(|| request.uri().query().and_then(|q| q.split('&').next()))
+                        .uri()
+                        .query()
+                        .and_then(|q| q.split('&').next())
                         .and_then(|s| s.parse().ok())
                         .map(|id| Box::new(Actor(id)) as Box<dyn Authenticatable>);
                     Box::pin(async move { Ok(actor) })
@@ -134,7 +145,32 @@ async fn browser_preview() {
         .unwrap()
         .parse()
         .unwrap();
-    let mut app = application();
+    let mut app = article_sessions().await;
+    if let Some(path) = std::env::var_os("ADMIN_PREVIEW_SPEC") {
+        let export = app.artisan(["admin:openapi"]).await;
+        export.assert_successful();
+        std::fs::write(path, export.output()).unwrap();
+    }
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+        let kernel = kernel.clone();
+        async move { kernel.handle_transport(request).await }
+    });
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
+        .await
+        .unwrap();
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            tokio::time::sleep(std::time::Duration::from_secs(300)).await
+        })
+        .await
+        .unwrap();
+}
+
+async fn article_sessions() -> TestApp {
+    let mut app = build_app::<true>();
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -147,44 +183,69 @@ async fn browser_preview() {
         .unwrap();
     db.statement("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL, author_id INTEGER NOT NULL)",&[]).await.unwrap();
     db.statement("INSERT INTO articles(title,content,status,author_id) VALUES ('OpenRust 入门','示例正文','draft',7)",&[]).await.unwrap();
-    let mut kernel = app.http_kernel();
-    kernel.bootstrap().await.unwrap();
-    let kernel = Arc::new(kernel);
-    let router = axum::Router::new().fallback(move |mut request: axum::extract::Request| {
-        let kernel = kernel.clone();
-        request
-            .headers_mut()
-            .insert("x-admin-fixture", http::HeaderValue::from_static("7"));
-        async move { kernel.handle_transport(request).await }
-    });
-    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
+    db.statement("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, email TEXT, password TEXT, remember_token TEXT)",&[]).await.unwrap();
+    for (id, name) in [(1, "admin"), (7, "author"), (9, "other"), (10, "editor")] {
+        db.statement(
+            "INSERT INTO users(id,name,email,password) VALUES(?,?,?,?)",
+            &[
+                id.into(),
+                name.into(),
+                format!("{name}@example.test").into(),
+                "$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2".into(),
+            ],
+        )
         .await
         .unwrap();
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            tokio::time::sleep(std::time::Duration::from_secs(600)).await
-        })
-        .await
-        .unwrap();
+    }
+    app.artisan(["admin:user", "1"]).await.assert_successful();
+    app
 }
 
 fn application() -> TestApp {
-    TestApp::create(|b| {
+    build_app::<false>()
+}
+
+#[tokio::test]
+async fn export_follows_host_routes_and_resource_projections() {
+    let mut app = application();
+    let export = app.artisan(["admin:openapi"]).await;
+    export.assert_successful();
+    let spec: Value = serde_json::from_str(export.output()).unwrap();
+    assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
+    let paths = &spec["paths"];
+    let articles = &paths["/articles"];
+    let grid = &articles["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+        ["data"]["items"];
+    assert_eq!(grid["required"], json!(["id", "title", "status"]));
+    assert!(grid["properties"].get("content").is_none());
+    let create = &articles["post"]["requestBody"]["content"]["application/json"]["schema"];
+    assert_eq!(create["required"], json!(["title", "content"]));
+    assert!(create["properties"].get("status").is_none());
+    assert_eq!(
+        paths["/articles/{record}/actions/publish"]["post"]["x-ability"],
+        "article.publish"
+    );
+}
+
+fn build_app<const SESSION: bool>() -> TestApp {
+    TestApp::create(move |b| {
         let mut providers = openrust_admin::package_providers();
-        providers.push(Box::new(Fixture));
-        b.with_config(|root, _| {
+        if !SESSION {providers.push(Box::new(Fixture));}
+        b.with_config(move |root, _| {
             std::fs::write(root.join("admin.sqlite"), []).unwrap();
             Ok([
                 ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("admin.sqlite"),"max_connections":1}}})),
                 ("api".into(), json!({"prefix":"service"})),
                 (
                     "app".into(),
-                    json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
+                    json!({"url":"http://localhost","locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
                 ),
-                ("session".into(), json!({"driver":"array"})),
+                ("session".into(), json!({"driver":"array","cookie":"article_session"})),
+                ("cache".into(),json!({"default":"file","stores":{"file":{"driver":"file","path":root.join("cache"),"lock_path":root.join("locks")}}})),
+                ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
                 (
                     "auth".into(),
-                    json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"fixture"}}}),
+                    if SESSION {json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})}else{json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"fixture"}}})},
                 ),
             ]
             .into())
@@ -305,6 +366,10 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_ok()
+        .assert_json_path("data.grid", json!(["id", "title", "status"]))
+        .assert_json_path("data.detail", json!(["id", "title", "content", "status"]))
+        .assert_json_path("data.writable", json!(["title", "content"]))
+        .assert_json_path("data.fields.2.kind", "textarea")
         .assert_json_path("data.custom", json!([]));
     app.get("/service/admin/v1/schemas/articles?10")
         .await
@@ -339,15 +404,29 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .unwrap()
         .assert_ok()
         .assert_json_path("meta.total", 1)
+        .assert_json_path("data.0", json!({"id":1,"title":"Rust","status":"draft"}))
         .assert_json_path("data.0.id", 1);
     app.get("/service/admin/v1/articles/1?9")
         .await
         .unwrap()
         .assert_status(404);
-    app.get("/service/admin/v1/articles?7&sort=author_id")
+    app.get("/service/admin/v1/articles?7")
         .await
         .unwrap()
-        .assert_status(422);
+        .assert_ok()
+        .assert_json_path("data.0.id", 1);
+    for invalid in [
+        "sort=author_id",
+        "sort=id",
+        "filter[content]=Rust",
+        "per_page=101",
+        "page=0",
+    ] {
+        app.get(&format!("/service/admin/v1/articles?7&{invalid}"))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
     for (method, path, data, status) in [
         ("PATCH", "/1?9", json!({"title":"越权"}), 404),
         ("DELETE", "/1?9", json!({}), 404),
@@ -365,6 +444,7 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .unwrap()
         .assert_ok()
         .assert_json_path("data.title", "修改")
+        .assert_json_path("data.content", "文章")
         .assert_json_path("data.status", "draft");
     app.call(request("DELETE", "/1?7", json!({})))
         .await

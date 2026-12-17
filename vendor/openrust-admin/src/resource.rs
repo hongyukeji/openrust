@@ -13,12 +13,22 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldType {
+    Text,
+    Textarea,
+    Integer,
+    Boolean,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Field {
     pub name: &'static str,
     pub label: &'static str,
     pub sortable: bool,
     pub filterable: bool,
+    pub kind: FieldType,
     #[serde(skip)]
     pub write_rules: Option<&'static str>,
 }
@@ -30,11 +40,16 @@ impl Field {
             label,
             sortable: false,
             filterable: false,
+            kind: FieldType::Text,
             write_rules: None,
         }
     }
     pub const fn sortable(mut self) -> Self {
         self.sortable = true;
+        self
+    }
+    pub const fn kind(mut self, kind: FieldType) -> Self {
+        self.kind = kind;
         self
     }
     pub const fn filterable(mut self) -> Self {
@@ -72,12 +87,25 @@ pub trait Resource: Send + Sync + 'static {
     const FIELDS: &'static [Field];
     const SEARCH: Option<&'static str> = None;
     const ACTIONS: &'static [Action] = &[];
+    fn grid() -> Vec<&'static Field> {
+        Self::FIELDS.iter().collect()
+    }
+    fn form() -> Vec<&'static Field> {
+        Self::FIELDS
+            .iter()
+            .filter(|f| f.write_rules.is_some())
+            .collect()
+    }
+    fn detail() -> Vec<&'static Field> {
+        Self::FIELDS.iter().collect()
+    }
     fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError>;
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError>;
 }
 
 #[derive(Clone)]
 struct Entry {
+    describe: fn(&mut Value),
     label: &'static str,
     ability: &'static str,
     actions: &'static [Action],
@@ -96,6 +124,13 @@ impl Entry {
 pub(crate) struct Registry(std::sync::RwLock<BTreeMap<&'static str, Entry>>);
 
 impl Registry {
+    pub(crate) fn paths(&self) -> Value {
+        let mut paths = json!({});
+        for entry in self.entries().values() {
+            (entry.describe)(&mut paths);
+        }
+        paths
+    }
     fn entries(&self) -> BTreeMap<&'static str, Entry> {
         self.0.read().expect("后台资源注册表锁中毒").clone()
     }
@@ -146,8 +181,55 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
 }
 
 pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
+    let grid = R::grid();
+    let detail = R::detail();
+    let form = R::form();
+    let valid = |name: &str| {
+        !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    let mut names = std::collections::BTreeSet::new();
+    let mut actions =
+        std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
+    let valid_selection = |fields: &[&Field]| {
+        let mut selected = std::collections::BTreeSet::new();
+        fields
+            .iter()
+            .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
+    };
+    if R::PATH.is_empty()
+        || !R::ABILITY.split('.').all(valid)
+        || R::ABILITY == "admin"
+        || R::ABILITY.starts_with("admin.")
+        || R::ACTIONS
+            .iter()
+            .any(|a| !valid(a.name) || !actions.insert(a.name))
+        || !R::PATH
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        || matches!(
+            R::PATH,
+            "roles" | "menus" | "login" | "logout" | "session" | "me" | "schemas"
+        )
+        || R::FIELDS
+            .iter()
+            .any(|f| !valid(f.name) || !names.insert(f.name))
+        || !grid.iter().any(|f| f.name == "id")
+        || !detail.iter().any(|f| f.name == "id")
+        || form
+            .iter()
+            .any(|f| f.name == "id" || f.write_rules.is_none())
+        || R::SEARCH.is_some_and(|name| !grid.iter().any(|f| f.name == name))
+        || !valid_selection(&grid)
+        || !valid_selection(&form)
+        || !valid_selection(&detail)
+    {
+        return Err(RoutingError::ExtensionRegistration {
+            source: format!("管理资源 {} 的路径、主键或字段定义无效", R::PATH).into(),
+        });
+    }
     let registry = App::get_container()?.make::<Registry>()?;
     let entry = Entry {
+        describe: super::openapi::describe::<R>,
         label: R::LABEL,
         ability: R::ABILITY,
         actions: R::ACTIONS,
@@ -233,15 +315,13 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 actions.push(action);
             }
         }
-        let writable: Vec<_> = R::FIELDS
-            .iter()
-            .filter(|field| field.write_rules.is_some())
-            .map(|f| f.name)
-            .collect();
+        let writable: Vec<_> = R::form().into_iter().map(|f| f.name).collect();
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":R::FIELDS,"actions":actions,
+                "grid":R::grid().iter().map(|f|f.name).collect::<Vec<_>>(),
+                "detail":R::detail().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some(),"custom":custom
             })),
         )
@@ -252,9 +332,9 @@ fn invalid(key: &str) -> HttpError {
     openrust::abort_with(422, format!("参数不符合资源定义：{key}")).into()
 }
 
-fn project<R: Resource>(row: Row) -> Result<Value, HttpError> {
+fn project(row: Row, fields: &[&Field]) -> Result<Value, HttpError> {
     let mut data = serde_json::Map::new();
-    for field in R::FIELDS {
+    for field in fields {
         let value = match row.get(field.name) {
             Some(DbValue::Integer(n)) => json!(n),
             Some(DbValue::Unsigned(n)) => json!(n),
@@ -290,6 +370,7 @@ fn record(request: &Request) -> Result<i64, HttpError> {
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = R::scope(&actor(request).await?, Operation::Index)?;
+        let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
         let number = |key: &str, default: u64| match params.get(key) {
             None => Ok(default),
@@ -318,7 +399,7 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         }
         if let Some(filters) = params.get("filter") {
             for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {
-                let field = R::FIELDS
+                let field = grid
                     .iter()
                     .find(|f| f.name == name && f.filterable)
                     .ok_or_else(|| invalid("filter"))?;
@@ -334,9 +415,9 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             None => "id",
         };
         let column = sort.strip_prefix('-').unwrap_or(sort);
-        let field = R::FIELDS
+        let field = grid
             .iter()
-            .find(|f| f.name == column && f.sortable)
+            .find(|f| f.name == column && (f.sortable || params.get("sort").is_none()))
             .ok_or_else(|| invalid("sort"))?;
         let total = query.clone_query().count_column("*").await?;
         query = query.order_by_column(
@@ -346,10 +427,15 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         if column != "id" {
             query = query.order_by_column("id", "asc");
         }
-        let rows = query.offset(offset).limit(per_page).get_rows().await?;
+        let rows = query
+            .select(grid.iter().map(|f| f.name))
+            .offset(offset)
+            .limit(per_page)
+            .get_rows()
+            .await?;
         let data = rows
             .into_iter()
-            .map(project::<R>)
+            .map(|row| project(row, &grid))
             .collect::<Result<Vec<_>, _>>()?;
         Response::json(
             StatusCode::OK,
@@ -365,12 +451,14 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 
 fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let detail = R::detail();
         let row = R::scope(&actor(request).await?, Operation::Show)?
+            .select(detail.iter().map(|f| f.name))
             .r#where("id", "=", record(request)?)
             .first_row()
             .await?
             .ok_or_else(bad_record)?;
-        Response::json(StatusCode::OK, ApiResult::success(project::<R>(row)?))
+        Response::json(StatusCode::OK, ApiResult::success(project(row, &detail)?))
     })
 }
 
@@ -383,8 +471,8 @@ async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values
         .as_object()
         .filter(|m| !m.is_empty())
         .ok_or_else(|| invalid("body"))?;
-    let rules: BTreeMap<_, _> = R::FIELDS
-        .iter()
+    let rules: BTreeMap<_, _> = R::form()
+        .into_iter()
         .filter_map(|f| f.write_rules.map(|r| (f.name, r)))
         .collect();
     if fields.keys().any(|k| !rules.contains_key(k.as_str())) {
@@ -428,12 +516,12 @@ fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = record(request)?;
-        let mut query = R::scope(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
-        if query.clone_query().first_row().await?.is_none() {
+        let query = R::scope(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
+        if !query.exists().await? {
             return Err(bad_record());
         }
         let values = input::<R>(request, true).await?;
-        if query.update(values).await? == 0 && query.first_row().await?.is_none() {
+        if query.update(values).await? == 0 && !query.exists().await? {
             return Err(bad_record());
         }
         Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
