@@ -394,14 +394,15 @@ async fn http_and_artisan_observers_remain_in_their_application() {
             .unwrap(),
         0
     );
-    assert_eq!(
-        fs::read_to_string(left.0.join("events.jsonl")).unwrap(),
-        "HTTP observed\nArtisan observed\n"
-    );
-    assert_eq!(
-        fs::read_to_string(right.0.join("events.jsonl")).unwrap(),
-        "HTTP observed\n"
-    );
+    for (root, command) in [(&left, Some("Artisan observed")), (&right, None)] {
+        let events = fs::read_to_string(root.0.join("events.jsonl")).unwrap();
+        let mut lines = events.lines();
+        assert_eq!(lines.next(), Some("HTTP observed"));
+        let access = lines.next().unwrap();
+        assert!(access.starts_with("GET /probe 200 "), "{access}");
+        assert_eq!(lines.next(), command);
+        assert_eq!(lines.next(), None);
+    }
     left_server.abort();
     right_server.abort();
     let _ = left_server.await;

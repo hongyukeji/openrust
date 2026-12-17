@@ -279,8 +279,8 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
     let table = app.command("prelude:table").await;
     table
         .assert_successful()
-        .assert_output_contains("│ 中文 │ Ready")
-        .assert_output_contains("│      │ Next");
+        .assert_output_contains("│ 中文 ┆ Ready")
+        .assert_output_contains("│      ┆ Next");
     assert!(table.error_output().is_empty());
     app.command("prelude:table -q")
         .await

@@ -747,8 +747,13 @@ fn log_exception(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 
 fn record(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        assert!(Context::is_empty().unwrap());
         let id = request.route("id").unwrap();
+        assert_eq!(Context::all().unwrap().len(), 1);
+        assert_eq!(
+            Context::get("request_id").unwrap(),
+            Some(json!(format!("trace-{id}")))
+        );
+        assert!(Context::all_hidden().unwrap().is_empty());
         Context::add("id", json!(format!("request-{id}"))).unwrap();
         Context::add("scope_only", json!("public")).unwrap();
         Context::add_hidden("token", json!("private-http-token")).unwrap();
@@ -823,14 +828,16 @@ async fn send_path(address: std::net::SocketAddr, path: String) {
         let timeout = Duration::from_secs(5);
         let mut stream = std::net::TcpStream::connect_timeout(&address, timeout).unwrap();
         stream.set_read_timeout(Some(timeout)).unwrap();
+        let trace = format!("trace-{}", path.rsplit('/').next().unwrap());
         write!(
             stream,
-            "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {address}\r\nX-Request-Id: {trace}\r\nConnection: close\r\n\r\n"
         )
         .unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+        assert!(response.contains(&format!("\r\nx-request-id: {trace}\r\n")));
         assert!(response.ends_with("logged"));
     })
     .await
@@ -934,9 +941,17 @@ async fn real_http_logs_concurrent_requests_to_their_own_application() {
     ] {
         assert!(!log.contains("private-http-token"));
         for id in ids {
-            assert!(log.contains(&format!(
-                r#"test.INFO: request {id} {{scope_only}} {{"id":"{id}"}} {{"id":"request-{id}","scope_only":"public"}}"#
-            )));
+            let message = format!(r#"test.INFO: request {id} {{scope_only}} {{"id":"{id}"}} "#);
+            let extra = log
+                .lines()
+                .find_map(|line| line.split_once(&message))
+                .unwrap_or_else(|| panic!("{log}"));
+            assert_eq!(
+                serde_json::from_str::<Value>(extra.1).unwrap(),
+                json!({
+                    "id":format!("request-{id}"), "request_id":format!("trace-{id}"), "scope_only":"public"
+                })
+            );
         }
     }
     let date = jiff::Timestamp::now();
