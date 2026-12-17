@@ -13,7 +13,7 @@ cargo build --locked
 ./artisan admin:user 42
 ```
 
-Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, and `admin_menus`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
+Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, `admin_menus`, and `admin_media`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
 
 If the application has no users yet, replace the last command with `./artisan admin:user --create`. Enter a name, email, and password, then confirm. The password must contain at least 12 characters and fit within 72 bytes. The command creates the user and grants the role in one transaction. For an existing email, grant access by user ID.
 
@@ -38,6 +38,12 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 ## Navigation and theme {#navigation}
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
+
+## Attachments {#media}
+
+After upgrading, run `./artisan migrate` to create `admin_media`. Run `./artisan admin:user 1` with an actual administrator ID to synchronize the built-in role. Attachments use the `local` disk under `storage/app/private/admin/media` by default. Keep this directory private and share it across application replicas.
+
+Grant `admin.media.view` to list 20 attachments per page with `GET /media?page=1` and download with `GET /media/{id}`. Grant `admin.media.upload` to submit a `multipart/form-data` field named `file` to `POST /media`. JPEG, PNG, WebP, and PDF files up to 5 MiB are accepted. Success returns 201 with `data.id`. Grant `admin.media.delete` to call `DELETE /media/{id}`, which returns 204 on success. Each user can access only their own attachments unless also granted `admin.media.manage_all`.
 
 ## Application settings {#settings}
 

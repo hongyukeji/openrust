@@ -28,8 +28,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     if (url.origin !== location.origin) throw new Error('登录地址必须与后台同源')
     const response = await fetch(url, {
         method, credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf }) },
-        body: JSON.stringify(body),
+        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}), ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf }) },
+        body: body instanceof FormData ? body : JSON.stringify(body),
     })
     if (response.status === 204) return { data: undefined as T, message: '' }
     const result = await response.json() as Result<T>
@@ -385,6 +385,56 @@ function AuditLog() {
     </>
 }
 
+type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number }
+
+function Media({abilities}:{abilities:string[]}) {
+    const table = useRef<ActionType>(null)
+    const picker = useRef<HTMLInputElement>(null)
+    const [busy,setBusy] = useState(false)
+    const {message} = App.useApp()
+    async function mutate(file:File | number) {
+        setBusy(true)
+        try {
+            if (typeof file === 'number') {
+                await request(`media/${file}`, 'DELETE')
+                message.success('附件已删除')
+            } else {
+                if (file.size > 5 * 1024 * 1024) throw new Error('附件不能超过 5 MiB')
+                const data = new FormData()
+                data.append('file',file)
+                await request('media','POST',data)
+                message.success('上传成功')
+            }
+            await table.current?.reload(true)
+        } catch (e) {
+            message.error(e instanceof RequestError ? e.fields?.file?.[0] ?? e.message : (e as Error).message)
+        } finally { setBusy(false) }
+    }
+    if (!abilities.includes('admin.media.view')) return <Alert type="warning" title="没有查看附件的权限"/>
+    return <ProTable<Attachment> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
+        scroll={{x:'max-content'}} headerTitle="附件管理" onRequestError={e => message.error(e.message)}
+        request={async ({current}) => {
+            const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
+            return {data:result.data,total:result.meta?.total,success:true}
+        }} toolBarRender={() => abilities.includes('admin.media.upload') ? [
+            <input hidden key="file" type="file" ref={picker} accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={e => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) mutate(file)
+            }}/>,
+            <Button key="upload" type="primary" loading={busy} onClick={() => picker.current?.click()}>上传附件</Button>
+        ] : []} columns={[
+            {title:'文件名',dataIndex:'name',width:280,ellipsis:true},
+            {title:'类型',dataIndex:'mime'}, {title:'字节数',dataIndex:'bytes'}, {title:'上传者编号',dataIndex:'user_id'},
+            {title:'操作',valueType:'option',render:(_,row) => <Space>
+                <a href={`${api}/media/${row.id}`} download>下载</a>
+                {abilities.includes('admin.media.delete') && <Popconfirm title="确定删除此附件？" onConfirm={() => mutate(row.id)}>
+                    <Button type="link" disabled={busy} danger>删除</Button>
+                </Popconfirm>}
+            </Space>},
+        ]}/>
+}
+
 function Dashboard() {
     const appearance = React.useContext(Appearance)
     const [user, setUser] = useState<number>()
@@ -396,7 +446,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit','settings'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit','settings','media'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -422,7 +472,7 @@ function Dashboard() {
                 ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
                 <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
             {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
-            {error ? <Alert type="error" title={error}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
+            {error ? <Alert type="error" title={error}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :

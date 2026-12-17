@@ -26,6 +26,10 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.roles.manage",
     "admin.users.manage",
     "admin.menus.manage",
+    "admin.media.view",
+    "admin.media.upload",
+    "admin.media.delete",
+    "admin.media.manage_all",
     #[cfg(feature = "activitylog")]
     "admin.audit.view",
 ];

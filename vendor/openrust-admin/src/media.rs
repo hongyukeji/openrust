@@ -1,0 +1,173 @@
+use openrust::{
+    contracts::validation::Validator as _,
+    database::{
+        Row,
+        query::{Builder, Values},
+    },
+    http::{ApiResult, HeaderMap, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
+    routing::Router,
+    support::facades::{Db, Gate, Storage, Validator},
+    validation::{Data, RuleSet},
+};
+use serde_json::json;
+
+pub fn routes(router: &mut Router) {
+    router
+        .get("/media", index)
+        .name("admin.api.media.index")
+        .can("admin.media.view", &[]);
+    router
+        .post("/media", upload)
+        .name("admin.api.media.store")
+        .can("admin.media.upload", &[]);
+    router
+        .get("/media/{record}", download)
+        .name("admin.api.media.download")
+        .can("admin.media.view", &[]);
+    router
+        .delete("/media/{record}", destroy)
+        .name("admin.api.media.destroy")
+        .can("admin.media.delete", &[]);
+}
+
+async fn owner(request: &mut Request) -> Result<i64, HttpError> {
+    openrust::auth::user_id(request)
+        .await?
+        .and_then(|id| id.0.as_i64())
+        .filter(|id| *id > 0)
+        .ok_or_else(|| openrust::abort(403).into())
+}
+
+async fn scope(request: &mut Request) -> Result<Builder<'static>, HttpError> {
+    let query = Db::table("admin_media")?;
+    if Gate::allows(request, "admin.media.manage_all", &[]).await? {
+        Ok(query)
+    } else {
+        Ok(query.r#where("user_id", "=", owner(request).await?))
+    }
+}
+
+fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let page = match request.query(Some("page"))? {
+            None => 1,
+            Some(v) => v
+                .as_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| openrust::abort(422))? as u64,
+        };
+        let mut query = scope(request).await?;
+        let total = query.clone_query().count_column("*").await?;
+        let rows = query
+            .select(["id", "name", "mime", "bytes", "user_id"])
+            .order_by_desc("id")
+            .offset((page - 1) * 20)
+            .limit(20)
+            .get_rows()
+            .await?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
+        }
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(items).with_meta(PageMeta {
+                page,
+                per_page: 20,
+                total,
+                total_pages: total.div_ceil(20),
+            }),
+        )
+    })
+}
+
+fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = owner(request).await?;
+        let rules = RuleSet::parse([(
+            "file",
+            "required|file|max:5120|mimes:jpg,jpeg,png,webp,pdf|extensions:jpg,jpeg,png,webp,pdf",
+        )])?;
+        let input = Validator::make(Data::from_request(request).await?, rules)?
+            .validate()
+            .await?;
+        let file = input.file("file").ok_or_else(|| openrust::abort(422))?;
+        let name = file.get_client_original_name();
+        let mime = file.content_type().ok_or_else(|| openrust::abort(422))?;
+        let ext = file.extension().ok_or_else(|| openrust::abort(422))?;
+        let supplied = file
+            .client_extension()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if name.chars().count() > 255
+            || name.chars().any(char::is_control)
+            || name.contains(['/', '\\'])
+            || (supplied != ext
+                && !(mime == "image/jpeg" && matches!(supplied.as_str(), "jpg" | "jpeg")))
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let disk = Storage::disk(Some("local"))?;
+        let query = Db::table("admin_media")?;
+        let path = disk.put_file(&format!("admin/media/{user}"), file).await?;
+        let values = Values::new()
+            .set("user_id", user)
+            .set("name", name)
+            .set("path", path.clone())
+            .set("mime", mime)
+            .set("bytes", file.size());
+        let id = match query.insert_get_id(values, "id").await {
+            Ok(id) => id,
+            Err(error) => {
+                if !disk.delete(&path).await.unwrap_or(false) {
+                    openrust::report(std::io::Error::other("后台上传失败后附件清理失败"));
+                }
+                return Err(error.into());
+            }
+        };
+        Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
+    })
+}
+
+async fn find(request: &mut Request) -> Result<(Builder<'static>, Row), HttpError> {
+    let id = request
+        .route("record")
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|n| *n > 0)
+        .ok_or(HttpError::NotFound)?;
+    let mut query = scope(request).await?.r#where("id", "=", id);
+    let row = query
+        .clone_query()
+        .first_row()
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok((query, row))
+}
+
+fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let (_, row) = find(request).await?;
+        let name = row.try_get::<String>("name")?;
+        let path = row.try_get::<String>("path")?;
+        Ok(Storage::disk(Some("local"))?
+            .download(&path, Some(&name), HeaderMap::new())
+            .await?
+            .with_header("cache-control", "private, no-store")
+            .with_header("x-content-type-options", "nosniff"))
+    })
+}
+
+fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let (query, row) = find(request).await?;
+        let path = row.try_get::<String>("path")?;
+        if !Storage::disk(Some("local"))?.delete(&path).await? {
+            return Err(openrust::abort(500).into());
+        }
+        if query.delete().await? == 0 {
+            return Err(HttpError::NotFound);
+        }
+        Ok(Response::no_content())
+    })
+}

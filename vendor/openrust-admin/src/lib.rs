@@ -11,6 +11,9 @@ use serde_json::json;
 #[cfg(feature = "activitylog")]
 mod audit;
 mod generator;
+mod media;
+#[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
+mod media_migration;
 mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
@@ -59,6 +62,8 @@ impl ServiceProvider for AdminServiceProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             self.load_migrations_from(app, migration::ENTRIES).await?;
+            self.load_migrations_from(app, media_migration::ENTRIES)
+                .await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
             self.commands(app, generator::commands);
@@ -102,6 +107,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     }
     router.group_with(api_group(), |router| {
         role_api::routes(router);
+        media::routes(router);
         #[cfg(feature = "settings")]
         router
             .get("/settings", settings::index)

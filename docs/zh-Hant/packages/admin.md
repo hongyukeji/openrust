@@ -13,7 +13,7 @@ cargo build --locked
 ./artisan admin:user 42
 ```
 
-重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions` 和 `admin_menus`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
+重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions`、`admin_menus` 和 `admin_media`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
 新應用程式還沒有使用者時，將最後一行換成 `./artisan admin:user --create`。依提示輸入姓名、電子郵件和密碼，再確認建立。密碼至少 12 個字元，最多 72 位元組。建立使用者和授予管理角色在同一交易中完成。已註冊的電子郵件請使用原使用者編號授權。
 
@@ -38,6 +38,12 @@ cargo build --locked
 ## 頁面導覽與主題 {#navigation}
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
+
+## 附件管理 {#media}
+
+升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件寫入 `local` 磁碟，預設位於 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。
+
+授予 `admin.media.view` 後，可用 `GET /media?page=1` 每頁列出 20 筆附件，用 `GET /media/{id}` 下載。`admin.media.upload` 允許向 `POST /media` 提交 `multipart/form-data` 的 `file` 欄位，支援不超過 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功傳回 201 和 `data.id`。`admin.media.delete` 允許呼叫 `DELETE /media/{id}`，成功傳回 204。預設只能操作自己的附件，另授予 `admin.media.manage_all` 可跨帳號操作。
 
 ## 應用程式設定 {#settings}
 

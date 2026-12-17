@@ -120,6 +120,12 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-06 私有附件
+
+`b11afb7ef` 后在 macOS SQLite 运行 `cargo test -q --locked -p openrust-admin --features settings,activitylog` 和追加 `--no-default-features`，各通过 15 项，跳过 2 项预览。纯 API 首轮复用了隔离快照的旧包，守卫内 `cargo clean -p openrust-admin --locked` 后重编通过。`private_media_checks_content_ownership_and_revocation` 覆盖重复迁移、伪造类型、后缀不匹配、跨账号 404、下载内容和缓存头、撤权、删除和插入失败后的磁盘清理。
+
+浏览器使用 `settings_preview` 的 `/admin/media`，通过文件控件提交画布生成的 `网站.png`，下载同名 1572 字节文件，确认删除后列表移除且原地址 404。验收后主动结束预览。前端生产构建、三语正文、格式和组合严格 Clippy 通过。尚未覆盖三库迁移回滚、多副本共享磁盘、删除文件后数据库故障的恢复。
+
 ## ADMIN-06 应用设置
 
 在 `3b419a9e4` 后，macOS SQLite 的 `openrust-admin` 启用 `settings,activitylog` 及追加 `--no-default-features` 各通过 14 项，各跳过 2 项预览。验证隐藏字段、错误字段、只读、仅更新权限及过期提交。浏览器双页编辑先后返回 204 和 409，旧页保留输入，重新加载后两页一致，日志未返回设置值。默认普通依赖 441，单开设置 442，同时开启后台和设置 443。前端构建、组合严格 Clippy、格式和三语正文通过。

@@ -189,6 +189,7 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
     for (path, label, ability) in [
         ("roles", "角色管理", "admin.roles.manage"),
         ("menus", "菜单设置", "admin.menus.manage"),
+        ("media", "附件管理", "admin.media.view"),
         #[cfg(feature = "activitylog")]
         ("audit", "操作日志", "admin.audit.view"),
     ] {
@@ -206,6 +207,7 @@ pub(crate) fn valid_path(path: &str) -> bool {
     !path.is_empty()
         && path != "audit"
         && path != "settings"
+        && path != "media"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))

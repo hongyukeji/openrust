@@ -9,6 +9,8 @@ use serde_json::json;
 
 #[path = "session/delegated.rs"]
 mod delegated;
+#[path = "session/media.rs"]
+mod media;
 #[cfg(feature = "settings")]
 #[path = "support/preview.rs"]
 mod preview;
@@ -77,6 +79,7 @@ async fn host(_with_settings: bool) -> TestApp {
             ("cache".into(),json!({"default":"file","stores":{"file":{"driver":"file","path":root.join("cache"),"lock_path":root.join("locks")}}})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
             ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
+            ("filesystems".into(),json!({"default":"local","disks":{"local":{"driver":"local","root":root.join("private")}}})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
         ].into())
     }).with_route_files(openrust::foundation::configuration::Routing::default().api(move |router:&mut openrust::routing::Router| {
@@ -310,9 +313,9 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .assert_ok()
         .assert_json_path(
             if cfg!(feature = "activitylog") {
-                "data.2.resource"
+                "data.3.resource"
             } else {
-                "data.1.resource"
+                "data.2.resource"
             },
             "reports",
         );
@@ -392,6 +395,10 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
 }
 
 fn expected_menus(mut menus: serde_json::Value, position: usize) -> serde_json::Value {
+    menus
+        .as_array_mut()
+        .unwrap()
+        .insert(position, json!({"resource":"media","label":"附件管理"}));
     if cfg!(feature = "activitylog") {
         menus
             .as_array_mut()
