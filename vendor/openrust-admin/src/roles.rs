@@ -1,16 +1,24 @@
+use crate::resource::Registry;
 use openrust::{
     auth::{AuthIdentifier, access::GateRegistry},
     console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    contracts::{container::Container as _, foundation::Application as _},
     database::{DatabaseError, DatabaseManager, Value, query::Values},
     foundation::Application,
     support::{
         ProviderResult,
-        facades::{Artisan, Db},
+        facades::{App, Artisan, Db},
     },
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
+};
 
-const ABILITIES: &[&str] = &[
+#[derive(Default)]
+struct Grants(Mutex<BTreeMap<i64, BTreeSet<String>>>);
+
+pub(crate) const ABILITIES: &[&str] = &[
     "admin.access",
     "admin.roles.manage",
     "admin.users.manage",
@@ -18,19 +26,31 @@ const ABILITIES: &[&str] = &[
 ];
 
 pub async fn register(app: &Application) -> ProviderResult {
+    app.container()
+        .scoped::<Grants, _>(|_| Ok(Arc::new(Grants::default())))?;
     let gates = app.make::<GateRegistry>().await?;
-    for &ability in ABILITIES {
-        if gates.for_user(None).has(ability) {
+    define(&gates, ABILITIES.iter().map(|s| s.to_string()));
+    Ok(())
+}
+
+pub(crate) fn define(gates: &Arc<GateRegistry>, names: impl IntoIterator<Item = String>) {
+    for ability in names {
+        if gates.for_user(None).has(&ability) {
             continue;
         }
-        gates.define(ability, move |user, _| {
+        gates.define(ability.clone(), move |user, _| {
+            let ability = ability.clone();
             Box::pin(async move {
                 let id = match user.get_auth_identifier() {
                     AuthIdentifier::Integer(id) => id,
                     AuthIdentifier::UnsignedInteger(id) if id <= i64::MAX as u64 => id as i64,
                     _ => return Ok(false.into()),
                 };
-                let permitted = Db::table("admin_role_users")?
+                let grants = App::make::<Grants>().await?;
+                if let Some(names) = grants.0.lock().expect("后台权限锁中毒").get(&id) {
+                    return Ok(names.contains(&ability).into());
+                }
+                let names: BTreeSet<_> = Db::table("admin_role_users")?
                     .join_columns(
                         "admin_role_permissions",
                         "admin_role_users.role_id",
@@ -44,14 +64,16 @@ pub async fn register(app: &Application) -> ProviderResult {
                         "admin_role_users.role_id",
                     )
                     .r#where("admin_role_users.user_id", "=", id)
-                    .r#where("admin_role_permissions.ability", "=", ability)
-                    .exists()
-                    .await?;
+                    .pluck::<String>("admin_role_permissions.ability")
+                    .await?
+                    .into_iter()
+                    .collect();
+                let permitted = names.contains(&ability);
+                grants.0.lock().expect("后台权限锁中毒").insert(id, names);
                 Ok(permitted.into())
             })
         });
     }
-    Ok(())
 }
 
 struct Grant(CommandDefinition);
@@ -87,6 +109,11 @@ impl ArtisanCommand for Grant {
                 .map_err(|e| ConsoleError::new(e.to_string()))?
                 .connection(None)
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
+            let abilities = app
+                .make::<Registry>()
+                .await
+                .map_err(|e| ConsoleError::new(e.to_string()))?
+                .names();
             db.transaction(async |tx| {
                 if !tx.table("users").r#where("id", "=", id).exists().await? {
                     return Err(DatabaseError::InvalidQuery("用户不存在"));
@@ -104,7 +131,7 @@ impl ArtisanCommand for Grant {
                             .await?
                     }
                 };
-                for &ability in ABILITIES {
+                for ability in abilities {
                     tx.table("admin_role_permissions")
                         .insert_or_ignore(&[BTreeMap::from([
                             ("role_id".into(), Value::from(role)),

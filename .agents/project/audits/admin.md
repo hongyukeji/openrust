@@ -23,3 +23,9 @@
 从仓库根经守卫用 `cargo build --locked -p openrust --features admin` 构建，再以独立工作流运行 `python3 -B tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --preview 18746`。程序复制到临时目录，工作目录、应用根及 PATH 指向该目录。使用宿主 Eloquent 用户、文件缓存和文件会话。浏览器登录 `/admin`、刷新保留工作台、退出回到登录页，控制台无错误。构建改为 `admin-api`，脚本将预览选项替换为 `--api-only`，实际 HTTP 验收通过，页面、脚本及样式均为 404。
 
 继续验证 Fortify 双因素登录、资产更新、重装、三库、浏览器筛选及更多类型。限制 PATH 仅验证运行时不依赖 Node，干净主机从源码安装另验。当前原型使用整数主键、标量字段和应用提供的查询，尚未冻结公开接口。
+
+## 资源菜单与角色能力
+
+`c63118808` 的完整后台和纯 API 独立程序均完成上述 HTTP 验收。随后 `/me` 增加 `abilities`，`/menus` 按 `view_any` 过滤应用登记的资源，侧栏读取同一接口。资源在 Provider 启动后登记，因此在登记路由时装配每个资源的默认 Gate，已有 Gate 优先。同一请求按用户缓存数据库权限，下一次请求重新读取。
+
+两种 feature 组合各通过 4 项自动化测试，手工预览各跳过 1 项。文章夹具撤销 Gate 后菜单为空，列表返回 403。真实会话中 `admin:user` 给已有用户授予 `reports` 能力，删除 `report.view_any` 后同一 Cookie 再次请求菜单为空。前端构建、工作区格式和严格 Clippy 通过。菜单排序和层级偏好尚待接入。

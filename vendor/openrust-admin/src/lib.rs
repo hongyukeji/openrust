@@ -34,6 +34,7 @@ impl ServiceProvider for AdminServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.register_services(|services| {
+                services.instance(resource::Registry::default());
                 services.routing().api(routes).api(session::routes);
                 #[cfg(feature = "ui")]
                 services
@@ -57,6 +58,9 @@ fn api_group() -> RouteGroup {
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(api_group(), |router| {
         router.get("/me", me).name("admin.api.me");
+        router
+            .get("/menus", resource::menus)
+            .name("admin.api.menus");
         Ok(())
     })
 }
@@ -66,6 +70,10 @@ fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let Some((id, _)) = openrust::auth::user_id(request).await? else {
             return Err(openrust::auth::unauthenticated().into());
         };
-        Response::json(StatusCode::OK, ApiResult::success(json!({"id": id})))
+        let abilities = resource::abilities(request).await?;
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"id": id,"abilities":abilities})),
+        )
     })
 }

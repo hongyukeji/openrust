@@ -1,12 +1,12 @@
 use openrust::{
-    contracts::validation::Validator as _,
+    contracts::{container::Container as _, validation::Validator as _},
     database::{
         Row, Value as DbValue,
         query::{Builder, Values},
     },
     http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
     routing::{Router, RoutingError},
-    support::facades::{Gate, Validator},
+    support::facades::{App, Gate, Validator},
     validation::{Data, RuleSet},
 };
 use serde::Serialize;
@@ -67,6 +67,7 @@ pub struct Action {
 /// 应用提供按当前身份限定的查询。更新和删除也直接在这个查询上执行。
 pub trait Resource: Send + Sync + 'static {
     const PATH: &'static str;
+    const LABEL: &'static str = Self::PATH;
     const ABILITY: &'static str;
     const FIELDS: &'static [Field];
     const SEARCH: Option<&'static str> = None;
@@ -75,7 +76,83 @@ pub trait Resource: Send + Sync + 'static {
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError>;
 }
 
+#[derive(Clone)]
+struct Entry {
+    label: &'static str,
+    ability: &'static str,
+    actions: &'static [Action],
+}
+
+impl Entry {
+    fn names(&self) -> impl Iterator<Item = String> + '_ {
+        ["view_any", "view", "create", "update", "delete"]
+            .into_iter()
+            .chain(self.actions.iter().map(|a| a.name))
+            .map(|action| format!("{}.{action}", self.ability))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Registry(std::sync::RwLock<BTreeMap<&'static str, Entry>>);
+
+impl Registry {
+    fn entries(&self) -> BTreeMap<&'static str, Entry> {
+        self.0.read().expect("后台资源注册表锁中毒").clone()
+    }
+    pub(crate) fn names(&self) -> std::collections::BTreeSet<String> {
+        let mut names = super::roles::ABILITIES
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<std::collections::BTreeSet<_>>();
+        for entry in self.entries().values() {
+            names.extend(entry.names());
+        }
+        names
+    }
+}
+
+pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, HttpError> {
+    let gate = Gate::for_request(request).await?;
+    let names = App::make::<Registry>().await?.names();
+    let mut allowed = Vec::new();
+    for name in names {
+        if gate.allows(&name, &[]).await? {
+            allowed.push(name);
+        }
+    }
+    Ok(allowed)
+}
+
+pub(crate) fn menus(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let gate = Gate::for_request(request).await?;
+        let mut items = Vec::new();
+        for (path, entry) in App::make::<Registry>().await?.entries() {
+            if gate
+                .allows(&format!("{}.view_any", entry.ability), &[])
+                .await?
+            {
+                items.push(json!({"resource":path,"label":entry.label}));
+            }
+        }
+        Response::json(StatusCode::OK, ApiResult::success(items))
+    })
+}
+
 pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
+    let registry = App::get_container()?.make::<Registry>()?;
+    let entry = Entry {
+        label: R::LABEL,
+        ability: R::ABILITY,
+        actions: R::ACTIONS,
+    };
+    let gates = App::get_container()?.make::<openrust::auth::access::GateRegistry>()?;
+    super::roles::define(&gates, entry.names());
+    registry
+        .0
+        .write()
+        .expect("后台资源注册表锁中毒")
+        .insert(R::PATH, entry);
     let path = format!("/{}", R::PATH);
     let item = format!("{path}/{{record}}");
     let ability = |op: &str| format!("{}.{op}", R::ABILITY);

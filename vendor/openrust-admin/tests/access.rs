@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 struct Articles;
 impl Resource for Articles {
     const PATH: &'static str = "articles";
+    const LABEL: &'static str = "文章";
     const ABILITY: &'static str = "article";
     const FIELDS: &'static [Field] = &[
         Field::new("id", "编号").sortable(),
@@ -134,7 +135,9 @@ async fn browser_preview() {
         .parse()
         .unwrap();
     let mut app = application();
-    app.boot().await.unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let db = app
         .app()
         .make::<DatabaseManager>()
@@ -214,6 +217,29 @@ async fn page_and_embedded_assets_follow_the_ui_feature() {
 #[tokio::test]
 async fn identity_obeys_custom_api_prefix_and_admission() {
     let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/service/admin/v1/menus?7")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.0.label", "文章");
+    app.app()
+        .make::<GateRegistry>()
+        .await
+        .unwrap()
+        .define("article.view_any", |_, _| {
+            Box::pin(async { Ok(false.into()) })
+        });
+    app.get("/service/admin/v1/menus?7")
+        .await
+        .unwrap()
+        .assert_json_path("data", json!([]));
+    app.get("/service/admin/v1/articles?7")
+        .await
+        .unwrap()
+        .assert_status(403);
     app.get("/api/admin/v1/me?7")
         .await
         .unwrap()
@@ -236,6 +262,9 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
 #[tokio::test]
 async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() {
     let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     app.get("/service/admin/v1/me?7").await.unwrap().assert_ok();
     let db = app
         .app()

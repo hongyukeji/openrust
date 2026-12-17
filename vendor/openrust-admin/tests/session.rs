@@ -7,6 +7,26 @@ use openrust::{
 };
 use serde_json::json;
 
+struct Reports;
+impl openrust_admin::Resource for Reports {
+    const PATH: &'static str = "reports";
+    const ABILITY: &'static str = "report";
+    const FIELDS: &'static [openrust_admin::Field] =
+        &[openrust_admin::Field::new("id", "编号").sortable()];
+    fn scope(
+        _: &serde_json::Value,
+        _: openrust_admin::Operation,
+    ) -> Result<openrust::database::query::Builder<'static>, openrust::http::HttpError> {
+        Ok(openrust::support::facades::Db::table("reports")?)
+    }
+    fn creating(
+        _: &serde_json::Value,
+        values: openrust::database::query::Values,
+    ) -> Result<openrust::database::query::Values, openrust::http::HttpError> {
+        Ok(values)
+    }
+}
+
 fn cookie(response: &TestResponse) -> String {
     response
         .headers()
@@ -31,7 +51,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
             ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
         ].into())
-    }).with_providers(openrust_admin::package_providers())).unwrap();
+    }).with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<Reports>)).with_providers(openrust_admin::package_providers())).unwrap();
     app.boot().await.unwrap();
     let db = app
         .app()
@@ -102,6 +122,28 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .unwrap();
     login.assert_ok().assert_json_path("data.allowed", true);
     let signed_in = cookie(&login);
+    let menus = || {
+        http::Request::get("/api/admin/v1/menus")
+            .header("cookie", &signed_in)
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(menus())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.0.resource", "reports");
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE ability='report.view_any'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(menus())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data", json!([]));
     let next = login.json()["data"]["csrf_token"]
         .as_str()
         .unwrap()
