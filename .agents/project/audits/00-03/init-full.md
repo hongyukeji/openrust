@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+主线 `882f85b8f` 的干净快照在 WSL2 x86_64 使用 Rust 1.99.0、锁定依赖和守卫 `rel-v01-clean-full` 连续通过 `tests/init_full_acceptance.py --install-timeout 5400`。构建目录位于项目内的 12 GiB tmpfs。隔离 MySQL 8.4.13 和 Redis 8 上完成完整预设首装、资源发布与重编、迁移、注册、双副本会话、Redis Worker 强制退出后的任务恢复、迁移互斥、调度去重、模拟构建失败后的定制保留及安装重跑。生成应用的 `cargo check --locked --no-default-features` 同轮通过。日志位于 `target/tmp/rel-v01-linux-tools/clean-full-882f85.log` 和 `target/tmp/full-install-3tnfRZ/init-full-commands.log`。
+
 从主线 `41d5ecaf6` 接续，使用 WSL2、Rust 1.99.0 和守卫 `rel-v01-generated-full-rerun`，对上一轮完整预设已生成的应用执行真实 `artisan install:full --no-interaction`。在新建隔离 MySQL 8.4.13 和 Redis 8 中先完成迁移、注册和双副本访问，再执行安装重跑。安装器报告自检通过、无待执行迁移，`.env`、Cargo 清单与锁文件和路由文件的字节比较全部通过。重跑后同一会话仍可访问资料页。日志 `target/tmp/rel-v01-linux-tools/generated-full-rerun.log`。最新干净快照的一次性完整安装及故障恢复矩阵继续验收。
 
 WSL2 在 `230670050` 的中断快照上，以 Rust 1.99.0 和锁定依赖完成分段恢复。守卫 `rel-v01-generated-full-build` 用 `cargo build --locked --offline -p openrust --bin main --jobs 2` 完成完整预设链接，耗时 8 分 55 秒。首轮运行通过迁移与重跑，网页注册返回 404。核对到中断时尚未执行资源安装，随后用真实 Artisan 执行 `install:resources --extensions=full --no-interaction`，重新构建并清理配置缓存。守卫 `rel-v01-generated-full-smoke` 用新建隔离 MySQL 8.4.13 和 Redis 8 通过空库迁移及幂等重跑、双副本注册与资料访问、独立 Redis Worker 及翻译入口。日志位于 `target/tmp/rel-v01-linux-tools/` 的 `build-generated-full.log` 和 `smoke-generated-full-resources.log`。最新干净快照的一次性完整安装与安装命令重跑继续验收。
