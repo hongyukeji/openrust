@@ -2620,6 +2620,40 @@ async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
     .unwrap();
 }
 
+// 仅提供基础字符串读写和锁，使用 Store 默认的非原子刷新路径。
+#[derive(Default)]
+struct BasicStore(openrust::cache::MemoryStore);
+
+impl openrust::cache::Store for BasicStore {
+    async fn get(&self, key: &str) -> openrust::Result<Option<String>> {
+        self.0.get(key).await
+    }
+    async fn put(&self, key: &str, value: String, ttl: Duration) -> openrust::Result<()> {
+        self.0.put(key, value, ttl).await
+    }
+    async fn add(&self, key: &str, value: String, ttl: Duration) -> openrust::Result<bool> {
+        self.0.add(key, value, ttl).await
+    }
+    async fn increment(&self, key: &str, by: i64) -> openrust::Result<Option<i64>> {
+        self.0.increment(key, by).await
+    }
+    async fn forget(&self, key: &str) -> openrust::Result<bool> {
+        self.0.forget(key).await
+    }
+    async fn flush(&self) -> openrust::Result<()> {
+        self.0.flush().await
+    }
+    async fn acquire_lock(&self, name: &str, owner: &str, ttl: Duration) -> openrust::Result<bool> {
+        self.0.acquire_lock(name, owner, ttl).await
+    }
+    async fn release_lock(&self, name: &str, owner: &str) -> openrust::Result<bool> {
+        self.0.release_lock(name, owner).await
+    }
+    async fn lock_owner(&self, name: &str) -> openrust::Result<Option<String>> {
+        self.0.lock_owner(name).await
+    }
+}
+
 async fn verify_typed_refresh(root: &Sandbox) {
     use openrust::cache;
     use tokio::sync::oneshot;
@@ -2629,7 +2663,11 @@ async fn verify_typed_refresh(root: &Sandbox) {
         .create();
     app.boot().await.unwrap();
     app.scope(async {
-        let store = cache::manager()?.default_store()?;
+        let manager = cache::manager()?;
+        if manager.default_store_name()? == "basic" {
+            manager.add_store("basic", BasicStore::default());
+        }
+        let store = manager.default_store()?;
         let memo = store.memo();
         let ttl = Duration::from_secs(60);
         let mut expected = Vec::new();
@@ -2707,7 +2745,7 @@ async fn verify_typed_refresh(root: &Sandbox) {
 
 #[tokio::test]
 async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
-    for driver in ["array", "memory"] {
+    for driver in ["array", "memory", "basic"] {
         let root = Sandbox::new(
             &format!("refresh-{driver}"),
             &format!("CACHE_STORE={driver}\n"),
