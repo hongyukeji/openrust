@@ -421,15 +421,18 @@ impl<'connection> Builder<'connection> {
         let backwards = position
             .as_ref()
             .is_some_and(|(cursor, _)| cursor.points_to_previous_items());
-        let cursor = position.map(|(cursor, keys)| {
+        let row_compare = !mysql && !self.grammar()?.is_sql_server();
+        let cursor = if let Some((cursor, keys)) = position {
             let conditions = if self.groups.is_empty() {
                 &mut self.predicates
             } else {
                 &mut self.havings
             };
-            *conditions = mem::take(conditions) & seek(&order, &keys, backwards);
-            cursor
-        });
+            *conditions = mem::take(conditions) & seek(&order, &keys, backwards, row_compare)?;
+            Some(cursor)
+        } else {
+            None
+        };
         if backwards {
             for order in &mut self.orders {
                 if let OrderClause::Column { direction, .. } = order {
@@ -452,9 +455,6 @@ impl<'connection> Builder<'connection> {
     }
 
     fn project_joined_cursor_orders(&mut self) -> Vec<String> {
-        if self.joins.is_empty() {
-            return Vec::new();
-        }
         let mut used: HashSet<_> = self
             .columns
             .iter()
@@ -462,6 +462,9 @@ impl<'connection> Builder<'connection> {
             .map(str::to_owned)
             .collect();
         let source = self.relation_qualifier();
+        let projects_all = self.columns.is_empty() || self.columns.iter().any(|column| {
+            matches!(column, Column::Identifier(name) if name == "*" || name.ends_with(".*"))
+        });
         let mut projections = Vec::new();
         let mut aliases = Vec::new();
         for order in &self.orders {
@@ -473,8 +476,19 @@ impl<'connection> Builder<'connection> {
                 continue;
             };
             let Some((qualifier, _)) = column.rsplit_once('.') else {
+                if !projects_all
+                    && self.joins.is_empty()
+                    && self.groups.is_empty()
+                    && used.insert(column.clone())
+                {
+                    projections.push(Column::Identifier(column.clone()));
+                    aliases.push(column.clone());
+                }
                 continue;
             };
+            if self.joins.is_empty() {
+                continue;
+            }
             let already_aliased = self.columns.iter().any(|selected| {
                 matches!(selected, Column::Identifier(name) if name.split_once(" as ").is_some_and(|(name, _)| name == column))
             });
@@ -763,9 +777,42 @@ fn selected_cursor_column<'a>(columns: &'a [Column], order: &'a str) -> (&'a str
     (order, order.rsplit('.').next().unwrap_or(order))
 }
 
-fn seek(order: &[CursorOrder], keys: &[Value], backwards: bool) -> Conditions {
+fn seek(
+    order: &[CursorOrder],
+    keys: &[Value],
+    backwards: bool,
+    row_compare: bool,
+) -> DatabaseResult<Conditions> {
     let mut after = Conditions::default();
-    for (order, key) in order.iter().zip(keys).rev() {
+    let mut prefix = order.len();
+    // 同向的尾部排序列可共用一次索引范围比较，表达式仍沿用逐列比较。
+    if row_compare {
+        let suffix = order
+            .iter()
+            .rev()
+            .take_while(|item| {
+                item.ascending == order[order.len() - 1].ascending
+                    && matches!(item.compared, Column::Identifier(_))
+            })
+            .count();
+        if suffix > 1 {
+            prefix -= suffix;
+            let columns = order[prefix..]
+                .iter()
+                .filter_map(|item| match &item.compared {
+                    Column::Identifier(name) => Some(name.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let operator = if order[prefix].ascending != backwards {
+                ">"
+            } else {
+                "<"
+            };
+            after.row_values(false, &columns, operator, keys[prefix..].to_vec())?;
+        }
+    }
+    for (order, key) in order[..prefix].iter().zip(keys).rev() {
         let operator = if order.ascending != backwards {
             ">"
         } else {
@@ -776,10 +823,20 @@ fn seek(order: &[CursorOrder], keys: &[Value], backwards: bool) -> Conditions {
             past
         } else {
             let equal = Conditions::compare_expression(order.compared.clone(), "=", key.clone());
-            past | (equal & after)
+            let branch = past | (equal & after);
+            if row_compare && matches!(order.compared, Column::Identifier(_)) {
+                let bound = if order.ascending != backwards {
+                    ">="
+                } else {
+                    "<="
+                };
+                Conditions::compare_expression(order.compared.clone(), bound, key.clone()) & branch
+            } else {
+                branch
+            }
         };
     }
-    after
+    Ok(after)
 }
 
 fn valid_key(value: &Value) -> bool {

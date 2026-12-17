@@ -3356,6 +3356,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         "DROP TABLE IF EXISTS pagination_comments",
         "DROP TABLE IF EXISTS pagination_articles",
         "CREATE TABLE pagination_articles (id BIGINT PRIMARY KEY, rank_number INTEGER, category VARCHAR(30))",
+        "CREATE INDEX pagination_rank_id ON pagination_articles (rank_number, id)",
         "INSERT INTO pagination_articles VALUES (1, 1, 'a'), (2, 1, 'a'), (3, 2, 'b'), (4, 2, 'b'), (5, 3, 'b')",
         "CREATE TABLE pagination_comments (id BIGINT PRIMARY KEY, article_id BIGINT, subject_type VARCHAR(30), visible INTEGER, deleted_at TIMESTAMP NULL)",
         "INSERT INTO pagination_comments (id, article_id, subject_type, visible) VALUES (11, 1, 'article', 1), (12, 1, 'article', 0), (13, 1, 'article', 1), (14, 2, 'article', 1), (15, 1, 'article', 0), (16, 1, 'image', 0), (17, NULL, 'article', 1)",
@@ -3561,6 +3562,65 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             .is_err()
     );
 
+    let ranked = || {
+        table()
+            .order_by_column("rank_number", "asc")
+            .order_by_column("id", "asc")
+    };
+    let start = ranked().cursor_paginate_rows(1).await?;
+    connection.enable_query_log();
+    let forward = ranked()
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(1),
+            cursor: start.next_cursor_value(),
+            ..Default::default()
+        })
+        .await?;
+    connection.disable_query_log();
+    assert_eq!(ids(forward.items()), [2]);
+    let sql = connection.get_raw_query_log()?.pop().unwrap().raw_query;
+    connection.flush_query_log();
+    match connection.get_driver_name() {
+        "pgsql" => {
+            let mut tx = connection.begin().await?;
+            tx.unprepared("set local enable_seqscan = off").await?;
+            let plan = tx
+                .select(&format!("explain (costs off) {sql}"), &[])
+                .await?
+                .into_iter()
+                .map(|row| row.try_get::<String>(0_usize))
+                .collect::<DatabaseResult<Vec<_>>>()?
+                .join("\n");
+            assert!(
+                plan.contains("pagination_rank_id")
+                    && plan.contains("Index Cond: (ROW(rank_number, id) >"),
+                "{plan}"
+            );
+            tx.rollback().await?;
+        }
+        "sqlite" => {
+            let plan = connection
+                .select(&format!("explain query plan {sql}"), &[])
+                .await?;
+            let detail = plan[0].try_get::<String>("detail")?;
+            assert!(
+                detail.contains("SEARCH")
+                    && detail.contains("pagination_rank_id")
+                    && detail.contains("(rank_number,id)>"),
+                "{detail}"
+            );
+        }
+        "mysql" => assert!(sql.to_lowercase().contains(" or "), "{sql}"),
+        _ => {}
+    }
+    let reverse = ranked()
+        .cursor_paginate_with(CursorOptions {
+            per_page: Some(1),
+            cursor: forward.previous_cursor_value(),
+            ..Default::default()
+        })
+        .await?;
+    assert_eq!(ids(reverse.items()), [1]);
     let seek = || {
         table()
             .select(["id", "rank_number as score"])
