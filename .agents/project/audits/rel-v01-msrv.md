@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC 使用 `05a6858e4dc1e282080b0fce231ff38202733e85` 的 Git 归档，以 Rust 1.99.0 经守卫 `rel-win-x64-05a6858e4` 运行 `cargo build --locked --release --features standalone --bin main --jobs 4`。复用依赖缓存，11 分 24 秒成功。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `0E0B7ED45D13C63DD2BBD5B690404D5CE5C18D12038E8AB81396EA940CCA1285`。守卫 `rel-win-x64-smoke-05a6858e4` 的 `tests/release_app_smoke.py --standalone` 退出 0，覆盖 SQLite 迁移与重跑、Artisan、Worker 重启、配置及路由缓存、HTTP、带空格的目录搬迁和两次 Ctrl+C 关停。日志见 `target/tmp/rel-win-x64-05a6858e4/{build,smoke}.log`。独立无工具链主机、SCM、ARM64 和最终候选仍按发布矩阵验收。
+
 Windows x64 主线 `05a6858e4` 使用稳定版 Rust 1.100.0 验证工作区格式。直接运行 `cargo fmt --all --check` 遇到 Windows 命令行长度上限（错误 206）。经守卫 `rel-win-x64-fmt-batches-05a6858e4`，根据锁定的 Cargo 元数据按 edition 对目标路径分批运行 `rustfmt --check`，38 个成员的 845 个不同 edition／目标路径组合全部通过。日志 `target/tmp/rel-win-x64-05a6858e4/fmt-batches.log`。
 
 Windows x64 MSVC 用 `c4e8a82c3ba1f5c213c57d4ea0191e187d024fc3` 的 Git 归档、Rust 1.99.0 和 `--locked --release --features standalone --bin main` 构建默认独立程序，用时 15 分 35 秒。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `A00703FE4B1155B1466684B78A783ED23E0B31554BF2684C19C3FB8DBF70B41A`。构建守卫 `rel-win-x64-smoke-c4e8a82c3` 的实际程序冒烟退出 0，覆盖 SQLite 迁移与重跑、Artisan、独立 Worker 重启、数据库缓存清理，以及两轮 HTTP 请求和关停。配置、路由缓存生成后重启并复查，最终清除缓存。日志 `target/tmp/rel-win-x64-c4e8a82c3/{build,smoke}.log`。最终归档、独立无工具链主机、服务管理器及 ARM64 继续验收。
