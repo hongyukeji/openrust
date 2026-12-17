@@ -30,11 +30,16 @@ EXTENSION_PACKAGES = set(EXTENSIONS.values())
 
 
 def check(features, expected):
-    command = ["cargo", "tree", "--locked", "-p", "openrust", "-e", "normal", "--prefix", "none"]
+    command = ["cargo", "tree", "--locked", "-p", "openrust", "-e", "normal", "--prefix", "none",
+               "--format", "{p}|{f}"]
     if features:
         command.extend(["--features", features])
     lines = subprocess.check_output(command, cwd=ROOT, text=True).splitlines()
     dependencies = {line.split()[0] for line in lines if line}
+    framework = next(line for line in lines if line.startswith("openrust-framework "))
+    enabled = set(framework.rsplit("|", 1)[1].removesuffix(" (*)").split(","))
+    search = bool({"search", "scout"}.intersection(features.split(",")))
+    assert ("search" in enabled) == search, (features, "framework search", enabled)
     actual = TRACKED & dependencies
     assert actual == expected, (features, "missing", expected - actual, "unexpected", actual - expected)
     pending = features.split(",") if features else []
@@ -81,6 +86,13 @@ if __name__ == "__main__":
 
     # 反查实际消费者，避免工作区内未参与根应用构建的包造成假阳性。
     for selection, package, owner in [
+        *((feature, package, "openrust-framework") for feature, packages in AWS.items()
+          for package in sorted(packages)),
+        ("redis", "redis", "openrust-framework"),
+        ("grpc", "tonic", "openrust-framework"),
+        ("image", "image", "openrust-framework"),
+        ("avif", "ravif", "openrust-framework"),
+        ("scout", "openrust-framework", "openrust-scout"),
         ("fortify,sanctum", "image", "openrust-fortify"),
         ("ai-gateway,bedrock", "aws-sdk-bedrockruntime", "openrust-ai"),
         ("avif", "rav1e", "openrust-framework"),

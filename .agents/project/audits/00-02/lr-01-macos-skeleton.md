@@ -33,6 +33,10 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 - `logging` 16 项、`log_context` 13 项、`log_listeners` 7 项、`native_logger` 3 项、`logging_tutorial` 和 `log_lifecycle_tutorial` 各 2 项通过。双应用 TCP 请求逐条核对请求头、响应头和日志的 `request_id`。两层栈的叶通道切换后，保留句柄仍写旧文件，独立通道复用原实例。`log_tracing_refresh` 在独立测试程序中安装全局订阅器，同一调用点依次验证过滤放宽、收紧和默认通道切换，两个文件各收到一条预期记录。
 - `console_artisan_signals` 的两个父测试通过，独立进程验证直接和缓冲断管退出 141、命令及子进程错误退出 1、主动处理退出 0，独立 stderr 仍可读。`console_observation`、`console_input_mutation`、`console_artisan_nested_call`、`console_nested_styles` 合计 20 项通过。`schedule_clock` 14 项通过，包含独立订阅器对命令上下文恢复、调度和常驻命令的验证。根包 `application_prelude` 两项通过，含中文多行表格、静默进度和脚本信号。
 
+## 2026-12-17 macOS 可选扩展依赖边界
+
+基于 `25dc190bb` 经构建守卫运行 `python3 -B tests/optional_features.py`，55 组普通依赖树和 20 组反向树通过。通过 Cargo 的 `{f}` 核对框架 `search` 功能，单开 Search 和 Scout 均启用，默认关闭。新增对五个 AWS 驱动各自 SDK 与共用 `aws-config` 的反查，并核对 Redis、Tonic、Image、ravif 和 Scout 的依赖路径。运行时服务连接与完整组合验收另记。
+
 ## Windows x64 可选扩展依赖边界
 
 以 `62f69982c` 的隔离快照叠加本批测试更新，使用 Rust 1.99.0 和构建守卫 `rel-v01-features-62f69982c` 执行 `tests/optional_features.py`。55 组应用普通依赖树及 5 组反向树全部通过。覆盖 28 个根应用可选扩展包，确认默认构建均未引入，单开及组合符合声明，Vanity 扩展按设计依赖 Web3。向隔离清单的默认 feature 注入 Settings 后，脚本以退出码 1 报告意外引入 `openrust-settings`。原清单已恢复。日志 `target/tmp/rel-v01-features-62f69982c/{features-final,features-negative}.log`。运行时包发现及外部服务继续按专项验收。
