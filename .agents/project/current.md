@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-04 的队列批次迁移与持久化已在 Windows x64 使用 `e91fb9f81`、Rust 1.99.0 和锁定依赖复验。SQLite、MySQL 和 PostgreSQL 的真实 Artisan 账本各通过 1 项，覆盖批次增量写入与三种批量清理边界。见[工作流验收账本](audits/06-04/lr-04-workflows.md)。
+
 P0-02 在 Windows x64 使用 `7e1cb266f`、Rust 1.99.0 和锁定依赖通过 23 项配置缓存、启动回调与延迟 Provider 回归。完整预设和最终候选仍待复验。见[骨架验收账本](audits/00-02/lr-01-macos-skeleton.md)。
 
 P0-11 从 `0c66fb9cc` 重建三语站点。两个部署前缀均通过版本菜单、Artisan 退出码说明及全导航锚点检查。见[文档导航账本](audits/laravel-rust-navigation.md)。

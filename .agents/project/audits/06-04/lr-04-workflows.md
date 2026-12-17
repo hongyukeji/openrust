@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+Windows x64 MSVC 使用 `e91fb9f81` 的独立 Git 归档、Rust 1.99.0 和锁定依赖，在守卫 `rel-win-p0-04-e91fb9f81` 下运行 `cargo test -p openrust --locked --config profile.dev.debug=0 --test migrations` 的三条独立账本用例。SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。真实 Artisan 迁移后，三个数据库均验证批次计数的增量更新保留原有选项和失败 ID，以及清理 199、200、201 个批次后成员表无残留。SQLite 另以触发器验证禁止重写 JSON 字段，并在父批次删除失败时回滚成员清理。首次工具会话中断后复用原快照与 Cargo 缓存重跑，三条用例完整退出 0。日志见 `target/tmp/rel-win-p0-04-e91fb9f81/{sqlite-retry,mysql,postgres}.log`。
+
 ## 2026-12-17 搜索模型写入与队列同步
 
 `06c97342e` 与 `49514f4cb` 的 `search_write_sync` 回归覆盖 SQLite 事务回滚、同步连接提交后即时交付、24 小时等待窗口、手动入队失败恢复、零等待窗口和 Artisan 重试。`search_worker_reloads_claims_across_processes` 共用 SQLite 文件与文件缓存，核对延迟后将任务设为可领取，两个独立进程分别运行 `queue:work --once`，旧任务跳过，最新任务读取派发后的修改。未等待实际 24 小时。
