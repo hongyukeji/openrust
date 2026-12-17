@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `cc91033ef` tar.gz 均通过独立制品的配置缓存损坏恢复回归。写入无效缓存后，`artisan route:list --json` 退出 1 并报告缓存无效，诊断未输出缓存内容。夹具仅删除该缓存文件，经 `artisan config:cache` 重建后，路由清单与基线相同，两平台完整冒烟均通过。守卫 `rel-win-archive-config-recovery` 和 `rel-linux-archive-config-recovery`，日志为对应归档目录的 `config-recovery.log`。
+
 P0-09／P0-10 的独立归档冒烟新增维护模式切换。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `cc91033ef` Bookworm tar.gz。两边均在搬迁后生成配置与路由缓存，随后由独立 Artisan 进程执行 `down --retry=60`。原服务的首页返回 503 并携带 `Retry-After: 60`，`/up` 仍返回 200。执行 `artisan up` 后，同一进程的首页恢复 200，后续优雅关停与完整冒烟均通过。守卫 `rel-win-archive-maintenance` 与 `rel-linux-archive-maintenance`，证据为对应归档目录的 `maintenance.log`。
 
 P0-09／P0-12 从 `cc91033ef` 的 Rust 1.99.0 Bookworm x86_64 默认镜像提取 `standalone` 程序，生成独立 tar.gz。归档 SHA-256 为 `61c19431333f7c4333ad8c6f6568383bf2ac4fa8a0e0db8cda9d63d0db18b54f`，ELF SHA-256 为 `cba429791d3dfefdde584958fa9a87f2c83eb16fa5673e2a7b05384ddc500d20`。17 个条目与 8 项字节校验通过，ELF 引用的最高 glibc 符号版本为 `GLIBC_2.34`。从同一归档解包，在 Docker Desktop 的 Debian Bookworm glibc 2.36 无 Cargo 环境通过迁移与重跑、Artisan、数据库 Worker、HTTP 和两轮 SIGTERM。WSL2 另通过带空格路径搬迁、启动与命令失败路径，以及 SQLite 队列配文件缓存。日志位于 `target/tmp/rel-v01-docker-cc91033ef/{archive,abi,archive-smoke,bookworm-smoke}.log`。原生生产主机与最终候选继续按发布矩阵验收。

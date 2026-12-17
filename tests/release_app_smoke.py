@@ -212,6 +212,18 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         assert json.loads(artisan("route:list", "--json")) == routes
         verify_http(executable, root, cwd, env, port, use_localhost=True, graceful=True,
                     maintenance=True)
+        config_cache.write_bytes(b"{release-smoke-invalid-cache")
+        failed = subprocess.run(
+            [executable, "artisan", "route:list", "--json"], cwd=cwd, env=env,
+            capture_output=True, timeout=30, encoding="utf-8",
+        )
+        assert failed.returncode == 1 and "invalid configuration cache" in failed.stderr, failed.stderr
+        assert "release-smoke-invalid-cache" not in failed.stdout + failed.stderr
+        config_cache.unlink()
+        artisan("config:cache")
+        assert config_cache.is_file()
+        assert json.loads(artisan("route:list", "--json")) == routes
+        print("Configuration cache recovery PASS")
         artisan("route:clear")
         artisan("config:clear")
         assert not config_cache.exists() and not route_cache.exists()
