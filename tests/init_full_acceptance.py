@@ -233,8 +233,8 @@ def main():
     parser.add_argument("--preflight-only", action="store_true", help="仅验证预检与失败时的源码隔离")
     parser.add_argument("--install-timeout", type=int, default=3600,
                         help="完整安装及重编译的最长秒数")
-    args = parser.parse_args()
-    if args.install_timeout <= 0:
+    options = parser.parse_args()
+    if options.install_timeout <= 0:
         parser.error("--install-timeout 必须大于零")
     root = Path(__file__).resolve().parents[1]
     assert root.parent.parent.parent.name == "target", "请从项目 target/tmp 的隔离源码运行"
@@ -269,7 +269,7 @@ def main():
     env.update(INIT_TEST_ARTIFACTS=str(artifacts), REDIS_QUEUE_RETRY_AFTER="2")
     anchor = "    Application::configure()"
     assert original_console.count(anchor) == 1
-    if not args.preflight_only:
+    if not options.preflight_only:
         console.write_text(original_console.replace(
             anchor, anchor + "\n        .with_routing(|routing, _| { routing.commands(init_full_acceptance_commands); })", 1
         ) + '\nuse openrust::{console::ConsoleError, support::facades::Artisan};\n'
@@ -293,7 +293,7 @@ def main():
         else:
             prefix = [str(executable), "artisan"]
         command = [*prefix, *args]
-        timeout = args.install_timeout if args[0] == "install:full" else 900
+        timeout = options.install_timeout if args[0] == "install:full" else 900
         code, output = run_artisan(command, root, env | (changes or {}), timeout)
         combined = output.replace(database_url, "<数据库凭据>")
         with event_log.open("a") as log:
@@ -333,7 +333,7 @@ def main():
                "数据库连接预检失败")
         reject({"REDIS_HOST": "127.0.0.1", "REDIS_PORT": refused},
                "Redis 连接预检失败")
-    if args.preflight_only:
+    if options.preflight_only:
         assert console.read_text() == original_console
         print("PASS: install:full 预检及失败隔离")
         return
