@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+## 2026-12-18 包装用户与唯一性排除
+
+通过构建守卫运行 `cargo test --locked -p openrust-framework --features redis --test testing_request_identity --test native_request_guard --test validation_database_exclusion`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 11 项。外部库分别只传 `TEST_MYSQL_URL` 或 `TEST_POSTGRES_URL`。增加混合守卫断言后在三库单跑 `unique_excludes_only_the_wrapped_members_configured_key` 通过。
+
+`member_key` 与 `id` 交叉指向不同记录。包装用户只排除自身 `member_key`，正文伪造的键无效。另一类型的请求守卫与会话测试身份并存时按令牌用户的 `id` 排除，提交会话用户邮箱返回 422 且错误落在 `email`。受保护表单对访客返回 401，嵌套会话身份触发提供器查询失败时返回 500。
+
 ## 请求守卫优先级与跨账号会话
 
 macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-framework`，按下列名称追加 `--test`。
@@ -11,7 +17,7 @@ macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-f
 
 7837d40d8 session/mod.rs、testing/response.rs：web 身份键由 login_web 迁为嵌套 _auth.web.id，公开 session::USER_ID_KEY 和 auth::USER_ID_KEY。原会话不迁移，具名守卫仍隔离。影响登录恢复、设备归属检查、密码变更清理、Fortify 和 TestResponse。
 
-对照 7837d40d8 auth/mod.rs Identify::user_key 和 __authenticated：派生验证和两种限流使用统一的类型与 JSON 标识；数字限流旧键不迁移。user_id 对包装用户先取原生类型再选主键列。仍依赖本仓可变请求，未实测。
+对照 `7837d40d8` 的 `auth/mod.rs`，派生验证和两种限流使用统一的类型与 JSON 标识，数字限流旧键不迁移。`user_id` 对包装用户先取原生类型再选主键列，仍依赖本仓可变请求。
 
 7837d40d8 src/model/users.rs 按模型列元数据查找登录字段。派生宏保留 LOGIN_FIELD 作为表单名，向动态用户契约增加有默认实现的 username_column，主键、密码、令牌和重置邮箱使用模型实际列。非模型的手写契约沿用默认字段名。
 

@@ -41,7 +41,10 @@ impl UserProvider for Members {
         "member_key"
     }
 
-    async fn find(&self, _: &u64) -> openrust::Result<Option<Member>> {
+    async fn find(&self, id: &u64) -> openrust::Result<Option<Member>> {
+        if *id == 500 {
+            return Err(std::io::Error::other("身份查询失败").into());
+        }
         panic!("模拟身份不应加载用户提供器")
     }
 
@@ -131,6 +134,19 @@ async fn auth_of_retries_failed_factories_and_caches_success_only_within_the_req
         .await
         .assert_status(204);
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
+}
+
+#[openrust::input]
+#[validate(authenticated)]
+struct MemberEmail {
+    #[validate(required, unique("identity_members", "email", ignore = user))]
+    email: String,
+}
+
+async fn check_email(
+    openrust::validation::Valid(form): openrust::validation::Valid<MemberEmail>,
+) -> String {
+    form.email
 }
 
 struct ApiKey;
@@ -263,6 +279,8 @@ async fn fixture(session_table: &'static str) -> TestApp {
                         "database".into(),
                         json!({"default":"fixture","connections":{"fixture":{"url":url}}}),
                     );
+                } else {
+                    settings.insert("database".into(), json!({"default":"fixture","connections":{"fixture":{"driver":"sqlite","database":":memory:"}}}));
                 }
                 Ok(settings)
             })
@@ -275,6 +293,9 @@ async fn fixture(session_table: &'static str) -> TestApp {
                         router
                             .get("/identity/web", web_user)
                             .middleware_name("auth:web");
+                        router.post("/identity/email", check_email);
+                        router.post("/identity/key-email", check_email)
+                            .middleware(std::sync::Arc::new(Authenticate::via::<NativeKey>()));
                         router
                             .get("/identity/consume", consume_seed)
                             .middleware_name("auth:web");
@@ -300,6 +321,56 @@ async fn fixture(session_table: &'static str) -> TestApp {
         ).await.unwrap();
     }
     fixture
+}
+
+#[tokio::test]
+async fn unique_excludes_only_the_wrapped_members_configured_key() {
+    let fixture = fixture("identity_email_sessions").await;
+    let app = fixture.app();
+    let db = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE identity_members (member_key BIGINT PRIMARY KEY, id BIGINT, email VARCHAR(80))", &[]).await.unwrap();
+    db.statement(
+        "INSERT INTO identity_members VALUES (17,18,'mine'),(18,17,'theirs'),(19,71,'token')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let post = |email: &str| {
+        MakesHttpRequests::post(app, "/identity/email")
+            .header("sec-fetch-site", "same-origin")
+            .header("accept", "application/json")
+            .json(json!({"email": email, "member_key": 18, "id": 18}))
+    };
+    post("mine").acting_as(&member(17)).await.assert_ok();
+    post("theirs")
+        .acting_as(&member(17))
+        .await
+        .assert_status(422)
+        .assert_json_validation_errors(&["email"]);
+    post("theirs").acting_as(&member(18)).await.assert_ok();
+    let mixed = |email: &str| {
+        MakesHttpRequests::post(app, "/identity/key-email")
+            .header("sec-fetch-site", "same-origin")
+            .header("accept", "application/json")
+            .acting_as(&member(17))
+            .token("fixture-key")
+            .json(json!({"email": email}))
+    };
+    mixed("token").await.assert_ok();
+    mixed("mine")
+        .await
+        .assert_status(422)
+        .assert_json_validation_errors(&["email"]);
+    post("available").await.assert_status(401);
+    post("available")
+        .with_session(json!({"_auth.web.id":500}))
+        .await
+        .assert_status(500);
 }
 
 #[tokio::test]
