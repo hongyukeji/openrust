@@ -342,6 +342,37 @@ async fn browser_validation_redirects_and_flashes_filtered_input_and_named_error
 }
 
 #[tokio::test]
+async fn validation_redirect_bounds_old_input_without_replacing_body_fields() {
+    let root = tempfile::tempdir().unwrap();
+    let (address, server) = start(root.path().to_path_buf()).await;
+    let form = send(address, "GET", "/edit", "", "").await;
+    let headers = session_cookie(&form) + JSON;
+    let submitted = json!({"bio":"x".repeat(256 * 1024),"title":"Ada","users":vec![json!({"id":1}); 460], "password":"private"});
+    let response = send(
+        address,
+        "POST",
+        "/submit?bio=shadow",
+        &headers,
+        &submitted.to_string(),
+    )
+    .await;
+    redirect(&response, "/edit");
+    let next = send(address, "GET", "/edit", &session_cookie(&response), "").await;
+    let page = body(&next, 200);
+    let old = &page["old"];
+    assert!(old.get("bio").is_none());
+    assert_eq!(old["title"], "Ada");
+    let users = old["users"].as_array().unwrap();
+    assert!(!users.is_empty() && users.len() < 460);
+    assert!(old.get("password").is_none());
+    assert_eq!(
+        page["errors"]["profile"]["name"],
+        json!(["The name field is required."])
+    );
+    server.close().await;
+}
+
+#[tokio::test]
 async fn redirect_targets_custom_renderers_json_and_blade_keep_their_own_contracts() {
     let root = std::env::temp_dir().join(format!("openrust-form-{:016x}", fastrand::u64(..)));
     std::fs::create_dir_all(root.join("resources/views")).unwrap();

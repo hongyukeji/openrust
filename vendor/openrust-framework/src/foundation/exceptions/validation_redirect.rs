@@ -34,11 +34,9 @@ pub(super) async fn response(
         })
         .unwrap_or_else(|| HeaderValue::from_static("/"));
     let mut input = request
-        .input(None)
+        .old_input()
         .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| serde_json::json!({}));
+        .unwrap_or_else(|_| serde_json::json!({}));
     let bag = input
         .get("_error_bag")
         .and_then(Value::as_str)

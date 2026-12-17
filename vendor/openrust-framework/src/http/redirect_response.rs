@@ -198,14 +198,14 @@ impl RedirectResponse {
     ) -> Result<Self, HttpError> {
         let input = match input {
             Some(input) => input,
-            None => request_input(request).await?,
+            None => request.old_input().await?,
         };
         Ok(self.flash_input(request, input)?)
     }
 
     /// Flashes only the selected input paths.
     pub async fn only_input(self, request: &mut Request, keys: &[&str]) -> Result<Self, HttpError> {
-        let input = request_input(request).await?;
+        let input = request.old_input().await?;
         let mut selected = Value::Object(Map::new());
         for key in keys {
             if let Some(value) = Arr::get(&input, key) {
@@ -222,7 +222,7 @@ impl RedirectResponse {
         request: &mut Request,
         keys: &[&str],
     ) -> Result<Self, HttpError> {
-        let mut input = request_input(request).await?;
+        let mut input = request.old_input().await?;
         for key in keys {
             if let Some(fields) = input.as_object_mut() {
                 fields.remove(*key);
@@ -289,8 +289,4 @@ fn redirect_body(target: &str) -> Body {
     Body::from(format!(
         r#"<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={escaped}"><title>Redirecting</title></head><body><a href="{escaped}">Redirecting</a></body></html>"#
     ))
-}
-
-async fn request_input(request: &mut Request) -> Result<Value, HttpError> {
-    Ok(request.input(None).await?.unwrap_or_default())
 }

@@ -248,9 +248,14 @@ impl Request {
 
     /// Returns already-decoded input for diagnostics without polling the request body.
     pub fn input_snapshot(&self) -> Option<Value> {
-        let query = self.query(None).ok().flatten().unwrap_or_else(empty);
+        self.snapshot_with(Value::clone)
+    }
+
+    pub(super) fn snapshot_with(&self, mut copy: impl FnMut(&Value) -> Value) -> Option<Value> {
         let fields = match self.input_source().ok()? {
-            InputSource::Query => return Some(query),
+            InputSource::Query => {
+                return Some(self.query_values().ok().map(copy).unwrap_or_else(empty));
+            }
             InputSource::Json => self
                 .json_input
                 .as_ref()?
@@ -263,7 +268,30 @@ impl Request {
                 None => &self.payload_input.as_ref()?.as_ref().ok()?.fields,
             },
         };
-        Some(union(fields.clone(), query))
+        let mut body = copy(fields);
+        let query = self.query_values().ok().map(copy).unwrap_or_else(empty);
+        // 正文中因回填额度被省略的字段也不能被同名查询参数替换。
+        if let (Value::Array(original), Value::Array(selected), Value::Array(extra)) =
+            (fields, &mut body, &query)
+        {
+            if selected.len() < original.len() || extra.is_empty() {
+                return Some(body);
+            }
+            return Some(union(body, query));
+        }
+        let mut selected = as_fields(body);
+        for (key, value) in as_fields(query) {
+            if child(fields, &key).is_none() {
+                selected.insert(key, value);
+            }
+        }
+        Some(Value::Object(selected))
+    }
+
+    pub(crate) async fn old_input(&mut self) -> Result<Value, HttpError> {
+        self.source_values(self.input_source()?).await?;
+        self.query_values()?;
+        Ok(self.bounded_snapshot().unwrap_or_else(empty))
     }
     /// 仅使用已读取的正文和已解析的上传文件构造诊断快照。
     pub(crate) fn observed_input_snapshot(&self) -> Option<Value> {
@@ -812,7 +840,7 @@ impl Request {
 
     /// Selects named input paths, omitting missing keys and preserving explicit null.
     pub(super) async fn only_input(&mut self, keys: &[&str]) -> Result<Value, HttpError> {
-        let input = self.input(None).await?.unwrap_or_else(empty);
+        let input = self.old_input().await?;
         let mut selected = Value::Array(Vec::new());
         for key in keys {
             if let Some(value) = data_get(&input, Some(key)) {
@@ -824,7 +852,7 @@ impl Request {
 
     /// Removes named paths from a copy of the input bag.
     pub(super) async fn except_input(&mut self, keys: &[&str]) -> Result<Value, HttpError> {
-        let input = self.input(None).await?.unwrap_or_else(empty);
+        let input = self.old_input().await?;
         Arr::except(&input, keys).map_err(|_| HttpError::InvalidRequest)
     }
 
