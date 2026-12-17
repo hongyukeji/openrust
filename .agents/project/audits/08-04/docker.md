@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+`e8f3ca6ba` 的 amd64 镜像与同一快照的 Compose 文件经守卫 `rel-v01-docker-e8f3-compose` 通过五服务验收。隔离项目使用临时存储，仅在回环地址随机发布 Nginx 端口。PostgreSQL、MySQL、Redis、应用和 Nginx 均达到 `healthy`，Redis 返回 `PONG`。以带端口和路径的 HTTPS `APP_URL` 配置公开 Host，通过 Nginx 请求 `/up` 返回 200。应用停止后 Nginx 探针转为 `unhealthy`，应用重启后探针和代理请求均恢复。PostgreSQL 迁移重跑和应用重启后仍保留三条迁移记录。容器和网络已回收。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/compose-fixture.log`。
+
 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-entrypoint` 使用默认入口连接隔离 PostgreSQL 18。将 `APP_URL` 配置为含 HTTPS、端口和路径的 `https://release.example.test:8443/app`。首次启动及 `docker start` 重启均通过镜像内置健康检查，携带公开 Host 请求首页均返回 200，迁移账本各保留三条记录。两轮 `docker stop` 的应用退出码均为 0，未触发 OOM。临时容器与网络已回收。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/default-entrypoint.log`。
 
 同一 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-db` 在 Docker Desktop 复验 MySQL 8.4.13 和 PostgreSQL 18.7。应用以 UID 10001 在只读容器中运行，数据库位于专用网络的临时存储。两库各完成三项迁移和幂等重跑，直接查询各确认三条迁移记录。数据库 Worker、缓存清理、首页和健康端点的 HTTP 200、未知 API 的 GET 与 POST JSON 404、两轮 SIGTERM 关停均通过。本批容器和网络已回收。日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/` 的 `mysql-smoke.log` 与 `pgsql-smoke.log`。
