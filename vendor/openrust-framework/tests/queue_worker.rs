@@ -4485,7 +4485,26 @@ async fn verify_redis_notification_during_shutdown(
     job.delete().await.unwrap();
 }
 
-#[cfg(unix)]
+#[cfg(not(feature = "sqs"))]
+#[tokio::test]
+async fn cloud_queue_requires_sqs_support_at_boot() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("queue-fixture.json"),
+        json!({"queue":{"default":"remote","connections":{"remote":{"driver":"cloud"}}}})
+            .to_string(),
+    )
+    .unwrap();
+    let mut app = application(root.path());
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        matches!(&error, openrust::foundation::BootstrapError::Queue(message)
+        if message.contains("`remote`") && message.contains("`cloud`")),
+        "{error:?}"
+    );
+}
+
+#[cfg(all(unix, feature = "sqs"))]
 #[tokio::test]
 async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
     for claimed in [false, true] {
@@ -4558,7 +4577,7 @@ async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "sqs"))]
 async fn read_agent_request(stream: &mut tokio::net::UnixStream) -> (String, Json) {
     let mut stream = BufReader::new(stream);
     timeout(Duration::from_secs(5), async {
