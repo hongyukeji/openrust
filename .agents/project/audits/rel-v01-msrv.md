@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+从 `e8f3ca6ba` 的 Debian Bookworm amd64 Release 镜像提取 `standalone` 程序，与同一源码快照的运行资源和许可组成独立 tar.gz。归档 SHA-256 为 `957c5d621034a16c0333af9ad583340f6848a7b99cc13f29156d686f486d3781`，ELF SHA-256 为 `3d9ba722b8e8ee364d077c3839783e940debfedbbc41ac9bb6782db4c3d7359c`。Debian Bookworm 的无 Cargo 容器使用 glibc 2.36 执行归档解出的程序，通过 SQLite 迁移重跑、Artisan、数据库 Worker、缓存、HTTP 和两轮 SIGTERM。WSL2 Ubuntu 24.04 的归档冒烟另验带空格路径搬迁。Debian 夹具首次因临时挂载不可执行而退出，显式使用可执行挂载后通过。归档及日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/`。最终候选和原生 Linux 主机仍按 P0-09 复验。
+
 经守卫 `rel-v01-linux-abi` 从 `f06bdb65d` 的默认 tar.gz 读取与账本摘要一致的 ELF。程序依赖 x86_64 动态加载器、`libpcre2-8.so.0`、`libgcc_s.so.1`、`libm.so.6` 和 `libc.so.6`。Debian Bookworm 的 glibc 2.36 加载该程序时退出 1，报告缺少强版本 `GLIBC_2.38` 和弱版本 `GLIBC_2.39`。同一归档已在 WSL2 Ubuntu 24.04 通过运行。P0-09 最终制品按目标系统重新构建并核对 ABI。日志位于 `target/tmp/rel-v01-full-d74cfa885/` 下的 `linux-abi.log` 和 `linux-debian-runtime.log`。
 
 32 GB 停线清理后，复核 `f06bdb65d` 的默认 Linux x86_64 tar.gz 摘要一致。WSL2 Ubuntu 24.04 用 Python 3.12.3 经守卫 `rel-v01-linux-post-cleanup-wsl` 解包并通过 SQLite 迁移、Worker、HTTP 和搬迁重启。Debian 容器内 Python 3.11.2 缺少 `tarfile.data_filter`，验收脚本在解包前报出该环境要求。日志 `target/tmp/rel-v01-full-d74cfa885/post-cleanup-wsl-smoke.log` 和 `post-cleanup-archive-unsupported.log`。
