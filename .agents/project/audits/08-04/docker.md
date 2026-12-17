@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+使用本地 `db25d219e` amd64 镜像复核既有 Debian Bookworm 制品。经守卫 `rel-v01-bookworm-abi` 在隔离的只读容器中运行 glibc 加载器及 `artisan --version`，退出 0。运行环境为 glibc 2.36，镜像内 ELF 所引用的最高 glibc 符号版本为 `GLIBC_2.34`。程序 SHA-256 为 `0936ff23ae5c67719987e166e5cdc4ab3c5b790955d5093522b651e5a5be8968`。日志见 `target/tmp/rel-v01-full-d74cfa885/bookworm-release-abi.log`。最终候选的独立归档继续按目标发行版复验。
+
 以 `d1bce39b38310d7c2d460426041fa0297720ce10` 的 Git 归档，在 Windows x64 Docker Desktop 以 Rust 1.99.0、锁定依赖及 `standalone` 交叉构建 Linux ARM64 默认镜像。首次拉取 Debian 基础镜像令牌超时，单独拉取 ARM64 基础镜像后复跑通过。Release 编译用时 22 分 18 秒，镜像摘要为 `sha256:c75fb209e206c965a654ce3b8cb2a0fc76f74a88122fcea9ea1cf23772c2f52a`。经 `rel-v01-docker-arm64-smoke` 在 Docker Desktop 的 ARM64 模拟环境运行，SQLite 迁移与重跑、数据库 Worker、缓存清理、首页和 `/up`、未知 API JSON 404 以及两轮 SIGTERM 正常退出均通过。日志 `target/tmp/rel-v01-docker-arm64-d1bce39b3/{build-retry,smoke}.log`。原生 ARM64 和最终候选仍待验。
 
 默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-mariadb-db25d219e`，使用 `DB_CONNECTION=mariadb` 连接 tmpfs 中的隔离 MariaDB 11.8.10。镜像默认入口通过 3 项迁移及幂等重跑、首页 200、容器健康检查、数据库 Worker 和两轮 Docker 关停。验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mariadb.log`。
