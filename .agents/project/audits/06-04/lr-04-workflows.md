@@ -723,6 +723,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 ## 队列批次写入、清理与迁移（2026-12-17）
 
+- Windows x64 补验已有库升级。用 `803ba3d61` 的独立程序在隔离 MySQL 8.4.13 和 MariaDB 11.8.10 建库，再用 `e91fb9f81` 的 Rust 1.99.0 测试构建重跑迁移。两个数据库均保留三条既有账本记录和旧 `TEXT` 列。执行三语队列指南中一致的扩列和索引 SQL 后，两个字段变为 `LONGTEXT`，保留原空值约束、既有失败 ID 和空选项，并可写入 70,000 字节的选项，`failed_at` 成为索引首列。迁移重跑和数据库 Worker 均退出 0。探针使用两个独立程序文件，MariaDB 夹具使用本机 `11.8.10-noble` 标签。证据在 `target/tmp/rel-win-p0-04-e91fb9f81/{verify_batch_upgrade.py,mysql-upgrade-retry.log,mariadb-upgrade-retry.log}`。
+
 - 基于 `5648fedb7` 的隔离源码，保留默认四表及失败 ID 兼容字段。核对固定版 Rust 骨架迁移、队列文档和批次测试。普通与类型化结算只写变化字段。清理保留行锁、完整解码和事务，在每组至多 200 个批次内按 ID 集合删除成员和主记录。
 - 经根构建守卫运行 `tests/migrations.rs`、`tests/job_batches.rs`、`tests/schema_comments.rs` 选定入口。SQLite 5 项、MySQL 8.4.13 与 PostgreSQL 18.7 各 4 项通过。覆盖改名后的独立迁移、成员表冲突、真实账本、批次派发、2,000 个失败 ID、70,000 字节选项、199／200／201 条清理边界。SQLite 触发器验证计数更新不触碰 JSON、主表删除失败回滚成员。MySQL 复用库时注释测试多出账本表，改用独立容器后通过。
 - MySQL 隔离探针验证 1,500 个 UUID 可写入 TEXT，1,700 和 2,000 个报 1406。LONGTEXT 全部成功，旧表升级保留 JSON 和 NULL。三库 10,000 行简化样本的 EXPLAIN 对少量过期失败记录均选择 failed_at 索引，未为领取和批次另加索引。没有测量生产吞吐量。

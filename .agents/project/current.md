@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 已从 Windows x64 旧制品建库，在 MySQL 和 MariaDB 验证三语队列指南的已有批次表扩容及失败任务索引。既有数据和账本记录保留，数据库 Worker 通过。见[工作流验收账本](audits/06-04/lr-04-workflows.md#队列批次写入清理与迁移2026-12-17)。
+
 LR-04 的队列批次迁移与持久化已在 Windows x64 使用 `e91fb9f81`、Rust 1.99.0 和锁定依赖复验。SQLite、MySQL 和 PostgreSQL 的真实 Artisan 账本各通过 1 项，覆盖批次增量写入与三种批量清理边界。见[工作流验收账本](audits/06-04/lr-04-workflows.md)。
 
 P0-02 在 Windows x64 使用 `7e1cb266f`、Rust 1.99.0 和锁定依赖通过 23 项配置缓存、启动回调与延迟 Provider 回归。完整预设和最终候选仍待复验。见[骨架验收账本](audits/00-02/lr-01-macos-skeleton.md)。
