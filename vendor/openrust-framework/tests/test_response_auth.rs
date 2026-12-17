@@ -235,6 +235,9 @@ fn app(marked_pages: bool) -> TestApp {
                         if marked_pages {
                             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
                             Route::get("/dashboard", home_page)?.middleware_name("auth")?;
+                            Route::get("/ordinary-denial", || async {
+                                Err::<String, _>(openrust::abort(401))
+                            })?;
                             Route::get("/resume", resume)?;
                         Route::get("/typed-resume", typed_resume)?;
                             Route::get("/legacy-private", || "private")?.middleware(
@@ -590,6 +593,13 @@ async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
         .unwrap();
     json.assert_status(401);
     assert_eq!(json.session("url.intended"), None);
+
+    app.get("/ordinary-denial")
+        .await
+        .unwrap()
+        .assert_status(401)
+        .assert_header_missing("location")
+        .assert_session_missing("url.intended");
 
     let guest = app.get(protected).await.unwrap();
     guest
