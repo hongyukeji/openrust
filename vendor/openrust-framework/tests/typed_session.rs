@@ -46,6 +46,60 @@ fn snapshot(session: Session) -> Result<Json<Value>, HttpError> {
     })))
 }
 
+#[tokio::test]
+async fn failed_session_writes_preserve_values_and_repeated_flash_expires_once() {
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
+                    (
+                        "session".into(),
+                        json!({"driver":"array","cookie":"flash_session"}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.get("/write", |session: Session| async move {
+                    session.try_put("cart", ["persisted"])?;
+                    session.flash("status", "initial");
+                    session.try_flash("status", "saved")?;
+                    session.try_keep(["status", "status"])?;
+                    assert_eq!(
+                        session.try_get::<Value>("_flash.new")?,
+                        Some(json!(["status"]))
+                    );
+                    let before = session.try_all()?;
+                    let invalid = std::collections::BTreeMap::from([((1, 2), true)]);
+                    assert!(session.try_put("cart", &invalid).is_err());
+                    assert!(session.try_flash("status", &invalid).is_err());
+                    assert!(session.try_now("cart", &invalid).is_err());
+                    assert_eq!(session.try_pull::<bool>("cart.0")?, None);
+                    assert_eq!(session.try_all()?, before);
+                    snapshot(session)
+                });
+                router.get("/read", read);
+                Ok(())
+            }))
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let saved = MakesHttpRequests::get(app, "/write").await;
+    saved.assert_ok();
+    let next = MakesHttpRequests::get(app, "/read")
+        .with_cookies_from(&saved)
+        .await;
+    next.assert_ok().assert_json_path("status", json!("saved"));
+    MakesHttpRequests::get(app, "/read")
+        .with_cookies_from(&next)
+        .await
+        .assert_ok()
+        .assert_json_path("status", Value::Null)
+        .assert_json_path("cart", json!(["persisted"]));
+}
+
 async fn keep(session: Session) -> Result<Json<Value>, HttpError> {
     session.keep(["status"]);
     snapshot(session)

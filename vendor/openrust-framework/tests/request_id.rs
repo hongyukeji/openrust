@@ -8,6 +8,44 @@ use openrust::{
 };
 use serde_json::json;
 
+#[tokio::test]
+async fn standalone_extractors_prefer_the_installed_id_over_later_headers() {
+    use axum::extract::FromRequestParts;
+    let (mut parts, _) = http::Request::new(()).into_parts();
+    let generated = RequestId::from_request_parts(&mut parts, &())
+        .await
+        .unwrap();
+    assert_eq!(generated.as_str().len(), 32);
+    assert!(
+        generated
+            .as_str()
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+    );
+    let supplied = "a".repeat(128);
+    parts.headers.insert(HEADER, supplied.parse().unwrap());
+    assert_eq!(
+        RequestId::from_request_parts(&mut parts, &())
+            .await
+            .unwrap()
+            .as_str(),
+        supplied
+    );
+    parts.extensions.insert(generated.clone());
+    assert_eq!(
+        RequestId::from_request_parts(&mut parts, &())
+            .await
+            .unwrap(),
+        generated
+    );
+    assert_eq!(
+        <RequestId as openrust::http::FromRequestParts>::from_request_parts(&mut parts)
+            .await
+            .unwrap(),
+        generated
+    );
+}
+
 async fn show(id: RequestId) -> Result<String, HttpError> {
     Log::info("路由处理器请求标识", &LogContext::new())?;
     openrust::foundation::http::after_termination(|_| async {
