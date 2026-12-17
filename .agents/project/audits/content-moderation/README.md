@@ -1,5 +1,14 @@
 # 内容审核工程核对
 
+## 2026-12-17 视频回调与查单
+
+macOS 经构建守卫执行 `cargo test --locked -p openrust --features sms,s3,content-moderation,webhook-client --test driver_extensions_app --no-run`。联合应用需要短信配置和 S3 磁盘。使用本地供应商夹具与隔离的 SeaweedFS，分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行下列脚本，参数中的二进制取自构建输出。
+
+- `40bc839d1` 的 `tests/moderation_hive_hint_acceptance.py` 默认、`--expire-after-enqueue` 和 `--duplicate-after-enqueue` 三组分别通过。正常通知提前查单，审核过期或同账号新增重号后独立 Worker 忽略提示，原查单时间保持不变。仍需覆盖清理标记和写入前过期。
+- `a16c409c0` 的 `tests/moderation_callback_association_acceptance.py` 设置 `MODERATION_TEST_CALLBACK_PROVIDER=aliyun` 后通过。重复 Content-Type、无效转义和无效 UTF-8 均无回调记录，合法加号可验签。默认 Sightengine 使用 `--during-query` 通过查单期间通知仅提前一次、重复通知隔离与任务替换检查。
+
+## 早期开发记录
+
 CM-00：VideoReview 内部保留读取时的原始 profile_revision，条件写入精确比对，取消及清理还需匹配原提交状态与任务号。moderation_cancellation_acceptance.py 新增暂停取消响应后替换账号的用例，未编译或运行。
 
 CM-00：query_is_live 和 transition_query 增加远端任务号精确匹配。note_late 复核配置，查单及签名通知还需同一已提交任务。moderation_callback_association_acceptance.py --during-query 新增查单中途替换任务，核对版本、状态和租约，未运行。
