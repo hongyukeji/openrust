@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+## 来源覆盖与三种文件响应
+
+macOS 默认功能，经构建守卫运行 `cargo test --locked -p openrust-framework --test testing_request_builder --test typed_redirect_navigation`，6 项通过。`29f4ba936` 对照上游 `7837d40d8` 的 `src/testing/request.rs`，`.from()` 与显式 Referer 最后设置者生效。相对来源沿用应用协议，HTTP 请求遇到 HTTPS 来源时回退，完整同源 HTTP 来源正常回跳。
+
+`254cc50ed` 的 `native_file_response` 5 项通过。`Download`、`File`、存储 `FileResponse` 各验 ASCII、UTF-8、CRLF 和自定义头，12 个请求均只返回一个 Content-Disposition，正文完整，无额外 X-Test 头。`test_response_metadata`、`alignment_http` 另验重复参数回退、缺头及文件名不匹配诊断和 PHP 首参数断言。
+
 Windows x64 使用 Rust 1.99.0 的既有 `typed_session` 测试程序补验 `95c46d1d2`。核对测试源码、框架运行源码和锁文件与构建输入一致。通过守卫 `rel-win-typed-session-mysql-95c` 启用隔离 MySQL 8.4.13 后，共享会话用例实际创建数据库会话表并验证请求导航、Cookie 与 Facade 的状态一致性。同批数组会话闪存和 SQLite 会话轮换失败用例均通过。日志 `target/tmp/rel-win-http-0078fbab0/typed-session-mysql.log`。
 
 Windows x64 使用 Rust 1.99.0 和锁定依赖启用 `inertia`，补验 `7884f7491` 的 `axum_extractors` 与 `standalone_middleware`。复用框架与 Inertia 生产源码相同的隔离快照并按 Git 摘要核对两个测试文件。7 项通过，覆盖按值中间件保留 Axum 拒绝与分块正文、独立栈的 Web 和 API 分组装配以及循环分组拒绝。日志 `target/tmp/rel-win-http-0078fbab0/axum-7884.log`。

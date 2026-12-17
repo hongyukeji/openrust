@@ -198,19 +198,19 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-02：集中验证不同用户类型同 ID 限流隔离、同类型请求与会话共用计数、包装用户唯一性排除、访客拒绝和提供器失败。
 - [ ] LR-02：用带列别名的模型验证登录、表单错误、邮箱重置与验证、会话恢复和令牌写入，验证主键类型不一致的编译失败。
 - [ ] LR-02：验收模型提供器 Registry 定义、独立 finish 与真实应用发现、重复标记、类型不匹配、模型更新钩子、并发改邮箱、只更新令牌及连接配置。
-- [ ] LR-02：通过真实应用启动核对认证页面多处冲突、缺失 GET 及参数、扩展解析 Pages 与重置和验证链接。
+- [x] LR-02：实测认证页面启动诊断、Pages 解析与重置和验证链接。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
 - [ ] LR-02：验收失效会话与其他账号 Cookie 并存、无效 Cookie 删除、同请求签发或删除后改密、改密时令牌已轮换、具名守卫隔离。
 - [ ] LR-02：集中验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。
-- [ ] LR-02：验证 Auth::of 匹配会话、无状态请求守卫与缺会话错误；用非单例原生提供器覆盖请求内复用、失败重试和跨请求隔离。
+- [x] LR-02：验证 Auth::of 匹配会话、无状态请求守卫、缺会话错误及非单例提供器复用、失败重试和跨请求隔离。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
 - [ ] LR-02：集中验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递；覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。
 - [x] LR-02：验证 testing_request_identity 与 validation_database_exclusion 的模型主键、自定义提供器和不同类型请求身份。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
-- [ ] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。
+- [x] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
 - [x] LR-02：集中验证 native_request_guard 中原生用户注入、替换、脱敏与请求隔离。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：集中验证 typed_auth_configuration、derived_authenticatable、native_request_guard、authorization、broadcasting 和 test_response_auth 的类型化与通用标识读取。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
-- [ ] LR-02：验证 testing_request_builder 的来源设置顺序、跨协议地址及重定向回退。
-- [ ] LR-02：实测下载重复参数回退、失败诊断和 PHP 断言隔离，见 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)。
-- [ ] LR-02：实测原生下载、文件和存储响应的 ASCII 与 UTF-8 文件名、控制字符及显式头覆盖，见 [HTTP 账本](audits/00-02/lr-02-http-testing.md)。
+- [x] LR-02：验证 testing_request_builder 的来源设置顺序、跨协议地址及重定向回退。见[HTTP 测试账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
+- [x] LR-02：实测下载重复参数回退、失败诊断和 PHP 断言隔离，见 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
+- [x] LR-02：实测原生下载、文件和存储响应的 ASCII 与 UTF-8 文件名、控制字符及显式头覆盖，见 [HTTP 账本](audits/00-02/lr-02-http-testing.md#来源覆盖与三种文件响应)。
 - [ ] LR-02：实测 InputValue::get、at、array、object 字面键、嵌套上传、精确数字及提交快照，见 [验证账本](audits/00-02/lr-02-validation.md)。
 - [ ] LR-02：实测直接声明与别名集合中非法键和越界值并存、可空成员、大映射尾部错误及自定义键回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
 - [ ] LR-02：实测 JSON 与表单多个非法映射键、嵌套路径、选择性验证和诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。

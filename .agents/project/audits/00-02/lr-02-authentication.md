@@ -1,5 +1,14 @@
 # LR-02 认证契约验收
 
+## 请求守卫优先级与跨账号会话
+
+macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-framework`，按下列名称追加 `--test`。
+
+- `0ff67dda3` 的 `auth_page_discovery`、`handler_urls` 验证启动时合并报告重复页面、缺 GET 和缺少实际参数，转义花括号不能代替参数。容器解析 `Pages` 后生成的重置与验证链接可访问。
+- `b2b0aa98e` 的 `testing_request_identity` 验证 `Auth::of` 缺会话不构造提供器，失败后同请求重试并复用成功实例，下一请求重新构造。`native_request_guard`、`request_facade`、`request_facade_full` 覆盖无状态路由、独立 Axum 提取、借用取消、替换与恢复。
+- `8b3a00b9d` 的 `native_user_provider` 修复前账号 `0008` 被错误限流。修复后同一用户 `0007` 的会话与请求守卫共享额度，`0008` 与另一用户类型的 `0007` 独立计数。`native_request_guard` 验证默认认证返回 401，显式优先级允许前置中间件返回 409。三语站点两种挂载共 12 项浏览器检查通过，每种挂载验证 6723 个锚点链接。
+- `7aeb013a4` 的 `session_authentication` 分别筛选 `session_authentication_on_sqlite` 与 `session_authentication_on_mysql`。后者指定独立库 `TEST_ELOQUENT_MYSQL_URL` 和 `REQUIRE_ELOQUENT_MYSQL=1`。删除账号 `002` 后混入 `001` 的有效记住登录 Cookie，响应轮换会话并删除 Cookie，MySQL 8.4.13 会话归属为空。单独使用原凭据仍可恢复 `001`，改密后旧凭据失效。仍需补验同请求令牌轮换与具名守卫。
+
 7837d40d8 session/mod.rs、testing/response.rs：web 身份键由 login_web 迁为嵌套 _auth.web.id，公开 session::USER_ID_KEY 和 auth::USER_ID_KEY。原会话不迁移，具名守卫仍隔离。影响登录恢复、设备归属检查、密码变更清理、Fortify 和 TestResponse。
 
 对照 7837d40d8 auth/mod.rs Identify::user_key 和 __authenticated：派生验证和两种限流使用统一的类型与 JSON 标识；数字限流旧键不迁移。user_id 对包装用户先取原生类型再选主键列。仍依赖本仓可变请求，未实测。
