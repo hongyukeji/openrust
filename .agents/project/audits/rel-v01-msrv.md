@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+P0-00／P0-04 的默认轻量组合追加 SQLite 队列与文件缓存的制品回归。Windows x64 使用 `803ba3d61` ZIP，WSL2 x86_64 使用 `e8f3ca6ba` Bookworm tar.gz。两份 Rust 1.99.0 独立归档经守卫解包后，保留原数据库缓存测试，再以 `CACHE_STORE=file` 和 `QUEUE_CONNECTION=database` 启动独立 Worker。验证暂停、重启信号、恢复、文件记录清理、SQLite 缓存表为空、数据库 Worker 可再次启动并正常退出，以及迁移账本保持三条。初次探针只检查缓存根目录，改为检查实际子目录后两平台完整冒烟均退出 0。守卫 `rel-win-x64-file-cache-803` 与 `rel-linux-x64-file-cache-e8`，日志为各归档目录的 `file-cache-retry.log`。最终候选与原生 Linux 继续按矩阵验收。
+
 P0-02 在 Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `e8f3ca6ba` Bookworm tar.gz 上，从各自的 Rust 1.99.0 默认独立归档执行扩展后的 `tests/release_app_smoke.py --zip`／`--tar.gz`。注入无效 `APP_LOCALE` 和未定义 `QUEUE_CONNECTION`，四种配置与入口组合均退出 1，标准错误分别指出配置项或连接名。清除进程级覆盖后，同一解包目录通过 SQLite 迁移重跑、Artisan、Worker、缓存、HTTP、目录搬迁与两次关停。守卫分别为 `rel-win-x64-startup-failures-803` 和 `rel-linux-x64-startup-failures-e8`，日志为对应归档目录中的 `startup-failures.log`。完整预设与最终候选继续在对应平台复验。
 
 P0-01／P0-10 在 Windows x64 MSVC 从 `803ba3d61a0a794c8f3256b441f70c6e235c3c6b` 的 Git 归档，以 Rust 1.99.0 执行 `cargo build --locked --release --features standalone --bin main`，16 分 22 秒通过。Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，`main.exe` SHA-256 为 `A6E66F209E56349C70D5CE943380E38026356EFB890EE16203F2EDC95E8DA1D9`。守卫内运行 `tests/release_app_smoke.py --standalone` 和 `tests/init_windows_terminal.ps1`，均退出 0。冒烟覆盖 SQLite 迁移重跑、Artisan 成功及错误退出码、独立 Worker 重启、调度、HTTP、带空格路径搬迁、缓存生成及清除和两次优雅关停。ConPTY 通过安装向导密码输入不回显、数据库连接失败后取消及保留原配置。日志位于 `target/tmp/rel-win-x64-803ba3d61/{build,smoke,terminal-run}.log`。最终候选、Windows 服务管理器、无工具链主机和 ARM64 仍待验收。

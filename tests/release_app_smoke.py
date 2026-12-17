@@ -47,7 +47,7 @@ def build_snapshot(root, base):
     return target / "debug" / ("main.exe" if os.name == "nt" else "main")
 
 
-def verify_worker_restart(executable, base, cwd, env, db, artisan):
+def verify_worker_restart(executable, base, cwd, env, artisan):
     artisan("queue:pause", "database:default")
     log = base / "worker.log"
 
@@ -76,11 +76,6 @@ def verify_worker_restart(executable, base, cwd, env, db, artisan):
                 worker.kill()
                 worker.wait()
     artisan("queue:resume", "database:default")
-    with closing(sqlite3.connect(db)) as connection:
-        assert connection.execute("SELECT count(*) FROM cache").fetchone()[0] > 0
-        artisan("cache:clear")
-        assert connection.execute("SELECT count(*) FROM cache").fetchone() == (0,)
-    print("Worker restart and database cache clear PASS")
 
 
 def verify(executable, root, base, fresh=False, standalone=False, archive=None):
@@ -178,7 +173,12 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         assert connection.execute("select count(*) from migrations").fetchone() == (3,)
     connection.close()
     artisan("migrate:status")
-    verify_worker_restart(executable, base, cwd, env, db, artisan)
+    verify_worker_restart(executable, base, cwd, env, artisan)
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT count(*) FROM cache").fetchone()[0] > 0
+        artisan("cache:clear")
+        assert connection.execute("SELECT count(*) FROM cache").fetchone() == (0,)
+    print("Worker restart and database cache clear PASS")
     artisan("queue:work", "database", "--stop-when-empty", "--sleep=0")
     artisan("schedule:list")
     artisan("schedule:run")
@@ -211,8 +211,19 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
         artisan("config:clear")
         assert not config_cache.exists() and not route_cache.exists()
         assert json.loads(artisan("route:list", "--json")) == routes
+        env.update(CACHE_STORE="file", QUEUE_CONNECTION="database")
+        # 先清理数据库缓存，再验证 Worker 控制信号只写入文件缓存。
+        artisan("cache:clear", "database")
+        verify_worker_restart(executable, base, cwd, env, artisan)
+        file_cache = base / "storage/framework/cache/data"
+        assert any(file_cache.rglob("*.record"))
+        artisan("cache:clear")
+        assert not any(file_cache.rglob("*.record"))
+        artisan("queue:work", "database", "--stop-when-empty", "--sleep=0")
         with closing(sqlite3.connect(db)) as connection:
+            assert connection.execute("SELECT count(*) FROM cache").fetchone() == (0,)
             assert connection.execute("select count(*) from migrations").fetchone() == (3,)
+        print("SQLite queue with file cache PASS")
         assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"
 
 
