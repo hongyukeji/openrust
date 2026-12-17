@@ -55,9 +55,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         })
         .to_string(),
     )?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let initialize_calls = Arc::new(AtomicUsize::new(0));
     let observed = initialize_calls.clone();
     app.app().make::<Factory>().await?.fake(move |request: &Request| {
@@ -395,9 +393,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=cost-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=ocp_\n",
     )?;
     let mut app = background_app_with_schedule(&env_file, &database, true)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
@@ -749,9 +745,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         ),
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let mut kernel = app.http_kernel();
     kernel.bootstrap().await?;
     let kernel = Arc::new(kernel);
@@ -2141,7 +2135,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 "url":"https://alpha-bridge.fixture.invalid/v1","key_env":"OPENAI_API_KEY"});
             values.insert("ai".into(), ai);
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
-                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"xsb_","prefix_indexes":true}),
+                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"xsb_","prefix_indexes":true,"search_path":"xsb_"}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xsb_"}),
                 _ => json!({"driver":"sqlite","database":path.join("search.sqlite")}),
             };
@@ -2153,9 +2147,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         app.root().join(".env.testing"),
         "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_AMBIGUOUS=ambiguous-caller\nCALLER_SEARCH_BUDGET=search-budget-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\nOPENAI_API_KEY=fixture\nOPENAI_URL=https://alpha.fixture.invalid/v1\n",
     )?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let factory = app.app().make::<openrust::http::client::Factory>().await?;
     let attempts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counter = attempts.clone();
@@ -3137,9 +3129,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         ),
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let mut kernel = app.http_kernel();
@@ -3909,9 +3899,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
         "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=igt_\nIMAGE_TASK_FIXTURE=true\n",
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let db = app
         .app()
         .make::<openrust::database::DatabaseManager>()
@@ -4043,9 +4031,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         ),
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     for (path, payload) in [
         (
             "/v1/images/generations/async",
@@ -4747,9 +4733,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         ),
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let path = "/v1/images/edits/async";
     let token = "Bearer first-caller";
     let impossible = send(
@@ -5022,9 +5006,7 @@ async fn async_image_task_downloads_over_https() -> TestResult {
         ),
     )?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let token = Some("Bearer first-caller");
     let accepted = send(
         &mut app,
@@ -5355,9 +5337,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     };
     fs::write(&env_file, environment)?;
     let mut app = background_app(&env_file, &database)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_fixture(&mut app).await?;
     let token = "Bearer first-caller";
     let read_stream = |bytes: &[u8]| -> Vec<Value> {
         std::str::from_utf8(bytes)
@@ -6564,6 +6544,30 @@ async fn verify_billing_period(
     Ok(())
 }
 
+async fn migrate_fixture(app: &mut TestApp) -> TestResult {
+    app.boot().await?;
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(Some("fixture"))?;
+    if db.get_driver_name() == "pgsql" {
+        // 每个场景独享显式索引名，子进程通过相同的 search_path 读取迁移结果。
+        let schema = db.get_table_prefix();
+        assert!(
+            !schema.is_empty()
+                && schema
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        );
+        db.unprepared(&format!("CREATE SCHEMA {schema}")).await?;
+    }
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    Ok(())
+}
+
 fn background_app(
     env_file: &std::path::Path,
     database: &std::path::Path,
@@ -6655,8 +6659,11 @@ fn background_app_with_schedule(
             let external_database = env.get("TEST_POSTGRES_URL").map(|url| ("pgsql", url))
                 .or_else(|| env.get("TEST_MYSQL_URL").map(|url| ("mysql", url)));
             let connection = match external_database {
-                Some((driver, url)) => json!({"driver":driver,"url":url,
-                    "prefix":env.get("BACKGROUND_TEST_PREFIX"), "prefix_indexes": driver == "pgsql"}),
+                Some(("pgsql", url)) => {
+                    let prefix = env.get("BACKGROUND_TEST_PREFIX").unwrap_or("rws_");
+                    json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true,"search_path":prefix})
+                }
+                Some((driver, url)) => json!({"driver":driver,"url":url,"prefix":env.get("BACKGROUND_TEST_PREFIX")}),
                 None => json!({"driver":"sqlite","database":env.get("BACKGROUND_TEST_DATABASE").map_or_else(|| base.join("background.sqlite"), std::path::PathBuf::from)}),
             };
             values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
@@ -8283,7 +8290,7 @@ async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> Test
                     }
                     let prefix = format!("rt_{profile}_");
                     let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
-                        (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true}),
+                        (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true,"search_path":prefix}),
                         (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                         _ => json!({"driver":"sqlite","database":base.join("storage-profile.sqlite")}),
                     };
@@ -8292,9 +8299,7 @@ async fn storage_profiles_gate_runtime_before_querying_disabled_tables() -> Test
                 })
         })?;
         fs::File::create(app.root().join("storage-profile.sqlite"))?;
-        app.artisan(["migrate", "--force"])
-            .await
-            .assert_successful();
+        migrate_fixture(&mut app).await?;
         let db = app
             .app()
             .make::<DatabaseManager>()
