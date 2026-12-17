@@ -16,6 +16,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+`c4e8a82c3` 的 Rust 1.99.0 默认独立 Release 制品已生成本地 `openrust-0.0.0-windows-x64.zip`，SHA-256 为 `c49f0f887740a0ea55f827f882664046725ba66215c89ee163068f52335bc832`。守卫 `rel-win-x64-zip-licenses-c4e8` 复核根许可、第三方声明和 Rust 标准库版权报告均与原件逐字节一致。守卫 `rel-win-x64-zip-smoke-c4e8` 从 ZIP 解包后，在独立工作目录和仅含 System32 的进程 PATH 下通过 SQLite 迁移与重跑、Artisan、数据库 Worker 重启、配置与路由缓存、HTTP 及两次 Ctrl+C 关停。归档和日志 `zip-smoke.log` 位于 `target/tmp/rel-win-x64-c4e8a82c3/`。独立无工具链主机、Windows 服务管理器和最终候选复验仍开放。
+
 主线 `bf4e7da42` 加本批测试改动，经守卫 `rel-v01-zip-cache` 运行 `tests/release_app_smoke.py --zip <归档>`。同一历史归档先无缓存运行并通过 Ctrl+C 关停，再从独立工作目录生成配置和路由缓存。缓存写入解包目录，重启后首页和健康路由均返回 200，未知 API 的 GET 与 POST 均返回 JSON 404。清除两类缓存后，路由清单与启动前一致，SQLite 仍可读取三条迁移记录。
 
 在 `0c6ea8445` 加本批测试改动上，经守卫 `rel-v01-zip-shutdown` 从同一个解包目录连续启动同一默认归档的应用两次。两次均通过首页、健康路由及未知 API GET、POST 断言。每次向独立 Windows 控制台发送 Ctrl+C，进程均以状态 0 退出。第二次关停后，SQLite 迁移账本仍可读取且保留三条记录。服务管理器及最终候选仍随发布矩阵验收。

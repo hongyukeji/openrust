@@ -695,7 +695,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 [REL-V01 预检](audits/08-04/docker.md#rel-v01-preflight)已核对 Compose 三种后端配置以及 Linux x86_64 默认与历史九扩展的锁定依赖图。最终部署组合仍待冻结，原生 Linux 主机及其 Docker 权限为运行验收恢复条件。
 
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
-- [ ] **最终 Windows 矩阵**。P0-10 使用原生 NTFS 和对应架构工具链，覆盖 x64 与 ARM64 真实终端、服务、Docker 后端。复用[旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
+- [ ] **最终 Windows 矩阵**。`c4e8a82c3` 的 Windows x64 默认 ZIP 已通过[解包运行和许可复查](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。P0-10 继续使用原生 NTFS 和对应架构工具链，覆盖最终候选的 x64 与 ARM64 真实终端、服务、Docker 后端。复用[旧平台记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
 - [ ] **最终分发批准**：确定发布版本与目标硬件、复核实际交付物的依赖许可和升级说明，完成用户验收后，再按明确授权改版本、打 tag、推送、创建 Release 或部署。当前 `0.0.0` 仍为开发版本，本地验收不代表已发布。
 
 <a id="webhook-recovery-handoff"></a>
