@@ -48,6 +48,21 @@ def target_entries(root, names):
                     pending.append(path)
 
 
+def is_docs_site(marker):
+    try:
+        data = json.loads(marker.read_bytes())
+    except (UnicodeError, ValueError):
+        return False
+    if data == {'site': 'openrust-docs'}:
+        return True
+    if not isinstance(data, dict) or data.keys() != {'site', 'versions', 'version'}:
+        return False
+    versions = data['versions']
+    return (data['site'] == 'openrust-docs' and isinstance(versions, list) and bool(versions)
+            and all(isinstance(name, str) and name for name in versions)
+            and (data['version'] is None or data['version'] in versions))
+
+
 class Project:
     def __init__(self, root, free=None, active=None):
         self.root = Path(root).resolve()
@@ -192,7 +207,7 @@ class Project:
                     path = entry.parent
                     if (entry.name == 'docs-site.json' and entry.is_file()
                             and path != guard.parent and path.is_relative_to(guard.parent)
-                            and entry.read_bytes() == b'{"site":"openrust-docs"}\n'
+                            and is_docs_site(entry)
                             and all((path / name).is_file() for name in ('index.html', 'hashmap.json'))
                             and (path / 'assets').is_dir()
                             and not any(profile.is_relative_to(path) for profile in profiles)):

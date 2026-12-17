@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import signal
@@ -64,9 +65,24 @@ class BuildGuardTest(unittest.TestCase):
         for name in ('index.html', 'hashmap.json', 'docs-site.json'):
             (isolated_docs / name).touch()
         (isolated_docs / 'docs-site.json').write_bytes(b'{"site":"openrust-docs"}\n')
+        versioned_docs = isolated_docs.with_name('versioned')
+        for version, directory in [(None, versioned_docs), ('0.x', versioned_docs / '0.x')]:
+            (directory / 'assets').mkdir(parents=True)
+            for name in ('index.html', 'hashmap.json'):
+                (directory / name).touch()
+            (directory / 'docs-site.json').write_text(json.dumps({
+                'site': 'openrust-docs', 'versions': ['main', '0.x'], 'version': version,
+            }), encoding='utf-8')
         incomplete_docs = isolated_docs.with_name('source')
         incomplete_docs.mkdir()
         (incomplete_docs / 'docs-site.json').touch()
+        unrelated_docs = isolated_docs.with_name('unrelated')
+        (unrelated_docs / 'assets').mkdir(parents=True)
+        for name in ('index.html', 'hashmap.json'):
+            (unrelated_docs / name).touch()
+        (unrelated_docs / 'docs-site.json').write_text(json.dumps({
+            'site': 'openrust-docs', 'versions': ['main', '0.x'], 'version': '1.x',
+        }), encoding='utf-8')
         temporary = self.root / 'target/tmp/workflow'
         with self.project.test_scratch(temporary) as scratch:
             (scratch / 'sqlite.db').touch()
@@ -77,7 +93,9 @@ class BuildGuardTest(unittest.TestCase):
         self.assertFalse(self.artifact.exists())
         self.assertFalse(docs.exists())
         self.assertFalse(isolated_docs.exists())
+        self.assertFalse(versioned_docs.exists())
         self.assertTrue((incomplete_docs / 'docs-site.json').exists())
+        self.assertTrue((unrelated_docs / 'docs-site.json').exists())
         self.assertFalse((scratch / 'sqlite.db').exists())
         self.assertEqual(event['test_outputs'], [str(scratch.relative_to(self.root))])
         self.assertEqual(self.lock.stat().st_ino, inode)
