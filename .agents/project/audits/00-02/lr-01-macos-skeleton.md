@@ -35,6 +35,8 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 
 ## 2026-12-17 macOS 可选扩展依赖边界
 
+框架 `search` 和 `search_write_sync`、Scout `integration` 定向通过 SQLite 8 项、MySQL 8.4.13 共 7 项、PostgreSQL 18.7 共 10 项。将 `python3 -B tests/search_database_acceptance.py <mysql 或 pgsql> <search> <search_write_sync> <integration>` 交给对应独立数据库夹具，三个测试程序使用绝对路径。覆盖 HTTP 排序分页、索引、模型写入、事务回滚、软删除与队列重载。PostgreSQL 原生驱动曾无法读取 `tsvector`，修复后逐行与 `tsvectorsend()` 比对，并验证 SQL NULL。
+
 单开 `sqs` 时，`tests/sqs_acceptance.py` 接收 `queues` 测试程序的绝对路径，在独立 ElasticMQ 1.6.15 上通过 HTTP 派发、Worker 重试窗口和批次过期测试。`cloud` 与 `queue_worker` 按 `sqs` 筛选另通过 3 和 1 项，覆盖协议、部分拒绝和关停交接。单开 `image` 的 `image_limits` 通过 4 项，启用 `avif` 的 `images` 通过 28 项。
 
 `f4fcc7bdf` 后使用 `cargo test --locked -p openrust-framework --features s3 --test filesystem_s3 --no-run` 生成独立测试程序。经守卫执行 `python3 -B tests/s3_acceptance.py <可执行文件>`，SeaweedFS 上的 7 项全部通过。每次启动独立服务，随机凭据和独立桶覆盖上传路径、流式读写、失败清理、允许和禁止 ACL、时间参数、预签名 URL 及临时来源的路径和版本。

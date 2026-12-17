@@ -795,6 +795,7 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
         Type::FLOAT8 => map(row, index, Value::Real),
         Type::NUMERIC => map(row, index, |value: Numeric| Value::Text(value.into_text())),
         Type::BYTEA => map(row, index, Value::Bytes),
+        Type::TS_VECTOR => map(row, index, |value: TsVector| Value::Bytes(value.0)),
         Type::TEXT_ARRAY | Type::VARCHAR_ARRAY => map(row, index, |items: Vec<Option<String>>| {
             Value::Json(items.into())
         }),
@@ -825,6 +826,19 @@ pub(super) fn decode_text(row: &NativeRow, index: usize) -> DatabaseResult<Value
     row.try_get::<_, Option<PostgresText>>(index)
         .map(|value| value.map_or(Value::Null, |value| Value::Text(value.0)))
         .map_err(|source| error("decode", source))
+}
+
+// 保留全文检索向量的原始二进制表示，包括词位和权重。
+struct TsVector(Vec<u8>);
+
+impl<'a> FromSql<'a> for TsVector {
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::TS_VECTOR
+    }
+
+    fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Ok(Self(raw.to_vec()))
+    }
 }
 
 struct PgTemporal(String);

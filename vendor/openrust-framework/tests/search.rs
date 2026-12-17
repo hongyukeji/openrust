@@ -1831,15 +1831,21 @@ async fn postgres_uses_gin_and_ranks_before_pagination() {
     };
     let stored_rows = db
         .table("articles")
+        .select_raw(
+            "search_terms, tsvectorsend(search_terms) as expected, null::tsvector as missing",
+            vec![],
+        )
         .where_full_text_with(&["search_terms"], "runs", stored)
         .get_rows()
         .await
         .unwrap();
     assert_eq!(stored_rows.len(), 3);
-    assert!(matches!(
-        stored_rows[0].get("search_terms"),
-        Some(Value::Bytes(_))
-    ));
+    for row in &stored_rows {
+        let terms = row.get("search_terms");
+        assert!(matches!(terms, Some(Value::Bytes(bytes)) if !bytes.is_empty()));
+        assert_eq!(terms, row.get("expected"));
+        assert_eq!(row.get("missing"), Some(&Value::Null));
+    }
     schema.drop_if_exists("articles").await.unwrap();
 }
 
