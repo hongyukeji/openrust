@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+P0-08 在 Windows x64 MSVC 使用 Rust 1.100.0 对 `84b9b74338834f04d6d37779483860062eacb2d9` 的隔离快照执行默认功能下的工作区全目标严格 Clippy。`rel-v01-clippy-84b9b7433` 守卫内运行 `cargo +stable clippy --workspace --all-targets --locked --jobs 4 -- -D warnings`，14 分 22 秒退出 0。日志 `target/tmp/rel-v01-clippy-84b9b7433/clippy.log`。最终候选和完整预设仍按发布矩阵复验。
+
 P0-08 在 Windows x64 从 `84b9b74338834f04d6d37779483860062eacb2d9` 的 Git 归档复核格式。Rust 1.100.0 经守卫 `rel-v01-fmt-84b9b7433` 按 edition 分批运行 `rustfmt --check`，38 个工作区成员的 847 个 edition／目标路径组合通过。锁文件摘要为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`。日志 `target/tmp/rel-v01-clippy-84b9b7433/fmt.log`。
 
 从 `e8f3ca6ba` 的 Debian Bookworm amd64 Release 镜像提取 `standalone` 程序，与同一源码快照的运行资源和许可组成独立 tar.gz。归档 SHA-256 为 `957c5d621034a16c0333af9ad583340f6848a7b99cc13f29156d686f486d3781`，ELF SHA-256 为 `3d9ba722b8e8ee364d077c3839783e940debfedbbc41ac9bb6782db4c3d7359c`。Debian Bookworm 的无 Cargo 容器使用 glibc 2.36 执行归档解出的程序，通过 SQLite 迁移重跑、Artisan、数据库 Worker、缓存、HTTP 和两轮 SIGTERM。WSL2 Ubuntu 24.04 的归档冒烟另验带空格路径搬迁。Debian 夹具首次因临时挂载不可执行而退出，显式使用可执行挂载后通过。归档及日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/`。最终候选和原生 Linux 主机仍按 P0-09 复验。
