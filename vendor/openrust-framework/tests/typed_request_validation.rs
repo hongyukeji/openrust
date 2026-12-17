@@ -54,6 +54,72 @@ async fn owned_request(Params(id): Params<u32>, input: ValidRequest<StorePost>) 
     Json(json!({"id": id, "title": post.title}))
 }
 
+#[tokio::test]
+async fn owned_validation_returns_the_web_session_after_dispatch() {
+    use openrust::{contracts::session::Session as _, testing::MakesHttpRequests};
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","key":"a".repeat(32)}),
+                    ),
+                    (
+                        "session".into(),
+                        json!({"driver":"array","cookie":"owned_session"}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router
+                    .post("/submit", |input: ValidRequest<StorePost>| async move {
+                        let (post, mut request) = input.into_parts();
+                        request.session_mut()?.put("title", json!(post.title))?;
+                        Ok::<_, HttpError>("saved")
+                    })
+                    .middleware_name("precognitive");
+                router.get("/read", |session: openrust::session::Session| async move {
+                    session.get::<String>("title").unwrap_or_default()
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let submit = |title: &str| {
+        MakesHttpRequests::post(app, "/submit")
+            .header("accept", "application/json")
+            .json(json!({"title":title,"count":1,"published":true}))
+    };
+    let saved = submit("First").await;
+    saved.assert_ok().assert_session_has("title", "First");
+    submit("Preview")
+        .with_cookies_from(&saved)
+        .header("precognition", "true")
+        .await
+        .assert_status(204)
+        .assert_header("precognition-success", "true");
+    submit("x")
+        .with_cookies_from(&saved)
+        .await
+        .assert_status(422);
+    MakesHttpRequests::get(app, "/read")
+        .with_cookies_from(&saved)
+        .await
+        .assert_ok()
+        .assert_content("First");
+    let updated = submit("Second").with_cookies_from(&saved).await;
+    updated.assert_ok();
+    MakesHttpRequests::get(app, "/read")
+        .with_cookies_from(&updated)
+        .await
+        .assert_ok()
+        .assert_content("Second");
+}
+
 struct BorrowedReply {
     post: StorePost,
 }
