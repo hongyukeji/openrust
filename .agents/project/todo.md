@@ -11,7 +11,7 @@
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
 | P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | macOS 和 Windows x64 有分段结果，缺 Linux 及最终组合 | [最低工具链](audits/rel-v01-msrv.md) |
 | P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | Windows x64 分段通过，WSL2 默认组合复验 26 项通过，完整预设和最终候选待复验 | [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
-| P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | 三库和部分 TLS 已验，Unix 与切换待验 | [数据库接续](#数据库与运行环境) · [驱动证据](audits/rel-v01-msrv.md) |
+| P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | WSL2 已验两库主从提升、常驻 HTTP 会话及 Artisan 三路径，继续最终矩阵 | [数据库接续](#数据库与运行环境) · [驱动证据](audits/rel-v01-msrv.md) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | Windows x64 完整制品双账号会话隔离、跨副本注销及改密失效通过，WSL2 文件、SQLite 和 Redis 会话断连恢复及三库 HTTP 授权通过，最终组合待复验 | [认证任务](#2-lr-02-http认证验证与测试) · [最低工具链](audits/rel-v01-msrv.md) |
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树及 5 组反向检查通过，逐包运行仍待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/driver_extensions_acceptance.py) |
@@ -307,7 +307,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：验证 Connection::transaction、transaction_boxed、SQLite schema:dump 和活动日志消费者，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收开启事务并发失败、异驱动错误隔离、保存点重试边界和提交后错误，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 SQL 字面量的三库往返、输入拒绝与 Schema 二进制默认值，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：SQLite 已实测连接 close、disconnect、purge 和管理器 shutdown。MySQL 已实测服务端断连和活动事务期间重连。PostgreSQL 已实测空闲及事务内服务端断连、回滚、新会话恢复，以及运维主备切换后常驻 HTTP 进程的数据库会话和 Artisan 迁移。继续验证配置快照、写库版本和 MySQL 主从切换。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
+- [ ] LR-03：SQLite 已实测连接 close、disconnect、purge 和管理器 shutdown。MySQL 与 PostgreSQL 已实测服务端断连和主从提升，覆盖常驻 HTTP 的原数据库会话及 Artisan 迁移。继续验证配置快照和写库版本。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证普通游标首次响应前后失败、事务中途失败和 PostgreSQL 跨批取行错误定位，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收类型化诊断、执行失败与绑定隐藏，包括 SQL Server 的连接和事务。见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证事务控制语句的 QueryInfo 通知、两级查询监听、事务前置钩子和事件消费者，见 [查询账本](audits/02-04/README.md)。
