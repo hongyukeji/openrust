@@ -1,5 +1,7 @@
 # LR-01 P2 macOS 默认骨架验收
 
+P0-02 在 Windows x64 MSVC 从 `7e1cb266f145604b3f9cf570d59d634074ff88b0` 的独立 Git 归档，以 Rust 1.99.0 运行 `cargo test --locked --config profile.dev.debug=0 -p openrust --test configuration_cache --test local_startup_callbacks --test deferred_lifecycle --jobs 4`。Cargo.lock SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。配置缓存 2 项、启动回调 3 项、延迟 Provider 18 项全部通过。覆盖真实 Artisan 和 HTTP 的缓存快照、显式环境覆盖与清除、非 Send 回调、按需工厂、并发解析、启动失败与取消、不同应用隔离以及 HTTP 错误脱敏。守卫 `rel-win-p0-02-7e1cb266f`，日志位于 `target/tmp/rel-win-p0-02-7e1cb266f/test.log`。完整预设与最终候选仍按发布矩阵复验。
+
 Windows x64 `803ba3d61` ZIP 与 WSL2 x86_64 `e8f3ca6ba` Bookworm tar.gz 的默认独立应用均通过 Artisan 退出码复验。`help migrate --format=md` 返回 0，未知命令返回 1，未知选项及非交互命令缺少必填参数均返回 2。扩展后的 `tests/release_app_smoke.py` 在两平台完整退出 0，日志为对应归档目录中的 `cli-status.log`。
 
 ## 2026-12-17 日志刷新与命令断管

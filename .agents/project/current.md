@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-02 在 Windows x64 使用 `7e1cb266f`、Rust 1.99.0 和锁定依赖通过 23 项配置缓存、启动回调与延迟 Provider 回归。完整预设和最终候选仍待复验。见[骨架验收账本](audits/00-02/lr-01-macos-skeleton.md)。
+
 P0-11 从 `0c66fb9cc` 重建三语站点。两个部署前缀均通过版本菜单、Artisan 退出码说明及全导航锚点检查。见[文档导航账本](audits/laravel-rust-navigation.md)。
 
 LR-01 的 Artisan 退出码说明已用 Windows x64 与 WSL2 x86_64 独立制品复验。帮助、未知命令和参数解析错误分别返回 0、1 和 2。见[骨架验收账本](audits/00-02/lr-01-macos-skeleton.md)。
