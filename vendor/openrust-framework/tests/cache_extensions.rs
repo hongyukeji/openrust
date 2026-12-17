@@ -13,6 +13,62 @@ use serde_json::json;
 use std::time::Duration;
 
 #[tokio::test]
+async fn malformed_values_stay_on_the_primary_until_rebuilt() -> openrust::Result<()> {
+    use cache::Store;
+    let primary = MemoryStore::default();
+    let driver = primary.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({
+                        "default":"chain", "prefix":"probe:", "stores":{
+                            "chain":{"driver":"failover","stores":["primary","backup"]},
+                            "primary":{"driver":"raw"},"backup":{"driver":"array"}
+                        }
+                    }),
+                )]
+                .into())
+            })
+            .with_services(move |services| {
+                services
+                    .cache()
+                    .extend("raw", move |_, _| std::future::ready(Ok(driver.clone())));
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let ttl = Duration::from_secs(60);
+    primary.put("probe:broken", "[".into(), ttl).await?;
+    app.app()
+        .scope(async {
+            let backup = cache::store("backup")?;
+            backup.put("broken", 99, ttl).await?;
+            let chain = cache::store("chain")?;
+            chain.put("good", 1, ttl).await?;
+            assert!(chain.get::<i64>("broken").await.is_err());
+            assert!(chain.many::<i64>(["good", "broken"]).await.is_err());
+            assert!(chain.pull::<i64>("broken").await.is_err());
+            assert_eq!(primary.get("probe:broken").await?.as_deref(), Some("["));
+            assert_eq!(
+                chain.remember("broken", ttl, || async { Ok(42) }).await?,
+                42
+            );
+            assert_eq!(primary.get("probe:broken").await?.as_deref(), Some("42"));
+            assert_eq!(
+                chain.many::<i64>(["good", "broken"]).await?,
+                [Some(1), Some(42)]
+            );
+            assert_eq!(chain.pull::<i64>("broken").await?, Some(42));
+            assert_eq!(chain.get::<i64>("broken").await?, None);
+            assert_eq!(backup.get::<i64>("broken").await?, Some(99));
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn timed_out_operations_leave_one_driver_for_the_other_waiters() -> openrust::Result<()> {
     use tokio::{sync::Notify, time::timeout};
     let ttl = Duration::from_secs(30);
