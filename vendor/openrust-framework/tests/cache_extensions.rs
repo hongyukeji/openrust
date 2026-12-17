@@ -13,6 +13,77 @@ use serde_json::json;
 use std::time::Duration;
 
 #[tokio::test]
+async fn shared_string_driver_isolates_batches_swaps_and_restored_locks() -> openrust::Result<()> {
+    use openrust::cache::{ErasedStore, Value};
+    let backend = MemoryStore::default();
+    let raw: &dyn ErasedStore = &backend;
+    let shared = backend.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "cache".into(),
+                    json!({"default":"first","prefix":"one:","stores":{
+                        "first":{"driver":"custom"},"second":{"driver":"custom","prefix":"two:"}
+                    }}),
+                )]
+                .into())
+            })
+            .with_services(move |services| {
+                services.cache().extend("custom", move |_, _| {
+                    let store = shared.clone();
+                    async move { Ok(store) }
+                });
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let manager = cache::manager()?;
+            let first = manager.store("first")?;
+            let second = manager.store("second")?;
+            let ttl = Duration::from_secs(30);
+            first.put_many([("a", 1), ("b", 2)], ttl).await?;
+            second.put_many([("a", 3), ("b", 4)], ttl).await?;
+            let source = manager.store(Some("first"))?.get_store();
+            let expected = Value::from(1);
+            let updated = Value::from(5);
+            assert!(
+                source
+                    .compare_and_swap("a", Some(&expected), &updated, ttl)
+                    .await?
+            );
+            assert!(
+                !source
+                    .compare_and_swap("a", Some(&expected), &expected, ttl)
+                    .await?
+            );
+            assert_eq!(raw.get("one:a").await?.as_deref(), Some("5"));
+            assert_eq!(raw.get("two:a").await?.as_deref(), Some("3"));
+            assert_eq!(first.many::<i64>(["b", "a"]).await?, [Some(2), Some(5)]);
+            assert_eq!(second.many::<i64>(["b", "a"]).await?, [Some(4), Some(3)]);
+            let left = first.lock("a", ttl);
+            let right = second.lock("a", ttl);
+            assert!(left.acquire().await?);
+            assert!(right.acquire().await?);
+            assert_eq!(
+                raw.lock_owner("one:a").await?.as_deref(),
+                Some(left.owner())
+            );
+            assert_eq!(
+                raw.lock_owner("two:a").await?.as_deref(),
+                Some(right.owner())
+            );
+            assert!(!second.restore_lock("a", left.owner()).release().await?);
+            assert!(first.restore_lock("a", left.owner()).release().await?);
+            assert!(right.release().await?);
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn memory_sweeps_expired_entries_and_preserves_live_leases_across_flush()
 -> openrust::Result<()> {
     use openrust::cache::Store;
