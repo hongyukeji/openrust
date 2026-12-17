@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，主线 `f7894eab5` 在 x86_64 WSL2 用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-ai-msrv-retry` 运行 `cargo test --locked -p openrust-ai --test conversations --test tools --jobs 4`。`conversations` 3 项与 `tools` 36 项通过，覆盖 HTTP 消费者替换会话存储、会话归属与分页、工具协议和失败处理。本批供应商响应来自测试夹具。首轮 WSL 构建镜像空间耗尽，停止后在构建守卫内清理 3,524,978,240 字节旧测试可执行文件，重跑退出码 0。日志 `target/tmp/rel-v01-linux-tools/ai-msrv-retry.log`。
+
 2026-12-17，基于 `db166fdea`，WSL2、Rust 1.99.0 及锁定依赖通过连接配置快照与写库版本回归。守卫 `rel-v01-database-snapshot` 共 5 项通过。SQLite 实测运行时替换默认连接后，新句柄读取新配置，旧句柄仍持有原快照。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 分别实测读端不可用时普通查询报错，`server_version()` 仍返回与显式写连接一致的版本。三库的类型化查询入口也通过。日志 `target/tmp/rel-v01-linux-tools/database-snapshot.log`。
 
 2026-12-17，基于 `5f5d24324`，WSL2 使用 Rust 1.99.0、锁定依赖和隔离 Docker MySQL 8.4.13 双节点通过主从提升。旧主写入迁移、数据库会话及探针记录后，备库确认追平 GTID。停止旧主、解除备库只读并切换原写端地址后，同一 HTTP 进程使用原 Cookie 更新了同一会话行，Artisan 迁移状态、回滚和重跑均通过，复制的探针数据保留。构建守卫内先运行 `cargo build --locked -p openrust --bin main --jobs 4`，再运行 `python3 -B tests/postgres_promotion_acceptance.py --backend mysql`。同一脚本默认 PostgreSQL 18.7 路径也通过。日志位于 `target/tmp/rel-v01-linux-tools/` 下的 `mysql-promotion.log` 和 `postgres-promotion.log`。

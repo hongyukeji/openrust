@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-01 的 AI `conversations` 与 `tools` 在 WSL2 使用 Rust 1.99.0 与锁定依赖通过 39 项，最低工具链专项已记账。见[最低工具链账本](audits/rel-v01-msrv.md)。
+
 P0-03 已在 WSL2 以 Rust 1.99.0 补验 SQLite 连接配置快照及 MySQL、PostgreSQL 的写库版本。读端不可用时，两个网络驱动均从显式写端读取版本。三库共 5 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-03 已补验 MySQL 8.4.13 GTID 主从提升和 PostgreSQL 18.7 流复制主备提升。同一 HTTP 进程通过原写端地址及原 Cookie 更新新主库中的同一会话，Artisan 迁移状态、回滚和重跑均通过。继续连接配置快照、写库版本与最终候选验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
