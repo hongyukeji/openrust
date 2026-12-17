@@ -14,7 +14,7 @@
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | WSL2 已验两库主从提升、常驻 HTTP 会话及 Artisan 三路径，继续最终矩阵 | [数据库接续](#数据库与运行环境) · [驱动证据](audits/rel-v01-msrv.md) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | Windows x64 完整制品双账号会话隔离、跨副本注销及改密失效通过，WSL2 文件、SQLite 和 Redis 会话断连恢复及三库 HTTP 授权通过，最终组合待复验 | [认证任务](#2-lr-02-http认证验证与测试) · [最低工具链](audits/rel-v01-msrv.md) |
-| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树及 5 组反向检查通过，逐包运行仍待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/driver_extensions_acceptance.py) |
+| P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/driver_extensions_acceptance.py) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | macOS 和 Windows x64 完整安装已验，WSL2 干净首装、故障恢复和安装重跑已验，最终候选及适用升级路径待验 | [安装账本](audits/00-03/init-full.md) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | Windows x64 工作区格式和严格 Clippy 已有阶段结果，待冻结候选并完成矩阵回归 | [最低工具链账本](audits/rel-v01-msrv.md) · [历史回归](audits/project-validation-2026-11-23.md) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | WSL2 默认独立 Release 和 Docker Desktop amd64 默认镜像冒烟通过，原生主机与最终交付组合待验 | [最低工具链](audits/rel-v01-msrv.md) · [镜像验收](audits/08-04/docker.md) |
@@ -57,7 +57,7 @@ P3 表示需要外部配合，可提前准备。未选入的可选服务不阻�
 
 LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.md#骨架与工具链)。新结论写入[骨架账本](audits/00-02/lr-01-macos-skeleton.md)或[完整安装账本](audits/00-03/init-full.md)。
 
-- [ ] LR-01-B / LR-01-B3 按需编译与依赖审计。复用 B1、B2 的 Fortify 与 AI 图片边界证据。依照[已定开关约定](conventions.md#可选扩展与驱动)检查 S3、SES、SESv2、DynamoDB、SQS 和共用 SDK，Redis、gRPC/Tonic、Image、AVIF/ravif/rav1e、Search 核心与 Scout。逐包确认普通树及反向依赖、关闭时无服务访问、单开及完整组合的实际消费者。
+- [x] LR-01-B3 [可选驱动依赖树、默认关闭、单开和组合消费者](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-macos-可选扩展依赖边界)。macOS 本地组合通过 75 项，最终发布平台复验归 LR-01-F。
 - [x] LR-01-C SMS 独立扩展。通过 `openrust-sms` 装配，默认不启用。已验启用及关闭、SQLite 数据库队列配文件缓存、无 Redis 的独立 Worker、重放防重和完整安装预览。未重跑的数据库、Redis 集群和发布平台矩阵见[短信账本](audits/06-06/sms-refactor.md)。
 - [ ] LR-01-D 安装与扩展清单。沿用[既定规范](conventions.md#可选扩展与驱动)。43 项预设的安装、逆向关闭编译及重跑已有证据。B、C 变更后复核交互选择、完整预设、三语说明及生成源码不含 feature 分支，最终安装归 P0-07。
 - [ ] LR-01-E 启动回调。同步构造、非 Send 回调及 Artisan 环境选择已通过 macOS 定向验收。延迟 Provider 启动配置和按需工厂已通过 Windows x64 定向验收。持续验证候选组合的配置缓存及发布平台，见[骨架账本](audits/00-02/lr-01-macos-skeleton.md)。

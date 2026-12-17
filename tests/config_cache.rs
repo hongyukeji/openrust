@@ -33,6 +33,10 @@ impl AppRoot {
             .env_remove("APP_ENV")
             .env_remove("APP_NAME")
             .env_remove("APP_CONFIG_CACHE")
+            .env_remove("SESSION_DRIVER")
+            .env_remove("BROADCAST_QUEUE_CONNECTION")
+            .env_remove("MAIL_MAILER")
+            .env_remove("BCRYPT_ROUNDS")
             .env_remove(CLOUD_ENV);
         if let Some(path) = override_path {
             command.env("APP_CONFIG_CACHE", path);
@@ -63,6 +67,34 @@ fn success(result: Output) -> String {
 fn failed(result: Output) -> String {
     assert_eq!(result.status.code(), Some(1));
     String::from_utf8(result.stderr).unwrap()
+}
+
+#[test]
+fn failed_driver_boot_reports_the_section_and_never_publishes_a_cache() {
+    let root = AppRoot::new();
+    for (key, value, section) in [
+        ("SESSION_DRIVER", "missing-session", "会话"),
+        (
+            "BROADCAST_QUEUE_CONNECTION",
+            "missing-broadcast-queue",
+            "广播",
+        ),
+        ("MAIL_MAILER", "missing-mailer", "邮件"),
+        ("BCRYPT_ROUNDS", "2", "密码哈希"),
+    ] {
+        fs::write(root.0.join(".env"), format!("{key}={value}\n")).unwrap();
+        let result = root.run(&["config:cache"], None);
+        assert!(result.stdout.is_empty(), "{key}: {result:?}");
+        let diagnostic = failed(result);
+        assert!(
+            diagnostic.contains(&format!("{section}配置无效")),
+            "{key}: {diagnostic}"
+        );
+        assert!(!root.cache().exists(), "{key}");
+    }
+    fs::remove_file(root.0.join(".env")).unwrap();
+    success(root.run(&["config:cache"], None));
+    assert!(root.cache().is_file());
 }
 
 #[test]

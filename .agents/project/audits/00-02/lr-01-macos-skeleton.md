@@ -35,6 +35,10 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 
 ## 2026-12-17 macOS 可选扩展依赖边界
 
+`35751ce13` 后经守卫执行 `python3 -B tests/optional_driver_runtime.py`，在同一次 Cargo 构建中启用 `redis,s3,sqs,ses,sesv2,dynamodb,grpc,avif,search,scout`，其中 `avif` 启用 `image`。共通过 75 项，包含配置与缓存 6 项、Redis 6 项、DynamoDB 3 项、S3 7 项、SQS 及相关协议 5 项、gRPC 5 项、图片 32 项、邮件 3 项、Search 与 Scout 8 项。gRPC 子进程入口由父测试启动。使用本地容器和回环服务，发布平台和托管服务另验。
+
+单开 `redis` 时，将应用 `cache` 测试程序绝对路径传给 `tests/redis_cache_acceptance.py`，两个独立 Redis 实例通过 6 项。覆盖同实例别名拒绝清锁、独立实例清锁、旧持有者释放、缓存标签、并发名额和回调释放。默认与组合构建的 `config_cache` 各通过 5 项。会话驱动、广播队列、邮件器和 bcrypt 轮数配置错误时，`config:cache` 在标准错误标明配置类别，标准输出为空，退出 1，未生成缓存。移除错误配置后重跑成功。
+
 框架 `search` 和 `search_write_sync`、Scout `integration` 定向通过 SQLite 8 项、MySQL 8.4.13 共 7 项、PostgreSQL 18.7 共 10 项。将 `python3 -B tests/search_database_acceptance.py <mysql 或 pgsql> <search> <search_write_sync> <integration>` 交给对应独立数据库夹具，三个测试程序使用绝对路径。覆盖 HTTP 排序分页、索引、模型写入、事务回滚、软删除与队列重载。PostgreSQL 原生驱动曾无法读取 `tsvector`，修复后逐行与 `tsvectorsend()` 比对，并验证 SQL NULL。
 
 单开 `sqs` 时，`tests/sqs_acceptance.py` 接收 `queues` 测试程序的绝对路径，在独立 ElasticMQ 1.6.15 上通过 HTTP 派发、Worker 重试窗口和批次过期测试。`cloud` 与 `queue_worker` 按 `sqs` 筛选另通过 3 和 1 项，覆盖协议、部分拒绝和关停交接。单开 `image` 的 `image_limits` 通过 4 项，启用 `avif` 的 `images` 通过 28 项。
