@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+macOS 在 `0d3a1648c` 后通过守卫运行根包 `init` 31 项和三语内容检查，每种语言 117 个导航章节、119 个 Markdown 文件。`python3 -B tests/init_cancel.py <默认应用可执行文件>` 通过伪终端选择 gRPC、修改应用名并在确认时取消。命令退出 1，环境文件、清单和源码与原始字节一致，无新增路由，允许应用写入取消日志。
+
 同一 `d74cfa885` 验收完整退出 0。迁移持锁期间 `install:full` 退出 1 并报告已有迁移运行，释放锁后 `migrate --isolated=12` 成功。领取任务的 Redis Worker 被强制结束，重启后完成原任务。调度连续运行两次只写入一次执行标记。最终 `install:full` 重跑退出 0，隔离环境配置、Cargo 清单、定制路由和迁移文件列表均通过一致性检查。生成应用以 Rust 1.99.0 执行 `cargo check --locked -p openrust --no-default-features`，5 分 42 秒通过。构建、MySQL、Redis 容器与专用网络已回收。日志位于 `target/tmp/rel-v01-full-d74cfa885/`。
 
 清理后的干净快照 `d74cfa885` 在 Docker Desktop 的 Linux x86_64 运行器用 Rust 1.99.0 通过锁定编译和五条失败预检。`install:full` 首装退出 0，实际启用预期的 43 个 feature，覆盖 28 个官方可选依赖，`Cargo.lock` 摘要与冻结快照一致。隔离 MySQL 迁移、HTTP、Artisan、Redis Worker 自检及翻译入口通过。测试继续通过双副本共享会话、跨副本任务消费、头像清理和双因素认证，随后验证构建工具缺失时配置和定制路由仍可用。迁移持锁期间 `migrate --isolated=12` 按预期退出 12。完整安装重跑、Worker 强杀恢复和关闭默认 feature 后的编译仍待本轮结果。日志位于 `target/tmp/rel-v01-full-d74cfa885/`。
