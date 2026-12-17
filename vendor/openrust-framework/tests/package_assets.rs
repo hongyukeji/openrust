@@ -519,6 +519,70 @@ impl openrust::mail::Mailable for ContextMail {
 }
 
 #[tokio::test]
+async fn view_input_is_filtered_at_capture_time_without_consuming_the_body() {
+    struct Snapshot;
+    impl Engine for Snapshot {
+        fn render(&self, template: &Template<'_>) -> openrust::Result<Html> {
+            let input = template.old_input().unwrap();
+            if template.data()["loaded"] == true {
+                assert_eq!(
+                    json!(input),
+                    json!({"name":"body","users":[{"id":1}],"page":"2"})
+                );
+            } else {
+                assert!(input.is_empty(), "{input:?}");
+            }
+            Ok(Html::raw("verified"))
+        }
+    }
+    fn submission() -> http::Request<Body> {
+        http::Request::post("/after?page=2&name=query&password=query")
+            .header("content-type", "application/json")
+            .body(Body::from(json!({"name":"body","password":"hidden","users":[{"id":1,"pin":"secret","password":"nested"}]}).to_string())).unwrap()
+    }
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_exceptions(|exceptions| {
+                exceptions.dont_flash(["users.*.pin"]);
+            })
+            .with_views(|views, _| {
+                views.engine("snapshot", Snapshot);
+            })
+            .with_route_files(Routing::default().routes(|router: &mut Router| {
+                router.get("/before", || async {
+                    let mut request: Request = submission().into();
+                    let probe = view("probe", ()).with("loaded", false).with_input(&request);
+                    request.load_input().await?;
+                    assert_eq!(
+                        request.input(Some("password")).await?,
+                        Some(json!("hidden"))
+                    );
+                    Ok::<_, HttpError>(probe)
+                });
+                router.post("/after", |mut request: Request| async move {
+                    request.load_input().await?;
+                    Ok::<_, HttpError>(view("probe", ()).with("loaded", true).with_input(&request))
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let directory = app.root().join("resources/views");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("probe.snapshot"), "fixture").unwrap();
+    app.get("/before")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("verified");
+    app.call(submission())
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("verified");
+}
+
+#[tokio::test]
 async fn template_context_is_preserved_by_http_and_mail_consumers() {
     use openrust::{
         contracts::{foundation::Application as _, session::Session as _},
