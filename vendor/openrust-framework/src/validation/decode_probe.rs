@@ -37,7 +37,7 @@ pub struct InputProbe {
 }
 
 struct Selection {
-    patterns: regex::bytes::RegexSet,
+    patterns: super::rule_set::FieldSelection,
     prefix: String,
     limited: bool,
 }
@@ -67,7 +67,7 @@ impl InputProbe {
     pub(super) fn collect_selected<T: Validate>(
         data: &Data,
         json: bool,
-        patterns: regex::bytes::RegexSet,
+        patterns: super::rule_set::FieldSelection,
         numbers: &DeclaredNumbers,
         lists: &ListOrders,
     ) -> ValidationResult<Vec<DecodeFailure>> {

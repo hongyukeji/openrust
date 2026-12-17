@@ -1,5 +1,56 @@
 use super::{Rule, ValidationError, ValidationResult, path};
 
+#[derive(Clone)]
+pub(super) struct FieldSelection(std::sync::Arc<[u8]>);
+
+impl FieldSelection {
+    pub(super) fn is_match(&self, field: &[u8]) -> bool {
+        self.0.split(|&byte| byte == b',').any(|pattern| {
+            Self::matches_path(pattern, field)
+                || field
+                    .strip_suffix(b"\n")
+                    .is_some_and(|trimmed| Self::matches_path(pattern, trimmed))
+        })
+    }
+
+    fn matches_path(pattern: &[u8], field: &[u8]) -> bool {
+        let mut parts = field.split(|&byte| byte == b'.');
+        pattern.split(|&byte| byte == b'.').all(|segment| {
+            parts
+                .next()
+                .is_some_and(|part| Self::matches_segment(segment, part))
+        }) && parts.next().is_none()
+    }
+
+    fn matches_segment(pattern: &[u8], field: &[u8]) -> bool {
+        let (mut pattern, mut field) = (pattern, field);
+        let mut retry = None;
+        while !pattern.is_empty() || !field.is_empty() {
+            match (pattern.split_first(), field.split_first()) {
+                // 星号至少消耗一个字节，且只需回退到最后一个星号。
+                (Some((b'*', rest)), Some((_, tail))) => {
+                    pattern = rest;
+                    field = tail;
+                    retry = Some((rest, tail));
+                }
+                (Some((a, rest)), Some((b, tail))) if a == b => {
+                    pattern = rest;
+                    field = tail;
+                }
+                _ => {
+                    let Some((rest, [_, tail @ ..])) = retry else {
+                        return false;
+                    };
+                    pattern = rest;
+                    field = tail;
+                    retry = Some((rest, tail));
+                }
+            }
+        }
+        true
+    }
+}
+
 /// Field rules in declaration order.
 #[derive(Clone, Default)]
 pub struct RuleSet {
@@ -7,8 +58,8 @@ pub struct RuleSet {
     pub(super) expanded: bool,
     pub(super) aliases: Vec<(String, Vec<String>)>,
     pub(super) origins: std::collections::BTreeMap<String, String>,
-    pub(super) selections: std::collections::BTreeMap<String, Vec<regex::bytes::RegexSet>>,
-    pub(super) precognitive: Vec<(usize, regex::bytes::RegexSet)>,
+    pub(super) selections: std::collections::BTreeMap<String, Vec<FieldSelection>>,
+    pub(super) precognitive: Vec<(usize, FieldSelection)>,
 }
 
 impl RuleSet {
@@ -115,22 +166,7 @@ impl RuleSet {
     }
 
     pub(crate) fn precognitive(mut self, header: &[u8]) -> ValidationResult<Self> {
-        use std::fmt::Write;
-        let patterns = header.split(|byte| *byte == b',').map(|pattern| {
-            let mut regex = String::from(r"(?-u:\A(?:");
-            for byte in pattern {
-                if *byte == b'*' {
-                    regex.push_str("[^.]+");
-                } else {
-                    write!(&mut regex, "\\x{byte:02x}").expect("writing to a String");
-                }
-            }
-            // PHP's $ anchor also matches immediately before a final newline.
-            regex.push_str(r")(?:\n)?\z)");
-            regex
-        });
-        let patterns =
-            regex::bytes::RegexSet::new(patterns).map_err(|_| ValidationError::LimitsExceeded)?;
+        let patterns = FieldSelection(header.into());
         self.precognitive.push((self.fields.len(), patterns));
         Ok(self)
     }

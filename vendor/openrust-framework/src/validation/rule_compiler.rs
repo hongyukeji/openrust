@@ -131,7 +131,7 @@ impl Compiler<'_> {
         attribute: &str,
         origin: &str,
         rules: Vec<Rule>,
-        selections: &[regex::bytes::RegexSet],
+        selections: &[super::rule_set::FieldSelection],
     ) -> ValidationResult<()> {
         if let Some((_, current)) = self
             .output
@@ -169,7 +169,7 @@ impl Compiler<'_> {
         attribute: &str,
         origin: &str,
         rules: &[Rule],
-        selections: &[regex::bytes::RegexSet],
+        selections: &[super::rule_set::FieldSelection],
         depth: usize,
         master: &Data,
     ) -> ValidationResult<()> {
