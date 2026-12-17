@@ -1,6 +1,20 @@
 # LR-02 认证契约验收
 
+## 2026-12-18 模型提供器与重置令牌
+
+三库再以空 SQLite 库作为默认连接，仅在 `auth.providers.users.connection` 指定的 `fixture` 库建表，`mapped_provider` 均通过。重复页面标记见 `0ff67dda3`。`06765329c` 保留应用错误里的验证字段与表单错误袋，显式指定 409 时仍返回 409。Rust 1.99.0 下 `typed_form_errors`、`native_error`、`exception_rendering`、`password_reset` 和 `error_conversions` 共 55 项通过。`eadc0a933` 后补跑 `database_time_boundary`、`model_fields` 和新增显式状态断言的 `typed_form_errors`，共 11 项通过。
+
+`cargo test --locked -p openrust --test typed_auth_configuration` 在 SQLite 上通过 8 项。通过 `TEST_TYPED_AUTH_DATABASE_URL` 分别指定隔离 MySQL 8.4.13 与 PostgreSQL 18.7，筛选 `mapped_provider` 和 `password_updates_respect_model_hooks`，各通过 2 项。
+
+独立 `AuthConfig::finish` 报告缺少验证页面和重复守卫。应用发现验证路由后，从 `Registry` 解析 `Users<MappedAccount>`，拒绝错误用户类型。登录名、密码、邮箱、验证时间和记住登录令牌分别使用列别名。旧快照不能验证已变更的邮箱，写入令牌后新邮箱与密码保持原值。MySQL 修复前拒绝带 `Z` 后缀的时间戳，改用模型填充的 UTC 日期时间后验证成功。
+
+错误密码返回 `handle` 字段错误，会话与记住登录 Cookie 均能恢复身份。`Passwords::send_reset_link_with` 对旧邮箱不触发回调。新邮箱的令牌首次改密成功，再次使用由 500 修复为 422 且含 `errors.email`。旧密码无法登录，新密码登录成功。此处通过回调接收令牌，未投递外部邮件。
+
+最低版本运行 `cargo +1.99.0 test --locked -p openrust-framework --doc model_users -- --nocapture`，反例在 `.session::<Users<Member>>()` 处产生 E0271，指出认证 ID 为 `u64`，模型主键为 `String`。
+
 ## 2026-12-18 记住登录与具名守卫
+
+`cargo test --locked -p openrust-fortify --features sanctum --test starter_ui browser_devices` 通过 8 项。默认功能下此模块不参与编译。共享会话测试改写 `user_id` 元数据后，仍能列出实际登录的设备，撤销 Web 身份后管理员 `99` 继续访问。结合 `session_authentication_on_mysql` 对登录、记住登录恢复及注销后的 `user_id` 断言和 `testing_request_identity` 的模拟身份隔离检查，覆盖数据库会话归属。
 
 `62669a7aa` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 上通过 `cargo test --locked -p openrust-framework --features redis --test native_user_provider`。登录并立即改密后，只带新签发的记住登录 Cookie 可恢复用户。请求先删除 Cookie 再改密时，响应保留删除指令。提供器改密期间轮换令牌后，响应没有补发旧令牌，旧凭据返回 401，新会话仍能访问账号。
 
