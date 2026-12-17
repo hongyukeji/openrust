@@ -509,8 +509,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 事件、队列驱动与其他公开契约
 
-- [ ] `06c97342e` 在 SQLite、MySQL 和 PostgreSQL 通过 `search_write_sync` 6 项，含 SQLite 队列回滚、派发失败恢复、零等待窗口去重和 Artisan 重试。待验收同步连接、长窗口和独立进程 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
-- [ ] 搜索自动同步已接入类型化事件，待验收普通保存、计数器、静默范围、回滚、软删除恢复与独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
+- [x] 搜索队列同步通过事务回滚、派发失败恢复、零等待窗口去重、同步连接、长窗口和独立进程 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
+- [x] 搜索自动同步通过普通保存、计数器、静默范围、回滚、软删除恢复与独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 模型生命周期事件、队列恢复、类型化替身与显式事务派发已开发，待集中验收无监听器记录、嵌套事务、空更新、删除和 Worker 缺行恢复。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 类型化队列监听器已对齐事件级 at_dispatch，待集中验收事务提交、回滚和独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] storage 默认盘和具名盘已接入限量读取、JSON、路径、本地增量列举、S3 目录、文件流、元数据、跨盘传输、上传、签名 URL、HTTP 文件响应、原生范围读取、manager、build 和配置总入口，默认及显式挂载、读穿盘和自定义流元数据已接入，FakeDisk 与 ManagedCloudDisk 已开发，已接入应用路由优先、最长挂载前缀和严格到期秒校验，待集中验收。 [开发记录](audits/06-04/lr-04-storage.md)

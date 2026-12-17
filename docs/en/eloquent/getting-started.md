@@ -1081,6 +1081,8 @@ pub async fn quietly_remove_reservation(reservation: Reservation) -> DatabaseRes
 
 Enable soft deletes with `soft_deletes("deleted_at")`. Model queries exclude soft-deleted rows by default. Use `with_trashed` or `only_trashed` to include them, `restore` to clear the deletion timestamp, and `force_delete` to remove a row permanently.
 
+For a declarative model, use `#[model(soft_deletes = "deleted_at")]` and declare `deleted_at: Option<openrust::time::Timestamp>`. The option names a nullable column other than the primary key. The migration must create that column. For searchable models, deleting a row removes it from the index and restoring it rechecks the indexing criteria.
+
 ## Pruning Models {#pruning-models}
 
 Implement `openrust::database::eloquent::ModelPruner` in the service that owns the records. Register the strategy in a provider with `app.make::<ModelPruners>().await?.register("app::models::Archive", "app/models/archive.rs", &ArchivePruner)?`. Its `count` method previews the eligible records. Its `prune_batch` method deletes up to the given batch size and returns the number deleted.

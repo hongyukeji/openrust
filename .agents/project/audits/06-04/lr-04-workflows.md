@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-17 搜索模型写入与队列同步
+
+`06c97342e` 与 `49514f4cb` 的 `search_write_sync` 回归覆盖 SQLite 事务回滚、同步连接提交后即时交付、24 小时等待窗口、手动入队失败恢复、零等待窗口和 Artisan 重试。`search_worker_reloads_claims_across_processes` 共用 SQLite 文件与文件缓存，核对延迟后将任务设为可领取，两个独立进程分别运行 `queue:work --once`，旧任务跳过，最新任务读取派发后的修改。未等待实际 24 小时。
+
+`cargo test --locked -p openrust-framework --test search_write_sync sqlite_model_write_sync` 通过。MySQL 8.4.13 和 PostgreSQL 18.7 经隔离脚本设置对应 `TEST_SEARCH_MYSQL_URL` 或 `TEST_SEARCH_POSTGRES_URL` 并启用 `REQUIRE_SEARCH_MYSQL` 或 `REQUIRE_SEARCH_POSTGRES`。三库均验证普通写入、计数器、静默增量、嵌套暂停同步、事务回滚、软删除移除索引、恢复重建索引、永久删除。使用记录型引擎核对文档内容。
+
 对照 7837d40d8 workflow/advance.rs 的 Held 路径，重读时跳过已结束或已改期运行，保留即时通知提前唤醒。入队前检查不替代 claim_for 领取校验。纳秒改期与取消用例未运行。前批 8b3f2dc77 已推送 master。
 
 对照 7837d40d8 workflow/advance.rs 和 queue/payload.rs，AdvanceJob 解码失败即终止，推进及调度错误复用类型化任务转换。新增处理器反例，未运行。前批 56de5a1b4 已推送 master。

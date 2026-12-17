@@ -1316,12 +1316,12 @@ async fn verify_replication(config: Json, id: &str) {
     assert!(!found.state().was_recently_created());
     let mut scoped = archive_template.new_query().unwrap();
     scoped.r#where("title", "=", "missing");
-    assert!(matches!(
-        scoped
-            .create_or_first(archived_key(), title("duplicate attempt"))
-            .await,
-        Err(DatabaseError::Driver { .. })
-    ));
+    let conflict = scoped
+        .create_or_first(archived_key(), title("duplicate attempt"))
+        .await
+        .err()
+        .expect("作用域外的重号应返回唯一约束冲突");
+    assert!(conflict.is_unique_violation(), "{conflict:?}");
     let inserted = archive_template
         .new_query()
         .unwrap()
@@ -2004,10 +2004,8 @@ async fn verify_push(config: Json, id: &str) {
         "children",
         RelatedCollection::from_shared(vec![Arc::new(new("first")), Arc::new(new("skipped"))]),
     );
-    assert!(matches!(
-        duplicate.push().await,
-        Err(DatabaseError::Driver { .. })
-    ));
+    let conflict = duplicate.push().await.unwrap_err();
+    assert!(conflict.is_unique_violation(), "{conflict:?}");
     assert!(duplicate.state().exists());
     let mut skipped = Article::query_on(&db);
     skipped.r#where("title", "=", "skipped");

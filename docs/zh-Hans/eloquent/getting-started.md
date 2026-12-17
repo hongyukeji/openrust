@@ -1081,6 +1081,8 @@ pub async fn quietly_remove_reservation(reservation: Reservation) -> DatabaseRes
 
 使用 `soft_deletes("deleted_at")` 启用软删除。模型查询默认排除软删除记录，可用 `with_trashed` 或 `only_trashed` 查询它们，用 `restore` 清除删除时间，用 `force_delete` 永久删除。
 
+声明式模型使用 `#[model(soft_deletes = "deleted_at")]` 并声明 `deleted_at: Option<openrust::time::Timestamp>`。选项指定主键以外的可空列，迁移中需创建对应列。启用搜索同步时，软删除会移除索引记录，恢复时会重新检查索引条件。
+
 ## 清理模型 {#pruning-models}
 
 在记录所属的服务中实现 `openrust::database::eloquent::ModelPruner`，并在服务提供者用 `app.make::<ModelPruners>().await?.register("app::models::Archive", "app/models/archive.rs", &ArchivePruner)?` 注册。用 `count` 统计符合条件的记录，实现 `prune_batch` 以指定上限做分批删除并返回实际删除数量。

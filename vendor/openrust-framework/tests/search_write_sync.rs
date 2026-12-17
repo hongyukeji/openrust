@@ -56,6 +56,77 @@ struct AllEntry {
 impl Searchable for AllEntry {}
 
 #[model(
+    table = "search_archives",
+    soft_deletes = "deleted_at",
+    searchable(index = "archives")
+)]
+struct Archive {
+    id: i64,
+    #[search]
+    title: String,
+    #[search(sortable)]
+    views: i64,
+    deleted_at: Option<openrust::time::Timestamp>,
+}
+
+impl Searchable for Archive {}
+
+async fn verify_archive(recording: &Recording) {
+    let db = Db::connection(None).unwrap();
+    let mut schema = db.get_schema_builder();
+    schema
+        .create("search_archives", |table| {
+            table.id();
+            table.string("title", 100);
+            table.big_integer("views");
+            table.soft_deletes();
+        })
+        .await
+        .unwrap();
+    let mut archive = create!(Archive {
+        id: 1_i64,
+        title: "published".to_owned(),
+        views: 1_i64
+    })
+    .await
+    .unwrap();
+    let document = || recording.fields("site_archives", 1);
+    assert_eq!(document().unwrap()["views"], 1);
+    archive
+        .increment("views", 2_i64, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(document().unwrap()["views"], 3);
+    let before = recording.changes();
+    archive
+        .increment_quietly("views", 1_i64, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(recording.changes(), before);
+    archive.delete().await.unwrap();
+    assert!(Archive::find(1_i64).await.unwrap().is_none());
+    assert!(document().is_none());
+    let mut archived = <Archive as Model>::query()
+        .unwrap()
+        .only_trashed()
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(archived.deleted_at.is_some());
+    assert!(archived.restore().await.unwrap());
+    assert!(archived.deleted_at.is_none());
+    assert_eq!(document().unwrap()["views"], 4);
+    assert!(archived.force_delete().await.unwrap());
+    assert!(document().is_none());
+    assert_eq!(
+        db.table("search_archives").count_column("*").await.unwrap(),
+        0
+    );
+    schema.drop("search_archives").await.unwrap();
+}
+
+#[model(
     table = "search_write_entries",
     searchable(index = "vector_entries", embedding(dimensions = 2))
 )]
@@ -765,6 +836,7 @@ async fn verify_write_sync(connection: Value) {
     kernel
         .get_application()
         .scope(async {
+            Box::pin(verify_archive(&recording)).await;
             let mut schema = Db::connection(None).unwrap().get_schema_builder();
             for table in ["search_write_remarks", "search_write_entries"] {
                 schema.drop(table).await.unwrap();
@@ -871,6 +943,7 @@ async fn verify_index_commands(connection: Value) {
         indexes,
         [
             "site_all_entries",
+            "site_archives",
             "site_entries",
             "site_entries",
             "site_labels",

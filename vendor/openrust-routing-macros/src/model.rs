@@ -913,6 +913,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         "table",
         "connection",
         "route_key",
+        "soft_deletes",
         "morph",
         "hooks",
         "hidden",
@@ -992,6 +993,22 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         .or_else(|| columns.iter().find(|column| column.field == "id"))
         .ok_or_else(|| Error::new_spanned(name, "模型需要 `id` 列或 `#[key]` 字段"))?;
     let primary = &key.column;
+    let soft_deletes = options
+        .literal("soft_deletes")?
+        .map(|name| {
+            let column = columns
+                .iter()
+                .find(|column| column.column.value() == name.value())
+                .ok_or_else(|| Error::new_spanned(&name, "软删除列必须在模型中声明"))?;
+            if column.field == key.field || super::option_inner(&column.ty).is_none() {
+                return Err(Error::new_spanned(
+                    &name,
+                    "软删除列必须是主键以外的可空字段",
+                ));
+            }
+            Ok(quote!(.soft_deletes(#name)))
+        })
+        .transpose()?;
     let key_ty = &key.ty;
     let key_field = &key.field;
     let search_declaration = options
@@ -1832,7 +1849,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             fn metadata() -> &'static #framework::ModelMetadata {
                 static META: #framework::ModelMetadata = #framework::ModelMetadata::new(#table)
                     .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)
-                    .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #search_fields #connection;
+                    .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #search_fields #connection #soft_deletes;
                 &META
             }
             fn __route_parameter(

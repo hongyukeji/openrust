@@ -1511,7 +1511,7 @@ async fn delete_declared<M: Model>(
     mut model: M,
     key: fn(&M) -> DatabaseResult<Value>,
 ) -> DatabaseResult<u64> {
-    if model.state().pivot_identity.is_some() {
+    if model.state().pivot_identity.is_some() || M::metadata().deleted_at.is_some() {
         return Ok(delete_model(&mut model, false, None).await?.unwrap_or(0));
     }
     model.__deleting().await?;
@@ -1597,6 +1597,7 @@ async fn delete_model<M: Model>(
         let attributes = soft_deletes::deletion_attributes(metadata, column, &connection)?;
         let affected = query.update(attributes.clone()).await?;
         sync_columns(model.state_mut(), attributes);
+        model.__refresh_declared_column(column);
         fire_with_transaction(
             model,
             &connection,
@@ -1649,6 +1650,7 @@ pub(super) async fn restore<M: Model>(
     }
     let previous = model.get_attribute(column).cloned();
     model.state_mut().set_attribute(column, Value::Null);
+    model.__refresh_declared_column(column);
     let result = save(model, transaction.as_deref_mut()).await;
     if matches!(result, Ok(true)) {
         fire_with_transaction(model, &connection, Restored, false, transaction).await?;
@@ -1663,6 +1665,7 @@ pub(super) async fn restore<M: Model>(
                 attributes.remove(column);
             }
         }
+        model.__refresh_declared_column(column);
     }
     result
 }
