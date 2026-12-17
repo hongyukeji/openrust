@@ -320,7 +320,7 @@ impl QueuedMediaResponse {
                 }
             }
         }
-        Queue::dispatch(payload, self.dispatch, None).await
+        Box::pin(Queue::dispatch(payload, self.dispatch, None)).await
     }
 }
 

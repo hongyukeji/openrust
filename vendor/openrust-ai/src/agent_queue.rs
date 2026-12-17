@@ -267,7 +267,7 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
                 broadcast: self.invocation.broadcast.is_some(),
             });
         }
-        Queue::dispatch(payload, self.dispatch, None).await
+        Box::pin(Queue::dispatch(payload, self.dispatch, None)).await
     }
 }
 
