@@ -53,7 +53,7 @@ class PausedSupplier(VIDEO["Supplier"]):
         super().end_headers()
 
 
-def exercise(binary, driver, url, root, storage_env, storage):
+def exercise(binary, driver, url, root, storage_env, storage, *, replace_profile=False):
     first, last, original, changed = VIDEO["versioned_clips"](root, storage)
     supplier = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PausedSupplier)
     supplier.lock, supplier.mode = threading.Lock(), "accepted"
@@ -143,6 +143,40 @@ def exercise(binary, driver, url, root, storage_env, storage):
         artisan(env, "migrate", "--force")
         artisan(env, "config:cache")
         artisan(env, "route:cache")
+        if replace_profile:
+            for operation in ("submit", "query"):
+                review = stage(f"replace-profile-{operation}")
+                if operation == "query":
+                    assert submit(review)["submission"] == accepted
+                    due(review)
+                reached, release = threading.Event(), threading.Event()
+                gate = "gate" if operation == "submit" else "query_gate"
+                setattr(supplier, gate, (reached, release))
+                snapshot = ("SELECT r.version,r.state,c.submission,c.remote_task_id,c.submit_lease_until,"
+                            "c.query_lease_until,c.query_attempts,c.query_failure,c.available_at,c.assessment "
+                            "FROM moderation_reviews r JOIN moderation_checks c ON c.review_id=r.id "
+                            f"WHERE r.id='{review['id']}'")
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    pending = executor.submit(query if operation == "query" else submit, review)
+                    try:
+                        assert reached.wait(8), operation
+                        target = f"WHERE id='{review['id']}'"
+                        profile = json.loads(sql(f"SELECT profile_revision FROM moderation_reviews {target}"))
+                        profile["account"] = "replacement-account"
+                        encoded = json.dumps(profile).replace("'", "''")
+                        sql(f"UPDATE moderation_reviews SET profile_revision='{encoded}' {target}")
+                        before = sql(snapshot)
+                        assert before
+                    finally:
+                        release.set()
+                    result = pending.result(timeout=15)
+                setattr(supplier, gate, None)
+                assert result["decision"] is None and result["assessment"] is None
+                assert sql(snapshot) == before, operation
+                assert sql(f"SELECT COUNT(*) FROM moderation_remote_leases WHERE check_id='{review['check_id']}'") == "1"
+                assert sql("SELECT COUNT(*) FROM moderation_late_notices") == "0"
+            assert supplier.posted == [(first, original)] * 2 and supplier.queried == [VIDEO["TASK"]]
+            return
         first_review = stage("coordinated")
         with (root / "http.log").open("w+") as log:
             app = HTTP["serve"](binary, env, log)
@@ -403,9 +437,13 @@ def exercise(binary, driver, url, root, storage_env, storage):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--replace-profile", action="store_true", help="验证远端响应前更换审核配置")
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-submission-") as root, \
             VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True) as (env, storage):
-        exercise(args.binary.resolve(), driver, url, Path(root), env, storage)
-    print(f"{driver}: 真实 HTTP／Artisan／Worker 送审、查单预算与 Retry-After、失联、覆盖与过期通过")
+        exercise(args.binary.resolve(), driver, url, Path(root), env, storage, replace_profile=args.replace_profile)
+    if args.replace_profile:
+        print(f"{driver} 送审和查单响应前更换配置，旧结果与迟到记录隔离通过")
+    else:
+        print(f"{driver}: 真实 HTTP／Artisan／Worker 送审、查单预算与 Retry-After、失联、覆盖与过期通过")
