@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10 的 `803ba3d61` Windows x64 默认独立 ZIP 在中文及空格路径下通过解包、搬迁与完整运行冒烟。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+
 P0-09 的 `cc91033ef` Linux x86_64 默认镜像通过 Docker Compose 五服务验收，包括 Nginx 检出应用停止、恢复代理请求和保留 PostgreSQL 迁移记录。见[镜像验收账本](audits/08-04/docker.md)。
 
 P0-09 的 `cc91033ef` Linux x86_64 默认镜像已使用独立 PostgreSQL 18 复验容器默认入口、公开 Host 健康检查与 Docker 重启。见[镜像验收账本](audits/08-04/docker.md)。

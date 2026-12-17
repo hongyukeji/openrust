@@ -18,6 +18,8 @@ Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/pr
 
 ## Windows x64 默认独立部署归档
 
+P0-10 使用 `803ba3d61` 的默认独立 ZIP，在 Windows x64 的中文及空格路径下重新解包和搬迁。守卫 `rel-win-x64-unicode-803` 以 `--tmp-dir` 指定 `发布验收 中文目录`，运行 `tests/release_app_smoke.py --zip`，退出 0。通过 SQLite 迁移重跑、Artisan 退出码、路由与配置缓存、独立数据库 Worker 重启、文件缓存、HTTP 静态文件及两次优雅关停。日志位于 `target/tmp/rel-win-x64-803ba3d61/unicode-path.log`。Windows 服务管理器、ARM64 和最终候选仍待验收。
+
 P0-10／P0-12 使用 `803ba3d61` 的 Rust 1.99.0 `standalone` Release 生成本地 Windows x64 测试 ZIP。SHA-256 为 `3670083d1b2db1215a801f3270ea1baccd9a827d167c8fc1f8a59687c3997d1f`。守卫 `rel-win-x64-package-803ba3d61` 校验 17 个归档条目、构建元数据、程序与随附文件的摘要。`rel-win-x64-zip-smoke-803ba3d61` 从同一 ZIP 解包后通过 SQLite 迁移重跑、Artisan、Worker 重启、缓存、HTTP、带空格路径搬迁和两次关停。许可脚本首次在 Windows GBK 环境读取第三方声明时解码失败。将脚本的文本输入显式设为 UTF-8 后，经 `rel-win-x64-zip-licenses-803ba3d61` 在 Python `-X utf8=0` 下通过，三份许可文件均与对应原件逐字节一致。归档和日志位于 `target/tmp/rel-win-x64-803ba3d61/`。最终候选、独立无工具链主机和 Windows 服务管理器验收仍开放。
 
 `05a6858e4` ZIP 内的 `main.exe` 与用于分析的程序 SHA-256 一致，均为 `0e0b7ed45d13c63dd2bbd5b690404d5ce5c18d12038e8ab81396ea940cca1285`。经守卫 `rel-v01-win-x64-pe-imports` 使用 WSL2 的 `objdump -f -p` 检查，确认为 x86-64 Windows 控制台程序，直接导入 `VCRUNTIME140.dll` 和多个 UCRT API 集，直接导入表中无 `sqlite3.dll`。记录见 `target/tmp/rel-win-x64-05a6858e4/pe-imports.log`。
