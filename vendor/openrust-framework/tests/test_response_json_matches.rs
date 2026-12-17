@@ -341,6 +341,31 @@ async fn structure_assertions_apply_exactness_to_objects_selected_by_wildcards()
 }
 
 #[tokio::test]
+async fn count_failures_identify_the_selected_collection_and_reason() {
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    fails(
+        &users,
+        r#""data" 项目数量不匹配，预期 3 项，实际 2 项"#,
+        |r| r.assert_json_count_at("data", 3),
+    );
+    fails(&users, r#""meta.missing" 不存在"#, |r| {
+        r.assert_json_count_at("meta.missing", 0)
+    });
+    fails(
+        &users,
+        r#""meta.cursor" 不是可计数的数组或对象"#,
+        |r| r.assert_json_count_at("meta.cursor", 0),
+    );
+    let dictionary = app.get("/api/dictionary").await.unwrap();
+    fails(
+        &dictionary,
+        r#"["data", "last.name"] 项目数量不匹配"#,
+        |r| r.assert_json_count_at_segments(2, &["data", "last.name"]),
+    );
+}
+
+#[tokio::test]
 async fn serialized_assertions_keep_json_document_types_and_array_positions() {
     #[derive(Serialize)]
     struct User<'a> {

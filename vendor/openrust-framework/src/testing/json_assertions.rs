@@ -188,15 +188,18 @@ impl TestResponse {
         let actual = match value {
             Some(Value::Array(items)) => items.len(),
             Some(Value::Object(items)) => items.len(),
-            _ => panic!(
-                "JSON 路径 {path:?} 不是可计数的数组或对象{}",
+            None => panic!(
+                "JSON 路径 {path:?} 不存在，预期 {count} 项{}",
+                self.response_diagnostic()
+            ),
+            Some(_) => panic!(
+                "JSON 路径 {path:?} 不是可计数的数组或对象，预期 {count} 项{}",
                 self.response_diagnostic()
             ),
         };
-        assert_eq!(
-            actual,
-            count,
-            "JSON 项目数量不匹配{}",
+        assert!(
+            actual == count,
+            "JSON 路径 {path:?} 项目数量不匹配，预期 {count} 项，实际 {actual} 项{}",
             self.response_diagnostic()
         );
         self
