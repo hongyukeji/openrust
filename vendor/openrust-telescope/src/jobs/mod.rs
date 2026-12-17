@@ -31,7 +31,8 @@ impl ProcessPendingUpdates {
             .and_then(|value| value.as_u64())
             .filter(|value| *value > 0)
             .map(|value| std::time::Duration::from_secs(value).into());
-        openrust::queue::QueueFacade::dispatch(
+        // 同步队列会在当前调用栈中再次派发尚未找到的条目。
+        Box::pin(openrust::queue::QueueFacade::dispatch(
             Payload::new(Self::NAME, &self)?,
             DispatchOptions {
                 connection: name("telescope.queue.connection")?,
@@ -40,7 +41,7 @@ impl ProcessPendingUpdates {
                 ..Default::default()
             },
             None,
-        )
+        ))
         .await?;
         Ok(())
     }
