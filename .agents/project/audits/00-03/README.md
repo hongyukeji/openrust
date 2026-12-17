@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 配置生成器
+
+2026-12-17 macOS 上 `cargo test --locked -p openrust --test extension_configuration` 五项通过。实测 `config:make` 创建模块并注册，重复生成、保留字、非法路径、已有配置键和无法识别的加载器均失败且保留原配置。隔离消费者使用 `run_application` 编译生成的 `billing_rules` 配置并读取环境变量，`config:cache` 后 `config:show` 保留旧值，`config:clear` 后读取新值。JSON 列表、主命令与别名帮助、四种 Shell 补全、工作区格式和严格 Clippy、三语文档检查通过。
+
 ## 独立队列和会话迁移生成器
 
 2026-12-17 在 macOS 通过构建守卫运行 `cargo test --locked -p openrust --test migrations -- artisan_generates_independent independent_table_migrations_rollback artisan_migrations_use_a_real_sqlite`。四个主命令与别名均能显示帮助。用别名生成四个迁移并以 `rustc` 编译，主命令再次运行返回 1 且保留原文件。默认应用的合并迁移也能阻止重复创建，注释里的示例不阻止生成。根应用 JSON 列表剩八项占位，Bash、Zsh、Fish 和 PowerShell 补全均包含四个主命令及其别名。

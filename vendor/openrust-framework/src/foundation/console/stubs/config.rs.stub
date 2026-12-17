@@ -1,0 +1,5 @@
+use openrust::config::{ConfigError, Environment, Value};
+
+pub(super) fn load(_env: &Environment) -> Result<Value, ConfigError> {
+    Ok(Value::Object(Default::default()))
+}

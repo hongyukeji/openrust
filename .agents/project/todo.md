@@ -598,7 +598,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Laravel 对齐后续边界
 
-- [ ] **Artisan 剩余 8 项占位命令去留评估。** 21 项中已实现 13 项，包括独立的队列和会话迁移生成器。剩余命令按公开入口核对列表、帮助、退出码和扩展组合。[专项计划与逐项建议](plans/artisan-planned-commands.md) · [验收账本](audits/00-03/README.md)
+- [ ] **Artisan 剩余 7 项占位命令去留评估。** 21 项中已实现 14 项，包括应用配置生成器。剩余命令按公开入口核对列表、帮助、退出码和扩展组合。[专项计划与逐项建议](plans/artisan-planned-commands.md) · [验收账本](audits/00-03/README.md)
 
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 

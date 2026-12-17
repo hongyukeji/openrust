@@ -1,5 +1,7 @@
 # 設定
 
+執行 `./artisan make:config billing_rules`（別名 `config:make`）建立 `config/billing_rules.rs` 並在 `config/mod.rs` 註冊。設定名稱使用小寫 Rust 模組名。編輯產生的 `load` 函式後重新編譯應用程式。若有設定快取，先執行 `./artisan config:clear`，再用 `./artisan config:show billing_rules` 查看結果。
+
 應用程式名稱和版本預設使用應用程式 `Cargo.toml` 中的 `name` 和 `version`，在編譯時嵌入。可在 `.env` 中透過 `APP_NAME` 和 `APP_VERSION` 分別覆寫。骨架的 `.env.example` 設定了 `APP_NAME=OpenRust`，可在 `.env` 中填寫自己的應用程式名稱。
 
 修改 `APP_NAME` 不會改變 Docker Compose 容器名稱。

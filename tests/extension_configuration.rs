@@ -68,6 +68,60 @@ async fn cached_configuration_is_authoritative_for_both_merge_methods() {
 }
 
 #[test]
+fn artisan_generates_configuration_and_rolls_back_ambiguous_registration() {
+    let root = Directory::new();
+    fs::write(
+        root.0.join("Cargo.toml"),
+        "[package]\nname='fixture'\nversion='0.0.0'\n",
+    )
+    .unwrap();
+    let directory = root.0.join("config");
+    fs::create_dir(&directory).unwrap();
+    let loader = directory.join("mod.rs");
+    fs::write(&loader, include_str!("../config/mod.rs")).unwrap();
+    let run = |command: &str, name: &str| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_main"))
+            .current_dir(&root.0)
+            .env("APP_BASE_PATH", &root.0)
+            .env("APP_ENV", "testing")
+            .args(["artisan", command, name])
+            .output()
+            .unwrap()
+    };
+    let result = run("config:make", "billing_rules");
+    assert!(result.status.success(), "{result:?}");
+    let configured = fs::read_to_string(&loader).unwrap();
+    assert!(configured.contains("mod billing_rules;"));
+    assert!(configured.contains("billing_rules::load(env)?"));
+    let module = directory.join("billing_rules.rs");
+    assert!(
+        fs::read_to_string(&module)
+            .unwrap()
+            .contains("pub(super) fn load")
+    );
+    fs::write(&module, "// custom").unwrap();
+    for name in ["billing_rules", "../outside", "type", "gen", "_", "123"] {
+        assert!(!run("make:config", name).status.success(), "{name}");
+    }
+    assert_eq!(fs::read_to_string(&module).unwrap(), "// custom");
+    assert_eq!(fs::read_to_string(&loader).unwrap(), configured);
+    fs::write(
+        &loader,
+        configured.replace(
+            "Ok(values)",
+            "values.insert(\"inventory\".to_owned(), Value::Null);\n    Ok(values)",
+        ),
+    )
+    .unwrap();
+    assert!(!run("make:config", "inventory").status.success());
+    assert!(!directory.join("inventory.rs").exists());
+    fs::write(&loader, "// custom loader").unwrap();
+    assert!(!run("make:config", "inventory").status.success());
+    assert!(!directory.join("inventory.rs").exists());
+    assert_eq!(fs::read_to_string(loader).unwrap(), "// custom loader");
+}
+
+#[test]
 fn explicit_configuration_registration_preserves_customizations_and_rejects_ambiguous_loaders() {
     let root = Directory::new();
     fs::write(
