@@ -35,6 +35,12 @@ fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     })
 }
 
+fn back(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    let response =
+        openrust::support::facades::Redirect::back(request, Some("/fallback"), Default::default());
+    Box::pin(async move { Ok(response?.into()) })
+}
+
 fn broken(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let chunks = [
@@ -66,10 +72,37 @@ fn app() -> TestApp {
             .with_route_files(Routing::default().web(|router: &mut Router| {
                 router.any("/request-info", observe);
                 router.get("/broken", broken);
+                router.get("/back", back);
                 Ok(())
             }))
     })
     .unwrap()
+}
+
+#[tokio::test]
+async fn last_referer_setting_controls_same_origin_back_redirects() {
+    let fixture = app();
+    let app = fixture.app();
+    app.get("/back")
+        .header("referer", "http://example.test:8843/old")
+        .from("/saved?q=1")
+        .await
+        .assert_redirect_back()
+        .assert_redirect_to("https://example.test:8843/saved?q=1");
+    app.get("/back")
+        .from("/saved")
+        .header("referer", "http://example.test:8843/old")
+        .await
+        .assert_redirect_to("https://example.test:8843/fallback");
+    app.get("http://example.test:8843/back")
+        .from("/saved")
+        .await
+        .assert_redirect_to("http://example.test:8843/fallback");
+    app.get("http://example.test:8843/back")
+        .from("http://example.test:8843/saved")
+        .await
+        .assert_redirect_back()
+        .assert_redirect_to("http://example.test:8843/saved");
 }
 
 #[tokio::test]
