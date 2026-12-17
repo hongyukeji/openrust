@@ -1,0 +1,100 @@
+"""从支持页面定制的首个修订升级独立后台，沿用数据库、会话和应用源码。"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+from admin_articles import Client
+from admin_databases import database, replica
+from admin_page import customize
+
+
+def snapshot(root, revision, *paths):
+    with subprocess.Popen(['git', 'archive', revision, *paths], stdout=subprocess.PIPE) as archive:
+        with tarfile.open(fileobj=archive.stdout, mode='r|') as source:
+            source.extractall(root, filter='data')
+        assert archive.wait() == 0
+
+
+def run(tmp):
+    assert tmp.is_relative_to(Path.cwd() / 'target/tmp')
+    source = tmp / 'admin-page-host'
+    source.mkdir()
+    deploy = tmp / 'deploy'
+    deploy.mkdir()
+    params, sql, _ = database('sqlite', deploy)
+    env = dict(os.environ, APP_BASE_PATH=str(deploy), APP_ENV='testing', APP_KEY='a' * 32,
+               APP_URL='http://localhost', APP_HOST='127.0.0.1', DB_CONNECTION='sqlite', DB_URL='',
+               DATABASE_URL='', DB_PREFIX='', SESSION_DRIVER='file', CACHE_STORE='file',
+               QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4', **params)
+    binary = deploy / ('main.exe' if os.name == 'nt' else 'main')
+    start = 'a431df246'
+    target = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    print(start, '->', target, flush=True)
+    snapshot(source, start)
+    customize(source, component=True)
+    module = source / 'public/admin-components.js'
+    custom = {path: path.read_bytes() for path in [module, source / 'app/briefing.rs',
+                                                  source / 'app/mod.rs', source / 'config/mod.rs']}
+    asset = source / 'vendor/openrust-admin/resources/assets/admin.js'
+    original_script = asset.read_bytes()
+    (deploy / 'public').mkdir()
+    shutil.copy2(module, deploy / 'public')
+    menu = {'resource': 'briefing', 'label': '编辑周报', 'group': '内容'}
+
+    def artisan(*args):
+        return subprocess.check_output([binary, 'artisan', *args], cwd=deploy, env=env, timeout=45)
+
+    for upgrade in [False, True]:
+        if upgrade:
+            snapshot(source, target, 'Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin',
+                     'vendor/openrust-horizon', 'vendor/openrust-pulse')
+            assert all(path.read_bytes() == data for path, data in custom.items())
+            assert asset.read_bytes() != original_script
+        subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', 'admin'],
+                       cwd=source, check=True)
+        staged = binary.with_suffix('.new')
+        shutil.copy2(Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / binary.name, staged)
+        staged.replace(binary)
+        assert b'briefing' in artisan('route:list')
+        artisan('migrate', '--force')
+        if not upgrade:
+            sql("INSERT INTO users(name,email,password) VALUES ('Fixture','admin@example.test','$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2')")
+            sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
+            artisan('admin:user', '1')
+        with replica(binary, deploy, env) as port:
+            admin = Client(port, 'admin', '/api')
+            if not upgrade:
+                admin.call('menus', 'PUT', {'items': [menu]}, 204)
+                role = admin.call('roles', 'POST', {'name': '编辑', 'abilities': ['admin.access', 'admin.pages.briefing.view']}, 201)['data']['id']
+                admin.call(f'roles/{role}/users/2', 'PUT', {}, 204)
+                for kind in ['departments', 'positions']:
+                    admin.call('organization/' + kind, 'POST', {'name': '编辑'}, 201)
+                admin.call('organization/members/2/1/1', 'PUT', {}, 204)
+                writer = Client(port, 'writer', '/api')
+            else:
+                writer.base = admin.base
+                assert admin.call('dashboard')['data']['links'] == []
+            assert admin.call('organization?user=2')['data']['assignments'] == [{'department': 1, 'position': 1}]
+            assert menu in writer.call('menus')['data']
+            blocks = writer.call('schemas/briefing')['data']['blocks']
+            assert blocks[0]['name'] == 'admin-editor' and blocks[0]['data'] == {'id': 2}
+            with writer.http.open(f'http://localhost:{port}/admin/briefing', timeout=5) as response:
+                html = response.read().decode()
+                assert '<title>编辑部</title>' in html and 'data-primary="#00796b"' in html
+                assert 'data-components="/admin-components.js"' in html
+            with writer.http.open(f'http://localhost:{port}/admin-components.js', timeout=5) as response:
+                assert response.read() == module.read_bytes()
+            with writer.http.open(f'http://localhost:{port}/vendor/admin/admin.js', timeout=5) as response:
+                assert response.read() == asset.read_bytes()
+            if upgrade:
+                admin.call(f'roles/{role}/users/2', 'DELETE', expected=204)
+                writer.call('schemas/briefing', expected=403)
+    print('Admin upgrade PASS')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as directory:
+        run(Path(directory).resolve())

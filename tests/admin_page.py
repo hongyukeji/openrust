@@ -5,11 +5,15 @@ import subprocess
 import sys
 
 
-def run():
-    root = Path(__file__).resolve().parents[1]
+def customize(root, component=False):
     assert root.is_relative_to(Path.cwd() / 'target/tmp') and root.name == 'admin-page-host'
     section = (root / 'docs/zh-Hans/packages/admin.md').read_text().split('{#pages}', 1)[1]
     page = section.split('```rust\n', 1)[1].split('```', 1)[0]
+    if component:
+        block = next(text for text in section.split('`') if text.startswith('Block::Component {'))
+        page = page.replace('vec![Block::Details', f'vec![{block}, Block::Details')
+        module = section.split('```js\n', 1)[1].split('```', 1)[0]
+        (root / 'public/admin-components.js').write_text(module)
     theme = next(text for text in section.split('`') if text.startswith('values.insert("admin"'))
     with (root / 'app/briefing.rs').open('x') as source:
         source.write(page)
@@ -19,6 +23,11 @@ def run():
     source = config.read_text()
     assert source.count('    Ok(values)') == 1
     config.write_text(source.replace('    Ok(values)', f'    {theme}\n    Ok(values)'))
+
+
+def run():
+    root = Path(__file__).resolve().parents[1]
+    customize(root)
     binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / ('main.exe' if os.name == 'nt' else 'main')
     for feature in ['admin', 'admin-api']:
         subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', feature],
