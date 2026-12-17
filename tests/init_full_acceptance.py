@@ -22,6 +22,7 @@ import uuid
 from contextlib import ExitStack, contextmanager
 
 from build_guard import launch
+from support.installed_sources import check_installed_sources
 
 
 def run_artisan(command, root, env, timeout):
@@ -339,11 +340,7 @@ def main():
         return
 
     assert "完整初始化通过" in cli("install:full", source_entry=True)
-    for directory in ("app", "bootstrap", "config", "routes", "database"):
-        for path in (root / directory).rglob("*.rs"):
-            for line in path.read_text().splitlines():
-                code = "".join(line.split())
-                assert not ("feature=" in code and ("#[cfg" in code or "cfg!(" in code)), path
+    check_installed_sources(root)
     if os.name == "nt":
         executable = root / "target" / "artisan-rebuild" / "debug" / "main.exe"
         assert executable.is_file(), executable

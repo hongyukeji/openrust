@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from support.installed_sources import check_installed_sources
 
 
 def api_probe(source, runtime, path, token, logfile):
@@ -107,6 +108,7 @@ def main():
     }
     with (stage / 'init.log').open('w') as log:
         subprocess.run([str(initial_binary), 'artisan', 'install:init', '--no-interaction', *initial_extensions], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
+    check_installed_sources(source)
     if initial_extensions == ['--extensions=api']:
         for route, original in original_routes.items():
             if original is None:
@@ -134,6 +136,7 @@ def main():
         subprocess.run([str(binary), 'artisan', 'install:init', '--extensions=api,broadcasting,reverb,grpc', '--force', '--no-interaction'], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     assert (source / 'routes/channels.rs').is_file()
     assert (source / 'routes/grpc.rs').is_file()
+    check_installed_sources(source)
     assert key_lines == [line for line in (source / '.env').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert migrations == sorted((source / 'database/migrations').glob('*.rs'))
     assert reverb_credentials == [line for line in environment.read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]

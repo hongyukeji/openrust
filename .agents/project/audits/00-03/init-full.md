@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+macOS 使用 Rust 1.99.0、独立 MySQL 8.4.13 和 `INIT_TEST_INTERACTIVE=1` 经 `tests/mysql_acceptance.py` 执行 `tests/init_acceptance.py`。API 首装、补装广播与 gRPC、交互重跑、迁移失败保护、选择环境均通过。`cargo run` 启动后，`/api/user` 与 `/api/admin/user` 匿名请求返回 401，认证请求返回 200。三语首页及 `/up` 通过。`tests/support/installed_sources.py` 在生成应用上通过，并用跨行条件属性、`cfg_attr` 和 `cfg!` 反例检查拒绝路径。完整预设接入共享检查，本次未重新执行 `install:full`。
+
 macOS 在 `0d3a1648c` 后通过守卫运行根包 `init` 31 项和三语内容检查，每种语言 117 个导航章节、119 个 Markdown 文件。`python3 -B tests/init_cancel.py <默认应用可执行文件>` 通过伪终端选择 gRPC、修改应用名并在确认时取消。命令退出 1，环境文件、清单和源码与原始字节一致，无新增路由，允许应用写入取消日志。
 
 同一 `d74cfa885` 验收完整退出 0。迁移持锁期间 `install:full` 退出 1 并报告已有迁移运行，释放锁后 `migrate --isolated=12` 成功。领取任务的 Redis Worker 被强制结束，重启后完成原任务。调度连续运行两次只写入一次执行标记。最终 `install:full` 重跑退出 0，隔离环境配置、Cargo 清单、定制路由和迁移文件列表均通过一致性检查。生成应用以 Rust 1.99.0 执行 `cargo check --locked -p openrust --no-default-features`，5 分 42 秒通过。构建、MySQL、Redis 容器与专用网络已回收。日志位于 `target/tmp/rel-v01-full-d74cfa885/`。
