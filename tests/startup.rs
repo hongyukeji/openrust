@@ -1231,6 +1231,21 @@ fn artisan_generates_rust_types_with_reference_namespaces_and_options() {
     let inbound = fs::read_to_string(cast).unwrap();
     assert!(inbound.contains("impl CastsInboundAttributes for Money"));
     assert!(!inbound.contains("impl CastsAttributes"));
+    assert!(
+        run(&root.0, &["make:channel", "Orders/OrderChannel"])
+            .status
+            .success()
+    );
+    let channel = root.0.join("app/broadcasting/orders/order_channel.rs");
+    let handler = fs::read_to_string(&channel).unwrap();
+    assert!(handler.contains("impl OrderChannel"));
+    assert!(handler.contains("false"));
+    assert_eq!(
+        run(&root.0, &["make:channel", "Orders/OrderChannel"])
+            .status
+            .code(),
+        Some(1)
+    );
     let args = ["make:class", "Reports/SendReport.rs", "-i"];
     let outcomes = std::thread::scope(|scope| {
         let first = scope.spawn(|| run(&root.0, &args));

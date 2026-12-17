@@ -102,6 +102,7 @@ pub(crate) enum Stub {
     Exception,
     Cast,
     InboundCast,
+    Channel,
     Scope,
     Enum,
     IntEnum,
@@ -165,6 +166,7 @@ impl Stub {
         Self::Exception,
         Self::Cast,
         Self::InboundCast,
+        Self::Channel,
         Self::Scope,
         Self::Enum,
         Self::IntEnum,
@@ -290,6 +292,10 @@ impl Stub {
             Self::InboundCast => (
                 "cast.inbound.rs.stub",
                 include_str!("../foundation/console/stubs/cast.inbound.rs.stub"),
+            ),
+            Self::Channel => (
+                "channel.rs.stub",
+                include_str!("../foundation/console/stubs/channel.rs.stub"),
             ),
             Self::Scope => (
                 "scope.rs.stub",

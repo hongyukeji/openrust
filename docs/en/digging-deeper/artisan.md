@@ -716,6 +716,7 @@ Artisan generates Rust structs, traits and enums. Declare the resulting modules 
 ./artisan make:cast Money
 ./artisan make:cast Token --inbound
 ./artisan make:scope Active
+./artisan make:channel OrderChannel
 ./artisan make:class SendReport --invokable
 ./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
@@ -724,6 +725,8 @@ Artisan generates Rust structs, traits and enums. Declare the resulting modules 
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:channel` generates a handler in `app/broadcasting/` that denies subscriptions by default. Declare the module, import the type, and call `channels.private("orders.{id}", OrderChannel::join);` in `routes/channels.rs`. Check that the current user owns the order in `join` before allowing a subscription.
 
 `make:cast` creates a read and write cast in `app/casts/`. Use `--inbound` for a write-only cast. The templates pass values through unchanged. `make:scope` writes to `app/models/scopes/` if `app/models/` exists and to `app/scopes/` otherwise. Add query constraints in `apply`, then register the scope on your model.
 

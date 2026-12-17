@@ -1,5 +1,9 @@
 # 00-03 Artisan 基线与发布目录
 
+## 频道生成器
+
+2026-12-17 macOS 运行 `startup` 的 `artisan_generates_rust_types` 和框架 `broadcasting` 的 `typed_channel_routes_register`、`actual_channel_requests_use_guard` 通过。隔离副本编译实际生成的 `OrderChannel`，注册 `generated` 后核对 `channel:list`，携带 Cookie 和 CSRF 令牌向 `/broadcasting/auth` 发送 POST，身份 42、99 和访客均得到 403。已有授权规则的成功与拒绝分支通过。工作区格式与严格 Clippy 通过。
+
 ## 模型属性转换与作用域生成器
 
 2026-12-17 macOS 上 `cargo test --locked -p openrust --test startup artisan_generates_rust_types` 通过，覆盖默认与仅写入转换、作用域目录回退和嵌套路径。独立 Rust 程序编译实际生成的 `Money`、`Token` 和 `Active`，验证缺失属性返回空值、整数读取和单列写入。工作区格式与严格 Clippy 通过。

@@ -1,0 +1,8 @@
+pub struct {{class}};
+
+impl {{class}} {
+    pub async fn join() -> bool {
+        // 根据当前用户和频道资源的归属决定是否允许订阅。
+        false
+    }
+}

@@ -1,6 +1,6 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 17 项。剩余 4 项已有替代入口，保留占位。
+2026-12-17 已实现 18 项。剩余 3 项已有替代入口，保留占位。
 
 ## 基线与建议
 
@@ -24,7 +24,7 @@
 | `docs` | 有替代，待开发者决策 | 直接访问开发者文档站。 |
 | `config:publish` | 有替代，待开发者决策 | 套件使用 `vendor:publish --tag=…`，应用配置在 `config/` 维护。 |
 | `make:cast` | 已实现 | 生成模型读写转换器，`--inbound` 仅生成写入转换。 |
-| `make:channel` | 有替代，待开发者决策 | 在 `routes/channels.rs` 声明频道和授权处理器，未装配广播路由时用 `install:broadcasting`。 |
+| `make:channel` | 已实现 | 生成默认拒绝订阅的处理器，应用在 `routes/channels.rs` 注册。 |
 | `make:config` | 已实现 | `config:make` 生成配置模块并在 `config/mod.rs` 登记。 |
 | `make:exception` | 已实现 | 生成标准错误类型，支持 `--report`、`--render` 和 `--force`。 |
 | `make:queue-batches-table` | 已实现 | `queue:batches-table` 生成批次和明细表迁移。 |

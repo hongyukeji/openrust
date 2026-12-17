@@ -717,6 +717,7 @@ Artisan 可生成 Rust 结构体、trait 和枚举。使用生成的类型前请
 ./artisan make:cast Money
 ./artisan make:cast Token --inbound
 ./artisan make:scope Active
+./artisan make:channel OrderChannel
 ./artisan make:class SendReport --invokable
 ./artisan make:exception PaymentFailed --report --render
 ./artisan make:interface ReportStore
@@ -725,6 +726,8 @@ Artisan 可生成 Rust 结构体、trait 和枚举。使用生成的类型前请
 ./artisan make:enum ReportCode --int
 ./artisan make:enum ReportKind --string
 ```
+
+`make:channel` 在 `app/broadcasting/` 生成默认拒绝订阅的处理器。声明模块并导入类型，在 `routes/channels.rs` 中调用 `channels.private("orders.{id}", OrderChannel::join);`。在 `join` 中核对当前用户和订单归属后再允许订阅。
 
 `make:cast` 在 `app/casts/` 生成读写转换器，`--inbound` 仅生成写入方法。模板原样传递输入值。`make:scope` 在已有 `app/models/` 时写入 `app/models/scopes/`，否则写入 `app/scopes/`。在 `apply` 中添加查询条件，再为模型注册该作用域。
 

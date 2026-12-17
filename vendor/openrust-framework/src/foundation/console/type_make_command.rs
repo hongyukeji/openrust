@@ -14,6 +14,7 @@ use crate::{
 
 #[derive(Clone, Copy)]
 enum Kind {
+    Channel,
     Cast,
     Scope,
     Exception,
@@ -25,6 +26,7 @@ enum Kind {
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     for (kind, name, description) in [
+        (Kind::Channel, "make:channel", "创建广播频道授权处理器"),
         (Kind::Cast, "make:cast", "创建模型属性转换类型"),
         (Kind::Scope, "make:scope", "创建模型查询作用域"),
         (Kind::Exception, "make:exception", "创建应用异常类型"),
@@ -151,6 +153,7 @@ impl Kind {
             Self::Exception => "Exception",
             Self::Cast => "Cast",
             Self::Scope => "Scope",
+            Self::Channel => "Channel",
             Self::Class => "Class",
             Self::Interface => "Interface",
             Self::Trait => "Trait",
@@ -162,6 +165,7 @@ impl Kind {
         let candidates: &[&str] = match self {
             Self::Exception => return Some("exceptions"),
             Self::Cast => return Some("casts"),
+            Self::Channel => return Some("broadcasting"),
             Self::Scope if root.join("app/models").is_dir() => return Some("models/scopes"),
             Self::Scope => return Some("scopes"),
             Self::Class => &[],
@@ -184,6 +188,7 @@ impl Kind {
             Self::Cast if args.get_flag("inbound") => Stub::InboundCast,
             Self::Cast => Stub::Cast,
             Self::Scope => Stub::Scope,
+            Self::Channel => Stub::Channel,
             Self::Exception => {
                 let mut code = Stub::Exception
                     .load(root)
