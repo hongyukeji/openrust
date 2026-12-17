@@ -221,7 +221,7 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
         let mut grounding_chunks = Vec::new();
         while let Some(frame) = source.next().await {
             let frame = frame.map_err(frame_error)?;
-            if frame.data == "[DONE]" {
+            if frame.event != "error" && frame.data == "[DONE]" {
                 break;
             }
             let mut data = decode(Ok(frame), TextEndpoint::GeminiStreamGenerateContent)?;

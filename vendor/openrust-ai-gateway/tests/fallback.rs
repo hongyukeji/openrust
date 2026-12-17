@@ -638,6 +638,51 @@ async fn sdk_gateway_fallback_billing(
 }
 
 #[tokio::test]
+async fn chat_error_event_with_done_payload_settles_as_upstream_error() -> TestResult {
+    let (primary, upstream) = fixture("primary-key", "primary", vec![(
+        "200 OK", "text/event-stream",
+        "data: {\"model\":\"primary\",\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\nevent: error\ndata: [DONE]\n\n",
+    )]).await;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(config)
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={primary}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    let response = send(
+        &mut app,
+        json!({"model":"public","stream":true,"messages":[{"role":"user","content":"hello"}]}),
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = std::str::from_utf8(response.streamed_content())?;
+    assert!(
+        body.contains("partial") && body.contains("event: error") && !body.contains("[DONE]"),
+        "{body}"
+    );
+    upstream.await?;
+    let logs = fs::read_to_string(app.root().join("calls.log"))?;
+    let rows = logs
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut calls = rows
+        .iter()
+        .filter(|row| row["message"] == "ai_gateway.call");
+    assert_eq!(
+        calls.next().unwrap()["context"]["outcome"],
+        "upstream_error"
+    );
+    assert!(calls.next().is_none());
+    Ok(())
+}
+
+#[tokio::test]
 async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_stream() -> TestResult {
     let (primary, first) = fixture_with_headers("primary-key", "primary", vec![
         ("429 Too Many Requests", "application/json", r#"{"error":{"message":"first credential"}}"#),

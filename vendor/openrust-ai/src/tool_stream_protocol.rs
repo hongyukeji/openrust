@@ -35,7 +35,7 @@ pub(crate) fn openai(
                 EventStreamError::Transport(error) => transport_error(error),
                 _ => AiError::InvalidResponse,
             })?;
-            if frame.data == "[DONE]" && !matches!(protocol, OpenAiProtocol::Responses | OpenAiProtocol::Xai) {
+            if frame.event != "error" && frame.data == "[DONE]" && !matches!(protocol, OpenAiProtocol::Responses | OpenAiProtocol::Xai) {
                 if reasoning_open {
                     yield StepEvent::Reasoning(ReasoningPart::End { part: ("thinking".into(), reasoning_id), text: None });
                 }

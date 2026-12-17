@@ -2358,6 +2358,12 @@ async fn stream(
                 return;
             };
             if event.data == "[DONE]" {
+                if event.event == "error" {
+                    call.outcome("upstream_error");
+                    call.settle().await;
+                    yield Ok(format.error(&error));
+                    return;
+                }
                 if (endpoint == TextEndpoint::Responses || endpoint.is_image()
                     || endpoint == TextEndpoint::GeminiStreamGenerateContent) && !terminal {
                     call.outcome("incomplete_stream");

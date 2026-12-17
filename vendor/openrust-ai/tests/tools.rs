@@ -605,6 +605,18 @@ async fn check_ollama_history<const STREAM: bool>() -> TestResult {
 
 #[tokio::test]
 async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
+    verify_ollama_interrupted_stream("").await
+}
+
+#[tokio::test]
+async fn ollama_stream_error_stops_before_a_late_success_and_never_executes_tools() -> TestResult {
+    verify_ollama_interrupted_stream(
+        "\n{\"error\":\"private upstream detail\"}\n{\"done\":true,\"done_reason\":\"stop\"}\n",
+    )
+    .await
+}
+
+async fn verify_ollama_interrupted_stream(tail: &str) -> TestResult {
     let (url, requests) = http_fixture(
         "proxy",
         "api/chat",
@@ -615,7 +627,8 @@ async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
             json!({"done":false,"message":{"content":"checking","tool_calls":[{
                 "id":"call_fixture","function":{"name":"lookup","arguments":{"sku":"demo"}}
             }]}})
-            .to_string(),
+            .to_string()
+                + tail,
         )],
     )
     .await;
@@ -2577,6 +2590,68 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
 }
 
 #[tokio::test]
+async fn chat_error_event_with_done_payload_cannot_commit_a_pending_tool() -> TestResult {
+    use futures_util::StreamExt;
+
+    let delta = json!({"model":"fixture","choices":[{"index":0,"delta":{"content":"partial",
+        "tool_calls":[{"index":0,"id":"call_fixture","type":"function",
+            "function":{"name":"lookup","arguments":"{\"sku\":\"demo\"}"}}]}}]});
+    let end = json!({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
+    let body = format!("data: {delta}\n\ndata: {end}\n\nevent: error\ndata: [DONE]\n\n");
+    let (url, requests) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![("text/event-stream", body)],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/invalid-done", || async {
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let mut events = agent("")
+                        .with_tools(vec![tool.clone()])
+                        .stream("Fixture")
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    let mut text = String::new();
+                    loop {
+                        match events.next().await {
+                            Some(Ok(event)) => match event.data {
+                                StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                                StreamEventData::StreamStart { .. }
+                                | StreamEventData::TextStart { .. } => {}
+                                other => panic!("意外的流事件 {other:?}"),
+                            },
+                            Some(Err(AiError::InvalidResponse)) => break,
+                            other => panic!("未收到预期错误 {other:?}"),
+                        }
+                    }
+                    assert_eq!(text, "partial");
+                    assert!(events.next().await.is_none());
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=openrouter\nOPENROUTER_URL={url}\nOPENROUTER_MODEL=fixture\nOPENROUTER_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/invalid-done").await?.assert_ok();
+    assert_eq!(requests.await?[0]["tools"][0]["function"]["name"], "lookup");
+    Ok(())
+}
+
+#[tokio::test]
 async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> TestResult {
     use futures_util::StreamExt;
 
@@ -4461,7 +4536,12 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                 json!({"candidates":[{"content":{"parts":[{"text":"four remaining"}]},"finishReason":"STOP"}]}),
                 json!({"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":3}}),
             ]),
-            sse(&[tool]),
+            sse(std::slice::from_ref(&tool)),
+            {
+                let mut interrupted = sse(&[tool, json!({"candidates":[{"finishReason":"STOP"}]})]);
+                interrupted.1.push_str("event: error\ndata: [DONE]\n\n");
+                interrupted
+            },
             sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE","message":"private Gemini detail"}})]),
             sse(&[json!({"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"private Gemini detail"}})]),
             sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE"}})]),
@@ -4612,15 +4692,14 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
     assert!(body.contains("four remaining") && body.contains("\"totalTokens\":14"));
     assert_eq!(body.matches("\"type\":\"source-url\"").count(), 1);
     assert!(body.contains("\"url\":\"https://example.test/first\""));
-    assert_eq!(
-        app.get("/gemini-incomplete-tools").await?.status(),
-        StatusCode::OK
-    );
+    for _ in 0..2 {
+        app.get("/gemini-incomplete-tools").await?.assert_ok();
+    }
     app.get("/gemini-stream-errors").await?.assert_ok();
     app.get("/gemini-stream-fallback").await?.assert_ok();
     app.get("/gemini-terminal-errors").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 13);
+    assert_eq!(calls.len(), 14);
     let backup_calls = backup_calls.await?;
     assert_eq!(backup_calls.len(), 2);
     for call in backup_calls {
