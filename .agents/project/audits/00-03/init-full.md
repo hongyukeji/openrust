@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+主线 `d8f2d9b28` 的干净快照在 Windows x64 使用 Rust 1.99.0、锁定依赖、守卫 `rel-win-full-d8f2d9b28` 及隔离 MySQL 8.4、Redis 8，运行 `tests/init_full_acceptance.py --install-timeout 5400`。命令注册、帮助、预览和五条预检拒绝路径均通过。安装器随后写入隔离应用配置并进入重编，磁盘触及 32 GB 停线，守卫退出 75，持锁清理 7,953,199,104 字节，恢复至约 39.95 GB。两个临时容器已清除。待 D 盘具备足以完成完整预设重编并保留 32 GB 阈值的空间后，从干净快照重跑首装、实际迁移及故障恢复。日志 `target/tmp/rel-win-full-d8f2d9b28/{full,init-full-commands}.log`。
+
 主线 `882f85b8f` 的干净快照在 WSL2 x86_64 使用 Rust 1.99.0、锁定依赖和守卫 `rel-v01-clean-full` 连续通过 `tests/init_full_acceptance.py --install-timeout 5400`。构建目录位于项目内的 12 GiB tmpfs。隔离 MySQL 8.4.13 和 Redis 8 上完成完整预设首装、资源发布与重编、迁移、注册、双副本会话、Redis Worker 强制退出后的任务恢复、迁移互斥、调度去重、模拟构建失败后的定制保留及安装重跑。生成应用的 `cargo check --locked --no-default-features` 同轮通过。日志位于 `target/tmp/rel-v01-linux-tools/clean-full-882f85.log` 和 `target/tmp/full-install-3tnfRZ/init-full-commands.log`。
 
 从主线 `41d5ecaf6` 接续，使用 WSL2、Rust 1.99.0 和守卫 `rel-v01-generated-full-rerun`，对上一轮完整预设已生成的应用执行真实 `artisan install:full --no-interaction`。在新建隔离 MySQL 8.4.13 和 Redis 8 中先完成迁移、注册和双副本访问，再执行安装重跑。安装器报告自检通过、无待执行迁移，`.env`、Cargo 清单与锁文件和路由文件的字节比较全部通过。重跑后同一会话仍可访问资料页。日志 `target/tmp/rel-v01-linux-tools/generated-full-rerun.log`。最新干净快照的一次性完整安装及故障恢复矩阵继续验收。
