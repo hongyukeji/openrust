@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-17 三语发布文档复验
+
+主线 `dccf6c688` 的文档源码与本机 VitePress 构建所用源码一致。Windows x64、Node 24.15.0、Chrome 159.0.8154.59，经 `tests/build_guard.py` 执行 `npm --prefix docs run build`、`node docs/tests/check_browser.mjs`、`node docs/tests/check_scope.mjs` 和 `node docs/tests/check_artisan_tutorial.mjs` 均通过。三语各 117 个导航章节和 119 份 Markdown 通过内容检查。Chrome 在 `/` 与 `/docs/` 各复核 6,705 个指向导航章节的锚点链接及每语 21 个支持说明页。两个前缀下三语桌面和移动各通过版本菜单、带查询参数及片段的章节切换，并复核 Artisan 教程签名和依赖注入示例。
+
+日志位于 `target/tmp/rel-v01-docs-dccf6c688/`。本地构建使用默认 `main`、`0.x` 两个入口。独立版本快照的拼装由 `version_source.test.mjs` 夹具覆盖。独立发布快照、最终托管网址和 68 个上游入口的实际契约仍按 REL-V01 及章节对照逐项核对。
+
 ## 2026-12-15 三语站点回归
 
 以 `9e9fad624` 为起点，在独立快照中修复缓存章节重复锚点、两种中文数据库配置链接及容器章节的过期工具链说明。浏览器按现行顺序从安装页进入升级指南、再进入配置页，并检查调度器的类型化任务完成钩子。
