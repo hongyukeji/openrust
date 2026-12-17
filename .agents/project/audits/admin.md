@@ -120,6 +120,14 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-10 部署与构建复测
+
+Windows 11 ARM64 虚拟机使用 Rust 1.99.0 MSVC、VS Build Tools ARM64 Clang 和 CMake，按下述 Linux 快照及模式顺序重编。测试进程使用独立进程组和 `CTRL_BREAK_EVENT`，首次 HTTP 成功后清理 SQLite 报 WinError 32。改用 `closing` 在每次事务结束后关闭 Python 连接，更新两份测试脚本后，完整后台和纯 API 各通过 `tests/admin_install.py` 与 `tests/admin_databases.py --driver sqlite`，包括临时目录回收、双进程共享会话和撤权。退出后恢复虚拟机挂起。macOS 复跑修正后的 SQLite 双进程脚本通过。
+
+`7bd47413a` 快照含本轮平台测试脚本。在 Linux ARM64 `rust:1.99.0-bookworm` 容器独立目录解包，`CARGO_PROFILE_DEV_DEBUG=0`，依次执行 `cargo build --locked -p openrust --features admin` 和 `admin-api`，每次构建后执行 `python3 -B tests/admin_install.py --binary <程序>`，纯 API 增加 `--api-only`。两次均输出 `Admin HTTP PASS`。此前并行构建触及 32 GB 停线，macOS 守卫持锁清理 98838298624 字节，复查剩余 122 GiB 后重跑。
+
+`1b2df3c44` 对应的 macOS ARM64 工作区使用同一 `admin-core` 缓存，依次对默认应用、`admin-api`、`admin` 执行 `cargo build -q --locked -p openrust --bin main` 并传入对应功能。首轮用时 11.31、8.52、11.10 秒，同顺序无改动复跑为 0.26、0.58、0.33 秒。首轮已缓存部分依赖，不能当作冷构建。普通依赖去重后分别为 441、442、442 个包。调试制品分别为 237853784、253050584、255239144 字节。完整后台比纯 API 增加 2188560 字节。完整制品另通过 `tests/admin_databases.py --driver sqlite` 双进程验收。
+
 ## ADMIN-03～05 列表网址和独立编辑页
 
 `7bd47413a` 后用 `ADMIN_PREVIEW_PORT=18777` 启动完整后台的 `browser_preview`，运行 `python3 -B tests/admin_articles.py --port 18777 --benchmark --pagination`。浏览器以作者身份打开 `?locale=en&search=Page&filter[status]=draft&sort=-title&page=2&per_page=10`，共 12 条，第 2 页显示 `Page 01` 和 `Page 00`。编号 3 的长文本在独立页面编辑，保存后查询、排序、语言及页码保留，API 读回修改。打开其他作者的编号 14 显示 Not Found，页面无正文框。在已打开的编号 3 页面撤销 `article.update` 后保存被拒，原正文保持。主动结束预览。生产构建与三语正文通过。

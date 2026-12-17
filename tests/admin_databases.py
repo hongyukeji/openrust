@@ -1,6 +1,6 @@
 """使用独立 SQLite 或仓库的 MySQL、PostgreSQL 临时容器验证后台迁移与 HTTP。"""
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -24,7 +24,7 @@ def database(driver, root):
         path.touch()
 
         def execute(query):
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 return [str(row[0]) for row in db.execute(query)]
 
         return {'DB_DATABASE': str(path)}, execute, "SELECT name FROM sqlite_master WHERE type='table'"
@@ -56,7 +56,9 @@ def replica(executable, root, env):
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
     base = f'http://localhost:{port}'
-    server = subprocess.Popen([executable], cwd=root, env=dict(env, APP_URL=base, APP_PORT=str(port)))
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
+    server = subprocess.Popen([executable], cwd=root, env=dict(env, APP_URL=base, APP_PORT=str(port)),
+                              creationflags=flags)
     try:
         for _ in range(100):
             try:
@@ -70,7 +72,7 @@ def replica(executable, root, env):
         yield port
     finally:
         if server.poll() is None:
-            server.send_signal(signal.SIGINT)
+            server.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGINT)
             server.wait(timeout=15)
 
 

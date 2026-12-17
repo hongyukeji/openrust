@@ -1,6 +1,7 @@
 """在独立目录验证管理后台制品、宿主用户、会话与撤权。"""
 
 import argparse
+from contextlib import closing
 import hashlib
 import http.cookiejar
 import json
@@ -140,7 +141,7 @@ def run(root, args):
     artisan('migrate', '--force')
     if args.create_admin:
         create_admin(binary, root, env)
-    with sqlite3.connect(db) as connection:
+    with closing(sqlite3.connect(db)) as connection, connection:
         if not args.create_admin:
             connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
                                ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
@@ -164,7 +165,8 @@ def run(root, args):
             assert result.status == status, (path, result.status, data[:300])
             return data
 
-    server = subprocess.Popen([binary], cwd=root, env=env)
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
+    server = subprocess.Popen([binary], cwd=root, env=env, creationflags=flags)
     try:
         for _ in range(100):
             try:
@@ -220,7 +222,7 @@ def run(root, args):
             assert any(item['resource'] == 'briefing' for item in json.loads(request(api + 'menus'))['data'])
             blocks = json.loads(request(api + 'schemas/briefing'))['data']['blocks']
             assert blocks == [{'type': 'details', 'title': '当前账号', 'items': [['用户编号', '1']]}]
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.pages.briefing.view'")
             request(api + 'schemas/briefing', 403)
             assert all(item['resource'] != 'briefing' for item in json.loads(request(api + 'menus'))['data'])
@@ -252,7 +254,7 @@ def run(root, args):
                 server.wait(timeout=180)
             except subprocess.TimeoutExpired:
                 pass
-        with sqlite3.connect(db) as connection:
+        with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
         if args.activitylog:
@@ -261,7 +263,7 @@ def run(root, args):
         request(api + 'me', 401)
     finally:
         if server.poll() is None:
-            server.send_signal(signal.SIGINT)
+            server.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGINT)
             server.wait(timeout=15)
     print('Admin HTTP PASS')
 
