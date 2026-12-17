@@ -1196,6 +1196,46 @@ async fn client_events_preserve_fields_across_chunks_and_stop_after_errors() {
 }
 
 #[tokio::test]
+async fn retry_after_beyond_the_deadline_keeps_the_first_network_response() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = Router::new()
+        .route(
+            "/",
+            get(
+                |State(calls): State<Arc<AtomicUsize>>, headers: HeaderMap| async move {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(header::RETRY_AFTER, headers["x-delay"].clone())],
+                        "limited",
+                    )
+                },
+            ),
+        )
+        .with_state(calls.clone());
+    let (origin, task) = serve(service).await;
+    let factory = Factory::new().unwrap();
+    let future = httpdate::fmt_http_date(std::time::SystemTime::now() + Duration::from_secs(60));
+    for delay in ["60", &future] {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-delay", HeaderValue::from_str(delay).unwrap());
+        let error = factory
+            .pending_request()
+            .with_headers(headers)
+            .retry(2, Duration::ZERO)
+            .total_timeout(Duration::from_secs(2))
+            .get(&origin)
+            .await
+            .unwrap_err();
+        let response = error.response().unwrap();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.body().unwrap(), "limited");
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    task.abort();
+}
+
+#[tokio::test]
 async fn retry_budget_counts_fake_retry_after_and_exponential_backoff() {
     use openrust::{http::client::Backoff, time::ToSpan};
     let factory = Factory::new().unwrap();
