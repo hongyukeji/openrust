@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-06 自定义存储及短信夹具恢复后，通过配置缓存前后的四次真实 HTTP 和 Artisan 调用。主线采用 `40bc839d1` 的短信配置修复。P0-09 默认 ARM64 镜像交叉构建后，在 Docker Desktop 模拟环境通过 SQLite 冒烟。原生平台和最终候选仍按 REL-V01 复验。见[驱动扩展账本](audits/driver-extensions/README.md)及[Docker 账本](audits/08-04/docker.md)。
+
 P0-09 的 Nginx 探针已使用公开 Host 检查代理链。隔离 Docker Desktop 容器通过健康检查和 `/up`，应用停止后 Nginx 检出上游失效。见 [Docker 验收账本](audits/08-04/docker.md)。
 
 P0-11 在 `db25d219e` 的隔离源码上复验三语文档构建和 Chrome 双前缀导航。12 组桌面和移动检查通过，每个前缀通过 6,705 个导航锚点检查。独立发布快照和最终托管地址待验。见 [文档导航账本](audits/laravel-rust-navigation.md)。

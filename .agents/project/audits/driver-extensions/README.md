@@ -1,5 +1,7 @@
 # 自定义驱动扩展验收
 
+P0-06 在 WSL2 x86_64 使用 Rust 1.99.0、`8dd4d3c57` 和本地夹具修补运行 `cargo test --locked --release --features sms --test driver_extensions_app --no-run`。首轮启动因默认应用缺少 `sms` 键而失败，夹具改用短信扩展的公开配置加载入口后通过。`tests/driver_extensions_acceptance.py` 从独立进程执行缓存前后的两次 HTTP 和两次 Artisan 调用，四次均通过存储计数及环回短信收据核对，缓存后无效端点也未影响原配置。日志 `target/tmp/rel-v01-driver-retry-8dd4d3c57.log`。主线 `40bc839d1` 已加入同一缺键修复，并在配置已存在时复用该配置。以上运行结果对应本地修补快照。
+
 P0-06 在 `233afef27` 使用 WSL2 x86_64 和 Rust 1.99.0 复验 SMS 普通依赖边界。经守卫运行 `cargo tree --locked --offline -p openrust --edges normal`，默认组合无 `openrust-sms`，追加 `--features sms` 后出现该扩展。日志 `target/tmp/rel-v01-sms-{default,enabled}-tree.log`。HTTP 与 Artisan 消费者按实际运行结果记录。
 
 ## 范围与依赖
