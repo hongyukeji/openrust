@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`1d5c0ff27` 后，macOS 经守卫运行 `cargo test --locked -p openrust --test container_process --test container_registrar`。22 组独立进程与 4 项注册回归通过。相同命令分别经 TestApp 和 `run_application` 返回 i32 最小值、-1、0、255、256 和 i32 最大值。原始状态均保留，进程和测试退出码依次为 1、1、0、255、1、1，stdout 与 stderr 分别逐字节一致。`cargo test --locked -p openrust-ai-gateway --test http storage_profiles_gate_runtime_before_querying_disabled_tables` 在 SQLite 验证密钥、账单和批次清理命令退出码。
+
 `fc425961f` 后在 macOS 复现类型化必填提示按回车未使用默认值。单行 `Question` 保留提交行尾，类型化入口现仅去掉一个 LF 或 CRLF。`console_questions_tutorial` 11 项和 `application_prelude` 2 项通过，覆盖空白必填拒绝、密码空格、多行末尾换行、非法 UTF-8 的 `PromptError::Io`、配置冲突、无效选择、非交互和取消。`console_style_questions` 3 项通过。下述 `artisan_style_questions.py` 现执行 5 组，类型化用例将 stdin 和 stderr 接入终端，连续回车取得三个默认值，校验器返回含密码的错误时只显示脱敏提示，取消返回 130，五组均恢复终端属性。
 
 `0f3c0208c` 后经守卫运行 `cargo test --locked -p openrust-ai --test model_selection` 两项通过。交互选择第二个连接，拒绝保存时文件字节不变，确认后只更新所选模型和默认连接。仅用本地配置。`console_questions_tutorial` 10 项通过，含旧 JSON 入口和输入流筛选。大小写不同的筛选词保留原编号，隐藏项、单选输入多个编号和重复多选均被拒绝，多选按声明顺序返回并保留自定义校验原因。非交互与类型化脚本结果见 `application_prelude`。

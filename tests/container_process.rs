@@ -557,6 +557,22 @@ impl ServiceProvider for Provider {
     }
 }
 fn routes() -> Result<(), ConsoleError> {
+    Artisan::command_with(
+        "status:probe {value}",
+        |input: &Input, output: &mut Output| {
+            let status: i32 = input
+                .argument("value")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let mut io = input.io(output);
+            io.line(format!("raw={status}"));
+            io.info("diagnostic");
+            Ok(status)
+        },
+    )?;
     Artisan::command("context:probe", |output| {
         let contextual = ContextProbes::get_facade_root().unwrap();
         output.stdout.push_str(&contextual.0.0);
@@ -631,6 +647,35 @@ async fn main() -> ExitCode {
         return openrust::foundation::run_application(create).await;
     }
     let executable = std::env::current_exe().unwrap();
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().commands(routes))
+    })
+    .unwrap();
+    for (raw, code) in [
+        (i32::MIN, 1),
+        (-1, 1),
+        (0, 0),
+        (255, 255),
+        (256, 1),
+        (i32::MAX, 1),
+    ] {
+        let value = raw.to_string();
+        let args = ["status:probe", "--", &value];
+        let captured = app.artisan(args).await;
+        assert_eq!(captured.status, raw);
+        captured.assert_exit_code(code);
+        assert_eq!(captured.stdout, format!("raw={raw}\n"));
+        assert_eq!(captured.stderr, "diagnostic\n");
+        let output = Command::new(&executable)
+            .arg("artisan")
+            .args(args)
+            .env("TEST_CONTAINER_CHILD", "1")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(i32::from(code)), "{output:?}");
+        assert_eq!(output.stdout, captured.stdout.as_bytes());
+        assert_eq!(output.stderr, captured.stderr.as_bytes());
+    }
     for (args, expected) in [
         (vec!["artisan", "probe"], 0),
         (vec!["artisan", "scope:probe"], 0),
@@ -698,6 +743,6 @@ async fn main() -> ExitCode {
             assert!(!output.stderr.is_empty());
         }
     }
-    println!("16 container/provider Artisan process checks passed");
+    println!("容器与 Artisan 的 22 组进程检查通过");
     ExitCode::SUCCESS
 }

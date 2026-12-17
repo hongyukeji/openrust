@@ -135,7 +135,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 [静默和非交互模式的问题记录、默认值和脚本剩余应答](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [文本、密码、确认的默认值、隐藏输入、必填与自定义校验](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [类型化单选、多选、筛选、非交互默认值、验证失败、AI 连接选择与旧 JSON 入口](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
-- [ ] LR-01：验证 Artisan 命令发现、退出码边界、标准流诊断与网关命令断言。
+- [x] LR-01 [Artisan 命令发现、退出码边界、标准流诊断与网关命令断言](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [ ] LR-01/04：实测 Inertia 派生事件频道、别名、失败传播及 Reverb 局部刷新，见 [06-04](audits/06-04/README.md)。
 - [x] LR-01/04：`fd21f506d` 在 macOS 通过 `cargo test --locked -p openrust --test cache_drivers lazy_driver` 的 3 项公开入口回归。缓存工厂与异步服务直接及并发循环后可重试，同轮成功与失败共享，全部等待者取消后沿用工厂，关闭运行时后可在新运行时重试。`cargo test --locked -p openrust-framework --test unit asynchronous_factories` 的 18 项通过。
 - [ ] Prelude。复核其余公开导入、Registrar 访问器及频道请求抽取组合，按领域验证实际消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-697)
