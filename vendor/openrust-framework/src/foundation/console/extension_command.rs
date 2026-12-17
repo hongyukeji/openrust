@@ -13,6 +13,7 @@ use crate::{
 
 pub(super) const PACKAGES: &[&str] = &[
     "activitylog",
+    "admin",
     "sms",
     "search",
     "redis",
@@ -51,6 +52,7 @@ mod quiescence;
 
 pub(super) fn features() -> impl Iterator<Item = &'static str> {
     [
+        "admin-api",
         "sanctum",
         "grpc",
         "inertia",
@@ -85,6 +87,14 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
                 );
             if operation == Operation::Uninstall {
                 syntax = quiescence::arguments(syntax);
+            }
+            if feature == "admin" {
+                syntax = syntax.arg(
+                    clap::Arg::new("api-only")
+                        .long("api-only")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("仅管理后台 API 特性"),
+                );
             }
             if operation == Operation::Install && feature == "grpc" {
                 super::install_routes_command::register_grpc(artisan, syntax)?;
@@ -193,27 +203,40 @@ impl Command for Manage {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let dry_run = input.matches().get_flag("dry-run");
+            let feature = if self.feature == "admin" && input.matches().get_flag("api-only") {
+                "admin-api"
+            } else {
+                self.feature
+            };
             let root = app.base_path();
             let path = root.join("Cargo.toml");
             let _lock = (!dry_run)
                 .then(|| super::source_edit::lock_manifest(root))
                 .transpose()?;
             let source = super::source_edit::read(&path)?;
+            if feature == "admin-api"
+                && self.operation == Operation::Install
+                && default_features(&parse_manifest(&source)?)?.contains("admin")
+            {
+                return Err(ConsoleError::new(
+                    "完整后台已启用，请先停用 admin，再安装纯 API 模式",
+                ));
+            }
             let change = match self.operation {
                 Operation::Install => {
-                    super::install_routes_command::enable_feature(&source, self.feature)
+                    super::install_routes_command::enable_feature(&source, feature)
                 }
-                Operation::Uninstall => disable_feature(&source, self.feature),
+                Operation::Uninstall => disable_feature(&source, feature),
             }?;
             let Some(updated) = change else {
-                output.info(&format!("清单已{} {}。\n", self.verb, self.feature));
+                output.info(&format!("清单已{} {}。\n", self.verb, feature));
                 return Ok(0);
             };
             if self.operation == Operation::Uninstall {
-                quiescence::check_selected_driver(app, self.feature)?;
+                quiescence::check_selected_driver(app, feature)?;
             }
             if dry_run {
-                self.report_plan(&source, &updated, output)?;
+                self.report_plan(&source, &updated, feature, output)?;
             } else {
                 // 应用作业也可能间接调用渲染或编解码等扩展。
                 let inspect = self.operation == Operation::Uninstall;
@@ -223,7 +246,7 @@ impl Command for Manage {
                 check_candidate(
                     root,
                     &updated,
-                    (self.operation == Operation::Uninstall).then_some(self.feature),
+                    (self.operation == Operation::Uninstall).then_some(feature),
                 )
                 .await?;
                 if inspect {
@@ -232,7 +255,7 @@ impl Command for Manage {
                 super::source_edit::replace(&path, &source, &updated)?;
                 output.info(&format!(
                     "已在清单{} {}。重新编译并按需调整配置，然后重启应用和常驻 Worker。\n",
-                    self.verb, self.feature
+                    self.verb, feature
                 ));
             }
             Ok(0)
@@ -245,6 +268,7 @@ impl Manage {
         &self,
         source: &str,
         updated: &str,
+        feature: &str,
         output: &mut Output,
     ) -> Result<(), ConsoleError> {
         let old = parse_manifest(source)?;
@@ -259,7 +283,7 @@ impl Manage {
         .filter(|name| *name != "default")
         .collect::<Vec<_>>();
         if changed.is_empty() {
-            output.info(&format!("将显式{} {}。\n", self.verb, self.feature));
+            output.info(&format!("将显式{} {}。\n", self.verb, feature));
         } else {
             output.info(&format!("将{} {}。\n", self.verb, changed.join("、")));
         }

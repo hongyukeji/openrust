@@ -6725,6 +6725,7 @@ dependencies = [
  "clap",
  "jiff 0.2.46",
  "openrust-activitylog",
+ "openrust-admin",
  "openrust-ai",
  "openrust-ai-gateway",
  "openrust-cashier",
@@ -6773,6 +6774,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "openrust-admin"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "http",
+ "openrust-framework",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

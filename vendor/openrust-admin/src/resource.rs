@@ -1,0 +1,373 @@
+use openrust::{
+    contracts::validation::Validator as _,
+    database::{
+        Row, Value as DbValue,
+        query::{Builder, Values},
+    },
+    http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
+    routing::{Router, RoutingError},
+    support::facades::{Gate, Validator},
+    validation::{Data, RuleSet},
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Field {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub sortable: bool,
+    pub filterable: bool,
+    #[serde(skip)]
+    pub write_rules: Option<&'static str>,
+}
+
+impl Field {
+    pub const fn new(name: &'static str, label: &'static str) -> Self {
+        Self {
+            name,
+            label,
+            sortable: false,
+            filterable: false,
+            write_rules: None,
+        }
+    }
+    pub const fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
+    }
+    pub const fn filterable(mut self) -> Self {
+        self.filterable = true;
+        self
+    }
+    pub const fn writable(mut self, rules: &'static str) -> Self {
+        self.write_rules = Some(rules);
+        self
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    Index,
+    Show,
+    Create,
+    Update,
+    Delete,
+    Action(&'static str),
+}
+
+/// 动作接收已限定数据范围及主键的查询，由应用处理状态转换。
+pub struct Action {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub handle: fn(Builder<'static>) -> HttpFuture<'static, Result<(), HttpError>>,
+}
+
+/// 应用提供按当前身份限定的查询。更新和删除也直接在这个查询上执行。
+pub trait Resource: Send + Sync + 'static {
+    const PATH: &'static str;
+    const ABILITY: &'static str;
+    const FIELDS: &'static [Field];
+    const SEARCH: Option<&'static str> = None;
+    const ACTIONS: &'static [Action] = &[];
+    fn scope(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError>;
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError>;
+}
+
+pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
+    let path = format!("/{}", R::PATH);
+    let item = format!("{path}/{{record}}");
+    let ability = |op: &str| format!("{}.{op}", R::ABILITY);
+    let name = |op: &str| format!("admin.api.{}.{op}", R::PATH);
+    router.group_with(super::api_group(), |router| {
+        if !R::ACTIONS.is_empty() {
+            router
+                .post(&format!("{item}/actions/{{action}}"), run_action::<R>)
+                .name(&name("action"));
+        }
+        router
+            .get(&format!("/schemas{path}"), schema::<R>)
+            .name(&name("schema"))
+            .can(&ability("view_any"), &[]);
+        router
+            .get(&path, index::<R>)
+            .name(&name("index"))
+            .can(&ability("view_any"), &[]);
+        router
+            .get(&item, show::<R>)
+            .name(&name("show"))
+            .can(&ability("view"), &[]);
+        router
+            .post(&path, store::<R>)
+            .name(&name("store"))
+            .can(&ability("create"), &[]);
+        router
+            .patch(&item, update::<R>)
+            .name(&name("update"))
+            .can(&ability("update"), &[]);
+        router
+            .delete(&item, destroy::<R>)
+            .name(&name("destroy"))
+            .can(&ability("delete"), &[]);
+        Ok(())
+    })
+}
+
+fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let action = R::ACTIONS
+            .iter()
+            .find(|a| Some(a.name) == request.route("action"))
+            .ok_or_else(bad_record)?;
+        Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
+        let id = record(request)?;
+        let query = R::scope(&actor(request).await?, Operation::Action(action.name))?
+            .r#where("id", "=", id);
+        (action.handle)(query).await?;
+        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
+    })
+}
+
+fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let gate = Gate::for_request(request).await?;
+        let mut actions = Vec::new();
+        let mut custom = Vec::new();
+        for action in R::ACTIONS {
+            if gate
+                .allows(&format!("{}.{}", R::ABILITY, action.name), &[])
+                .await?
+            {
+                custom.push(json!({"name":action.name,"label":action.label}));
+            }
+        }
+        for action in ["view", "create", "update", "delete"] {
+            if gate
+                .allows(&format!("{}.{action}", R::ABILITY), &[])
+                .await?
+            {
+                actions.push(action);
+            }
+        }
+        let writable: Vec<_> = R::FIELDS
+            .iter()
+            .filter(|field| field.write_rules.is_some())
+            .map(|f| f.name)
+            .collect();
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({
+                "version":1,"resource":R::PATH,"fields":R::FIELDS,"actions":actions,
+                "writable":writable,"searchable":R::SEARCH.is_some(),"custom":custom
+            })),
+        )
+    })
+}
+
+fn invalid(key: &str) -> HttpError {
+    openrust::abort_with(422, format!("参数不符合资源定义：{key}")).into()
+}
+
+fn project<R: Resource>(row: Row) -> Result<Value, HttpError> {
+    let mut data = serde_json::Map::new();
+    for field in R::FIELDS {
+        let value = match row.get(field.name) {
+            Some(DbValue::Integer(n)) => json!(n),
+            Some(DbValue::Unsigned(n)) => json!(n),
+            Some(DbValue::Text(s)) => json!(s),
+            Some(DbValue::Bool(b)) => json!(b),
+            Some(DbValue::Null) => Value::Null,
+            _ => return Err(openrust::abort_with(500, "资源字段类型不受支持").into()),
+        };
+        data.insert(field.name.into(), value);
+    }
+    Ok(Value::Object(data))
+}
+
+fn bad_record() -> HttpError {
+    openrust::abort(404).into()
+}
+
+async fn actor(request: &mut Request) -> Result<Value, HttpError> {
+    Ok(openrust::auth::user_id(request)
+        .await?
+        .ok_or_else(openrust::auth::unauthenticated)?
+        .0)
+}
+
+fn record(request: &Request) -> Result<i64, HttpError> {
+    request
+        .route("record")
+        .and_then(|s| s.parse().ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(bad_record)
+}
+
+fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut query = R::scope(&actor(request).await?, Operation::Index)?;
+        let params = request.query(None)?.unwrap_or_default();
+        let number = |key: &str, default: u64| match params.get(key) {
+            None => Ok(default),
+            Some(v) => v
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| invalid(key)),
+        };
+        let page = number("page", 1)?;
+        let per_page = number("per_page", 20)?;
+        if per_page > 100 {
+            return Err(invalid("per_page"));
+        }
+        let offset = (page - 1)
+            .checked_mul(per_page)
+            .filter(|n| *n <= i64::MAX as u64)
+            .ok_or_else(|| invalid("page"))?;
+        if let Some(value) = params.get("search") {
+            let field = R::SEARCH.ok_or_else(|| invalid("search"))?;
+            let text = value
+                .as_str()
+                .filter(|s| s.len() <= 512)
+                .ok_or_else(|| invalid("search"))?;
+            query = query.where_like(field, &format!("%{text}%"), false);
+        }
+        if let Some(filters) = params.get("filter") {
+            for (name, value) in filters.as_object().ok_or_else(|| invalid("filter"))? {
+                let field = R::FIELDS
+                    .iter()
+                    .find(|f| f.name == name && f.filterable)
+                    .ok_or_else(|| invalid("filter"))?;
+                query = query.r#where(
+                    field.name,
+                    "=",
+                    value.as_str().ok_or_else(|| invalid("filter"))?,
+                );
+            }
+        }
+        let sort = match params.get("sort") {
+            Some(v) => v.as_str().ok_or_else(|| invalid("sort"))?,
+            None => "id",
+        };
+        let column = sort.strip_prefix('-').unwrap_or(sort);
+        let field = R::FIELDS
+            .iter()
+            .find(|f| f.name == column && f.sortable)
+            .ok_or_else(|| invalid("sort"))?;
+        let total = query.clone_query().count_column("*").await?;
+        query = query.order_by_column(
+            field.name,
+            if sort.starts_with('-') { "desc" } else { "asc" },
+        );
+        if column != "id" {
+            query = query.order_by_column("id", "asc");
+        }
+        let rows = query.offset(offset).limit(per_page).get_rows().await?;
+        let data = rows
+            .into_iter()
+            .map(project::<R>)
+            .collect::<Result<Vec<_>, _>>()?;
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(data).with_meta(PageMeta {
+                page,
+                per_page,
+                total,
+                total_pages: total.div_ceil(per_page),
+            }),
+        )
+    })
+}
+
+fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let row = R::scope(&actor(request).await?, Operation::Show)?
+            .r#where("id", "=", record(request)?)
+            .first_row()
+            .await?
+            .ok_or_else(bad_record)?;
+        Response::json(StatusCode::OK, ApiResult::success(project::<R>(row)?))
+    })
+}
+
+async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values, HttpError> {
+    let data = request
+        .json_field(None)
+        .await?
+        .ok_or_else(|| invalid("body"))?;
+    let fields = data
+        .as_object()
+        .filter(|m| !m.is_empty())
+        .ok_or_else(|| invalid("body"))?;
+    let rules: BTreeMap<_, _> = R::FIELDS
+        .iter()
+        .filter_map(|f| f.write_rules.map(|r| (f.name, r)))
+        .collect();
+    if fields.keys().any(|k| !rules.contains_key(k.as_str())) {
+        return Err(invalid("body"));
+    }
+    let rules = RuleSet::parse(
+        rules
+            .into_iter()
+            .filter(|(key, _)| !patch || fields.contains_key(*key)),
+    )?;
+    let input = Validator::make(Data::new(data)?, rules)?
+        .validate()
+        .await?
+        .into_value();
+    let mut values = Values::new();
+    for (name, value) in input.as_object().ok_or_else(|| invalid("body"))? {
+        values = match value {
+            Value::String(s) => values.set(name, s.clone()),
+            Value::Bool(b) => values.set(name, *b),
+            Value::Number(n) => values.set(name, n.as_i64().ok_or_else(|| invalid(name))?),
+            _ => return Err(invalid(name)),
+        };
+    }
+    if values.is_empty() {
+        return Err(invalid("body"));
+    }
+    Ok(values)
+}
+
+fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = actor(request).await?;
+        let values = R::creating(&user, input::<R>(request, false).await?)?;
+        let id = R::scope(&user, Operation::Create)?
+            .insert_get_id(values, "id")
+            .await?;
+        Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
+    })
+}
+
+fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = record(request)?;
+        let mut query = R::scope(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
+        if query.clone_query().first_row().await?.is_none() {
+            return Err(bad_record());
+        }
+        let values = input::<R>(request, true).await?;
+        if query.update(values).await? == 0 && query.first_row().await?.is_none() {
+            return Err(bad_record());
+        }
+        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
+    })
+}
+
+fn destroy<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = record(request)?;
+        if R::scope(&actor(request).await?, Operation::Delete)?
+            .r#where("id", "=", id)
+            .delete()
+            .await?
+            == 0
+        {
+            return Err(bad_record());
+        }
+        Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
+    })
+}

@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-XKyaHtl9.js";import{hn as t,t as n}from"./jsx-runtime-BoK4aW2Z.js";import{t as r}from"../admin.js";var i=n(),a=e(t());function o({dependencies:e,originDependencies:t,children:n}){return(0,i.jsx)(r,{name:e,originDependencies:t,children:t=>a.cloneElement(n,{dependenciesValues:t,dependencies:e})})}export{o as ProFormFieldDependencyBranch};

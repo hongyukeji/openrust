@@ -91,6 +91,8 @@ passport = ["dep:openrust-passport"]
 fortify = ["dep:openrust-fortify"]
 socialite = ["dep:openrust-socialite", "openrust-fortify?/socialite"]
 oidc = ["dep:openrust-oidc"]
+admin-api = ["dep:openrust-admin"]
+admin = ["admin-api", "openrust-admin/ui"]
 settings = ["dep:openrust-settings"]
 localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
@@ -125,6 +127,7 @@ openrust-passport = { path = "vendor/openrust-passport", optional = true }
 openrust-fortify = { path = "vendor/openrust-fortify", optional = true }
 openrust-socialite = { path = "vendor/openrust-socialite", optional = true }
 openrust-oidc = { path = "vendor/openrust-oidc", optional = true }
+openrust-admin = { path = "vendor/openrust-admin", optional = true, default-features = false }
 openrust-settings = { path = "vendor/openrust-settings", optional = true }
 openrust-localization-database = { path = "vendor/openrust-localization-database", optional = true }
 openrust-translate = { path = "vendor/openrust-translate", optional = true }

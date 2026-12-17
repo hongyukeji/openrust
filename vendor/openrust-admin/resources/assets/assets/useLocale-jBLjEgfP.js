@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-XKyaHtl9.js";import{f as t,hn as n}from"./jsx-runtime-BoK4aW2Z.js";import{n as r,t as i}from"./context-C7TxaFVj.js";var a=e(n()),o=(e,n)=>{let o=a.useContext(i);return[a.useMemo(()=>{let i=n||r[e],a=o?.[e]??{};return{...t(i)?i():i,...a||{}}},[e,n,o]),a.useMemo(()=>{let e=o?.locale;return o?.exist&&!e?r.locale:e},[o])]};export{o as t};

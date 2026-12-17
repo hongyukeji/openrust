@@ -1,0 +1,119 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Alert, App, Button, ConfigProvider, Descriptions, Drawer, Form, Input, Layout, Menu, Popconfirm, Space, Spin, Typography } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
+import './app.css'
+
+type Row = { id: number } & Record<string, string | number>
+type Field = { name: string; label: string; sortable: boolean; filterable: boolean }
+type Schema = {
+    resource: string; fields: Field[]; actions: string[]; writable: string[]
+    custom: { name: string; label: string }[]; searchable: boolean
+}
+type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+const root = document.getElementById('admin')!
+const api = root.dataset.api!
+const resource = root.dataset.resource!
+
+class RequestError extends Error {
+    constructor(message: string, public fields?: Result<unknown>['errors']) { super(message) }
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
+    const response = await fetch(`${api}/${path}`, {
+        method, credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    })
+    const result = await response.json() as Result<T>
+    if (!response.ok) throw new RequestError(result.message, result.errors)
+    return result
+}
+
+function ResourceTable({ schema }: { schema: Schema }) {
+    const { message } = App.useApp()
+    const [form] = Form.useForm()
+    const table = useRef<ActionType>(undefined)
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row }>()
+    const [saving, setSaving] = useState(false)
+    const can = (name: string) => schema.actions.includes(name)
+    const label = (name: string) => schema.fields.find(f => f.name === name)?.label ?? name
+    async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
+        try {
+            const row = item && (await request<Row>(`${resource}/${item.id}`)).data
+            setPanel({ mode, row })
+        } catch (error) { message.error((error as Error).message) }
+    }
+    async function mutate(path: string, method: string, values?: unknown) {
+        setSaving(true)
+        try {
+            await request(path, method, values)
+            setPanel(undefined)
+            await table.current?.reload()
+            message.success('操作成功')
+        } catch (error) {
+            if (error instanceof RequestError && error.fields && panel) {
+                form.setFields(Object.entries(error.fields).map(([name, errors]) => ({ name, errors })))
+            } else message.error((error as Error).message)
+        } finally { setSaving(false) }
+    }
+    const columns: ProColumns<Row>[] = schema.fields.map(f => ({
+        title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
+    }))
+    columns.push({ title: '操作', valueType: 'option', fixed: 'right', render: (_, row) => <Space>
+        {can('view') && <Button type="link" onClick={() => open('view', row)}>查看</Button>}
+        {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>编辑</Button>}
+        {schema.custom.map(a => <Popconfirm key={a.name} title={`确认${a.label}？`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
+            <Button type="link">{a.label}</Button>
+        </Popconfirm>)}
+        {can('delete') && <Popconfirm title="确认删除这条记录？" onConfirm={() => mutate(`${resource}/${row.id}`, 'DELETE')}>
+            <Button type="link" danger>删除</Button>
+        </Popconfirm>}
+    </Space> })
+    return <>
+        <ProTable<Row> rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+            headerTitle="记录列表" pagination={{ defaultPageSize: 20 }} search={schema.fields.some(f => f.filterable) ? {} : false}
+            options={{ search: schema.searchable }}
+            toolBarRender={() => can('create') ? [<Button key="create" type="primary" onClick={() => open('create')}>新增</Button>] : []}
+            request={async ({ current, pageSize, keyword, ...filters }, sort) => {
+                const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
+                if (keyword) query.set('search', String(keyword))
+                for (const f of schema.fields) if (f.filterable && filters[f.name]) query.set(`filter[${f.name}]`, String(filters[f.name]))
+                for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
+                const result = await request<Row[]>(`${resource}?${query}`)
+                return { data: result.data, total: result.meta?.total, success: true }
+            }} onRequestError={error => message.error(error.message)} />
+        <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}
+            title={panel?.mode === 'view' ? '记录详情' : panel?.row ? '编辑记录' : '新增记录'}>
+            {panel?.mode === 'view' ? <Descriptions column={1} items={schema.fields.map(f => ({key:f.name, label:f.label, children:panel.row?.[f.name]}))}/> :
+                panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
+                    onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
+                    {schema.writable.map(name => <Form.Item key={name} name={name} label={label(name)}><Input.TextArea autoSize={{ minRows: 1, maxRows: 16 }}/></Form.Item>)}
+                    <Button type="primary" loading={saving} htmlType="submit">保存</Button>
+                </Form>}
+        </Drawer>
+    </>
+}
+
+function Dashboard() {
+    const [schema, setSchema] = useState<Schema>()
+    const [error, setError] = useState('')
+    useEffect(() => {
+        if (resource) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+    }, [])
+    return <Layout style={{ minHeight: '100vh' }}>
+        <Layout.Sider breakpoint="lg" collapsedWidth={0} width={220}>
+            <div className="brand">OpenRust Admin</div>
+            <Menu theme="dark" selectedKeys={[resource]} items={[
+                {key:'', label:<a href="/admin">工作台</a>}, ...(resource ? [{key:resource,label:resource}] : []),
+            ]}/>
+        </Layout.Sider>
+        <Layout.Content className="workspace">
+            <Typography.Title level={3}>{resource || '工作台'}</Typography.Title>
+            {error ? <Alert type="error" title={error}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> : null}
+        </Layout.Content>
+    </Layout>
+}
+
+createRoot(root).render(<ConfigProvider locale={zhCN}><App><Dashboard/></App></ConfigProvider>)

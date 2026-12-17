@@ -1,0 +1,60 @@
+//! OpenRust 管理资源与可选管理界面。
+
+use openrust::{
+    foundation::Application,
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::{RouteGroup, Router, RoutingError},
+    support::{ProviderResult, ServiceProvider},
+};
+use serde_json::json;
+
+mod resource;
+#[cfg(feature = "ui")]
+mod ui;
+pub use resource::{Action, Field, Operation, Resource, register};
+
+pub struct AdminServiceProvider;
+
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
+    vec![Box::new(AdminServiceProvider)]
+}
+
+impl ServiceProvider for AdminServiceProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.register_services(|services| {
+                services.routing().api(routes);
+                #[cfg(feature = "ui")]
+                services
+                    .routing()
+                    .assets("admin", openrust::embed!("resources/assets"))
+                    .web(ui::routes);
+            })
+            .await
+        })
+    }
+}
+
+fn api_group() -> RouteGroup {
+    RouteGroup::new()
+        .prefix("admin/v1")
+        .middleware_name("web")
+        .middleware_name("auth")
+        .middleware_name("can:admin.access")
+}
+
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.group_with(api_group(), |router| {
+        router.get("/me", me).name("admin.api.me");
+        Ok(())
+    })
+}
+
+fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let Some((id, _)) = openrust::auth::user_id(request).await? else {
+            return Err(openrust::auth::unauthenticated().into());
+        };
+        Response::json(StatusCode::OK, ApiResult::success(json!({"id": id})))
+    })
+}

@@ -1,0 +1,4 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.brand { color: white; font-size: 18px; font-weight: 650; padding: 22px; white-space: nowrap; }
+.workspace { padding: clamp(12px, 3vw, 36px); min-width: 0; }
+.workspace .ant-btn-link { padding-inline: 2px; }

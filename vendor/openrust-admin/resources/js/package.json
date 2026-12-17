@@ -1,0 +1,21 @@
+{
+    "name": "openrust-admin-ui",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "tsc --noEmit && vp build"
+    },
+    "dependencies": {
+        "@ant-design/pro-components": "3.0.0",
+        "antd": "6.7.4",
+        "react": "19.3.0",
+        "react-dom": "19.3.0"
+    },
+    "devDependencies": {
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "typescript": "5.9.3",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "vite-plus": "1.8.0"
+    }
+}

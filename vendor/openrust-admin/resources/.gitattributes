@@ -1,0 +1,2 @@
+# 保留编译后模板字符串中的空格，审查入口为 js/ 下的源文件。
+assets/**/*.js linguist-generated=true -diff
