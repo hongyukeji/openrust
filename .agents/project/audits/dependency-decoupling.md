@@ -1,5 +1,7 @@
 # 上游品牌依赖脱钩验收
 
+Windows x64、Node 24.15.0 在 `b6292a2be` 的前端源码上，经守卫 `rel-v01-inertia-prod` 补验 `npm run types:inertia`、`npm run build:ssr` 和 `node tests/vite_delivery.mjs --inertia`。浏览器入口和 SSR 均完成生产构建。夹具核对资源清单与实际文件、开发及生产 SSR 的 Welcome 页面、Blade 视图热重载和 SSR 源映射。对生成的客户端与 SSR 产物再次执行 `tests/delivery_dependencies.py`，49 份清单及交付依赖检查通过。
+
 在 `e8956c3b1` 上同步品牌保留清单，撤销前端依赖替换和三语示例更新后已失效的记录，核对并登记派生包的来源、维护者和外部对照标识。派生包说明及类型注释采用功能表述，Vite 继续识别外部上游插件的占位 origin。Windows x64、Node 24.15.0、Rust 1.99.0 的全仓品牌检查通过，共核对 65 行保留表述。守卫 `rel-v01-brand` 验证干净快照中的 Inertia 前端 `npm ci`、Chrome 预验证客户端、49 份交付清单和三语文档内容。最终候选的完整安装生成目录与制品继续复验。
 
 ## 2026-12-17 交付检查与 Vite 复验

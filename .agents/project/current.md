@@ -1,6 +1,6 @@
 # 当前交接
 
-P0-06 的品牌保留清单已与前端依赖替换同步。全仓品牌检查、隔离 Inertia 前端安装、Chrome 预验证和 49 份交付清单均通过。见[依赖脱钩账本](audits/dependency-decoupling.md)。
+P0-06 的品牌保留清单已与前端依赖替换同步。全仓品牌检查、隔离 Inertia 前端安装、Chrome 预验证、生产构建及 SSR 回归均通过。打包后复查 49 份交付清单及浏览器和 SSR 产物。见[依赖脱钩账本](audits/dependency-decoupling.md)。
 
 发布构建守卫已识别文档站 `main` 与 `0.x` 的版本标记，并纳入项目内的停线清理。保留原标记支持，标记无效及缺少站点文件的目录继续保留。经守卫执行 `tests/build_guard_test.py`，Windows x64 通过 18 项，WSL2 通过 25 项，其余按平台跳过。
 
