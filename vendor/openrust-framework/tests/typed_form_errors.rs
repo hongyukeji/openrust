@@ -72,6 +72,20 @@ async fn unscoped() -> Result<Json<Value>, HttpError> {
     invalid!(start => "Outside typed validation.");
 }
 
+fn legacy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::{
+        support::facades::Validator,
+        validation::{Data, RuleSet},
+    };
+    Box::pin(async move {
+        let data = Data::new(request.input(None).await?.unwrap_or_default())?;
+        Validator::make(data, RuleSet::parse([("name", "required")])?)?
+            .validate_with_bag("legacy")
+            .await?;
+        Ok(Response::empty(openrust::http::StatusCode::NO_CONTENT))
+    })
+}
+
 fn read_errors(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move {
         let session = request.session()?;
@@ -86,6 +100,7 @@ fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/booking", book);
     router.post("/booking/explicit", explicit_form);
     router.post("/booking/unscoped", unscoped);
+    router.post("/booking/legacy", legacy);
     router.post("/booking/redirect", redirect_with_errors);
     router.post("/booking/redirect-explicit", redirect_to_explicit_form);
     router.get("/booking/errors", read_errors);
@@ -283,6 +298,41 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         if path == "/booking" && body.contains("\"taken\"") {
             assert_eq!(response["old"]["starts_on"], "taken");
         }
+    }
+
+    let typed = (
+        "/booking/explicit",
+        r#"{"starts_on":"today","password":"hidden"}"#,
+    );
+    let traditional = ("/booking/legacy", r#"{"bio":"draft","password":"hidden"}"#);
+    for submissions in [[typed, traditional], [traditional, typed]] {
+        let mut headers = String::from("Accept: text/html\r\n");
+        for (path, input) in submissions {
+            let response = send(address, "POST", path, input, &headers, 302).await;
+            let cookie = response
+                .lines()
+                .find_map(|line| line.strip_prefix("set-cookie: booking_session="))
+                .and_then(|cookie| cookie.split(';').next())
+                .unwrap();
+            headers = format!("Accept: text/html\r\nCookie: booking_session={cookie}\r\n");
+        }
+        let result = json_body(&send(address, "GET", "/booking/errors", "", &headers, 200).await);
+        assert_eq!(
+            result["errors"]["desk"],
+            json!({"starts_on":["Wrong venue."]})
+        );
+        if submissions[1] == traditional {
+            assert_eq!(
+                result["errors"]["legacy"]["name"],
+                json!(["The name field is required."])
+            );
+            assert_eq!(result["old"], json!({"bio":"draft"}));
+        } else {
+            assert!(result["errors"].get("legacy").is_none());
+            assert_eq!(result["old"], json!({"starts_on":"today"}));
+        }
+        let expired = send(address, "GET", "/booking/errors", "", &headers, 200).await;
+        assert_eq!(json_body(&expired), json!({"errors":null,"old":null}));
     }
 
     let response = send(

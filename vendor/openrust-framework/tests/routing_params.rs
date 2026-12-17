@@ -139,16 +139,31 @@ fn through_parts(request: &mut Request) -> HttpFuture<'_, Result<String, HttpErr
     })
 }
 
-#[test]
-fn domain_parameters_must_fill_a_nonempty_label() {
+#[tokio::test]
+async fn domain_parameters_must_fill_a_nonempty_label() {
+    let root = tempfile::tempdir().unwrap();
     let mut router = Router::new();
     for domain in ["pre-{site}.test", "{site}.example..test", "{a}{b}.test"] {
         let result = router.domain(domain).try_group(|router| {
-            router.get("/invalid", || "invalid");
+            router.try_on(&[openrust::http::Method::GET], "/invalid", || "invalid")?;
             Ok(())
         });
-        assert!(matches!(result, Err(RoutingError::InvalidUri { .. })));
+        assert!(matches!(result, Err(RoutingError::InvalidUri { uri }) if uri == domain));
         assert!(router.get_routes().is_empty());
+
+        let mut app = Application::configure_at(root.path().to_owned())
+            .with_route_files(Routing::default().routes(move |router: &mut Router| {
+                router.domain(domain).group(|router| {
+                    router.get("/invalid", || "invalid");
+                });
+                Ok(())
+            }))
+            .create();
+        assert!(
+            matches!(app.boot().await, Err(openrust::foundation::BootstrapError::RoutingFailed {
+            source: RoutingError::InvalidUri { uri }
+        }) if uri == domain)
+        );
     }
 }
 
