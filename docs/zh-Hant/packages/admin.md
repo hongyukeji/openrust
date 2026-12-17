@@ -1,0 +1,33 @@
+# 管理後台與管理 API
+
+`openrust-admin` 是選用擴充。完整模式提供 `/admin` 與管理 API，介面資源嵌入程式。使用獨立前端時，純 API 模式提供相同的資料與授權介面。目前使用應用程式的 `users` 資料表、整數主鍵與 Web 工作階段。
+
+## 啟用與授權 {#installation}
+
+在應用程式根目錄執行以下命令。只需要 API 時，將第一行換成 `./artisan install:admin --api-only`。Windows 使用 `artisan.bat`。請將 `42` 換成現有使用者編號。
+
+```sh
+./artisan install:admin
+cargo build --locked
+./artisan migrate
+./artisan admin:user 42
+```
+
+重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions` 和 `admin_menus`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
+
+## 角色與選單 {#roles}
+
+在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。從成員抽屜輸入現有使用者編號。撤銷角色後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
+
+選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
+
+## 獨立用戶端 {#api}
+
+預設前綴為 `/api/admin/v1`，其中 `/api` 跟隨主應用程式的 API 前綴。以下路徑皆相對於此前綴。用戶端傳送 `Accept: application/json`，保留工作階段 Cookie，寫入請求使用 JSON，並將目前的權杖放在 `X-CSRF-TOKEN` 標頭中。
+
+1. 請求 `GET /session`，讀取 `data.csrf_token`。若 `data.login` 有值，使用主應用程式的登入網址與驗證流程。
+2. 預設向 `POST /login` 提交 `email` 和 `password`。登入後儲存新 Cookie，再次請求 `/session` 取得更新後的權杖與 `data.allowed`。
+3. `GET /me` 傳回使用者編號與能力，`GET /menus` 傳回可見項目。`GET /roles` 與 `GET /roles/{role}/users` 分別需要角色管理和成員分配權限。
+4. 請求 `POST /logout`，成功傳回 204。再次登入前重新取得工作階段。
+
+例如，應用程式註冊文章資源後，獨立用戶端可直接呼叫 `GET /articles?page=1&per_page=20`。`GET /schemas/articles` 為介面提供欄位及操作資訊。未登入傳回 401，權限不足傳回 403，限定範圍內找不到記錄傳回 404，欄位驗證失敗傳回 422。參閱[身分驗證](../security/authentication.md)與[授權](../security/authorization.md)。

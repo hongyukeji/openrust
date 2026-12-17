@@ -146,6 +146,7 @@ OpenRust includes a Rust application skeleton and framework source. Start with B
 - [Scout](packages/scout.md)
 - [OpenID Connect (Extension)](packages/oidc.md)
 - [Database Settings (Extension)](packages/settings.md)
+- [Admin Dashboard and API](packages/admin.md)
 - [Text Translation (Extension)](packages/translate.md)
 - [Content Moderation (Extension)](packages/content-moderation.md)
 - [New Relic APM (Extension)](packages/new-relic.md)

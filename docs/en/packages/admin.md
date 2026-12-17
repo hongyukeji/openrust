@@ -1,0 +1,33 @@
+# Admin Dashboard and API
+
+The optional `openrust-admin` package provides the dashboard at `/admin` and an API. The application binary includes the dashboard assets. API-only mode provides the same data and authorization endpoints for a separate frontend. The package currently uses the application’s `users` table, integer primary keys, and web sessions.
+
+## Installation and access {#installation}
+
+Run these commands from the application root. For API-only mode, replace the first line with `./artisan install:admin --api-only`. On Windows, use `artisan.bat`. Replace `42` with an existing user ID.
+
+```sh
+./artisan install:admin
+cargo build --locked
+./artisan migrate
+./artisan admin:user 42
+```
+
+Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, and `admin_menus`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
+
+## Roles and menus {#roles}
+
+Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer and enter an existing user ID. Removing a role takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
+
+Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
+
+## Separate clients {#api}
+
+The following endpoints are relative to `/api/admin/v1`. The `/api` portion follows the host application’s API prefix. Send `Accept: application/json` and keep the session cookie. Use JSON for writes and send the current token in the `X-CSRF-TOKEN` header.
+
+1. Call `GET /session` and read `data.csrf_token`. If `data.login` is set, follow the host application’s sign-in URL and verification flow.
+2. By default, send `email` and `password` to `POST /login`. Keep the new cookie and call `/session` again for the rotated token and `data.allowed`.
+3. `GET /me` returns the user ID and abilities. `GET /menus` returns visible entries. `GET /roles` requires permission to manage roles. `GET /roles/{role}/users` requires permission to assign members.
+4. Call `POST /logout` and expect 204. Start a new session before signing in again.
+
+For example, once the application registers an articles resource, clients can call `GET /articles?page=1&per_page=20` directly. `GET /schemas/articles` describes fields and actions for the UI. Expect 401 for a missing identity, 403 for insufficient permissions, 404 for a record outside the authorized scope, and 422 for invalid fields. See [authentication](../security/authentication.md) and [authorization](../security/authorization.md).

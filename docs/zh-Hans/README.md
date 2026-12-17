@@ -146,6 +146,7 @@ OpenRust 提供 Rust 应用骨架和框架源码，默认支持 Blade 页面和 
 - [Scout 全文搜索](packages/scout.md)
 - [OpenID Connect（扩展）](packages/oidc.md)
 - [数据库设置（扩展）](packages/settings.md)
+- [管理后台与管理 API](packages/admin.md)
 - [文本机器翻译（扩展）](packages/translate.md)
 - [内容审核（扩展）](packages/content-moderation.md)
 - [New Relic APM（扩展）](packages/new-relic.md)
