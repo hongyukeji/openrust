@@ -22,6 +22,7 @@ use super::{
 
 #[derive(Clone)]
 enum Entry {
+    Completion(CommandDefinition),
     List(CommandDefinition),
     Help(CommandDefinition),
     Tasks(TaskCommand, CommandDefinition),
@@ -41,7 +42,8 @@ impl Entry {
 
     fn definition(&self) -> &CommandDefinition {
         match self {
-            Self::List(definition)
+            Self::Completion(definition)
+            | Self::List(definition)
             | Self::Help(definition)
             | Self::Tasks(_, definition)
             | Self::Planned(definition) => definition,
@@ -92,6 +94,13 @@ impl Default for Application {
 impl Application {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn register_completion(&mut self) -> Result<(), ConsoleError> {
+        self.add(Entry::Completion(CommandDefinition::new(
+            super::completion_command::command(),
+        )))?;
+        Ok(())
     }
 
     /// 用可执行文件名显示单命令工具的调用方式。
@@ -1162,6 +1171,11 @@ impl Application {
     ) -> Result<i32, ConsoleError> {
         let matches = invocation.matches;
         let command: &dyn Command = match entry {
+            Entry::Completion(_) => {
+                return Ok(super::completion_command::run(
+                    self, syntax, matches, output,
+                ));
+            }
             Entry::List(_) => {
                 return Ok(list_command::run(self, syntax, Some(matches), output));
             }

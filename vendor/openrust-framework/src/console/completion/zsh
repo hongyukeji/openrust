@@ -1,0 +1,10 @@
+#compdef artisan
+_openrust_artisan() {
+    local candidates='@ROOT@' word
+    for word in "${words[@]:1:$((CURRENT-2))}"; do
+        case "$word" in
+@CASES@        esac
+    done
+    compadd -- ${=candidates}
+}
+compdef _openrust_artisan artisan

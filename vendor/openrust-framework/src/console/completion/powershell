@@ -1,0 +1,14 @@
+Register-ArgumentCompleter -Native -CommandName artisan,artisan.bat -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $options = @{
+@CASES@    }
+    $candidates = '@ROOT@'
+    for ($index = 1; $index -lt $commandAst.CommandElements.Count; $index++) {
+        $element = $commandAst.CommandElements[$index]
+        if ($element.Extent.EndOffset -lt $cursorPosition -and $options.ContainsKey($element.Extent.Text)) {
+            $candidates = $options[$element.Extent.Text]
+            break
+        }
+    }
+    $candidates.Split(' ') | Where-Object { $_.StartsWith($wordToComplete, [StringComparison]::Ordinal) }
+}

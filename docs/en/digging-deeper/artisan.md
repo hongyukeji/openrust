@@ -217,6 +217,19 @@ Use `register` for shell commands and `node` or `node_exec` for package-manager 
 
 See [Artisan translations](./localization.md#artisan-translations) for language selection and overrides.
 
+### Shell Completion {#shell-completion}
+
+Run the line for your shell from the project root. Initialize `compinit` first in Zsh.
+
+```shell
+eval "$(./artisan completion bash)"
+source <(./artisan completion zsh)
+./artisan completion fish | source
+./artisan.bat completion powershell | Out-String | Invoke-Expression
+```
+
+Type `./artisan route:l` or `./artisan route:list --ex` and press Tab. The script includes public commands, aliases, and options available when you generate it. Regenerate and reload the script after switching projects, changing commands, or enabling extensions.
+
 ## Programmatically Executing Commands {#programmatically-executing-commands}
 
 Call a registered command from an HTTP handler or from another Artisan command with `Artisan::call(name, arguments, &mut output).await`. The call runs within the current application and returns the command's exit code. Unknown commands and invalid arguments return `ConsoleError`. Use a separate `Output` for each invocation to capture stdout and stderr.

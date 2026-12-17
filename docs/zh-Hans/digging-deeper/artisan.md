@@ -218,6 +218,19 @@ Shell 命令用 `register` 登记，包管理器命令用 `node` 或 `node_exec`
 
 语言选择与覆盖见 [Artisan 翻译](./localization.md#artisan-translations)。
 
+### Shell 补全 {#shell-completion}
+
+在项目根目录运行与当前 Shell 对应的一行。Zsh 需要先加载 `compinit`。
+
+```shell
+eval "$(./artisan completion bash)"
+source <(./artisan completion zsh)
+./artisan completion fish | source
+./artisan.bat completion powershell | Out-String | Invoke-Expression
+```
+
+输入 `./artisan route:l` 或 `./artisan route:list --ex` 后按 Tab。脚本包含生成时可用的公开命令、别名和选项。切换项目、修改命令或启用扩展后，请重新生成并加载脚本。
+
 ## 在代码中执行命令 {#programmatically-executing-commands}
 
 在 HTTP 处理器或另一个 Artisan 命令中，用 `Artisan::call(name, arguments, &mut output).await` 执行已注册的命令。命令在当前应用内运行并返回退出码。未知命令和无效参数返回 `ConsoleError`。每次调用用独立的 `Output` 收集标准输出和标准错误。

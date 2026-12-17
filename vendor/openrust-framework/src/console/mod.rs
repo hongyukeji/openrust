@@ -42,6 +42,7 @@ pub(crate) mod localization;
 mod output_style;
 pub mod style;
 pub use style::StyleInterface;
+mod completion_command;
 mod planned;
 mod progress_bar;
 mod prompting;

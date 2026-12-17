@@ -19,7 +19,7 @@ impl Application {
     }
 }
 
-// 预留命令及 Symfony Console 的补全入口。
+// 预留命令。
 const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
     ("cache:clear", "Clear application cache entries"),
     ("cache:forget", "Delete one cache entry by key"),
@@ -32,7 +32,6 @@ const FRAMEWORK_COMMANDS: &[(&str, &str)] = &[
         "clear-compiled",
         "Remove cached service and package manifests",
     ),
-    ("completion", "Generate shell completion scripts"),
     (
         "config:publish",
         "Copy publishable configuration into the application",

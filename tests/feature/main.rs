@@ -247,10 +247,10 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
         assert_eq!(command(name).unwrap()["implemented"], true, "{name}");
         assert!(artisan(&["help", name]).status.success(), "{name}");
     }
-    assert_eq!(command("completion").unwrap()["implemented"], false);
+    assert_eq!(command("completion").unwrap()["implemented"], true);
 
     assert!(!artisan(&["help", "build"]).status.success());
-    let help = artisan(&["help", "completion"]);
+    let help = artisan(&["help", "db:monitor"]);
     assert!(help.status.success());
     assert!(
         String::from_utf8(help.stdout)
@@ -271,6 +271,21 @@ fn artisan_lists_supported_commands_and_retained_placeholders() {
                 .contains("not implemented yet")
         );
     }
+}
+
+#[test]
+fn artisan_completion_uses_the_active_registry() {
+    for shell in ["bash", "zsh", "fish", "powershell"] {
+        let result = artisan(&["completion", shell]);
+        assert!(result.status.success(), "{shell}: {:?}", result.stderr);
+        let script = String::from_utf8(result.stdout).unwrap();
+        for candidate in ["route:list", "queue:continue", "--except-vendor", "inspire"] {
+            assert!(script.contains(candidate), "{shell} {candidate}");
+        }
+        assert!(!script.contains("db:monitor"));
+        assert_eq!(script.contains("make:agent"), cfg!(feature = "ai"));
+    }
+    assert!(!artisan(&["completion", "unknown"]).status.success());
 }
 
 #[test]

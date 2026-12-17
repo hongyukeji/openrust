@@ -1,0 +1,24 @@
+_openrust_artisan() {
+    local candidates='@ROOT@' current='' prefix='' word i
+    COMPREPLY=()
+    # Bash 默认将命令名中的冒号拆成单独的词。
+    for ((i=1; i<=COMP_CWORD; i++)); do
+        word=${COMP_WORDS[i]}
+        if [[ $word == : || $current == *: ]]; then
+            current+=$word
+        else
+            case "$current" in
+@CASES@            esac
+            current=$word
+        fi
+    done
+    if [[ $COMP_WORDBREAKS == *:* && $current == *:* ]]; then
+        prefix=${current%:*}:
+    fi
+    for word in $candidates; do
+        if [[ $word == "$current"* ]]; then
+            COMPREPLY+=("${word#"$prefix"}")
+        fi
+    done
+}
+complete -F _openrust_artisan artisan

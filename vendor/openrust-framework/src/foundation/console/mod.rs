@@ -174,6 +174,7 @@ pub(crate) async fn call_with_output(
 
 fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.register_planned_commands()?;
+    artisan.register_completion()?;
     artisan.register_task_commands()?;
     environment_command::register(artisan)?;
     about_command::register(artisan)?;

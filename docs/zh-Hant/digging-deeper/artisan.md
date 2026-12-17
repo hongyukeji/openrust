@@ -217,6 +217,19 @@ Shell 命令用 `register` 登記，套件管理器命令用 `node` 或 `node_ex
 
 語言選擇與覆寫見 [Artisan 翻譯](./localization.md#artisan-translations)。
 
+### Shell 補全 {#shell-completion}
+
+在專案根目錄執行與目前 Shell 對應的一行。Zsh 需要先載入 `compinit`。
+
+```shell
+eval "$(./artisan completion bash)"
+source <(./artisan completion zsh)
+./artisan completion fish | source
+./artisan.bat completion powershell | Out-String | Invoke-Expression
+```
+
+輸入 `./artisan route:l` 或 `./artisan route:list --ex` 後按 Tab。指令碼包含產生時可用的公開命令、別名和選項。切換專案、修改命令或啟用擴充套件後，請重新產生並載入指令碼。
+
 ## 在程式中執行命令 {#programmatically-executing-commands}
 
 在 HTTP 處理器或另一個 Artisan 命令中，用 `Artisan::call(name, arguments, &mut output).await` 執行已登記的命令。命令在目前應用程式內執行並回傳結束代碼。未知命令和無效引數回傳 `ConsoleError`。每次呼叫用獨立的 `Output` 收集標準輸出與標準錯誤。
