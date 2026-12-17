@@ -1,5 +1,16 @@
 # LR-02 类型化验证
 
+## 2026-12-18 映射错误路径与表单回跳
+
+macOS、Rust 1.100.0 默认功能，使用 `tests/build_guard.py` 执行 `cargo test --locked -p openrust-framework`，以下测试名通过 `--test` 传入。工作区格式和严格 Clippy 通过。
+
+- `0d1579458` 的 `typed_choices` 通过 TCP 验证跨时区时间等值与排除、正负浮点溢出、包装 JSON 布尔值及枚举匹配。
+- `3d68fc2c1`、`59420c7c8` 的 `typed_map_keys` 5 项、`typed_query` 2 项通过。JSON 与表单保留嵌套别名，整数键拒绝非规范拼写，字符串键保留前导零。布尔别名冲突返回 422，时间键投影为 UTC，字段错误保留原时区。自定义枚举键解码值失败原先只报父字段，现按失败游标恢复 `departments.0.channels.backup`。查询的非法键单独出现和与规范键并存均报 `rows.07`。
+- 同组覆盖选择性预验证、可空成员、1001 个非法键最多返回 1000 个错误。5000 个合法项后的三个错误由 `request.parse()` 全部定位，`Valid<T>` 超出 1024 个字段返回 413。`8899303f2` 的 `typed_request_validation` 7 项、`typed_nested_validation` 11 项通过。仅在长表单夹具将两个字段限额设为 6000，倒序提交尾部错误仍保留下标 10003 和 10007。
+- `ebbdfce7a` 的 `native_custom_validation` 和 `typed_json` 共 4 项通过。字面点号、嵌套上传、数组下标和对象迭代保留文件与数字原文，当前值及提交快照均可读取 `2.50e1` 和 `1e400`，字符串对照返回 422。
+- `precognition_http` 经 `tests/mysql_acceptance.py` 在 MySQL 8.4.13 通过 8 项。使用锁定的前端夹具和 `tests/precognition_browser.mjs` 单独执行 `official_frontend_helper_works_in_chromium -- --ignored`，客户端 2.0.0、Chrome 160 验证 204、422、正式提交和文件上传。
+- `ab720de82` 的 `typed_form_errors` 和 `request_body_timeout` 共 6 项通过。显式错误袋免读正文，同名后写覆盖并保留其他表单与普通闪存。内核传输入口超时和超限分别返回 408、413，带原 Cookie 回读无部分闪存。
+
 ## 2026-12-17 连续提交与视图旧输入
 
 `c1e7a393a` 的 `package_assets` 默认 10 项、MiniJinja 13 项通过。POST 闪存后携带 Cookie 访问模板。传统 `get_old_input` 和 Blade 优先返回带点的同名扁平键，类型化 `Session::old` 与 MiniJinja 按点分段，只有扁平键时返回缺省值。两种模板均能读取数组第二项。

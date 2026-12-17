@@ -164,6 +164,9 @@ fn borrowed_page(request: &mut Request) -> HttpFuture<'_, Result<Page, HttpError
 
 fn plans(request: &mut Request) -> HttpFuture<'_, Result<Page, HttpError>> {
     Box::pin(async move {
+        if request.headers().contains_key("x-clear-conditions") {
+            request.headers_mut().remove(http::header::IF_NONE_MATCH);
+        }
         let plan = request
             .query(Some("plan"))?
             .and_then(|value| value.as_str().map(str::to_owned));
@@ -240,7 +243,7 @@ fn fixture_with_head(name: &'static str) -> TestApp {
 
 #[tokio::test]
 async fn cache_headers_tag_rendered_inertia_pages_and_revalidate_their_contents() {
-    let fixture = fixture();
+    let mut fixture = fixture();
     let app = fixture.app();
     let first = MakesHttpRequests::get(app, "/plans?plan=pro")
         .header("x-inertia", "true")
@@ -261,6 +264,22 @@ async fn cache_headers_tag_rendered_inertia_pages_and_revalidate_their_contents(
             .collect::<String>()
     );
     assert_eq!(tag, expected);
+    let request = http::Request::get("/plans?plan=pro")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", "assets-1")
+        .header("x-clear-conditions", "yes")
+        .header("if-none-match", "\"other\"")
+        .header("if-none-match", format!("W/{tag}"))
+        .body(openrust::http::Body::empty())
+        .unwrap();
+    fixture
+        .call(request)
+        .await
+        .unwrap()
+        .assert_status(304)
+        .assert_header("etag", &tag)
+        .assert_content("");
+    let app = fixture.app();
     MakesHttpRequests::get(app, "/plans?plan=pro")
         .header("x-inertia", "true")
         .header("x-inertia-version", "assets-1")
