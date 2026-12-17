@@ -307,6 +307,58 @@ impl QueueContract for ExtensionQueue {
 }
 
 #[tokio::test]
+async fn queue_driver_validation_follows_provider_registration_and_is_scoped_to_the_app() {
+    use openrust::{
+        foundation::BootstrapError,
+        support::{ProviderResult, ServiceProvider},
+    };
+    struct Driver;
+    impl ServiceProvider for Driver {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                app.make::<QueueManager>()
+                    .await?
+                    .extend("custom", |container, name, _| {
+                        let manager = container.make::<QueueManager>().map_err(QueueError::from)?;
+                        Ok(Arc::new(ExtensionQueue {
+                            name: name.into(),
+                            inner: manager.connection(Some("sync"))?,
+                        }))
+                    });
+                Ok(())
+            })
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let configure = || {
+        Application::configure_at(root.path().into()).with_config(|_, _| {
+            Ok([(
+                "queue".into(),
+                json!({"default":"extension", "connections":{
+                    "extension":{"driver":"custom"}, "sync":{"driver":"sync"}
+                }}),
+            )]
+            .into())
+        })
+    };
+    let mut registered = configure()
+        .with_providers(vec![Box::new(Driver)])
+        .try_create()
+        .unwrap();
+    registered.boot().await.unwrap();
+    let manager = registered.make::<QueueManager>().await.unwrap();
+    assert_eq!(
+        manager.connection(None).unwrap().get_connection_name(),
+        "extension"
+    );
+    let mut missing = configure().try_create().unwrap();
+    assert!(
+        matches!(missing.boot().await, Err(BootstrapError::Queue(reason))
+        if reason.contains("extension") && reason.contains("custom"))
+    );
+}
+
+#[tokio::test]
 async fn custom_queue_connections_resolve_per_application_and_dispatch_over_http() {
     let root = tempfile::tempdir().unwrap();
     let database = root.path().join("queue.sqlite");

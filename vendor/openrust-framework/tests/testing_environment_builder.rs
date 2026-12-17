@@ -159,6 +159,48 @@ async fn test_environment_obeys_layers_and_uses_an_isolated_key_and_kernel() {
 }
 
 #[tokio::test]
+async fn explicit_configuration_is_reused_until_artisan_selects_another_environment() {
+    fn record(
+        path: &Path,
+        env: &Environment,
+    ) -> Result<std::collections::BTreeMap<String, Value>, ConfigError> {
+        use std::io::Write as _;
+        let mut history = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path.join("loads"))
+            .unwrap();
+        writeln!(history, "{}", env.get_utf8("PROBE_NAME")?.unwrap()).unwrap();
+        load(path, env)
+    }
+    for switch in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::write(path.join(".env"), "PROBE_NAME=initial\n").unwrap();
+        std::fs::write(path.join(".env.staging"), "PROBE_NAME=selected\n").unwrap();
+        let mut app = Application::configure_at(path.into())
+            .with_config(record)
+            .with_env("PROBE_OVERRIDE", "explicit")
+            .try_create()
+            .unwrap();
+        let history = || std::fs::read_to_string(path.join("loads")).unwrap();
+        assert_eq!(history(), "initial\n");
+        if switch {
+            assert_eq!(
+                app.handle_command(&["env".into(), "--env=staging".into()])
+                    .await
+                    .unwrap(),
+                0
+            );
+            assert_eq!(history(), "initial\nselected\n");
+        } else {
+            app.boot().await.unwrap();
+            assert_eq!(history(), "initial\n");
+        }
+    }
+}
+
+#[tokio::test]
 async fn explicit_snapshots_bypass_files_and_share_no_process_mutations() {
     let root = tempfile::tempdir().unwrap();
     let original = std::env::var_os("PROBE_OVERRIDE");

@@ -2,6 +2,10 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`6fb8ae301` 后 macOS 经守卫运行 `config_cache` 4 项、`environment_lifecycle` 3 项、`local_startup_callbacks` 3 项和 `testing_environment_builder` 3 项。显式覆盖在 `try_create` 加载一次，普通 `boot` 复用配置，Artisan 指定 `--env=staging` 后第二次加载读取 `.env.staging`。`queues` 的自定义驱动两项验证 Provider 注册后才校验、未注册时 `BootstrapError::Queue` 指明连接和驱动、不同应用隔离及 HTTP 派发。
+
+`testing_refresh_database` 默认运行 24 项，含 SQLite 和生产环境拒绝。外部数据库分支另将可执行文件分别交给 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py`，用 `mysql` 或 `postgres` 加 `refresh_waits_for_provider_boot_migrations_before_baseline_seeding` 筛选。MySQL 8.4.13 通过 5 项，PostgreSQL 18.7 通过 4 项，覆盖自动创建与清理、启动或填充失败后清理及 Provider 迁移顺序。
+
 `1d5c0ff27` 后，macOS 经守卫运行 `cargo test --locked -p openrust --test container_process --test container_registrar`。22 组独立进程与 4 项注册回归通过。相同命令分别经 TestApp 和 `run_application` 返回 i32 最小值、-1、0、255、256 和 i32 最大值。原始状态均保留，进程和测试退出码依次为 1、1、0、255、1、1，stdout 与 stderr 分别逐字节一致。`cargo test --locked -p openrust-ai-gateway --test http storage_profiles_gate_runtime_before_querying_disabled_tables` 在 SQLite 验证密钥、账单和批次清理命令退出码。
 
 `fc425961f` 后在 macOS 复现类型化必填提示按回车未使用默认值。单行 `Question` 保留提交行尾，类型化入口现仅去掉一个 LF 或 CRLF。`console_questions_tutorial` 11 项和 `application_prelude` 2 项通过，覆盖空白必填拒绝、密码空格、多行末尾换行、非法 UTF-8 的 `PromptError::Io`、配置冲突、无效选择、非交互和取消。`console_style_questions` 3 项通过。下述 `artisan_style_questions.py` 现执行 5 组，类型化用例将 stdin 和 stderr 接入终端，连续回车取得三个默认值，校验器返回含密码的错误时只显示脱敏提示，取消返回 130，五组均恢复终端属性。
