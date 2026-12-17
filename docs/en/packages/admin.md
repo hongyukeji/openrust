@@ -41,6 +41,10 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 ## Navigation and theme {#navigation}
 
+Resource lists keep the search term, filters, sort order, page and page size in the URL. For an article resource that supports filtering by status and sorting by title, try `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`. The server checks your permissions and data scope each time you open the link.
+
+Forms with a text area and forms on narrow screens open on a separate page. Choose **Records** to discard unsaved changes. Saving returns you to the list with its query intact. Short desktop forms open in a drawer.
+
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
 ## Custom pages, components and themes {#pages}

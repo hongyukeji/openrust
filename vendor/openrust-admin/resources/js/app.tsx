@@ -41,9 +41,25 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 function fieldInput(f: Field) {
     return <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label}))}/> :
-         f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
+         f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 10, maxRows: 32 }}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
     </Form.Item>
+}
+
+function listState(schema:Schema, grid:Field[]) {
+    const query = new URLSearchParams(location.search)
+    const positive = (key:string, fallback:number, max:number) => {
+        const value = Number(query.get(key))
+        return Number.isSafeInteger(value) && value > 0 && value <= max ? value : fallback
+    }
+    const filters:Record<string,string> = {}
+    for (const field of grid) {
+        const value = query.get(`filter[${field.name}]`)
+        if (field.filterable && value && (!field.options || field.options.some(([key]) => key === value))) filters[field.name] = value
+    }
+    const keyword = schema.searchable ? query.get('search') ?? '' : ''
+    return {filters, keyword:new TextEncoder().encode(keyword).length <= 512 ? keyword : '',
+        sort:query.get('sort'),page:positive('page',1,Number.MAX_SAFE_INTEGER),size:positive('per_page',20,100)}
 }
 
 function ResourceTable({ schema }: { schema: Schema }) {
@@ -59,6 +75,24 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const can = (name: string) => schema.actions.includes(name)
     const field = (name: string) => schema.fields.find(f => f.name === name)!
     const grid = schema.grid.map(field)
+    const [initial] = useState(() => listState(schema,grid))
+    const [keyword,setKeyword] = useState(initial.keyword)
+    const [search,setSearch] = useState(initial.keyword)
+    const sequence = useRef(0)
+    const editor = new URLSearchParams(location.search).get('edit')
+    const standalone = editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update')
+    const [loadError,setLoadError] = useState('')
+    function close() {
+        if (!standalone) return setPanel(undefined)
+        const url = new URL(location.href)
+        url.searchParams.delete('edit')
+        location.replace(url)
+    }
+    useEffect(() => {
+        if (!standalone) return
+        if (editor === 'new') setPanel({mode:'create'})
+        else request<Row>(`${resource}/${editor}`).then(({data}) => setPanel({mode:'edit',row:data})).catch(e => setLoadError(e.message))
+    }, [])
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
         if (value == null) return '—'
@@ -66,6 +100,12 @@ function ResourceTable({ schema }: { schema: Schema }) {
         return f.options?.find(([key]) => key === value)?.[1] ?? value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
+        if (mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
+            const url = new URL(location.href)
+            url.searchParams.set('edit',item ? String(item.id) : 'new')
+            location.assign(url)
+            return
+        }
         try {
             const row = item && (await request<Row>(`${resource}/${item.id}`)).data
             setPanel({ mode, row })
@@ -75,6 +115,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         setSaving(true)
         try {
             await request(path, method, values)
+            if (standalone) return close()
             setSelection([])
             setPanel(undefined)
             await table.current?.reload()
@@ -101,8 +142,18 @@ function ResourceTable({ schema }: { schema: Schema }) {
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
+    const fields = panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
+        onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
+        {schema.writable.map(field).map(fieldInput)}
+        <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
+    </Form>
+    if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}
+        extra={<Button onClick={close} disabled={saving}>{rowText.records}</Button>}>
+        {loadError ? <Alert type="error" title={loadError}/> : fields ?? <Spin/>}
+    </Card>
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
+        defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
@@ -125,9 +176,16 @@ function ResourceTable({ schema }: { schema: Schema }) {
                     content:rowText.rollback,
                     onOk:() => mutate(`${resource}/bulk/${action.name}`, 'POST', {ids:selection}),
                 })}>{rowText.bulk} · {action.label}</Button>)}</Space>}
-            headerTitle={rowText.records} pagination={{ defaultPageSize: 20 }} search={grid.some(f => f.filterable) ? {} : false}
-            options={{ search: schema.searchable }}
+            headerTitle={rowText.records} pagination={{ defaultCurrent:initial.page,defaultPageSize:initial.size }} search={grid.some(f => f.filterable) ? {} : false}
+            form={{initialValues:initial.filters}} params={{searchTerm:search}}
+            onReset={() => {
+                if (Object.keys(initial.filters).length) return location.replace(pageUrl(resource))
+                setKeyword('')
+                setSearch('')
+            }}
             toolBarRender={() => [
+                schema.searchable && <Input.Search key="search" allowClear value={keyword} onChange={e => setKeyword(e.target.value)}
+                    onSearch={value => { table.current?.setPageInfo?.({current:1}); setSearch(value) }}/>,
                 can('export') && <Button key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
                     const file = e.target.files?.[0]
@@ -143,27 +201,29 @@ function ResourceTable({ schema }: { schema: Schema }) {
                     okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.upload}</Button>,
                 can('create') && <Button key="create" type="primary" onClick={() => open('create')}>{rowText.create}</Button>,
             ]}
-            request={async ({ current, pageSize, keyword, ...filters }, sort) => {
+            request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
+                const serial = ++sequence.current
                 setSelection([])
                 const query = new URLSearchParams({ page: String(current ?? 1), per_page: String(pageSize ?? 20) })
-                if (keyword) query.set('search', String(keyword))
+                if (searchTerm) query.set('search', String(searchTerm))
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
                 setExportQuery(undefined)
                 const result = await request<Row[]>(`${resource}?${query}`)
-                query.delete('page')
-                query.delete('per_page')
-                setExportQuery(query.toString())
+                if (serial === sequence.current) {
+                    const url = new URL(pageUrl(resource),location.origin)
+                    query.forEach((value,key) => url.searchParams.set(key,value))
+                    history.replaceState(history.state,'',url)
+                    query.delete('page')
+                    query.delete('per_page')
+                    setExportQuery(query.toString())
+                }
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}
             title={panel && rowText[panel.mode]}>
             {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
-                panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
-                    onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
-                    {schema.writable.map(field).map(fieldInput)}
-                    <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
-                </Form>}
+                fields}
         </Drawer>
     </>
 }

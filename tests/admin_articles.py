@@ -2,6 +2,8 @@
 import argparse
 import http.cookiejar
 import json
+import statistics
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -90,7 +92,55 @@ def run(port, prefix='/service'):
     print('Admin article HTTP PASS')
 
 
+def benchmark(port):
+    author = Client(port, 'author')
+    listing = 'articles?per_page=20'
+    assert author.call(listing)['meta']['total'] == 1
+    for path in [listing, 'articles/1']:
+        author.call(path)
+        samples = []
+        for _ in range(30):
+            start = time.perf_counter_ns()
+            author.call(path)
+            samples.append((time.perf_counter_ns() - start) / 1_000_000)
+        print(f'{path} n=30 median={statistics.median(samples):.2f}ms p95={sorted(samples)[28]:.2f}ms')
+    author.call('logout', 'POST', {}, 204)
+
+
+def pagination(port):
+    author = Client(port, 'author')
+    other = Client(port, 'other')
+    for index in range(12):
+        author.call('articles', 'POST', {'title': f'Page {index:02}', 'content': '原正文'}, 201)
+    hidden = other.call('articles', 'POST', {'title': 'Page 99', 'content': '其他作者正文'}, 201)['data']['id']
+    query = 'search=Page&filter[status]=draft&sort=-title&page=2&per_page=10'
+    result = author.call('articles?' + query)
+    assert result['meta']['total'] == 12
+    assert [row['title'] for row in result['data']] == ['Page 01', 'Page 00']
+    author.call(f'articles/{hidden}', expected=404)
+    for client in [author, other]:
+        client.call('logout', 'POST', {}, 204)
+    print(f'http://localhost:{port}/admin/articles?{query}', '其他作者编号', hidden)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', required=True, type=int)
-    run(parser.parse_args().port)
+    parser.add_argument('--benchmark', action='store_true', help='联调后测量单条文章列表和详情的本机响应时间')
+    parser.add_argument('--pagination', action='store_true', help='准备浏览器分页、编辑及跨账号隔离夹具')
+    args = parser.parse_args()
+    if args.benchmark:
+        deadline = time.monotonic() + 120
+        while True:
+            try:
+                with urllib.request.urlopen(f'http://localhost:{args.port}/service/admin/v1/session', timeout=5):
+                    break
+            except urllib.error.URLError as error:
+                if not isinstance(error.reason, ConnectionRefusedError) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
+    run(args.port)
+    if args.benchmark:
+        benchmark(args.port)
+    if args.pagination:
+        pagination(args.port)
