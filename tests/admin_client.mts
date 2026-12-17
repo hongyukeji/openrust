@@ -36,8 +36,10 @@ try {
         search: '客户端草稿', 'filter[status]': 'draft', sort: '-title', per_page: 1,
     }}})
     if (list.data?.meta.total !== 1 || list.data.data[0].id !== path.record) throw Error('查询失败')
+    if (list.data.data[0].author !== 'author') throw Error('列表作者不一致')
     await author.client.PATCH('/articles/{record}', {params, body: {title: '审稿'}})
     const detail = await editor.client.GET('/articles/{record}', {params: {path}})
+    if (detail.data?.data.author !== 'author') throw Error('详情作者不一致')
     if (detail.data?.data.title !== '审稿' || detail.data.data.content !== '客户端正文') throw Error('详情不一致')
     const denied = await author.client.POST('/articles/{record}/actions/publish', {params})
     if (denied.response.status !== 403) throw Error('作者权限异常')

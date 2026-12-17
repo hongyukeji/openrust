@@ -14,6 +14,8 @@ mod menus;
 mod migration;
 mod openapi;
 mod profile;
+mod relation;
+pub use relation::BelongsTo;
 mod resource;
 mod role_api;
 mod roles;

@@ -89,6 +89,7 @@ pub trait Resource: Send + Sync + 'static {
     const ACTIONS: &'static [Action] = &[];
     /// 仅登记能在同一数据库事务中逐条执行的动作。
     const BULK_ACTIONS: &'static [&'static str] = &[];
+    const BELONGS_TO: &'static [crate::BelongsTo] = &[];
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS.iter().collect()
     }
@@ -213,6 +214,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
     };
     let mut names = std::collections::BTreeSet::new();
+    let mut relations = std::collections::BTreeSet::new();
     let mut actions =
         std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
     let valid_selection = |fields: &[&Field]| {
@@ -222,6 +224,20 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .all(|f| R::FIELDS.contains(f) && selected.insert(f.name))
     };
     if !valid_path(R::PATH)
+        || R::BELONGS_TO.iter().any(|relation| {
+            !relations.insert(relation.field)
+                || !valid(relation.foreign_key)
+                || !valid(relation.display)
+                || relation.field == "id"
+                || R::SEARCH == Some(relation.field)
+                || !R::FIELDS.iter().any(|f| {
+                    f.name == relation.field
+                        && f.kind == FieldType::Text
+                        && !f.sortable
+                        && !f.filterable
+                        && f.write_rules.is_none()
+                })
+        })
         || R::BULK_ACTIONS
             .iter()
             .any(|name| !R::ACTIONS.iter().any(|a| a.name == *name))
@@ -439,9 +455,12 @@ fn invalid(key: &str) -> HttpError {
     openrust::abort_with(422, format!("参数不符合资源定义：{key}")).into()
 }
 
-fn project(row: Row, fields: &[&Field]) -> Result<Value, HttpError> {
+pub(crate) fn project<R: Resource>(row: &Row, fields: &[&Field]) -> Result<Value, HttpError> {
     let mut data = serde_json::Map::new();
     for field in fields {
+        if R::BELONGS_TO.iter().any(|r| r.field == field.name) {
+            continue;
+        }
         let value = match row.get(field.name) {
             Some(DbValue::Integer(n)) => json!(n),
             Some(DbValue::Unsigned(n)) => json!(n),
@@ -476,7 +495,8 @@ fn record(request: &Request) -> Result<i64, HttpError> {
 
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let mut query = R::scope(&actor(request).await?, Operation::Index)?;
+        let user = actor(request).await?;
+        let mut query = R::scope(&user, Operation::Index)?;
         let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
         let number = |key: &str, default: u64| match params.get(key) {
@@ -535,15 +555,12 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             query = query.order_by_column("id", "asc");
         }
         let rows = query
-            .select(grid.iter().map(|f| f.name))
+            .select(crate::relation::columns::<R>(&grid))
             .offset(offset)
             .limit(per_page)
             .get_rows()
             .await?;
-        let data = rows
-            .into_iter()
-            .map(|row| project(row, &grid))
-            .collect::<Result<Vec<_>, _>>()?;
+        let data = crate::relation::project::<R>(&user, rows, &grid).await?;
         Response::json(
             StatusCode::OK,
             ApiResult::success(data).with_meta(PageMeta {
@@ -559,13 +576,18 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let detail = R::detail();
-        let row = R::scope(&actor(request).await?, Operation::Show)?
-            .select(detail.iter().map(|f| f.name))
+        let user = actor(request).await?;
+        let row = R::scope(&user, Operation::Show)?
+            .select(crate::relation::columns::<R>(&detail))
             .r#where("id", "=", record(request)?)
             .first_row()
             .await?
             .ok_or_else(bad_record)?;
-        Response::json(StatusCode::OK, ApiResult::success(project(row, &detail)?))
+        let mut data = crate::relation::project::<R>(&user, vec![row], &detail).await?;
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(data.pop().ok_or_else(bad_record)?),
+        )
     })
 }
 

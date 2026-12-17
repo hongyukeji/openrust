@@ -47,6 +47,21 @@ The generator supports top-level models with an auto-incrementing `id` on the de
 
 Rebuild and check `/articles` in `./artisan admin:openapi` before granting individual `article.*` permissions. The generated file registers the resource once through `openrust_admin::register_resource!`. Disabling Admin excludes the module from the application build.
 
+## Display related fields {#relations}
+
+To show author names in the list and detail views, replace `author_id` in `FIELDS` with `Field::new("author", "Author")`. Declare the relationship in `impl Resource`. This example lets users see only their own name.
+
+```rust
+const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
+    field: "author",
+    foreign_key: "author_id",
+    display: "name",
+    scope: |actor| Ok(Db::table("users")?.r#where("id", "=", actor.as_i64().ok_or_else(|| openrust::abort(403))?)),
+}];
+```
+
+Each relationship loads distinct integer foreign keys in one query per page. If an author is missing or out of scope, the article remains visible with `author` set to `null`. Related fields are read-only and cannot be searched, sorted, or filtered. Adapt the relationship's `scope` to your application's permissions.
+
 ## Bulk actions {#bulk}
 
 After registering `publish` in `ACTIONS`, add `const BULK_ACTIONS: &'static [&'static str] = &["publish"];` to the same `impl Resource`. Users with publishing permission can select rows and confirm publication. Separate clients can post `{"ids":[2,3]}` to `POST /articles/bulk/publish`. A successful response returns the IDs in ascending order in `data.ids`.

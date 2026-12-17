@@ -30,8 +30,8 @@ class Client:
             return json.load(response) if response.status != 204 else None
 
 
-def run(port):
-    admin = Client(port, 'admin')
+def run(port, prefix='/service'):
+    admin = Client(port, 'admin', prefix)
     roles = {item['name']: item['id'] for item in admin.call('roles')['data']}
     for name, users, actions in [('作者', [7, 9], ['create', 'update', 'delete']), ('编辑', [10], ['publish'])]:
         abilities = ['admin.access', 'article.view_any', 'article.view'] + ['article.' + action for action in actions]
@@ -39,7 +39,7 @@ def run(port):
             roles[name] = admin.call('roles', 'POST', {'name': name, 'abilities': abilities}, 201)['data']['id']
         for user in users:
             admin.call(f'roles/{roles[name]}/users/{user}', 'PUT', {}, 204)
-    author, other, editor = (Client(port, name) for name in ('author', 'other', 'editor'))
+    author, other, editor = (Client(port, name, prefix) for name in ('author', 'other', 'editor'))
     draft = {'title': '联调草稿', 'content': '正文仅详情可读'}
     result = author.call('articles', 'POST', dict(draft, title=''), 422)
     assert 'title' in result['errors']
@@ -48,7 +48,7 @@ def run(port):
     action = path + '/actions/publish'
     listing = author.call('articles?search=' + urllib.parse.quote(draft['title']) + '&filter[status]=draft&sort=-title&per_page=1')
     assert listing['meta']['total'] == 1
-    assert listing['data'] == [{'title': draft['title'], 'id': record, 'status': 'draft'}]
+    assert listing['data'] == [{'title': draft['title'], 'id': record, 'status': 'draft', 'author': 'author'}]
     assert other.call('articles')['meta']['total'] == 0
     other.call(path, expected=404)
     other.call(path, 'PATCH', {'title': '越权'}, 404)

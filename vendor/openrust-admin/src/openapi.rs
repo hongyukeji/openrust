@@ -50,7 +50,7 @@ impl ArtisanCommand for Export {
     }
 }
 
-fn fields(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
+fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
     for f in selection {
@@ -61,6 +61,9 @@ fn fields(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
             FieldType::Text | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        if R::BELONGS_TO.iter().any(|r| r.field == f.name) {
+            schema["properties"][f.name]["type"] = json!(["string", "null"]);
+        }
         if write
             && kind == "string"
             && let Some(max) = f.write_rules.and_then(|rules| {
@@ -140,7 +143,7 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
     paths[&path]["get"] = operation(
         &ability("view_any"),
         "200",
-        json!({"type":"array","items":fields(grid,false,false)}),
+        json!({"type":"array","items":fields::<R>(grid,false,false)}),
         true,
     );
     paths[&path]["get"]["parameters"] = json!(params);
@@ -148,7 +151,7 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
     paths[&item]["get"] = operation(
         &ability("view"),
         "200",
-        fields(R::detail(), false, false),
+        fields::<R>(R::detail(), false, false),
         false,
     );
     let csrf =
@@ -164,7 +167,7 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
             (&item, "patch", "update", "200"),
         ] {
             let mut op = write(name, status);
-            op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":fields(R::form(),true,method=="patch")}}});
+            op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":fields::<R>(R::form(),true,method=="patch")}}});
             paths[uri][method] = op;
         }
     }

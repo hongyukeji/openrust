@@ -27,7 +27,21 @@ impl Resource for Articles {
             .kind(FieldType::Textarea)
             .writable("required|string"),
         Field::new("status", "状态").filterable(),
+        Field::new("author", "作者"),
     ];
+    const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
+        field: "author",
+        foreign_key: "author_id",
+        display: "name",
+        scope: |actor| {
+            let query = openrust::support::facades::Db::table("users")?;
+            Ok(if actor == 10 {
+                query.r#where("name", "!=", "受限")
+            } else {
+                query.r#where("id", "=", actor.as_i64().unwrap())
+            })
+        },
+    }];
     const SEARCH: Option<&'static str> = Some("title");
     const BULK_ACTIONS: &'static [&'static str] = &["publish"];
     fn grid() -> Vec<&'static Field> {
@@ -221,7 +235,11 @@ async fn export_follows_host_routes_and_resource_projections() {
     );
     let grid = &articles["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
         ["data"]["items"];
-    assert_eq!(grid["required"], json!(["id", "title", "status"]));
+    assert_eq!(grid["required"], json!(["id", "title", "status", "author"]));
+    assert_eq!(
+        grid["properties"]["author"]["type"],
+        json!(["string", "null"])
+    );
     assert!(grid["properties"].get("content").is_none());
     let create = &articles["post"]["requestBody"]["content"]["application/json"]["schema"];
     assert_eq!(create["required"], json!(["title", "content"]));
@@ -341,6 +359,18 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .connection(None)
         .unwrap();
     db.statement("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL, author_id INTEGER NOT NULL)",&[]).await.unwrap();
+    db.statement(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, password TEXT)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "INSERT INTO users(id,name) VALUES (7,'作者甲'),(9,'作者乙')",
+        &[],
+    )
+    .await
+    .unwrap();
     let request = |method: &str, path: &str, body: Value| {
         http::Request::builder()
             .method(method)
@@ -361,6 +391,34 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .unwrap()
         .assert_status(201);
     }
+    db.enable_query_log();
+    app.get("/service/admin/v1/articles?10")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.0.author", "作者甲")
+        .assert_json_path("data.1.author", "作者乙");
+    let log = db.get_query_log();
+    assert_eq!(log.iter().filter(|q| q.query.contains("users")).count(), 1);
+    assert!(log.iter().all(|q| !q.query.contains("password")));
+    db.statement("UPDATE users SET name='受限' WHERE id=9", &[])
+        .await
+        .unwrap();
+    app.get("/service/admin/v1/articles/2?10")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.author", Value::Null);
+    db.statement("UPDATE users SET name='作者乙' WHERE id=9", &[])
+        .await
+        .unwrap();
+    db.statement("DELETE FROM users WHERE id=9", &[])
+        .await
+        .unwrap();
+    app.get("/service/admin/v1/articles/2?10")
+        .await
+        .unwrap()
+        .assert_json_path("data.author", Value::Null);
     let mut forgery = request("DELETE", "/1?7", json!({}));
     forgery.headers_mut().remove("sec-fetch-site");
     app.call(forgery)
@@ -372,8 +430,11 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data.grid", json!(["id", "title", "status"]))
-        .assert_json_path("data.detail", json!(["id", "title", "content", "status"]))
+        .assert_json_path("data.grid", json!(["id", "title", "status", "author"]))
+        .assert_json_path(
+            "data.detail",
+            json!(["id", "title", "content", "status", "author"]),
+        )
         .assert_json_path("data.writable", json!(["title", "content"]))
         .assert_json_path("data.fields.2.kind", "textarea")
         .assert_json_path("data.custom", json!([]));
@@ -478,7 +539,10 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         .unwrap()
         .assert_ok()
         .assert_json_path("meta.total", 1)
-        .assert_json_path("data.0", json!({"id":1,"title":"Rust","status":"draft"}))
+        .assert_json_path(
+            "data.0",
+            json!({"id":1,"title":"Rust","status":"draft","author":"作者甲"}),
+        )
         .assert_json_path("data.0.id", 1);
     app.get("/service/admin/v1/articles/1?9")
         .await

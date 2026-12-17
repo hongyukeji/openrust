@@ -47,6 +47,21 @@ cargo build --locked
 
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
 
+## 显示关联字段 {#relations}
+
+要在列表和详情中显示作者姓名，把 `FIELDS` 中的 `author_id` 换成 `Field::new("author", "作者")`，然后在 `impl Resource` 中声明关联。下面的示例只允许查看自己的姓名。
+
+```rust
+const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
+    field: "author",
+    foreign_key: "author_id",
+    display: "name",
+    scope: |actor| Ok(Db::table("users")?.r#where("id", "=", actor.as_i64().ok_or_else(|| openrust::abort(403))?)),
+}];
+```
+
+每个关联按页收集整数外键，去重后查询一次。作者不存在或不可见时，`author` 为 `null`，文章仍会显示。关联字段只读，不支持搜索、排序或筛选。按应用权限调整关联的 `scope`。
+
 ## 批量操作 {#bulk}
 
 在资源的 `ACTIONS` 中登记 `publish` 后，在同一个 `impl Resource` 中添加 `const BULK_ACTIONS: &'static [&'static str] = &["publish"];`。拥有发布权限的用户可以在表格中勾选记录并确认批量发布。独立客户端向 `POST /articles/bulk/publish` 提交 `{"ids":[2,3]}`，成功后从 `data.ids` 读取按升序排列的编号。

@@ -99,7 +99,7 @@
 
 通过 `./artisan make:admin-resource Article --generate` 读取已编译模型及 Schema，在 `app/admin/resources/article_resource.rs` 生成可编辑源码，登记 Rust 模块和资源。自动排除密码、令牌、密钥，写入字段单独列出。关联路径和不确定类型交给开发者确认。应用还可按需添加 `app/admin/` 下的 `pages`、`actions`、`widgets`、`filters`。
 
-当前生成器支持默认连接、自增 `id` 的顶层模型。自定义全局范围和软删除需显式实现。已通过生成文章资源的双模式 HTTP CRUD 和关闭扩展后重编，详见[验收记录](../audits/admin.md)。ADMIN-03～05 还需验证关联、批量动作以及从生成资源继续实现文章授权与审核的独立客户端流程。
+当前生成器支持默认连接、自增 `id` 的顶层模型。自定义全局范围和软删除需显式实现。生成文章资源已通过双模式 HTTP CRUD 和关闭扩展后重编。补入只读作者关联、本人范围和批量发布后，两种模式均通过四账号 HTTP 和独立 TypeScript 客户端验收，详见[验收记录](../audits/admin.md)。ADMIN-03～05 还需用生成产物验证内置页面操作和撤权后的旧标签页。
 
 | 文章资源入口 | 预期行为 |
 | --- | --- |

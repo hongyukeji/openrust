@@ -10,7 +10,38 @@ import time
 import urllib.error
 import urllib.request
 
-from admin_articles import Client
+from admin_articles import Client, run as review_articles
+
+
+def customize(root, resource, db):
+    # 保留生成器的模块、登记、路径和表单规则，复用文章夹具的范围及审核行为。
+    fixture = (root / 'vendor/openrust-admin/tests/access.rs').read_text()
+    behavior = fixture.split('    const BELONGS_TO:', 1)[1].split('\n}', 1)[0]
+    source = resource.read_text().split('    // 授权前', 1)[0]
+    source = source.replace('    support::facades::Db,\n', '')
+    source = source.replace('Field::new("title", "title")', 'Field::new("title", "标题").sortable()')
+    source = source.replace('Field::new("status", "status").kind(FieldType::Textarea)',
+                            'Field::new("status", "状态").filterable()')
+    source = source.replace('Field::new("author_id", "author_id").kind(FieldType::Integer)',
+                            'Field::new("author", "作者")')
+    resource.write_text(source + '    const BELONGS_TO:' + behavior + '\n}\n')
+    with sqlite3.connect(db) as connection:
+        for user, name in [(7, 'author'), (9, 'other'), (10, 'editor')]:
+            connection.execute('INSERT INTO users(id,name,email,password) SELECT ?,?,?,password FROM users WHERE id=1',
+                               (user, name, name + '@example.test'))
+        connection.execute("INSERT INTO articles(id,title,content,author_id) VALUES(1,'入门','正文',7)")
+
+
+def check_typescript(root, origin, spec):
+    client = Path(os.environ['ADMIN_CLIENT_DIR']).resolve()
+    assert client.is_relative_to(Path.cwd() / 'target/tmp')
+    (client / 'admin.json').write_text(json.dumps(spec))
+    source = (root / 'tests/admin_client.mts').read_text()
+    (client / 'admin_client.mts').write_text(source.replace('http://localhost:18753/service', origin + '/api'))
+    for command in [['node_modules/.bin/openapi-typescript', 'admin.json', '-o', 'schema.d.ts'],
+                    ['node_modules/.bin/tsc', '--strict', '--noEmit', '--module', 'nodenext', '--target', 'es2022', 'admin_client.mts'],
+                    ['node', 'admin_client.mts']]:
+        subprocess.run(command, cwd=client, check=True)
 
 
 def run():
@@ -25,7 +56,7 @@ def run():
     db.touch(exist_ok=False)
     env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV='testing', APP_KEY='b' * 32,
                APP_URL=origin, APP_HOST='127.0.0.1', APP_PORT=str(port), DB_CONNECTION='sqlite',
-               DB_DATABASE=str(db), DB_URL='', DB_PREFIX='', SESSION_DRIVER='file', CACHE_STORE='file')
+               DB_DATABASE=str(db), DB_URL='', DB_PREFIX='', SESSION_DRIVER='file', CACHE_STORE='array')
 
     def build(feature):
         cmd = ['cargo', 'build', '-q', '--locked', '-p', 'openrust']
@@ -74,9 +105,12 @@ pub struct Article {
     before = {p: p.read_bytes() for p in (root / 'app').rglob('*.rs')}
     artisan(*generate, success=False)
     assert before == {p: p.read_bytes() for p in (root / 'app').rglob('*.rs')}
-    for feature in ['admin-api', 'admin']:
+    for feature, review in [('admin-api', False), ('admin', False), ('admin', True), ('admin-api', True)]:
+        if review and feature == 'admin':
+            customize(root, resource, db)
         build(feature)
-        paths = json.loads(artisan('admin:openapi'))['paths']
+        spec = json.loads(artisan('admin:openapi'))
+        paths = spec['paths']
         schema = paths['/articles']['post']['requestBody']['content']['application/json']['schema']
         assert set(schema['properties']) == {'title', 'content'}
         assert schema['properties']['title']['maxLength'] == 100
@@ -91,6 +125,11 @@ pub struct Article {
                     except urllib.error.URLError:
                         assert server.poll() is None
                         time.sleep(0.1)
+                if review:
+                    review_articles(port, '/api')
+                    if 'ADMIN_CLIENT_DIR' in os.environ:
+                        check_typescript(root, origin, spec)
+                    continue
                 client = Client(port, 'admin', prefix='/api')
                 draft = {'title': '生成器', 'content': '独立客户端'}
                 invalid = client.call('articles', 'POST', dict(draft, title='字' * 101), 422)
