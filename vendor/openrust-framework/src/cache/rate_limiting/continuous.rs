@@ -1,6 +1,8 @@
 //! 允许突发请求，随后按时间逐次恢复额度。不同于固定窗口计数器。
 use std::time::{Duration, UNIX_EPOCH};
 
+use serde::Deserialize as _;
+
 use crate::{
     cache::{Cache, CacheError, CacheResult, Value, engine::system_now},
     contracts::cache::Repository,
@@ -194,15 +196,18 @@ async fn update(
     limit: Limit,
     action: Action,
 ) -> CacheResult<Result<Quota, TooManyAttempts>> {
-    let span = limit.millis.saturating_mul(1_000_000);
-    let step = (span / u64::from(limit.max)).max(1);
+    let span = Duration::from_millis(limit.millis);
+    let step = (span / limit.max).max(Duration::from_nanos(1));
     for lost in 0..100 {
         let current = store.get(key).await?;
-        let elapsed = system_now().duration_since(UNIX_EPOCH).unwrap_or_default();
-        let now = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
+        let now = system_now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let full = match &current {
             None => now,
-            Some(Value::Json(value)) => value.as_u64().ok_or(CacheError::InvalidValue)?.max(now),
+            Some(Value::Json(value)) => match value.as_u64() {
+                Some(nanos) => Duration::from_nanos(nanos),
+                None => Duration::deserialize(value).map_err(|_| CacheError::InvalidValue)?,
+            }
+            .max(now),
             _ => return Err(CacheError::InvalidValue),
         };
         let next = full.saturating_add(step);
@@ -210,7 +215,7 @@ async fn update(
         if next > latest && matches!(action, Action::Check | Action::Attempt) {
             return Ok(Err(TooManyAttempts {
                 limit: limit.max,
-                wait: Duration::from_nanos(next - latest),
+                wait: next - latest,
             }));
         }
         let until = match action {
@@ -219,8 +224,12 @@ async fn update(
             Action::Attempt | Action::Hit => next,
         };
         if until != full {
-            let ttl = Duration::from_nanos(until - now).max(Duration::from_millis(1));
-            let value = Value::Json(until.into());
+            let ttl = (until - now).max(Duration::from_millis(1));
+            // 普通截止时间沿用纳秒整数，超出 u64 时分开存储秒和纳秒。
+            let value = Value::Json(match u64::try_from(until.as_nanos()) {
+                Ok(nanos) => nanos.into(),
+                Err(_) => serde_json::json!(until),
+            });
             let backend = store.get_store();
             let swap = backend.compare_and_swap(key, current.as_ref(), &value, ttl);
             if !store.trace_store("cache.put", swap).await? {
@@ -230,10 +239,10 @@ async fn update(
         }
         // 先计算已占用的时间，避免绝对时间加上长周期后饱和而少算额度。
         let used = until.saturating_sub(now);
-        let left = span.saturating_sub(used) / step;
+        let left = span.saturating_sub(used).as_nanos() / step.as_nanos();
         return Ok(Ok(Quota {
             limit: limit.max,
-            remaining: left.min(u64::from(limit.max)) as u32,
+            remaining: left.min(u128::from(limit.max)) as u32,
         }));
     }
     Err(CacheError::LimiterTimeout)
