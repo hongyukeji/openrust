@@ -17,6 +17,29 @@ use super::{
 };
 
 /// 使用模型查询和受保护的凭据更新提供类型化会话用户。
+///
+/// 认证标识的类型必须与模型主键一致。下面的模型以字符串为主键，
+/// 但将数字字段指定为认证标识，因此无法注册为会话提供器。
+///
+/// ```compile_fail,E0271
+/// use openrust::{auth::{AuthConfig, Authenticatable, RememberToken}, hash::PasswordHash, model::{model, Users}};
+///
+/// #[model(table = "members")]
+/// #[derive(Authenticatable)]
+/// struct Member {
+///     #[key]
+///     code: String,
+///     #[auth(id)]
+///     number: u64,
+///     email: String,
+///     #[serde(skip)]
+///     password: PasswordHash,
+///     #[serde(skip)]
+///     remember_token: Option<RememberToken>,
+/// }
+///
+/// AuthConfig::default().session::<Users<Member>>();
+/// ```
 pub struct Users<M>(EloquentUserProvider<M>);
 
 impl<M> std::fmt::Debug for Users<M> {

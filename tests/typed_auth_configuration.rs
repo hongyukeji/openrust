@@ -157,6 +157,10 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
                     json!({"driver":"array","cookie":"auth_session","lottery":[0,100]}),
                 ),
                 (
+                    "cache".into(),
+                    json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                ),
+                (
                     "database".into(),
                     json!({"default":"fixture","connections":{"fixture":connection}}),
                 ),
@@ -192,6 +196,204 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
                 .middleware_name("auth:legacy");
             Ok(())
         }))
+}
+
+#[model(table = "mapped_accounts")]
+#[derive(openrust::auth::Authenticatable, openrust::auth::MustVerifyEmail)]
+struct MappedAccount {
+    id: u64,
+    #[column("login_name")]
+    #[auth(username)]
+    handle: String,
+    #[column("contact")]
+    email: String,
+    #[column("confirmed_at")]
+    email_verified_at: Option<openrust::time::Timestamp>,
+    #[column("password_hash")]
+    #[serde(skip)]
+    password: openrust::hash::PasswordHash,
+    #[column("persistent_token")]
+    #[serde(skip)]
+    remember_token: Option<openrust::auth::RememberToken>,
+}
+
+#[openrust::auth::page(verify_email)]
+async fn mapped_verification(
+    verification: openrust::auth::EmailVerification<MappedAccount>,
+) -> Result<Json<u64>, HttpError> {
+    Ok(Json(verification.verify().await?.id))
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct MappedLogin {
+    handle: String,
+    password: Password,
+}
+
+async fn mapped_login(
+    auth: Auth<MappedAccount>,
+    Valid(form): Valid<MappedLogin>,
+) -> Result<Json<u64>, HttpError> {
+    let user = auth
+        .attempt(&form.handle, &form.password)
+        .remember(true)
+        .await?;
+    Ok(Json(user.id))
+}
+
+async fn mapped_reset(
+    passwords: openrust::auth::Passwords<MappedAccount>,
+    Json(token): Json<Option<String>>,
+) -> openrust::Result<Json<Option<String>>> {
+    let email = "next@example.test";
+    if let Some(token) = token {
+        let account = passwords
+            .reset(email, &token, &Password::from("reset-password"))
+            .await?;
+        assert_eq!(account.id, 7);
+        return Ok(Json(None));
+    }
+    passwords
+        .send_reset_link_with("first@example.test", |_, _| async {
+            panic!("旧邮箱不应收到重置链接")
+        })
+        .await?;
+    let mut issued = None;
+    passwords
+        .send_reset_link_with(email, |account, token| {
+            assert_eq!(account.id, 7);
+            issued = Some(token);
+            async { Ok(()) }
+        })
+        .await?;
+    Ok(Json(issued))
+}
+
+#[tokio::test]
+async fn mapped_provider_checks_identity_and_updates_only_the_selected_columns() {
+    use openrust::auth::{AuthConfig, Registry};
+    use openrust::support::facades::App;
+    let mut config = AuthConfig::default();
+    config.session::<Users<MappedAccount>>();
+    let (registry, problems) = config.finish().unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("verify_email"))
+    );
+    registry.definition::<MappedAccount>().unwrap();
+    assert!(registry.definition::<User>().is_err());
+    let mut duplicate = AuthConfig::default();
+    duplicate
+        .session::<Users<MappedAccount>>()
+        .session::<Users<User>>();
+    assert!(duplicate.finish().is_err());
+
+    let mut app = TestApp::create(|builder| {
+        base(builder)
+            .registered(|app| {
+                app.config()?.set(
+                    "database.connections.empty",
+                    json!({"driver":"sqlite","database":":memory:"}),
+                )?;
+                app.config()?.set("database.default", json!("empty"))?;
+                Ok(())
+            })
+            .with_auth(|auth, _| {
+                auth.session::<Users<MappedAccount>>()
+                    .discover(env!("CARGO_CRATE_NAME"));
+            })
+            .with_route_files(Routing::default().web(|router: &mut Router| {
+                router.get("/mapped/verify/{id}/{hash}", mapped_verification);
+                router.post("/mapped/login", mapped_login);
+                router.post("/mapped/reset", mapped_reset);
+                router.get("/mapped/me", |auth: Auth<MappedAccount>| async move {
+                    Ok::<_, HttpError>(Json(
+                        auth.user().await?.ok_or(HttpError::Unauthenticated)?.id,
+                    ))
+                });
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app().scope(async {
+        let container = App::get_container().unwrap();
+        let db = container.make::<DatabaseManager>().unwrap().connection(Some("fixture")).unwrap();
+        db.statement("CREATE TABLE mapped_accounts (id BIGINT PRIMARY KEY, login_name VARCHAR(64), contact VARCHAR(191), confirmed_at TIMESTAMP NULL, password_hash VARCHAR(128), persistent_token VARCHAR(128))", &[]).await.unwrap();
+        let hash = container.make::<dyn Hasher>().unwrap().make(b"secret", &HashOptions::default()).await.unwrap();
+        db.statement("INSERT INTO mapped_accounts (id, login_name, contact, password_hash) VALUES (7,'alice','first@example.test',?)", &[hash.clone().into()]).await.unwrap();
+        let registry = container.make::<Registry>().unwrap();
+        assert!(registry.definition::<User>().is_err());
+        let definition = registry.definition::<MappedAccount>().unwrap();
+        let users = (definition.provider)(container).await.unwrap();
+        let first = users.find_for_login("alice").await.unwrap().unwrap();
+        assert_eq!(first.id, 7);
+        assert_eq!(first.password.as_str(), hash);
+        assert!(users.find_for_login("first@example.test").await.unwrap().is_none());
+        assert_eq!(users.find_by_email("first@example.test").await.unwrap().unwrap().id, 7);
+        db.statement("UPDATE mapped_accounts SET contact = 'next@example.test' WHERE id = 7", &[]).await.unwrap();
+        assert!(users.mark_email_as_verified(&first).await.is_err());
+        users.update_remember_token(&first, "token-7").await.unwrap();
+        let current = users.find(&7).await.unwrap().unwrap();
+        assert_eq!(current.email, "next@example.test");
+        assert_eq!(current.password.as_str(), hash);
+        assert_eq!(current.remember_token.as_ref().unwrap().as_str(), "token-7");
+        assert!(current.email_verified_at.is_none());
+        users.mark_email_as_verified(&current).await.unwrap();
+        assert!(users.find(&7).await.unwrap().unwrap().email_verified_at.is_some());
+    }).await;
+    let login = |password: &str| {
+        axum::http::Request::post("/mapped/login")
+            .header("sec-fetch-site", "same-origin")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"handle":"alice", "password":password}).to_string(),
+            ))
+            .unwrap()
+    };
+    app.call(login("incorrect"))
+        .await
+        .unwrap()
+        .assert_status(422)
+        .assert_json_validation_errors(&["handle"]);
+    let signed_in = app.call(login("secret")).await.unwrap();
+    signed_in.assert_ok().assert_exact_json(json!(7));
+    for value in [
+        session_cookie(&signed_in),
+        cookie(&signed_in, "remember_web"),
+    ] {
+        app.call(
+            axum::http::Request::get("/mapped/me")
+                .header("cookie", value)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!(7));
+    }
+    let reset = |token: Option<&str>| {
+        axum::http::Request::post("/mapped/reset")
+            .header("sec-fetch-site", "same-origin")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .body(Body::from(json!(token).to_string()))
+            .unwrap()
+    };
+    let issued = app.call(reset(None)).await.unwrap();
+    let token = issued.assert_ok().json().as_str().unwrap().to_owned();
+    app.call(reset(Some(&token))).await.unwrap().assert_ok();
+    app.call(reset(Some(&token)))
+        .await
+        .unwrap()
+        .assert_status(422)
+        .assert_json_validation_errors(&["email"]);
+    app.call(login("secret")).await.unwrap().assert_status(422);
+    app.call(login("reset-password")).await.unwrap().assert_ok();
 }
 
 #[model(hooks, table = "hook_users")]
