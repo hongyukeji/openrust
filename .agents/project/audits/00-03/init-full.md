@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+macOS 从 `3272b4d08` 导出干净源码，使用 Rust 1.99.0、MySQL 8.4.13 和独立 Redis 运行 `tests/init_full_acceptance.py`。完整预设的 43 项功能、可选包覆盖、生成源码检查及 `--no-default-features` 编译通过。单机注册登录、同机双副本共享 Redis 会话、Worker 强杀恢复、迁移互斥、调度去重和幂等重跑通过。三语安装指南均已核对按需选择、完整安装前提和自检说明。最终制品安装归 P0-07。
+
 Windows x64 使用 `05a6858e4` 的 Rust 1.99.0 独立 Release 制品，经守卫 `rel-v01-win-x64-init-terminal` 运行 `tests/init_windows_terminal.ps1`。真实 ConPTY 验证密码输入不回显、连接失败后取消、原配置字节保持一致及未生成 API 路由。夹具退出 0，日志位于 `target/tmp/rel-win-x64-05a6858e4/init-terminal/`。
 
 macOS 使用 Rust 1.99.0、独立 MySQL 8.4.13 和 `INIT_TEST_INTERACTIVE=1` 经 `tests/mysql_acceptance.py` 执行 `tests/init_acceptance.py`。API 首装、补装广播与 gRPC、交互重跑、迁移失败保护、选择环境均通过。`cargo run` 启动后，`/api/user` 与 `/api/admin/user` 匿名请求返回 401，认证请求返回 200。三语首页及 `/up` 通过。`tests/support/installed_sources.py` 在生成应用上通过，并用跨行条件属性、`cfg_attr` 和 `cfg!` 反例检查拒绝路径。完整预设接入共享检查，本次未重新执行 `install:full`。
