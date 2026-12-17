@@ -242,7 +242,11 @@ def verify_http(executable, root, cwd, env, port, use_localhost, graceful):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
-    with tempfile.TemporaryDirectory(dir=root / "target/tmp", prefix="release-app-") as stage:
+    project_tmp = root / "target/tmp"
+    scratch = Path(os.environ.get("TMPDIR", project_tmp)).resolve()
+    if not scratch.is_relative_to(project_tmp.resolve()):
+        scratch = project_tmp
+    with tempfile.TemporaryDirectory(dir=scratch, prefix="release-app-") as stage:
         fresh = sys.argv[1] == "--fresh"
         archive = Path(sys.argv[-1]).resolve(strict=True) if sys.argv[1] == "--zip" else None
         standalone = sys.argv[1] == "--standalone" or archive is not None
