@@ -16,6 +16,8 @@
 
 以 `d1bce39b38310d7c2d460426041fa0297720ce10` 的 Git 归档，在 Windows x64 Docker Desktop 以 Rust 1.99.0、锁定依赖及 `standalone` 交叉构建 Linux ARM64 默认镜像。首次拉取 Debian 基础镜像令牌超时，单独拉取 ARM64 基础镜像后复跑通过。Release 编译用时 22 分 18 秒，镜像摘要为 `sha256:c75fb209e206c965a654ce3b8cb2a0fc76f74a88122fcea9ea1cf23772c2f52a`。经 `rel-v01-docker-arm64-smoke` 在 Docker Desktop 的 ARM64 模拟环境运行，SQLite 迁移与重跑、数据库 Worker、缓存清理、首页和 `/up`、未知 API JSON 404 以及两轮 SIGTERM 正常退出均通过。日志 `target/tmp/rel-v01-docker-arm64-d1bce39b3/{build-retry,smoke}.log`。原生 ARM64 和最终候选仍待验。
 
+同一镜像以守卫 `rel-v01-docker-arm64-startup-d1bce` 启动五个独立的禁用网络容器，补验 P0-02。无效 `APP_LOCALE` 和未定义 `QUEUE_CONNECTION` 经容器默认入口及 `artisan route:list --json` 各退出 1，并在标准错误给出对应配置项或连接名。使用有效配置的对照容器退出 0，Artisan 返回 `home` 路由。日志与探针分别位于 `target/tmp/rel-v01-docker-arm64-d1bce39b3/startup-failures.log` 和 `verify_startup.py`。
+
 默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-mariadb-db25d219e`，使用 `DB_CONNECTION=mariadb` 连接 tmpfs 中的隔离 MariaDB 11.8.10。镜像默认入口通过 3 项迁移及幂等重跑、首页 200、容器健康检查、数据库 Worker 和两轮 Docker 关停。验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mariadb.log`。
 
 默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-sqlite-db25d219e`，以 UID 10001 复验独立 SQLite。三份迁移和幂等重跑通过，数据库 Worker、缓存清除、首页与健康端点、GET 和 POST 未知 API 的 JSON 404，以及两轮 SIGTERM 退出码 0 均通过。日志 `target/tmp/rel-v01-docker-db25d219e/sqlite.log`。

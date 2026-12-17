@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-02 已在 `d1bce39b3` 的 Linux ARM64 默认镜像上补验两类配置失败，覆盖容器主进程和 Artisan。Docker Desktop 模拟环境共通过五次独立容器调用，原生环境和最终候选仍待验。见[镜像账本](audits/08-04/docker.md)。
+
 P0-02 的独立归档冒烟新增配置错误回归。Windows x64 与 WSL2 x86_64 均确认无效语言标签和未定义队列连接会使服务及 Artisan 入口退出 1，并给出对应诊断。修正配置后同一安装继续通过迁移、Worker 和 HTTP 验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
 
 P0-10／P0-12 的 `803ba3d61` Windows x64 默认测试 ZIP 已通过归档清单、三份许可和实际解包运行复验。许可脚本修复了 Windows GBK 环境下的文本解码失败。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
