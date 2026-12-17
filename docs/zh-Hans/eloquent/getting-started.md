@@ -344,7 +344,7 @@ Artisan 提示和 `TABLE` 的默认说明通过统一译器和 `lang/<locale>/co
 
 ### 刷新模型 {#refreshing-models}
 
-对使用 `#[model]` 声明的模型，`fresh()` 按当前主键从模型所属连接回读独立实例，遵循常规读路由和查询作用域。找不到匹配记录时返回 `None`。`refresh()` 会在记录和已加载的声明式关系都读到后替换当前实例，并返回 `()`。记录缺失时返回 `ModelNotFound`。
+对使用 `#[model]` 声明的模型，`fresh()` 按当前主键从写连接读取独立实例，保留查询作用域。找不到匹配记录时返回 `None`。`refresh()` 从写连接读回记录和已加载的声明式关系后替换当前实例，并返回 `()`。记录缺失时返回 `ModelNotFound`。普通查询可用 `use_write_connection()` 让模型和预加载关系一起从写连接读取。
 
 ```rust
 use openrust::{database::DatabaseResult, model::model};

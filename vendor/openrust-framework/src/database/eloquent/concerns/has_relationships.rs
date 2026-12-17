@@ -450,7 +450,18 @@ pub(in crate::database::eloquent) async fn load_eager_with_transaction<M: Model>
     models: &mut [M],
     transaction: Option<&mut Transaction>,
 ) -> DatabaseResult<()> {
-    load_eager_using(eager_load, models, false, transaction).await
+    let writer = eager_load.writer;
+    let load = load_eager_using(eager_load, models, false, transaction);
+    if writer {
+        EAGER_WRITER.scope((), load).await
+    } else {
+        load.await
+    }
+}
+
+tokio::task_local! {
+    // 仅在关联加载期间继承写连接，不修改共享连接的读写配置。
+    pub(in crate::database::eloquent) static EAGER_WRITER: ();
 }
 
 pub(in crate::database::eloquent) async fn load_missing_eager<M: Model>(
@@ -490,6 +501,7 @@ type AggregateKey = (
 
 /// The typed relationships to eager load for a model query.
 pub struct EagerLoads<M: Model> {
+    writer: bool,
     relations: IndexMap<String, Arc<dyn EagerLoad<M>>>,
     aggregates: IndexMap<AggregateKey, Arc<dyn EagerLoad<M>>>,
 }
@@ -497,6 +509,7 @@ pub struct EagerLoads<M: Model> {
 impl<M: Model> Clone for EagerLoads<M> {
     fn clone(&self) -> Self {
         Self {
+            writer: self.writer,
             relations: self.relations.clone(),
             aggregates: self.aggregates.clone(),
         }
@@ -506,6 +519,7 @@ impl<M: Model> Clone for EagerLoads<M> {
 impl<M: Model> Default for EagerLoads<M> {
     fn default() -> Self {
         Self {
+            writer: false,
             relations: IndexMap::new(),
             aggregates: IndexMap::new(),
         }
@@ -513,6 +527,11 @@ impl<M: Model> Default for EagerLoads<M> {
 }
 
 impl<M: Model> EagerLoads<M> {
+    pub(in crate::database::eloquent) fn on_writer(mut self) -> Self {
+        self.writer = true;
+        self
+    }
+
     pub(in crate::database::eloquent) fn inline_aggregates(
         &mut self,
         mut query: crate::database::query::Builder<'static>,

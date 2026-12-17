@@ -1878,6 +1878,10 @@ impl<'connection> Builder<'connection> {
         self
     }
 
+    pub(crate) const fn uses_write_connection(&self) -> bool {
+        self.use_write || self.lock.is_some()
+    }
+
     /// `use_write_connection` 的兼容入口。
     pub fn use_write_pdo(self) -> Self {
         self.use_write_connection()

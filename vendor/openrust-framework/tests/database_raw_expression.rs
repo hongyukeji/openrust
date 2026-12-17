@@ -36,6 +36,14 @@ struct CursorScore {
 struct RoutedCursor {
     id: i64,
     score: i64,
+    #[has_many(foreign_key = "id")]
+    entries: openrust::model::HasMany<RoutedEntry>,
+}
+
+#[openrust::model::model(table = "raw_route")]
+struct RoutedEntry {
+    id: i64,
+    score: i64,
 }
 
 struct AcceptedId(i64);
@@ -781,6 +789,7 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
                     "database".into(),
                     json!({"default":"split","connections":{"split":{
                         "driver":"sqlite", "database":root.join("writer.sqlite"),
+                        "sticky":false,
                         "write":{"database":root.join("writer.sqlite")},
                         "read":{"database":root.join("reader.sqlite")},
                     }}}),
@@ -914,16 +923,32 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     let mut reload = app
         .scope(async { RoutedCursor::find_or_fail(1_i64).await })
         .await?;
-    let read_replica = reload.fresh();
+    let read_writer = reload.fresh();
     reload.score = 99;
-    assert_eq!(read_replica.await?.map(|model| model.score), Some(11));
+    assert_eq!(read_writer.await?.map(|model| model.score), Some(22));
     let _: () = reload.refresh().await?;
-    assert_eq!(reload.score, 11);
+    assert_eq!(reload.score, 22);
+    app.scope(async {
+        let related = || RoutedCursor::query().with(RoutedCursor::entries);
+        let mut reader = related().find_or_fail(1).await?;
+        assert_eq!(reader.entries[0].score, 11);
+        reader.refresh().await?;
+        assert_eq!((reader.score, reader.entries[0].score), (22, 22));
+        let writer = related().use_write_connection().find_or_fail(1).await?;
+        assert_eq!(writer.entries[0].score, 22);
+        reader
+            .update_values(openrust::db::values! { score: 33 })
+            .await?;
+        assert_eq!((reader.score, reader.entries[0].score), (33, 33));
+        assert_eq!(related().find_or_fail(1).await?.entries[0].score, 11);
+        Ok::<_, DatabaseError>(())
+    })
+    .await?;
     assert_eq!(
         openrust::model::Model::fresh(&reload)
             .await?
             .map(|model| model.score),
-        Some(22)
+        Some(33)
     );
     let sql_server = manager(
         root.path(),

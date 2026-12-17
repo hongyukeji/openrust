@@ -344,7 +344,7 @@ Artisan 提示與 `TABLE` 的預設說明透過統一譯器及 `lang/<locale>/co
 
 ### 重新整理模型 {#refreshing-models}
 
-對使用 `#[model]` 宣告的模型，`fresh()` 依目前主鍵從模型所屬連線讀取獨立實例，遵循一般讀取路由與查詢作用域。找不到相符記錄時傳回 `None`。`refresh()` 在記錄與已載入的宣告式關聯都讀取完成後，替換目前的實例並傳回 `()`。記錄不存在時會回傳 `ModelNotFound`。
+對使用 `#[model]` 宣告的模型，`fresh()` 依目前主鍵從寫入連線讀取獨立實例，保留查詢作用域。找不到相符記錄時傳回 `None`。`refresh()` 從寫入連線讀回記錄與已載入的宣告式關聯後，替換目前的實例並傳回 `()`。記錄不存在時會回傳 `ModelNotFound`。一般查詢可用 `use_write_connection()` 讓模型與預先載入的關聯一起從寫入連線讀取。
 
 ```rust
 use openrust::{database::DatabaseResult, model::model};

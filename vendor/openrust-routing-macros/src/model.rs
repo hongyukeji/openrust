@@ -1576,7 +1576,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 Self::query().filter(condition).first()
             }
 
-            /// 按当前主键和模型的读取连接取得独立的最新实例。
+            /// 按当前主键从写连接取得独立的最新实例。
             #[track_caller]
             #vis fn fresh(&self) -> impl ::core::future::Future<
                 Output = ::openrust::database::DatabaseResult<::core::option::Option<Self>>

@@ -746,6 +746,14 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
     }
 
     fn empty(query: query::Builder<'connection>) -> Self {
+        let query = if super::concerns::has_relationships::EAGER_WRITER
+            .try_with(|_| ())
+            .is_ok()
+        {
+            query.use_write_connection()
+        } else {
+            query
+        };
         Self {
             query,
             model_table: None,
@@ -4423,11 +4431,17 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         Ok(model)
     }
 
-    /// Reads this query from the write connection.
+    /// 从写连接读取模型和预加载的关联。
     #[must_use]
-    pub fn use_write_pdo(mut self) -> Self {
-        self.query = self.query.use_write_pdo();
+    pub fn use_write_connection(mut self) -> Self {
+        self.query = self.query.use_write_connection();
         self
+    }
+
+    /// `use_write_connection` 的兼容入口。
+    #[must_use]
+    pub fn use_write_pdo(self) -> Self {
+        self.use_write_connection()
     }
 
     /// 注册在底层查询执行前按顺序执行的回调。
@@ -4651,7 +4665,15 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 在已有模型上执行当前构造器的预加载配置。
     pub async fn eager_load_relations(&self, models: &mut [M]) -> DatabaseResult<()> {
-        load_eager(self.eager_load.clone(), models).await
+        load_eager(self.routed_eager_loads(), models).await
+    }
+
+    fn routed_eager_loads(&self) -> EagerLoads<M> {
+        let mut loads = self.eager_load.clone();
+        if self.query.uses_write_connection() {
+            loads = loads.on_writer();
+        }
+        loads
     }
 
     fn hydration(&self, connection: Connection) -> Hydration<M> {
@@ -4659,7 +4681,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             inline_aggregates: Vec::new(),
             connection,
             casts: self.casts.clone(),
-            eager: self.eager_load.clone(),
+            eager: self.routed_eager_loads(),
             existence: self.existence_attributes.clone(),
             pivot: self.pivot,
             table: self.model_table,
@@ -5406,6 +5428,9 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     ) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
         let connection = self.bind_source_connection()?;
         let mut eager = self.take_eager_load();
+        if self.query.uses_write_connection() {
+            eager = eager.on_writer();
+        }
         let existence = self.take_existence_attributes();
         let casts = mem::take(&mut self.casts);
         let pivot = self.pivot;

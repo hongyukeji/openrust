@@ -345,7 +345,7 @@ Artisan messages and the default `TABLE` documentation label use the shared tran
 
 ### Refreshing models {#refreshing-models}
 
-On a model declared with `#[model]`, `fresh()` reads a separate instance using the current primary key, the model’s connection, and ordinary read routing and scopes. It returns `None` when no row matches. `refresh()` returns `()` and replaces the instance once the row and its loaded declared relationships are available. A missing row returns `ModelNotFound`.
+On a model declared with `#[model]`, `fresh()` reads a separate instance from the write connection using the current primary key and ordinary query scopes. It returns `None` when no row matches. `refresh()` returns `()` and replaces the instance after reading the row and its loaded declared relationships from the writer. A missing row returns `ModelNotFound`. On a regular query, call `use_write_connection()` to read both the models and their eager-loaded relationships from the writer.
 
 ```rust
 use openrust::{database::DatabaseResult, model::model};

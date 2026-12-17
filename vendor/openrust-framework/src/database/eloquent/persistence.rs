@@ -194,7 +194,7 @@ pub fn __fresh_declared<M: Model>(
     model: &M,
     key: DatabaseResult<Value>,
 ) -> impl Future<Output = DatabaseResult<Option<M>>> + Send + use<M> {
-    let read = declared_key_query(model, key).map(|query| query.first());
+    let read = declared_key_query(model, key).map(|query| query.use_write_connection().first());
     async move { read?.await }
 }
 
@@ -238,7 +238,12 @@ where
         let mut current = read
             .await?
             .ok_or(DatabaseError::ModelNotFound(model.get_table()))?;
-        load_eager_with_transaction(relations?, std::slice::from_mut(&mut current), None).await?;
+        load_eager_with_transaction(
+            relations?.on_writer(),
+            std::slice::from_mut(&mut current),
+            None,
+        )
+        .await?;
         *model = current;
         Ok(())
     })
@@ -275,7 +280,8 @@ pub(super) async fn refresh<'a, M: Model>(
     state.invalidate_value_objects();
     model.__refresh_declared_columns();
     let loads = NamedRelations::<M>::prepare(&paths)?;
-    load_eager_with_transaction(loads, std::slice::from_mut(model), transaction).await?;
+    load_eager_with_transaction(loads.on_writer(), std::slice::from_mut(model), transaction)
+        .await?;
     let state = model.state_mut();
     state.original.clone_from(&state.attributes);
     Ok(model)
