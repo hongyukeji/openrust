@@ -1018,7 +1018,8 @@ impl JobHandler for LimitedHandler {
                     .connection("default")
                     .dont_release(),
             ),
-            _ => Arc::new(RateLimited::new("job-budget").release_after(Duration::from_secs(1))),
+            // 数据库队列按整秒计时，保证再次领取时已跨过一秒限流窗口。
+            _ => Arc::new(RateLimited::new("job-budget").release_after(Duration::from_secs(2))),
         };
         vec![limiter, Arc::new(Tag)]
     }
@@ -3499,7 +3500,13 @@ async fn verify_job_rate_limits(
     ] {
         request(address, kind).await;
     }
-    let args = ["queue:work", "--json", "--stop-when-empty", "--tries=3"];
+    let args = [
+        "queue:work",
+        "--json",
+        "--stop-when-empty",
+        "--max-jobs=6",
+        "--tries=3",
+    ];
     let output = run(root, &args).await;
     let rows = json_lines(&output);
     assert!(
@@ -3512,7 +3519,7 @@ async fn verify_job_rate_limits(
     assert_eq!(count("rate_unlimited").await, 1);
     assert_eq!(count("rate_missing").await, 1);
     assert_eq!(queue.size(None).await.unwrap(), 1);
-    run(
+    let retry = run(
         root,
         &[
             "queue:work",
@@ -3524,6 +3531,14 @@ async fn verify_job_rate_limits(
         ],
     )
     .await;
+    assert!(
+        json_lines(&retry)
+            .iter()
+            .any(|row| row["job"] == "rate_alpha"
+                && row["attempts"] == 2
+                && row["status"] == "success"),
+        "{retry}"
+    );
     assert_eq!(count("rate_alpha").await, 2);
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
