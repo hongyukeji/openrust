@@ -118,7 +118,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] try_create 已预检显式环境和数据库刷新，boot 已区分队列驱动错误。待验收配置复用、环境切换和刷新保护，继续核对其他启动错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
-- [ ] LR-01：集中验证 command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度。
+- [x] LR-01 [command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [断管消费者退出码、独立 stderr 和主动处理](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [ ] LR-01：验证嵌套子命令多层 -v、跨层 -q 冲突、命令输入修改与分隔符后的参数。
 - [ ] LR-01/04：在 Unix 子进程验证并发订阅、取消、最后订阅结束后的默认行为，以及 Worker 和 Horizon 关停。

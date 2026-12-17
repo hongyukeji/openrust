@@ -820,6 +820,40 @@ async fn console_span_subscriber_fixture() -> TestResult {
     }
 
     fn register_traced_commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+        artisan.command_with(
+            "span:parent",
+            AsyncCommandCallback::new(|_, input, output| {
+                Box::pin(async move {
+                    let current = || {
+                        let context = openrust::context::Context::current().unwrap();
+                        openrust::console::command_span(&context).id().unwrap()
+                    };
+                    let parent = current();
+                    let mut io = input.io(output);
+                    let code = io
+                        .call("span:child", &[parent.into_u64().to_string().into()])
+                        .await?;
+                    assert_eq!(code, 23);
+                    assert_eq!(current(), parent);
+                    assert_eq!(io.call("span:daemon", &[]).await?, 0);
+                    assert_eq!(current(), parent);
+                    Ok(0)
+                })
+            }),
+        )?;
+        artisan.command_with(
+            "span:child {parent}",
+            AsyncCommandCallback::new(|_, input, _| {
+                Box::pin(async move {
+                    let parent = input.argument("parent").unwrap();
+                    tokio::task::yield_now().await;
+                    let context = openrust::context::Context::current().unwrap();
+                    let child = openrust::console::command_span(&context).id().unwrap();
+                    assert_ne!(parent.as_str().unwrap(), child.into_u64().to_string());
+                    Ok(23)
+                })
+            }),
+        )?;
         artisan
             .command("span:daemon", |output| {
                 let context = openrust::context::Context::current().unwrap();
@@ -888,6 +922,7 @@ async fn console_span_subscriber_fixture() -> TestResult {
         .await
         .assert_successful();
     app.artisan(["span:fail"]).await.assert_exit_code(23);
+    app.artisan(["span:parent"]).await.assert_successful();
     app.artisan(["span:daemon"])
         .await
         .assert_successful()
@@ -908,6 +943,14 @@ async fn console_span_subscriber_fixture() -> TestResult {
     for (op, name, exit, error, count) in [
         ("console.command", "span:pass", Some("0"), None, 2),
         ("console.command", "span:fail", Some("23"), Some("ERROR"), 3),
+        ("console.command", "span:parent", Some("0"), None, 1),
+        (
+            "console.command",
+            "span:child",
+            Some("23"),
+            Some("ERROR"),
+            1,
+        ),
         ("console.command", "span:daemon", None, None, 0),
         ("console.command", "span:facade-daemon", None, None, 0),
         (

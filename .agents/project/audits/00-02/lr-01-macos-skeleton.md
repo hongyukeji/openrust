@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`schedule_clock` 的 `artisan_and_scheduled_tasks_expose_span_names_and_results` 在独立进程补验嵌套调用。子命令跨异步等待后拥有独立跨度，返回 23 并标记错误。常驻命令禁用跨度，两次返回后均恢复父命令原始标识。父命令退出 0，未继承子命令错误。格式与严格 Clippy 通过。
+
 macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framework`，按下列 `--test` 目标分组执行。工作区格式与严格 Clippy 通过。
 
 - `logging` 16 项、`log_context` 13 项、`log_listeners` 7 项、`native_logger` 3 项、`logging_tutorial` 和 `log_lifecycle_tutorial` 各 2 项通过。双应用 TCP 请求逐条核对请求头、响应头和日志的 `request_id`。两层栈的叶通道切换后，保留句柄仍写旧文件，独立通道复用原实例。`log_tracing_refresh` 在独立测试程序中安装全局订阅器，同一调用点依次验证过滤放宽、收紧和默认通道切换，两个文件各收到一条预期记录。
