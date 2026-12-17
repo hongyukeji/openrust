@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 在 WSL2、Rust 1.99.0 下通过 31 项安装与停用回归。停用保护夹具使用框架原生 SQLite，保留真实 Artisan 检查。见[安装账本](audits/00-03/init-full.md)。
+
 P0-07 在 WSL2 使用 Rust 1.99.0、隔离 MySQL 8.4.13 及 Redis 8 通过干净快照的 `install:full` 预检及失败隔离。继续完整安装重编译、重跑及最终候选。见[安装账本](audits/00-03/init-full.md)。
 
 P0-01 的 AI `conversations` 与 `tools` 在 WSL2 使用 Rust 1.99.0 与锁定依赖通过 39 项，最低工具链专项已记账。见[最低工具链账本](audits/rel-v01-msrv.md)。

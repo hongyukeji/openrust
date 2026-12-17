@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+WSL2、Rust 1.99.0、锁定依赖，基于 `5c069e921` 使用守卫 `rel-v01-init-regression` 运行 `cargo test --locked -p openrust --test init --jobs 4`。初轮 30 项通过，停用保护用例因缺少 `sqlite3` 命令而失败。改用框架原生 SQLite 连接准备和查询隔离数据后，31 项全通过，真实 Artisan 确认扩展停用会保留自定义队列、延迟与已领取任务、可重试失败任务和未完成工作流，并保护清单和环境文件。日志 `target/tmp/rel-v01-linux-tools/init-regression-retry.log`。
+
 ## 2026-12-17 · WSL2 完整安装预检
 
 从 `43bfd6722` 导出干净源码，WSL2 使用 Rust 1.99.0、锁定依赖、隔离 MySQL 8.4.13 和 Redis 8，经守卫 `rel-v01-init-full-preflight` 运行 `tests/init_full_acceptance.py --preflight-only`，退出码 0。真实 Artisan 验证命令注册、帮助和预览，并拒绝错误数据库驱动、未确认的生产迁移、缺失 MySQL 参数及不可达的 MySQL 和 Redis。预览和每项失败均验证应用启动入口、路由和 Cargo 清单无变更，也未生成 `.env`。Redis 预检经过安装器实际启动的 Redis feature 子进程。首次导出路径多嵌套一级，被隔离源码断言拒绝。改为 `target/tmp/<批次>/app` 后复跑通过。命令日志 `target/tmp/full-preflight-BXL9BC/init-full-commands.log`。完整安装、重编译及最终候选继续验收。

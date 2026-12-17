@@ -235,8 +235,17 @@ fn official_features_have_management_commands_even_when_not_compiled() {
 }
 
 #[cfg(unix)]
-#[test]
-fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_retries() {
+#[tokio::test]
+async fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_retries() {
+    use openrust::{
+        config::{
+            Repository,
+            database::{ConnectionConfig, SqliteOptions},
+        },
+        database::DatabaseManager,
+    };
+    use std::sync::Arc;
+
     let root = project();
     let manifest = root.path().join("Cargo.toml");
     let mut source = fs::read_to_string(&manifest).unwrap();
@@ -250,18 +259,16 @@ fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_retrie
         database.display()
     ));
     fs::write(&environment, &dotenv).unwrap();
-    let query = |sql| {
-        let result = Command::new("sqlite3")
-            .arg(&database)
-            .arg(sql)
-            .output()
-            .unwrap();
-        assert!(result.status.success(), "{result:?}");
-        String::from_utf8(result.stdout).unwrap()
-    };
-    query("CREATE TABLE jobs (id INTEGER PRIMARY KEY, queue TEXT, reserved_at INTEGER, available_at INTEGER);
+    fs::File::create_new(&database).unwrap();
+    let manager = DatabaseManager::new(Arc::new(Repository::new(Default::default())), root.path());
+    let connection = manager
+        .connect(ConnectionConfig::sqlite(
+            SqliteOptions::new().filename(&database),
+        ))
+        .unwrap();
+    connection.unprepared("CREATE TABLE jobs (id INTEGER PRIMARY KEY, queue TEXT, reserved_at INTEGER, available_at INTEGER);
            CREATE TABLE failed_jobs (id INTEGER PRIMARY KEY);
-           INSERT INTO jobs VALUES (1, 'custom', NULL, 0), (2, 'later', NULL, 9999999999), (3, 'reserved', 1, 0);");
+           INSERT INTO jobs VALUES (1, 'custom', NULL, 0), (2, 'later', NULL, 9999999999), (3, 'reserved', 1, 0);").await.unwrap();
     let stopped = run(root.path(), &["uninstall:sms", "--no-interaction"]);
     assert!(String::from_utf8_lossy(&stopped.stderr).contains("--offline"));
     let blocked = run(
@@ -270,27 +277,55 @@ fn extension_uninstall_protects_jobs_outside_the_default_queue_and_failed_retrie
     );
     assert!(!blocked.status.success(), "{blocked:?}");
     assert!(String::from_utf8_lossy(&blocked.stderr).contains("队列连接 database"));
-    assert_eq!(query("SELECT id FROM jobs ORDER BY id;"), "1\n2\n3\n");
-    query("DELETE FROM jobs; INSERT INTO failed_jobs VALUES (4);");
+    assert_eq!(
+        connection
+            .table("jobs")
+            .order_by("id")
+            .pluck::<i64>("id")
+            .await
+            .unwrap(),
+        [1, 2, 3]
+    );
+    connection
+        .unprepared("DELETE FROM jobs; INSERT INTO failed_jobs VALUES (4);")
+        .await
+        .unwrap();
     let blocked = run(
         root.path(),
         &["uninstall:sms", "--offline", "--no-interaction"],
     );
     assert!(!blocked.status.success(), "{blocked:?}");
     assert!(String::from_utf8_lossy(&blocked.stderr).contains("可人工重试的失败任务"));
-    assert_eq!(query("SELECT id FROM failed_jobs;"), "4\n");
-    query(
-        "DELETE FROM failed_jobs;
+    assert_eq!(
+        connection
+            .table("failed_jobs")
+            .pluck::<i64>("id")
+            .await
+            .unwrap(),
+        [4]
+    );
+    connection
+        .unprepared(
+            "DELETE FROM failed_jobs;
            CREATE TABLE workflow_runs (id INTEGER PRIMARY KEY, finished_at TIMESTAMP);
            INSERT INTO workflow_runs VALUES (5, NULL);",
-    );
+        )
+        .await
+        .unwrap();
     let blocked = run(
         root.path(),
         &["uninstall:sms", "--offline", "--no-interaction"],
     );
     assert!(!blocked.status.success(), "{blocked:?}");
     assert!(String::from_utf8_lossy(&blocked.stderr).contains("还有未完成的运行"));
-    assert_eq!(query("SELECT id FROM workflow_runs;"), "5\n");
+    assert_eq!(
+        connection
+            .table("workflow_runs")
+            .pluck::<i64>("id")
+            .await
+            .unwrap(),
+        [5]
+    );
     assert_eq!(fs::read_to_string(manifest).unwrap(), source);
     assert_eq!(fs::read_to_string(environment).unwrap(), dotenv);
     assert!(!root.path().join("target").exists());
