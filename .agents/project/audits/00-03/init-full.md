@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+干净快照 `b75e3c968` 在 Windows x64 的 Docker Desktop Linux 容器中使用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-full-docker-b75e3c968` 及容器内守卫 `rel-v01-full-runner` 运行 `tests/init_full_acceptance.py --install-timeout 5400`。隔离 MySQL 8.4 和 Redis 8 就绪后，默认应用构建及五条预检拒绝路径通过。`install:full` 首装退出 0，生成 43 项默认 feature，完成重编译、MySQL 迁移及 HTTP、Artisan、Redis Worker 自检。后续通过双副本注册登录和会话共享、头像清理、双因素认证，以及模拟构建工具缺失后的配置和定制保留。持锁期间 `migrate --isolated=12` 返回 12。完整安装重跑的锁行为、强杀 Worker 恢复、调度去重及关闭默认 feature 的编译继续验收。日志 `target/tmp/rel-v01-full-docker-b75e3c968/{full,init-full-commands}.log`。
+
 `3c90b3fed` 在同一 Windows x64 快照和构建守卫目录复用默认应用、Redis 预检及安装器的 Cargo 中间产物。起始可用空间约 39.95 GB，Rust 1.99.0 锁定构建默认应用耗时 7 分 10 秒，五项拒绝路径再次通过。完整预设进入重编后仍触及 32 GB 停线，守卫退出 75，持锁清理 7,801,380,864 字节，恢复至约 39.78 GB。隔离 MySQL 与 Redis 容器已清除。连续首装尚待具备更多构建空间的 Windows x64 环境，现有条件下单靠复用中间产物无法完成。日志 `target/tmp/rel-win-full-3c90b3fed/{bootstrap,full,init-full-commands}.log`。
 
 主线 `d8f2d9b28` 的干净快照在 Windows x64 使用 Rust 1.99.0、锁定依赖、守卫 `rel-win-full-d8f2d9b28` 及隔离 MySQL 8.4、Redis 8，运行 `tests/init_full_acceptance.py --install-timeout 5400`。命令注册、帮助、预览和五条预检拒绝路径均通过。安装器随后写入隔离应用配置并进入重编，磁盘触及 32 GB 停线，守卫退出 75，持锁清理 7,953,199,104 字节，恢复至约 39.95 GB。两个临时容器已清除。待 D 盘具备足以完成完整预设重编并保留 32 GB 阈值的空间后，从干净快照重跑首装、实际迁移及故障恢复。日志 `target/tmp/rel-win-full-d8f2d9b28/{full,init-full-commands}.log`。
