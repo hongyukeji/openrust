@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-11 已用两个不同的主线构建验证三语文档版本拼装及浏览器切换。继续核对正式版快照来源、最终候选、托管地址和剩余章节契约。[文档导航账本](audits/laravel-rust-navigation.md)
+
 P0-09／P0-10 的独立制品冒烟已纳入目录搬迁与静态资源内容断言。在 Windows x64 ZIP 和 WSL2 x86_64 tar.gz 上实测通过，原生 Linux、独立无工具链 Windows 主机和最终候选继续按 REL-V01 复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
 P0-10／P0-12 的 Windows x64 默认 ZIP 已在 `c4e8a82c3` 快照上通过解包运行与随附许可检查。继续完整预设、独立无工具链主机、Windows 服务管理器和 ARM64 验收。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
