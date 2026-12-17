@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 的 Linux x86_64 默认镜像已通过 MySQL 强制 TCP TLS、主机名与 CA 拒绝、迁移重跑、Worker 及实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
+
 P0-03 已在 Docker Desktop 使用 Linux x86_64 默认制品连接隔离 MySQL 和 PostgreSQL 的 IPv6 字面地址，两库均通过迁移重跑、Worker 和实际 HTTP。见[镜像验收账本](audits/08-04/docker.md)。
 
 默认轻量组合的 SQLite 队列与文件缓存已在 Windows x64 和 WSL2 x86_64 的 Rust 1.99.0 独立归档通过真实 Worker 暂停、重启、恢复与缓存落盘检查。见[最低工具链账本](audits/rel-v01-msrv.md)。
