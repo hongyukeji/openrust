@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-10 在 Windows x64 Docker Desktop 复验隔离 Compose，MySQL、PostgreSQL 和 Redis 原生客户端均通过。Buildx 仍需恢复构建器访问 Docker Hub 令牌与镜像端点。见[Docker 验收账本](audits/08-04/docker.md)。
+
 P0-11 在 Windows x64 通过本地三语站点构建及 Chrome 桌面、移动复验，覆盖 `/` 与 `/docs/`。按最终托管地址、独立版本快照和固定上游入口的实际契约继续验收。见[三语导航账本](audits/laravel-rust-navigation.md#2026-12-17-三语发布文档复验)。
 
 P0-08 在 Windows x64 用稳定版 Rust 1.100.0 通过默认功能的锁定工作区严格 Clippy，覆盖全部目标。Windows 调度后台进程两项回归连续三次通过。待固定最终候选及实际功能组合复验。见[最低工具链账本](audits/rel-v01-msrv.md)。
