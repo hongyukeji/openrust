@@ -82,7 +82,7 @@ pub fn commands() -> Result<(), ConsoleError> {
         .about("为已有用户授予后台管理角色")
         .arg(
             clap::Arg::new("id")
-                .required(true)
+                .help("已有用户编号，省略时交互输入")
                 .value_parser(clap::value_parser!(i64).range(1..)),
         );
     Artisan::add(Box::new(Grant(CommandDefinition::new(syntax))))
@@ -99,10 +99,31 @@ impl ArtisanCommand for Grant {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let id = *input
-                .matches()
-                .get_one::<i64>("id")
-                .ok_or_else(|| ConsoleError::new("请输入用户编号"))?;
+            let id = match input.matches().get_one::<i64>("id") {
+                Some(id) => *id,
+                None => {
+                    let mut io = input.io(output);
+                    let id = io
+                        .ask("已有用户编号")
+                        .required(true)
+                        .await?
+                        .trim()
+                        .parse::<i64>()
+                        .ok()
+                        .filter(|id| *id > 0)
+                        .ok_or_else(|| ConsoleError::new("用户编号必须是正整数"))?;
+                    if !io
+                        .confirm(format!(
+                            "将用户 {id} 加入管理员角色并为该角色授予全部已登记能力？"
+                        ))
+                        .default(false)
+                        .await?
+                    {
+                        return Err(ConsoleError::new("已取消授权"));
+                    }
+                    id
+                }
+            };
             let db = app
                 .make::<DatabaseManager>()
                 .await

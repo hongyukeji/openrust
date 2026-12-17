@@ -15,11 +15,27 @@ cargo build --locked
 
 Restart the application and sign in with that user’s email and password. The migration creates `admin_roles`, `admin_role_users`, `admin_role_permissions`, and `admin_menus`. The `admin:user` command adds the user to the built-in administrator role and grants all currently registered abilities to that shared role. Running it again after registering a resource affects every built-in administrator. Application-defined gates still apply.
 
+Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
+
 ## Roles and menus {#roles}
 
 Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer and enter an existing user ID. Removing a role takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
+
+## Export resource endpoints {#openapi}
+
+Run `./artisan admin:openapi > admin.json` to export CRUD endpoints and custom actions for registered business resources as OpenAPI 3.1. With no registered resources, `paths` is empty. The next section covers the built-in session, role, and menu endpoints.
+
+In your frontend project, run `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts` and install `openapi-fetch@0.17.0`. A signed-in user on a same-origin page can query articles using the generated types. Set `baseUrl` to `servers[0].url` from the exported document.
+
+```ts
+import createClient from 'openapi-fetch'
+import type { paths } from './schema.js'
+
+const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept: 'application/json' } })
+const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
+```
 
 ## Separate clients {#api}
 

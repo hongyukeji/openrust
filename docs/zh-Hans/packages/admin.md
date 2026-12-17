@@ -15,11 +15,27 @@ cargo build --locked
 
 重启应用后，用该用户的邮箱和密码登录。迁移会创建 `admin_roles`、`admin_role_users`、`admin_role_permissions` 和 `admin_menus`。`admin:user` 将用户加入内置管理员角色，并把当前登记的能力授予这个共享角色。新增资源后再次执行命令，会影响所有内置管理员。应用定义的 Gate 仍会生效。
 
+在终端运行 `./artisan admin:user` 可按提示输入已有用户编号并确认授权。自动化部署时使用 `./artisan admin:user 42 --no-interaction`，省略编号会失败。
+
 ## 角色与菜单 {#roles}
 
 在角色管理页创建角色，为需要登录后台的用户选择 `admin.access`，然后按需勾选资源权限。通过成员抽屉输入已有用户编号。撤销角色后，下次请求重新检查权限。移除全部成员后才能删除角色。内置管理员角色由命令管理。
 
 菜单设置可更改名称、顺序和一级分组。各用户只能看到具有查看权限的入口。未登记业务资源时，工作台只显示用户有权访问的内置入口。
+
+## 导出资源接口 {#openapi}
+
+`./artisan admin:openapi > admin.json` 将已登记业务资源的 CRUD 和自定义动作导出为 OpenAPI 3.1。没有登记资源时 `paths` 为空。内置会话、角色和菜单接口见下一节。
+
+在前端项目中运行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安装 `openapi-fetch@0.17.0`。已登录的同源页面可以用生成的类型查询文章。将 `baseUrl` 换成导出文件中的 `servers[0].url`。
+
+```ts
+import createClient from 'openapi-fetch'
+import type { paths } from './schema.js'
+
+const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept: 'application/json' } })
+const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
+```
 
 ## 独立客户端 {#api}
 

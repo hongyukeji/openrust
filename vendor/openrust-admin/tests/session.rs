@@ -3,7 +3,7 @@ use openrust::{
     database::{DatabaseManager, Value},
     hashing::{BcryptConfig, BcryptHasher, HashOptions},
     http::Body,
-    testing::{TestApp, TestResponse},
+    testing::{MakesConsoleRequests, TestApp, TestResponse},
 };
 use serde_json::json;
 
@@ -86,6 +86,39 @@ async fn application() -> TestApp {
         app.artisan(["admin:user", "1"]).await.assert_successful();
     }
     app
+}
+
+#[tokio::test]
+async fn interactive_grant_requires_a_valid_id_and_confirmation() {
+    let app = application().await;
+    let app = app.app();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,email,password) SELECT 2,'new@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    app.command("admin:user -n").await.assert_failed();
+    app.command("admin:user")
+        .expects_question("已有用户编号", "0")
+        .await
+        .assert_failed();
+    let confirm = "将用户 2 加入管理员角色并为该角色授予全部已登记能力？";
+    for approved in [false, true, true] {
+        app.command("admin:user")
+            .expects_question("已有用户编号", "2")
+            .expects_confirmation(confirm, approved)
+            .await
+            .assert_exit_code(u8::from(!approved));
+        let count = db
+            .table("admin_role_users")
+            .r#where("user_id", "=", 2)
+            .count_column("*")
+            .await
+            .unwrap();
+        assert_eq!(count, u64::from(approved));
+    }
 }
 
 #[tokio::test]

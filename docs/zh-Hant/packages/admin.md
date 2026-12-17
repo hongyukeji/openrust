@@ -15,11 +15,27 @@ cargo build --locked
 
 重新啟動應用程式後，使用該帳號的電子郵件與密碼登入。遷移會建立 `admin_roles`、`admin_role_users`、`admin_role_permissions` 和 `admin_menus`。`admin:user` 將使用者加入內建管理員角色，並將目前註冊的能力授予這個共用角色。新增資源後再次執行命令，會影響所有內建管理員。應用程式定義的 Gate 仍會生效。
 
+在終端機執行 `./artisan admin:user` 可依提示輸入現有使用者編號並確認授權。自動化部署時使用 `./artisan admin:user 42 --no-interaction`，省略編號會失敗。
+
 ## 角色與選單 {#roles}
 
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。從成員抽屜輸入現有使用者編號。撤銷角色後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
 
 選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
+
+## 匯出資源介面 {#openapi}
+
+`./artisan admin:openapi > admin.json` 將已註冊業務資源的 CRUD 與自訂動作匯出為 OpenAPI 3.1。沒有註冊資源時 `paths` 為空。內建工作階段、角色與選單介面見下一節。
+
+在前端專案中執行 `npx openapi-typescript@7.13.0 admin.json -o schema.d.ts`，安裝 `openapi-fetch@0.17.0`。已登入的同源頁面可以用產生的型別查詢文章。將 `baseUrl` 換成匯出檔中的 `servers[0].url`。
+
+```ts
+import createClient from 'openapi-fetch'
+import type { paths } from './schema.js'
+
+const client = createClient<paths>({ baseUrl: '/api/admin/v1', headers: { Accept: 'application/json' } })
+const { data, error } = await client.GET('/articles', { params: { query: { page: 1, per_page: 20 } } })
+```
 
 ## 獨立用戶端 {#api}
 

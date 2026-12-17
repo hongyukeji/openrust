@@ -51,3 +51,17 @@
 通过守卫在不同工作流运行 `cargo test --locked -p openrust-admin --test access browser_preview -- --ignored --nocapture`，完整模式设置 `ADMIN_PREVIEW_PORT=18752`，纯 API 在 `--test` 前加 `--no-default-features`，端口 18753。使用 `localhost` 匹配测试宿主。预览运行 300 秒，先执行 `python3 -B tests/admin_articles.py --port 18752`，再在另一个实例用 18753 复跑。两次均返回 `Admin article HTTP PASS`。管理员通过 API 新建角色、分配两位作者和一位编辑，独立客户端验证 422 字段错误、跨用户列表总数和读写隔离、搜索筛选排序分页、发布、撤权后旧会话 403、重新读取草稿状态不变、删除及退出后 401。在完整模式用 `editor@example.test`、`admin-session-fixture` 登录 `/admin/articles`，查看第 1 条正文并确认发布，列表自动更新，刷新后仍为 `published`。
 
 预览设置 `ADMIN_PREVIEW_SPEC` 为 `target/tmp/admin-client/admin.json` 的绝对路径。在此隔离目录安装 `openapi-typescript@7.13.0`、`openapi-fetch@0.17.0` 和 `typescript@5.9.3`，复制 `tests/admin_client.mts`。用 `openapi-typescript admin.json -o schema.d.ts` 生成类型，`tsc --strict --noEmit --module nodenext --target es2022 admin_client.mts` 通过。运行 `node admin_client.mts` 在已分配角色的纯 API 实例验证创建、查询、修改、作者发布被拒、编辑发布和删除，返回 `Admin TypeScript PASS`。两种客户端都不调用 UI Schema。
+
+## 原型基线与交互授权
+
+`8e98efe5c`，macOS arm64，Rust 1.100.0。`cargo tree --locked -p openrust -e normal --prefix none --format '{p}'` 去除重复标记后按包标识去重。复用 `admin-install` 缓存，顺序运行 `cargo build --locked -p openrust --bin main`，后两次追加对应 `--features`。下表为单次增量构建实耗和带调试信息的 `debug/main`，不能推算冷编或发布制品大小。
+
+| 模式 | 普通依赖树包数（含根） | 秒 | 字节 |
+| --- | ---: | ---: | ---: |
+| 默认 | 441 | 7.45 | 237903688 |
+| admin-api | 442 | 7.73 | 251324872 |
+| admin | 442 | 8.71 | 253393416 |
+
+两种模式只增加 `openrust-admin`。预构建目录含许可共 1976037 字节。手写 `Articles` 及其资源实现占 `tests/access.rs` 第 16～74 行，共 59 行 Rust，另有一处路由登记，无文章专用前端。暂定保留 `grid()`、`form()`、`detail()` 和独立 `Action`，字段类型、关联及范围接口仍需用生成器验证。纯 API 预览、SQLite 一条文章、作者会话，`tests/admin_articles.py` 的 `Client.call` 经本机 HTTP 预热一次再连续测 30 次。列表 `articles?per_page=20` 的中位数和第 95 百分位为 3.12、3.53 毫秒，详情 `articles/1` 为 2.77、3.40 毫秒。包含客户端与会话开销，未测并发吞吐。
+
+`admin:user` 不带编号时通过 `CommandIo` 询问编号并确认，显式编号可用于非交互部署。实测宿主 `artisan admin:user --help` 和空注册表 `artisan admin:openapi`。完整、纯 API 分别 7 项通过、手动预览各跳过 1 项，覆盖非交互缺参、无效编号、拒绝确认后未授权、两次确认后只有一条关联。工作区格式及严格 Clippy 通过。三语文档中同一段客户端示例通过生成类型的严格检查。
