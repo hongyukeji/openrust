@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+Windows x64 使用 Rust 1.99.0 和锁定依赖启用 `inertia`，补验 `7884f7491` 的 `axum_extractors` 与 `standalone_middleware`。复用框架与 Inertia 生产源码相同的隔离快照并按 Git 摘要核对两个测试文件。7 项通过，覆盖按值中间件保留 Axum 拒绝与分块正文、独立栈的 Web 和 API 分组装配以及循环分组拒绝。日志 `target/tmp/rel-win-http-0078fbab0/axum-7884.log`。
+
 Windows x64 使用 Rust 1.99.0 和锁定依赖启用 `inertia`，复验 `5adec6744` 对应的框架运行源码与五组消费者测试。复用 `0078fbab0` 隔离快照，核对框架、Inertia 源码和根清单及锁文件一致，再同步 `inertia_http` 与 `standalone_middleware` 的测试源码。Inertia 的错误、HTTP、导航和验证共 22 项，独立 Axum 中间件另有 2 项，均通过。覆盖真实 TCP、页面属性与共享状态、重定向、验证错误袋和闪存，以及独立路由栈的正文重放和注册失败。守卫 `rel-win-inertia-5adec`，日志 `target/tmp/rel-win-http-0078fbab0/inertia.log`。此批覆盖 Rust HTTP 契约，前端制品及后续 Axum 用例另有验收范围。
 
 Windows x64 使用 Rust 1.99.0 和锁定依赖复验主线 `28fd6441a` 的默认组合。复用 `0078fbab0` 隔离快照，核对框架生产源码和根清单及锁文件与目标提交一致，再按 Git 摘要核对四份测试源码。`middleware_functions` 3 项、`request_id` 2 项、`typed_request_validation` 7 项、`typed_session` 3 项全部通过。覆盖按值中间件的会话归还、短路及取消后句柄失效、请求标识共享、实际 TCP 请求的授权与校验、会话轮换写入失败及 Cookie 行为。守卫 `rel-win-owned-request-28fd`，日志见 `target/tmp/rel-win-http-0078fbab0/owned-request.log`。本轮采用默认配置，数据库会话与 Inertia 组合继续按各自验收范围跟踪。
