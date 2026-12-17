@@ -656,7 +656,12 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
     ];
     let mut app = TestApp::create(|builder| {
         builder
-            .with_config(workflow_worker_config)
+            .with_config(|root, env| {
+                let mut config = workflow_worker_config(root, env)?;
+                config.get_mut("queue").unwrap()["failed"] =
+                    json!({"driver":"database-uuids","database":"test"});
+                Ok(config)
+            })
             .with_migrations(MIGRATIONS)
     })
     .unwrap();
@@ -737,6 +742,67 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
             assert_eq!(run.status, Status::Completed);
             assert_eq!(run.output.as_deref(), Some("42"));
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+        })
+        .await;
+    let (broken, uuid) = app
+        .app()
+        .scope(async {
+            let id = DelayedWorkflow.start().await.unwrap();
+            let encoded = Db::table("jobs")
+                .unwrap()
+                .value::<String>("payload")
+                .await
+                .unwrap()
+                .unwrap();
+            let mut payload: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(payload["data"]["run_id"], json!(id));
+            payload["data"]["wake_at"] = json!(false);
+            Db::table("jobs")
+                .unwrap()
+                .update(std::collections::BTreeMap::from([(
+                    "payload".into(),
+                    payload.to_string().into(),
+                )]))
+                .await
+                .unwrap();
+            expose_one_job().await;
+            (id, payload["uuid"].as_str().unwrap().to_owned())
+        })
+        .await;
+    app.artisan(worker).await.assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            let failed = Db::table("failed_jobs").unwrap().r#where("uuid", "=", uuid);
+            assert_eq!(failed.count().await.unwrap(), 1);
+            let store = workflow::store().await.unwrap();
+            assert_eq!(
+                store.find(broken).await.unwrap().unwrap().status,
+                Status::Pending
+            );
+            assert!(store.entries(broken).await.unwrap().is_empty());
+        })
+        .await;
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    app.app().scope(expose_one_job()).await;
+    app.artisan(worker).await.assert_successful();
+    waiting(&app, broken).await;
+    app.travel(3).seconds().await.unwrap();
+    app.app().scope(expose_one_job()).await;
+    app.artisan(worker).await.assert_successful();
+    app.app()
+        .scope(async {
+            let run = workflow::store()
+                .await
+                .unwrap()
+                .find(broken)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(run.status, Status::Completed);
+            assert_eq!(run.output.as_deref(), Some("42"));
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
         })
         .await;
     app.artisan(["migrate:rollback", "--force"])
