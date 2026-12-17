@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "Выполнение команды остановлено вручную.",
   "command_missing": "Команда «:name» не определена.",
   "command_ambiguous": "Команда «:name» неоднозначна: :choices",
   "confirm": {

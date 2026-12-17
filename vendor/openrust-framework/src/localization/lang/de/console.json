@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "Der Befehl wurde manuell beendet.",
   "command_missing": "Der Befehl „:name“ ist nicht definiert.",
   "command_ambiguous": "Der Befehl „:name“ ist mehrdeutig: :choices",
   "confirm": {

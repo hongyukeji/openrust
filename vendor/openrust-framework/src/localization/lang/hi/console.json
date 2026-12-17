@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "कमांड को मैन्युअल रूप से रोक दिया गया।",
   "command_missing": "कमांड ':name' परिभाषित नहीं है।",
   "command_ambiguous": "कमांड ':name' अस्पष्ट है: :choices",
   "confirm": {

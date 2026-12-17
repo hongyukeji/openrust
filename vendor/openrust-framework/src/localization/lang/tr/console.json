@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "Komut elle durduruldu.",
   "command_missing": "':name' komutu tanımlı değil.",
   "command_ambiguous": "':name' komutu belirsiz: :choices",
   "confirm": {

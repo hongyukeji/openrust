@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "Perintah dihentikan secara manual.",
   "command_missing": "Perintah ':name' tidak ditentukan.",
   "command_ambiguous": "Perintah ':name' ambigu: :choices",
   "confirm": {

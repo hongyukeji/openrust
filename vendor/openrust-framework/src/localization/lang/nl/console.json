@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "De opdracht is handmatig beëindigd.",
   "command_missing": "Commando ':name' is niet gedefinieerd.",
   "command_ambiguous": "Commando ':name' is dubbelzinnig: :choices",
   "confirm": {

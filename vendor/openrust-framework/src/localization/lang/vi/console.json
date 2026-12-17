@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "Lệnh đã bị dừng theo cách thủ công.",
   "command_missing": "Lệnh ':name' không được xác định.",
   "command_ambiguous": "Lệnh ':name' không rõ ràng: :choices",
   "confirm": {

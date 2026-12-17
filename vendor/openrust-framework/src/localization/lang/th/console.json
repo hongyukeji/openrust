@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "หยุดคำสั่งด้วยตนเองแล้ว",
   "command_missing": "ไม่ได้กำหนดคำสั่ง ':name'",
   "command_ambiguous": "คำสั่ง ':name' ไม่ชัดเจน: :choices",
   "confirm": {

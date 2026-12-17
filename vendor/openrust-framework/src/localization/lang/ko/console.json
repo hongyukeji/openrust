@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "명령을 수동으로 중지했습니다.",
   "command_missing": "':name' 명령이 정의되지 않았습니다.",
   "command_ambiguous": "':name' 명령이 모호합니다: :choices",
   "confirm": {

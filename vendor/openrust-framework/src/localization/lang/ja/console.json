@@ -1,4 +1,5 @@
 {
+  "command_failed_manually": "コマンドを手動で停止しました。",
   "command_missing": "コマンド「:name」が定義されていません。",
   "command_ambiguous": "コマンド「:name」があいまいです: :choices",
   "confirm": {
