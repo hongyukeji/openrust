@@ -316,6 +316,18 @@ async fn check_identity_limits(app: &mut TestApp, session: &str) {
     let other = || MakesHttpRequests::get(app.app(), "/limited-operator").acting_as(&operator);
     other().await.assert_ok();
     other().await.assert_status(429);
+    let guest = |last| MakesHttpRequests::get(app.app(), "/continuous").with_ip([192, 0, 2, last]);
+    guest(1).await.assert_ok();
+    guest(1).await.assert_status(429);
+    guest(2).await.assert_ok();
+    guest(1).header("cookie", session).await.assert_ok();
+    let guarded = || {
+        MakesHttpRequests::get(app.app(), "/continuous-key").header("accept", "application/json")
+    };
+    guarded().await.assert_status(401);
+    guarded().token("same-account").await.assert_status(429);
+    guarded().token("other-account").await.assert_ok();
+    guest(1).acting_as(&operator).await.assert_ok();
 }
 
 #[tokio::test]
@@ -377,6 +389,9 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                 router.get("/limited", || "ok").middleware_name("auth").middleware_name("throttle:1,1,member");
                 router.get("/limited-key", || "ok").middleware(Arc::new(Authenticate::via::<MemberKey>())).middleware_name("throttle:1,1,member");
                 router.get("/limited-operator", || "ok").middleware_name("throttle:1,1,member");
+                let continuous = openrust::http::middleware::Throttle::per_minute(1).bucket("member");
+                router.get("/continuous", || "ok").middleware(continuous.clone());
+                router.get("/continuous-key", || "ok").middleware(Arc::new(Authenticate::via::<MemberKey>())).middleware(continuous);
                 router.post("/password", update);
                 router.post("/password/guarded", guarded_update)
                     .middleware(Arc::new(Authenticate::via::<MemberKey>()));
