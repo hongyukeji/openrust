@@ -639,6 +639,36 @@ async fn verify(database: Json, database_sessions: bool) {
     )
     .await;
     let old_remember = second_login.cookie("remember_web");
+    connection.statement(
+        "INSERT INTO auth_test_users (identity, email, password, quota) VALUES ('002', 'second@example.test', ?, 1)",
+        &[hash.clone().into()],
+    ).await.unwrap();
+    let other = send(
+        address,
+        "POST",
+        "/login",
+        "",
+        r#"{"email":"second@example.test","password":"good"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(other.body["user"], "002");
+    connection
+        .statement("DELETE FROM auth_test_users WHERE identity = '002'", &[])
+        .await
+        .unwrap();
+    let mixed = format!("{}; {old_remember}", other.cookie("auth_session"));
+    let rejected = get(address, "/session", &mixed, 200).await;
+    assert!(rejected.body["user"].is_null());
+    assert_eq!(rejected.body["remember"], false);
+    assert_ne!(rejected.body["id"], other.body["id"]);
+    assert_remember_expired(&rejected);
+    if database_sessions {
+        assert_session_user(&connection, &rejected, Value::Null).await;
+    }
+    let valid = get(address, "/session", &old_remember, 200).await;
+    assert_eq!(valid.body["user"], "001");
+    assert_eq!(valid.body["remember"], true);
     let new_hash = hasher
         .make(
             b"changed",
@@ -653,7 +683,9 @@ async fn verify(database: Json, database_sessions: bool) {
         )
         .await
         .unwrap();
-    assert!(get(address, "/session", &old_remember, 200).await.body["user"].is_null());
+    let invalid = get(address, "/session", &old_remember, 200).await;
+    assert!(invalid.body["user"].is_null());
+    assert_remember_expired(&invalid);
 
     let validation = send(
         address,
@@ -711,6 +743,16 @@ async fn verify(database: Json, database_sessions: bool) {
         .statement("DROP TABLE auth_test_users", &[])
         .await
         .unwrap();
+}
+
+fn assert_remember_expired(response: &Wire) {
+    assert!(
+        response.headers.lines().any(|line| {
+            line.starts_with("set-cookie: remember_web=")
+                && line.to_ascii_lowercase().contains("max-age=0")
+        }),
+        "未删除失效的记住登录 Cookie"
+    );
 }
 
 #[tokio::test]
