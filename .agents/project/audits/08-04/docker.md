@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-09 使用 `cc91033ef` Linux x86_64 默认镜像连接隔离 PostgreSQL 18。设置 `APP_URL=https://release.example.test:8443/app` 后，经镜像默认入口首次启动及 `docker start` 重启均通过镜像健康检查。携带公开 Host 的首页请求两次返回 200，数据库始终保留三条迁移记录，两次 `docker stop` 均退出 0。构建守卫 `rel-cc910-default-entrypoint`，日志 `target/tmp/rel-v01-docker-cc91033ef/default-entrypoint.log`。本次覆盖 Docker Desktop 上的默认部署路径。
+
 P0-01／P0-09 在 Docker Desktop 从 `cc91033ef` 的 Git 归档构建 Linux x86_64 默认 `standalone` Release。Rust 1.99.0 Bookworm 构建阶段执行锁定构建，用时 9 分 45 秒，Cargo.lock SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。镜像索引摘要为 `sha256:4d6cc5e09306d2506ea2d190e7812cceb67498b0b97d78621765e7470371a31b`。SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 均通过三条迁移及重跑、数据库 Worker、缓存清理、首页与健康检查、未知 API JSON 404 和两轮 SIGTERM 关停。构建守卫 `rel-v01-docker-cc91033ef`，冒烟守卫 `rel-v01-cc910-sqlite` 和 `rel-v01-cc910-db`。日志位于 `target/tmp/rel-v01-docker-cc91033ef/`。原生 Linux 和完整预设仍需按最终候选验收。
 
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 Bookworm 独立归档，在 Docker Desktop 配合隔离 MariaDB 11.8.10 及同版客户端验证 Schema 导出和恢复。解包并复制 `.env.example` 后生成密钥，运行 Artisan 迁移，建立带业务行的探针表与视图。`schema:dump --database=mariadb` 导出成功，`db:wipe --database=mariadb --drop-views --force` 擦除隔离库后，`migrate --force` 从快照恢复三条迁移记录和视图，业务探针行计数为零，数据库 Worker 正常退出。首轮探针漏复制环境文件，补齐后退出 0。守卫 `rel-mariadb-release-schema`，日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mariadb-schema-release-retry.log`。
