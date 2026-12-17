@@ -6,10 +6,150 @@ use openrust::{
     container::Inject,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{configuration::Routing, http::Kernel},
-    http::{BorrowedNext, HttpError, Request, Response, StatusCode, abort, middleware},
+    http::{BorrowedNext, HttpError, Next, Request, Response, StatusCode, abort, middleware},
     routing::{Params, Router},
-    testing::TestApp,
+    session::Session,
+    testing::{MakesHttpRequests, TestApp},
 };
+
+async fn forward(request: Request, next: Next) -> Response {
+    next.run(request).await
+}
+
+struct PassThrough;
+
+impl openrust::http::Middleware for PassThrough {
+    async fn handle(&self, request: Request, next: Next) -> openrust::Result<Response> {
+        Ok(forward(request, next).await)
+    }
+}
+
+fn record(session: &Session, step: &str) {
+    let mut trace = session.get::<String>("trace").unwrap_or_default();
+    trace.push_str(step);
+    session.put("trace", trace);
+}
+
+#[middleware]
+async fn outer(session: Session, request: Request, next: Next, label: &'static str) -> Response {
+    session.put("trace", label);
+    let response = forward(request, next).await;
+    record(&session, "/returned");
+    response
+}
+
+#[middleware]
+async fn inner(session: Session, request: Request, next: Next) -> Response {
+    record(&session, "/inner");
+    if request.headers().contains_key("x-stop") {
+        return Response::empty(StatusCode::FORBIDDEN);
+    }
+    let response = next.run(request).await;
+    record(&session, "/after");
+    response
+}
+
+#[middleware]
+async fn suspend(
+    session: Session,
+    request: Request,
+    next: Next,
+    entered: tokio::sync::mpsc::UnboundedSender<Session>,
+) -> Response {
+    session.put("trace", "unfinished");
+    if request.headers().contains_key("x-before") {
+        entered.send(session.clone()).unwrap();
+        return std::future::pending().await;
+    }
+    let response = next.run(request).await;
+    entered.send(session.clone()).unwrap();
+    std::future::pending::<()>().await;
+    response
+}
+
+fn session_fixture(entered: tokio::sync::mpsc::UnboundedSender<Session>) -> TestApp {
+    TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"locale":"en","key":"a".repeat(32)}),
+                    ),
+                    (
+                        "session".into(),
+                        serde_json::json!({"driver":"array","cookie":"middleware_session"}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(Routing::default().web(move |router: &mut Router| {
+                router
+                    .get("/suspend", |session: Session| async move {
+                        record(&session, "/handler");
+                        "done"
+                    })
+                    .middleware(suspend(entered.clone()));
+                router
+                    .get("/run", |session: Session| async move {
+                        record(&session, "/handler");
+                        "done"
+                    })
+                    .middleware(outer("start"))
+                    .middleware(PassThrough)
+                    .middleware(inner);
+                router.get("/trace", |session: Session| async move {
+                    session.get::<String>("trace").unwrap_or_default()
+                });
+                Ok(())
+            }))
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn cancelling_owned_middleware_revokes_session_clones_before_and_after_next() {
+    let (entered, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut fixture = session_fixture(entered);
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    for before in [true, false] {
+        let mut request = MakesHttpRequests::get(app, "/suspend");
+        if before {
+            request = request.header("x-before", "yes");
+        }
+        let retained = tokio::select! {
+            _ = async { request.await } => panic!("请求应等待取消"),
+            session = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv()) => session.unwrap().unwrap(),
+        };
+        assert!(retained.try_get::<String>("trace").is_err());
+        assert!(retained.try_put("trace", "late").is_err());
+    }
+}
+
+#[tokio::test]
+async fn nested_owned_middleware_returns_session_on_completion_and_short_circuit() {
+    let mut fixture = session_fixture(tokio::sync::mpsc::unbounded_channel().0);
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let complete = MakesHttpRequests::get(app, "/run").await;
+    complete.assert_ok().assert_content("done");
+    MakesHttpRequests::get(app, "/trace")
+        .with_cookies_from(&complete)
+        .await
+        .assert_ok()
+        .assert_content("start/inner/handler/after/returned");
+    let stopped = MakesHttpRequests::get(app, "/run")
+        .with_cookies_from(&complete)
+        .header("x-stop", "yes")
+        .await;
+    stopped.assert_status(403);
+    MakesHttpRequests::get(app, "/trace")
+        .with_cookies_from(&stopped)
+        .await
+        .assert_ok()
+        .assert_content("start/inner/returned");
+}
 
 #[derive(Default)]
 struct Visits(Mutex<Vec<String>>);
