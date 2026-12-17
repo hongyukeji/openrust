@@ -184,9 +184,37 @@ fn page_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let single = line!() + 1;
         let single_page = relation.simple_paginate(parent, 1).await.unwrap();
         assert_eq!(single_page.items().len(), 1);
+        let fresh = line!() + 1;
+        assert!(parent.fresh().await?.is_some());
+        let preload = line!() + 1;
+        let mut loaded = parent.fresh_with_paths(&["children"]).await?.unwrap();
+        let refresh = line!() + 1;
+        loaded.refresh().await?;
+        assert!(loaded.relation_loaded("children"));
+        let mut tx = Db::begin_transaction().await?;
+        let locked = line!() + 1;
+        loaded.refresh_for_update(&mut tx).await?;
+        tx.commit().await?;
+        let collection = openrust::database::eloquent::Collection::new(vec![loaded]);
+        let bulk = line!() + 1;
+        assert_eq!(collection.fresh().await?.len(), 1);
+        let bulk_paths = line!() + 1;
+        let reloaded = collection.fresh_with_paths(&["children"]).await?;
+        assert!(reloaded[0].relation_loaded("children"));
         Response::json(
             http::StatusCode::OK,
-            json!([[builder, 2], [model, 2], [related, 2], [single, 1]]),
+            json!([
+                [builder, 2],
+                [model, 2],
+                [related, 2],
+                [single, 1],
+                [fresh, 1],
+                [preload, 2],
+                [refresh, 2],
+                [locked, 2],
+                [bulk, 1],
+                [bulk_paths, 2]
+            ]),
         )
     })
 }

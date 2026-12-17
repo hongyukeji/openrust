@@ -669,16 +669,18 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     /// Reads a new instance from the write connection using the original model key.
+    #[track_caller]
     fn fresh(&self) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send {
         self.fresh_with_paths(&[])
     }
 
     /// Reads a new instance and preloads the requested registered paths.
+    #[track_caller]
     fn fresh_with_paths<'a>(
         &'a self,
         paths: &'a [&'a str],
     ) -> impl Future<Output = DatabaseResult<Option<Self>>> + Send + 'a {
-        async move {
+        with_query_caller(std::panic::Location::caller(), async move {
             if !self.state().exists {
                 return Ok(None);
             }
@@ -686,12 +688,16 @@ pub trait Model: Sized + Send + Sync + 'static {
                 .with_paths(paths)?
                 .first()
                 .await
-        }
+        })
     }
 
     /// Reloads this instance and its loaded registered relationships.
+    #[track_caller]
     fn refresh(&mut self) -> impl Future<Output = DatabaseResult<&mut Self>> + Send {
-        persistence::refresh(self, None)
+        with_query_caller(
+            std::panic::Location::caller(),
+            persistence::refresh(self, None),
+        )
     }
 
     /// 更新当前数据库行，再刷新实例和原有的已加载关系。
@@ -708,11 +714,15 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     /// Reloads this model under a write lock held by the caller's transaction.
+    #[track_caller]
     fn refresh_for_update<'a>(
         &'a mut self,
         transaction: &'a mut crate::database::Transaction,
     ) -> impl Future<Output = DatabaseResult<&'a mut Self>> + Send + 'a {
-        persistence::refresh(self, Some(transaction))
+        with_query_caller(
+            std::panic::Location::caller(),
+            persistence::refresh(self, Some(transaction)),
+        )
     }
 
     #[track_caller]

@@ -1280,22 +1280,32 @@ impl<M: Model> Collection<M> {
     }
 
     /// Re-reads existing models without parent scopes, in the original collection order.
-    pub async fn fresh(&self) -> DatabaseResult<Self> {
-        self.fresh_with_loads(M::with_default_relations).await
+    #[track_caller]
+    pub fn fresh(&self) -> impl std::future::Future<Output = DatabaseResult<Self>> + Send {
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.fresh_with_loads(M::with_default_relations),
+        )
     }
 
     /// Re-reads the collection and eager loads the registered relationship paths.
-    pub async fn fresh_with_paths(&self, paths: &[&str]) -> DatabaseResult<Self> {
-        if self.is_empty() {
-            return self.fresh().await;
-        }
-        let requested = NamedRelations::<M>::prepare(paths)?;
-        self.fresh_with_loads(|defaults| {
-            let mut loads = M::with_default_relations(defaults);
-            loads.extend(requested);
-            loads
+    #[track_caller]
+    pub fn fresh_with_paths(
+        &self,
+        paths: &[&str],
+    ) -> impl std::future::Future<Output = DatabaseResult<Self>> + Send {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if self.is_empty() {
+                return self.fresh_with_loads(M::with_default_relations).await;
+            }
+            let requested = NamedRelations::<M>::prepare(paths)?;
+            self.fresh_with_loads(|defaults| {
+                let mut loads = M::with_default_relations(defaults);
+                loads.extend(requested);
+                loads
+            })
+            .await
         })
-        .await
     }
 
     async fn fresh_with_loads(
