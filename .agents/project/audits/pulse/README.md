@@ -1,5 +1,9 @@
 # Pulse
 
+## 2026-12-17 多组件更新的请求归因
+
+对照[固定 LivewireRoutes](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/LivewireRoutes.php)，在原生 HTTP 内核中颠倒两个组件的顺序。首个页面为 `orders/terminal` 时，422 响应记录一条慢请求及 `via /api/updates`。首个页面为 `ignored` 时不增加请求计数。SQLite 记录的耗时包括终止中间件和两层延后任务，至少 115 毫秒。macOS `cargo test --locked -p openrust-pulse --test provider` 33 项通过，补传路由命名错误后单独复跑生命周期测试通过。工作区格式、严格 Clippy 通过。这里使用原生路由接收组件快照，未启动 PHP Livewire 客户端。
+
 ## 2026-12-17 异步采集取消
 
 `a2546bf0e` 修复采集取消后丢失尚未开始的回调。macOS 使用构建守卫执行 `cargo test --locked -p openrust-pulse --test provider --test worker`，默认 Provider 33 项和 Worker 3 项通过。取消前两条待执行回调加上等待期间新排入的一条，修复前仅写入一条，修复后按顺序写入三条。已开始的回调不重放，`flush()` 后取消也不会恢复旧批次。回调返回错误时按固定上游停止当前批次。

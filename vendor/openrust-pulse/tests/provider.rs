@@ -106,6 +106,9 @@ impl openrust::contracts::http::TerminableMiddleware for SlowTermination {
 
 fn failed_after_defer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        if request.method() == http::Method::POST {
+            request.json_field(None).await?;
+        }
         openrust::support::facades::Auth::user(request).await?;
         let _ = openrust::support::defer(
             async {
@@ -137,7 +140,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
                 let mut values = recorder_database_config(root, env)?;
                 values.get_mut("pulse").unwrap()["recorders"] = json!({
                     "SlowRequests":{"threshold":[["#terminal$#",null],["#.*#",i64::MAX],["default",100]]},
-                    "UserRequests":{}
+                    "UserRequests":{"ignore":["#^/ignored$#"]}
                 });
                 Ok(values)
             })
@@ -147,6 +150,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
             })
             .with_route_files(Routing::default().api(|| {
                 Route::get("/terminal", failed_after_defer)?;
+                Route::post("/updates", failed_after_defer)?.name("batch.livewire.update")?;
                 Ok(())
             }))
     })
@@ -158,6 +162,30 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
         .await
         .unwrap()
         .assert_status(openrust::http::StatusCode::UNPROCESSABLE_ENTITY);
+    for paths in [
+        ["orders/terminal", "ignored"],
+        ["ignored", "orders/terminal"],
+    ] {
+        let components = paths.map(|path| {
+            json!({
+                "snapshot": json!({"memo":{"path":path}}).to_string(),
+                "updates": {}, "calls": []
+            })
+        });
+        app.call(
+            http::Request::builder()
+                .method("POST")
+                .uri("/api/updates?user=1")
+                .header("content-type", "application/json")
+                .body(openrust::http::Body::from(
+                    json!({"components":components}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_status(openrust::http::StatusCode::UNPROCESSABLE_ENTITY);
+    }
     let store = app.app().make::<DatabaseStorage>().await.unwrap();
     let connection = store.connection();
     let rows = connection
@@ -166,11 +194,17 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
         .get_rows()
         .await
         .unwrap();
-    assert_eq!(rows.len(), 1);
-    let Some(openrust::database::Value::Integer(duration)) = rows[0].get("value") else {
-        panic!("missing slow request duration")
-    };
-    assert!(*duration >= 115);
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        let Some(openrust::database::Value::Integer(duration)) = row.get("value") else {
+            panic!("missing slow request duration")
+        };
+        assert!(*duration >= 115);
+    }
+    assert!(rows.iter().any(|row| row.get("key")
+        == Some(&openrust::database::Value::Text(
+            json!(["POST", "/orders/terminal", "via /api/updates"]).to_string()
+        ))));
     for kind in ["user_request", "slow_user_request"] {
         assert_eq!(
             connection
@@ -180,7 +214,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
                 .count_column("*")
                 .await
                 .unwrap(),
-            1
+            2
         );
     }
 }
