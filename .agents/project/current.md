@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 的 Windows x64 默认独立程序已通过 `05a6858e4` 至 `803ba3d61` 的同 Schema 升级与回退。隔离数据库用户、迁移记录和 `.env` 均与基线一致，三轮 HTTP 与优雅关停通过。见[完整安装账本](audits/00-03/init-full.md)。
+
 P0-02 已在 `d1bce39b3` 的 Linux ARM64 默认镜像上补验两类配置失败，覆盖容器主进程和 Artisan。Docker Desktop 模拟环境共通过五次独立容器调用，原生环境和最终候选仍待验。见[镜像账本](audits/08-04/docker.md)。
 
 P0-02 的独立归档冒烟新增配置错误回归。Windows x64 与 WSL2 x86_64 均确认无效语言标签和未定义队列连接会使服务及 Artisan 入口退出 1，并给出对应诊断。修正配置后同一安装继续通过迁移、Worker 和 HTTP 验收。见[最低工具链账本](audits/rel-v01-msrv.md)。
