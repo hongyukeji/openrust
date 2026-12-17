@@ -156,6 +156,28 @@ fn style_questions_driver() {
 fn register_style_question_helpers() -> Result<(), ConsoleError> {
     use openrust::{console::AsyncCommandCallback, support::facades::Artisan};
     Artisan::command_with(
+        "styles:typed",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let mut io = input.io(output);
+                let name = io.ask("Name").required(true).default("Guest").await?;
+                let password = io
+                    .password("Password")
+                    .default("default-secret")
+                    .required(true)
+                    .validate(|value| {
+                        (value.len() >= 12)
+                            .then_some(())
+                            .ok_or_else(|| format!("rejected {value}"))
+                    })
+                    .await?;
+                let accepted = io.confirm("Continue").default(true).await?;
+                io.line(format!("RESULT={name}/{}/{accepted}", password.len()));
+                Ok(0)
+            })
+        }),
+    )?;
+    Artisan::command_with(
         "styles:questions {--invalid}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
@@ -355,7 +377,12 @@ fn style_questions_cli_driver() {
     let app = Application::configure_at(std::env::var_os("STYLE_QUESTIONS_ROOT").unwrap().into())
         .with_route_files(Routing::default().commands(register_style_question_helpers))
         .create();
-    let mut args = vec!["styles:questions".into(), "--no-ansi".into()];
+    let command = if std::env::var_os("STYLE_QUESTIONS_TYPED").is_some() {
+        "styles:typed"
+    } else {
+        "styles:questions"
+    };
+    let mut args = vec![command.into(), "--no-ansi".into()];
     if std::env::var_os("STYLE_QUESTIONS_INVALID").is_some() {
         args.push("--invalid".into());
     }

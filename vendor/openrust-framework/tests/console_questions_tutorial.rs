@@ -398,6 +398,34 @@ fn question_fixture() {
 }
 
 #[tokio::test]
+async fn typed_prompts_remove_only_the_single_line_terminator() {
+    use openrust::console::PromptError;
+    let mut input = CommandDefinition::from_signature("typed")
+        .unwrap()
+        .parse(&[])
+        .unwrap();
+    let answers = b" Ada \r\n secret \n\r\nfirst\nsecond\n\x04   \n\xff\n";
+    input.set_stream(Some(ConsoleInputStream::new(tokio::io::BufReader::new(
+        std::io::Cursor::new(answers.to_vec()),
+    ))));
+    let mut output = Output::default();
+    let mut io = input.io(&mut output);
+    assert_eq!(io.ask("Name").await.unwrap(), " Ada ");
+    assert_eq!(io.password("Password").await.unwrap(), " secret ");
+    assert_eq!(io.ask("City").default("Paris").await.unwrap(), "Paris");
+    assert_eq!(
+        io.ask("Notes").multiline().await.unwrap(),
+        "first\nsecond\n"
+    );
+    assert!(matches!(
+        io.ask("Required").required(true).await,
+        Err(PromptError::InvalidAnswer { .. })
+    ));
+    assert!(matches!(io.ask("Encoding").await, Err(PromptError::Io(_))));
+    assert!(!output.stdout.contains("secret") && !output.stderr.contains("secret"));
+}
+
+#[tokio::test]
 async fn filtered_menus_preserve_original_numbers_and_validate_typed_answers() {
     use openrust::console::{Choice, PromptError};
     let definition = CommandDefinition::from_signature("menu").unwrap();

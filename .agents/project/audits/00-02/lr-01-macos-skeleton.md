@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`fc425961f` 后在 macOS 复现类型化必填提示按回车未使用默认值。单行 `Question` 保留提交行尾，类型化入口现仅去掉一个 LF 或 CRLF。`console_questions_tutorial` 11 项和 `application_prelude` 2 项通过，覆盖空白必填拒绝、密码空格、多行末尾换行、非法 UTF-8 的 `PromptError::Io`、配置冲突、无效选择、非交互和取消。`console_style_questions` 3 项通过。下述 `artisan_style_questions.py` 现执行 5 组，类型化用例将 stdin 和 stderr 接入终端，连续回车取得三个默认值，校验器返回含密码的错误时只显示脱敏提示，取消返回 130，五组均恢复终端属性。
+
 `0f3c0208c` 后经守卫运行 `cargo test --locked -p openrust-ai --test model_selection` 两项通过。交互选择第二个连接，拒绝保存时文件字节不变，确认后只更新所选模型和默认连接。仅用本地配置。`console_questions_tutorial` 10 项通过，含旧 JSON 入口和输入流筛选。大小写不同的筛选词保留原编号，隐藏项、单选输入多个编号和重复多选均被拒绝，多选按声明顺序返回并保留自定义校验原因。非交互与类型化脚本结果见 `application_prelude`。
 
 macOS 经守卫运行 `console_artisan_signals` 和 `console_progress_tutorial`，分别通过 3 和 11 项。`tests/artisan_progress_terminal.py <console_progress_tutorial 可执行文件>` 扩至 10 组全部通过。覆盖真彩、256 色、ANSI、NO_COLOR、嵌套颜色与转义、控制字符过滤、状态行与空行、静默、终端和重定向输入、跨命令位置累计的三级诊断。`pipe:write` 首次以标记或普通行写入断管均退出 141，stderr 仍可用，显式取错后第二次检查成功。捕获及旧样式入口见 `application_prelude` 和 `console_io_tutorial`。

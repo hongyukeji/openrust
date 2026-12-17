@@ -196,6 +196,14 @@ impl CommandIo<'_> {
                     }
                     let answer = self.get_output().ask_question(&question).await?;
                     let text = answer.as_str().unwrap_or_default();
+                    // 单行读取保留了提交用的行尾，密码及正文中的空白仍属于用户输入。
+                    let text = if options.multiline {
+                        text
+                    } else {
+                        text.strip_suffix("\r\n")
+                            .or_else(|| text.strip_suffix('\n'))
+                            .unwrap_or(text)
+                    };
                     Ok(if text.is_empty() {
                         default.unwrap_or_default()
                     } else {
