@@ -144,6 +144,7 @@ def exercise(binary, scenario):
         env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV='testing', LOG_CHANNEL='null',
                    HORIZON_PREFIX='horizon-promotion:', HORIZON_PROBE_MASTER_BASENAME='Promotion',
                    HORIZON_REQUIRE_REDIS='1', HORIZON_PROBE_BLOCK_FOR='5',
+                   HORIZON_PROBE_MEMORY_LIMIT='256',
                    HORIZON_PROBE_FAST_TERMINATION='1' if scenario == 'prolonged' else '0',
                    HORIZON_TEST_REDIS_URL=f'redis://:{password}@127.0.0.1:{proxy.server_address[1]}/0')
 
@@ -176,8 +177,9 @@ def exercise(binary, scenario):
             assert job not in (root / 'started.log').read_text().splitlines()
 
         run(HORIZON_PROBE_PREPARE_DATABASE='1')
+        output = cleanup.enter_context((root / 'master.log').open('wb'))
         master = subprocess.Popen([binary, 'artisan', 'horizon'], env=env,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                  stdout=output, stderr=subprocess.STDOUT)
         def stop_master():
             if master.poll() is None:
                 master.terminate()
@@ -188,8 +190,16 @@ def exercise(binary, scenario):
                     master.wait()
         cleanup.callback(stop_master)
 
-        previous = until(lambda: next((row for row in statuses()
-                                      if row['pid'] == master.pid and row['workers']), None), label='live Horizon process tree')
+        def live_master():
+            if master.poll() is not None:
+                raise RuntimeError(f'Horizon Master 已退出，退出码 {master.returncode}')
+            return next((row for row in statuses() if row['pid'] == master.pid and row['workers']), None)
+
+        try:
+            previous = until(live_master, label='live Horizon process tree')
+        except RuntimeError as error:
+            log = (root / 'master.log').read_text(errors='replace').replace(password, '[redacted]')
+            raise RuntimeError(f'{error}\n{log[-2000:]}') from error
         worker_exited = watch_worker_exit(cleanup, previous['workers'])
         first = dispatch()
         until(lambda: completed(first), label='queue work before promotion')
