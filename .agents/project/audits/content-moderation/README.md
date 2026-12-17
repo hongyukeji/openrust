@@ -2,6 +2,8 @@
 
 ## 2026-12-17 视频回调与查单
 
+SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 分别用 `MODERATION_TEST_LATE_CALLBACK=1` 和 `MODERATION_TEST_PURGE_CALLBACK=1` 运行 `tests/moderation_callback_association_acceptance.py`。Sightengine 模拟服务经 HTTP、Artisan 和独立 Worker 验证取消确认、无效签名零诊断、迟到签名回调去重、终态隔离、删除后的任务清理标记、到期清理与陈旧任务隔离。
+
 `tests/moderation_hive_hint_acceptance.py --tombstone-after-enqueue` 在下列三库通过。两个提示入队后按审核范围、供应商、账号和任务号生成清理标记。标记有效时第一条提示被忽略，查单时间不变。将标记设为过期后第二条提示提前查单，供应商仅接到一次认证查询。Sightengine `tests/moderation_callback_association_acceptance.py --local-backoff` 也在三库通过，无 Retry-After 时保留本地退避。
 
 macOS 经构建守卫执行 `cargo test --locked -p openrust --features sms,s3,content-moderation,webhook-client --test driver_extensions_app --no-run`。联合应用需要短信配置和 S3 磁盘。使用本地供应商夹具与隔离的 SeaweedFS，分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 运行下列脚本，参数中的二进制取自构建输出。

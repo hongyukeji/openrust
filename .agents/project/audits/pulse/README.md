@@ -1,5 +1,11 @@
 # Pulse
 
+## 2026-12-17 异步采集取消
+
+`a2546bf0e` 修复采集取消后丢失尚未开始的回调。macOS 使用构建守卫执行 `cargo test --locked -p openrust-pulse --test provider --test worker`，默认 Provider 33 项和 Worker 3 项通过。取消前两条待执行回调加上等待期间新排入的一条，修复前仅写入一条，修复后按顺序写入三条。已开始的回调不重放，`flush()` 后取消也不会恢复旧批次。回调返回错误时按固定上游停止当前批次。
+
+HTTP 验证已匹配的 API 回退路由与未匹配请求、延迟渲染 Blade 失败时的原始模板和异常类。Worker 核对六次显式上报和一次终态失败，普通重试只写日志。工作区格式和严格 Clippy 通过。
+
 ## 调研与范围
 
 2026-11-21联网读取GitHub官方仓库API，laravel/pulse为活跃MIT项目（1733 stars，仅作当次背景，不作为采用依据）；web搜索／网页解析未返回正文，实际使用GitHub API与固定源码归档。固定来源[laravel/pulse](https://github.com/laravel/pulse/tree/33cc6fc68cd3052aa06227e88e8d933dd3d70a51)，完整归档位于tmp/openrust-ecosystem-20261121/upstream/laravel-pulse。归档未含tests，另从raw.githubusercontent.com取得固定DatabaseStorageTest.php，存于tmp/openrust-pennant-20261121/pulse-storage-upstream-tests.php。旧版v0.x未发现独立Pulse包。

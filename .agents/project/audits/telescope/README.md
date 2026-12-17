@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 2026-12-17 模型刷新来源与同步队列
+
+`43b35127a` 修复模型和集合刷新时 SQL 来源为空的问题。macOS 通过构建守卫运行 `cargo test --locked -p openrust-telescope --test watchers query_watcher_attributes_pagination`，SQLite 文件、MySQL 8.4.13、PostgreSQL 18.7 均通过。后两库用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 设置 `TELESCOPE_TEST_DRIVER=mysql` 或 `pgsql` 并要求对应数据库。HTTP 入口核对 `fresh`、`fresh_with_paths`、`refresh`、`refresh_for_update` 的主表和关联 SQL 文件、行号与条数。默认 Watchers 套件报告 22 项通过，其中三项专属 DDL 路径按环境条件返回。
+
+`44c300afa` 在同步驱动上降低 `ProcessPendingUpdates` 嵌套派发的栈占用。原默认线程栈在缺失条目重试时溢出并中止进程。修复后 `cargo test --locked -p openrust-telescope --test provider` 默认 37 项通过，含已存在条目更新和缺失条目重试。工作区格式和严格 Clippy 通过。
+
 2026-11-21：O03 原生诊断链路已实现并完成下列定向验收。该结果不代表完整 Vue 面板、所有上游公开 Watcher 类或最终全扩展组合已经等价；尚存差异列于末节。保留共享工作区其他扩展及核心改动，本轮未暂存、提交或推送。
 
 ## 固定来源与复用
