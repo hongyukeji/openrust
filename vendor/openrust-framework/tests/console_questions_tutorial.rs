@@ -589,7 +589,7 @@ fn actual_artisan_binary_reads_pipe_answers_and_keeps_quiet_defaults() {
             assert_eq!(text.matches("private").count(), 1);
         }
     }
-    for flag in ["--quiet", "--silent", "-qv"] {
+    for flag in ["--quiet", "--silent", "-qn", "-qv"] {
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "question_fixture", "--ignored", "--nocapture"])
             .env("QUESTION_ROOT", root.path())
@@ -600,11 +600,13 @@ fn actual_artisan_binary_reads_pipe_answers_and_keeps_quiet_defaults() {
             .stdin(std::process::Stdio::null())
             .output()
             .unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
+        let diagnostic = String::from_utf8_lossy(&result.stderr);
+        if flag == "-qv" {
+            assert_eq!(result.status.code(), Some(2));
+            assert!(diagnostic.contains("--quiet") && diagnostic.contains("--verbose"));
+        } else {
+            assert!(result.status.success(), "{diagnostic}");
+        }
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(
             !text.contains("Name") && !text.contains("Password") && !text.contains("Guest"),

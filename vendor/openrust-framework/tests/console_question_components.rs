@@ -3,7 +3,7 @@ use openrust::console::{
     QuestionHelperBehavior,
     view::components::{Ask, AskWithCompletion, Choice, Confirm, Secret},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 async fn invoke(style: &mut OutputStyle<'_>, case: &Value) -> Result<Value, ConsoleError> {
     let label = case["label"].as_str().unwrap();
@@ -92,7 +92,9 @@ fn components_matrix_driver() {
     .unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let mut app = openrust::foundation::Application::configure_at(root.path().into()).create();
+    let mut app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .create();
     rt.block_on(async {
         app.boot().await.unwrap();
         use openrust::support::facades::{App, Facade as _};
@@ -174,7 +176,6 @@ impl QuestionHelperBehavior for Previous {
 #[tokio::test]
 async fn component_failures_restore_custom_helper_and_sparse_policy_keeps_base_choice_unchanged() {
     use openrust::console::{ChoiceKey, ChoiceQuestion};
-    use serde_json::json;
     let mut input = CommandDefinition::from_signature("components:policy")
         .unwrap()
         .parse(&[])
@@ -234,7 +235,6 @@ async fn component_failures_restore_custom_helper_and_sparse_policy_keeps_base_c
 #[tokio::test]
 async fn associative_override_uses_fixed_source_validator_and_completion_snapshots() {
     use openrust::console::{ChoiceKey, ChoiceQuestion};
-    use serde_json::json;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     let source: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/artisan-tutorial/choice-association-oracle.json"
@@ -425,6 +425,7 @@ fn components_cli_driver() {
     let case: Value = serde_json::from_str(&std::env::var("COMPONENT_CASE").unwrap()).unwrap();
     let root = tempfile::tempdir().unwrap();
     let app = openrust::foundation::Application::configure_at(root.path().into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_route_files(
             openrust::foundation::configuration::Routing::default().commands(commands),
         )
