@@ -65,3 +65,9 @@
 两种模式只增加 `openrust-admin`。预构建目录含许可共 1976037 字节。手写 `Articles` 及其资源实现占 `tests/access.rs` 第 16～74 行，共 59 行 Rust，另有一处路由登记，无文章专用前端。暂定保留 `grid()`、`form()`、`detail()` 和独立 `Action`，字段类型、关联及范围接口仍需用生成器验证。纯 API 预览、SQLite 一条文章、作者会话，`tests/admin_articles.py` 的 `Client.call` 经本机 HTTP 预热一次再连续测 30 次。列表 `articles?per_page=20` 的中位数和第 95 百分位为 3.12、3.53 毫秒，详情 `articles/1` 为 2.77、3.40 毫秒。包含客户端与会话开销，未测并发吞吐。
 
 `admin:user` 不带编号时通过 `CommandIo` 询问编号并确认，显式编号可用于非交互部署。实测宿主 `artisan admin:user --help` 和空注册表 `artisan admin:openapi`。完整、纯 API 分别 7 项通过、手动预览各跳过 1 项，覆盖非交互缺参、无效编号、拒绝确认后未授权、两次确认后只有一条关联。工作区格式及严格 Clippy 通过。三语文档中同一段客户端示例通过生成类型的严格检查。
+
+## ADMIN-00 宿主共存和重装
+
+`7264e529c` 隔离快照和包含 `8e98efe5c` 资源改动的快照分别执行 `tests/extension_management_acceptance.py --feature admin --feature admin-api`，两轮两种模式通过。第二轮通过 `install:admin --api-only` 安装，检查完整模式拒绝直接切换时清单不变。启用、停用重编、原位重装各阶段核对 `/admin/roles`、脚本、样式、会话接口。页面引用当前文件 SHA-256 前 16 位，ETag 一致，匹配版本为 immutable，过期版本返回当前文件和 no-cache。原配置、路由、锁文件、业务数据和迁移账本保留。未验证已打开旧标签页跨部署加载被删除的动态分块。
+
+独立程序运行时 PATH 限于隔离目录。只带程序的完整模式可访问后台，宿主 Blade 首页还需 `resources/views/welcome.blade.html`，实测缺少时首页 500，补入后 200。`tests/admin_install.py` 在完整及纯 API 二进制上复跑，先验后台再补模板，浏览器核对欢迎页与后台登录页。另在 `ca042ee21` 隔离源码执行 `npm ci`、`npm --prefix resources/js ci`、`npm run types:inertia` 和 `npm run build:inertia`，配合 `--features admin,inertia` 二进制和脚本参数 `--inertia-build target/tmp/admin-inertia/source/public/build --preview 18755`，验证首屏 HTML、真实 Vite 资源、X-Inertia 请求返回 Welcome、浏览器首页与角色管理并存，退出和撤权检查通过。已验证无 Node 运行，安装构建机本身有 Node。

@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import tomllib
+import urllib.error
 import urllib.request
 
 
@@ -187,6 +188,33 @@ def check_extension(root, feature):
                         else:
                             with socket.socket() as grpc:
                                 assert grpc.connect_ex(("127.0.0.1", grpc_port)) != 0
+                    if feature in {"admin", "admin-api"}:
+                        ui = compiled and feature == "admin"
+                        base = f"http://127.0.0.1:{port}"
+                        for path, enabled in [("/admin/roles", ui), ("/vendor/admin/admin.js", ui),
+                                              ("/vendor/admin/app.css", ui), ("/api/admin/v1/session", compiled)]:
+                            try:
+                                result = urllib.request.urlopen(base + path, timeout=5)
+                            except urllib.error.HTTPError as error:
+                                result = error
+                            with result:
+                                assert result.status == (200 if enabled else 404), (path, result.status)
+                                if enabled and path.endswith("/session"):
+                                    assert json.load(result)["data"]["csrf_token"]
+                                elif enabled and path == "/admin/roles":
+                                    page = result.read().decode()
+                                    assert "no-store" in result.headers["Cache-Control"]
+                                elif enabled:
+                                    content = result.read()
+                                    version = hashlib.sha256(content).hexdigest()[:16]
+                                    assert content and f"{path}?id={version}" in page
+                                    assert result.headers["ETag"] == f'"{version}"'
+                                    with urllib.request.urlopen(f"{base}{path}?id={version}", timeout=5) as fresh:
+                                        assert "immutable" in fresh.headers["Cache-Control"]
+                                        assert fresh.read() == content
+                                    with urllib.request.urlopen(f"{base}{path}?id=old", timeout=5) as stale:
+                                        assert stale.headers["Cache-Control"] == "no-cache"
+                                        assert stale.read() == content
                     if feature == "inertia":
                         page = urllib.request.Request(
                             f"http://127.0.0.1:{port}/",
@@ -215,13 +243,17 @@ def check_extension(root, feature):
             migrations = db.execute("SELECT * FROM migrations ORDER BY id").fetchall()
             assert migrations
         assert f"{feature}: 未启用" in artisan(old, "install:list")
-        artisan(old, f"install:{feature}", "--dry-run")
+        install = ["install:admin", "--api-only"] if feature == "admin-api" else [f"install:{feature}"]
+        artisan(old, *install, "--dry-run")
         assert manifest.read_bytes() == baseline
-        artisan(old, f"install:{feature}")
+        artisan(old, *install)
         installed = manifest.read_bytes()
         assert installed != baseline
         artisan(old, f"install:{feature}")
         assert installed == manifest.read_bytes()
+        if feature == "admin":
+            assert "完整后台已启用" in artisan(old, "install:admin", "--api-only", expected=1)
+            assert installed == manifest.read_bytes()
         assert f"{feature}: 已启用，待重编译" in artisan(old, "install:list")
 
         build()
