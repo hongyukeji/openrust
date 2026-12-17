@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+2026-12-17，主线 `786e09fdb` 的干净源码在 WSL2 使用 Rust 1.99.0、锁定依赖和守卫 `rel-v01-full-feature-preflight` 解析 Linux x86_64 应用依赖。运行 `cargo tree --locked --target x86_64-unknown-linux-gnu -p openrust --edges normal,build`，默认组合为 461 个去重节点。从安装验收脚本提取 43 个预设 feature 并追加 `standalone` 后为 817 个节点，43 项覆盖清单中所有官方可选依赖。完整图包含 AI、网关、Fortify、Redis、SQS 和 Tonic，默认图未引入这些包。日志 `target/tmp/rel-v01-linux-tools/full-feature-preflight.log`，原始依赖树位于 `target/tmp/full-graph-Vumv2W/`。完整安装重编与 Linux 实际制品继续验收。
+
 2026-12-17，主线 `f7894eab5` 在 x86_64 WSL2 用 Rust 1.99.0 和锁定依赖，经守卫 `rel-v01-ai-msrv-retry` 运行 `cargo test --locked -p openrust-ai --test conversations --test tools --jobs 4`。`conversations` 3 项与 `tools` 36 项通过，覆盖 HTTP 消费者替换会话存储、会话归属与分页、工具协议和失败处理。本批供应商响应来自测试夹具。首轮 WSL 构建镜像空间耗尽，停止后在构建守卫内清理 3,524,978,240 字节旧测试可执行文件，重跑退出码 0。日志 `target/tmp/rel-v01-linux-tools/ai-msrv-retry.log`。
 
 2026-12-17，基于 `db166fdea`，WSL2、Rust 1.99.0 及锁定依赖通过连接配置快照与写库版本回归。守卫 `rel-v01-database-snapshot` 共 5 项通过。SQLite 实测运行时替换默认连接后，新句柄读取新配置，旧句柄仍持有原快照。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 分别实测读端不可用时普通查询报错，`server_version()` 仍返回与显式写连接一致的版本。三库的类型化查询入口也通过。日志 `target/tmp/rel-v01-linux-tools/database-snapshot.log`。
