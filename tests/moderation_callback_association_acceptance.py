@@ -280,6 +280,11 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
             path = "/api/drivers/moderation/tencent-callback"
         elif aliyun:
             content_type = "application/x-www-form-urlencoded; charset=UTF-8"
+            # 按宽松解码结果签名，避免把普通验签失败误当成严格表单校验。
+            if fault == "bad-escape":
+                marker += "%ZZ"
+            elif fault == "bad-utf8":
+                marker += "\ufffd"
             content = json.dumps({"Data": {"TaskId": task, "RiskLevel": "none"},
                                   "Code": status, "Message": f"{marker} 字幕 + & /"},
                                  indent=1, ensure_ascii=False)
@@ -292,6 +297,14 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                 if fault == "duplicate":
                     params.append(("checksum", checksum))
             body = urlencode(params).encode()
+            if fault == "bad-escape":
+                assert b"%25ZZ" in body
+                body = body.replace(b"%25ZZ", b"%ZZ")
+            elif fault == "bad-utf8":
+                assert b"%EF%BF%BD" in body
+                body = body.replace(b"%EF%BF%BD", b"%FF")
+            else:
+                assert b"%2B" in body
             if fault == "wrong-type":
                 content_type = "text/plain"
             path = "/api/drivers/moderation/aliyun-callback"
@@ -309,6 +322,8 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
         try:
             connection.putrequest("POST", path)
             connection.putheader("Content-Type", content_type)
+            if fault == "duplicate-content-type":
+                connection.putheader("Content-Type", content_type)
             connection.putheader("Accept", "application/json")
             connection.putheader("Content-Length", str(len(body)))
             if header and fault != "missing":
@@ -318,7 +333,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
             connection.endheaders(body)
             response = connection.getresponse()
             answer = response.read()
-            expected = 500 if fault else 200
+            expected = 400 if fault == "bad-utf8" else 500 if fault else 200
             assert response.status == expected, (fault, expected, response.status, answer[:300])
             assert all(secret.encode() not in answer for secret in protected)
         finally:
@@ -494,7 +509,8 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                         if cloud:
                             defects = ("changed", "missing", "duplicate")
                             if aliyun:
-                                defects += ("wrong-uid", "wrong-type")
+                                defects += ("wrong-uid", "wrong-type", "duplicate-content-type",
+                                            "bad-escape", "bad-utf8")
                             for defect in defects:
                                 callback(finish, "tampered", fault=defect)
                             assert sql("SELECT COUNT(*) FROM webhook_calls") == "0"
