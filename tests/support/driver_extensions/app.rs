@@ -137,7 +137,13 @@ async fn main() -> ExitCode {
                     json!({"driver":"local","root":"storage/probe","throw":false});
                 config.get_mut("filesystems").unwrap()["disks"]["external"] =
                     json!({"driver":"example","url":"https://cdn.example/assets"});
-                config.get_mut("sms").unwrap()["drivers"]["example_primary"] =
+                let sms = match config.entry("sms".into()) {
+                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(entry) => {
+                        entry.insert(openrust_sms::configuration::load(env)?)
+                    }
+                };
+                sms["drivers"]["example_primary"] =
                     json!({"driver":"example","endpoint":env.get_utf8("SMS_EXAMPLE_ENDPOINT")?});
                 #[cfg(feature = "pay")]
                 config.insert("pay".into(), pay::configuration(env)?);

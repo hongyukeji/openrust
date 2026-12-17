@@ -24,7 +24,8 @@ PATH = "/api/drivers/moderation/hive-video-hint"
 PRIVATE = "hint-body-confidential-canary"
 
 
-def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_enqueue=False):
+def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_enqueue=False,
+             duplicate_after_enqueue=False):
     first, _, original, _ = VIDEO["versioned_clips"](root, storage)
     vendor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HIVE["Supplier"])
     vendor.storage = urlsplit(storage_env["AWS_ENDPOINT"])
@@ -114,7 +115,9 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
         assert HIVE["TOKEN"] not in (root / "config.json").read_text()
         intent = json.loads(artisan("drivers:moderation-review", "stage", "app", "tenant", "hint-original", first))
         foreign = json.loads(artisan("drivers:moderation-review", "stage", "app", "other", "hint-foreign", first))
-        assert review("submit", foreign["id"], tenant="other")["submission"]["task"] == HIVE["TASK"]
+        expected = {"state": "Submitted", "task": HIVE["TASK"]}
+        foreign_submission = review("submit", foreign["id"], tenant="other")["submission"]
+        assert foreign_submission == expected, foreign_submission
         with (root / "http.log").open("w+") as log, INGRESS["callback_ingress"](root, port) as open_callback:
             app = HTTP["serve"](binary, env | {"MODERATION_FIXTURE_HIVE_VIDEO": "http://127.0.0.1:1"}, log)
             try:
@@ -122,16 +125,27 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
                 assert sql("SELECT COUNT(*) FROM webhook_hints") == "0"
                 assert vendor.summary_calls == []
                 submitted = review("submit", intent["id"])
-                assert submitted["submission"]["task"] == HIVE["TASK"]
-                if expire_after_enqueue:
+                assert submitted["submission"] == expected, submitted["submission"]
+                if expire_after_enqueue or duplicate_after_enqueue:
                     notify()
                     assert sql("SELECT status FROM webhook_hints") == "pending"
-                    sql(f"UPDATE moderation_reviews SET deadline_at = 1 WHERE id = '{intent['id']}'")
+                    if expire_after_enqueue:
+                        sql(f"UPDATE moderation_reviews SET deadline_at = 1 WHERE id = '{intent['id']}'")
+                    else:
+                        duplicate = json.loads(
+                            artisan("drivers:moderation-review", "stage", "app", "tenant", "hint-duplicate", first))
+                        second = review("submit", duplicate["id"])
+                        assert second["submission"] == expected, second["submission"]
                     artisan("queue:work", "database", f"--queue={HINT_QUEUE}", "--once")
                     assert sql("SELECT status FROM webhook_hints") == "ignored"
                     after = review("find", intent["id"])
                     assert after["lookup_hint"] is None and after["query_attempts"] == 0
                     assert after["next_query_at"] == submitted["next_query_at"]
+                    if duplicate_after_enqueue:
+                        other = review("find", duplicate["id"])
+                        assert other["lookup_hint"] is None and other["query_attempts"] == 0
+                        assert other["next_query_at"] == second["next_query_at"]
+                    assert review("find", foreign["id"], tenant="other")["lookup_hint"] is None
                     assert vendor.summary_calls == []
                     assert sql("SELECT COUNT(*) FROM failed_jobs") == "0"
                     return
@@ -192,14 +206,19 @@ def exercise(binary, driver, url, root, storage_env, storage, *, expire_after_en
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
+    changes = parser.add_mutually_exclusive_group()
+    changes.add_argument("--expire-after-enqueue", action="store_true", help="验证排队后审核过期的提示状态")
+    changes.add_argument("--duplicate-after-enqueue", action="store_true", help="验证排队后同账号新增重号任务")
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-hive-hint-") as root, \
             VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True) as (env, storage):
         exercise(args.binary.resolve(), driver, url, Path(root), env, storage,
-                 expire_after_enqueue=args.expire_after_enqueue)
+                 expire_after_enqueue=args.expire_after_enqueue,
+                 duplicate_after_enqueue=args.duplicate_after_enqueue)
     if args.expire_after_enqueue:
         print(f"{driver}: Hive 审核过期后提示由独立 Worker 忽略")
+    elif args.duplicate_after_enqueue:
+        print(f"{driver} 的 Hive 同账号任务重号后，独立 Worker 忽略提示并保留两条审核的原查单时间")
     else:
         print(f"{driver}: Hive 无签名提示、限流、认证查单通过实际 HTTP、Artisan 和独立 Worker")
