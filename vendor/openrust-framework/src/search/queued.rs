@@ -104,17 +104,17 @@ pub(super) async fn dispatch<M: __Declared>(
             return Ok(());
         }
         if let Some(name) = debounce {
-            dispatch_claimed(
+            Box::pin(dispatch_claimed(
                 &name,
                 rows,
                 options,
                 automatic,
                 (debounce_for, max_wait),
                 route,
-            )
+            ))
             .await
         } else {
-            manager.dispatch(payload, route, None).await?;
+            Box::pin(manager.dispatch(payload, route, None)).await?;
             Ok(())
         }
     })
@@ -148,7 +148,8 @@ async fn dispatch_claimed(
             .unwrap_or_default();
         let since = previous.as_ref().and_then(|claim| claim.since);
         let elapsed = now.saturating_sub(since.unwrap_or(now));
-        let deadline_reached = automatic && elapsed >= max_wait;
+        // 首次派发只开启窗口，即使最长等待为零也要允许下一次写入替代它。
+        let deadline_reached = automatic && since.is_some() && elapsed >= max_wait;
         let delay = if automatic {
             debounce_for.min(max_wait.saturating_sub(elapsed))
         } else {

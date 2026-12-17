@@ -777,7 +777,10 @@ async fn verify_write_sync(connection: Value) {
 
 #[tokio::test]
 async fn sqlite_model_write_sync() {
-    verify_write_sync(json!({"driver":"sqlite","database":":memory:"})).await;
+    Box::pin(verify_write_sync(
+        json!({"driver":"sqlite","database":":memory:"}),
+    ))
+    .await;
     verify_index_commands(json!({"driver":"sqlite","database":":memory:"})).await;
 }
 
@@ -1061,6 +1064,21 @@ async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
             db
         })
         .await;
+    // 手动同步入队失败后，原有自动同步任务仍应持有最新记录。
+    app.app()
+        .scope(async {
+            db.unprepared(
+                "create trigger reject_search before insert on jobs \
+                 begin select raise(abort, 'queue unavailable'); end",
+            )
+            .await
+            .unwrap();
+            let failed = Box::pin(search::sync(Entry::query().filter(Entry::id.eq(2_i64)))).await;
+            db.unprepared("drop trigger reject_search").await.unwrap();
+            assert!(failed.is_err());
+            assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 2);
+        })
+        .await;
 
     let args = [
         "queue:work",
@@ -1183,7 +1201,7 @@ async fn mysql_model_write_sync() {
         return;
     };
     let connection = json!({"driver":"mysql","url":url});
-    verify_write_sync(connection.clone()).await;
+    Box::pin(verify_write_sync(connection.clone())).await;
     verify_index_commands(connection).await;
 }
 
@@ -1194,6 +1212,6 @@ async fn postgres_model_write_sync() {
         return;
     };
     let connection = json!({"driver":"pgsql","url":url});
-    verify_write_sync(connection.clone()).await;
+    Box::pin(verify_write_sync(connection.clone())).await;
     verify_index_commands(connection).await;
 }

@@ -391,7 +391,14 @@ impl<M: Searchable + __Declared> ModelEventListener<M> for Listener {
     }
 }
 
-async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: Vec<Value>) {
+fn sync_written<M: Searchable + __Declared>(
+    connection: Connection,
+    keys: Vec<Value>,
+) -> DatabaseFuture<'static, ()> {
+    Box::pin(sync_written_inner::<M>(connection, keys))
+}
+
+async fn sync_written_inner<M: Searchable + __Declared>(connection: Connection, keys: Vec<Value>) {
     if keys.is_empty() {
         return;
     }
@@ -410,7 +417,14 @@ async fn sync_written<M: Searchable + __Declared>(connection: Connection, keys: 
         let index = Index::of::<M>();
         if queued::enabled(config.as_ref()) {
             for key in keys {
-                queued::dispatch::<M>(config.as_ref(), &index, &connection, &[key], true).await?;
+                Box::pin(queued::dispatch::<M>(
+                    config.as_ref(),
+                    &index,
+                    &connection,
+                    &[key],
+                    true,
+                ))
+                .await?;
             }
             return Ok(());
         }
