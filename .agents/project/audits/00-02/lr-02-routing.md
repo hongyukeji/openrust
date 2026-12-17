@@ -2,6 +2,14 @@
 
 Windows x64 上以 `0078fbab0` 的隔离快照和本批测试修正，用 Rust 1.99.0 锁定依赖运行 `request_body_limits`、`routing_literal_patterns`、`url_defaults_tutorial` 和 `urls`，分别通过 14、3、1、8 项。首轮 multipart 测试在等待目录项元数据时超时，改为直接读取暂存文件并匹配请求结束前写入的 1,024 字节后通过。验收覆盖真实 HTTP、路由缓存、受信 Host、签名上传限额和文件保留。定向 rustfmt 与稳定版严格 Clippy 通过。守卫 `rel-win-http-0078fbab0`，日志位于 `target/tmp/rel-win-http-0078fbab0/`。
 
+## 2026-12-17 按值中间件和独立 Axum
+
+`753f518e1`、`d3577673a` 在框架组和独立 `InertiaLayer` 中复验必选与可选句柄共享页面属性，缺层时分别返回 500 和 `None`。`RequestId` 优先复用扩展，无扩展时接受 128 字节合法标头，缺省生成 32 位十六进制标识。`typed_session` 3 项通过，编码失败不改动原值和闪存，重复 `flash` 和 `keep` 只保留一轮。`broadcasting` 默认 14 项、`inertia,sanctum` 16 项通过，含真实 POST 携带 Cookie 读回频道授权、新会话及证明错误返回 403。
+
+`a20a04c0a`、`69f500c28` 的 `middleware_functions` 3 项、`axum_extractors` 2 项及 `routing_extractors` 3 项通过。手写实现和宏都能把 `Next` 交给辅助函数。嵌套会话在正常响应和 403 短路后均可回读，调用下游前或下游返回后取消请求，克隆句柄均不能再读写。借用外层保留 Axum 422 及原始标头，按值内层接收元组配置并转交流式正文，4 字节通过，5 字节返回 413。实际应用二进制在隔离目录执行 `make:middleware Admin/EnsureTenant`，重跑保留编辑，`--force` 恢复模板。使用 Cargo 构建结果中的依赖搜索路径，`rustc --edition=2024 --emit=metadata` 编译模块树和路由注册通过。
+
+`837fe18e0`、`dfaa27d3f` 的 `standalone_middleware` 默认 5 项、`inertia,sanctum` 6 项通过。单条路由、路由组和 Axum 均复用默认栈，独立 Web 组在应用作用域签发 Cookie。独立组只展开选中的嵌套引用，拒绝循环、未知别名和未启动的有状态 API。实际 TCP 验证 `AroundLayer` 覆盖 200、404、403、413、503，正文经中间件读取后仍可交给原生处理器。
+
 ## 2026-12-17 路由缓存与本地上传
 
 `fdd1b41fc` 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证长绑定字段 `external_public_record_identifier_v2` 生成 `public%2F19`，经 HTTP 绑定回 ID 19。`8ec5fe8c7` 修正省略扩展名后生成 `/file.` 的错误。固定上游 `7837d40d8` 仅允许完整尾段可选，本仓保留带分隔符的可选参数。实际 TCP 经 302 和 Artisan 路由缓存前后验证 `/%7Btag%7D/file` 与 `/%7Btag%7D/file.txt` 均可访问。`routing_compiled_matrix`、`routing_literal_patterns`、`routing_named`、`wildcard_routes` 和 `handler_urls` 共 16 项通过。
