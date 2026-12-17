@@ -10,6 +10,29 @@ use std::{
 };
 pub(crate) type Filter = Arc<dyn Fn(&Item) -> Result<bool> + Send + Sync>;
 type Lazy = Box<dyn for<'a> FnOnce(&'a Pulse) -> PulseFuture<'a, ()> + Send>;
+#[derive(Default)]
+struct LazyQueue {
+    pending: Vec<Lazy>,
+    generation: u64,
+}
+
+struct LazyBatch<'a> {
+    queue: &'a Mutex<LazyQueue>,
+    generation: u64,
+    remaining: std::vec::IntoIter<Lazy>,
+}
+
+impl Drop for LazyBatch<'_> {
+    fn drop(&mut self) {
+        // 取消时只归还尚未开始的回调。显式清空过的批次不能再恢复。
+        if self.remaining.len() != 0 {
+            let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+            if queue.generation == self.generation {
+                queue.pending.splice(..0, self.remaining.by_ref());
+            }
+        }
+    }
+}
 pub(crate) type Handler = Arc<dyn Fn(&Error) + Send + Sync>;
 /// Lifecycle-scoped metric buffer. Shared settings belong to its application registry.
 pub struct Options {
@@ -39,7 +62,7 @@ pub struct Pulse {
     ingest: Arc<dyn Ingest>,
     entries: Mutex<Vec<Item>>,
     remembered_user_id: RwLock<Option<String>>,
-    lazy: Mutex<Vec<Lazy>>,
+    lazy: Mutex<LazyQueue>,
     should_record: AtomicBool,
     ignoring: AtomicUsize,
     evaluating_buffer: AtomicBool,
@@ -372,10 +395,7 @@ impl Pulse {
         callback: impl for<'a> FnOnce(&'a Pulse) -> PulseFuture<'a, ()> + Send + 'static,
     ) {
         if self.is_recording() {
-            self.lazy
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(Box::new(callback));
+            self.defer(callback);
             self.ingest_when_over_buffer_size().await;
         }
     }
@@ -387,6 +407,7 @@ impl Pulse {
             self.lazy
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
+                .pending
                 .push(Box::new(callback));
         }
     }
@@ -466,6 +487,7 @@ impl Pulse {
                 .lazy
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
+                .pending
                 .is_empty()
     }
     pub fn flush(&self) {
@@ -477,17 +499,31 @@ impl Pulse {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        self.lazy.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let mut queue = self.lazy.lock().unwrap_or_else(|e| e.into_inner());
+        queue.generation = queue.generation.wrapping_add(1);
+        queue.pending.clear();
     }
     async fn resolve_lazy_entries(&self) {
-        let lazy = std::mem::take(&mut *self.lazy.lock().unwrap_or_else(|e| e.into_inner()));
-        for callback in lazy {
+        let mut batch = {
+            let mut queue = self.lazy.lock().unwrap_or_else(|e| e.into_inner());
+            LazyBatch {
+                queue: &self.lazy,
+                generation: queue.generation,
+                remaining: std::mem::take(&mut queue.pending).into_iter(),
+            }
+        };
+        for callback in batch.remaining.by_ref() {
             if let Err(e) = callback(self).await {
                 self.report_error(&e);
+                batch.remaining = Default::default();
                 break;
             }
         }
-        self.lazy.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.lazy
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pending
+            .clear();
     }
     fn ingest_when_over_buffer_size(
         &self,
@@ -504,7 +540,12 @@ impl Pulse {
             }
             let _guard = Reset(&self.evaluating_buffer);
             let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner()).len();
-            let lazy = self.lazy.lock().unwrap_or_else(|e| e.into_inner()).len();
+            let lazy = self
+                .lazy
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pending
+                .len();
             if entries.saturating_add(lazy) > self.buffer {
                 self.resolve_lazy_entries().await;
             }

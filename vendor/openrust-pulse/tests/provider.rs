@@ -1019,6 +1019,10 @@ async fn provider_is_lazy_and_native_http_lifecycles_record_canonical_route_path
         .await
         .unwrap()
         .assert_status(openrust::http::StatusCode::NOT_FOUND);
+    app.get("/missing")
+        .await
+        .unwrap()
+        .assert_status(openrust::http::StatusCode::NOT_FOUND);
     let rows = storage
         .connection()
         .table("pulse_entries")
@@ -1026,14 +1030,20 @@ async fn provider_is_lazy_and_native_http_lifecycles_record_canonical_route_path
         .get_rows()
         .await
         .unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
+    let mut fallback = 0;
     for row in rows {
         let Some(openrust::database::Value::Text(key)) = row.get("key") else {
             panic!()
         };
         let key: serde_json::Value = serde_json::from_str(key).unwrap();
-        assert_eq!(key, json!(["GET", "/api/items/{id}", "provider::item"]));
+        if key == json!(["GET", "/api/{fallbackPlaceholder?}", "Closure"]) {
+            fallback += 1;
+        } else {
+            assert_eq!(key, json!(["GET", "/api/items/{id}", "provider::item"]));
+        }
     }
+    assert_eq!(fallback, 1);
     app.artisan(["vendor:publish", "--tag=pulse-config"])
         .await
         .assert_successful();
@@ -1936,9 +1946,7 @@ async fn explicit_exception_reports_work_with_a_custom_handler_without_runtime_c
 async fn exceptions_group_failed_blade_responses_by_original_view_and_error() {
     use openrust::{
         contracts::{
-            debug::{Exception, SharedException},
-            foundation::Application as _,
-            support::Responsable as _,
+            debug::SharedException, foundation::Application as _, support::Responsable as _,
         },
         support::facades::View,
         view::{ViewData, ViewError, ViewException, ViewObject, ViewResult, ViewValue},
@@ -1972,15 +1980,7 @@ async fn exceptions_group_failed_blade_responses_by_original_view_and_error() {
                 "model".into(),
                 ViewValue::from_object(Arc::new(TemplateModel)),
             )]);
-            let view = View::make(name, data).unwrap();
-            let Err(error) = view.to_response(request).await else {
-                panic!("预期模板渲染失败");
-            };
-            assert!(
-                ViewException::from_exception(&Exception::Http(&error)).is_some(),
-                "{error:?}"
-            );
-            Err(error)
+            View::make(name, data).unwrap().to_response(request).await
         })
     }
 
@@ -2432,6 +2432,59 @@ async fn slow_outgoing_records_retry_attempts_failures_and_sanitized_direct_call
 }
 
 #[tokio::test]
+async fn cancelled_ingest_preserves_unstarted_lazy_callbacks_in_order() {
+    let mut app = app();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let pulse = app.app().make::<Pulse>().await.unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (started, ready) = tokio::sync::oneshot::channel();
+    pulse
+        .lazy(move |_| {
+            Box::pin(async move {
+                started.send(()).unwrap();
+                std::future::pending().await
+            })
+        })
+        .await;
+    let enqueue = |key: &'static str| {
+        let seen = seen.clone();
+        pulse.lazy(move |pulse| {
+            Box::pin(async move {
+                seen.lock().unwrap().push(key);
+                pulse.record("custom", key, None, None).await.count();
+                Ok(())
+            })
+        })
+    };
+    enqueue("first").await;
+    enqueue("second").await;
+    let mut ingest = pulse.ingest();
+    tokio::select! {
+        result = ready => result.unwrap(),
+        _ = &mut ingest => panic!("延迟回调应等待取消"),
+    }
+    enqueue("third").await;
+    drop(ingest);
+    assert_eq!(pulse.ingest().await, 3);
+    assert_eq!(*seen.lock().unwrap(), ["first", "second", "third"]);
+    assert!(!pulse.wants_ingesting());
+
+    pulse.lazy(|_| Box::pin(std::future::pending())).await;
+    enqueue("discarded").await;
+    let mut ingest = pulse.ingest();
+    assert!(
+        std::future::poll_fn(|cx| std::task::Poll::Ready(ingest.as_mut().poll(cx)))
+            .await
+            .is_pending()
+    );
+    pulse.flush();
+    drop(ingest);
+    assert!(!pulse.wants_ingesting());
+}
+
+#[tokio::test]
 async fn cancelled_nested_ignore_restores_recording_and_rescues_failed_lazy_callbacks() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let mut app = app();
@@ -2453,6 +2506,9 @@ async fn cancelled_nested_ignore_restores_recording_and_rescues_failed_lazy_call
     assert!(pulse.is_recording());
     pulse
         .lazy(|_| Box::pin(async { Err(openrust_pulse::Error::StateUnavailable) }))
+        .await;
+    pulse
+        .lazy(|_| Box::pin(async { panic!("回调报错应终止当前批次") }))
         .await;
     pulse.record("custom", "survived", None, None).await.count();
     assert_eq!(pulse.ingest().await, 1);

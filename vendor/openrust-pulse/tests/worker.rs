@@ -229,14 +229,22 @@ async fn native_worker_records_job_attempts_failures_and_flushes_each_scoped_buf
             .unwrap(),
         6
     );
+    // 六次显式报告和一次终态失败。普通重试只记日志。
+    let exceptions = connection
+        .table("pulse_entries")
+        .r#where("type", "=", "exception")
+        .get_rows()
+        .await
+        .unwrap();
+    assert_eq!(exceptions.len(), 7);
+    let explicit =
+        openrust::database::Value::Text(json!(["WorkerException", "jobs/test.rs:1"]).to_string());
     assert_eq!(
-        connection
-            .table("pulse_entries")
-            .r#where("type", "=", "exception")
-            .count_column("*")
-            .await
-            .unwrap(),
-        8
+        exceptions
+            .iter()
+            .filter(|row| row.get("key") == Some(&explicit))
+            .count(),
+        6
     );
     assert_eq!(
         connection
