@@ -162,9 +162,20 @@ def verify(executable, root, base, fresh=False, standalone=False, archive=None):
     if archive is not None:
         # 归档部署可指定对外地址，测试监听仍固定在回环地址。
         env["APP_URL"] = f"http://localhost:{port}"
-    for _ in range(2 if standalone else 1):
-        verify_http(executable, root, cwd, env, port, fresh or standalone, standalone)
+    verify_http(executable, root, cwd, env, port, fresh or standalone, standalone)
     if standalone:
+        config_cache = base / "storage/framework/config.json"
+        route_cache = base / "storage/framework/cache/routes.json"
+        assert not config_cache.exists() and not route_cache.exists()
+        artisan("config:cache")
+        artisan("route:cache")
+        assert config_cache.is_file() and route_cache.is_file()
+        assert json.loads(artisan("route:list", "--json")) == routes
+        verify_http(executable, root, cwd, env, port, use_localhost=True, graceful=True)
+        artisan("route:clear")
+        artisan("config:clear")
+        assert not config_cache.exists() and not route_cache.exists()
+        assert json.loads(artisan("route:list", "--json")) == routes
         with closing(sqlite3.connect(db)) as connection:
             assert connection.execute("select count(*) from migrations").fetchone() == (3,)
         assert not list(cwd.iterdir()), "独立制品应使用可执行文件所在目录"

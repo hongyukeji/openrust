@@ -1,6 +1,6 @@
 # 当前交接
 
-P0-10 的 Windows x64 历史默认 ZIP 通过 SQLite、Artisan、Worker 重启及 HTTP，并从同一解包目录通过两轮真实控制台 Ctrl+C 关停及重启。最终归档与服务管理器仍待复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
+P0-10 的 Windows x64 历史默认 ZIP 通过 SQLite、Artisan、Worker 重启及 HTTP。真实控制台复验覆盖无缓存启动、生成配置和路由缓存后重启、两次 Ctrl+C 关停及缓存清除。最终归档与服务管理器仍待复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
 
 P0-11 的独立文档快照发布已加入入口和资源目录预检，三语构建及 Chrome 双前缀 12 组回归通过。继续实际发布快照与托管地址验收。见[文档导航账本](audits/laravel-rust-navigation.md)。
 
