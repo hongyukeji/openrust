@@ -86,6 +86,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 
 用 `priority` 传入按执行顺序排列的具体中间件类型 ID，例如 `TypeId::of::<Authenticate>()`。框架先展开组，再将顺序颠倒的高优先级项移到它前面遇到的低优先级项之前。未列入优先级的条目保留彼此的相对顺序。同一个实例经多次引用时只执行一次。优先级作用于路由中间件链。全局中间件按配置顺序在路由链外层运行。
 
+`Authenticate::via::<G>()` 默认沿用 `Authenticate` 的优先级，在限流前确定请求身份。要单独调整某个守卫的顺序，在 `priority` 中指定 `TypeId::of::<openrust::auth::AuthenticateVia<G>>()`。
+
 在路由或路由组上用 `without_middleware("name")` 排除指定的别名或组。排除也适用于通过嵌套组引用的同一实例。全局中间件仍会执行。
 
 ## 可终止中间件

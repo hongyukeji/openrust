@@ -344,7 +344,13 @@ fn sort_by_priority(stack: &mut [Arc<dyn Middleware>], priority: &[TypeId]) {
         let mut previous = None;
         let inversion = stack.iter().enumerate().find_map(|(index, middleware)| {
             let id = middleware.middleware_type_id();
-            let rank = priority.iter().position(|candidate| *candidate == id)?;
+            let rank = priority
+                .iter()
+                .position(|candidate| *candidate == id)
+                .or_else(|| {
+                    let fallback = middleware.priority_fallback()?;
+                    priority.iter().position(|candidate| *candidate == fallback)
+                })?;
             let preceding = previous.replace((index, rank));
             preceding
                 .filter(|&(_, prior_rank)| prior_rank > rank)

@@ -116,6 +116,47 @@ impl RequestGuard for NativeOnlyGuard {
     }
 }
 
+#[openrust::http::middleware]
+async fn stop_before_guard(_request: Request, _next: openrust::http::Next) -> Response {
+    Response::empty(StatusCode::CONFLICT)
+}
+
+#[tokio::test]
+async fn explicit_guard_priority_overrides_the_authentication_default() {
+    use openrust::auth::AuthenticateVia;
+    use std::any::TypeId;
+
+    for (explicit, expected) in [(false, 401), (true, 409)] {
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_services(|services| {
+                    services.instance(NativeOnlyGuard);
+                })
+                .with_middleware(move |middleware, _| {
+                    let mut order = vec![
+                        TypeId::of::<Authenticate>(),
+                        TypeId::of::<stop_before_guard>(),
+                    ];
+                    if explicit {
+                        order.push(TypeId::of::<AuthenticateVia<NativeOnlyGuard>>());
+                    }
+                    middleware.priority(order);
+                })
+                .with_route_files(Routing::default().api(|router: &mut Router| {
+                    router
+                        .get("/priority", || "unexpected")
+                        .middleware((Authenticate::via::<NativeOnlyGuard>(), stop_before_guard));
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        app.call(request("GET", "/api/priority", None))
+            .await
+            .unwrap()
+            .assert_status(expected);
+    }
+}
+
 async fn native_only(
     Authenticated(user): Authenticated<NativeOnly>,
     auth: Auth<NativeOnly>,

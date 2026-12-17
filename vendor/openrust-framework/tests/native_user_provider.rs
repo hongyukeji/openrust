@@ -241,15 +241,27 @@ async fn update(
 #[singleton]
 struct MemberKey;
 
+#[derive(Clone, Authenticatable)]
+struct Operator {
+    id: String,
+    password: Option<PasswordHash>,
+    remember_token: Option<RememberToken>,
+}
+
 impl RequestGuard for MemberKey {
     type User = Member;
 
     async fn user(&self, request: &Request) -> openrust::Result<Option<Member>> {
         Ok(request
             .try_bearer_token()?
-            .filter(|token| *token == "other-account")
-            .map(|_| Member {
-                id: "0008".into(),
+            .filter(|token| matches!(*token, "same-account" | "other-account"))
+            .map(|token| Member {
+                id: if token == "same-account" {
+                    "0007"
+                } else {
+                    "0008"
+                }
+                .into(),
                 handle: "other".into(),
                 email: "other@example.test".into(),
                 email_verified_at: false,
@@ -284,6 +296,28 @@ fn dispatch(
     Box::pin(app.call(request))
 }
 
+async fn check_identity_limits(app: &mut TestApp, session: &str) {
+    use openrust::testing::MakesHttpRequests;
+    let web = http::Request::get("/limited")
+        .header("cookie", session)
+        .body(Body::empty())
+        .unwrap();
+    dispatch(app, web).await.unwrap().assert_ok();
+    let key =
+        || MakesHttpRequests::get(app.app(), "/limited-key").header("accept", "application/json");
+    key().await.assert_status(401);
+    key().token("same-account").await.assert_status(429);
+    key().token("other-account").await.assert_ok();
+    let operator = Operator {
+        id: "0007".into(),
+        password: None,
+        remember_token: None,
+    };
+    let other = || MakesHttpRequests::get(app.app(), "/limited-operator").acting_as(&operator);
+    other().await.assert_ok();
+    other().await.assert_status(429);
+}
+
 #[tokio::test]
 async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let mut app = TestApp::create(|builder| {
@@ -305,6 +339,10 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                     (
                         "hashing".into(),
                         json!({"driver":"bcrypt","bcrypt":{"rounds":4}}),
+                    ),
+                    (
+                        "cache".into(),
+                        json!({"default":"array","stores":{"array":{"driver":"array"}}}),
                     ),
                     (
                         "queue".into(),
@@ -336,6 +374,9 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
             .with_route_files(Routing::default().web(|router: &mut Router| {
                 router.post("/login", login);
                 router.get("/account", identity).middleware_name("auth");
+                router.get("/limited", || "ok").middleware_name("auth").middleware_name("throttle:1,1,member");
+                router.get("/limited-key", || "ok").middleware(Arc::new(Authenticate::via::<MemberKey>())).middleware_name("throttle:1,1,member");
+                router.get("/limited-operator", || "ok").middleware_name("throttle:1,1,member");
                 router.post("/password", update);
                 router.post("/password/guarded", guarded_update)
                     .middleware(Arc::new(Authenticate::via::<MemberKey>()));
@@ -413,6 +454,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     };
     let session = cookie(&signed_in, "native_provider");
     let remember = cookie(&signed_in, "remember_web");
+    Box::pin(check_identity_limits(&mut app, session)).await;
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     assert!(matches!(

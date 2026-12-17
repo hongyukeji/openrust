@@ -86,6 +86,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 
 用 `priority` 傳入依執行順序排列的具體中介軟體型別 ID，例如 `TypeId::of::<Authenticate>()`。框架先展開群組，再將順序顛倒的高優先項目移到它前面遇到的低優先項目之前。未列入優先順序的項目保留彼此的相對順序。同一個執行個體經多次參照時只執行一次。優先順序作用於路由中介軟體鏈。全域中介軟體依設定順序在路由鏈外層執行。
 
+`Authenticate::via::<G>()` 預設沿用 `Authenticate` 的優先順序，在限流前確認請求身分。若要單獨調整某個守衛的順序，請在 `priority` 中指定 `TypeId::of::<openrust::auth::AuthenticateVia<G>>()`。
+
 在路由或路由群組上用 `without_middleware("name")` 排除指定的別名或群組。排除也適用於透過巢狀群組引用的同一實例。全域中介軟體仍會執行。
 
 ## 可終止中介軟體

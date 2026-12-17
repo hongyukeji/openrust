@@ -24,6 +24,12 @@ pub trait Middleware: Any + Send + Sync {
         Any::type_id(self)
     }
 
+    /// 未显式指定具体类型的优先级时，沿用同类中间件的排序位置。
+    #[doc(hidden)]
+    fn priority_fallback(&self) -> Option<std::any::TypeId> {
+        None
+    }
+
     #[doc(hidden)]
     fn matches_middleware_type(&self, id: std::any::TypeId) -> bool {
         self.middleware_type_id() == id

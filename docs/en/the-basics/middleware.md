@@ -86,6 +86,8 @@ In `with_middleware`, register named groups with `group` and individual instance
 
 Use `priority` with an ordered list of concrete `TypeId` values such as `TypeId::of::<Authenticate>()`. The framework expands groups first and moves an earlier-ranked middleware ahead of the preceding later-ranked middleware when their order conflicts. Unranked entries keep their relative order. The same instance reached through multiple references runs once. Priority applies to the route stack. Global middleware keeps its configured order and wraps the route stack.
 
+By default, `Authenticate::via::<G>()` uses the priority of `Authenticate` so the rate limiter sees the authenticated user. To set a separate priority for a specific guard, include `TypeId::of::<openrust::auth::AuthenticateVia<G>>()` in `priority`.
+
 Use `without_middleware("name")` on a route or group to exclude a named alias or group. Exclusions also apply to instances reached through nested groups. Global middleware still runs.
 
 ## Terminable Middleware

@@ -211,6 +211,10 @@ impl Request {
 }
 
 impl<G: RequestGuard> Middleware for AuthenticateVia<G> {
+    fn priority_fallback(&self) -> Option<TypeId> {
+        Some(TypeId::of::<super::middleware::Authenticate>())
+    }
+
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
