@@ -22,6 +22,71 @@ use openrust::{
 
 struct Greet(CommandDefinition);
 
+struct VerbosityProbe(CommandDefinition);
+
+impl Command for VerbosityProbe {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        _: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let leaf = input.matches().subcommand_matches("leaf").unwrap();
+            let values: Vec<_> = leaf
+                .get_many::<String>("values")
+                .into_iter()
+                .flatten()
+                .collect();
+            let level = input.io(output).verbosity();
+            output.stdout.push_str(&format!("{level:?} {values:?}"));
+            Ok(0)
+        })
+    }
+}
+
+#[tokio::test]
+async fn nested_verbosity_counts_each_level_and_stops_at_the_separator() {
+    let app = Application::configure_at(std::env::current_dir().unwrap()).create();
+    let mut kernel = Kernel::new(app, Artisan::new());
+    let leaf = clap::Command::new("leaf").arg(Arg::new("values").num_args(0..));
+    kernel
+        .register_command(Box::new(VerbosityProbe(CommandDefinition::new(
+            clap::Command::new("verbosity-probe").subcommand(leaf),
+        ))))
+        .unwrap();
+    for (line, expected) in [
+        ("-v verbosity-probe -v leaf -v", "Debug []"),
+        ("-nv verbosity-probe leaf --verbose", "VeryVerbose []"),
+        ("verbosity-probe leaf -- -v -q", "Normal [\"-v\", \"-q\"]"),
+    ] {
+        let args: Vec<_> = line.split_whitespace().map(OsString::from).collect();
+        let mut output = Output::default();
+        assert_eq!(
+            kernel.handle(&args, &mut output).await,
+            0,
+            "{line} {}",
+            output.stderr
+        );
+        assert_eq!(output.stdout, expected, "{line}");
+    }
+    for line in ["-q verbosity-probe leaf -v", "-v verbosity-probe leaf -q"] {
+        let args: Vec<_> = line.split_whitespace().map(OsString::from).collect();
+        let mut output = Output::default();
+        assert_ne!(kernel.handle(&args, &mut output).await, 0, "{line}");
+        assert!(output.stdout.is_empty());
+        assert!(
+            output.stderr.contains("--quiet") && output.stderr.contains("--verbose"),
+            "{}",
+            output.stderr
+        );
+    }
+}
+
 impl Command for Greet {
     fn definition(&self) -> &CommandDefinition {
         &self.0

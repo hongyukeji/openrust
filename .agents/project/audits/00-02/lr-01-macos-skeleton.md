@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+根包 `cargo test --locked -p openrust --test console` 10 项通过。`nested_verbosity_counts_each_level_and_stops_at_the_separator` 经 Artisan 内核验证三层 `-v` 合计为 Debug，组合 `-nv` 和末层 `--verbose` 合计为 VeryVerbose。两个方向的跨层 `-q` 与 `-v` 冲突均返回失败并列出两个选项。`--` 后两个标志原样保留，级别为 Normal。框架 `console_input_mutation` 6 项验证输入修改和重新解析。
+
 `schedule_clock` 的 `artisan_and_scheduled_tasks_expose_span_names_and_results` 在独立进程补验嵌套调用。子命令跨异步等待后拥有独立跨度，返回 23 并标记错误。常驻命令禁用跨度，两次返回后均恢复父命令原始标识。父命令退出 0，未继承子命令错误。格式与严格 Clippy 通过。
 
 macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framework`，按下列 `--test` 目标分组执行。工作区格式与严格 Clippy 通过。
