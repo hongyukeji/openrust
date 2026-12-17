@@ -223,7 +223,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 ### Nginx 对外入口 {#nginx}
 
-应用容器通过本地 HTTP 访问 `APP_PORT` 上的 `/up`。探针使用 `APP_URL` 中的主机名和显式端口作为 `Host` 请求头，适用于由 Nginx 终止 HTTPS 的部署。
+应用容器通过本地 HTTP 访问 `APP_PORT` 上的 `/up`，Nginx 容器通过代理检查同一端点。两处探针均使用 `APP_URL` 中的主机名和显式端口作为 `Host` 请求头，适用于由 Nginx 终止 HTTPS 的部署。
 
 默认启动的 Nginx 将 HTTP 请求转发至 `app:8000`，对外监听 `0.0.0.0:8080`。在根 `.env` 设置 `NGINX_PORT` 可修改宿主端口，设置 `NGINX_HOST` 可限制绑定地址；Nginx 容器内部始终监听 `80`。例如 `NGINX_HOST=127.0.0.1`、`NGINX_PORT=18080` 表示仅供本机访问。应用的 `APP_URL` 应填写实际对外地址，例如 `http://localhost:8080`。
 
