@@ -596,6 +596,55 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
     ));
 }
 
+#[cfg(feature = "redis")]
+#[tokio::test]
+async fn redis_shared_connection_recovers_from_timeout_and_idle_disconnect() {
+    use openrust::redis::{Value, connections::Connection};
+    use std::time::Duration;
+    let Ok(url) = std::env::var("TEST_REDIS_RECOVERY_URL") else {
+        return;
+    };
+    let connect = || {
+        Connection::new(
+            redis::Client::open(url.as_str()).unwrap(),
+            redis::aio::ConnectionManagerConfig::new()
+                .set_response_timeout(Some(Duration::from_millis(500))),
+            String::new(),
+        )
+    };
+    let shared = connect();
+    let id = async || match shared.command("CLIENT", &[b"ID"]).await.unwrap() {
+        Value::Int(id) => id,
+        other => panic!("意外的连接标识 {other:?}"),
+    };
+    let key = format!("openrust:recovery:{}", std::process::id());
+    let first = id().await;
+    let error = shared
+        .command("BLPOP", &[key.as_bytes(), b"3"])
+        .await
+        .unwrap_err();
+    assert!(error.is_temporarily_unavailable(), "{error:?}");
+    let second = id().await;
+    assert_ne!(first, second);
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert_eq!(
+        connect()
+            .command("CLIENT", &[b"KILL", b"ID", second.to_string().as_bytes()])
+            .await
+            .unwrap(),
+        Value::Int(1)
+    );
+    assert_eq!(
+        shared.command("INCR", &[key.as_bytes()]).await.unwrap(),
+        Value::Int(1)
+    );
+    assert_ne!(id().await, second);
+    assert_eq!(
+        shared.command("GETDEL", &[key.as_bytes()]).await.unwrap(),
+        Value::BulkString(b"1".to_vec())
+    );
+}
+
 #[test]
 #[cfg(feature = "redis")]
 fn redis_typed_names_are_independent_of_repository_fields() {
