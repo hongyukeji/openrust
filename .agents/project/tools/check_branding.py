@@ -1,4 +1,5 @@
 """检查正式文件中的来源品牌，仅允许已逐项裁决的运行／分发标识。"""
+import argparse
 from collections import Counter
 import hashlib
 import json
@@ -192,6 +193,10 @@ def check_sources(package, files):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cargo-package-list', action='store_true',
+                        help='额外核对 Cargo 实际选入源码包的来源和许可文件')
+    options = parser.parse_args()
     groups = json.loads((audits / 'brand-retentions.json').read_text(encoding='utf-8'))
     paths = subprocess.check_output(
         ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root,
@@ -200,6 +205,15 @@ def main():
     for package in ('vendor/openrust-framework/', 'vendor/openrust-routing-macros/'):
         files = {name.removeprefix(package) for name in paths if name.startswith(package)}
         errors.extend(check_sources(root / package, files))
+        if options.cargo_package_list:
+            name = Path(package).name
+            listing = subprocess.check_output(
+                ['cargo', 'package', '--list', '--locked', '--offline', '-p', name],
+                cwd=root, encoding='utf-8',
+            )
+            packaged = set(listing.splitlines())
+            errors.extend(check_sources(root / package, packaged))
+            print(f'{name} 源码归档清单包含 {len(packaged)} 个条目。')
     fixture = 'tests/upstream/LICENSE.md'
     if not package_file(root, fixture, paths) or not intact_license(root / fixture):
         errors.append(f'{fixture}：固定消费者许可缺失或正文不符')

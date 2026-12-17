@@ -1,5 +1,9 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## 框架与路由宏的源码归档清单
+
+Windows x64 在 `8146ddb0e` 使用 Rust 1.99.0 经构建守卫执行 `.agents/project/tools/check_branding.py --cargo-package-list`。锁定离线 Cargo 清单分别含框架 2,784 项、路由宏 56 项。包内来源索引、引用路径、固定提交及 MIT 授权原文复核通过，品牌检查的 16 项回归也通过。最终平台二进制与容器的许可随附继续按制品复验。
+
 ## Windows x64 完整预设锁定依赖
 
 完整预设的 Windows x64 独立制品打包后逐文件核对 50 个归档条目，包含根许可、Rust 标准库版权报告及 Webhook 双包随附声明，共 11 个许可和声明文件。ZIP SHA256 为 `6895f009c4db3d32bfcec234ec5a1d96d55f2cfcdd33b4a06e9653c36bee6bce`。守卫 `rel-win-full-unpack` 使用解包内容在隔离 MySQL 8.4.13 和 Redis 8 上复跑迁移、双副本共享会话、头像清理 Worker 和双因素验收，退出 0。归档与日志位于 `target/tmp/rel-win-full-fea/`。
