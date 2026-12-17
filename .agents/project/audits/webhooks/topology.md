@@ -1,5 +1,13 @@
 # Webhook 单机与双节点验收
 
+## 2026-12-17 发送与多节点故障复验
+
+经构建守卫运行 `cargo test --locked -p openrust --features webhook-client,webhook-server,s3 --test webhooks_app --no-run`，Redis 组合另加 `redis` 特性。以生成的可执行文件为参数运行 `tests/webhooks_send_acceptance.py`，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均通过签名、原文、回滚、重复领取、重试、撤销、超时、崩溃恢复、事件与自定义 Job。
+
+`tests/webhooks_topology_acceptance.py` 通过 SQLite 单节点默认组合。MySQL 和 PostgreSQL 分别用 database 和 Redis 8.12.2 队列，设置 `TEST_WEBHOOK_TOPOLOGY_S3=1`、`TEST_WEBHOOK_TOPOLOGY_OUTAGE=1`、`TEST_WEBHOOK_TOPOLOGY_OWNERSHIP=1` 和 `TEST_WEBHOOK_TOPOLOGY_SCALING=1`，Redis 组合另设 `TEST_WEBHOOK_TOPOLOGY_REDIS=1`。四组均通过 SeaweedFS 私有附件、故障恢复、凭据失效、旧领取隔离及 2→3→1 节点交接。Redis 断连时未回退至数据库队列，恢复后各领取一次。节点均位于同一 macOS 主机，跨主机与托管服务仍待验证。
+
+历史命令使用的 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_` 前缀现与 `TEST_WEBHOOK_TOPOLOGY_` 兼容。PostgreSQL 和 Redis 组合用历史前缀启用 S3、OWNERSHIP 和 SCALING，三项均实际执行。两个前缀下的 S3 值冲突时脚本启动失败，符合预期。
+
 同一 Rust 验收制品同时启用接收和发送包。双节点使用独立应用目录、配置缓存、路由缓存和 HTTP 进程。测试负载均衡逐请求轮询，HTTP、Artisan Worker 和 Scheduler 都通过真实入口。两个应用节点运行在同一台 macOS ARM64 主机，数据库和 Redis 使用隔离 Docker 容器。附件通过两节点共同可访问的私有目录读取。
 
 | 权威数据库 | 队列 | 调度缓存 | HTTP 节点 | 结果 |

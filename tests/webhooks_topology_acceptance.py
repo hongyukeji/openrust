@@ -872,16 +872,25 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
             print(f"{driver}/{queue}: 同一制品 2→3→1 节点，收件和投递身份、独立 Worker 交接及验签通过", flush=True)
 
 
+def topology_flag(name):
+    key = f"TEST_WEBHOOK_TOPOLOGY_{name}"
+    # 历史验收命令带 OPENRUST_ 前缀，不能静默跳过指定的故障场景。
+    values = {os.environ[k] for k in (key, "OPENRUST_" + key) if k in os.environ}
+    if len(values) > 1 or not values <= {"0", "1"}:
+        raise SystemExit(f"{key} 与 OPENRUST_{key} 仅接受 0 或 1，且取值须一致")
+    return "1" in values
+
+
 if __name__ == "__main__":
     binary = http_helpers["parse_fixture_binary"]()
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     database, database_url = helpers["database_settings"]()
-    use_redis = os.environ.get("TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
-    interruption = os.environ.get("TEST_WEBHOOK_TOPOLOGY_OUTAGE") == "1"
-    use_storage = os.environ.get("TEST_WEBHOOK_TOPOLOGY_S3") == "1"
-    ownership = os.environ.get("TEST_WEBHOOK_TOPOLOGY_OWNERSHIP") == "1"
-    local_file_cache = os.environ.get("TEST_WEBHOOK_TOPOLOGY_FILE_CACHE") == "1"
-    scaling = os.environ.get("TEST_WEBHOOK_TOPOLOGY_SCALING") == "1"
+    use_redis = topology_flag("REDIS")
+    interruption = topology_flag("OUTAGE")
+    use_storage = topology_flag("S3")
+    ownership = topology_flag("OWNERSHIP")
+    local_file_cache = topology_flag("FILE_CACHE")
+    scaling = topology_flag("SCALING")
     assert database != "sqlite" or not (use_redis or interruption or use_storage or ownership or scaling)
     assert not local_file_cache or not (use_redis or interruption or use_storage or ownership or scaling)
     with redis_backend(use_redis) as (container, endpoint, version), \
