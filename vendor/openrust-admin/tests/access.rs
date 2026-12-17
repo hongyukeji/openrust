@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 mod excel;
 #[path = "access/forum.rs"]
 mod forum;
+#[path = "access/page.rs"]
+mod page;
 #[path = "support/preview.rs"]
 mod preview;
 
@@ -286,6 +288,7 @@ fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
             Ok([
                 ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("admin.sqlite"),"max_connections":1}}})),
                 ("api".into(), json!({"prefix":"service"})),
+                ("admin".into(),json!({"title":"编辑部 <内测>","primary":"#00796b","components":"/service/briefing.js"})),
                 (
                     "app".into(),
                     json!({"url":"http://localhost","locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
@@ -300,7 +303,10 @@ fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
             ]
             .into())
         })
-        .with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<R>))
+        .with_route_files(openrust::foundation::configuration::Routing::default().api(|router:&mut openrust::routing::Router| {
+            router.get("/briefing.js",page::component);
+            openrust_admin::register::<R>(router)
+        }))
         .with_providers(providers)
     })
     .unwrap()
@@ -313,6 +319,9 @@ async fn page_and_embedded_assets_follow_the_ui_feature() {
     let asset = app.get("/vendor/admin/admin.js").await.unwrap();
     if cfg!(feature = "ui") {
         page.assert_ok()
+            .assert_see("<title>编辑部 &lt;内测&gt;</title>")
+            .assert_see("data-primary=\"#00796b\"")
+            .assert_see("data-components=\"/service/briefing.js\"")
             .assert_see("data-api=\"/service/admin/v1\"");
         asset.assert_ok();
         app.get("/admin/articles?8")

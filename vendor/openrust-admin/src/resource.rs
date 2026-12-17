@@ -174,6 +174,7 @@ impl Entry {
 
 #[derive(Default)]
 pub(crate) struct Registry {
+    pub(crate) pages: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
     entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
     #[cfg(feature = "settings")]
     pub(crate) settings: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
@@ -187,6 +188,12 @@ impl Registry {
         }
         paths
     }
+    pub(crate) fn has_resource(&self, path: &str) -> bool {
+        self.entries
+            .read()
+            .expect("后台资源注册表锁中毒")
+            .contains_key(path)
+    }
     fn entries(&self) -> BTreeMap<&'static str, Entry> {
         self.entries.read().expect("后台资源注册表锁中毒").clone()
     }
@@ -198,6 +205,13 @@ impl Registry {
         for entry in self.entries().values() {
             names.extend(entry.names());
         }
+        names.extend(
+            self.pages
+                .read()
+                .expect("后台页面注册表锁中毒")
+                .keys()
+                .map(|key| super::page::ability(key)),
+        );
         #[cfg(feature = "settings")]
         for group in self.settings.read().expect("后台设置注册表锁中毒").keys() {
             names.extend(super::settings::abilities(group));
@@ -241,6 +255,17 @@ pub(crate) fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response
 pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let mut items = BTreeMap::new();
+    let pages = App::make::<Registry>()
+        .await?
+        .pages
+        .read()
+        .expect("后台页面注册表锁中毒")
+        .clone();
+    for (path, label) in pages {
+        if gate.allows(&super::page::ability(path), &[]).await? {
+            items.insert(path.to_owned(), label.to_owned());
+        }
+    }
     if openrust::support::facades::Url::route("admin.api.notifications", &[], false).is_ok() {
         items.insert("notifications".into(), "消息中心".into());
     }
@@ -364,7 +389,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let registry = App::get_container()?.make::<Registry>()?;
-    if registry.entries().contains_key(R::PATH) {
+    if registry.has_resource(R::PATH)
+        || registry
+            .pages
+            .read()
+            .expect("后台页面注册表锁中毒")
+            .contains_key(R::PATH)
+    {
         return Err(RoutingError::ExtensionRegistration {
             source: format!("管理资源路径 {} 重复登记", R::PATH).into(),
         });

@@ -39,6 +39,42 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 自訂頁面、元件與佈景主題 {#pages}
+
+將頁面放在應用程式自己的 Rust 模組中，並從父模組引入。註冊後重新編譯，授予 `admin.access` 和 `admin.pages.briefing.view`。開啟 `/admin/briefing`，或透過 `GET /schemas/briefing` 讀取 `data.blocks`。頁面讀取業務資料時，在 `blocks` 內檢查業務權限和資料範圍。
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Page};
+
+struct Briefing;
+impl Page for Briefing {
+    const PATH: &'static str = "briefing";
+    const LABEL: &'static str = "編輯簡報";
+    fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async move {
+            let (id, _) = openrust::auth::user_id(request).await?
+                .ok_or_else(openrust::auth::unauthenticated)?;
+            Ok(vec![Block::Details {
+                title: "目前帳號".into(),
+                items: vec![("使用者編號".into(), id.to_string())],
+            }])
+        })
+    }
+}
+openrust_admin::register_page!(Briefing);
+```
+
+內建 `Text`、`Statistic` 和 `Details` 分別顯示純文字、統計值和鍵值清單。在 `config/mod.rs` 的 `load` 回傳前加入 `values.insert("admin".into(), serde_json::json!({"title":"編輯部","primary":"#00796b","components":"/admin-components.js"}));`，重新編譯並更新設定快取。三個設定項目均可省略。主色使用六位十六進位，元件模組使用同源絕對路徑。
+
+需要自訂顯示時，在上面的陣列中加入 `Block::Component { title: "編輯".into(), name: "admin-editor", data: serde_json::json!({"id": id}) }`。讓應用程式在 `/admin-components.js` 提供以下 JavaScript 模組。頁面只在使用自訂元件時載入模組，連接元素前將資料寫入 `data` 屬性。
+
+```js
+customElements.define('admin-editor', class extends HTMLElement {
+    connectedCallback() { this.textContent = `編輯帳號 ${this.data.id}` }
+})
+```
+
 ## 欄位字典 {#options}
 
 在 `FIELDS` 使用 `Field::new("kind", "分類").options(&[("news", "新聞"), ("guide", "指南")]).filterable().writable("required|string")` 宣告固定選項。多個資源可引用同一常數切片。僅一般文字欄位支援字典，鍵必須唯一，鍵和顯示名稱都不能為空。修改後重新編譯。

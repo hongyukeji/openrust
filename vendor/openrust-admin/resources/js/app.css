@@ -1,5 +1,5 @@
 body { margin: 0; font-family: system-ui, sans-serif; }
-.brand { color: white; font-size: 18px; font-weight: 650; padding: 22px; white-space: nowrap; }
+.brand { color: white; font-size: 18px; font-weight: 650; padding: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace { padding: clamp(12px, 3vw, 36px); min-width: 0; }
 .workspace .ant-btn-link { padding-inline: 2px; }
 .workspace > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }

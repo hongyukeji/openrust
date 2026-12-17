@@ -39,6 +39,42 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 自定义页面、组件与主题 {#pages}
+
+把页面放在应用自己的 Rust 模块中，并从父模块引入。登记页面后重新编译，授予 `admin.access` 和 `admin.pages.briefing.view`。打开 `/admin/briefing`，或通过 `GET /schemas/briefing` 读取 `data.blocks`。页面读取业务数据时，在 `blocks` 内检查业务权限和数据范围。
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Page};
+
+struct Briefing;
+impl Page for Briefing {
+    const PATH: &'static str = "briefing";
+    const LABEL: &'static str = "编辑简报";
+    fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async move {
+            let (id, _) = openrust::auth::user_id(request).await?
+                .ok_or_else(openrust::auth::unauthenticated)?;
+            Ok(vec![Block::Details {
+                title: "当前账号".into(),
+                items: vec![("用户编号".into(), id.to_string())],
+            }])
+        })
+    }
+}
+openrust_admin::register_page!(Briefing);
+```
+
+内置 `Text`、`Statistic` 和 `Details` 分别展示纯文本、统计值和键值列表。在 `config/mod.rs` 的 `load` 返回前加入 `values.insert("admin".into(), serde_json::json!({"title":"编辑部","primary":"#00796b","components":"/admin-components.js"}));`，重编并更新配置缓存。三个配置项均可省略。主色使用六位十六进制，组件模块使用同源绝对路径。
+
+需要自定义渲染时，在上面的数组中加入 `Block::Component { title: "编辑".into(), name: "admin-editor", data: serde_json::json!({"id": id}) }`。让应用在 `/admin-components.js` 提供下面的 JavaScript 模块。页面只在使用自定义组件时加载模块，连接元素前把数据写入 `data` 属性。
+
+```js
+customElements.define('admin-editor', class extends HTMLElement {
+    connectedCallback() { this.textContent = `编辑账号 ${this.data.id}` }
+})
+```
+
 ## 字段字典 {#options}
 
 在 `FIELDS` 中用 `Field::new("kind", "分类").options(&[("news", "新闻"), ("guide", "指南")]).filterable().writable("required|string")` 声明固定选项。多个资源可引用同一个常量切片。仅普通文本列支持字典，键必须唯一，键和显示名都不能为空。改动后重新编译。

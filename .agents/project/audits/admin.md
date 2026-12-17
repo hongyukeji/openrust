@@ -120,6 +120,14 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-09 自定义页面、组件和主题
+
+`ac479a313` 后在 macOS SQLite 启用 `excel,settings,activitylog`，完整和纯 API 模式各通过 20 项，跳过 3 个手工预览。`page_scope_and_menu_follow_permission_changes` 覆盖访客、授权、撤权、菜单过滤和按账号统计。前端生产构建、工作区格式及三语正文通过。重编期间触及磁盘停线，守卫持锁清理后可用 131636482048 字节，复查 `df` 为 123 GiB。
+
+使用 `ADMIN_PREVIEW_PORT=18768` 的 `browser_preview` 打开 `/admin/briefing`。登录按钮计算色为 `rgb(0, 121, 107)`，标题中的 `<内测>` 和正文中的 `<em>` 按文本显示。同源组件 `admin-editor` 收到编号 1 并渲染。运行 `tests/admin_articles.py --port 18768` 后作者访问简报返回 403，授予 `admin.pages.briefing.view` 后原会话收到编号 7、文章数 1，与列表一致。撤销后同一会话返回 403，菜单移除。主动结束预览。
+
+隔离快照位于 `target/tmp/` 的独占子目录，目录名 `admin-page-host`。从仓库根通过守卫运行 `python3 -B <快照>/tests/admin_page.py`，抽取简中指南的页面模块与主题配置。两种制品均通过 `config:cache`、迁移、管理员授权、HTTP 读取和实时撤权。纯 API 页面路径返回 404，完整后台保留标题与主色。组合严格 Clippy 通过，跨版本升级待验。
+
 ## ADMIN-08 字段字典
 
 `41cf66bc5` 后在 macOS SQLite 启用 `excel,settings,activitylog`，完整与纯 API 各通过 19 项，跳过 3 项预览。`dictionary_validates_writes_and_preserves_stored_keys` 验证 OpenAPI 枚举与标签、带逗号的键、空值、数字、显示名、未知键、局部更新及原值回读。文章资源验证 Schema、非法筛选和只读状态。运行 `browser_preview` 和 `tests/admin_articles.py --port 18766`，作者列表显示草稿，键盘选中已发布并查询，实际请求 `filter[status]=published` 返回 200。设置页复用同一选项校验，非法布局返回 422，`settings_preview` 浏览器将列表改成网格，保存后刷新保持网格。验收后主动结束预览。

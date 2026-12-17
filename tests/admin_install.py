@@ -135,6 +135,8 @@ def run(root, args):
     def artisan(*command):
         subprocess.run([binary, 'artisan', *command], cwd=root, env=env, check=True, timeout=30)
 
+    if args.page:
+        artisan('config:cache')
     artisan('migrate', '--force')
     if args.create_admin:
         create_admin(binary, root, env)
@@ -211,6 +213,17 @@ def run(root, args):
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
         assert json.loads(request(api + 'me'))['data']['id'] == 1
+        if args.page:
+            page = request('/admin/briefing', 404 if args.api_only else 200)
+            if not args.api_only:
+                assert '<title>编辑部</title>' in page.decode() and b'data-primary="#00796b"' in page
+            assert any(item['resource'] == 'briefing' for item in json.loads(request(api + 'menus'))['data'])
+            blocks = json.loads(request(api + 'schemas/briefing'))['data']['blocks']
+            assert blocks == [{'type': 'details', 'title': '当前账号', 'items': [['用户编号', '1']]}]
+            with sqlite3.connect(db) as connection:
+                connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.pages.briefing.view'")
+            request(api + 'schemas/briefing', 403)
+            assert all(item['resource'] != 'briefing' for item in json.loads(request(api + 'menus'))['data'])
         if args.inbox:
             messages = json.loads(request(api + 'notifications?unread=1'))['data']
             assert len(messages) == 1 and messages[0]['title'] == '后台任务完成' and 'internal' not in messages[0]
@@ -257,6 +270,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--page', action='store_true', help='验证指南页面与主题配置缓存')
     parser.add_argument('--inbox', action='store_true', help='验证独立 Worker 和消息中心')
     parser.add_argument('--activitylog', action='store_true', help='验证后台操作审计和权限撤销')
     parser.add_argument('--site-settings', action='store_true', help='验证指南中的网站设置组')

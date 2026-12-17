@@ -39,6 +39,42 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Custom pages, components and themes {#pages}
+
+Place the page in a Rust module in your application and include it from its parent module. Rebuild and grant `admin.access` and `admin.pages.briefing.view`. Visit `/admin/briefing` or read `data.blocks` from `GET /schemas/briefing`. When querying business records, check their permissions and scope inside `blocks`.
+
+```rust
+use openrust::http::{HttpError, HttpFuture, Request};
+use openrust_admin::{Block, Page};
+
+struct Briefing;
+impl Page for Briefing {
+    const PATH: &'static str = "briefing";
+    const LABEL: &'static str = "Briefing";
+    fn blocks(request: &mut Request) -> HttpFuture<'_, Result<Vec<Block>, HttpError>> {
+        Box::pin(async move {
+            let (id, _) = openrust::auth::user_id(request).await?
+                .ok_or_else(openrust::auth::unauthenticated)?;
+            Ok(vec![Block::Details {
+                title: "Current account".into(),
+                items: vec![("User ID".into(), id.to_string())],
+            }])
+        })
+    }
+}
+openrust_admin::register_page!(Briefing);
+```
+
+The built-in `Text`, `Statistic` and `Details` blocks display plain text, a statistic and a list of key-value pairs. Before `load` returns in `config/mod.rs`, add `values.insert("admin".into(), serde_json::json!({"title":"Editorial","primary":"#00796b","components":"/admin-components.js"}));`. Rebuild and refresh your configuration cache. All three settings are optional. Use a six-digit hex color and a root-relative, same-origin module path.
+
+For custom rendering, add `Block::Component { title: "Editor".into(), name: "admin-editor", data: serde_json::json!({"id": id}) }` to the vector above. Serve this JavaScript module at `/admin-components.js`. The page loads the module on demand and sets the element’s `data` property before connecting it.
+
+```js
+customElements.define('admin-editor', class extends HTMLElement {
+    connectedCallback() { this.textContent = `Editor ${this.data.id}` }
+})
+```
+
 ## Field dictionaries {#options}
 
 Declare fixed choices in `FIELDS` with `Field::new("kind", "Category").options(&[("news", "News"), ("guide", "Guide")]).filterable().writable("required|string")`. Resources can share a constant slice. Dictionaries require a plain text column, unique keys and nonempty keys and labels. Rebuild after changing the choices.

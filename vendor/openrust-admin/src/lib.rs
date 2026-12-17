@@ -20,6 +20,8 @@ pub use notifications::{AdminRecipient, register_notifications};
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
 mod openapi;
+mod page;
+pub use page::{Block, Page, register_page};
 pub mod organization;
 #[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
 mod organization_migration;

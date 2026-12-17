@@ -252,7 +252,7 @@ function Admin() {
         }
     }
     return <main className="login"><section>
-        <Typography.Title level={3}>OpenRust Admin</Typography.Title>
+        <Typography.Title level={3}>{document.title}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {!session ? error ? <Button onClick={() => location.reload()}>重试</Button> : <Spin/> : session.authenticated ?
             <Space direction="vertical"><Alert type="warning" title="当前账号没有后台访问权限"/><SignOut/></Space> :
@@ -534,10 +534,49 @@ function Overview({navigation}:{navigation:MenuItem[]}) {
     </Space>
 }
 
+type PageBlock = {title:string} & (
+    {type:'text'; body:string} | {type:'statistic'; value:string} | {type:'details'; items:[string,string][]} |
+    {type:'component'; name:string; data:unknown}
+)
+type CustomPage = {version:1; resource:string; blocks:PageBlock[]}
+
+function HostComponent({name,data}: {name:string; data:unknown}) {
+    const host = useRef<HTMLDivElement>(null)
+    const [error,setError] = useState(false)
+    useEffect(() => {
+        const target = host.current!
+        const module = root.dataset.components
+        let active = true
+        async function mount() {
+            if (!module || !/^admin-[a-z0-9-]+$/.test(name)) throw Error()
+            await import(/* @vite-ignore */ module)
+            if (!active) return
+            if (!customElements.get(name)) throw Error()
+            const element = document.createElement(name)
+            Object.assign(element, {data})
+            target.replaceChildren(element)
+        }
+        mount().catch(() => { if (active) setError(true) })
+        return () => { active = false; target.replaceChildren() }
+    }, [name,data])
+    return error ? <Alert type="error" title={`无法加载组件 ${name}`}/> : <div ref={host}/>
+}
+
+function PageContent({blocks}: CustomPage) {
+    return <Space orientation="vertical" style={{width:'100%'}} size="middle">
+        {blocks.map((block, index) => <Card key={index}>
+            {block.type === 'component' ? <><Typography.Title level={4}>{block.title}</Typography.Title><HostComponent name={block.name} data={block.data}/></> :
+             block.type === 'statistic' ? <Statistic title={block.title} value={block.value}/> :
+             block.type === 'details' ? <Descriptions title={block.title} column={1} items={block.items.map(([label,children],key) => ({key,label,children}))}/> :
+             <><Typography.Title level={4}>{block.title}</Typography.Title><Typography.Paragraph style={{whiteSpace:'pre-wrap'}}>{block.body}</Typography.Paragraph></>}
+        </Card>)}
+    </Space>
+}
+
 function Dashboard() {
     const appearance = React.useContext(Appearance)
     const [user, setUser] = useState<number>()
-    const [schema, setSchema] = useState<Schema>()
+    const [schema, setSchema] = useState<Schema | CustomPage>()
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [error, setError] = useState('')
@@ -545,7 +584,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -563,7 +602,7 @@ function Dashboard() {
     }
     return <Layout style={{ minHeight: '100vh' }}>
         <Layout.Sider breakpoint="lg" collapsedWidth={0} width={220}>
-            <div className="brand">OpenRust Admin</div>
+            <div className="brand">{document.title}</div>
             <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
@@ -575,7 +614,8 @@ function Dashboard() {
                 abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'organization' && abilities ? <Organization request={request}/> :
-                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
+                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> :
+                schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
                 <Overview navigation={navigation}/>}
         </Layout.Content>
     </Layout>
@@ -593,7 +633,8 @@ function Shell() {
         setDark(!dark)
         try { localStorage.setItem('openrust.admin.theme', dark ? 'light' : 'dark') } catch { /* 仅当前页面生效。 */ }
     }
-    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={zhCN} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm}}>
+    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={zhCN} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        token:root.dataset.primary ? {colorPrimary:root.dataset.primary} : undefined}}>
         <App className={dark ? 'dark' : undefined}><Admin/></App>
     </ConfigProvider></Appearance.Provider>
 }

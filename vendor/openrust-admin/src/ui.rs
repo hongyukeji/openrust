@@ -1,7 +1,7 @@
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     routing::{RouteGroup, Router, RoutingError},
-    support::facades::{Auth, Gate, Url},
+    support::facades::{Auth, Config, Gate, Url},
     url::vendor_asset,
 };
 
@@ -41,10 +41,34 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let api = attribute(me.trim_end_matches("/me"));
         let css = attribute(&vendor_asset("admin", "app.css"));
         let js = attribute(&vendor_asset("admin", "admin.js"));
+        let config = Config::get("admin")?.unwrap_or_default();
+        let title = attribute(
+            config["title"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("OpenRust Admin"),
+        );
+        let primary = config["primary"]
+            .as_str()
+            .filter(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .unwrap_or_default();
+        let module = config["components"]
+            .as_str()
+            .filter(|s| {
+                s.starts_with('/')
+                    && !s.starts_with("//")
+                    && s.ends_with(".js")
+                    && s.bytes().all(|b| {
+                        b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_')
+                    })
+            })
+            .unwrap_or_default();
         let html = format!(
             r#"<!DOCTYPE html><html lang="zh-Hans"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenRust Admin</title>
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}"></div>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );
         Ok(Response::new(html)
