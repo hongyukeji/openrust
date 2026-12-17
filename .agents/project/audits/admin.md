@@ -79,3 +79,9 @@
 ## ADMIN-02 个人中心
 
 在 `1920b6908` 后增加 `GET /me/profile` 和 `PATCH /me/profile`。默认 `users` 会话只更新本人姓名。两个账号验证角色投影、非法字段 422、无效姓名的字段错误、改名后另一账号不变、撤权后写入 403。配置 Fortify 后读取 `editable=false`，直接写入返回 404。两种模式各通过 8 项，手动预览各跳过 1 项。格式、工作区严格 Clippy 和前端生产构建通过。`tests/admin_install.py --preview 18757` 在真实应用的用户模型下登录，将 Fixture 改为林编辑，刷新后重新打开个人中心，姓名仍为林编辑。
+
+## ADMIN-02 Fortify 双因素登录
+
+从 `e58f9b778` 导出隔离宿主，启用 `admin,fortify` 后运行 `fortify:install --no-interaction`，设置 `views=false`、增加 `email-verification`，保留 Passkeys 并使用 HTTP localhost。同步新版后台资产并重编后运行 `tests/admin_install.py --binary target/tmp/admin-install/cargo-target/debug/main --fortify` 通过。密码直登入口返回 404，宿主登录后资料只读。用动态验证码确认启用双因素，退出再登录时挑战完成前访问管理数据返回 401。错误验证码与恢复码重用分别触发对应字段 422，使用未用恢复码返回 204 并轮换 CSRF，撤权后 403，退出后 401。
+
+浏览器在 18759 显示验证码错误，切换恢复码时清空旧输入。脚本与浏览器共用账号触发 429，限流期过后原页面重试进入工作台。首次复制保留旧时间戳导致增量程序返回旧脚本，刷新快照文件时间后重编，脚本新增 JS 和 CSS 字节比对。前端生产构建、完整模式 8 项测试和三语内容检查通过。未覆盖动态验证码直接完成登录和 Passkeys 登录。

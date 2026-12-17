@@ -17,6 +17,50 @@ import urllib.error
 import urllib.request
 
 
+def fortify_login(request, api, session, credentials):
+    from init_full_acceptance import totp
+
+    def current():
+        return json.loads(request(api + 'session'))['data']
+
+    assert session['login'] == '/login' and session['challenge'] == '/two-factor-challenge'
+    token = session['csrf_token']
+    request(api + 'login', 404, credentials, token)
+    request(session['login'], 200, credentials, token)
+    token = current()['csrf_token']
+    assert not json.loads(request(api + 'me/profile'))['data']['editable']
+    request('/user/confirm-password', 201, {'password': credentials['password']}, token)
+    request('/user/two-factor-authentication', 200, {}, token)
+    secret = json.loads(request('/user/two-factor-secret-key'))['data']['secretKey']
+    recovery = json.loads(request('/user/two-factor-recovery-codes'))['data']
+    assert isinstance(recovery, list) and len(recovery) == 8
+    request('/user/confirmed-two-factor-authentication', 200, {'code': totp(secret, int(time.time()) // 30)}, token)
+    request(api + 'logout', 204, {}, token)
+    guest = current()
+    request(api + 'login', 404, credentials, guest['csrf_token'])
+    result = request(guest['login'], 200, credentials, guest['csrf_token'])
+    assert json.loads(result)['data']['two_factor']
+    pending = current()
+    assert not pending['allowed'] and not pending['authenticated']
+    request(api + 'me', 401)
+    invalid = request(pending['challenge'], 422, {'code': 'invalid'}, pending['csrf_token'])
+    assert json.loads(invalid)['errors']['code']
+    request(api + 'roles', 401)
+    request(pending['challenge'], 204, {'recovery_code': recovery[0]}, current()['csrf_token'])
+    verified = current()
+    assert verified['allowed'] and verified['csrf_token'] != pending['csrf_token']
+    request(api + 'logout', 204, {}, verified['csrf_token'])
+    request(api + 'me', 401)
+    guest = current()
+    result = request(guest['login'], 200, credentials, guest['csrf_token'])
+    assert json.loads(result)['data']['two_factor']
+    replay = request(guest['challenge'], 422, {'recovery_code': recovery[0]}, current()['csrf_token'])
+    assert json.loads(replay)['errors']['recovery_code']
+    request(api + 'me', 401)
+    request(guest['challenge'], 204, {'recovery_code': recovery[1]}, current()['csrf_token'])
+    return current()
+
+
 def run(root, args):
     binary = root / args.binary.name
     shutil.copy2(args.binary, binary)
@@ -25,7 +69,8 @@ def run(root, args):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', args.preview or 0))
         port = listener.getsockname()[1]
-    base = f'http://127.0.0.1:{port}'
+    host = 'localhost' if args.fortify else '127.0.0.1'
+    base = f'http://{host}:{port}'
     env = dict(os.environ, PATH=str(root), APP_BASE_PATH=str(root), APP_ENV='testing',
                APP_KEY='a' * 32, APP_URL=base, APP_HOST='127.0.0.1', APP_PORT=str(port),
                DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
@@ -68,8 +113,13 @@ def run(root, args):
                 time.sleep(0.1)
         else:
             raise TimeoutError(base)
-        for path in ['/admin', '/admin/articles', '/vendor/admin/admin.js', '/vendor/admin/app.css']:
+        for path in ['/admin', '/admin/articles']:
             request(path, 404 if args.api_only else 200)
+        assets = Path(__file__).resolve().parents[1] / 'vendor/openrust-admin/resources/assets'
+        for filename in ['admin.js', 'app.css']:
+            content = request('/vendor/admin/' + filename, 404 if args.api_only else 200)
+            if not args.api_only:
+                assert content == (assets / filename).read_bytes(), f'嵌入资源与当前构建不一致 {filename}'
         # 先验证后台能独立渲染，再加入宿主首页模板。
         views = root / 'resources/views'
         views.mkdir(parents=True, exist_ok=True)
@@ -91,10 +141,14 @@ def run(root, args):
             assert b'/vendor/admin/admin.js?id=' in request('/admin/roles')
         api = '/api/admin/v1/'
         request(api + 'me', 401)
-        token = json.loads(request(api + 'session'))['data']['csrf_token']
+        session = json.loads(request(api + 'session'))['data']
+        token = session['csrf_token']
         credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
         request(api + 'login', 403, credentials)
-        login = json.loads(request(api + 'login', 200, credentials, token))['data']
+        if args.fortify:
+            login = fortify_login(request, api, session, credentials)
+        else:
+            login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
         assert json.loads(request(api + 'me'))['data']['id'] == 1
         if args.preview:
@@ -119,6 +173,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')
     parser.add_argument('--preview', type=int)
     parser.add_argument('--inertia-build', type=Path, help='使用已构建的 Inertia public/build 目录验证首页')
     with tempfile.TemporaryDirectory(prefix='admin-host-') as directory:

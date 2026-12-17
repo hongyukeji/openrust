@@ -166,6 +166,7 @@ function Profile() {
 function Admin() {
     const [session, setSession] = useState<Session>()
     const [challenge, setChallenge] = useState(false)
+    const [recovery, setRecovery] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     async function refresh() {
@@ -183,7 +184,10 @@ function Admin() {
             if (!path) throw new Error('请通过应用登录页完成双因素验证')
             const result = await request<{ two_factor?: boolean }>(path, 'POST', values)
             setChallenge(!!result.data?.two_factor)
-        } catch (e) { setError((e as Error).message) }
+        } catch (e) {
+            const error = e as RequestError
+            setError(Object.values(error.fields ?? {}).flat()[0] ?? error.message)
+        }
         finally {
             try { await refresh() } catch (e) { setError((e as Error).message) }
             setBusy(false)
@@ -194,8 +198,14 @@ function Admin() {
         {error && <Alert type="error" title={error}/>}
         {!session ? error ? <Button onClick={() => location.reload()}>重试</Button> : <Spin/> : session.authenticated ?
             <Space direction="vertical"><Alert type="warning" title="当前账号没有后台访问权限"/><SignOut/></Space> :
-            <Form key={String(challenge)} layout="vertical" onFinish={login}>
-                {challenge ? <Form.Item label="动态验证码" name="code" rules={[{ required: true }]}><Input autoComplete="one-time-code"/></Form.Item> : <>
+            <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} layout="vertical" onFinish={login}>
+                {challenge ? <>
+                    {recovery ? <Form.Item label="恢复码" name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
+                        <Form.Item label="动态验证码" name="code" rules={[{ required: true }]}><Input inputMode="numeric" autoComplete="one-time-code"/></Form.Item>}
+                    <Button type="link" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>
+                        {recovery ? '使用动态验证码' : '使用恢复码'}
+                    </Button>
+                </> : <>
                     <Form.Item name="email" label="邮箱" rules={[{ required: true, type: 'email', message: '请输入有效邮箱' }]}><Input autoComplete="username"/></Form.Item>
                     <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoComplete="current-password"/></Form.Item>
                 </>}

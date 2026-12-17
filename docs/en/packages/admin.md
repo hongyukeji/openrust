@@ -17,6 +17,12 @@ Restart the application and sign in with that user’s email and password. The m
 
 Run `./artisan admin:user` in a terminal to enter an existing user ID and confirm the grant. For automated deployments use `./artisan admin:user 42 --no-interaction`. Omitting the ID in this mode fails.
 
+## Sign in with Fortify {#fortify}
+
+When Fortify is enabled, the dashboard uses the host application's login flow. If you have two-factor authentication enabled, enter your password and then use an authenticator code or a single-use recovery code.
+
+For a separate frontend, start with `GET /session`. If `login` is set, post the email and password to that same-origin URL. If the response contains `data.two_factor` set to `true`, fetch the session again and post either `code` or `recovery_code` to the `challenge` URL. Set `X-CSRF-TOKEN` to the latest `csrf_token` on each submission. After a successful challenge returns 204, fetch the session again and check that `allowed` is `true` before opening the dashboard.
+
 ## Roles and menus {#roles}
 
 Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer, search by name or user ID, and check the ID before confirming. Removing a member takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.

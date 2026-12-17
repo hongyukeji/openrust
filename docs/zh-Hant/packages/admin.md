@@ -17,6 +17,12 @@ cargo build --locked
 
 在終端機執行 `./artisan admin:user` 可依提示輸入現有使用者編號並確認授權。自動化部署時使用 `./artisan admin:user 42 --no-interaction`，省略編號會失敗。
 
+## 使用 Fortify 登入 {#fortify}
+
+啟用 Fortify 後，後台使用宿主的登入流程。已開啟雙因素驗證的使用者輸入密碼後，再輸入動態驗證碼，或選擇使用復原碼。每組復原碼只能成功使用一次。
+
+獨立前端先讀取 `GET /session`。當 `login` 有值時，向該同源網址提交電子郵件和密碼。若回應中 `data.two_factor` 為 `true`，重新讀取工作階段，向 `challenge` 網址提交 `code` 或 `recovery_code`。每次提交都使用最新的 `csrf_token` 設定 `X-CSRF-TOKEN`。驗證成功傳回 204，再讀取工作階段，確認 `allowed` 為 `true` 後進入後台。
+
 ## 角色與選單 {#roles}
 
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。開啟成員抽屜，依姓名或使用者編號搜尋，核對編號後確認加入。移除成員後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
