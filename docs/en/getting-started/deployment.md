@@ -223,6 +223,8 @@ For multiple hosts, use the same `APP_IMAGE_NAME` / `APP_IMAGE_VERSION`, applica
 
 ### Public Nginx entry point {#nginx}
 
+The application container checks `/up` over local HTTP on `APP_PORT`. The probe sends the host and any explicit port from `APP_URL` in the `Host` header, so it also works when Nginx terminates public HTTPS.
+
 Nginx starts by default and forwards HTTP requests to `app:8000`, listening publicly on `0.0.0.0:8080`. Set `NGINX_PORT` in the root `.env` to change the host port, and `NGINX_HOST` to restrict the bind address. Nginx always listens on container port `80`. For example, `NGINX_HOST=127.0.0.1` and `NGINX_PORT=18080` restrict access to the local host. Set the application's `APP_URL` to its actual public address, such as `http://localhost:8080`.
 
 The proxy configuration in `docker/nginx/default.conf` preserves the request path and Host, forwards client and protocol information, supports WebSocket upgrades and disables response buffering for streaming. Nginx waits for a healthy application and resolves its address again through Docker DNS after recreation. Use the Nginx port for external access; `APP_HOST` and `APP_PORT` still control direct application access. Configure TLS at the HTTPS entry point used by your deployment.

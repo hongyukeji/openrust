@@ -68,5 +68,11 @@ ENV APP_PACKAGES_CACHE=storage/framework/cache/packages.json
 USER 10001:10001
 EXPOSE 8000
 STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD curl -fsS "http://127.0.0.1:$APP_PORT/up" || exit 1
+# 保留应用信任的公开主机名，探针直接访问容器内的 HTTP 监听端口。
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s CMD \
+    app_url="${APP_URL:-http://localhost}"; \
+    authority="${app_url#*://}"; \
+    authority="${authority%%[/?#]*}"; \
+    authority="${authority##*@}"; \
+    test -n "$authority" && exec curl --noproxy '*' -fsS -H "Host: $authority" "http://127.0.0.1:$APP_PORT/up"
 ENTRYPOINT ["/app/main"]

@@ -1,5 +1,9 @@
 # Docker 开发与部署
 
+在 Windows x64 Docker Desktop 的 `desktop-linux` 构建器，基于 `446939875` 和本批 Dockerfile 修补，以镜像内 Rust 1.99.0 和锁定依赖实际构建默认 `linux/amd64` Release。原镜像从隔离 SQLite 完成迁移、Worker、缓存清除、HTTP 和关停复验。使用独立 PostgreSQL 18 以镜像默认入口启动时，原探针发送 `Host: 127.0.0.1` 并收到 400，使用 `localhost` 请求同一端点返回 200。
+
+使用守卫 `rel-v01-docker-health-rebuild` 重新构建原 Dockerfile，镜像摘要 `sha256:73710707348202b2d2b4fb5066a5627fd6ddaa20b62b7e55d915c0b10bf6f2a4`。守卫 `rel-v01-health-{default,localhost,public}` 各使用隔离 PostgreSQL 18，覆盖未设置 `APP_URL`、`http://localhost:8000` 和带显式端口及路径的公开 HTTPS URL。三组均确认迁移重跑后保留 3 条记录、Docker 健康状态为 `healthy`、首页返回 200、数据库 Worker 命令成功和两次 `docker stop` 退出 0。日志 `target/tmp/rel-v01-docker-446939875/{build-fixed,smoke-retry,entrypoint,health-default,health-localhost,health-public}.log`。原生 Linux、ARM64 运行及最终组合待验。
+
 主线 `446939875` 的隔离源码在 Windows x64 Docker Desktop 的 `desktop-linux` 构建器通过 `docker buildx build --check`。第一次指定 `linux/amd64,linux/arm64`，随后单独指定 `linux/arm64`，两次均通过且无警告。Rust 1.99.0 Bookworm 和 Debian Bookworm Slim 基础镜像已通过构建守卫成功拉取，Docker Hub 匿名令牌超时未再出现。日志 `target/tmp/rel-v01-docker-446939875/buildx-check{,-arm64}.log`。实际镜像构建及运行按 REL-V01 继续验收。
 
 主线 `b29e4c2e6` 在 Windows x64 Docker Desktop（Linux 容器后端）、Compose 5.8.1、Buildx 0.39.0 复验。守卫 `rel-win-b29-compose` 启动隔离 MySQL 8.4、PostgreSQL 18 和 Redis 8，三项健康检查通过，容器内客户端返回 `1`、`1` 和 `PONG`。临时容器、网络和卷已核对清理。守卫 `rel-win-b29-buildx` 对该提交的隔离源码执行 `docker buildx build --check --platform linux/amd64,linux/arm64`。BuildKit 读取 Dockerfile 后，在访问 `auth.docker.io` 获取 Rust 和 Debian 镜像的匿名令牌时超时，退出码 1。恢复条件为 Docker Desktop 构建器重新能访问令牌与镜像分发端点。日志 `target/tmp/rel-win-b29e4c2e6/{compose,buildx}.log`。
