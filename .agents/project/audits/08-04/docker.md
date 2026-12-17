@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-mariadb-db25d219e`，使用 `DB_CONNECTION=mariadb` 连接 tmpfs 中的隔离 MariaDB 11.8.10。镜像默认入口通过 3 项迁移及幂等重跑、首页 200、容器健康检查、数据库 Worker 和两轮 Docker 关停。验收容器及网络已回收。日志 `target/tmp/rel-v01-docker-db25d219e/mariadb.log`。
+
 默认 `db25d219e` amd64 镜像经守卫 `rel-v01-docker-sqlite-db25d219e`，以 UID 10001 复验独立 SQLite。三份迁移和幂等重跑通过，数据库 Worker、缓存清除、首页与健康端点、GET 和 POST 未知 API 的 JSON 404，以及两轮 SIGTERM 退出码 0 均通过。日志 `target/tmp/rel-v01-docker-db25d219e/sqlite.log`。
 
 在 Windows x64 Docker Desktop 使用 `7f6a5446b` 的 Compose、`db25d219e` 的默认应用镜像及隔离项目名，经守卫 `rel-v01-compose-five` 运行五服务验收。覆盖层为各服务分配独立名称，使用 tmpfs 存储并仅发布 Nginx 随机回环端口。PostgreSQL、MySQL、Redis、应用及 Nginx 均达到 `healthy`。应用经 PostgreSQL 完成三项迁移及幂等重跑，Redis PING 返回 `PONG`。使用带端口和路径的公开 HTTPS `APP_URL`，外部请求经 Nginx 到 `/up` 返回 200。应用两次正常退出，Nginx 最先检出上游失效，应用重启后探针均恢复健康。已核对测试容器和网络均已回收。日志 `target/tmp/rel-v01-compose-five.log`。
