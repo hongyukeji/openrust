@@ -624,6 +624,10 @@ impl openrust::support::ServiceProvider for RegisterGuard {
                 .await?
                 .via_request("reverb-test", |request| {
                     Box::pin(async move {
+                        assert!(
+                            !request.headers().contains_key("x-skip-guard"),
+                            "请求格式校验应先于守卫解析"
+                        );
                         Ok(request
                             .headers()
                             .get("x-identity")
@@ -951,6 +955,35 @@ async fn verify_framework_broadcast(driver: &'static str) {
         .timeout(Duration::from_secs(3))
         .build()
         .unwrap();
+    let boundary = format!("{}.{}", "1".repeat(100), "2".repeat(99));
+    let oversized = format!("{boundary}3");
+    for (socket, channel, expected) in [
+        (boundary.as_str(), "private-orders.9", 200),
+        (oversized.as_str(), "private-orders.9", 400),
+        ("1..2", "presence-room.9", 400),
+        ("1.2", "private-", 400),
+        ("1.2", "presence-", 400),
+        ("1.2", "public", 403),
+        ("1.2", "private-encrypted-orders.9", 403),
+    ] {
+        let mut request = client
+            .post(format!("http://{address}/broadcasting/auth"))
+            .header("accept", "application/json")
+            .header("x-identity", "0042")
+            .json(&json!({"socket_id":socket,"channel_name":channel}));
+        if expected != 200 {
+            request = request.header("x-skip-guard", "1");
+        }
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), expected, "{channel}: {socket}");
+        if expected == 200 {
+            let signature = sign_channel(SECRET.as_bytes(), socket, channel, None);
+            assert_eq!(
+                response.json::<Value>().await.unwrap()["auth"],
+                format!("test-key:{signature}")
+            );
+        }
+    }
     let authorization = |identity: &str| {
         client
             .post(format!("http://{address}/broadcasting/auth"))

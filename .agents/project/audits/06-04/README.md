@@ -68,9 +68,9 @@ LR-04 对照 7837d40d8 client/stream.rs：StreamedResponse 沿用 Response，新
 
 LR-04 对照 7837d40d8 client/sending.rs:35、client/retry.rs:70，PendingRequest 支持 total_timeout、Backoff::exponential，429/503 延长等待但不能越过截止时间。retry_budget_counts_fake_retry_after_and_exponential_backoff 覆盖模拟请求的临界值，未运行，真实网络待验。
 
-## LR-02/05 Reverb 授权边界（待验）
+## LR-02/05 Reverb 授权边界
 
-对照 7837d40d8 crates/http/src/broadcast/channels.rs:234。频道与用户授权在处理器前复用 validate_socket，取消每段 20 位限制，总长最多 200 字节。空私有和在线频道名返回 400，公开及加密频道拒绝授权；请求体错误经 Binding 保留。会话 reflash 提前到连接解析前，自定义驱动继续负责解析。尚未编译，待 HTTP 与 Reverb 消费者核对状态码、超时、回调副作用及会话保留。
+对照固定上游 `7837d40d8` 的 `crates/http/src/broadcast/channels.rs`。macOS、Rust 1.100.0 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-reverb --test transport --test user_auth_contract`，12 项通过。Reverb 与 Pusher 真实 HTTP 验证 200 字节连接 ID 的私有频道签名，201 字节、非法格式及空私有和在线频道返回 400，公开及加密频道返回 403。非法请求在解析守卫或用户前结束。用户授权另验 198 位首段、签名原文、访客 403、正文超时 408 和跨请求闪存保留。自定义驱动仍负责解析自己的请求。
 
 ## LR-04/05 广播消息与发布批次（待验）
 

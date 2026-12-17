@@ -27,6 +27,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
     let mut app = TestApp::create(|builder| builder.with_config(|_,_|Ok([
         ("app".into(),json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012"})),
         ("session".into(),json!({"driver":"array","cookie":"user-auth-session"})),
+        ("server".into(),json!({"body_timeout":1})),
         ("broadcasting".into(),json!({"default":"one","connections":{
             "one":{"driver":"pusher","key":"one-key","secret":"one-secret","app_id":"one","options":{"host":"127.0.0.1","scheme":"http","port":6001}},
             "two":{"driver":"reverb","key":"two-key","secret":"two-secret","app_id":"two","options":{"host":"127.0.0.1","scheme":"http","port":6001}}
@@ -44,6 +45,10 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
                 Broadcast::resolve_authenticated_user_using(
                     Arc::new(|request| {
                         Box::pin(async move {
+                            assert!(
+                                !request.headers().contains_key("x-skip-resolver"),
+                                "非法连接不应解析用户"
+                            );
                             Ok(request
                                 .headers()
                                 .get("x-user")
@@ -78,13 +83,47 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         .next()
         .unwrap()
         .to_owned();
+    let boundary = format!("{}.1", "9".repeat(198));
+    let oversized = format!("{boundary}2");
+    for socket in [&oversized[..], "invalid", "1.", ".2", "1.2.3"] {
+        app.call(
+            axum::http::Request::post("http://example.test/broadcasting/user-auth")
+                .header("content-type", "application/json")
+                .header("x-skip-resolver", "1")
+                .header("cookie", &cookie)
+                .body(Body::from(json!({"socket_id":socket}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_status(StatusCode::BAD_REQUEST);
+    }
+    let mut kernel = app.http_kernel();
+    openrust::contracts::http::Kernel::bootstrap(&mut kernel)
+        .await
+        .unwrap();
+    let delayed = axum::http::Request::post("http://example.test/broadcasting/user-auth")
+        .header("content-type", "application/json")
+        .header("x-skip-resolver", "1")
+        .header("cookie", &cookie)
+        .body(Body::from_stream(futures_util::stream::pending::<
+            Result<axum::body::Bytes, std::io::Error>,
+        >()))
+        .unwrap();
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        Arc::new(kernel).handle_transport(delayed),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
     let auth = app
         .call(
             axum::http::Request::post("http://example.test/broadcasting/user-auth")
                 .header("content-type", "application/json")
                 .header("x-user", "42")
                 .header("cookie", &cookie)
-                .body(Body::from(r#"{"socket_id":"123.456"}"#))
+                .body(Body::from(json!({"socket_id":boundary}).to_string()))
                 .unwrap(),
         )
         .await
@@ -96,7 +135,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         json!({"id":"42"})
     );
     let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, b"one-secret");
-    let payload = format!("123.456::user::{}", data["user_data"].as_str().unwrap());
+    let payload = format!("{boundary}::user::{}", data["user_data"].as_str().unwrap());
     let mac = aws_lc_rs::hmac::sign(&key, payload.as_bytes());
     let hex: String = mac.as_ref().iter().map(|v| format!("{v:02x}")).collect();
     assert_eq!(data["auth"], format!("one-key:{hex}"));
@@ -121,7 +160,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
     )
     .await
     .unwrap()
-    .assert_status(StatusCode::FORBIDDEN);
+    .assert_status(StatusCode::BAD_REQUEST);
     let named = app
         .get("http://example.test/custom/broadcasting/user-auth?socket_id=123.456")
         .await
