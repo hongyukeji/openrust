@@ -1123,6 +1123,53 @@ async fn native_invalid_requests_preserve_first_cause_and_classify_stray_request
 }
 
 #[tokio::test]
+async fn streamed_events_enforce_idle_time_and_cumulative_bytes_on_the_wire() {
+    use axum::body::Body;
+    use futures_util::StreamExt;
+    let (origin, task) = serve(Router::new().route(
+        "/events",
+        get(|| async {
+            Body::from_stream(async_stream::stream! {
+                yield Ok::<_, std::io::Error>("data: one\n\n");
+                yield Ok("data: two\n\n");
+                std::future::pending::<()>().await;
+            })
+        }),
+    ))
+    .await;
+    let factory = Factory::new().unwrap();
+    let url = format!("{origin}/events");
+    for limit in [11, 22] {
+        let mut events = factory
+            .pending_request()
+            .stream()
+            .max_response_bytes(limit)
+            .timeout(Duration::from_millis(500))
+            .get(&url)
+            .await
+            .unwrap()
+            .events();
+        assert_eq!(events.next().await.unwrap().unwrap().data(), "one");
+        if limit == 11 {
+            assert!(matches!(
+                events.next().await,
+                Some(Err(Error::BodyTooLarge))
+            ));
+        } else {
+            assert_eq!(events.next().await.unwrap().unwrap().data(), "two");
+            assert!(matches!(
+                tokio::time::timeout(Duration::from_secs(3), events.next())
+                    .await
+                    .unwrap(),
+                Some(Err(Error::Timeout))
+            ));
+        }
+        assert!(events.next().await.is_none());
+    }
+    task.abort();
+}
+
+#[tokio::test]
 async fn client_events_preserve_fields_across_chunks_and_stop_after_errors() {
     use futures_util::{StreamExt, stream};
     let chunks = stream::iter([
