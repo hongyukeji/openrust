@@ -39,6 +39,14 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Activity log {#audit}
+
+Enable [Activitylog](activitylog.md) alongside `admin` or `admin-api`, rebuild, and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
+
+The audit middleware records write requests to the `admin` log, including direct Admin sign-ins, sign-outs, and resource actions. It stores the route name, response status, authenticated user ID, and available target IDs. It omits request bodies. The host application handles logging for its own sign-in flow. If logging fails, the framework reports the error and preserves the original response.
+
+Open the activity log or call `GET /audit`. The `data.items` array contains up to 20 records in descending ID order. `created_at` is a Unix timestamp in milliseconds. If `data.next` is `42`, request `GET /audit?before=42` for the next page. A null cursor marks the last page.
+
 ## Personal profile {#profile}
 
 Open your profile in the header to see your ID, name, email, roles, and effective permissions. With the default `users` session, call `GET /me/profile` for your profile and `GET /me` for effective permissions. When `editable` is `true`, send `{"name":"Alex"}` to `PATCH /me/profile` and expect 204. Names are limited to 100 characters. If Fortify is enabled or the host registers `user-profile-information.update`, the dashboard shows a read-only profile. Make changes through the host application.

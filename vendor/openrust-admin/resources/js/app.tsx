@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Breadcrumb, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Tabs, Typography, theme } from 'antd'
+import { Alert, App, Breadcrumb, Button, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
@@ -283,6 +283,48 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
 
 const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
+type AuditEntry = {
+    id: number; event: string; actor: string | null; created_at: number; status?: number
+    action?: string; ids?: number[]; record?: number; role?: number; user?: number
+}
+
+function AuditLog() {
+    const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
+    const [history, setHistory] = useState<number[]>([])
+    const [error, setError] = useState('')
+    const [loading, setLoading] = useState(false)
+    async function load(cursors: number[]) {
+        setError('')
+        setLoading(true)
+        try {
+            const before = cursors.at(-1)
+            const result = await request<{items:AuditEntry[]; next:number | null}>(before ? `audit?before=${before}` : 'audit')
+            setPage(result.data)
+            setHistory(cursors)
+        } catch (e) {
+            setPage(undefined)
+            setError((e as Error).message)
+        } finally { setLoading(false) }
+    }
+    useEffect(() => { load([]) }, [])
+    return <>
+        {error && <Alert type="error" title={error}/>}
+        <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
+            scroll={{x:'max-content'}} columns={[
+                {title:'时间', dataIndex:'created_at', render: time => new Date(time).toLocaleString()},
+                {title:'操作者编号', dataIndex:'actor', render: actor => actor ?? '匿名'},
+                {title:'操作', dataIndex:'event', render: (event, row) => [event, row.action].filter(Boolean).join(' · ')},
+                {title:'目标', render: (_, row) => [row.role && `角色 ${row.role}`, row.user && `用户 ${row.user}`,
+                    row.ids?.join(', ') ?? row.record].filter(Boolean).join(' · ') || '—', width:240, ellipsis:true},
+                {title:'响应状态', dataIndex:'status', render: status => status ? <Tag color={status < 400 ? 'green' : 'red'}>{status}</Tag> : '—'},
+            ]} footer={() => <Space>
+                <Button disabled={loading} onClick={() => load([])}>刷新</Button>
+                <Button disabled={loading || !history.length} onClick={() => load(history.slice(0,-1))}>上一页</Button>
+                <Button disabled={loading || !page?.next} onClick={() => page?.next && load([...history,page.next])}>下一页</Button>
+            </Space>}/>
+    </>
+}
+
 function Dashboard() {
     const appearance = React.useContext(Appearance)
     const [user, setUser] = useState<number>()
@@ -294,7 +336,7 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
-        if (resource && !['roles','menus'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','menus','audit'].includes(resource)) request<Schema>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = menus ?? []
     const current = navigation.find(item => item.resource === resource)
@@ -320,7 +362,8 @@ function Dashboard() {
                 ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
                 <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? '浅色模式' : '深色模式'}</Button><Profile/><SignOut/></Space></header>
             {menus && user !== undefined && <PageTabs menus={menus} user={user}/>}
-            {error ? <Alert type="error" title={error}/> : resource === 'menus' && abilities ?
+            {error ? <Alert type="error" title={error}/> : resource === 'audit' && abilities ?
+                abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title="没有查看操作日志的权限"/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title="没有管理菜单的权限"/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
                 <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>}

@@ -119,3 +119,9 @@
 ## ADMIN 工作台导航和主题
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
+
+## ADMIN-06 操作日志
+
+在 `1f40929d8` 后使用 macOS 和独立 SQLite，按 `admin,activitylog` 构建宿主。`tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --activitylog --preview 18759` 验证迁移和直接登录。浏览器进入 `/admin/audit`，配合独立 HTTP 客户端产生 24 条记录，分页 20 和 4 条，末页下一页禁用。纯 `admin-api` 制品通过 `--api-only` 验收，审计接口 404，无审计迁移。
+
+`cargo test -q --locked -p openrust-admin --features activitylog` 及追加 `--no-default-features` 各通过 13 项，手动预览各跳过 1 项。验证匿名失败、登录和退出身份、拒绝写入的状态码、分页、其他日志组隔离、敏感字段排除和撤权 403。删除测试日志表后仍可更新并回读资料。操作日志在业务响应生成后写入，存储故障交由异常报告器处理。未验 MySQL、PostgreSQL 和缓冲落盘。普通依赖默认 441，单开后台或审计各 442，同时启用 443。工作区格式、严格 Clippy、审计组合严格 Clippy、前端生产构建和三语正文通过。

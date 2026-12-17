@@ -177,6 +177,8 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
     for (path, label, ability) in [
         ("roles", "角色管理", "admin.roles.manage"),
         ("menus", "菜单设置", "admin.menus.manage"),
+        #[cfg(feature = "activitylog")]
+        ("audit", "操作日志", "admin.audit.view"),
     ] {
         if gate.allows(ability, &[]).await? {
             items.insert(path.into(), label.into());
@@ -190,6 +192,7 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
 
 pub(crate) fn valid_path(path: &str) -> bool {
     !path.is_empty()
+        && path != "audit"
         && path
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -360,6 +363,14 @@ fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         }
         let user = actor(request).await?;
         let operation = Operation::Action(action.name);
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::audit::ActionInfo(
+                action.name,
+                ids.iter().copied().collect(),
+            ));
         let connection = R::scope(&user, operation)?.get_connection()?;
         let mut tx = connection.begin().await?;
         // 使用稳定的主键顺序加锁，业务错误保留原 HTTP 响应。
@@ -407,6 +418,11 @@ fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Respo
             .ok_or_else(bad_record)?;
         Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
         let id = record(request)?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::audit::ActionInfo(action.name, vec![id]));
         let query = R::scope(&actor(request).await?, Operation::Action(action.name))?
             .r#where("id", "=", id);
         (action.handle)(query).await?;

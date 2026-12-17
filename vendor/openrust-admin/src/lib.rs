@@ -8,6 +8,8 @@ use openrust::{
 };
 use serde_json::json;
 
+#[cfg(feature = "activitylog")]
+mod audit;
 mod generator;
 mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
@@ -75,10 +77,15 @@ impl ServiceProvider for AdminServiceProvider {
     }
 }
 
+fn web_group() -> RouteGroup {
+    let group = RouteGroup::new().prefix("admin/v1").middleware_name("web");
+    #[cfg(feature = "activitylog")]
+    let group = group.middleware(audit::Audit);
+    group
+}
+
 fn api_group() -> RouteGroup {
-    RouteGroup::new()
-        .prefix("admin/v1")
-        .middleware_name("web")
+    web_group()
         .middleware_name("auth")
         .middleware_name("can:admin.access")
 }
@@ -91,6 +98,11 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     }
     router.group_with(api_group(), |router| {
         role_api::routes(router);
+        #[cfg(feature = "activitylog")]
+        router
+            .get("/audit", audit::index)
+            .name("admin.api.audit")
+            .can("admin.audit.view", &[]);
         router.get("/me", me).name("admin.api.me");
         router
             .get("/me/profile", profile::show)

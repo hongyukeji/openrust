@@ -3,27 +3,24 @@ use openrust::{
     contracts::{auth::StatefulGuard as _, session::Session as _},
     database::Value,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::{RouteGroup, Router, RoutingError},
+    routing::{Router, RoutingError},
     support::facades::{Config, Facade, Gate, Url},
 };
 use serde_json::json;
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.group_with(
-        RouteGroup::new().prefix("admin/v1").middleware_name("web"),
-        |router| {
-            router.get("/session", session).name("admin.api.session");
-            router
-                .post("/login", login)
-                .name("admin.api.login")
-                .middleware_name("throttle:10,1");
-            router
-                .post("/logout", logout)
-                .name("admin.api.logout")
-                .middleware_name("auth");
-            Ok(())
-        },
-    )
+    router.group_with(super::web_group(), |router| {
+        router.get("/session", session).name("admin.api.session");
+        router
+            .post("/login", login)
+            .name("admin.api.login")
+            .middleware_name("throttle:10,1");
+        router
+            .post("/logout", logout)
+            .name("admin.api.logout")
+            .middleware_name("auth");
+        Ok(())
+    })
 }
 
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

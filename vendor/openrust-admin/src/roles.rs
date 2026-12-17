@@ -26,6 +26,8 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.roles.manage",
     "admin.users.manage",
     "admin.menus.manage",
+    #[cfg(feature = "activitylog")]
+    "admin.audit.view",
 ];
 
 pub async fn register(app: &Application) -> ProviderResult {

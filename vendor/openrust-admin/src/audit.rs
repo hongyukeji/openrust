@@ -1,0 +1,129 @@
+use openrust::{
+    contracts::http::Middleware,
+    http::{ApiResult, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
+};
+use openrust_activitylog::{Subject, facades::Activitylog};
+use serde_json::{Value, json};
+
+pub(super) struct Audit;
+
+#[derive(Clone)]
+pub(super) struct ActionInfo(pub &'static str, pub Vec<i64>);
+
+async fn identity(request: &mut Request) -> Option<String> {
+    match openrust::auth::user_id(request).await.ok()??.0 {
+        Value::Number(id) => Some(id.to_string()),
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
+impl Middleware for Audit {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            if request.method().is_safe() {
+                return Ok(next.run(request).await);
+            }
+            let route = request.route_name().unwrap_or("admin.api").to_owned();
+            let login = route == "admin.api.login";
+            let mut actor = if login { None } else { identity(request).await };
+            let mut properties = json!({});
+            for name in ["role", "user", "record"] {
+                if let Some(id) = request.route(name).and_then(|v| v.parse::<u64>().ok()) {
+                    properties[name] = json!(id);
+                }
+            }
+            let response = next.run(request).await;
+            if login && response.status().is_success() {
+                actor = identity(request).await;
+            }
+            properties["status"] = json!(response.status().as_u16());
+            if let Some(ActionInfo(name, ids)) = request.parts().extensions.get::<ActionInfo>() {
+                properties["action"] = json!(name);
+                properties["ids"] = json!(ids);
+            }
+            // 业务操作已结束，审计写入失败交给异常报告器，保留原响应。
+            if record(&route, actor, properties).await.is_err() {
+                openrust::report(std::io::Error::other("后台操作审计写入失败"));
+            }
+            Ok(response)
+        })
+    }
+}
+
+async fn record(
+    route: &str,
+    actor: Option<String>,
+    properties: Value,
+) -> openrust_activitylog::Result<()> {
+    let mut logger =
+        Activitylog::logger().map_err(|_| openrust_activitylog::Error::InvalidConfiguration)?;
+    if let Some(id) = actor {
+        logger.by(Subject::new("user", id)?)?;
+    } else {
+        logger.by_anonymous();
+    }
+    logger
+        .in_log("admin")
+        .event(route)
+        .with_properties(properties)
+        .log(route)
+        .await?;
+    Ok(())
+}
+
+pub(super) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut query = Activitylog::repository()?.query().in_log("admin");
+        if let Some(value) = request.query(Some("before"))? {
+            let before = value
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| *n > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.before(before);
+        }
+        let mut rows = query
+            .limit(21)
+            .get()
+            .await
+            .map_err(|_| openrust::abort(500))?;
+        let next = if rows.len() > 20 {
+            rows.truncate(20);
+            rows.last().and_then(|row| row.id)
+        } else {
+            None
+        };
+        let items: Vec<_> = rows.into_iter().map(summary).collect();
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"items":items,"next":next})),
+        )
+    })
+}
+
+fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
+    let mut item = json!({
+        "id": row.id,
+        "event": row.event,
+        "actor": row.causer.map(|s| s.id),
+        "created_at": row.created_at,
+    });
+    for name in ["status", "role", "user", "record"] {
+        if let Some(id) = row.properties[name].as_u64() {
+            item[name] = json!(id);
+        }
+    }
+    if let Some(name) = row.properties["action"].as_str() {
+        item["action"] = json!(name);
+    }
+    if let Some(ids) = row.properties["ids"].as_array() {
+        let ids: Vec<_> = ids.iter().filter_map(Value::as_u64).take(100).collect();
+        item["ids"] = json!(ids);
+    }
+    item
+}

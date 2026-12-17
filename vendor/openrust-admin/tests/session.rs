@@ -43,6 +43,12 @@ fn cookie(response: &TestResponse) -> String {
 }
 
 async fn application() -> TestApp {
+    let providers = openrust_admin::package_providers();
+    #[cfg(feature = "activitylog")]
+    let providers = providers
+        .into_iter()
+        .chain(openrust_activitylog::package_providers())
+        .collect();
     let mut app=TestApp::create(|b|b.with_config(|root,_|{
         std::fs::write(root.join("users.sqlite"),[]).unwrap();
         Ok([
@@ -53,7 +59,7 @@ async fn application() -> TestApp {
             ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
         ].into())
-    }).with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<Reports>)).with_providers(openrust_admin::package_providers())).unwrap();
+    }).with_route_files(openrust::foundation::configuration::Routing::default().api(openrust_admin::register::<Reports>)).with_providers(providers)).unwrap();
     app.boot().await.unwrap();
     let db = app
         .app()
@@ -247,6 +253,16 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .as_str()
         .unwrap()
         .to_owned();
+    #[cfg(feature = "activitylog")]
+    app.call(post(
+        "login",
+        &initial,
+        &token,
+        json!({"email":"admin@example.test","password":"wrong-secret"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(401);
     let login = app
         .call(post(
             "login",
@@ -268,7 +284,14 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data.1.resource", "reports");
+        .assert_json_path(
+            if cfg!(feature = "activitylog") {
+                "data.2.resource"
+            } else {
+                "data.1.resource"
+            },
+            "reports",
+        );
     db.statement(
         "DELETE FROM admin_role_permissions WHERE ability='report.view_any'",
         &[],
@@ -279,7 +302,7 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("data", json!([{"resource":"menus","label":"菜单设置"},{"resource":"roles","label":"角色管理"}]));
+        .assert_json_path("data", expected_menus(json!([{"resource":"menus","label":"菜单设置"},{"resource":"roles","label":"角色管理"}]),0));
     let next = login.json()["data"]["csrf_token"]
         .as_str()
         .unwrap()
@@ -295,11 +318,46 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .unwrap();
     app.call(me(&signed_in)).await.unwrap().assert_status(403);
+    #[cfg(feature = "activitylog")]
+    app.call(post(
+        "roles",
+        &signed_in,
+        &next,
+        json!({"name":"private-role"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
     app.call(post("logout", &signed_in, &next, json!({})))
         .await
         .unwrap()
         .assert_status(204);
     app.call(me(&signed_in)).await.unwrap().assert_status(401);
+    #[cfg(feature = "activitylog")]
+    {
+        let rows = db
+            .table("activity_log")
+            .r#where("log_name", "=", "admin")
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 4);
+        for (row, (event, status, actor)) in rows.iter().zip([
+            ("login", 401, None),
+            ("login", 200, Some(1)),
+            ("roles.store", 403, Some(1)),
+            ("logout", 204, Some(1)),
+        ]) {
+            let name = format!("admin.api.{event}");
+            assert_eq!(row.try_get::<String>("event").unwrap(), name);
+            assert_eq!(row.try_get::<String>("description").unwrap(), name);
+            assert_eq!(row.try_get::<Option<i64>>("causer_id").unwrap(), actor);
+            let properties: serde_json::Value =
+                serde_json::from_str(&row.try_get::<String>("properties").unwrap()).unwrap();
+            assert_eq!(properties, json!({"status":status}));
+        }
+    }
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
@@ -307,6 +365,16 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
         .await
         .assert_successful();
     app.artisan(["admin:user", "1"]).await.assert_successful();
+}
+
+fn expected_menus(mut menus: serde_json::Value, position: usize) -> serde_json::Value {
+    if cfg!(feature = "activitylog") {
+        menus
+            .as_array_mut()
+            .unwrap()
+            .insert(position, json!({"resource":"audit","label":"操作日志"}));
+    }
+    menus
 }
 
 struct Client {
@@ -347,6 +415,76 @@ impl Client {
             .unwrap(),
         )
     }
+}
+
+#[tokio::test]
+#[cfg(feature = "activitylog")]
+async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for _ in 0..20 {
+        app.call(admin.request("PATCH", "me/profile", json!({"name":"测试姓名"})))
+            .await
+            .unwrap()
+            .assert_status(204);
+    }
+    db.statement("UPDATE activity_log SET properties='{\"password\":\"hidden\",\"status\":204}',description='sensitive' WHERE id=21",&[]).await.unwrap();
+    db.statement(
+        "INSERT INTO activity_log(log_name,description) VALUES ('other','private')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let first = app
+        .call(admin.request("GET", "audit", json!({})))
+        .await
+        .unwrap();
+    first
+        .assert_ok()
+        .assert_json_path("data.next", 2)
+        .assert_json_path("data.items.0.event", "admin.api.profile.update")
+        .assert_json_path("data.items.0.status", 204);
+    let body = first.json();
+    assert_eq!(body["data"]["items"].as_array().unwrap().len(), 20);
+    for private in ["password", "hidden", "sensitive", "private", "测试姓名"] {
+        assert!(!body.to_string().contains(private));
+    }
+    app.call(admin.request("GET", "audit?before=2", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.items.0.event", "admin.api.login")
+        .assert_json_path("data.next", serde_json::Value::Null);
+    app.call(admin.request("GET", "audit?before=0", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE ability='admin.audit.view'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(admin.request("GET", "audit", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    db.statement("DROP TABLE activity_log", &[]).await.unwrap();
+    app.call(admin.request("PATCH", "me/profile", json!({"name":"保存成功"})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("GET", "me/profile", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.name", "保存成功");
 }
 
 #[tokio::test]
@@ -516,7 +654,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     app.call(admin.request("GET", "menus", json!({})))
         .await
         .unwrap()
-        .assert_json_path("data", &layout["items"]);
+        .assert_json_path("data", expected_menus(layout["items"].clone(), 3));
     app.call(admin.request(
         "PUT",
         "menus",
@@ -530,7 +668,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_json_path(
             "data",
-            json!([{"resource":"reports","label":"月报"},layout["items"][1],layout["items"][2]]),
+            expected_menus(json!([{"resource":"reports","label":"月报"},layout["items"][1],layout["items"][2]]),3),
         );
     assert_eq!(
         db.table("admin_menus")

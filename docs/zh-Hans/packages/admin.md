@@ -39,6 +39,14 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 操作日志 {#audit}
+
+同时启用 `admin` 或 `admin-api` 和 [Activitylog](activitylog.md)，重编后运行 `./artisan migrate`。为需要查看日志的角色授予 `admin.audit.view`。已有管理员可再次运行 `./artisan admin:user 1` 同步新增权限，将 `1` 换成实际用户编号。
+
+后台将经过审计中间件的写请求记录到 `admin` 日志组，包括后台直接登录、退出和业务动作。日志保存路由名、响应状态、已认证的用户编号和可用的目标编号，省略请求正文。宿主登录管线由应用记录。审计写入失败时框架报告异常，保留原请求结果。
+
+在“操作日志”页面查看，或调用 `GET /audit`。`data.items` 按编号倒序返回最多 20 条记录，`created_at` 使用 Unix 毫秒时间戳。若 `data.next` 为 `42`，下一次请求 `GET /audit?before=42`。`null` 表示已到末页。
+
 ## 个人中心 {#profile}
 
 从页头打开个人中心，查看本人的编号、姓名、邮箱、角色和当前权限。默认 `users` 会话可通过 `GET /me/profile` 读取资料，通过 `GET /me` 查询有效权限。`editable` 为 `true` 时，可向 `PATCH /me/profile` 提交 `{"name":"林编辑"}`，成功返回 204。姓名最多 100 个字符。启用 Fortify 或注册 `user-profile-information.update` 路由后，资料在后台只读，请通过应用修改。

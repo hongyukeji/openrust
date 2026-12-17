@@ -206,6 +206,14 @@ def run(root, args):
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
         assert json.loads(request(api + 'me'))['data']['id'] == 1
+        if args.activitylog:
+            audit = json.loads(request(api + 'audit'))['data']
+            if not args.fortify:
+                entry = audit['items'][0]
+                assert entry['event'] == 'admin.api.login' and entry['actor'] == '1' and entry['status'] == 200
+            assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
+        else:
+            request(api + 'audit', 404)
         if args.preview:
             print(base + '/admin', flush=True)
             try:
@@ -215,6 +223,8 @@ def run(root, args):
         with sqlite3.connect(db) as connection:
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
+        if args.activitylog:
+            request(api + 'audit', 403)
         request(api + 'logout', 204, {}, login['csrf_token'])
         request(api + 'me', 401)
     finally:
@@ -228,6 +238,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--activitylog', action='store_true', help='验证后台操作审计和权限撤销')
     parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
     parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')
     parser.add_argument('--preview', type=int)
