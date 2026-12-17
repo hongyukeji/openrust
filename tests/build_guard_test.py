@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from build_guard import Project, STOP_BYTES, launch, run, main, signal_group, lock_file
+from init_full_acceptance import run_artisan
 
 
 class BuildGuardTest(unittest.TestCase):
@@ -294,6 +295,28 @@ class BuildGuardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.project.local(shortcut / 'cargo-target')
 
+
+    def test_artisan_timeout_keeps_output_and_stops_descendants(self):
+        running = self.root / 'running'
+        late = self.root / 'late'
+        grandchild = (
+            'import time; from pathlib import Path; '
+            'Path("running").touch(); time.sleep(6); Path("late").touch()'
+        )
+        script = (
+            'import subprocess, sys, time; from pathlib import Path\n'
+            f'subprocess.Popen([sys.executable, "-c", {grandchild!r}])\n'
+            'while not Path("running").exists(): time.sleep(0.02)\n'
+            'print("installer started", flush=True)\n'
+            'time.sleep(30)'
+        )
+        started = time.monotonic()
+        code, output = run_artisan(self.command(script), self.root, self.env, 4)
+        self.assertIsNone(code)
+        self.assertTrue(running.exists())
+        self.assertIn('installer started', output)
+        time.sleep(max(0, started + 7 - time.monotonic()))
+        self.assertFalse(late.exists())
 
     @unittest.skipUnless(os.name == 'nt', '验证 Windows Job 的后代清理')
     def test_windows_job_stops_grandchild_before_cleanup(self):
