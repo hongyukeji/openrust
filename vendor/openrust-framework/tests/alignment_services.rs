@@ -597,6 +597,64 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
 }
 
 #[cfg(feature = "redis")]
+#[test]
+fn redis_connector_cycle_across_threads_releases_waiters_and_allows_retry() {
+    use openrust::redis::{RedisError, RedisManager, connections::Connection};
+    use std::sync::{Barrier, mpsc};
+
+    let config = openrust::config::Repository::new(
+        [(
+            "database".into(),
+            json!({"redis": {
+                "client": "audit", "left": {"needs":"right"}, "right": {"needs":"left"}
+            }}),
+        )]
+        .into(),
+    );
+    let manager = Arc::new(RedisManager::from_repository(Arc::new(config)));
+    let weak = Arc::downgrade(&manager);
+    let ready = Barrier::new(2);
+    let calls = AtomicUsize::new(0);
+    manager.extend("audit", move |config, _| {
+        // 首轮分别持有两个名称，失败后重新解析依赖时无需再次同步。
+        if calls.fetch_add(1, Ordering::SeqCst) < 2 {
+            ready.wait();
+        }
+        if let Some(name) = config["needs"].as_str() {
+            weak.upgrade().unwrap().connection(name)?;
+        }
+        Ok(Connection::new(
+            redis::Client::open("redis://localhost").unwrap(),
+            Default::default(),
+            String::new(),
+        ))
+    });
+    let (done, results) = mpsc::channel();
+    let threads = ["left", "right"].map(|name| {
+        let manager = manager.clone();
+        let done = done.clone();
+        std::thread::spawn(move || {
+            done.send(manager.connection(name).map(|_| ())).unwrap();
+        })
+    });
+    drop(done);
+    for _ in 0..2 {
+        let result = results
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("循环依赖未解除等待");
+        assert!(matches!(result, Err(RedisError::InvalidConfiguration)));
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    manager.add_connection(
+        "right",
+        openrust::config::redis::ConnectionConfig::new("redis://localhost"),
+    );
+    assert_eq!(manager.connection("left").unwrap().name(), "left");
+}
+
+#[cfg(feature = "redis")]
 #[tokio::test]
 async fn redis_shared_connection_recovers_from_timeout_and_idle_disconnect() {
     use openrust::redis::{Value, connections::Connection};
