@@ -1,5 +1,54 @@
 use super::{ValidationResult, Value, standard_rules};
-use std::{net::IpAddr, sync::Arc};
+use std::{collections::HashSet, net::IpAddr, sync::Arc};
+
+fn collection_passes(name: &str, parameters: &[String], value: &Value) -> bool {
+    if !value.is_array() && !value.is_object() {
+        return false;
+    }
+    let has_key = |key: &String| match value {
+        Value::Array(items) => {
+            super::form_value::list_index(key).is_some_and(|index| index < items.len())
+        }
+        Value::Object(items) => items.contains_key(key),
+        _ => false,
+    };
+    match name {
+        "allowed_keys" | "array_keys" => match value {
+            Value::Array(items) => {
+                items.len() <= parameters.len()
+                    && parameters
+                        .iter()
+                        .filter_map(|key| super::form_value::list_index(key))
+                        .filter(|&index| index < items.len())
+                        .collect::<HashSet<_>>()
+                        .len()
+                        == items.len()
+            }
+            Value::Object(items) => {
+                let allowed: HashSet<_> = parameters.iter().collect();
+                items.keys().all(|key| allowed.contains(key))
+            }
+            _ => false,
+        },
+        "required_keys" | "required_array_keys" => parameters.iter().all(has_key),
+        "in_array_keys" => parameters.iter().any(has_key),
+        _ => parameters.iter().all(|needle| {
+            let matches = |item: &Value| {
+                if name == "contains" {
+                    crate::support::php_loose_string_value_equal(needle, item)
+                } else {
+                    item.as_str() == Some(needle.as_str())
+                }
+            };
+            let found = match value {
+                Value::Array(items) => items.iter().any(matches),
+                Value::Object(items) => items.values().any(matches),
+                _ => false,
+            };
+            found == (name == "contains")
+        }),
+    }
+}
 
 /// 无字段依赖的规则复用现有校验时机、空值处理与消息格式化。
 #[derive(Clone)]
@@ -399,45 +448,7 @@ impl ScalarRule {
                         })
                 }
             }
-            Self::Array { name, parameters } => {
-                let entries: Option<Vec<_>> = match value {
-                    Value::Array(items) => Some(
-                        items
-                            .iter()
-                            .enumerate()
-                            .map(|(key, value)| (key.to_string(), value))
-                            .collect(),
-                    ),
-                    Value::Object(items) => Some(
-                        items
-                            .iter()
-                            .map(|(key, value)| (key.clone(), value))
-                            .collect(),
-                    ),
-                    _ => None,
-                };
-                entries.is_some_and(|entries| match *name {
-                    "allowed_keys" | "array_keys" => {
-                        entries.iter().all(|(key, _)| parameters.contains(key))
-                    }
-                    "required_keys" | "required_array_keys" => parameters
-                        .iter()
-                        .all(|key| entries.iter().any(|(candidate, _)| candidate == key)),
-                    "in_array_keys" => parameters
-                        .iter()
-                        .any(|key| entries.iter().any(|(candidate, _)| candidate == key)),
-                    "contains" => parameters.iter().all(|needle| {
-                        entries.iter().any(|(_, value)| {
-                            crate::support::php_loose_string_value_equal(needle, value)
-                        })
-                    }),
-                    _ => parameters.iter().all(|needle| {
-                        !entries
-                            .iter()
-                            .any(|(_, value)| value.as_str() == Some(needle.as_str()))
-                    }),
-                })
-            }
+            Self::Array { name, parameters } => collection_passes(name, parameters, value),
             Self::Case(name) => value.as_str().is_some_and(|text| {
                 text == if *name == "lowercase" {
                     crate::support::Str::lower(text)

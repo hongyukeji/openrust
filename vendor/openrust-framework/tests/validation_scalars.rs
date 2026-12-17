@@ -325,9 +325,28 @@ async fn ulid_rule_accepts_only_the_fixed_alphabet_and_timestamp_prefix() {
 }
 
 #[tokio::test]
+async fn unexpected_collection_keys_fit_the_message_budget() {
+    let mut validator = Factory::default()
+        .make(
+            Data::new(json!({"value": vec![false; 1000]})).unwrap(),
+            RuleSet::parse([("value", "array_keys:0,1")]).unwrap(),
+            [("value.array_keys".into(), ":unexpected".into())].into(),
+            Default::default(),
+        )
+        .unwrap();
+    assert!(!validator.passes().await.unwrap());
+    let message = validator.errors().first(Some("value"), None);
+    assert!(message.starts_with("2, 3, 4, "));
+    assert!((4092..=4096).contains(&message.len()));
+    assert!(!message.ends_with(", "));
+}
+
+#[tokio::test]
 async fn array_rules_distinguish_key_presence_and_strict_value_exclusion() {
     for (value, rule, expected) in [
         (json!([null, false]), "array_keys:0,1", true),
+        (json!([null, false]), "array_keys:0,0,2", false),
+        (json!([null, false]), "required_array_keys:01", false),
         (json!([null, false]), "array_keys:0", false),
         (json!({"01": null}), "array_keys:1", false),
         (json!({"a.b": null}), "required_array_keys:a.b", true),

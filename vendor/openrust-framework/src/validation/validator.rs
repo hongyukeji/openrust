@@ -1564,21 +1564,40 @@ impl Validator {
                                 .extend(message_cases("values", &values, ", "));
                         }
                         if matches!(rule.name(), "allowed_keys" | "array_keys") {
-                            let keys: Vec<_> = match value {
-                                Value::Object(items) => items.keys().cloned().collect(),
-                                Value::Array(items) => {
-                                    (0..items.len()).map(|key| key.to_string()).collect()
+                            let allowed: std::collections::HashSet<_> =
+                                parameters.iter().map(String::as_str).collect();
+                            let mut unexpected = String::new();
+                            let mut first = true;
+                            let mut append = |key: &str| {
+                                const LIMIT: usize = 4096;
+                                if allowed.contains(key) {
+                                    return true;
                                 }
-                                _ => Vec::new(),
+                                let text = self
+                                    .display_value(attribute, Some(&Value::String(key.to_owned())));
+                                if first {
+                                    first = false;
+                                    unexpected.push_str(&text[..text.floor_char_boundary(LIMIT)]);
+                                } else if unexpected.len() + 2 + text.len() <= LIMIT {
+                                    unexpected.push_str(", ");
+                                    unexpected.push_str(&text);
+                                } else {
+                                    return false;
+                                }
+                                unexpected.len() < LIMIT && text.len() <= LIMIT
                             };
-                            let unexpected: Vec<_> = keys
-                                .into_iter()
-                                .filter(|key| !parameters.contains(key))
-                                .map(|key| self.display_value(attribute, Some(&Value::String(key))))
-                                .collect();
+                            match value {
+                                Value::Object(items) => {
+                                    items.keys().all(|key| append(key));
+                                }
+                                Value::Array(items) => {
+                                    (0..items.len()).all(|index| append(&index.to_string()));
+                                }
+                                _ => {}
+                            }
                             failure.replacements.extend(message_cases(
                                 "unexpected",
-                                &[unexpected.join(", ")],
+                                &[unexpected],
                                 "",
                             ));
                         }
