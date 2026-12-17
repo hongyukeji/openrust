@@ -2,6 +2,9 @@
 
 ## 2026-12-17 macOS HTTP 与会话复验
 
+- `0fe345464` 的 SQLite 触发器分别拒绝连续轮换中的删除和插入，两种失败均返回 500 且不签发会话 Cookie。删除失败时原身份数据仍可读取，删除成功后插入失败则原 Cookie 只能得到空会话。`6053200c3` 的 `session_database` 分别接入 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，确认缺失记录返回空，未加密身份 JSON 与无效 UTF-8 均丢弃身份，旧请求保存不会恢复已删除行，缺表时返回存储错误。
+- `b00fe64c2` 的 `typed_session` 通过数组与 MySQL 会话验证入口地址和查询参数跨 AJAX、预取及预验证请求保留。`typed_redirect_navigation` 另验同源 Referer 和会话回退。`040b30152` 的 `package_assets` 默认 9 项、MiniJinja 12 项通过，两个引擎均输出正确转义的 CSRF 隐藏字段并关闭自动填充。无会话或切换应用时辅助函数报错，返回原应用后令牌可用。
+- `103a29173` 对照 Laravel Rust v0.3.0 `src/testing/response.rs`，计数失败区分路径不存在、不可计数及数量不符，保留分段字段名。`test_response_assertions` 39 项、`test_response_json_matches` 9 项通过，覆盖空路径、空键、带点键、嵌套结构、重复项和片段。`axum_extractors`、`controller_resource_middleware`、`middleware_exclusions`、`middleware_functions`、`middleware_lifecycle` 共 12 项通过。
 - `9835ed0d9` 在数组会话中以三个独立 Cookie 模拟两个账号、三台设备。当前设备因载荷超限保存失败时返回 500，不签发新会话 Cookie，三个原 Cookie 都能读回身份。使用原 Cookie 成功重试后，只有同账号的另一台设备失效。`session_devices` 默认 4 项通过，三库复验的 3 项在这条新用例之前运行。
 - `18f6e5b71`、`ac769a101` 的 `session_http` 默认套件 19 项通过。SQLite 的主库与读库使用不同文件，开启 `sticky` 和百分之百回收。路由读取读库标记，主库触发器验证保存先于回收。预验证不增删会话。删除被拒绝时 HTTP 仍返回 200，`session:garbage-collect` 退出 1，移除故障后重试成功并删除过期行。
 - `router_groups`、`typed_request_validation`、`implicit_route_model`、`testing_request_attachments`、`test_response_auth`、`test_response_assertions`、`package_assets`、`native_errors_registration`、`session_http`、`validation_password_input` 默认组合共 100 项通过。另验 `auth_assertions`、`testing_request_identity`、`testing_request_cookies`、`request_route_limits` 和 `alignment_http`。默认运行中按环境提前返回的数据库分支另行验收。
