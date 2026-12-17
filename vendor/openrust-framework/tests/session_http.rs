@@ -811,6 +811,76 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 }
 
 #[tokio::test]
+async fn cookie_sessions_report_the_exact_plaintext_boundary_in_production() {
+    use openrust::{
+        foundation::configuration::ReportDecision,
+        session::Session,
+        testing::{MakesHttpRequests, TestApp},
+    };
+    let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = reports.clone();
+    let mut fixture = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([
+            ("app".into(), json!({"env":"production","debug":false,"locale":"en","key":"a".repeat(32)})),
+            ("session".into(), json!({"driver":"cookie","cookie":"boundary","lottery":[0,100]})),
+        ].into())).with_exceptions(move |exceptions| {
+            exceptions.reportable_all(move |error| {
+                captured.lock().unwrap().push(error.shared().unwrap().to_string());
+                ReportDecision::Stop
+            });
+        }).with_route_files(Routing::default().web(|router: &mut openrust::routing::Router| {
+            router.get("/boundary", |session: Session| async move {
+                session.put("padding", session.get::<String>("padding").unwrap_or_default());
+                "saved"
+            });
+            router.get("/resume", |session: Session| async move {
+                session.pull::<String>("padding").map_or(0, |value| value.len()).to_string()
+            });
+            Ok(())
+        }))
+    }).unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let initial = MakesHttpRequests::get(app, "/boundary").await;
+    let overhead = initial.assert_ok().cookie("boundary").unwrap().len();
+    assert!(reports.lock().unwrap().is_empty());
+    for length in [4096, 4097] {
+        let response = MakesHttpRequests::get(app, "/boundary")
+            .with_session(json!({"padding":"x".repeat(length-overhead)}))
+            .await;
+        response
+            .assert_ok()
+            .assert_content("saved")
+            .assert_cookie_present("XSRF-TOKEN");
+        let messages = std::mem::take(&mut *reports.lock().unwrap());
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        if length == 4096 {
+            let payload = response.cookie("boundary").unwrap();
+            assert_eq!(payload.len(), length);
+            assert!(messages[0].contains("加密会话 Cookie"), "{messages:?}");
+            MakesHttpRequests::get(app, "/resume")
+                .with_cookies_from(&response)
+                .await
+                .assert_ok()
+                .assert_content((length - overhead).to_string());
+            // 尾随空格仍是有效 JSON，只改变入站明文的字节数。
+            MakesHttpRequests::get(app, "/resume")
+                .cookie("boundary", format!("{payload} "))
+                .await
+                .assert_ok()
+                .assert_content("0");
+            assert!(reports.lock().unwrap().is_empty());
+        } else {
+            response.assert_cookie_missing("boundary");
+            assert!(
+                messages[0].contains("明文会话 Cookie 为 4097 字节"),
+                "{messages:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn cookie_sessions_reject_over_budget_headers_and_session_blocking() {
     let root = tempfile::tempdir().unwrap();
     for (driver, action) in [
