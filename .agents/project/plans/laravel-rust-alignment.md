@@ -4,7 +4,7 @@
 
 2026-12-02 核对 OpenRust `24b74d4c597f11bfeecfe14f04d91bbdf2815431`、Laravel Rust 应用骨架 v0.1.2 与框架 v0.1.3。具体提交与 PHP 补充版本见[固定上游版本](laravel-rebuild-baseline.md)。本轮核对了上游目录、公开模块与 feature、本地装配入口、根 Cargo feature 及最新交接。下表给出工程起点与已有证据。具体接口是否等价、哪些需要开发，由相应批次按所属类型、实际消费者和测试逐项裁决。
 
-固定上游源码与当前 OpenRust 支持的最低 Rust 版本分别为 1.99 和 1.95。借鉴上游时按本仓 `rust-version` 验证。遇到依赖或语言能力差异，记录约束与可验证的 Rust 适配方案。参见[项目规范](../conventions.md#上游参考)和[验收清单](../conventions.md#验收清单)。
+固定上游源码与当前 OpenRust 的最低 Rust 版本均为 1.99。按本仓 `rust-version` 验证。遇到依赖或语言能力差异，记录约束与可验证的 Rust 适配方案。参见[项目规范](../conventions.md#上游参考)和[验收清单](../conventions.md#验收清单)。
 
 ## 核心功能首轮核对
 

@@ -31,7 +31,7 @@
 
 - **交付对象：** 将框架与根应用编译成可独立运行的发布包；Rust 配置、路由及迁移注册随应用编译，运行时模板和静态资源随包分发。明确编译特性与外部服务前置，不把包生成视为所有扩展已安装或已验收。
 - **目标矩阵：** Linux、Windows、macOS 各覆盖 x86_64 与 ARM64，共六个平台，优先使用目标系统与架构的原生 Runner。实施时重新核实 GitHub Runner 可用性、预览限制、Rust 工具链和系统依赖；明确 Linux glibc、最低操作系统及 Windows 运行库要求，不承诺所有系统版本通用。
-- **触发与构建：** 第一阶段只提供手动 workflow_dispatch，选择源码版本并固定提交、工具链与 Cargo.lock，沿用 `cargo +1.95.0 build --locked --release --features standalone --bin main` 的现有基线；工具链版本在实施时按项目最低支持版本核定。各平台独立报告结果。
+- **触发与构建：** 第一阶段提供手动 `workflow_dispatch`，选择源码版本并固定提交、工具链与 Cargo.lock。按候选源码的最低支持版本核定工具链，当前命令为 `cargo +1.99.0 build --locked --release --features standalone --bin main`。各平台独立报告结果。
 - **包内容：** 可执行文件（Windows 为 main.exe）、必要 resources/views 与 public 资源、所需空 storage 目录、.env.example、许可证、运行说明及包含版本／提交／平台／编译特性的 build-info.json。排除生产 .env、密钥、凭据、数据库、日志、缓存和无关源码。
 - **产物验收：** 在源码目录外从最终包目录运行 Artisan list／inspire、启动应用、请求首页和 /up、读取模板／静态资源、验证可写目录、关停及动态库依赖。测试环境隔离，不连接生产服务；数据库验收沿用项目日常 PostgreSQL 18 规则，其他驱动按发布矩阵验证。失败平台明确标红，不作为已验收发布包上传。
 - **命名与下载：** Linux／macOS 使用 tar.gz，Windows 使用 zip；命名为 openrust-<版本>-<系统>-<架构>，生成 SHA256SUMS。手动构建产物上传 Actions Artifacts，设置较短保留期并核定存储成本；缓存按平台和依赖隔离，不缓存敏感数据。
