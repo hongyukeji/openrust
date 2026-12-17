@@ -805,9 +805,79 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
         })
         .await;
+    Box::pin(verify_held_wakeup(&mut app, worker)).await;
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
+
+    async fn verify_held_wakeup(app: &mut TestApp, worker: [&str; 5]) {
+        for cancel in [false, true] {
+            let (id, lease) = app
+                .app()
+                .scope(async {
+                    let id = DelayedWorkflow.start().await.unwrap();
+                    let store = workflow::store().await.unwrap();
+                    let Claim::Claimed { lease, .. } =
+                        store.claim(id, Duration::from_secs(60)).await.unwrap()
+                    else {
+                        panic!("首个 Worker 无法取得工作流租约");
+                    };
+                    expose_one_job().await;
+                    (id, lease)
+                })
+                .await;
+            app.artisan(worker).await.assert_successful();
+            let deadline = app
+                .app()
+                .scope(async {
+                    let store = workflow::store().await.unwrap();
+                    assert_eq!(
+                        store.find(id).await.unwrap().unwrap().status,
+                        Status::Running
+                    );
+                    assert!(store.entries(id).await.unwrap().is_empty());
+                    let now = workflow::now();
+                    let deadline = now.checked_add(Duration::from_secs(300)).unwrap();
+                    if cancel {
+                        assert!(store.cancel(id, None, now).await.unwrap());
+                    } else {
+                        assert!(
+                            store
+                                .release(
+                                    id,
+                                    &lease,
+                                    Outcome::Waiting {
+                                        wake_at: Some(deadline)
+                                    },
+                                    now
+                                )
+                                .await
+                                .unwrap()
+                        );
+                    }
+                    // 租约冲突只产生一条重试。让它提前到达，验证原排期已经失效。
+                    expose_one_job().await;
+                    deadline
+                })
+                .await;
+            app.artisan(worker).await.assert_successful();
+            app.app()
+                .scope(async {
+                    let store = workflow::store().await.unwrap();
+                    let run = store.find(id).await.unwrap().unwrap();
+                    if cancel {
+                        assert_eq!(run.status, Status::Cancelled);
+                    } else {
+                        assert_eq!(run.status, Status::Waiting);
+                        assert_eq!(run.wake_at, Some(deadline));
+                    }
+                    assert!(store.entries(id).await.unwrap().is_empty());
+                    assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+                    assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+                })
+                .await;
+        }
+    }
 }
 
 #[tokio::test]

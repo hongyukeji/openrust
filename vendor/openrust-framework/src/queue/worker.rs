@@ -637,7 +637,8 @@ impl Worker {
         )
         .run(
             async {
-                let result = self.process_attempt(job, options, attempt, signals).await;
+                // 任务可能在当前 Worker 内再次入队，避免观测层内嵌整个尝试过程。
+                let result = Box::pin(self.process_attempt(job, options, attempt, signals)).await;
                 (result, attempt.timed_out)
             },
             |(result, timed_out)| {
