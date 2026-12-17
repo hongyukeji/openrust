@@ -1994,6 +1994,8 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
     ];
     let visible = json!({"type":"response.output_text.delta","delta":"visible"});
     let mut replies = vec![sse(std::slice::from_ref(&rate_limit)), sse(&[rate_limit])];
+    let bare = ("text/event-stream", "event: error\ndata: {\"code\":\"rate_limit_exceeded\",\"message\":\"private xAI detail\"}\n\n".to_owned());
+    replies.extend([bare.clone(), bare]);
     for (error, _) in &failures {
         let mut error = error.clone();
         error["message"] = "private xAI detail".into();
@@ -2021,7 +2023,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         "chat/completions",
         "authorization",
         "Bearer fixture-key",
-        vec![backup.clone(), backup],
+        vec![backup; 4],
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -2031,7 +2033,7 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
             .with_route_files(Routing::default().web(|| {
                 Route::get("/xai-errors", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    for with_tools in [false, true] {
+                    for with_tools in [false, true, false, true] {
                         let mut prompt = agent("").with_providers([
                             ProviderTarget::new("xai"),
                             ProviderTarget::new("deepseek"),
@@ -2100,8 +2102,8 @@ async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult
         ),
     )?;
     app.get("/xai-errors").await?.assert_ok();
-    assert_eq!(requests.await?.len(), 11);
-    assert_eq!(backup_requests.await?.len(), 2);
+    assert_eq!(requests.await?.len(), 13);
+    assert_eq!(backup_requests.await?.len(), 4);
     Ok(())
 }
 
@@ -2512,7 +2514,9 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
     });
     let mut unclassified = partial.clone();
     unclassified["choices"][0]["error"] = Value::Null;
-    let replies = [top_level, partial, unclassified]
+    let invalid_key =
+        json!({"error":{"code":"invalid_api_key","message":"private upstream detail"}});
+    let replies = [top_level, partial, unclassified, invalid_key]
         .into_iter()
         .flat_map(|body| {
             let reply = ("application/json", body.to_string());
@@ -2537,6 +2541,7 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
                         AiError::ProviderAuthenticationFailed,
                         AiError::ProviderStatus(400),
                         AiError::InvalidResponse,
+                        AiError::ProviderAuthenticationFailed,
                     ] {
                         for with_tools in [false, true] {
                             let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -2564,7 +2569,7 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
     )?;
     app.get("/openrouter-body-error").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 6);
+    assert_eq!(requests.len(), 8);
     for (index, request) in requests.iter().enumerate() {
         assert_eq!(request.get("tools").is_some(), index % 2 == 1);
     }
@@ -2575,34 +2580,46 @@ async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
 async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> TestResult {
     use futures_util::StreamExt;
 
-    const CASES: [(u16, AiError); 5] = [
-        (429, AiError::ProviderRateLimited),
-        (503, AiError::ProviderOverloaded(503)),
-        (402, AiError::ProviderInsufficientCredits(402)),
-        (401, AiError::ProviderAuthenticationFailed),
-        (400, AiError::ProviderStatus(400)),
-    ];
-    let replies = CASES
+    fn cases() -> [(Value, AiError); 10] {
+        [
+            (json!(429), AiError::ProviderRateLimited),
+            (json!(503), AiError::ProviderOverloaded(503)),
+            (json!(402), AiError::ProviderInsufficientCredits(402)),
+            (json!(401), AiError::ProviderAuthenticationFailed),
+            (json!(400), AiError::ProviderStatus(400)),
+            (json!("rate_limit_exceeded"), AiError::ProviderRateLimited),
+            (
+                json!("insufficient_quota"),
+                AiError::ProviderInsufficientCredits(429),
+            ),
+            (
+                json!("invalid_api_key"),
+                AiError::ProviderAuthenticationFailed,
+            ),
+            (json!("invalid_request_error"), AiError::ProviderStatus(400)),
+            (json!("unknown_fixture_error"), AiError::InvalidResponse),
+        ]
+    }
+    let replies = cases()
         .iter()
         .flat_map(|(code, _)| {
             let output =
                 json!({"model":"fixture","choices":[{"index":0,"delta":{"content":"partial"}}]});
             let error = json!({"code":code,"message":"private upstream detail"});
             let choice = json!({"index":0,"delta":{"content":""},"finish_reason":"error"});
-            [
-                json!({"model":"fixture","error":error,"choices":[choice]}),
-                json!({"model":"fixture","error":error,"choices":[choice]}),
-                json!({"model":"fixture","choices":[{"index":0,"delta":{"content":""},
-                    "finish_reason":"error","error":error}]}),
-                json!({"model":"fixture","choices":[{"index":0,"delta":{"content":""},
-                    "finish_reason":"error","error":error}]}),
-            ]
-            .map(|failure| {
-                (
-                    "text/event-stream",
-                    format!("data: {output}\n\ndata: {failure}\n\ndata: [DONE]\n\n"),
-                )
-            })
+            let top = json!({"model":"fixture","error":error,"choices":[choice]});
+            let nested = json!({"model":"fixture","choices":[{"index":0,"delta":{"content":""},
+                "finish_reason":"error","error":error}]});
+            [("", top), ("", nested), ("event: error\n", error)]
+                .into_iter()
+                .flat_map(move |(event, failure)| {
+                    let body =
+                        format!("data: {output}\n\n{event}data: {failure}\n\ndata: [DONE]\n\n");
+                    [
+                        ("text/event-stream", body.clone()),
+                        ("text/event-stream", body),
+                    ]
+                })
         })
         .collect();
     let (url, server) = http_fixture(
@@ -2619,8 +2636,8 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
             .with_config(support::config)
             .with_route_files(Routing::default().web(|| {
                 Route::get("/openrouter-stream-error", || async {
-                    for (_, expected) in CASES {
-                        for with_tools in [false, true, false, true] {
+                    for (_, expected) in cases() {
+                        for with_tools in [false, true].into_iter().cycle().take(6) {
                             let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                             let mut prompt = agent("").with_providers([
                                 ProviderTarget::new("openrouter"),
@@ -2660,7 +2677,7 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
     )?;
     app.get("/openrouter-stream-error").await?.assert_ok();
     let requests = server.await?;
-    assert_eq!(requests.len(), 20);
+    assert_eq!(requests.len(), cases().len() * 6);
     for (index, request) in requests.iter().enumerate() {
         assert_eq!(request["stream"], true);
         assert_eq!(request.get("tools").is_some(), index % 2 == 1);

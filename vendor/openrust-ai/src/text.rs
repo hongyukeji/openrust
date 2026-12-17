@@ -2147,9 +2147,22 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
     if openai_credit_error(error) {
         return AiError::ProviderInsufficientCredits(429);
     }
-    let numeric = chat_error(error);
-    if numeric != AiError::InvalidResponse {
-        return numeric;
+    chat_error(error)
+}
+
+pub(crate) fn chat_error(error: &Value) -> AiError {
+    if let Some(status) = error["code"]
+        .as_u64()
+        .and_then(|code| u16::try_from(code).ok())
+        .filter(|status| (400..600).contains(status))
+    {
+        if status == 429 && openai_credit_error(error) {
+            return AiError::ProviderInsufficientCredits(status);
+        }
+        return provider_status_error(status);
+    }
+    if openai_credit_error(error) {
+        return AiError::ProviderInsufficientCredits(429);
     }
     ["code", "type"]
         .into_iter()
@@ -2162,20 +2175,6 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
             _ => None,
         })
         .unwrap_or(AiError::InvalidResponse)
-}
-
-pub(crate) fn chat_error(error: &Value) -> AiError {
-    let Some(status) = error["code"]
-        .as_u64()
-        .and_then(|code| u16::try_from(code).ok())
-        .filter(|status| (400..600).contains(status))
-    else {
-        return AiError::InvalidResponse;
-    };
-    if status == 429 && openai_credit_error(error) {
-        return AiError::ProviderInsufficientCredits(status);
-    }
-    provider_status_error(status)
 }
 
 pub(crate) fn chat_completion_error(response: &Value) -> Option<AiError> {

@@ -442,11 +442,11 @@ impl StreamableAgentResponse {
             let mut anthropic_blocks = (protocol == TextEndpoint::Messages && replay_scope.is_some())
                 .then(crate::native_tool_stream::AnthropicReplayBlocks::default);
             while let Some(frame) = source.next().await {
-                let data = frame.map_err(|error| match error {
+                let frame = frame.map_err(|error| match error {
                     EventStreamError::Transport(error) => transport_error(error),
                     _ => AiError::InvalidResponse,
-                })?.data;
-                let part = protocol.decode(&data, xai)?;
+                })?;
+                let part = protocol.decode(&frame.data, xai, frame.event == "error")?;
                 if let Some(model) = part.model {
                     resolved_model = Some(model);
                 }
@@ -731,8 +731,8 @@ struct Part {
 }
 
 impl TextEndpoint {
-    fn decode(self, data: &str, xai: bool) -> AiResult<Part> {
-        if data == "[DONE]" && matches!(self, Self::ChatCompletions) {
+    fn decode(self, data: &str, xai: bool, error_event: bool) -> AiResult<Part> {
+        if !error_event && data == "[DONE]" && matches!(self, Self::ChatCompletions) {
             return Ok(Part {
                 done: true,
                 ..Default::default()
@@ -753,6 +753,9 @@ impl TextEndpoint {
                 if let Some(error) = crate::text::chat_completion_error(&value) {
                     return Err(error);
                 }
+                if error_event {
+                    return Err(crate::text::chat_error(&value));
+                }
                 let usage = &value["usage"];
                 let choice = &value["choices"][0];
                 if choice["delta"]["refusal"]
@@ -770,6 +773,9 @@ impl TextEndpoint {
                 })
             }
             Self::Responses => {
+                if error_event {
+                    return Err(crate::text::responses_stream_error(&value));
+                }
                 let response = &value["response"];
                 let usage = &response["usage"];
                 let model = string(&response["model"]);
