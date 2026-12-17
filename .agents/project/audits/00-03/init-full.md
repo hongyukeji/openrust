@@ -1,5 +1,7 @@
 # Artisan 完整初始化验收
 
+P0-07 在 Windows x64 使用 `e91fb9f81` 的 Rust 1.99.0 默认程序，从干净 Git 归档运行 `artisan install:full --no-interaction`。不匹配的数据库驱动、未获确认的生产迁移、缺少 MySQL 配置、缺少 Redis 配置以及 MySQL 拒连均按预期退出 1。每个用例后，81 个受检文件的 SHA-256 与基线一致，`.env` 和 OAuth 密钥均未生成。拒连用例的输出未包含夹具凭据。生产确认用例显式提供形式有效的 MySQL 与 Redis 配置，以到达确认检查。守卫 `rel-win-full-failure-e91`，日志 `target/tmp/rel-win-p0-04-e91fb9f81/full-failures-retry.log`。
+
 P0-06／P0-07 在 Windows x64 使用 `e91fb9f81` 的 Rust 1.99.0 默认程序，经守卫 `rel-win-full-plan-e91` 执行 `artisan install:list` 和 `artisan install:full --dry-run`。默认清单的 43 个官方扩展均报告未启用。完整预览列出 48 个入口，覆盖官方清单，其中 Sanctum 由 `api` 入口装配。预览确认 MySQL 与 Redis 后端选择。命令退出 0，复核 `Cargo.toml`、`Cargo.lock`、启动入口和路由等六个文件与 Git 归档字节一致，环境文件和 OAuth 密钥均未生成。证据位于 `target/tmp/rel-win-p0-04-e91fb9f81/{full-list,full-plan,full-plan-verification}.log`。最终候选的实际安装与重编译继续按发布矩阵验收。
 
 P0-07 在 Windows x64 用 `05a6858e4` 和 `803ba3d61` 的 Rust 1.99.0 默认独立 ZIP 验证待执行迁移和备份恢复。旧程序通过 Artisan 将隔离 SQLite 回退至前两条迁移，然后写入测试用户并备份。新程序执行 `migrate --force` 创建 `jobs`、`job_batches` 和 `failed_jobs`，迁移账本增至三条，重跑不增加记录，数据库 Worker 正常退出。恢复备份后，旧程序再次成功启动，账本恢复为两条，队列表随备份状态移除。各阶段测试用户和 `.env` 字节相同，HTTP 与 Ctrl+C 关停均通过。基线和恢复阶段使用同步队列。两个制品包含相同的迁移源码，本次覆盖已有待执行迁移及备份恢复。守卫 `rel-win-x64-schema-05a6-to-803`，证据位于 `target/tmp/rel-win-x64-803ba3d61/{verify_schema_upgrade.py,schema-upgrade.log}`。

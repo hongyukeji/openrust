@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-07 的 Windows x64 完整安装已复验五种预检失败，所有受检文件均与基线一致。见[完整安装账本](audits/00-03/init-full.md)。
+
 P0-06／P0-07 的 Windows x64 默认程序已复验 43 个官方扩展的初始状态与完整安装预览。预览涵盖全部官方扩展，启动入口、路由、Cargo 清单及锁文件与 Git 归档一致。见[完整安装账本](audits/00-03/init-full.md)。
 
 P0-10 的 `803ba3d61` Windows x64 默认独立 ZIP 在中文及空格路径下通过解包、搬迁与完整运行冒烟。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
