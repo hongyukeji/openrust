@@ -1744,6 +1744,45 @@ fn app(root: &Path) -> Application {
 }
 
 #[tokio::test]
+async fn ses_transports_resolve_independently_without_credentials_or_network_access() {
+    use openrust::mail::{MailError, MailManager};
+    let root = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let mut app = Application::configure_at(root.path().into()).create();
+    app.boot().await.unwrap();
+    let manager = app.make::<MailManager>().await.unwrap();
+    for (kind, enabled) in [
+        ("ses", cfg!(feature = "ses")),
+        ("ses-v2", cfg!(feature = "sesv2")),
+    ] {
+        app.config()
+            .unwrap()
+            .set(
+                &format!("mail.mailers.{kind}"),
+                json!({"transport":kind,"endpoint":endpoint}),
+            )
+            .unwrap();
+        match manager.mailer(Some(kind)) {
+            Ok(_) => assert!(enabled, "{kind}"),
+            Err(MailError::Transport { source }) if !enabled => {
+                assert!(
+                    source.to_string().contains("未编译")
+                        || source.to_string().contains("Unsupported mail transport"),
+                    "{kind}: {source}"
+                );
+            }
+            Err(error) => panic!("{kind}: {error:?}"),
+        }
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 #[cfg(feature = "ses")]
 async fn mail_provider_adapters_and_composites_use_the_configured_transports() {
     use axum::{Router, extract::State, http::HeaderMap, response::IntoResponse, routing::post};
@@ -2107,11 +2146,14 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
             .unwrap(),
     )
     .unwrap();
-    assert!(
-        mime.lines()
-            .any(|line| line == "From: Fixture Sender <sender@example.test>"),
-        "{mime}"
-    );
+    let headers = mime.split_once("\r\n\r\n").unwrap().0;
+    let mut senders = headers
+        .lines()
+        .filter_map(|line| line.strip_prefix("From: "));
+    let sender: lettre::message::Mailbox = senders.next().unwrap().parse().unwrap();
+    assert_eq!(sender.name.as_deref(), Some("Fixture Sender"));
+    assert_eq!(sender.email.to_string(), "sender@example.test");
+    assert!(senders.next().is_none());
     assert!(mime.contains("Order receipt") && !mime.contains("blind@example.test"));
     let (path, headers, raw) = &requests[1];
     let raw = std::str::from_utf8(raw).unwrap();

@@ -35,6 +35,8 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 
 ## 2026-12-17 macOS 可选扩展依赖边界
 
+在 `b9c7e360e` 上验证 `openrust-framework` 的 `optional_drivers` 和 `mail_notifications`。默认配置未启用 S3、Redis、SQS、DynamoDB 时，直接解析返回不支持的驱动或操作，显式注册 DynamoDB 存储时启动返回 `BootstrapError::Cache`。回环监听器未收到连接。`ses_transports_resolve` 在默认、`ses`、`sesv2` 和 `ses,sesv2` 四个组合通过。单开各自通过一项回环投递，两者同时启用通过两项投递。SESv2 原始 MIME 发件人用 `lettre` 核对唯一头、显示名称与邮箱地址，接受带引号的显示名称。
+
 `e87dee5d3` 后通过守卫运行 `cargo test --locked -p openrust --features grpc --test grpc`，5 项通过，子进程入口由父测试调用。覆盖安装注册、端口冲突、关停释放端口、HTTP 和 Artisan 具名客户端、双向 TLS 与拦截器。
 
 单开 DynamoDB 运行 `cargo test --locked -p openrust --features dynamodb --test cache --no-run`，再将测试可执行文件绝对路径传给 `python3 -B tests/dynamodb_acceptance.py`。隔离 DynamoDB Local 内存表通过默认及自定义字段 2 项，包含批量读写、过期、计数器、锁和 Artisan 清理。回环端点另通过 1 项，核对部分失败只重试未处理键，持续限流的写入共请求七次。未访问托管 AWS 服务。
