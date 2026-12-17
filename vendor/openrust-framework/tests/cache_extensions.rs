@@ -10,6 +10,99 @@ use openrust::{
     testing::TestApp,
 };
 use serde_json::json;
+use std::time::Duration;
+
+async fn named_store() -> (TestApp, cache::TypedRepository) {
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([(
+                "cache".into(),
+                json!({"default":"local","stores":{"local":{"driver":"array"}}}),
+            )]
+            .into())
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let store = app
+        .app()
+        .scope(async { cache::store("local").unwrap() })
+        .await;
+    (app, store)
+}
+
+#[tokio::test]
+async fn named_memo_tracks_the_calling_scope_and_ordinary_writes() -> openrust::Result<()> {
+    let (app, store) = named_store().await;
+    let memo = store.memo();
+    let ttl = Duration::from_secs(60);
+    store.put("key", 1, ttl).await?;
+    let ready = tokio::sync::Notify::new();
+    let updated = tokio::sync::Notify::new();
+    let reader = app.app().scope(async {
+        assert_eq!(memo.get::<i64>("key").await?, Some(1));
+        ready.notify_one();
+        updated.notified().await;
+        assert_eq!(store.get::<i64>("key").await?, Some(2));
+        assert_eq!(memo.get::<i64>("key").await?, Some(1));
+        store.put("key", 3, ttl).await?;
+        assert_eq!(memo.get::<i64>("key").await?, Some(3));
+        Ok::<_, openrust::Error>(())
+    });
+    let writer = app.app().scope(async {
+        ready.notified().await;
+        store.put("key", 2, ttl).await?;
+        assert_eq!(memo.get::<i64>("key").await?, Some(2));
+        updated.notify_one();
+        Ok::<_, openrust::Error>(())
+    });
+    tokio::try_join!(reader, writer)?;
+    store.put("key", 4, ttl).await?;
+    app.app()
+        .scope(async {
+            assert_eq!(memo.get::<i64>("key").await?, Some(4));
+            store.forget("key").await?;
+            assert_eq!(memo.get::<i64>("key").await?, None);
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    assert_eq!(memo.get::<i64>("key").await?, None);
+    store.put("key", 5, ttl).await?;
+    assert_eq!(memo.get::<i64>("key").await?, Some(5));
+    Ok(())
+}
+
+#[tokio::test]
+async fn cloned_locks_share_ownership_but_cannot_release_a_successor() -> openrust::Result<()> {
+    let (mut app, store) = named_store().await;
+    app.freeze_second().await.unwrap();
+    let ttl = Duration::from_secs(5);
+    let lock = store.lock("lease", ttl);
+    let clone = lock.clone();
+    let other = store.lock("lease", ttl);
+    app.app()
+        .scope(async {
+            assert!(lock.acquire().await?);
+            assert!(clone.is_owned().await?);
+            assert!(!clone.acquire().await?);
+            assert!(clone.refresh_for(Duration::from_secs(10)).await?);
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    app.travel(6).seconds().await.unwrap();
+    app.app()
+        .scope(async {
+            assert!(!other.acquire().await?);
+            assert!(clone.release().await?);
+            assert!(other.acquire().await?);
+            assert!(!lock.refresh().await?);
+            assert!(!lock.release().await?);
+            assert!(other.is_owned().await?);
+            assert!(other.release().await?);
+            Ok(())
+        })
+        .await
+}
 
 #[tokio::test]
 async fn failed_driver_builds_preserve_http_errors_and_allow_retry() {
