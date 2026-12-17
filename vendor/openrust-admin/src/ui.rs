@@ -1,15 +1,12 @@
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     routing::{RouteGroup, Router, RoutingError},
-    support::facades::Url,
+    support::facades::{Auth, Gate, Url},
     url::vendor_asset,
 };
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    let group = RouteGroup::new()
-        .prefix("admin")
-        .middleware_name("auth")
-        .middleware_name("can:admin.access");
+    let group = RouteGroup::new().prefix("admin");
     router.group_with(group, |router| {
         router.get("/", page).name("admin.home");
         router.get("/{resource}", page).name("admin.resource");
@@ -27,6 +24,12 @@ fn attribute(value: &str) -> String {
 
 fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        // 访客使用同一个页面登录，资源接口仍逐次验证身份和权限。
+        if Auth::user(request).await?.is_some()
+            && !Gate::allows(request, "admin.access", &[]).await?
+        {
+            return Err(openrust::abort(403).into());
+        }
         let resource = request.route("resource").unwrap_or_default();
         if !resource
             .bytes()

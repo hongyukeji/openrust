@@ -15,17 +15,22 @@ type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: 
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 const resource = root.dataset.resource!
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; challenge?: string }
+let csrf = ''
 
 class RequestError extends Error {
     constructor(message: string, public fields?: Result<unknown>['errors']) { super(message) }
 }
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
-    const response = await fetch(`${api}/${path}`, {
+    const url = new URL(path.startsWith('/') ? path : `${api}/${path}`, location.origin)
+    if (url.origin !== location.origin) throw new Error('登录地址必须与后台同源')
+    const response = await fetch(url, {
         method, credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(method === 'GET' ? {} : { 'X-CSRF-TOKEN': csrf }) },
         body: JSON.stringify(body),
     })
+    if (response.status === 204) return { data: undefined as T, message: '' }
     const result = await response.json() as Result<T>
     if (!response.ok) throw new RequestError(result.message, result.errors)
     return result
@@ -96,6 +101,55 @@ function ResourceTable({ schema }: { schema: Schema }) {
     </>
 }
 
+function SignOut() {
+    const { message } = App.useApp()
+    return <Button onClick={async () => {
+        try { await request('logout', 'POST', {}); location.reload() }
+        catch (error) { message.error((error as Error).message) }
+    }}>退出登录</Button>
+}
+
+function Admin() {
+    const [session, setSession] = useState<Session>()
+    const [challenge, setChallenge] = useState(false)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
+    async function refresh() {
+        const { data } = await request<Session>('session')
+        csrf = data.csrf_token
+        setSession(data)
+    }
+    useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
+    if (session?.allowed) return <Dashboard/>
+    async function login(values: Record<string, string>) {
+        setBusy(true)
+        setError('')
+        try {
+            const path = challenge ? session?.challenge : session?.login ?? 'login'
+            if (!path) throw new Error('请通过应用登录页完成双因素验证')
+            const result = await request<{ two_factor?: boolean }>(path, 'POST', values)
+            setChallenge(!!result.data?.two_factor)
+        } catch (e) { setError((e as Error).message) }
+        finally {
+            try { await refresh() } catch (e) { setError((e as Error).message) }
+            setBusy(false)
+        }
+    }
+    return <main className="login"><section>
+        <Typography.Title level={3}>OpenRust Admin</Typography.Title>
+        {error && <Alert type="error" title={error}/>}
+        {!session ? error ? <Button onClick={() => location.reload()}>重试</Button> : <Spin/> : session.authenticated ?
+            <Space direction="vertical"><Alert type="warning" title="当前账号没有后台访问权限"/><SignOut/></Space> :
+            <Form key={String(challenge)} layout="vertical" onFinish={login}>
+                {challenge ? <Form.Item label="动态验证码" name="code" rules={[{ required: true }]}><Input autoComplete="one-time-code"/></Form.Item> : <>
+                    <Form.Item name="email" label="邮箱" rules={[{ required: true, type: 'email', message: '请输入有效邮箱' }]}><Input autoComplete="username"/></Form.Item>
+                    <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoComplete="current-password"/></Form.Item>
+                </>}
+                <Button block loading={busy} type="primary" htmlType="submit">{challenge ? '验证' : '登录'}</Button>
+            </Form>}
+    </section></main>
+}
+
 function Dashboard() {
     const [schema, setSchema] = useState<Schema>()
     const [error, setError] = useState('')
@@ -110,10 +164,10 @@ function Dashboard() {
             ]}/>
         </Layout.Sider>
         <Layout.Content className="workspace">
-            <Typography.Title level={3}>{resource || '工作台'}</Typography.Title>
+            <header><Typography.Title level={3}>{resource || '工作台'}</Typography.Title><SignOut/></header>
             {error ? <Alert type="error" title={error}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> : null}
         </Layout.Content>
     </Layout>
 }
 
-createRoot(root).render(<ConfigProvider locale={zhCN}><App><Dashboard/></App></ConfigProvider>)
+createRoot(root).render(<ConfigProvider locale={zhCN}><App><Admin/></App></ConfigProvider>)

@@ -2,3 +2,7 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .brand { color: white; font-size: 18px; font-weight: 650; padding: 22px; white-space: nowrap; }
 .workspace { padding: clamp(12px, 3vw, 36px); min-width: 0; }
 .workspace .ant-btn-link { padding-inline: 2px; }
+.workspace > header { display: flex; align-items: baseline; justify-content: space-between; }
+.login { min-height: 100dvh; display: grid; place-items: center; background: #f1f5fb; }
+.login section { box-sizing: border-box; width: min(400px, 92vw); padding: 32px; background: white; border-radius: 14px; box-shadow: 0 12px 48px #153a7110; }
+.login .ant-alert { margin-bottom: 16px; }

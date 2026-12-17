@@ -1,0 +1,100 @@
+"""在独立目录验证管理后台制品、宿主用户、会话与撤权。"""
+
+import argparse
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+
+def run(root, args):
+    binary = root / args.binary.name
+    shutil.copy2(args.binary, binary)
+    db = root / 'app.sqlite'
+    db.touch()
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', args.preview or 0))
+        port = listener.getsockname()[1]
+    base = f'http://127.0.0.1:{port}'
+    env = dict(os.environ, PATH=str(root), APP_BASE_PATH=str(root), APP_ENV='testing',
+               APP_KEY='a' * 32, APP_URL=base, APP_HOST='127.0.0.1', APP_PORT=str(port),
+               DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
+               SESSION_DRIVER='file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4')
+
+    def artisan(*command):
+        subprocess.run([binary, 'artisan', *command], cwd=root, env=env, check=True, timeout=30)
+
+    artisan('migrate', '--force')
+    with sqlite3.connect(db) as connection:
+        connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
+                           ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
+    artisan('admin:user', '1')
+    client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def request(path, status=200, body=None, token=''):
+        headers = {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token}
+        req = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), headers)
+        try:
+            result = client.open(req, timeout=5)
+        except urllib.error.HTTPError as error:
+            result = error
+        with result:
+            data = result.read()
+            assert result.status == status, (path, result.status, data[:300])
+            return data
+
+    server = subprocess.Popen([binary], cwd=root, env=env)
+    try:
+        for _ in range(100):
+            try:
+                request('/up')
+                break
+            except urllib.error.URLError:
+                assert server.poll() is None
+                time.sleep(0.1)
+        else:
+            raise TimeoutError(base)
+        for path in ['/admin', '/admin/articles', '/vendor/admin/admin.js', '/vendor/admin/app.css']:
+            request(path, 404 if args.api_only else 200)
+        api = '/api/admin/v1/'
+        request(api + 'me', 401)
+        token = json.loads(request(api + 'session'))['data']['csrf_token']
+        credentials = {'email': 'admin@example.test', 'password': 'admin-session-fixture'}
+        request(api + 'login', 403, credentials)
+        login = json.loads(request(api + 'login', 200, credentials, token))['data']
+        assert login['allowed'] and login['csrf_token'] != token
+        assert json.loads(request(api + 'me'))['data']['id'] == 1
+        if args.preview:
+            print(base + '/admin', flush=True)
+            try:
+                server.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                pass
+        with sqlite3.connect(db) as connection:
+            connection.execute('DELETE FROM admin_role_users')
+        request(api + 'me', 403)
+        request(api + 'logout', 204, {}, login['csrf_token'])
+        request(api + 'me', 401)
+    finally:
+        if server.poll() is None:
+            server.send_signal(signal.SIGINT)
+            server.wait(timeout=15)
+    print('Admin HTTP PASS')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--binary', type=Path, required=True)
+    parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--preview', type=int)
+    with tempfile.TemporaryDirectory(prefix='admin-host-') as directory:
+        run(Path(directory), parser.parse_args())

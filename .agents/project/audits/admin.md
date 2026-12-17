@@ -16,4 +16,10 @@
 
 设置 `ADMIN_PREVIEW_PORT=18745`，手动运行 `cargo test -p openrust-admin --locked --test access browser_preview -- --ignored --nocapture`。浏览器打开 `http://127.0.0.1:18745/admin/articles`，显示种子记录。空标题被拒绝并保留正文，补齐标题后创建成功。独立 HTTP 客户端读取 `/service/admin/v1/articles/2`，PATCH 修改标题后浏览器刷新可见，控制台无错误。预览服务由本次操作手动停止，SIGTERM 只表示结束监听。发现 Pro Components 3 的查询字段需用 `search` 控制，已修正并重建。该手动夹具使用临时 SQLite 和固定身份，仅监听回环地址。
 
-继续验证登录退出、真实会话撤权、无 Node 干净部署、资产更新、重装、三库、浏览器筛选与更多类型。当前原型使用整数主键、标量字段和应用提供的查询，尚未冻结公开接口。
+## 宿主会话和授权
+
+在原型提交 `56d439596` 之后接入 `session`、`login` 和 `logout`。处理器直接操作请求上的 Session，解决可变请求被门面重复借用导致的 HTTP 500。`cargo test --locked -p openrust-admin` 和追加 `--no-default-features` 各通过 4 项，手动预览各跳过 1 项。`tests/session.rs` 使用 SQLite、数据库用户提供器和 bcrypt，验证重复迁移、重复授予、登录轮换 CSRF、旧 Cookie 拒绝、撤权后 403、退出后 401、回滚和重新迁移。工作区格式与严格 Clippy 通过。
+
+从仓库根经守卫用 `cargo build --locked -p openrust --features admin` 构建，再以独立工作流运行 `python3 -B tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --preview 18746`。程序复制到临时目录，工作目录、应用根及 PATH 指向该目录。使用宿主 Eloquent 用户、文件缓存和文件会话。浏览器登录 `/admin`、刷新保留工作台、退出回到登录页，控制台无错误。构建改为 `admin-api`，脚本将预览选项替换为 `--api-only`，实际 HTTP 验收通过，页面、脚本及样式均为 404。
+
+继续验证 Fortify 双因素登录、资产更新、重装、三库、浏览器筛选及更多类型。限制 PATH 仅验证运行时不依赖 Node，干净主机从源码安装另验。当前原型使用整数主键、标量字段和应用提供的查询，尚未冻结公开接口。

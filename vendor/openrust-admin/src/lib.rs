@@ -8,7 +8,11 @@ use openrust::{
 };
 use serde_json::json;
 
+#[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
+mod migration;
 mod resource;
+mod roles;
+mod session;
 #[cfg(feature = "ui")]
 mod ui;
 pub use resource::{Action, Field, Operation, Resource, register};
@@ -20,10 +24,17 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 }
 
 impl ServiceProvider for AdminServiceProvider {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            self.load_migrations_from(app, migration::ENTRIES).await?;
+            self.commands(app, roles::commands);
+            roles::register(app).await
+        })
+    }
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.register_services(|services| {
-                services.routing().api(routes);
+                services.routing().api(routes).api(session::routes);
                 #[cfg(feature = "ui")]
                 services
                     .routing()
