@@ -12,6 +12,59 @@ use openrust::{
 use serde_json::json;
 use std::time::Duration;
 
+#[tokio::test]
+async fn memory_sweeps_expired_entries_and_preserves_live_leases_across_flush()
+-> openrust::Result<()> {
+    use openrust::cache::Store;
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    let start = app.freeze_second().await.unwrap();
+    let store = MemoryStore::default();
+    let other = store.clone();
+    let short = Duration::from_secs(2);
+    let long = Duration::from_secs(60);
+    app.app()
+        .scope(async {
+            store.put("old", "1".into(), short).await?;
+            assert!(store.acquire_lock("old", "first", short).await?);
+            assert!(store.acquire_lock("live", "first", long).await?);
+            assert_eq!(other.increment_or_add("visits", 5, short).await?, 5);
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    app.travel(1).seconds().await.unwrap();
+    assert_eq!(
+        app.app()
+            .scope(store.increment_or_add("visits", 3, long))
+            .await?,
+        8
+    );
+    app.travel(1).seconds().await.unwrap();
+    app.app()
+        .scope(async {
+            assert_eq!(other.increment("visits", 1).await?, None);
+            for n in 0..64 {
+                other.put("live", n.to_string(), long).await?;
+            }
+            Ok::<_, openrust::Error>(())
+        })
+        .await?;
+    // 回拨后仍无法读取旧记录，确认扫描已将其移除。
+    app.travel_to(start);
+    app.app()
+        .scope(async {
+            assert_eq!(store.get("old").await?, None);
+            assert_eq!(store.lock_owner("old").await?, None);
+            assert_eq!(store.get("live").await?.as_deref(), Some("63"));
+            other.flush().await?;
+            assert_eq!(store.get("live").await?, None);
+            assert!(!other.acquire_lock("live", "second", long).await?);
+            assert!(store.release_lock("live", "first").await?);
+            Ok(())
+        })
+        .await
+}
+
 #[test]
 fn named_cache_connections_and_custom_settings_survive_json_round_trip() {
     use openrust::config::{
@@ -468,6 +521,38 @@ async fn named_store() -> (TestApp, cache::TypedRepository) {
         .scope(async { cache::store("local").unwrap() })
         .await;
     (app, store)
+}
+
+#[tokio::test]
+async fn typed_and_legacy_selectors_share_memory_but_distinguish_empty_names()
+-> openrust::Result<()> {
+    use openrust::contracts::cache::Repository as _;
+    let (app, _) = named_store().await;
+    app.app()
+        .scope(async {
+            let manager = cache::manager()?;
+            manager.add_store("shared", MemoryStore::default());
+            manager.set_default_driver("shared")?;
+            assert!(matches!(
+                manager.store(""),
+                Err(cache::CacheError::UnknownStore { name }) if name.is_empty()
+            ));
+            let old = manager.store(Some(""))?;
+            assert!(Arc::ptr_eq(&old, &manager.store(None)?));
+            let name = String::from("shared");
+            let typed = manager.store(&name)?;
+            typed.put("visits", 5, Duration::from_secs(60)).await?;
+            assert_eq!(old.increment("visits", 1).await?, 6);
+            assert_eq!(
+                manager.store("shared")?.get::<i64>("visits").await?,
+                Some(6)
+            );
+            manager.add_store("shared", MemoryStore::default());
+            assert_eq!(manager.default_store()?.get::<i64>("visits").await?, None);
+            assert_eq!(typed.memo().get::<i64>("visits").await?, Some(6));
+            Ok(())
+        })
+        .await
 }
 
 #[tokio::test]
