@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 Bookworm 独立归档，在 Docker Desktop 配合隔离 MariaDB 11.8.10 及同版客户端验证 Schema 导出和恢复。解包并复制 `.env.example` 后生成密钥，运行 Artisan 迁移，建立带业务行的探针表与视图。`schema:dump --database=mariadb` 导出成功，`db:wipe --database=mariadb --drop-views --force` 擦除隔离库后，`migrate --force` 从快照恢复三条迁移记录和视图，业务探针行计数为零，数据库 Worker 正常退出。首轮探针漏复制环境文件，补齐后退出 0。守卫 `rel-mariadb-release-schema`，日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/mariadb-schema-release-retry.log`。
+
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 MySQL 8.4.13 验证双向 TLS。服务端强制安全传输，并对应用账户配置 `REQUIRE X509`。Artisan 通过 `DB_URL` 与 `verify_identity` 实际连接，缺少客户端证书、服务端主机名不匹配和 CA 不受信任时均退出 1。首轮探针错误地要求缺证书时出现 MySQL 1045，实际日志显示 TLS 请求客户端证书而客户端无可用身份。按该诊断复验通过。使用正确证书与私钥后，迁移及幂等重跑、数据库 Worker、缓存清理、HTTP 和两轮 SIGTERM 关停均通过，账本保留三条记录。守卫 `rel-v01-docker-e8-mysql-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/mysql-release-mtls-retry.log`。原生 Linux、完整预设与最终候选继续按发布矩阵验收。
 
 P0-03 使用 `e8f3ca6ba` 的 Linux x86_64 默认独立镜像，在 Docker Desktop 对隔离 PostgreSQL 18 验证双向 TLS。服务端拒绝明文并要求客户端证书。实际 Artisan 通过 `DB_URL` 和 `sslmode=verify-full` 连接，缺少客户端身份、服务端主机名不匹配及 CA 不受信任时均退出 1，输出证书或 TLS 诊断且未输出夹具密码。匹配双方证书后，迁移及重跑、数据库 Worker、缓存清理、首页、健康检查、未知 API JSON 404 和两轮 SIGTERM 关停均通过。直接查询账本保留三条记录。守卫 `rel-v01-docker-e8-pg-mtls`，日志 `target/tmp/rel-v01-docker-e8f3ca6ba/postgres-release-tls.log`。原生 Linux 和最终候选继续按发布矩阵验收。

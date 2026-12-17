@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-03 已使用 Linux x86_64 独立归档和隔离 MariaDB 11.8.10 验证 Schema 导出、擦除后恢复、账本保留及数据库 Worker。见[镜像验收账本](audits/08-04/docker.md)。
+
 P0-07 已从 Windows x64 旧制品建库，在 MySQL 和 MariaDB 验证三语队列指南的已有批次表扩容及失败任务索引。既有数据和账本记录保留，数据库 Worker 通过。见[工作流验收账本](audits/06-04/lr-04-workflows.md#队列批次写入清理与迁移2026-12-17)。
 
 LR-04 的队列批次迁移与持久化已在 Windows x64 使用 `e91fb9f81`、Rust 1.99.0 和锁定依赖复验。SQLite、MySQL 和 PostgreSQL 的真实 Artisan 账本各通过 1 项，覆盖批次增量写入与三种批量清理边界。见[工作流验收账本](audits/06-04/lr-04-workflows.md)。
