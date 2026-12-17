@@ -111,6 +111,22 @@ class BuildGuardTest(unittest.TestCase):
                 self.project.cleanup()
             self.assertTrue(self.artifact.exists())
 
+    def test_cleanup_continues_when_a_queued_directory_disappears(self):
+        transient = self.profile.parent / 'transient'
+        transient.mkdir()
+        scan = os.scandir
+
+        def scan_with_removed_directory(path):
+            if path == transient:
+                transient.rmdir()
+            return scan(path)
+
+        with patch('build_guard.os.scandir', side_effect=scan_with_removed_directory):
+            self.project.cleanup()
+        self.assertFalse(transient.exists())
+        self.assertFalse(self.artifact.exists())
+        self.assertTrue(self.lock.is_file())
+
     def test_cleanup_locks_split_cargo_profiles_and_preserves_their_lock_files(self):
         build = self.profile.parent.with_name('cargo-build') / 'debug'
         build.mkdir(parents=True)

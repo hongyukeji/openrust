@@ -33,12 +33,21 @@ def target_entries(root, names):
     pending = [root]
     while pending:
         parent = pending.pop()
-        with os.scandir(parent) as entries:
+        try:
+            entries = os.scandir(parent)
+        except FileNotFoundError:
+            if parent == root:
+                raise
+            continue
+        with entries:
             for entry in entries:
                 if entry.is_symlink():
                     continue
                 if os.name == 'nt':
-                    attributes = entry.stat(follow_symlinks=False).st_file_attributes
+                    try:
+                        attributes = entry.stat(follow_symlinks=False).st_file_attributes
+                    except FileNotFoundError:
+                        continue
                     if attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                         continue
                 path = parent / entry.name
