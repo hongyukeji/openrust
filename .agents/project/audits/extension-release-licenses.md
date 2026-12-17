@@ -1,5 +1,7 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+经守卫 `rel-v01-e8f3-archive-contents` 核对 `e8f3ca6ba` 的 Debian Bookworm amd64 独立归档。25 个条目均为普通文件或目录。三份许可、环境样例及三份运行资源与原件逐字节一致。程序具有可执行权限，构建清单中的提交、Rust 1.99.0、`standalone`、锁文件与程序摘要均匹配，归档摘要与 `SHA256SUMS` 一致。经守卫 `rel-v01-e8f3-archive-abi` 核对 ELF 使用 `/lib64/ld-linux-x86-64.so.2`，直接依赖 `libpcre2-8.so.0`、`libgcc_s.so.1`、`libm.so.6`、`libc.so.6` 及加载器，引用的最高 glibc 符号版本为 `GLIBC_2.34`。实际运行证据见[最低工具链账本](rel-v01-msrv.md)，核对日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/`。
+
 复验 `db25d219e` 默认 amd64 Docker 镜像 `sha256:da9c8b51c50c90d9379df4f28a9c3aa12a1d5545928afcf164f11611ebeac386`。经守卫 `rel-v01-docker-files-db25d219e` 从实际镜像读取三份随附文件的 SHA-256。`LICENSE` 和 `THIRD_PARTY_NOTICES.md` 与冻结源码逐字节匹配，`COPYRIGHT-library.html` 与 `rust:1.99.0-bookworm` 实际 sysroot 原件匹配，摘要为 `5647be074c8edf7339fd863055923a8fc80bc5610a8d4661ec3b767b9d392c27`。完整预设及最终制品按各自实际启用组合验收。
 
 Windows x64 的两份历史部署归档已通过可重复的 `tests/webhooks_licenses.py --zip` 复验。经守卫 `rel-v01-zip-licenses` 使用 Rust 1.99.0 的标准库版权报告原件，默认归档的 3 份和完整预设归档的 11 份许可文件均逐字节匹配。将完整归档按默认组合检查时，脚本按预期报告多出的 Webhook 许可。归档摘要见下列对应记录。最终交付归档按实际启用的包复验。
