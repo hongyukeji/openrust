@@ -1,7 +1,7 @@
 use openrust::{
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
-    http::{Body, File, StatusCode},
+    http::{Body, Download, File, Response, StatusCode},
     support::facades::Route,
     testing::TestApp,
 };
@@ -93,6 +93,83 @@ async fn typed_file_serves_application_relative_files_conditions_ranges_and_miss
             .await
             .unwrap()
             .assert_status(StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
+async fn attachment_headers_match_across_generated_local_and_storage_files() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                let config = serde_json::json!({
+                    "default":"local",
+                    "disks":{"local":{"driver":"local","root":"private"}}
+                });
+                Ok([("filesystems".into(), config)].into())
+            })
+            .with_route_files(Routing::default().api(|| {
+                for (kind, name) in [
+                    ("ascii", "report.txt"),
+                    ("special", "Résumé.txt"),
+                    ("control", "report\r\nX-Test: 1.txt"),
+                    ("custom", "ignored.txt"),
+                ] {
+                    for source in ["generated", "local", "storage"] {
+                        Route::get(&format!("/{source}/{kind}"), move || async move {
+                            let mut response = match source {
+                                "generated" => Response::new(Download::new(name, "ready")),
+                                "local" => {
+                                    Response::new(File::download("private/report.txt").name(name))
+                                }
+                                _ => Response::new(
+                                    openrust::storage::download("report.txt")?.name(name),
+                                ),
+                            };
+                            if kind == "custom" {
+                                response = response.header(
+                                    http::header::CONTENT_DISPOSITION,
+                                    http::HeaderValue::from_static("inline; filename=chosen.txt"),
+                                );
+                            }
+                            Ok::<_, openrust::Error>(response)
+                        })?;
+                    }
+                }
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let root = app.app().base_path().join("private");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("report.txt"), "ready").unwrap();
+    for source in ["generated", "local", "storage"] {
+        for (kind, expected) in [
+            ("ascii", r#"attachment; filename="report.txt""#),
+            (
+                "special",
+                r#"attachment; filename="Resume.txt"; filename*=UTF-8''R%C3%A9sum%C3%A9.txt"#,
+            ),
+            (
+                "control",
+                r#"attachment; filename="report__X-Test: 1.txt"; filename*=UTF-8''report%0D%0AX-Test%3A%201.txt"#,
+            ),
+            ("custom", "inline; filename=chosen.txt"),
+        ] {
+            let response = app.get(&format!("/api/{source}/{kind}")).await.unwrap();
+            response
+                .assert_ok()
+                .assert_content("ready")
+                .assert_header("content-disposition", expected)
+                .assert_header_missing("x-test");
+            assert_eq!(
+                response
+                    .headers()
+                    .get_all("content-disposition")
+                    .iter()
+                    .count(),
+                1
+            );
+        }
     }
 }
 
