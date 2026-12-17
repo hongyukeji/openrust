@@ -1,5 +1,11 @@
 # Webhook 手动接收与原文持久化批次
 
+## 领取前的重复失败
+
+2026-12-17 在 SQLite 复现相同提示回执被复制到另一队列，重复任务耗尽次数后抢先将 `pending` 改为 `failed`。失败回调现在只收尾 `running` 且领取摘要匹配的记录。未领取提示仍由有效投递领取，过期后由恢复命令收尾。
+
+按下节命令构建联合应用，设置 `WEBHOOK_HINTS_ONLY=1` 运行 `tests/webhooks_routes_acceptance.py`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 各通过 12 个真实 HTTP 请求、14 次 Worker。重复失败写入 `failed_jobs`，原任务仍可领取并完成。持有者超时、领取转移后迟到超时、已完成记录、恢复与清理并发均通过。工作区格式和严格 Clippy 通过。
+
 ## 2026-12-17 三库接收与提示任务
 
 macOS 在 `330083369` 和 `26ec4ecdc` 上通过构建守卫编译 `cargo test --locked -p openrust --features webhook-client,webhook-server --test webhooks_app --no-run`，用输出的可执行文件运行 `python3 -B tests/webhooks_routes_acceptance.py <binary>`。SQLite 设置 `TEST_SMS_SQLITE=1`，MySQL 8.4.13 和 PostgreSQL 18.7 分别使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 隔离实例。三个完整流程均退出 0，公开路由部分各 148 个真实 HTTP 请求、89 次独立 Worker。另验签名去重、延期唤醒、进程终止及接管、私有附件、防篡改、保留期、跨数据库补派和授权重放。JSON 与二进制大正文通过 `Expect` 读取 413。

@@ -276,7 +276,7 @@ impl HintStore {
         Ok(false)
     }
 
-    // 超时可能中断正常收尾。重复失败回调不得覆盖已落库的处理结果。
+    // 只有领取者能在超时后收尾。未领取的重复投递失败时，仍可能有有效任务在排队。
     pub(super) async fn fail_unfinished(
         &self,
         id: &str,
@@ -284,10 +284,8 @@ impl HintStore {
         claim: &str,
     ) -> Result<()> {
         self.receipt(id, revision)
-            .where_raw(
-                "(status = 'pending' OR (status = 'running' AND claim_key = ?))",
-                vec![Value::from(claim)],
-            )
+            .r#where("status", "=", "running")
+            .r#where("claim_key", "=", claim)
             .update(
                 [("status".to_owned(), Value::from("failed"))]
                     .into_iter()

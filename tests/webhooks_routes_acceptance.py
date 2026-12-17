@@ -973,6 +973,20 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
             original_job = sql("SELECT id FROM jobs WHERE queue='webhook-hints'")
             identity = json.dumps(["database", "webhook-hints", original_job, 1], separators=(",", ":"))
             expected_claim = hashlib.sha256(identity.encode()).hexdigest()
+            # 同一回执的重复投递耗尽次数，不能抢先终止尚未领取的有效任务。
+            def fail_duplicate():
+                write_database(driver, sql,
+                               "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
+                               "SELECT 'duplicate-hints',payload,1,NULL,available_at,created_at FROM jobs "
+                               "WHERE queue='webhook-hints'")
+                worker("hint-failed-duplicate", queue="duplicate-hints")
+                assert sql(f"SELECT COUNT(*) FROM failed_jobs WHERE uuid='{wire['uuid']}'") == "1"
+                assert not (root / "hint-failed-duplicate").exists()
+                write_database(driver, sql, f"DELETE FROM failed_jobs WHERE uuid='{wire['uuid']}'")
+
+            fail_duplicate()
+            assert sql(f"SELECT status FROM webhook_hints WHERE id='{stored_id}'") == "pending"
+            assert sql("SELECT COUNT(*) FROM jobs WHERE queue='webhook-hints'") == "1"
             write_database(driver, sql,
                            "INSERT INTO jobs (queue,payload,attempts,reserved_at,available_at,created_at) "
                            "SELECT queue,payload,0,NULL,available_at,created_at FROM jobs")
@@ -1068,7 +1082,7 @@ def check_unverified_hints(binary, env, root, port, driver, sql):
     assert outcomes == {
         "invalid_signature": 4, "failed": 2, "unverified_hint": 4, "rate_limited": 1, "accepted": 1,
     }, outcomes
-    print(f"{driver}: 无签名提示 12 个真实 HTTP、13 次 Worker，跨队列、过期、撤销、替换、超时及终态保护通过")
+    print(f"{driver}: 无签名提示 12 个真实 HTTP、14 次 Worker，重复失败、跨队列、过期、撤销、替换、超时及终态保护通过")
 
 
 def check_hint_retention(binary, env, driver, sql):

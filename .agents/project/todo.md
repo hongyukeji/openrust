@@ -612,8 +612,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Webhook 原始方法与请求目标预算已开发，待实测控制器和手动处理器的方法覆盖、431／414／413／400、拒绝观测及拒绝后无验签、无提示、无收件和无派发。 [开发记录](audits/webhooks/receiver.md)
 - [x] WH-00 三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
 - [x] WH-00 三库 Worker 验证未登记和核对异常期间过期、任务替换及迟到失败，见 [接收账本](audits/webhooks/receiver.md)。
-- [ ] WH-00：三库核对重复投递失败、失去租约的旧尝试、持有者超时和恢复收尾，见 [接收账本](audits/webhooks/receiver.md)。
-- [ ] WH-00：三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] WH-00 三库核对提示任务重复投递失败、失去领取权的旧尝试、持有者超时和恢复收尾，见 [接收账本](audits/webhooks/receiver.md)。
+- [x] WH-00 三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
 - [x] WH-00 三库验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
 - [ ] Webhook：实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
