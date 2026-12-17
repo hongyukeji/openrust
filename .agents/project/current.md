@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-09 的 Docker 基础镜像拉取已恢复。Windows x64 Docker Desktop 对 `446939875` 的 Linux amd64／arm64 Buildx 静态检查无警告。继续实际应用镜像和原生 Linux 运行验收。见 [Docker 验收账本](audits/08-04/docker.md)。
+
 WSL2 的停线清理曾因扫描中的子目录消失而中止。构建守卫已补齐此路径，回归确认仍会清理编译产物并保留 Cargo 锁。Windows x64 通过 19 项，WSL2 通过 26 项，其余按平台跳过。
 
 P0-10 的 Windows x64 历史默认 ZIP 通过 SQLite、Artisan、Worker 重启及 HTTP。真实控制台复验覆盖无缓存启动、生成配置和路由缓存后重启、两次 Ctrl+C 关停及缓存清除。最终归档与服务管理器仍待复验。见[独立归档账本](audits/extension-release-licenses.md#windows-x64-默认独立部署归档)。
