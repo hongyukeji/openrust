@@ -1,5 +1,7 @@
 # Docker 开发与部署
 
+`e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-entrypoint` 使用默认入口连接隔离 PostgreSQL 18。将 `APP_URL` 配置为含 HTTPS、端口和路径的 `https://release.example.test:8443/app`。首次启动及 `docker start` 重启均通过镜像内置健康检查，携带公开 Host 请求首页均返回 200，迁移账本各保留三条记录。两轮 `docker stop` 的应用退出码均为 0，未触发 OOM。临时容器与网络已回收。日志见 `target/tmp/rel-v01-docker-e8f3ca6ba/default-entrypoint.log`。
+
 同一 `e8f3ca6ba` amd64 镜像经守卫 `rel-v01-docker-e8f3-db` 在 Docker Desktop 复验 MySQL 8.4.13 和 PostgreSQL 18.7。应用以 UID 10001 在只读容器中运行，数据库位于专用网络的临时存储。两库各完成三项迁移和幂等重跑，直接查询各确认三条迁移记录。数据库 Worker、缓存清理、首页和健康端点的 HTTP 200、未知 API 的 GET 与 POST JSON 404、两轮 SIGTERM 关停均通过。本批容器和网络已回收。日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/` 的 `mysql-smoke.log` 与 `pgsql-smoke.log`。
 
 以 `e8f3ca6ba2903a965cde3517c41f895d7b3ef8c3` 的 Git 归档，在 Docker Desktop 上使用 Rust 1.99.0 构建 Debian Bookworm amd64 默认镜像。`standalone` Release 锁定构建耗时 9 分 03 秒，Cargo.lock SHA-256 为 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，本地镜像索引摘要为 `sha256:dabaf9555061ab4187de4cc957441d30577221ebbaf3185413df35c4edabad9d`。以 UID 10001 在只读容器和临时 SQLite 存储中验证三项迁移、幂等重跑、数据库 Worker、缓存清理、HTTP 200 和 JSON 404，以及两次 SIGTERM 正常关停。三个随附许可文件逐字节比对通过。日志位于 `target/tmp/rel-v01-docker-e8f3ca6ba/` 的 `build.log`、`sqlite-smoke.log` 和 `licenses.log`。最终候选仍需按原生平台矩阵验收。
