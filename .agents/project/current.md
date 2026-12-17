@@ -1,5 +1,7 @@
 # 当前交接
 
+P0-11 的独立文档快照发布已加入入口和资源目录预检，三语构建及 Chrome 双前缀 12 组回归通过。继续实际发布快照与托管地址验收。见[文档导航账本](audits/laravel-rust-navigation.md)。
+
 P0-12 在 Windows x64 复验框架和路由宏的 Cargo 源码归档清单，来源与 MIT 许可通过。最终平台制品另按实际归档验收。见[制品许可账本](audits/extension-release-licenses.md)。
 
 P0-06 的品牌保留清单已与前端依赖替换同步。全仓品牌检查、隔离 Inertia 前端安装、Chrome 预验证、生产构建及 SSR 回归均通过。打包后复查 49 份交付清单及浏览器和 SSR 产物。见[依赖脱钩账本](audits/dependency-decoupling.md)。

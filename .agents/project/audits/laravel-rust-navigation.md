@@ -1,5 +1,7 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+Windows x64 在 `fa32fd363` 补验独立文档快照的发布预检。快照缺少根入口、资源目录或任何语言入口时，构建在复制版本目录前失败。完整夹具保留各版本的页面、静态资源及共同菜单。经守卫 `rel-v01-docs-snapshot` 运行站点构建和浏览器验证，`/` 与 `/docs/` 的三语桌面及移动端共 12 组通过。实际独立发布快照和最终托管地址仍随 REL-V01 验收。
+
 ## 2026-12-17 三语发布文档复验
 
 主线 `dccf6c688` 的文档源码与本机 VitePress 构建所用源码一致。Windows x64、Node 24.15.0、Chrome 159.0.8154.59，经 `tests/build_guard.py` 执行 `npm --prefix docs run build`、`node docs/tests/check_browser.mjs`、`node docs/tests/check_scope.mjs` 和 `node docs/tests/check_artisan_tutorial.mjs` 均通过。三语各 117 个导航章节和 119 份 Markdown 通过内容检查。Chrome 在 `/` 与 `/docs/` 各复核 6,705 个指向导航章节的锚点链接及每语 21 个支持说明页。两个前缀下三语桌面和移动各通过版本菜单、带查询参数及片段的章节切换，并复核 Artisan 教程签名和依赖注入示例。
