@@ -28,8 +28,12 @@ pub fn routes(router: &mut Router) {
         .name("admin.api.roles.destroy")
         .can("admin.roles.manage", &[]);
     router
-        .get("/roles/{role}/users", members)
+        .get("/roles/{role}/users", members::<false>)
         .name("admin.api.roles.members")
+        .can("admin.users.manage", &[]);
+    router
+        .get("/roles/{role}/candidates", members::<true>)
+        .name("admin.api.roles.candidates")
         .can("admin.users.manage", &[]);
     router
         .put("/roles/{role}/users/{user}", assign)
@@ -41,7 +45,9 @@ pub fn routes(router: &mut Router) {
         .can("admin.users.manage", &[]);
 }
 
-fn members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn members<const CANDIDATES: bool>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let role = id(request, "role")?;
         if !Db::table("admin_roles")?
@@ -59,9 +65,31 @@ fn members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 .filter(|v| *v > 0)
                 .ok_or_else(|| openrust::abort(422))?,
         } as u64;
-        let mut query = Db::table("admin_role_users")?
-            .join_columns("users", "users.id", "=", "admin_role_users.user_id")
-            .r#where("admin_role_users.role_id", "=", role);
+        let mut links =
+            Db::table("admin_role_users")?.r#where("admin_role_users.role_id", "=", role);
+        let mut query = if CANDIDATES {
+            let actor = openrust::auth::user_id(request)
+                .await?
+                .and_then(|id| id.0.as_i64())
+                .ok_or_else(openrust::auth::unauthenticated)?;
+            links = links.select(["user_id"]);
+            Db::table("users")?
+                .r#where("users.id", "<>", actor)
+                .where_not_in_sub("users.id", &mut links)?
+        } else {
+            links.join_columns("users", "users.id", "=", "admin_role_users.user_id")
+        };
+        if let Some(value) = request.query(Some("search"))? {
+            let search = value
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 255)
+                .ok_or_else(|| openrust::abort(422))?;
+            query = match search.parse::<i64>() {
+                Ok(id) => query.r#where("users.id", "=", id),
+                Err(_) => query.where_like("users.name", &format!("%{search}%"), false),
+            };
+        }
         let total = query.clone_query().count_column("*").await?;
         let rows = query
             .select(["users.id", "users.name"])

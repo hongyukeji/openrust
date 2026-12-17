@@ -71,3 +71,7 @@
 `7264e529c` 隔离快照和包含 `8e98efe5c` 资源改动的快照分别执行 `tests/extension_management_acceptance.py --feature admin --feature admin-api`，两轮两种模式通过。第二轮通过 `install:admin --api-only` 安装，检查完整模式拒绝直接切换时清单不变。启用、停用重编、原位重装各阶段核对 `/admin/roles`、脚本、样式、会话接口。页面引用当前文件 SHA-256 前 16 位，ETag 一致，匹配版本为 immutable，过期版本返回当前文件和 no-cache。原配置、路由、锁文件、业务数据和迁移账本保留。未验证已打开旧标签页跨部署加载被删除的动态分块。
 
 独立程序运行时 PATH 限于隔离目录。只带程序的完整模式可访问后台，宿主 Blade 首页还需 `resources/views/welcome.blade.html`，实测缺少时首页 500，补入后 200。`tests/admin_install.py` 在完整及纯 API 二进制上复跑，先验后台再补模板，浏览器核对欢迎页与后台登录页。另在 `ca042ee21` 隔离源码执行 `npm ci`、`npm --prefix resources/js ci`、`npm run types:inertia` 和 `npm run build:inertia`，配合 `--features admin,inertia` 二进制和脚本参数 `--inertia-build target/tmp/admin-inertia/source/public/build --preview 18755`，验证首屏 HTML、真实 Vite 资源、X-Inertia 请求返回 Welcome、浏览器首页与角色管理并存，退出和撤权检查通过。已验证无 Node 运行，安装构建机本身有 Node。
+
+## ADMIN-02 成员选择
+
+`GET /roles/{role}/candidates` 和成员列表共用 `admin.users.manage` 与分页投影。SQLite 双会话回归核对按姓名和编号搜索、第二页总数、排除自身、已加入用户、邮箱不参与搜索以及无权用户 403。完整与纯 API 各 7 项通过、跳过预览各 1 项，工作区格式、严格 Clippy、前端构建通过。18755 浏览器验证 `search=Reader`，发现抽屉浮层确认未发出写请求，改用独立对话框。18756 浏览器创建审稿员，确认添加用户 2 后 PUT 返回 204，候选列表为空，已有成员显示 Reader。确认移除后 DELETE 返回 204，列表回读为空，候选重新显示 Reader。

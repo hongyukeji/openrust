@@ -301,6 +301,23 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(403);
+    for query in ["", "?search=2", "?search=%E7%94%A8"] {
+        app.call(admin.request("GET", &format!("roles/2/candidates{query}"), json!({})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("data", json!([{"id":2,"name":"用户"}]))
+            .assert_json_path("meta.total", 1);
+    }
+    app.call(admin.request("GET", "roles/2/candidates?search=reader", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data", json!([]));
+    app.call(admin.request("GET", "roles/2/candidates?page=2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data", json!([]))
+        .assert_json_path("meta.total", 1);
     app.call(admin.request("PUT", "roles/2/users/2", json!({})))
         .await
         .unwrap()
@@ -310,6 +327,14 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_status(409);
     let reader = Client::login(&mut app, "reader@example.test").await;
+    app.call(admin.request("GET", "roles/2/candidates", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("meta.total", 0);
+    app.call(reader.request("GET", "roles/2/candidates", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
     let layout = json!({"items":[{"resource":"reports","label":"报表","group":"统计"},{"resource":"roles","label":"角色","group":"系统"},{"resource":"menus","label":"导航","group":"系统"}]});
     app.call(reader.request("PUT", "menus", layout.clone()))
         .await

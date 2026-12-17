@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Alert, App, Button, Checkbox, Drawer, Form, Input, InputNumber, Popconfirm, Space, Tag } from 'antd'
+import { Alert, App, Button, Checkbox, Drawer, Form, Input, Popconfirm, Segmented, Space, Tag } from 'antd'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
 type Role = { id: number; name: string; abilities: string[] }
@@ -60,28 +60,40 @@ export function Roles({ abilities, request }: { abilities: string[]; request: Re
 }
 
 function Members({ role, request }: { role: Role; request: Request }) {
-    const { message } = App.useApp()
+    const { message, modal } = App.useApp()
     const table = useRef<ActionType>(undefined)
     const path = `roles/${role.id}/users`
+    const [mode, setMode] = useState('users')
+    const adding = mode === 'candidates'
+    const [saving, setSaving] = useState(false)
     async function change(id: number, method: string) {
+        setSaving(true)
         try {
             await request(`${path}/${id}`, method)
-            await table.current?.reload()
+            await table.current?.reload(true)
             message.success('角色成员已更新')
         } catch (e) { message.error((e as Error).message) }
+        finally { setSaving(false) }
     }
     return <>
-        <Form layout="inline" onFinish={({id}) => change(id, 'PUT')}>
-            <Form.Item name="id" rules={[{required:true,message:'请输入用户编号'}]}><InputNumber min={1} precision={0} placeholder="用户编号"/></Form.Item>
-            <Button type="primary" htmlType="submit">添加成员</Button>
-        </Form>
-        <ProTable<User> rowKey="id" actionRef={table} search={false} options={false} pagination={{pageSize:20,showSizeChanger:false}}
-            request={async ({current}) => {
-                const result = await request<User[]>(`${path}?page=${current ?? 1}`)
+        <Segmented block value={mode} onChange={setMode} disabled={saving} options={[
+            {label:'已有成员',value:'users'}, {label:'添加成员',value:'candidates'},
+        ]}/>
+        <ProTable<User> key={mode} rowKey="id" actionRef={table} search={false} options={{search:{placeholder:'姓名或用户编号'},reload:false,density:false,setting:false}} pagination={{pageSize:20,showSizeChanger:false}}
+            request={async ({current, keyword}) => {
+                const query = new URLSearchParams({ page: String(current ?? 1) })
+                if (keyword?.trim()) query.set('search', keyword.trim())
+                const result = await request<User[]>(`roles/${role.id}/${mode}?${query}`)
                 return {data:result.data,total:result.meta?.total,success:true}
             }} onRequestError={e => message.error(e.message)} columns={[
                 {title:'编号',dataIndex:'id'}, {title:'姓名',dataIndex:'name'},
-                {title:'操作',valueType:'option',render:(_,row) => <Popconfirm title="确认移除成员？" onConfirm={() => change(row.id,'DELETE')}><Button type="link" danger>移除</Button></Popconfirm>},
+                {title:'操作',valueType:'option',render:(_,row) => <Button type="link" disabled={saving} danger={!adding}
+                    onClick={() => modal.confirm({
+                        title: adding ? '确认添加成员？' : '确认移除成员？',
+                        content: `${role.name} · ${row.name}（${row.id}）`,
+                        okButtonProps: { danger: !adding },
+                        onOk: () => change(row.id, adding ? 'PUT' : 'DELETE'),
+                    })}>{adding ? '添加' : '移除'}</Button>},
             ]}/>
     </>
 }

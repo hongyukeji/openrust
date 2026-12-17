@@ -19,7 +19,9 @@ Run `./artisan admin:user` in a terminal to enter an existing user ID and confir
 
 ## Roles and menus {#roles}
 
-Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer and enter an existing user ID. Removing a role takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
+Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer, search by name or user ID, and check the ID before confirming. Removing a member takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
+
+`GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with 20 users per page. Numeric input matches an exact ID. Other input searches names.
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 
