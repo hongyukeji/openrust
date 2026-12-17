@@ -787,10 +787,15 @@ fn json_body(response: &str) -> Value {
 
 #[tokio::test]
 async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indices() {
+    use openrust::contracts::foundation::Application as _;
+
     let root = tempfile::tempdir().unwrap();
     let app = build(Application::configure_at(root.path().to_owned())).create();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
+    let config = kernel.get_application().config().unwrap();
+    config.set("app.request_field_limit", json!(6000)).unwrap();
+    config.set("server.max_input_vars", json!(6000)).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let kernel = Arc::new(kernel);
@@ -827,6 +832,27 @@ async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indice
     )
     .await;
     assert_eq!(json_body(&response), json!([613, 1, 7, 3]));
+
+    // 以相反顺序提交尾部错误，合法前缀超过诊断探查次数。
+    let mut sparse = (1..=5000)
+        .map(|i| format!("items[{}]=1", i * 2))
+        .collect::<Vec<_>>();
+    sparse.push("items[10007]=bad".into());
+    sparse.push("items[10003]=bad".into());
+    let response = post(
+        address,
+        route,
+        "application/x-www-form-urlencoded",
+        &sparse.join("&"),
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors.contains_key("items.10003"));
+    assert!(errors.contains_key("items.10007"));
 
     let mut values = vec![json!(613)];
     values.extend(std::iter::repeat_n(json!("bad"), 1001));
