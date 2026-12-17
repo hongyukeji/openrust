@@ -231,7 +231,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 #### 限流、请求解析与来源
 
 - [x] Throttle 与连续限流的应用时钟、长周期额度、并发竞争、多周期回退、访客与用户分桶及响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] 连续限流补验后端写入故障、持续比较交换冲突和嵌套限流响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 连续限流补验后端写入故障、持续比较交换冲突和嵌套限流响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
 - [x] CacheHeaders：验证日历跨度、负时长、条件请求快照、普通及 Inertia 响应 304。[路由账本](audits/00-02/lr-02-routing.md)
 - [x] 输入转换：验证 TrimStrings::except、追加例外、Unicode 空白与 NUL、默认密码字段和按需解析。[路由账本](audits/00-02/lr-02-routing.md)
 - [x] 请求来源：验证 IPv6、主机字符、端口边界和可信代理处理。[路由账本](audits/00-02/lr-02-routing.md)

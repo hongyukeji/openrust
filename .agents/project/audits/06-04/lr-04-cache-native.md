@@ -24,7 +24,9 @@
 
 对照 `7837d40d8` 的 `crates/cache/src/rate_limit.rs` 和 `crates/http/src/http/middleware/throttle.rs`。冻结到 2024 年 2 月 1 日时，原实现对 550 年两次的额度放行第三次请求，下一次扣费时间和截止时间均饱和到 `u64::MAX`。`e90b8a383` 改用 `Duration` 计算。旧的纳秒整数仍可读写，超出范围时存储秒和纳秒。旧版进程无法读取这种超长截止时间。
 
-macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p openrust-framework --test continuous_limits` 通过 3 项。数组缓存验证闰年二月、超长周期拒绝与等待时间、32 个并发请求恰好放行 8 个、小时额度拒绝后分钟额度归还、429 响应头及 30 秒后恢复。`b81afc694` 的 `native_user_provider` 通过 1 项，SQLite 验证访客 IP 分桶、会话与请求守卫共享同账号额度、不同账号及另一用户类型独立。待补故障注入、持续比较交换冲突和嵌套限流响应头。
+macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p openrust-framework --test continuous_limits` 通过 5 项。数组缓存验证闰年二月、超长周期拒绝与等待时间、32 个并发请求恰好放行 8 个、小时额度拒绝后分钟额度归还、429 响应头及 30 秒后恢复。`b81afc694` 的 `native_user_provider` 通过 1 项，SQLite 验证访客 IP 分桶、会话与请求守卫共享同账号额度、不同账号及另一用户类型独立。
+
+嵌套限流保留内层更低的剩余额度及 429 的 `Retry-After`。自定义 `cache::Store` 在第二个周期写入时返回错误，HTTP 返回 500，首个周期的额度仍可使用。连续 100 次比较交换失败后返回 `LimiterTimeout`，下一次调用可成功扣费。
 
 对照 7837d40d8 tests/cache_extensions.rs 的 a_driver_that_fails_to_build_keeps_its_status_and_headers：CacheError::Backend 直接包装框架应用错误时，转入 Error 与 HttpError 均恢复原对象，不透传普通后端错误。待实际 API 请求验证 503 与 Retry-After，未编译。
 
