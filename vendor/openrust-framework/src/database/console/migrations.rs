@@ -1,4 +1,5 @@
 use super::confirm;
+mod table_command;
 
 use std::{
     fmt::Write as _,
@@ -40,6 +41,7 @@ enum Kind {
 }
 
 pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    table_command::register(artisan)?;
     for (kind, name, description) in [
         (Kind::Run, "migrate", "Run the database migrations"),
         (

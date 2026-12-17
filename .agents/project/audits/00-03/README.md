@@ -1,5 +1,11 @@
 # 00-03 Artisan 基线与发布目录
 
+## 独立队列和会话迁移生成器
+
+2026-12-17 在 macOS 通过构建守卫运行 `cargo test --locked -p openrust --test migrations -- artisan_generates_independent independent_table_migrations_rollback artisan_migrations_use_a_real_sqlite`。四个主命令与别名均能显示帮助。用别名生成四个迁移并以 `rustc` 编译，主命令再次运行返回 1 且保留原文件。默认应用的合并迁移也能阻止重复创建，注释里的示例不阻止生成。根应用 JSON 列表剩八项占位，Bash、Zsh、Fish 和 PowerShell 补全均包含四个主命令及其别名。
+
+SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证默认应用迁移记录及独立迁移逐步回滚。后两库使用 `tests/mysql_acceptance.py` 和 `tests/postgres_acceptance.py` 分别运行对应 `artisan_migrations_use_a_real_*_ledger` 和 `independent_table_migrations_rollback_only_their_own_tables`。独立测试使用带前缀的表，核对实际驱动，逐步检查四组五张表，批次表和明细表一起删除。工作区格式、严格 Clippy 及三语内容检查通过。
+
 ## 视图生成
 
 2026-12-17 对照固定 [ViewMakeCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/ViewMakeCommand.php)，采用本仓视图查找器支持的 `blade.html` 和 `html` 后缀。macOS 通过构建守卫运行 `cargo test --locked -p openrust-framework --test routing_shortcuts` 三项通过。实测 `make:view` 生成嵌套页面、重复失败保留原文件、显式覆盖、非法路径和符号链接拒绝、发布及覆盖 `stubs/view.stub`，以及路由缓存前后的 HTTP 渲染。

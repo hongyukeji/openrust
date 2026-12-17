@@ -1,12 +1,12 @@
 # Artisan 历史占位命令去留方案
 
-2026-12-17 已实现 9 项。剩余 12 项已有替代入口，保留占位和别名。
+2026-12-17 已实现 13 项。剩余 8 项已有替代入口，保留占位。
 
 ## 基线与建议
 
 - 以[固定 Laravel Rust 框架和应用骨架](laravel-rebuild-baseline.md#laravel-rust-主基线)为主。上一轮在该基线未发现 21 项同名应用命令。Laravel PHP 13.40.0 及它使用的 Symfony Console 用于补充行为。命令来源和实际运行记录见[历史占位裁决账本](../audits/00-03/README.md#历史占位命令裁决)。
 - 以 `f2f8914d1` 的命令表与 `9198b5a8d` 的验收为历史起点，当时默认列表有 21 个 `Planned` 主命令和 5 个别名。Pail、Tinker、AI 的实际命令由对应 feature 注册。
-- `a7e852b95` 完成 [应用摘要与数据库检查](../audits/00-03/README.md#应用摘要与数据库检查)，`ef14f10a0` 完成[会话清理与中间件生成](../audits/00-03/README.md#会话清理与中间件生成)。Shell 补全、数据库监控、模型检查和视图生成已实现。剩余 12 项均来自 Laravel PHP，在开发者逐项决定前保留命令及别名。接手时按[对齐审计规范](../conventions.md#对齐审计与缺口闭环)核对最新源码、使用者和主线回归测试，并确认默认骨架、独立制品、应用命令与扩展边界。
+- `a7e852b95` 完成 [应用摘要与数据库检查](../audits/00-03/README.md#应用摘要与数据库检查)，`ef14f10a0` 完成[会话清理与中间件生成](../audits/00-03/README.md#会话清理与中间件生成)。Shell 补全、数据库监控、模型检查、视图生成和独立队列与会话迁移已实现。接手时按[对齐审计规范](../conventions.md#对齐审计与缺口闭环)核对最新源码、使用者和主线回归测试，并确认默认骨架、独立制品、应用命令与扩展边界。
 
 ## 逐项建议
 
@@ -27,11 +27,11 @@
 | `make:channel` | 有替代，待开发者决策 | 在 `routes/channels.rs` 声明频道和授权处理器，未装配广播路由时用 `install:broadcasting`。 |
 | `make:config` | 有替代，暂留别名 `config:make` | 在 `config/` 新增模块并在 `config/mod.rs` 登记。 |
 | `make:exception` | 有替代，待开发者决策 | 用 `make:class` 生成基础类型，再按用途实现错误行为。 |
-| `make:queue-batches-table` | 有替代，暂留别名 `queue:batches-table` | 默认作业迁移已建 `job_batches`。 |
-| `make:queue-failed-table` | 有替代，暂留别名 `queue:failed-table` | 默认作业迁移已建 `failed_jobs`。 |
-| `make:queue-table` | 有替代，暂留别名 `queue:table` | 默认作业迁移已建 `jobs`。 |
+| `make:queue-batches-table` | 已实现 | `queue:batches-table` 生成批次和明细表迁移。 |
+| `make:queue-failed-table` | 已实现 | `queue:failed-table` 生成失败任务表迁移。 |
+| `make:queue-table` | 已实现 | `queue:table` 生成待处理任务表迁移。 |
 | `make:scope` | 有替代，待开发者决策 | 在模型声明查询作用域，业务查询按分层规范落入 Repository。 |
-| `make:session-table` | 有替代，暂留别名 `session:table` | 默认用户迁移已建 `sessions`。 |
+| `make:session-table` | 已实现 | `session:table` 生成会话表迁移。 |
 | `make:view` | 已实现 | 创建 Blade 或 HTML 视图，支持自定义 `stubs/view.stub`。 |
 
 默认表的证据见[作业迁移](../../../database/migrations/0001_01_01_000002_create_jobs_table.rs)和[用户与会话迁移](../../../database/migrations/0001_01_01_000000_create_users_table.rs)。缺少默认表或需要自定义结构的应用继续用[通用迁移生成器](../../../docs/zh-Hans/database/migrations.md)。数据库诊断和会话维护优先复用[Schema 门面](../../../vendor/openrust-framework/src/database/schema/facade.rs)及[会话管理器](../../../vendor/openrust-framework/src/session/session_manager.rs)。

@@ -4,6 +4,15 @@ Combine compiled groups with `openrust::db::Migrations::default()` and `migratio
 
 ## Generating Migrations
 
+The default application includes queue and session tables. If an older application lacks a group of tables, generate the corresponding migration, rebuild the application, and run `./artisan migrate`. The commands reject duplicate migration names and recognize the table definitions bundled with the default application.
+
+| Command | Alias | Tables |
+| --- | --- | --- |
+| `make:queue-table` | `queue:table` | `jobs` |
+| `make:queue-batches-table` | `queue:batches-table` | `job_batches`, `job_batch_jobs` |
+| `make:queue-failed-table` | `queue:failed-table` | `failed_jobs` |
+| `make:session-table` | `session:table` | `sessions` |
+
 Use `make:migration` to create a timestamped Rust source file in `database/migrations`. Use `--create=flights` or `--table=flights` to select the stub explicitly.
 
 ```sh

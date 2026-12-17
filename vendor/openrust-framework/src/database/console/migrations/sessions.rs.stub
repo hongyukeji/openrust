@@ -1,0 +1,18 @@
+use openrust::database::{DatabaseResult, Transaction};
+
+async fn migrate(connection: &mut Transaction) -> DatabaseResult<()> {
+    connection.get_schema_builder().create("sessions", |table| {
+        table.string("id", None).primary();
+        table.foreign_id("user_id").nullable().index();
+        table.string("ip_address", 45).nullable();
+        table.text("user_agent").nullable();
+        table.long_text("payload");
+        table.integer("last_activity").index();
+    }).await
+}
+
+async fn rollback(connection: &mut Transaction) -> DatabaseResult<()> {
+    connection.get_schema_builder().drop_if_exists("sessions").await
+}
+
+openrust::migration!(transaction migrate, rollback);

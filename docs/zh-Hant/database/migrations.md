@@ -4,6 +4,15 @@
 
 ## 產生遷移
 
+預設應用程式已包含佇列和工作階段資料表。舊應用程式缺少某組資料表時，可以單獨產生對應遷移。產生後重新編譯應用程式，再執行 `./artisan migrate`。命令會拒絕重複的遷移名稱和預設應用程式中已有的建表宣告。
+
+| 命令 | 別名 | 資料表 |
+| --- | --- | --- |
+| `make:queue-table` | `queue:table` | `jobs` |
+| `make:queue-batches-table` | `queue:batches-table` | `job_batches`、`job_batch_jobs` |
+| `make:queue-failed-table` | `queue:failed-table` | `failed_jobs` |
+| `make:session-table` | `session:table` | `sessions` |
+
 用 `make:migration` 在 `database/migrations` 產生帶時間戳記的 Rust 原始檔。可以用 `--create=flights` 或 `--table=flights` 明確選擇範本。
 
 ```sh

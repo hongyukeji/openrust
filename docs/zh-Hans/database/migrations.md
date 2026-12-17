@@ -4,6 +4,15 @@
 
 ## 生成迁移
 
+默认应用已包含队列和会话表。旧应用缺少某组表时，可以单独生成对应迁移。生成后重新编译应用，再运行 `./artisan migrate`。命令会拒绝重复的迁移名称和默认应用中已有的建表声明。
+
+| 命令 | 别名 | 数据表 |
+| --- | --- | --- |
+| `make:queue-table` | `queue:table` | `jobs` |
+| `make:queue-batches-table` | `queue:batches-table` | `job_batches`、`job_batch_jobs` |
+| `make:queue-failed-table` | `queue:failed-table` | `failed_jobs` |
+| `make:session-table` | `session:table` | `sessions` |
+
 用 `make:migration` 在 `database/migrations` 生成带时间戳的 Rust 源文件。可以用 `--create=flights` 或 `--table=flights` 显式选择模板。
 
 ```sh

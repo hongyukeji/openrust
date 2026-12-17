@@ -1604,6 +1604,167 @@ async fn mysql_artisan_creates_only_confirmed_missing_databases() {
     }
 }
 
+mod generated_sessions {
+    include!("../vendor/openrust-framework/src/database/console/migrations/sessions.rs.stub");
+}
+
+#[tokio::test]
+async fn independent_table_migrations_rollback_only_their_own_tables() {
+    use openrust::{
+        database::migrations::MigrationEntry,
+        queue::{FailedJobsTable, JobBatchTables, JobsTable},
+        testing::TestApp,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/2026_01_01_000001_create_jobs_table.rs",
+            &JobsTable,
+        ),
+        MigrationEntry::new(
+            "database/migrations/2026_01_01_000002_create_job_batches_table.rs",
+            &JobBatchTables,
+        ),
+        MigrationEntry::new(
+            "database/migrations/2026_01_01_000003_create_failed_jobs_table.rs",
+            &FailedJobsTable,
+        ),
+        MigrationEntry::new(
+            "database/migrations/2026_01_01_000004_create_sessions_table.rs",
+            &generated_sessions::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_migrations(MIGRATIONS)
+            .with_config(|root, env| {
+                let mut connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL"))
+                {
+                    (Some(url), _) => json!({"driver":"pgsql","url":url}),
+                    (_, Some(url)) => json!({"driver":"mysql","url":url}),
+                    _ => json!({"driver":"sqlite","database":root.join("tables.sqlite")}),
+                };
+                connection["prefix"] = format!("tables_{}_", std::process::id()).into();
+                Ok(BTreeMap::from([
+                    ("app".into(), json!({"env":"testing","locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({"default":"fixture","connections":{"fixture":connection}}),
+                    ),
+                ]))
+            })
+    })
+    .unwrap();
+    fs::File::create(app.root().join("tables.sqlite")).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let expected = if std::env::var_os("TEST_POSTGRES_URL").is_some() {
+        "pgsql"
+    } else if std::env::var_os("TEST_MYSQL_URL").is_some() {
+        "mysql"
+    } else {
+        "sqlite"
+    };
+    assert_eq!(db.get_driver_name(), expected);
+    for remaining in (0..=4).rev() {
+        let mut schema = db.get_schema_builder();
+        for (index, table) in [
+            (1, "jobs"),
+            (2, "job_batches"),
+            (2, "job_batch_jobs"),
+            (3, "failed_jobs"),
+            (4, "sessions"),
+        ] {
+            assert_eq!(
+                schema.has_table(table).await.unwrap(),
+                index <= remaining,
+                "{table} {remaining}"
+            );
+        }
+        if remaining > 0 {
+            app.artisan(["migrate:rollback", "--step=1", "--force"])
+                .await
+                .assert_successful();
+        }
+    }
+}
+
+#[test]
+fn artisan_generates_independent_queue_and_session_tables() {
+    let root = Root::new();
+    let bundled = Root::new();
+    let migrations = root.0.join("database/migrations");
+    let existing = bundled.0.join("database/migrations");
+    fs::create_dir(&migrations).unwrap();
+    let comments = migrations.join("mod.rs");
+    fs::write(
+        &comments,
+        "// openrust::queue::tables!();\n// schema.create(\"sessions\", |_| {});\n",
+    )
+    .unwrap();
+    fs::create_dir(&existing).unwrap();
+    for file in [
+        "0001_01_01_000000_create_users_table.rs",
+        "0001_01_01_000002_create_jobs_table.rs",
+    ] {
+        fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("database/migrations")
+                .join(file),
+            existing.join(file),
+        )
+        .unwrap();
+    }
+    for (command, alias, table) in [
+        ("make:queue-table", "queue:table", "jobs"),
+        (
+            "make:queue-batches-table",
+            "queue:batches-table",
+            "job_batches",
+        ),
+        (
+            "make:queue-failed-table",
+            "queue:failed-table",
+            "failed_jobs",
+        ),
+        ("make:session-table", "session:table", "sessions"),
+    ] {
+        for name in [command, alias] {
+            let help = success(root.run("local", None, &[name, "--help"]));
+            assert!(help.contains(table), "{name} {help}");
+            assert!(!help.contains("not implemented yet"));
+        }
+        success(root.run("local", None, &[alias]));
+        let path = fs::read_dir(&migrations)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.to_string_lossy()
+                    .ends_with(&format!("_create_{table}_table.rs"))
+            })
+            .unwrap();
+        let generated = fs::read(&path).unwrap();
+        for app in [&root, &bundled] {
+            let duplicate = app.run("local", None, &[command]);
+            assert_eq!(duplicate.status.code(), Some(1));
+            assert!(String::from_utf8_lossy(&duplicate.stderr).contains(table));
+        }
+        assert_eq!(fs::read(path).unwrap(), generated);
+    }
+    assert_eq!(fs::read_dir(&existing).unwrap().count(), 2);
+    fs::remove_file(comments).unwrap();
+    assert_eq!(fs::read_dir(&migrations).unwrap().count(), 4);
+    #[cfg(unix)]
+    assert_generated_migration_compiles(&root.0);
+}
+
 #[test]
 fn artisan_generates_cache_tables_and_rejects_duplicate_migrations() {
     let root = Root::new();

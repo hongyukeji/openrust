@@ -7,7 +7,38 @@ use crate::localization::__;
 /// 默认队列驱动的数据库表。
 pub struct QueueTables;
 
+/// 数据库队列的待处理任务表。
+pub struct JobsTable;
+/// 批次及其任务明细表。
+pub struct JobBatchTables;
+/// 失败任务表。
+pub struct FailedJobsTable;
+
 impl Migration for QueueTables {
+    fn up<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            JobsTable.up(connection).await?;
+            JobBatchTables.up(connection).await?;
+            FailedJobsTable.up(connection).await
+        })
+    }
+
+    fn down<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            JobsTable.down(connection).await?;
+            JobBatchTables.down(connection).await?;
+            FailedJobsTable.down(connection).await
+        })
+    }
+}
+
+impl Migration for JobsTable {
     fn up<'a>(
         &'a self,
         connection: &'a mut MigrationContext,
@@ -42,7 +73,25 @@ impl Migration for QueueTables {
                         .comment(__("schema.columns.created_at_unix", &Default::default())?);
                     Ok(())
                 })
-                .await?;
+                .await
+        })
+    }
+
+    fn down<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move { connection.get_schema_builder().drop_if_exists("jobs").await })
+    }
+}
+
+impl Migration for JobBatchTables {
+    fn up<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            let mut schema = connection.get_schema_builder();
             schema
                 .create("job_batches", |table| -> DatabaseResult<()> {
                     table.comment(__("schema.tables.job_batches", &Default::default())?);
@@ -110,7 +159,29 @@ impl Migration for QueueTables {
                     table.primary(&["batch_id", "job_id"], None);
                     Ok(())
                 })
-                .await?;
+                .await
+        })
+    }
+
+    fn down<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            let mut schema = connection.get_schema_builder();
+            schema.drop_if_exists("job_batch_jobs").await?;
+            schema.drop_if_exists("job_batches").await
+        })
+    }
+}
+
+impl Migration for FailedJobsTable {
+    fn up<'a>(
+        &'a self,
+        connection: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        Box::pin(async move {
+            let mut schema = connection.get_schema_builder();
             schema
                 .create("failed_jobs", |table| -> DatabaseResult<()> {
                     table.comment(__("schema.tables.failed_jobs", &Default::default())?);
@@ -150,9 +221,6 @@ impl Migration for QueueTables {
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
         Box::pin(async move {
             let mut schema = connection.get_schema_builder();
-            schema.drop_if_exists("jobs").await?;
-            schema.drop_if_exists("job_batch_jobs").await?;
-            schema.drop_if_exists("job_batches").await?;
             schema.drop_if_exists("failed_jobs").await
         })
     }

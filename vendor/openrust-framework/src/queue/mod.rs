@@ -11,7 +11,7 @@ macro_rules! queue_tables {
 }
 
 pub use crate::queue_tables as tables;
-pub use tables::QueueTables;
+pub use tables::{FailedJobsTable, JobBatchTables, JobsTable, QueueTables};
 
 mod beanstalkd_queue;
 mod chain_edit;
