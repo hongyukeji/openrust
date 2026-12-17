@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC 默认独立制品基于干净主线 `b29e4c2e6a24e13550021fd0fa1da0299477c9d6`。守卫 `rel-win-b29e4c2e6` 使用 Rust 1.99.0 和锁文件执行 `cargo build --locked --release --features standalone --bin main --jobs 4`，15m59s 成功。Cargo.lock SHA-256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D`，main.exe SHA-256 `2DE0C8B54E80E69B47B41FA960FA96AD534FB2C0154CBCE70AA131D64DCA40AA`。
+
+守卫 `rel-win-b29e4c2e6-smoke` 执行 `tests/release_app_smoke.py --standalone <main.exe>`。首次以 `127.0.0.1` 作为 HTTP Host，因默认 `APP_URL` 已改用 `localhost`，`/up` 返回 400。修正测试 Host 后，从空工作目录、仅含 System32 的进程 PATH 复验同一制品，生成密钥、SQLite 迁移及重跑、Artisan 退出码、独立 Worker 重启、数据库缓存清理均通过。首页与 `/up` 返回 200，未知 API 的 GET、POST 均返回 JSON 404。日志 `target/tmp/rel-win-b29e4c2e6/{release,smoke,smoke-rerun}.log`。源码安装模式的夹具改用同一主机名，仍需单独复验。管理员 SCM、独立无工具链主机、ARM64 及最终候选仍待验收。
+
 基于主线 `88eed94a0` 的隔离快照及本批三处测试代码修订，Windows x64 MSVC 使用稳定版 Rust 1.100.0、Cargo.lock SHA-256 `D47DC4340ACC95A9C40A3BF6FFE745338E7397045D32A93401A3F6B294FE4C8D` 和默认功能。经守卫 `rel-v01-strict-clippy` 执行 `cargo +stable clippy --workspace --all-targets --locked --jobs 4 -- -D warnings`，退出码 0。修复 MySQL Unix 套接字测试的导入、队列 Unix 后台测试的事件声明，以及 Windows 调度测试对后台进程环境参数的调用。日志 `target/tmp/rel-v01-strict-clippy/clippy-final-rerun.log`。待在冻结候选按交付组合复验。
 
 同一 Windows 快照执行 `cargo +stable test -p openrust-framework --test scheduler_windows_background --locked -j 4`。首次触及 32 GB 停线，守卫持锁释放 8,381,743,104 字节。重编后发现子进程有时超过五秒才写入启动标记。将夹具等待子进程标记的窗口调整为 15 秒，保留父进程输出管道须在五秒内关闭的断言。恢复原生产代码后连续三次通过两项实际进程测试，首次耗时 10.91 秒。两个 `ignored` 项是由测试主动启动的父、子进程夹具。日志 `target/tmp/rel-v01-strict-clippy/scheduler-windows-verified-{1,2,3}.log`。

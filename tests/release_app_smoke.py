@@ -168,13 +168,15 @@ def verify(executable, root, base, fresh=False, standalone=False):
             ("GET", "/api/unknown", 404), ("POST", "/api/unknown", 404),
         ]:
             request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+            if fresh or standalone:
+                request.add_header("Host", f"localhost:{port}")
             try:
                 response = client.open(request, timeout=5)
             except urllib.error.HTTPError as error:
                 response = error
             with response:
                 print(method, path, response.status)
-                assert response.status == status
+                assert response.status == status, (method, path, status, response.status)
                 if status == 404:
                     assert response.headers.get_content_type() == "application/json"
                     assert json.load(response)["code"] == "not_found"
