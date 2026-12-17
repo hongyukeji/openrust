@@ -2,6 +2,8 @@
 
 ## 2026-12-17 日志刷新与命令断管
 
+`ed00000a9` 后核对命令错误与事件。`console_io_tutorial` 13 项、`console_artisan_exit_codes` 4 项、`console_artisan_events` 3 项通过。保留 PHP 固定事件样例，在比较时显式区分 OpenRust 缺少必填参数的退出码 2 和命令执行失败的退出码 1。实际 `-qv` 返回 2，输出冲突诊断。根包 `feature` 的未知选项、帮助两种形式、三语帮助和错误、列表格式四项通过。`application_prelude` 和 `console` 覆盖静默帮助和跨层冲突。`node docs/tests/check_content.mjs` 三语各 117 个导航章节和 119 个 Markdown 文件通过。
+
 `2fe8c67ce` 的 `application_prelude` 验证进度取消与异步失败保留原始错误类型、第二项失败即停止、诊断只写 stderr、静默时不输出。macOS 经守卫运行 `cargo test --locked -p openrust-framework --test console_progress_tutorial --test console_tables_tutorial`，11 项和 7 项通过，包含动态表格及模型投影。将前者可执行路径传给 `python3 -B tests/artisan_progress_terminal.py <binary>`，24 列和 80 列终端分别验证自动换行和原行、中文与显式换行、动画写 stderr、`-q` 静默、`-n` 纯文本，四组均恢复终端属性。`cargo test --locked -p openrust-framework --doc 'console::table::'` 通过 3 项编译拒绝，含错误列数。
 
 macOS 在 `e515cfc81` 后复跑 `console_artisan_signals`，3 个父测试通过，3 个驱动由子进程执行。两个订阅者并发收到 SIGTERM，取消其一后另一订阅仍收到通知，重新订阅有效，最后释放后由父进程核对标记和 SIGTERM 终止状态。嵌套命令以含重复编号的切片调用 `trap`，原信号顺序断言通过。根包 `application_prelude` 验证重复编号数组、空数组、不可捕获信号和克隆关停句柄。

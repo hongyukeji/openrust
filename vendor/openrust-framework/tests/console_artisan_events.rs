@@ -26,6 +26,18 @@ use serde_json::{Value, json};
 const REFERENCE: &str =
     include_str!("../../../.agents/project/audits/artisan-tutorial/artisan-events-oracle.json");
 
+fn expected_events() -> Value {
+    let mut oracle: Value = serde_json::from_str(REFERENCE).unwrap();
+    // 固定 PHP 样例把缺少必填参数视作普通失败，OpenRust 的参数解析错误退出码为 2。
+    assert_eq!(
+        oracle["trace"][24],
+        json!(["finish", "event-probe:outer", null, 1])
+    );
+    oracle["trace"][24][3] = json!(2);
+    oracle["statuses"]["event-probe:outer"] = json!(2);
+    oracle
+}
+
 #[derive(Default)]
 struct Trace(Mutex<Vec<Value>>);
 
@@ -188,7 +200,7 @@ async fn actual_kernel_events_follow_fixed_source_for_all_command_paths() {
     let (app, trace) = app(root.path());
     let mut kernel =
         openrust::foundation::console::Kernel::new(app, openrust::console::Application::new());
-    let oracle: Value = serde_json::from_str(REFERENCE).unwrap();
+    let oracle = expected_events();
     let lines = [
         "event-probe:outer good",
         "event-probe:outer nonzero",
@@ -236,7 +248,7 @@ async fn isolated_events_cli() {
             .unwrap(),
         0
     );
-    let oracle: Value = serde_json::from_str(REFERENCE).unwrap();
+    let oracle = expected_events();
     let values = oracle["trace"].as_array().unwrap();
     let expected = vec![
         values[0].clone(),
@@ -279,7 +291,7 @@ async fn actual_http_facade_call_dispatches_only_its_own_start_and_finish() {
     let content = response.text().await.unwrap();
     assert_eq!(status, 200, "{content}");
     let received: Value = serde_json::from_str(&content).unwrap();
-    let oracle: Value = serde_json::from_str(REFERENCE).unwrap();
+    let oracle = expected_events();
     let values = oracle["trace"].as_array().unwrap();
     let expected = vec![
         values[0].clone(),
