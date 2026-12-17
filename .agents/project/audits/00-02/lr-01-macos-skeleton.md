@@ -35,6 +35,10 @@ macOS 经 `tests/build_guard.py` 运行 `cargo test --locked -p openrust-framewo
 
 ## 2026-12-17 macOS 可选扩展依赖边界
 
+`e87dee5d3` 后通过守卫运行 `cargo test --locked -p openrust --features grpc --test grpc`，5 项通过，子进程入口由父测试调用。覆盖安装注册、端口冲突、关停释放端口、HTTP 和 Artisan 具名客户端、双向 TLS 与拦截器。
+
+单开 DynamoDB 运行 `cargo test --locked -p openrust --features dynamodb --test cache --no-run`，再将测试可执行文件绝对路径传给 `python3 -B tests/dynamodb_acceptance.py`。隔离 DynamoDB Local 内存表通过默认及自定义字段 2 项，包含批量读写、过期、计数器、锁和 Artisan 清理。回环端点另通过 1 项，核对部分失败只重试未处理键，持续限流的写入共请求七次。未访问托管 AWS 服务。
+
 基于 `25dc190bb` 经构建守卫运行 `python3 -B tests/optional_features.py`，55 组普通依赖树和 20 组反向树通过。通过 Cargo 的 `{f}` 核对框架 `search` 功能，单开 Search 和 Scout 均启用，默认关闭。新增对五个 AWS 驱动各自 SDK 与共用 `aws-config` 的反查，并核对 Redis、Tonic、Image、ravif 和 Scout 的依赖路径。运行时服务连接与完整组合验收另记。
 
 ## Windows x64 可选扩展依赖边界
