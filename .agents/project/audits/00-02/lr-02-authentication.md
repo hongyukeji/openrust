@@ -1,5 +1,15 @@
 # LR-02 认证契约验收
 
+`8b97baae1` 的 `native_composite_identity` 通过。两个租户都使用编号 7，错误邮箱提交令牌返回 422，正确邮箱可使用一次，再次使用返回 `errors.email`。另一租户不能用新密码登录。登录后仅回传 Cookie 仍得到 `[1,7]`，未验证的邮箱访问受保护页面返回 403。结合 `native_user_provider` 的 `0007` 与 `7` 查找、失效账号、旧哈希写冲突和验证链接错误传递，覆盖原生提供器与包装用户。
+
+## 2026-12-18 密钥轮换与凭据撤销
+
+`openrust` 的 `typed_auth_configuration encrypted_sessions_and_recallers` 用三个应用共享 SQLite 加密会话。轮换期分别用旧会话和记住登录 Cookie 恢复用户 7，移除旧密钥后更新过的会话仍有效，原始 Cookie 返回 401。改密前保留未迁移设备，改密后立即查库只剩当前设备，旧设备再次访问返回 401。
+
+`openrust-framework --features sanctum` 的 `sanctum_authentication fingerprint_tracking` 用当前密钥加密 Cookie，仅替换会话内的旧签名。轮换期首次访问 API 返回 200，移除旧密钥后该会话仍返回 200，未访问的旧签名返回 401。`session_devices`、`encryption`、`native_user_provider`、`test_response_auth` 共通过 19 项。明文和加密存储均核对独立计算的 v1 签名，覆盖无效密钥、凭据版本变化及访客回跳。普通 `abort(401)` 无 Location，也不写入 `url.intended`。
+
+`openrust-fortify --features sanctum --test starter_credentials -- --include-ignored` 在隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过一项。覆盖无密码用户撤销、旧模型签发、令牌过期和清理。原夹具在命令消费应用后沿用其连接，三库均报连接失败。改由新节点读取同一数据库，确认清理已持久化。
+
 ## 2026-12-18 模型提供器与重置令牌
 
 三库再以空 SQLite 库作为默认连接，仅在 `auth.providers.users.connection` 指定的 `fixture` 库建表，`mapped_provider` 均通过。重复页面标记见 `0ff67dda3`。`06765329c` 保留应用错误里的验证字段与表单错误袋，显式指定 409 时仍返回 409。Rust 1.99.0 下 `typed_form_errors`、`native_error`、`exception_rendering`、`password_reset` 和 `error_conversions` 共 55 项通过。`eadc0a933` 后补跑 `database_time_boundary`、`model_fields` 和新增显式状态断言的 `typed_form_errors`，共 11 项通过。

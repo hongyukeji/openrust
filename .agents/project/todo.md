@@ -208,9 +208,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-02 验收模型提供器 Registry 定义、独立 finish 与真实应用发现、重复标记、类型不匹配、模型更新钩子、并发改邮箱、只更新令牌及连接配置。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：实测认证页面启动诊断、Pages 解析与重置和验证链接。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
 - [x] LR-02 验收失效会话与其他账号 Cookie 并存、无效 Cookie 删除、同请求签发或删除后改密、改密时令牌已轮换、具名守卫隔离。[记录](audits/00-02/lr-02-authentication.md)
-- [ ] LR-02：集中验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。
+- [x] LR-02 验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：验证 Auth::of 匹配会话、无状态请求守卫、缺会话错误及非单例提供器复用、失败重试和跨请求隔离。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
-- [ ] LR-02：集中验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递；覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。
+- [x] LR-02 验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递，覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：验证 testing_request_identity 与 validation_database_exclusion 的模型主键、自定义提供器和不同类型请求身份。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
@@ -407,14 +407,14 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：运行 native_connection_errors_keep_only_the_safe_address_and_timeout_flag，核对流式中断、Webhook 与搜索重试。
 - [ ] LR-04：运行 native_status_error_limits_the_preview_and_preserves_the_response，验证状态错误迁移及受影响扩展。
 - [ ] LR-04：运行 native_decode_errors_keep_status_and_source_without_exposing_secrets，核对翻译扩展和观测错误分类。
-- [ ] LR-04：验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。
+- [x] LR-04 验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。[记录](audits/06-04/README.md)
 - [ ] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行、跨应用隔离和扩展中间件类型迁移。
 - [ ] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。
-- [ ] LR-04：实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。
+- [x] LR-04 实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。[记录](audits/06-04/README.md)
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
-- [ ] LR-04：验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。
-- [ ] LR-04：实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。
-- [ ] LR-04：验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。
+- [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)
+- [x] LR-04 实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。[记录](audits/06-04/README.md)
+- [x] LR-04 验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。[记录](audits/06-04/README.md)
 - [ ] LR-04：验证未跟随的重定向、HTTP 拒绝分类及 Slack Worker 重试，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：验证 Placement 路由优先级及邮件、短信、通知提交和回滚行为，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 

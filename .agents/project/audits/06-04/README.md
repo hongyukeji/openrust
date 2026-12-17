@@ -1,5 +1,11 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## 2026-12-18 HTTP 客户端
+
+`cargo test --locked -p openrust-framework --features sanctum --test http_client` 通过 40 项，独立追踪夹具由父测试执行。覆盖构造首错、出站拒绝、连接与解码错误脱敏、状态错误保留响应、模拟录制、真实流独立消费、重定向地址与事件脱敏。`2dbac2607` 补测相对路径的 PDF 二进制附件和原始文件，供应商客户端收到 307 后目标端点收到零次请求。真实 503 重试覆盖原始文件与 multipart。
+
+后续单独运行 `streamed_events_enforce_idle_time_and_cumulative_bytes_on_the_wire` 和 `retry_after_beyond_the_deadline_keeps_the_first_network_response`，各通过一项。`068ce2abb` 在回环 HTTP 下累计 11 字节后拒绝下一条事件，22 字节时两条均可读，随后空闲超时。`7477ce104` 对 60 秒与 HTTP 日期两种 Retry-After 均在 2 秒总预算内保留首个 429 和正文。扩展消费者按各自组合另验。
+
 LR-05：按 Redis PUBLISH 接收数收齐统计回复，缺失、超时或解码失败返回 503。新增流提前结束、错误和完整合并用例，未运行。前批 86ffd53de 已推送 master。
 
 LR-05：保留 7837d40d8 reverb/app.rs 的 Presence 断开行为，补充本仓 pusher:signin 登录连接。新增签名 HTTP 与四条 WebSocket 连接的隔离用例，未运行。前批 1a5618017 已推送 master。
