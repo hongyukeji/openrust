@@ -5,6 +5,11 @@ import {serve} from 'vitepress';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.DOCS_PLAYWRIGHT_MODULE);
 const root=process.env.ARTISAN_DOCS_ROOT || fileURLToPath(new URL('../',import.meta.url));
+const exitCodeDocs = {
+    en: /help and list commands exit with status 0\. Ambiguous and unknown commands exit with status 1\. Command-line parsing errors, such as an unknown option or a missing required argument, exit with status 2\./,
+    'zh-Hans': /帮助和列表成功时退出码为 0。命令有歧义或不存在时退出码为 1。无法识别选项或缺少必填参数等命令行解析错误的退出码为 2。/,
+    'zh-Hant': /說明和清單成功時結束碼為 0。命令有歧義或不存在時結束碼為 1。無法辨識選項或缺少必填引數等命令列解析錯誤的結束碼為 2。/,
+};
 const browser=await chromium.launch({executablePath:process.env.DOCS_BROWSER_PATH});
 try {
     for (const base of ['/','/docs/']) {
@@ -126,8 +131,10 @@ try {
                     assert.equal(await page.locator('h3#restarting-failed-processes').count(),1);
                     assert.equal(await page.locator('h4#passing-array-values').count(),1);
                     assert.equal(await page.locator('h2#writing-commands').count(),1);
+                    const helpOptions = page.locator('p').filter({has: page.getByText('list --short', {exact: true})});
+                    assert.match(await helpOptions.innerText(), exitCodeDocs[locale]);
                     assert.deepEqual(errors,[]);
-                    console.log(`${base} ${locale} ${width}: formal signatures and injected example PASS`);
+                    console.log(`${base} ${locale} ${width}: formal signatures, injected example and exit codes PASS`);
                     await page.close();
                 }
             }
