@@ -11,6 +11,7 @@ use openrust_settings::{SettingsGroup, SettingsResult, SettingsServiceProvider};
 pub(super) struct Site {
     title: String,
     registration_enabled: bool,
+    layout: String,
     secret: String,
     internal: String,
 }
@@ -23,6 +24,7 @@ impl SettingsGroup for Site {
         Ok(Self {
             title: "网站".into(),
             registration_enabled: false,
+            layout: "list".into(),
             secret: "credential".into(),
             internal: "private".into(),
         })
@@ -36,6 +38,9 @@ impl SettingsPage for Site {
     const LABEL: &'static str = "网站设置";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "网站名称").writable("required|string|max:30"),
+        Field::new("layout", "布局")
+            .options(&[("list", "列表"), ("grid", "网格")])
+            .writable("required|string"),
         Field::new("registration_enabled", "开放注册")
             .kind(FieldType::Boolean)
             .writable("required|boolean"),
@@ -60,7 +65,7 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
     let mut app = host(true).await;
     let admin = Client::login(&mut app, "admin@example.test").await;
     let path = "settings/site";
-    let original = json!({"title":"网站","registration_enabled":false});
+    let original = json!({"title":"网站","registration_enabled":false,"layout":"list"});
     let change = |values: serde_json::Value| {
         admin.request("PATCH", path, json!({"original":original,"values":values}))
     };
@@ -81,6 +86,7 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
         json!({"secret":"change"}),
         json!({"internal":"change"}),
         json!({"registration_enabled":"bad"}),
+        json!({"layout":"unknown"}),
         json!({}),
     ] {
         app.call(change(values)).await.unwrap().assert_status(422);
@@ -88,10 +94,12 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
     let invalid = app.call(change(json!({"title":""}))).await.unwrap();
     invalid.assert_status(422);
     assert!(invalid.json()["errors"]["title"].is_array());
-    app.call(change(json!({"title":"新版","registration_enabled":true})))
-        .await
-        .unwrap()
-        .assert_status(204);
+    app.call(change(
+        json!({"title":"新版","registration_enabled":true,"layout":"grid"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
     app.call(change(json!({"title":"旧表单"})))
         .await
         .unwrap()
@@ -122,7 +130,7 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
         .unwrap()
         .assert_json_path(
             "data.values",
-            json!({"title":"新版","registration_enabled":true}),
+            json!({"title":"新版","registration_enabled":true,"layout":"grid"}),
         );
     db.statement("UPDATE admin_role_permissions SET ability='admin.settings.site.update' WHERE ability='admin.settings.site.view'",&[]).await.unwrap();
     app.call(admin.request("GET", "settings", json!({})))

@@ -44,6 +44,7 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
         || T::FIELDS.is_empty()
         || T::FIELDS.iter().any(|f| {
             !valid(f.name)
+                || !f.valid_options()
                 || !keys.insert(f.name)
                 || T::encrypted().contains(&f.name)
                 || f.write_rules.is_none()
@@ -163,12 +164,15 @@ fn save<T: SettingsPage>(request: &mut Request) -> HttpFuture<'_, Result<Respons
         if project(settings.get().await)? != body["original"] {
             return Err(failure(SettingsError::Conflict));
         }
-        let rules = RuleSet::parse(
+        let mut rules = RuleSet::parse(
             T::FIELDS
                 .iter()
                 .filter(|f| changes.contains_key(f.name))
                 .map(|f| (f.name, f.write_rules.expect("已验证设置字段"))),
         )?;
+        for field in T::FIELDS.iter().filter(|f| changes.contains_key(f.name)) {
+            rules = field.with_options(rules)?;
+        }
         let input = Validator::make(Data::new(body["values"].clone())?, rules)?
             .validate()
             .await?

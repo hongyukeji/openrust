@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
@@ -8,7 +8,7 @@ import { Roles } from './roles'
 import { Organization } from './organization'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
-type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean' }
+type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
 type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
@@ -40,7 +40,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 
 function fieldInput(f: Field) {
     return <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
-        {f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
+        {f.options ? <Select options={f.options.map(([value,label]) => ({value,label}))}/> :
+         f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
     </Form.Item>
 }
@@ -58,7 +59,12 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const can = (name: string) => schema.actions.includes(name)
     const field = (name: string) => schema.fields.find(f => f.name === name)!
     const grid = schema.grid.map(field)
-    const display = (f: Field, row?: Row) => row?.[f.name] == null ? '—' : f.kind === 'boolean' ? (row[f.name] ? '是' : '否') : row[f.name]
+    const display = (f: Field, row?: Row) => {
+        const value = row?.[f.name]
+        if (value == null) return '—'
+        if (f.kind === 'boolean') return value ? '是' : '否'
+        return f.options?.find(([key]) => key === value)?.[1] ?? value
+    }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         try {
             const row = item && (await request<Row>(`${resource}/${item.id}`)).data
@@ -97,6 +103,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
     }
     const columns: ProColumns<Row>[] = grid.map(f => ({
         title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
+        ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
     columns.push({ title: '操作', valueType: 'option', fixed: 'right', render: (_, row) => <Space>

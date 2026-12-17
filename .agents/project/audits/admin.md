@@ -120,6 +120,10 @@
 
 `19b322fe5` 后在内置后台预览验证文章和角色页签、关闭当前页回退、刷新和深色主题持久化。390 × 844 浏览器内嵌视口中侧栏收起，文档宽度 390，开关与页头按钮不重叠。编辑角色移除 `article.view_any` 后刷新工作台，文章菜单、页签和该账号存储的文章键均消失。浏览器工具的方向键事件缺少 `code`，补发带 `code` 的合成事件确认左方向键和回车可切换到工作台。尚未实测物理键盘和移动设备。前端生产构建和四账号 HTTP 通过。
 
+## ADMIN-08 字段字典
+
+`41cf66bc5` 后在 macOS SQLite 启用 `excel,settings,activitylog`，完整与纯 API 各通过 19 项，跳过 3 项预览。`dictionary_validates_writes_and_preserves_stored_keys` 验证 OpenAPI 枚举与标签、带逗号的键、空值、数字、显示名、未知键、局部更新及原值回读。文章资源验证 Schema、非法筛选和只读状态。运行 `browser_preview` 和 `tests/admin_articles.py --port 18766`，作者列表显示草稿，键盘选中已发布并查询，实际请求 `filter[status]=published` 返回 200。设置页复用同一选项校验，非法布局返回 422，`settings_preview` 浏览器将列表改成网格，保存后刷新保持网格。验收后主动结束预览。
+
 ## ADMIN-08 部门岗位
 
 `b3c2f327c` 后在 macOS 启用 `excel,settings,activitylog`，完整与纯 API 包测试各通过 18 项，跳过 3 个预览。`department_scope_follows_live_memberships` 验证未任职时无记录、自行分配被拒、多岗位无重复、调岗后原会话访问旧部门详情和删除均返回 404。工作区与包组合严格 Clippy、格式和前端构建通过。

@@ -119,7 +119,7 @@
 
 ADMIN-06 的操作审计已接入可选 Activitylog，包含后台直接登录、退出和写请求结果、独立查看权限、游标分页与操作日志页面。宿主登录管线、业务事务内的审计和提交后通知仍由相应业务接入。应用设置已通过 `SettingsPage` 接入可选 Settings，逐组授权并检查旧表单冲突。私有附件使用 `local` 磁盘和 `admin_media` 表，按操作和文件归属授权。消息中心由应用显式登记，复用数据库通知并按接收者隔离。工作台通过 `DASHBOARD_COUNT` 显式开启资源统计，沿用列表权限和数据范围。
 
-ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker 故障重试。ADMIN-10 已在 macOS 验证 SQLite、MySQL 和 PostgreSQL 的迁移回滚、重装、附件操作与双进程撤权，详见[验收记录](../audits/admin.md)。ADMIN-08 已实现部门岗位、跨部门兼任与 `organization::same_department` 查询范围，继续推进数据字典。
+ADMIN-07 已验证 Excel 导入回滚、导出范围和独立数据库 Worker 故障重试。ADMIN-10 已在 macOS 验证 SQLite、MySQL 和 PostgreSQL 的迁移回滚、重装、附件操作与双进程撤权，详见[验收记录](../audits/admin.md)。ADMIN-08 已实现部门岗位、跨部门兼任与 `organization::same_department` 查询范围。固定数据字典用 `Field::options` 统一显示、筛选、校验和 OpenAPI 枚举，修改后随应用重新编译。继续推进 ADMIN-09 自定义页面与主题。
 
 | 编号 | 范围 | 可核验结果 |
 | --- | --- | --- |

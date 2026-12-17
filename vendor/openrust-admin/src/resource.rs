@@ -7,7 +7,7 @@ use openrust::{
     http::{ApiResult, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
     routing::{Router, RoutingError},
     support::facades::{App, Gate, Validator},
-    validation::{Data, RuleSet},
+    validation::{Data, Rule, RuleSet},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -33,6 +33,8 @@ pub struct Field {
     pub sortable: bool,
     pub filterable: bool,
     pub kind: FieldType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<&'static [(&'static str, &'static str)]>,
     #[serde(skip)]
     pub write_rules: Option<&'static str>,
 }
@@ -45,12 +47,42 @@ impl Field {
             sortable: false,
             filterable: false,
             kind: FieldType::Text,
+            options: None,
             write_rules: None,
         }
     }
     pub const fn sortable(mut self) -> Self {
         self.sortable = true;
         self
+    }
+    /// 文本字段的固定字典，按声明顺序提供存储值和显示名称。
+    pub const fn options(mut self, options: &'static [(&'static str, &'static str)]) -> Self {
+        self.options = Some(options);
+        self
+    }
+    pub(crate) fn valid_options(&self) -> bool {
+        let Some(options) = self.options else {
+            return true;
+        };
+        let mut keys = std::collections::BTreeSet::new();
+        self.name != "id"
+            && self.kind == FieldType::Text
+            && !options.is_empty()
+            && options.iter().all(|(value, label)| {
+                !value.trim().is_empty() && !label.trim().is_empty() && keys.insert(value)
+            })
+    }
+    pub(crate) fn with_options(&self, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        let Some(options) = self.options else {
+            return Ok(rules);
+        };
+        Ok(rules.append_field(
+            self.name,
+            [
+                Rule::string(),
+                Rule::r#in(options.iter().map(|(key, _)| *key)).into(),
+            ],
+        )?)
     }
     pub const fn kind(mut self, kind: FieldType) -> Self {
         self.kind = kind;
@@ -299,6 +331,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || !R::FIELDS.iter().any(|f| {
                     f.name == relation.field
                         && f.kind == FieldType::Text
+                        && f.options.is_none()
                         && !f.sortable
                         && !f.filterable
                         && f.write_rules.is_none()
@@ -315,7 +348,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
             .any(|a| !valid(a.name) || !actions.insert(a.name))
         || R::FIELDS
             .iter()
-            .any(|f| !valid(f.name) || !names.insert(f.name))
+            .any(|f| !valid(f.name) || !names.insert(f.name) || !f.valid_options())
         || !grid.iter().any(|f| f.name == "id")
         || !detail.iter().any(|f| f.name == "id")
         || form
@@ -624,11 +657,14 @@ fn listing<R: Resource>(
                 .iter()
                 .find(|f| f.name == name && f.filterable)
                 .ok_or_else(|| invalid("filter"))?;
-            query = query.r#where(
-                field.name,
-                "=",
-                value.as_str().ok_or_else(|| invalid("filter"))?,
-            );
+            let value = value.as_str().ok_or_else(|| invalid("filter"))?;
+            if field
+                .options
+                .is_some_and(|choices| !choices.iter().any(|(key, _)| *key == value))
+            {
+                return Err(invalid("filter"));
+            }
+            query = query.r#where(field.name, "=", value);
         }
     }
     let sort = match params.get("sort") {
@@ -726,18 +762,24 @@ async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values
         .as_object()
         .filter(|m| !m.is_empty())
         .ok_or_else(|| invalid("body"))?;
-    let rules: BTreeMap<_, _> = R::form()
-        .into_iter()
+    let form = R::form();
+    let rules: BTreeMap<_, _> = form
+        .iter()
         .filter_map(|f| f.write_rules.map(|r| (f.name, r)))
         .collect();
     if fields.keys().any(|k| !rules.contains_key(k.as_str())) {
         return Err(invalid("body"));
     }
-    let rules = RuleSet::parse(
+    let mut rules = RuleSet::parse(
         rules
             .into_iter()
             .filter(|(key, _)| !patch || fields.contains_key(*key)),
     )?;
+    for field in form {
+        if fields.contains_key(field.name) {
+            rules = field.with_options(rules)?;
+        }
+    }
     let input = Validator::make(Data::new(data)?, rules)?
         .validate()
         .await?

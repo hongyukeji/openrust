@@ -39,6 +39,12 @@ cargo build --locked
 
 页头的面包屑显示当前分组和页面。通过标签切换最近访问的页面，关闭当前标签会返回其他已打开的页面或工作台。标签按账号保存在当前浏览器标签页中，刷新后只保留有权限的菜单。切换页面会重新加载，请先保存表单。首次打开时主题跟随系统，手动选择的深色或浅色模式保存在本机浏览器中。
 
+## 字段字典 {#options}
+
+在 `FIELDS` 中用 `Field::new("kind", "分类").options(&[("news", "新闻"), ("guide", "指南")]).filterable().writable("required|string")` 声明固定选项。多个资源可引用同一个常量切片。仅普通文本列支持字典，键必须唯一，键和显示名都不能为空。改动后重新编译。
+
+列表和详情显示名称，遇到旧值时显示原值。表单、筛选和 Excel 导入使用存储键，例如 `news`。无效写入返回 422 和 `errors.kind`。独立客户端可读取 Schema 的 `fields[].options`，或从 OpenAPI 写入字段和筛选参数中读取 `enum` 与 `x-enum-labels`。
+
 ## 部门岗位与数据范围 {#organization}
 
 升级后运行 `./artisan migrate` 创建 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理员权限。将 `42` 换成实际管理员编号。`admin.organization.manage` 允许管理所有部门、岗位和其他用户的任职。它可以改变业务数据的可见范围，只授予可信的组织管理员。

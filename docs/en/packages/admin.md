@@ -39,6 +39,12 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
+## Field dictionaries {#options}
+
+Declare fixed choices in `FIELDS` with `Field::new("kind", "Category").options(&[("news", "News"), ("guide", "Guide")]).filterable().writable("required|string")`. Resources can share a constant slice. Dictionaries require a plain text column, unique keys and nonempty keys and labels. Rebuild after changing the choices.
+
+Lists and details show labels and fall back to the stored key for legacy values. Forms, filters and Excel imports use stored keys such as `news`. Invalid writes return 422 with `errors.kind`. Independent clients can read `fields[].options` from the UI schema or use `enum` and `x-enum-labels` on OpenAPI write properties and filter parameters.
+
 ## Departments, positions and data access {#organization}
 
 After upgrading, run `./artisan migrate` to create `admin_departments`, `admin_positions` and `admin_assignments`. Run `./artisan admin:user 42` with an actual administrator ID to refresh permissions. Grant `admin.organization.manage` only to trusted administrators. They can manage all departments and positions and change other users’ assignments, which can affect access to business data.

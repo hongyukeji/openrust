@@ -39,6 +39,12 @@ cargo build --locked
 
 頁首的麵包屑顯示目前的群組和頁面。透過頁籤切換最近瀏覽的頁面，關閉目前的頁籤會返回其他已開啟的頁面或工作台。頁籤依帳號儲存在目前的瀏覽器分頁中，重新整理後只保留有權限的選單。切換頁面會重新載入，請先儲存表單。首次開啟時主題跟隨系統，手動選取的深色或淺色模式會儲存在本機瀏覽器中。
 
+## 欄位字典 {#options}
+
+在 `FIELDS` 使用 `Field::new("kind", "分類").options(&[("news", "新聞"), ("guide", "指南")]).filterable().writable("required|string")` 宣告固定選項。多個資源可引用同一常數切片。僅一般文字欄位支援字典，鍵必須唯一，鍵和顯示名稱都不能為空。修改後重新編譯。
+
+清單與詳情顯示名稱，遇到舊值時顯示原值。表單、篩選與 Excel 匯入使用儲存鍵，例如 `news`。無效寫入傳回 422 和 `errors.kind`。獨立用戶端可讀取 Schema 的 `fields[].options`，或從 OpenAPI 寫入欄位與篩選參數讀取 `enum` 和 `x-enum-labels`。
+
 ## 部門職位與資料範圍 {#organization}
 
 升級後執行 `./artisan migrate` 建立 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理員權限。將 `42` 換成實際管理員編號。`admin.organization.manage` 允許管理所有部門、職位及其他使用者的任職。它能改變業務資料的可見範圍，只授予可信任的組織管理員。

@@ -50,6 +50,13 @@ impl ArtisanCommand for Export {
     }
 }
 
+fn choices(field: &Field, schema: &mut Value) {
+    if let Some(options) = field.options {
+        schema["enum"] = json!(options.iter().map(|(key, _)| key).collect::<Vec<_>>());
+        schema["x-enum-labels"] = json!(options.iter().map(|(_, label)| label).collect::<Vec<_>>());
+    }
+}
+
 fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
@@ -61,6 +68,9 @@ fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Valu
             FieldType::Text | FieldType::Textarea => "string",
         };
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
+        if write {
+            choices(f, &mut schema["properties"][f.name]);
+        }
         if R::BELONGS_TO.iter().any(|r| r.field == f.name) {
             schema["properties"][f.name]["type"] = json!(["string", "null"]);
         }
@@ -128,10 +138,9 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
     let mut sorts = Vec::new();
     for f in &grid {
         if f.filterable {
-            params.push(query(
-                &format!("filter[{}]", f.name),
-                json!({"type":"string"}),
-            ));
+            let mut schema = json!({"type":"string"});
+            choices(f, &mut schema);
+            params.push(query(&format!("filter[{}]", f.name), schema));
         }
         if f.sortable {
             sorts.extend([f.name.to_owned(), format!("-{}", f.name)]);

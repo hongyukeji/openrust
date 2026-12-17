@@ -22,6 +22,8 @@ mod forum;
 mod preview;
 
 struct Articles;
+#[path = "access/options.rs"]
+mod options;
 impl Resource for Articles {
     const PATH: &'static str = "articles";
     const LABEL: &'static str = "文章";
@@ -37,7 +39,9 @@ impl Resource for Articles {
         Field::new("content", "正文")
             .kind(FieldType::Textarea)
             .writable("required|string"),
-        Field::new("status", "状态").filterable(),
+        Field::new("status", "状态")
+            .filterable()
+            .options(&[("draft", "草稿"), ("published", "已发布")]),
         Field::new("author", "作者"),
     ];
     const BELONGS_TO: &'static [openrust_admin::BelongsTo] = &[openrust_admin::BelongsTo {
@@ -226,6 +230,13 @@ async fn export_follows_host_routes_and_resource_projections() {
     assert_eq!(spec["servers"][0]["url"], "/service/admin/v1");
     let paths = &spec["paths"];
     let articles = &paths["/articles"];
+    let status = articles["get"]["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "filter[status]")
+        .unwrap();
+    assert_eq!(status["schema"]["enum"], json!(["draft", "published"]));
     if cfg!(feature = "excel") {
         assert_eq!(
             paths["/articles/export"]["post"]["x-required-abilities"],
@@ -465,6 +476,10 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         )
         .assert_json_path("data.writable", json!(["title", "content"]))
         .assert_json_path("data.fields.2.kind", "textarea")
+        .assert_json_path(
+            "data.fields.3.options",
+            json!([["draft", "草稿"], ["published", "已发布"]]),
+        )
         .assert_json_path("data.custom", json!([]));
     app.get("/service/admin/v1/schemas/articles?10")
         .await
@@ -585,6 +600,7 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
         "sort=author_id",
         "sort=id",
         "filter[content]=Rust",
+        "filter[status]=unknown",
         "per_page=101",
         "page=0",
     ] {
