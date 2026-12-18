@@ -3,7 +3,7 @@ use openrust::{
     contracts::validation::Validator as _,
     database::{Value, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    support::facades::{Config, Db, Validator},
+    support::facades::{App, Config, Db, Validator},
     validation::{Data, RuleSet},
 };
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,8 @@ struct Item {
     group: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     personal: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    personal_tasks: bool,
 }
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -45,6 +47,7 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                         label,
                         group,
                         personal: false,
+                        personal_tasks: false,
                     });
                 }
                 _ => {}
@@ -55,11 +58,17 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             label,
             group: None,
             personal: false,
+            personal_tasks: false,
         }));
         // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
         let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
+        let tasks = App::make::<crate::resource::Registry>()
+            .await?
+            .personal_tasks();
         for item in &mut items {
+            item.personal_tasks = tasks && item.resource == "todos";
             item.personal = item.resource == "notifications"
+                || item.personal_tasks
                 || (crate::resource::valid_path(&item.resource)
                     && configured
                         .as_array()

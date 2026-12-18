@@ -4,6 +4,7 @@ import { directoryText, language, menuLabel, sections, text } from './languages'
 import { ui, type MenuItem } from './workspace'
 import { inspectors } from './inspection'
 import { shortcuts } from './shortcuts'
+import { taskText } from './tasks'
 
 const words:Record<typeof language,string[]> = {
     'zh-Hans':['内容管理','用户与权限','系统管理','日志审计','界面偏好','跟随系统','主题色','浅色侧栏','固定标签','取消固定','关闭其他','控制台','用户管理','权限管理','部门管理','岗位管理','基本资料','数据概览','菜单管理','系统设置','文件管理','消息通知','首页'],
@@ -78,9 +79,9 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         const key=item.resource
         const group=groupOf(item)
         const add=(resource:string,label:string)=>list.push({resource,label,group})
-        const label=menuLabel(key,item.label)
+        const label=item.personal_tasks&&item.label==='待办事项'?taskText.name:menuLabel(key,item.label)
         if(item.personal||key==='notifications'){
-            list.push({resource:key,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
+            list.push({...item,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
         } else if(key==='roles'){
             if(abilities.includes('admin.users.manage'))add('@members',userManagement)
             if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}

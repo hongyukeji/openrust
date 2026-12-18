@@ -6,14 +6,21 @@ use openrust::{
 };
 use serde_json::Value;
 
-/// 由宿主显式登记，使用宿主的 todos 表，每次读写只允许当前账号的记录。
-pub struct PersonalTodos;
+/// 显式登记时复用宿主的 todos 表，自动登记时使用扩展专属表。
+pub struct PersonalTodos<const BUILTIN: bool = false>;
+pub(crate) type BuiltinTodos = PersonalTodos<true>;
+
+pub(crate) fn is_personal<R: Resource>() -> bool {
+    use std::any::TypeId;
+    TypeId::of::<R>() == TypeId::of::<PersonalTodos>()
+        || TypeId::of::<R>() == TypeId::of::<BuiltinTodos>()
+}
 
 fn owner(actor: &Value) -> Result<i64, HttpError> {
     actor.as_i64().ok_or_else(|| openrust::abort(403).into())
 }
 
-impl Resource for PersonalTodos {
+impl<const BUILTIN: bool> Resource for PersonalTodos<BUILTIN> {
     const PATH: &'static str = "todos";
     const ABILITY: &'static str = "todo";
     const LABEL: &'static str = "待办事项";
@@ -45,7 +52,8 @@ impl Resource for PersonalTodos {
     }
 
     fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
-        Ok(Db::table(Self::PATH)?.r#where("owner_id", "=", owner(actor)?))
+        let table = if BUILTIN { "admin_todos" } else { "todos" };
+        Ok(Db::table(table)?.r#where("owner_id", "=", owner(actor)?))
     }
 
     fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {

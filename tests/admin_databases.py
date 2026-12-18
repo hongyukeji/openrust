@@ -91,7 +91,7 @@ def run(root, binary, driver):
         subprocess.run([executable, 'artisan', *command], cwd=root, env=env, check=True, timeout=45)
 
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
-                'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions'}
+                'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos'}
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')

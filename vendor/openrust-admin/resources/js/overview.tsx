@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Empty, Progress, Segmented, Select, Skeleton, Space, Tag } from 'antd'
 import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { usePreference } from './navigation'
+import { TaskCard, taskFields } from './tasks'
 import { Icon, eventTitle, ui, type MenuItem, type Notice } from './workspace'
 import { language, moduleText, rowText, sections, text } from './languages'
 import type { Request } from './roles'
@@ -45,13 +46,14 @@ function Breakdown({parts,path,scope,navigate}:{parts:Part[];path:string}&Pick<P
     </div></>
 }
 
-export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites}:Props & {statsOnly:boolean;favorites:string[]}) {
+export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites,abilities}:Props & {statsOnly:boolean;favorites:string[];abilities:string[]}) {
+    const personalTasks=navigation.find(item=>item.personal_tasks)
     const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
         ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
     const [data,setData]=useState<DashboardData>()
     const [selected,select]=usePreference(`metric.${scope}`,'')
     const resources=navigation.filter(item=>data&&Object.hasOwn(data.counts,item.resource))
-    const metric=resources.find(item=>item.resource===selected)??resources[0]
+    const metric=resources.find(item=>item.resource===selected)??resources.find(item=>!item.personal)??resources[0]
     const path=metric?.resource
     const [schema,setSchema]=useState<Schema>()
     const [fieldName,chooseField]=usePreference(`field.${scope}`,'')
@@ -78,7 +80,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
     useEffect(()=>{
         let active=true
         setSchema(undefined);setParts(undefined);setChartError('')
-        if(path)request<Schema>(`schemas/${path}`).then(r=>{if(active)setSchema(r.data)})
+        if(path)request<Schema>(`schemas/${path}`).then(r=>{if(active)setSchema(metric?.personal_tasks?{...r.data,fields:taskFields(r.data.fields)}:r.data)})
             .catch(e=>{if(active)setChartError(e.message)})
         return ()=>{active=false}
     },[path,attempt])
@@ -142,6 +144,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         {!loading&&!error&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
         {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
+            {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
             </a>)}</div></Card>}

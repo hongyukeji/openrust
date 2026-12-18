@@ -248,6 +248,16 @@ def run(root, args):
             request(path, 204, change, login['csrf_token'], 'PATCH')
             request(path, 409, change, login['csrf_token'], 'PATCH')
             assert json.loads(request(path))['data']['values'] == change['values']
+        tasks = [item for item in json.loads(request(api + 'menus'))['data'] if item['resource'] == 'todos']
+        assert len(tasks) == 1 and tasks[0]['personal'] and tasks[0]['personal_tasks']
+        assert json.loads(request(api + 'dashboard'))['data']['counts']['todos'] == 0
+        todo = dict(title='检查首装', content='- [ ] 复核菜单', priority='urgent', status='pending')
+        record = json.loads(request(api + 'todos', 201, todo, login['csrf_token']))['data']['id']
+        path = api + f'todos/{record}'
+        request(path, 200, {'status':'done'}, login['csrf_token'], 'PATCH')
+        assert json.loads(request(path))['data']['content'] == todo['content']
+        assert json.loads(request(api + 'todos?filter%5Bstatus%5D=done'))['meta']['total'] == 1
+        request(path, 200, {'status':'pending'}, login['csrf_token'], 'PATCH')
         if args.preview:
             print(base + '/admin', flush=True)
             try:
@@ -257,6 +267,7 @@ def run(root, args):
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
+        request(api + 'todos', 403)
         if args.activitylog:
             request(api + 'audit', 403)
         request(api + 'logout', 204, {}, login['csrf_token'])

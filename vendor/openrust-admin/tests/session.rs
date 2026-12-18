@@ -470,6 +470,10 @@ async fn login_rotates_cookie_and_logout_revokes_it() {
 }
 
 fn expected_menus(mut menus: serde_json::Value, position: usize) -> serde_json::Value {
+    menus
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"resource":"todos","label":"待办事项","personal":true,"personal_tasks":true}));
     menus.as_array_mut().unwrap().insert(
         if position == 0 { 1 } else { position },
         json!({"resource":"organization","label":"部门岗位"}),

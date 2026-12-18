@@ -74,7 +74,7 @@ export function Icon({name}:{name:string}) {
     const Glyph = icons[name] ?? AppstoreOutlined
     return <Glyph/>
 }
-export type MenuItem = {resource:string;label:string;group?:string;personal?:boolean}
+export type MenuItem = {resource:string;label:string;group?:string;personal?:boolean;personal_tasks?:boolean}
 export type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
 export function eventTitle(event:string, menus:MenuItem[]) {
     const parts = event.replace(/^admin\.api\./,'').split('.')

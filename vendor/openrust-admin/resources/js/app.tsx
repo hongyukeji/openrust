@@ -14,6 +14,8 @@ import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
+import { taskFields } from './tasks'
+import { listTitles, resourceTitle } from './languages'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
@@ -88,7 +90,7 @@ function listState(schema:Schema, grid:Field[]) {
         sort:query.get('sort'),page:positive('page',1,Number.MAX_SAFE_INTEGER),size:positive('per_page',20,100)}
 }
 
-function ResourceTable({ schema,user }: { schema: Schema;user:number }) {
+function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const { message, modal } = App.useApp()
     const [selection, setSelection] = useState<React.Key[]>([])
@@ -195,7 +197,7 @@ function ResourceTable({ schema,user }: { schema: Schema;user:number }) {
         </Popconfirm>}
     </Space> })
     return <>
-        <ProTable<Row> className="resource-grid" rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+        <ProTable<Row> className="resource-grid" headerTitle={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
@@ -599,7 +601,7 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
         } finally { setLoading(false) }
     }
     useEffect(() => { load([]) }, [event,actor])
-    return <Card><Space wrap style={{marginBottom:18}}>
+    return <Card title={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
         {resource!=='@recent'&&<Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>}
     </Space>
@@ -647,7 +649,7 @@ function Media({abilities}:{abilities:string[]}) {
     }
     if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
     return <ProTable<Attachment> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle={sections.media} onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} headerTitle={listTitles.files} onRequestError={e => message.error(e.message)}
         request={async ({current}) => {
             const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
             return {data:result.data,total:result.meta?.total,success:true}
@@ -694,7 +696,7 @@ function Inbox({refresh}:{refresh:()=>void}) {
         finally { setBusy(false) }
     }
     return <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle={sections.notifications} onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} headerTitle={listTitles.messages} onRequestError={e => message.error(e.message)}
         params={{unread:Number(unread)}} request={async ({current,unread}) => {
             const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
             return {data:result.data,total:result.meta?.total,success:true}
@@ -747,7 +749,7 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-function ResourcePage({resource,user}:{resource:string;user:number}) {
+function ResourcePage({resource,user,item}:{resource:string;user:number;item?:MenuItem}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
     const [error,setError]=useState('')
     useEffect(()=>{
@@ -757,7 +759,8 @@ function ResourcePage({resource,user}:{resource:string;user:number}) {
     },[resource])
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
-    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={schema} user={user}/>
+    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
+        title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
 function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>}) {
@@ -899,7 +902,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {desktop&&sidebar}
         </Layout.Sider>}
         {!desktop&&<Drawer className={`nav-drawer ${light?"light-rail":""}`} open={show} onClose={()=>setShow(false)} placement={document.dir==='rtl'?'right':'left'} size={260} closable={false}>{sidebar}</Drawer>}
-        <Layout.Content className="workspace">
+        <div className="workspace">
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
@@ -910,8 +913,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 </div>
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
-            <main key={`${resource}:${revision}`} className="page-body">
-            {current && !inspector && !['@preferences','@profile','@password','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
+            <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
@@ -923,10 +925,10 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
-                resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user}/> :
-                menus && abilities && user!==undefined ? <Overview scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
+                resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
+                menus && abilities && user!==undefined ? <Overview abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
-        </Layout.Content>
+        </div>
     </Layout>
 }
 

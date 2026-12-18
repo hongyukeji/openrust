@@ -153,7 +153,9 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 个人待办 {#personal-todos}
 
-在宿主迁移中准备 `todos` 表：自增主键 `id`、整数 `owner_id`、`title`（160 字符）、允许空值的长文本 `content` 和字符串 `priority`、`status`。已有仅含标题的待办表可追加允许空值的 `content` 列。使用整数用户编号，在应用模块顶层登记 `openrust_admin::register_resource!(openrust_admin::PersonalTodos);`，配置 `admin.personal_pages` 为 `["todos"]`，按需授予 `todo.view_any`、`todo.view`、`todo.create`、`todo.update`、`todo.delete`。已有同路径资源时，请在原资源中加字段，不要重复登记。
+完整和纯 API 安装都会自动登记个人待办。运行 `./artisan migrate` 建立 `admin_todos`，用 `./artisan admin:user 1` 为实际管理员编号刷新权限。工作台支持快速添加、查看详情、完成与重新打开；从头像进入完整列表。`GET /menus` 的 `personal_tasks: true` 表示该入口支持待办卡片。配置 `admin.personal_todos` 为 `false` 可关闭自动登记。通过宏显式登记的同路径资源或页面优先。
+
+如需沿用宿主待办，准备 `todos` 表：自增主键 `id`、整数 `owner_id`、`title`（160 字符）、允许空值的长文本 `content` 和字符串 `priority`、`status`。已有仅含标题的待办表可追加允许空值的 `content` 列。使用整数用户编号，在应用模块顶层登记 `openrust_admin::register_resource!(openrust_admin::PersonalTodos);`，按需授予 `todo.view_any`、`todo.view`、`todo.create`、`todo.update`、`todo.delete`。已有同路径资源时，请在原资源中加字段，不要重复登记。
 
 从头像菜单进入待办，新增或编辑时可以写最多 20,000 字符的 Markdown 内容并预览。列表只显示摘要字段，查看详情可读正文。向 `POST /todos` 发送 `{"title":"复核选题","content":"- [ ] 确认日期","priority":"urgent","status":"pending"}`。优先级可选 `normal`、`urgent`，状态可选 `pending`、`done`。`PATCH /todos/1` 省略 `content` 会保留原文，传 `null` 可清空。归属由服务器设置，查询、统计和写入仅限本人。
 

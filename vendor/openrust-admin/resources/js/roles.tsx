@@ -1,6 +1,7 @@
 import { directoryText as directoryLabels, language, loginLabel, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
-import { accountText, nav } from './navigation'
+import { accountText } from './navigation'
+import { listTitles } from './languages'
 import { inspectionLabels } from './inspection'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
@@ -68,7 +69,7 @@ export function Roles({ abilities, request, metadata, matrix=false }: { abilitie
     }
     return <>
         {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false}
-            headerTitle={directoryLabels.permissions} scroll={{x:'max-content'}}
+            headerTitle={listTitles.matrix} scroll={{x:'max-content'}}
             request={async()=>({data:(await request<Role[]>('roles')).data,success:true})}
             onRequestError={e=>message.error(e.message)}
             columns={[
@@ -78,7 +79,7 @@ export function Roles({ abilities, request, metadata, matrix=false }: { abilitie
                     return {title:<span title={key}>{group||'OpenRust Admin'}<br/>{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
                 }),
             ]}/> : <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
-            headerTitle={canEdit ? sections.roles : sections.members} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
+            headerTitle={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
             request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
             columns={[
@@ -267,7 +268,7 @@ export function MemberDirectory({request,download}:{request:Request;download:(id
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
-            headerTitle={nav.userManagement}
+            headerTitle={listTitles.users}
             rowSelection={canSuspend||canExport||checked.length?{
                 preserveSelectedRowKeys:true,selectedRowKeys:checked,
                 getCheckboxProps:row=>({disabled:saving||!(row.can_suspend||row.can_export)}),

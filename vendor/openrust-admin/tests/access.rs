@@ -291,7 +291,7 @@ fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
             Ok([
                 ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("admin.sqlite"),"max_connections":1}}})),
                 ("api".into(), json!({"prefix":"service"})),
-                ("admin".into(),json!({"title":"编辑部 <内测>","primary":"#00796b","components":"/service/briefing.js"})),
+                ("admin".into(),json!({"title":"编辑部 <内测>","primary":"#00796b","components":"/service/briefing.js","personal_todos":false})),
                 (
                     "app".into(),
                     json!({"url":"http://localhost","locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),

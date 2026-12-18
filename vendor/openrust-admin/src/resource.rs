@@ -156,6 +156,7 @@ type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
 
 #[derive(Clone)]
 struct Entry {
+    personal_tasks: bool,
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
     label: &'static str,
@@ -229,6 +230,13 @@ impl Registry {
             .read()
             .expect("后台资源注册表锁中毒")
             .contains_key(path)
+    }
+    pub(crate) fn personal_tasks(&self) -> bool {
+        self.entries
+            .read()
+            .expect("后台资源注册表锁中毒")
+            .get("todos")
+            .is_some_and(|entry| entry.personal_tasks)
     }
     fn entries(&self) -> BTreeMap<&'static str, Entry> {
         self.entries.read().expect("后台资源注册表锁中毒").clone()
@@ -444,6 +452,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let entry = Entry {
+        personal_tasks: super::todos::is_personal::<R>(),
         describe: super::openapi::describe::<R>,
         dashboard: if R::DASHBOARD_COUNT {
             Some(|actor| R::scope(actor, Operation::Index))

@@ -20,6 +20,9 @@ def check_navigation(page, mobile):
     menu = page.locator('.nav-drawer' if mobile else 'aside')
     menu.locator('a[href*="tab=members"]').click()
     expect(page.locator('.member-grid')).to_be_visible()
+    expect(page.locator('main')).to_have_count(1)
+    expect(page.locator('main h1')).to_have_count(0)
+    expect(page.locator('.member-grid .ant-pro-table-list-toolbar-title')).to_have_text('User list')
     if mobile:
         expect(menu).to_be_hidden()
     page.go_back()

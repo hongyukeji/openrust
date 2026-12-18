@@ -46,6 +46,8 @@ mod ui;
 pub use resource::{Action, Field, FieldType, Operation, Resource, register};
 mod todos;
 pub use todos::PersonalTodos;
+#[path = "../database/migrations/2026_12_18_000004_create_admin_todos.rs"]
+mod todos_migration;
 
 #[doc(hidden)]
 pub use openrust::foundation::starter::__inventory;
@@ -81,6 +83,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, suspension_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, todos_migration::ENTRIES)
                 .await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
@@ -122,6 +126,13 @@ fn api_group() -> RouteGroup {
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     let mut resources: Vec<_> = __inventory::iter::<Registration>.into_iter().collect();
     resources.sort_by_key(|entry| entry.0);
+    if !resources
+        .iter()
+        .any(|entry| entry.0 == todos::BuiltinTodos::PATH)
+        && openrust::support::facades::Config::get("admin.personal_todos")? != Some(json!(false))
+    {
+        register::<todos::BuiltinTodos>(router)?;
+    }
     for Registration(_, register) in resources {
         register(router)?;
     }

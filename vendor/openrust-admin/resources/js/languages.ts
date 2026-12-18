@@ -116,6 +116,36 @@ const resources: Record<Language,ResourceLabels> = {
 const [records,actions,view,edit,create,remove,save,yes,no,success,confirm,deletePrompt,bulk,rollback] = resources[language]
 export const rowText = {records,actions,view,edit,create,remove,save,yes,no,success,confirm,deletePrompt,bulk,rollback}
 
+const lists:Record<Language,[string,string,string,string,string,string]>={
+    'zh-Hans':['用户列表','角色列表','权限矩阵','文件列表','消息列表','待办列表'],
+    'zh-Hant':['使用者清單','角色清單','權限矩陣','檔案清單','訊息清單','待辦清單'],
+    en:['User list','Role list','Permission matrix','Files','Messages','Task list'],
+    ja:['ユーザー一覧','ロール一覧','権限マトリクス','ファイル一覧','メッセージ一覧','タスク一覧'],
+    ko:['사용자 목록','역할 목록','권한 매트릭스','파일 목록','메시지 목록','작업 목록'],
+    fr:['Utilisateurs','Rôles','Matrice des droits','Fichiers','Messages','Tâches'],
+    de:['Benutzerliste','Rollenliste','Rechtematrix','Dateien','Nachrichten','Aufgabenliste'],
+    es:['Usuarios','Roles','Matriz de permisos','Archivos','Mensajes','Tareas'],
+    pt:['Utilizadores','Funções','Matriz de permissões','Ficheiros','Mensagens','Tarefas'],
+    it:['Utenti','Ruoli','Matrice dei permessi','File','Messaggi','Attività'],
+    ru:['Пользователи','Роли','Матрица прав','Файлы','Сообщения','Задачи'],
+    ar:['قائمة المستخدمين','قائمة الأدوار','مصفوفة الأذونات','الملفات','الرسائل','المهام'],
+    hi:['उपयोगकर्ता सूची','भूमिका सूची','अनुमति मैट्रिक्स','फ़ाइलें','संदेश','कार्य सूची'],
+    id:['Daftar pengguna','Daftar peran','Matriks izin','Berkas','Pesan','Daftar tugas'],
+    vi:['Người dùng','Vai trò','Ma trận quyền','Tệp','Tin nhắn','Công việc'],
+    th:['รายชื่อผู้ใช้','รายการบทบาท','ตารางสิทธิ์','ไฟล์','ข้อความ','งาน'],
+    tr:['Kullanıcı listesi','Rol listesi','Yetki matrisi','Dosyalar','Mesajlar','Görevler'],
+    nl:['Gebruikers','Rollen','Rechtenmatrix','Bestanden','Berichten','Taken'],
+}
+const [users,roleList,matrix,files,messages,tasks]=lists[language]
+export const listTitles={users,roles:roleList,matrix,files,messages,tasks}
+export function resourceTitle(label:string){
+    if(language==='zh-Hans'||language==='zh-Hant'){
+        const suffix=language==='zh-Hans'?'列表':'清單'
+        return label.replace(/(管理|列表|清單)$/u,'')+suffix
+    }
+    return label
+}
+
 type SheetLabels = [download:string,upload:string,choose:string,headers:string,size:string,rows:string]
 const sheets: Record<Language,SheetLabels> = {
     en:['Export Excel','Import Excel','Choose file','Use one sheet with these headers in the first row','Maximum file size: 2 MiB','Import up to 100 rows as new records.'],

@@ -46,9 +46,9 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .rail.ant-layout-sider-collapsed .ant-menu-item,.rail.ant-layout-sider-collapsed .ant-menu-submenu-title {padding-inline-start:15px!important}
 .side-footer {margin-top:auto;display:flex;align-items:center;gap:9px;padding:22px 26px;color:#91a2bb;font-size:12px;letter-spacing:.45px;white-space:nowrap}
 .side-footer span,.activity-dot {width:7px;height:7px;border-radius:50%;background:#39cfae}
-.workspace {min-width:0}
-.workspace>header,.crumbs,.tools,.greeting,.page-heading,.editor-bar,.editor footer,.account-header {display:flex;align-items:center;gap:12px}
-.workspace>header,.greeting,.page-heading,.editor-bar,.editor footer {justify-content:space-between}
+.workspace {flex:1;min-width:0}
+.workspace>header,.crumbs,.tools,.greeting,.editor-bar,.editor footer,.account-header {display:flex;align-items:center;gap:12px}
+.workspace>header,.greeting,.editor-bar,.editor footer {justify-content:space-between}
 .workspace>header {height:56px;background:var(--paper);border-bottom:1px solid var(--line);padding:0 24px 0 17px;position:sticky;top:0;z-index:9}
 .tools {gap:5px}
 .tools .ant-btn,.crumbs .ant-btn {color:var(--ink)}
@@ -74,7 +74,6 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .page-tabs .ant-tabs-tab-active .ant-tabs-tab-btn,.workspace a.more,.dark .workspace .ant-btn-link:not(.ant-btn-dangerous) {color:var(--accent)!important}
 .page-tabs .ant-tabs-tab-active:before {content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);margin-inline-end:8px}
 .page-body {padding:18px 20px 32px;max-width:1840px;margin:auto}
-.page-heading {margin-bottom:18px}
 .page-body .ant-card,.metrics>a,.page-body>.ant-table-wrapper,.page-body>.ant-tabs {box-shadow:0 2px 5px #17294204;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
 .page-body>.ant-tabs {padding:0 22px 20px}
 .page-body .ant-card-head {border-bottom-color:var(--line);padding-inline:21px}
@@ -107,6 +106,18 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .overview-grid {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(315px,1fr);gap:20px;align-items:stretch}
 .overview-grid>.ant-card:only-child,.overview-grid>.ant-card:last-child:nth-child(odd) {grid-column:1/-1}
 .overview-grid .ant-card-body {padding:14px 20px 18px}
+.task-filter,.task-create,.task-row {display:flex;align-items:center;gap:10px}
+.task-filter {justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.task-filter strong {font-variant-numeric:tabular-nums;color:var(--muted)}
+.task-create {margin-bottom:10px;flex-wrap:wrap}
+.task-create input {flex:1;min-width:110px}
+.task-row {min-height:46px;padding-block:6px}
+.task-row+.task-row {border-top:1px solid var(--line)}
+.task-row button,.task-row>span {flex:1;overflow-wrap:anywhere}
+.task-row button {cursor:pointer;background:none;border:none;text-align:start;padding:4px;color:inherit;font:inherit}
+.task-row button:hover {color:var(--accent)}
+.task-row:has(input:checked) button {text-decoration:line-through;color:var(--muted)}
+.task-row .ant-tag {flex:none}
 .shortcuts {display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px}
 .shortcuts a {display:flex;flex-direction:column;gap:9px;align-items:center;text-align:center;color:var(--ink);font-size:13px;padding:12px 3px;border-radius:10px}
 .shortcuts a:hover,.legend a:hover,.message-link:hover {background:var(--soft);color:var(--accent)}
