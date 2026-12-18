@@ -79,8 +79,8 @@ export function eventTitle(event:string, menus:MenuItem[]) {
     const labels: Record<string,string> = {login:text.signIn,logout:text.signOut,store:rowText.create,update:rowText.edit,destroy:rowText.remove,delete:rowText.remove,profile:text.profile,users:sections.members,read:moduleText.markRead,unread:moduleText.markUnread,upload:moduleText.uploadFile,bulk:rowText.bulk,action:rowText.actions,import:'Excel ↑',export:'Excel ↓',positions:directoryText.position,departments:directoryText.department}
     return parts.map(key=>menus.find(m=>m.resource===key)?.label ?? labels[key] ?? key).join(' · ')
 }
-type ToolbarProps = {navigation:MenuItem[]; link:(key:string)=>string; unread:number; dark:boolean; switchTheme:()=>void;clearLocale:()=>Promise<unknown>}
-export function Toolbar({navigation,link,unread,dark,switchTheme,clearLocale}:ToolbarProps) {
+type ToolbarProps = {navigation:MenuItem[]; link:(key:string)=>string; navigate:(key:string)=>void; unread:number; dark:boolean; switchTheme:()=>void;clearLocale:()=>Promise<unknown>}
+export function Toolbar({navigation,link,navigate,unread,dark,switchTheme,clearLocale}:ToolbarProps) {
     const [open,setOpen] = useState(false)
     const input=useRef<InputRef>(null)
     const [term,setTerm] = useState('')
@@ -104,10 +104,10 @@ export function Toolbar({navigation,link,unread,dark,switchTheme,clearLocale}:To
             <Input ref={input} size="large" aria-label={search} prefix={<SearchOutlined/>} value={term} allowClear onChange={e=>setTerm(e.target.value)} onKeyDown={e=>{
                 if(e.nativeEvent.isComposing)return
                 if(e.key==='Escape')setOpen(false)
-                if(e.key==='Enter' && matches[0])location.assign(link(matches[0].resource))
+                if(e.key==='Enter' && matches[0]){setOpen(false);navigate(matches[0].resource)}
             }}/>
             {!matches.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
-            <nav className="search-results">{matches.map(m=><a href={link(m.resource)} key={m.resource}><Icon name={m.resource}/>{m.label}<small>{m.group}</small></a>)}</nav>
+            <nav className="search-results" onClick={()=>setOpen(false)}>{matches.map(m=><a href={link(m.resource)} key={m.resource}><Icon name={m.resource}/>{m.label}<small>{m.group}</small></a>)}</nav>
         </Modal>
     </>
 }

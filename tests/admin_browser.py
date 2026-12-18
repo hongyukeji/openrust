@@ -5,6 +5,32 @@ from admin_articles import Client
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_navigation(page, mobile):
+    """切换页面时不能重建后台框架或短暂挂载登录页。"""
+    page.evaluate('''() => {
+        window.adminHeader = document.querySelector('.workspace > header');
+        window.loginFlashed = false;
+        new MutationObserver(records => {
+            for (const record of records) for (const node of record.addedNodes)
+                if (node.matches?.('.login') || node.querySelector?.('.login')) window.loginFlashed = true;
+        }).observe(document.body, {subtree:true, childList:true});
+    }''')
+    if mobile:
+        page.locator('.crumbs button').click()
+    menu = page.locator('.nav-drawer' if mobile else 'aside')
+    menu.locator('a[href*="tab=members"]').click()
+    expect(page.locator('.member-grid')).to_be_visible()
+    if mobile:
+        expect(menu).to_be_hidden()
+    page.go_back()
+    expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    page.go_forward()
+    expect(page.locator('.member-grid')).to_be_visible()
+    page.go_back()
+    expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    assert page.evaluate("window.adminHeader === document.querySelector('.workspace > header') && !window.loginFlashed")
+
+
 def check(browser, base, device):
     page = browser.new_page(**device)
     errors = []
@@ -21,6 +47,7 @@ def check(browser, base, device):
     password.fill('admin-session-fixture')
     page.keyboard.press('Enter')
     expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    check_navigation(page, bool(device))
     if not device:
         expect(page.locator('aside')).to_have_css('width', '220px')
         expect(page.locator('.workspace > header')).to_have_css('height', '56px')

@@ -25,12 +25,12 @@ type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: 
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 const tab = '@'+new URLSearchParams(location.search).get('tab')
-const resource = panels[tab] === root.dataset.resource ? tab : root.dataset.resource!
+const initialResource = panels[tab] === root.dataset.resource ? tab : root.dataset.resource!
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; password_update?:string; challenge?: string }
 let csrf = ''
 
 class RequestError extends Error {
-    constructor(message: string, public fields?: Result<unknown>['errors']) { super(message) }
+    constructor(message: string, public fields?: Result<unknown>['errors'], public status?:number) { super(message) }
 }
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<Result<T>> {
@@ -43,7 +43,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     })
     if (response.status === 204) return { data: undefined as T, message: '' }
     const result = await response.json() as Result<T>
-    if (!response.ok) throw new RequestError(result.message, result.errors)
+    if (!response.ok) throw new RequestError(result.message, result.errors, response.status)
     return result
 }
 
@@ -75,6 +75,7 @@ function listState(schema:Schema, grid:Field[]) {
 }
 
 function ResourceTable({ schema }: { schema: Schema }) {
+    const resource = schema.resource
     const { message, modal } = App.useApp()
     const [selection, setSelection] = useState<React.Key[]>([])
     const bulk = schema.custom.filter(action => action.bulk)
@@ -95,7 +96,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
     useEffect(()=>{
         function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
         window.addEventListener('beforeunload',warn)
-        return ()=>window.removeEventListener('beforeunload',warn)
+        return ()=>{sequence.current++;window.removeEventListener('beforeunload',warn)}
     },[])
     const [loadError,setLoadError] = useState('')
     function close() {
@@ -395,7 +396,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         setSession(data)
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
-    if (session?.allowed) return <Dashboard prefs={prefs} passwordPath={session.password_update}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} passwordPath={session.password_update} refreshSession={refresh}/>
     const identifiers = session?.login_fields ?? ['email']
     const field = identifiers.length === 1 ? identifiers[0] : 'login'
     async function login(values: Record<string, string>) {
@@ -415,6 +416,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
             setBusy(false)
         }
     }
+    if(!session)return error ? <Alert type="error" title={error} action={<Button onClick={()=>location.reload()}>{text.retry}</Button>}/> : <Spin fullscreen delay={250}/>
     return <main className="login">
         <div className="login-art"><div className="login-brand"><Mark/> {document.title}</div>
             <svg viewBox="0 0 540 440" aria-hidden="true"><defs>
@@ -429,7 +431,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
             <div className="login-symbol"><Mark/>{document.title}</div>
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
-        {!session ? error ? <Button onClick={() => location.reload()}>{text.retry}</Button> : <Spin/> : session.authenticated ?
+        {session.authenticated ?
             <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> :
             <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} size="large" requiredMark={false} layout="vertical" onFinish={login}>
                 {challenge ? <>
@@ -461,7 +463,7 @@ function pageUrl(key:string):string {
     return adminHome+(path?`/${encodeURIComponent(path)}`:'')+(query.size?'?'+query:'')
 }
 
-function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
+function PageTabs({ menus, user, resource, navigate }: { menus: MenuItem[]; user: number; resource:string; navigate:(key:string)=>void }) {
     const storage = `openrust.admin.tabs.${adminHome}.${user}`
     const [keys, setKeys] = useState<string[]>(() => {
         try {
@@ -477,7 +479,10 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
     function persist(next: string[]) {
         try { sessionStorage.setItem(storage, JSON.stringify(next)) } catch { /* 浏览器禁用存储。 */ }
     }
-    useEffect(() => { persist(open) }, [menus])
+    useEffect(() => {
+        persist(open)
+        if(open.join(',')!==keys.join(','))setKeys(open)
+    }, [menus,resource])
     function closeOthers(){
         const next=open.filter(k=>pinned.includes(k)||k===resource)
         setKeys(next);persist(next)
@@ -487,14 +492,14 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
         {key:'pin',label:pinned.includes(resource)?nav.unpin:nav.pin,icon:<PushpinOutlined/>,disabled:!resource,onClick:()=>setSavedPins((pinned.includes(resource)?pinned.filter(k=>k!==resource):[...pinned,resource]).join(','))},
         {key:'others',label:nav.closeOthers,onClick:closeOthers},
     ]}}><Button type="text" icon={<MoreOutlined/>} aria-label={rowText.actions}/></Dropdown>
-    return <Tabs tabBarExtraContent={actions} type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(pageUrl(key === homeTab ? '' : key))}
+    return <Tabs tabBarExtraContent={actions} type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => navigate(key === homeTab ? '' : key)}
         items={[{key:homeTab,label:nav.home,closable:false}, ...open.map(key => ({key,label:labels.get(key),icon:pinned.includes(key)?<PushpinOutlined/>:undefined,closable:!pinned.includes(key)}))]}
         onEdit={(key, action) => {
             if (action !== 'remove' || typeof key !== 'string') return
             const next = open.filter(item => item !== key)
             persist(next)
             setKeys(next)
-            if (key === resource) location.assign(pageUrl(next.at(-1) ?? ''))
+            if (key === resource) navigate(next.at(-1) ?? '')
         }}/>
 }
 
@@ -561,7 +566,7 @@ type AuditEntry = {
     action?: string; ids?: number[]; record?: number; role?: number; user?: number
 }
 
-function AuditLog({menus,user}:{menus:MenuItem[];user:number}) {
+function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:string}) {
     const [event,setEvent]=useState(resource==='@logins'?'admin.api.login':'')
     const [actor,setActor]=useState(resource==='@recent'?String(user):'')
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
@@ -727,7 +732,21 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:string}) {
+function ResourcePage({resource}:{resource:string}) {
+    const [schema,setSchema]=useState<Schema|CustomPage>()
+    const [error,setError]=useState('')
+    useEffect(()=>{
+        let active=true
+        request<Schema|CustomPage>(`schemas/${resource}`).then(({data})=>{if(active)setSchema(data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[resource])
+    if(error)return <Alert type="error" title={error}/>
+    if(!schema)return <Spin delay={200}/>
+    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={schema}/>
+}
+
+function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>}) {
+    const [resource,setResource]=useState(initialResource)
     const {token}=theme.useToken()
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
@@ -749,7 +768,6 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
         catch{setInbox({items:[],total:0})}
     }
     const [user, setUser] = useState<number>()
-    const [schema, setSchema] = useState<Schema | CustomPage>()
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [metadata,setMetadata]=useState<PermissionLabels>({})
@@ -758,15 +776,55 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
     useEffect(()=>{fetchAccount()},[])
     async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
     useEffect(() => {
-        loadMenus().catch(e => setError(e.message))
-        request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities);setMetadata(data.permission_labels??{})}).catch(e => setError(e.message))
-        if (resource && !resource.startsWith('@') && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        let active=true
+        // 切页时后台复核权限，未返回前保持导航稳定。
+        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me')])
+            .then(([list,{data}])=>{
+                if(!active)return
+                if(user!==undefined && user!==data.id)return location.reload()
+                setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
+            }).catch(e=>{
+                if(!active)return
+                setError(e.message)
+                if(e.status===401||e.status===403)refreshSession().catch(err=>{if(active)setError(err.message)})
+            })
+        return ()=>{active=false}
+    },[resource])
+    useEffect(()=>{
+        const restore=()=>{setShow(false);setResource(history.state?.adminPage??initialResource)}
+        window.addEventListener('popstate',restore)
+        return ()=>window.removeEventListener('popstate',restore)
     }, [])
     const navigation=navigationFor(menus??[],abilities??[],passwordPath)
+    function navigate(key:string){
+        // 独立编辑页交给浏览器处理未保存内容的离开确认。
+        if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
+        setShow(false)
+        if(key===resource)return
+        history.pushState({adminPage:key},'',pageUrl(key))
+        setResource(key)
+        window.scrollTo(0,0)
+    }
+    function follow(event:React.MouseEvent){
+        if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+        const link=(event.target as Element).closest('a')
+        if(!link||link.target||link.hasAttribute('download'))return
+        const href=link.getAttribute('href')
+        const key=href===pageUrl('')?'':navigation.find(item=>pageUrl(item.resource)===href)?.resource
+        if(key===undefined)return
+        event.preventDefault()
+        navigate(key)
+    }
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
     const personal=(key:string)=>key==='@profile'||key==='@password'||key==='@preferences'
     const activeGroup=personal(resource)?text.home:current?.group??text.home
+    const [expanded,setExpanded]=useState<string[]>([])
+    React.useLayoutEffect(()=>{
+        if(!menus||!abilities)return
+        const key=`group:${activeGroup}`
+        setExpanded(keys=>keys.includes(key)?keys:[...keys,key])
+    },[activeGroup,desktop,compact,!!menus,!!abilities])
     const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
     for(const item of navigation){
         if(personal(item.resource))continue
@@ -783,11 +841,11 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
     const sidebar=<>
         {brand}
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
-            <Menu key={activeGroup} theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} defaultOpenKeys={[`group:${activeGroup}`]} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
+            <Menu theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
         </ConfigProvider>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
-    return <Layout className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
+    return <Layout onClick={follow} className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
         {!top&&<Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?64:0} width={220}>
             {desktop&&sidebar}
         </Layout.Sider>}
@@ -798,15 +856,15 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
-                    <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>
+                    <Toolbar navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>
                     <AccountMenu user={profile} passwordPath={passwordPath}/>
                 </div>
             </header>
-            <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}</div>
-            <main className="page-body">
+            <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate}/>}</div>
+            <main key={resource} className="page-body">
             {current && !inspector && !['@preferences','@profile','@password','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus} reload={loadMenus}/> : <Spin/> :
                 ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
@@ -816,7 +874,7 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
-                schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource && resource!=='@overview' ? <Spin/> :
+                resource && resource!=='@overview' ? resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource}/> :
                 menus && abilities ? <Overview statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
         </Layout.Content>
