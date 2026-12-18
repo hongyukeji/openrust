@@ -21,6 +21,14 @@ pub fn routes(router: &mut Router) {
         .name("admin.api.members.update")
         .can("admin.users.manage", &[]);
     router
+        .put("/roles/members/suspensions", suspension)
+        .name("admin.api.members.bulk-suspend")
+        .can("admin.users.manage", &[]);
+    router
+        .delete("/roles/members/suspensions", suspension)
+        .name("admin.api.members.bulk-resume")
+        .can("admin.users.manage", &[]);
+    router
         .put("/roles/members/{user}/suspension", suspension)
         .name("admin.api.members.suspend")
         .can("admin.users.manage", &[]);
@@ -404,26 +412,45 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
     })
 }
 
-async fn lock_member(request: &mut Request) -> Result<(Transaction, i64), HttpError> {
-    let user = id(request, "user")?;
+async fn lock_members(
+    request: &mut Request,
+    users: &BTreeSet<i64>,
+) -> Result<Transaction, HttpError> {
     let actor = actor_id(request).await?;
-    if actor == user {
+    if users.contains(&actor) {
         return Err(openrust::abort(403).into());
     }
     let mut tx = Db::begin_transaction().await?;
-    // 与 admin:user 按相同顺序锁定目标，禁止停用内置管理员。
-    let target = tx
+    let mut ids: Vec<_> = users.iter().map(|id| (*id).into()).collect();
+    // 按主键顺序锁定整批目标，再检查内置管理员身份，避免与 admin:user 并发改权。
+    let targets = tx
         .table("users")
         .select(["id"])
-        .r#where("id", "=", user)
+        .where_in("id", ids.clone())
+        .order_by_column("id", "asc")
         .lock_for_update()
-        .first_row()
+        .get_rows()
         .await?;
-    if !administrator(&mut tx, actor).await? || administrator(&mut tx, user).await? {
+    ids.push(actor.into());
+    let admins = tx
+        .table("admin_role_users")
+        .join_columns(
+            "admin_roles",
+            "admin_roles.id",
+            "=",
+            "admin_role_users.role_id",
+        )
+        .r#where("admin_roles.name", "=", "administrator")
+        .where_in("admin_role_users.user_id", ids)
+        .pluck::<i64>("user_id")
+        .await?;
+    if admins != [actor] {
         return Err(openrust::abort(403).into());
     }
-    target.ok_or_else(|| openrust::abort(404))?;
-    Ok((tx, user))
+    if targets.len() != users.len() {
+        return Err(openrust::abort(404).into());
+    }
+    Ok(tx)
 }
 
 fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -436,7 +463,8 @@ fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         if name.is_empty() {
             return Err(openrust::abort(422).into());
         }
-        let (mut tx, user) = lock_member(request).await?;
+        let user = id(request, "user")?;
+        let mut tx = lock_members(request, &BTreeSet::from([user])).await?;
         if !tx
             .table("admin_role_users")
             .r#where("user_id", "=", user)
@@ -463,13 +491,41 @@ fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
 
 fn suspension(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let (mut tx, user) = lock_member(request).await?;
-        let rows = tx.table("admin_suspensions");
-        if request.method() == "DELETE" {
-            rows.r#where("user_id", "=", user).delete().await?;
+        let resume = request.method() == "DELETE";
+        let users = if request.route("user").is_some() {
+            BTreeSet::from([id(request, "user")?])
         } else {
-            rows.insert_or_ignore(&[BTreeMap::from([("user_id".into(), user.into())])])
+            let ids = crate::resource::bulk_ids(request).await?;
+            #[cfg(feature = "activitylog")]
+            request
+                .parts_mut()
+                .extensions
+                .insert(crate::audit::ActionInfo(
+                    if resume { "resume" } else { "suspend" },
+                    ids.iter().copied().collect(),
+                ));
+            ids
+        };
+        let mut tx = lock_members(request, &users).await?;
+        let rows = tx.table("admin_suspensions");
+        if resume {
+            rows.where_in("user_id", users.into_iter().map(Into::into).collect())
+                .delete()
                 .await?;
+        } else {
+            let existing: BTreeSet<_> = rows
+                .where_in("user_id", users.iter().map(|id| (*id).into()).collect())
+                .pluck::<i64>("user_id")
+                .await?
+                .into_iter()
+                .collect();
+            let values: Vec<_> = users
+                .difference(&existing)
+                .map(|user| BTreeMap::from([("user_id".into(), (*user).into())]))
+                .collect();
+            if !values.is_empty() {
+                tx.table("admin_suspensions").insert(&values).await?;
+            }
         }
         tx.commit().await?;
         Ok(Response::no_content())

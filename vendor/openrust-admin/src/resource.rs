@@ -519,6 +519,34 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     })
 }
 
+pub(super) async fn bulk_ids(
+    request: &mut Request,
+) -> Result<std::collections::BTreeSet<i64>, HttpError> {
+    let body = request
+        .json_field(None)
+        .await?
+        .ok_or_else(|| invalid("ids"))?;
+    let values = body
+        .as_object()
+        .filter(|o| o.len() == 1)
+        .and_then(|o| o.get("ids"))
+        .and_then(Value::as_array)
+        .filter(|v| (1..=100).contains(&v.len()))
+        .ok_or_else(|| invalid("ids"))?;
+    let mut ids = std::collections::BTreeSet::new();
+    for value in values {
+        if !ids.insert(
+            value
+                .as_i64()
+                .filter(|v| *v > 0)
+                .ok_or_else(|| invalid("ids"))?,
+        ) {
+            return Err(invalid("ids"));
+        }
+    }
+    Ok(ids)
+}
+
 fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let action = R::ACTIONS
@@ -526,28 +554,7 @@ fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             .find(|a| Some(a.name) == request.route("action") && R::BULK_ACTIONS.contains(&a.name))
             .ok_or_else(bad_record)?;
         Gate::authorize(request, &format!("{}.{}", R::ABILITY, action.name), &[]).await?;
-        let body = request
-            .json_field(None)
-            .await?
-            .ok_or_else(|| invalid("ids"))?;
-        let values = body
-            .as_object()
-            .filter(|o| o.len() == 1)
-            .and_then(|o| o.get("ids"))
-            .and_then(Value::as_array)
-            .filter(|v| (1..=100).contains(&v.len()))
-            .ok_or_else(|| invalid("ids"))?;
-        let mut ids = std::collections::BTreeSet::new();
-        for value in values {
-            if !ids.insert(
-                value
-                    .as_i64()
-                    .filter(|v| *v > 0)
-                    .ok_or_else(|| invalid("ids"))?,
-            ) {
-                return Err(invalid("ids"));
-            }
-        }
+        let ids = bulk_ids(request).await?;
         let user = actor(request).await?;
         let operation = Operation::Action(action.name);
         #[cfg(feature = "activitylog")]

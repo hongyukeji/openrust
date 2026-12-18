@@ -156,11 +156,13 @@ export function MemberDirectory({request}:{request:Request}) {
     const [creating,setCreating]=useState(false)
     const [search,setSearch]=useState(query.search)
     const [byLogin,setByLogin]=useState(false)
+    const [checked,setChecked]=useState<number[]>([])
+    useEffect(()=>setChecked([]),[query.search,query.login,query.role,query.status,query.sort,query.size])
     const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
     const user=result?.items.find(item=>item.id===selected)
-    const reload=()=>setQuery(q=>({...q}))
+    const reload=()=>{setChecked([]);setQuery(q=>({...q}))}
     useEffect(()=>{
         let active=true
         setResult(undefined);setError('')
@@ -186,7 +188,7 @@ export function MemberDirectory({request}:{request:Request}) {
             if(!data.items.length&&query.page>1){setQuery({...query,page:Math.max(1,Math.ceil((meta?.total??0)/query.size))});return}
             if(selected!==undefined&&!data.items.some(row=>row.id===selected))setSelected(undefined)
             setResult({...data,total:meta?.total??0})
-        }).catch(e=>{if(active){setError(e.message);setSelected(undefined)}})
+        }).catch(e=>{if(active){setError(e.message);setSelected(undefined);setChecked([])}})
         return ()=>{active=false}
     },[query,request])
     async function change(id:number,role:number,remove:boolean){
@@ -233,6 +235,14 @@ export function MemberDirectory({request}:{request:Request}) {
         finally {setSaving(false);reload()}
     }
     const identifiers=loginLabel(['email',...result?.member_fields??[]])
+    async function batchAccess(restore:boolean){
+        setSaving(true)
+        try{
+            await request('roles/members/suspensions',restore?'DELETE':'PUT',{ids:checked})
+            message.success(`${rowText.success} · ${checked.length}`)
+        }catch(e){message.error((e as Error).message)}
+        finally{setSaving(false);reload()}
+    }
     const placeholder=byLogin?identifiers:directoryLabels.lookup
     return <Card>
         {result?.manage_accounts&&<Segmented className="member-search-mode" value={byLogin?'login':'name'}
@@ -243,7 +253,7 @@ export function MemberDirectory({request}:{request:Request}) {
                 onSearch={v=>setQuery({...query,page:1,search:byLogin?'':v.trim(),login:byLogin?v.trim():undefined})}/>
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
-            <Button onClick={()=>{setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
+            <Button onClick={()=>{setChecked([]);setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
         </div>
@@ -251,6 +261,18 @@ export function MemberDirectory({request}:{request:Request}) {
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
             headerTitle={sections.members}
+            rowSelection={result?.items.some(row=>row.can_suspend)||checked.length?{
+                preserveSelectedRowKeys:true,selectedRowKeys:checked,
+                getCheckboxProps:row=>({disabled:saving||!row.can_suspend}),
+                onChange:keys=>{if(keys.length>100)message.warning(`${rowText.bulk} ≤ 100`);else setChecked(keys.map(Number))},
+            }:false}
+            tableAlertRender={false}
+            toolBarRender={()=>checked.length?[<Button key="clear" type="link" onClick={()=>setChecked([])}>{resetLabels[language]} ({checked.length})</Button>,
+                ...[false,true].map(restore=><Popconfirm key={String(restore)} title={`${restore?resume:suspend} · ${checked.length}`}
+                    description={<div style={{maxWidth:240,overflowWrap:'anywhere'}}>ID {checked.join(', ')}</div>}
+                    okButtonProps={{danger:!restore}} onConfirm={()=>batchAccess(restore)}>
+                    <Button disabled={saving||loading} danger={!restore}>{restore?resume:suspend}</Button>
+                </Popconfirm>)] : []}
             onChange={(_,__,sorter,extra)=>{
                 if(extra.action!=='sort'||Array.isArray(sorter))return
                 const sort=sorter.order==='descend'?'-created_at':sorter.order==='ascend'?'created_at':undefined

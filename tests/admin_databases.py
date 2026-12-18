@@ -137,6 +137,19 @@ def run(root, binary, driver):
             client.call('roles/members?per_page=' + invalid, expected=422)
         client.call('roles/members', 'POST', account, 409)
         created = Client(second, 'new', '/api')
+        batch = 'roles/members/suspensions'
+        targets = {'ids':[member,2]}
+        for _ in range(2):
+            client.call(batch, 'PUT', targets, 204)
+        created.call('me', expected=403)
+        assert client.call('roles/members?status=suspended')['meta']['total'] == 2
+        client.call(batch, 'DELETE', {'ids':[member,1]}, 403)
+        client.call(batch, 'DELETE', {'ids':[member,999]}, 404)
+        assert client.call('roles/members?status=suspended')['meta']['total'] == 2
+        for _ in range(2):
+            client.call(batch, 'DELETE', targets, 204)
+        assert client.call('roles/members?status=suspended')['meta']['total'] == 0
+        created.call('me')
         client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)
         assert created.call('me/profile')['data']['name'] == '改名后'
         client.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)

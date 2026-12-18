@@ -833,6 +833,10 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    app.call(manager.request("PUT", "roles/members/suspensions", json!({"ids":[3]})))
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(manager.request("PUT", "roles/members/3/suspension", json!({})))
         .await
         .unwrap()
@@ -1103,6 +1107,58 @@ async fn account_creation_commits_with_role_and_limits_profile_edits() {
             .exists()
             .await
             .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn bulk_access_rejects_protected_targets_and_rolls_back_failed_writes() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,email) VALUES(2,'a@example.test'),(3,'b@example.test'),(4,'root@example.test')",&[]).await.unwrap();
+    db.statement(
+        "INSERT INTO admin_role_users(role_id,user_id) VALUES(1,4)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "roles/members/suspensions";
+    for (ids, status) in [
+        (vec![], 422),
+        (vec![2, 2], 422),
+        (vec![2, 1], 403),
+        (vec![2, 4], 403),
+        (vec![2, 99], 404),
+    ] {
+        app.call(admin.request("PUT", path, json!({"ids":ids})))
+            .await
+            .unwrap()
+            .assert_status(status);
+        assert_eq!(
+            db.table("admin_suspensions")
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
+    }
+    db.statement("CREATE TRIGGER deny_suspend BEFORE INSERT ON admin_suspensions WHEN NEW.user_id=3 BEGIN SELECT RAISE(ABORT,'deny'); END",&[]).await.unwrap();
+    app.call(admin.request("PUT", path, json!({"ids":[3,2]})))
+        .await
+        .unwrap()
+        .assert_status(500);
+    assert_eq!(
+        db.table("admin_suspensions")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
     );
 }
 
