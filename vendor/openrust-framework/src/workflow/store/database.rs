@@ -77,7 +77,10 @@ impl DatabaseStore {
             };
             tx.roll_back(None).await?;
             return match owner {
-                Some(row) => Ok(Created::Existing(text(&row, "id")?.parse()?)),
+                Some(row) if Some(text(&row, "unique_key")?) == input.unique.as_deref() => {
+                    Ok(Created::Existing(text(&row, "id")?.parse()?))
+                }
+                Some(_) => Err(fail("工作流唯一键在当前数据库排序规则下发生冲突")),
                 None => Err(fail("无法保存工作流运行")),
             };
         }
@@ -232,17 +235,18 @@ impl DatabaseStore {
         tx.table(self.settings.runs_table.as_str())
             .r#where("id", "=", key)
             .r#where("status", "=", Status::Running.as_str())
-            .r#where("lease_token", "=", lease.as_str())
+            .where_exact_text("lease_token", lease.as_str())
+            // 取锁时不能用调用方提供的值覆盖原令牌。
             .update(Record::from([(
-                "lease_token".into(),
-                lease.as_str().into(),
+                "status".into(),
+                Status::Running.as_str().into(),
             )]))
             .await?;
         Ok(tx
             .table(self.settings.runs_table.as_str())
             .r#where("id", "=", key)
             .r#where("status", "=", Status::Running.as_str())
-            .r#where("lease_token", "=", lease.as_str())
+            .where_exact_text("lease_token", lease.as_str())
             .lock_for_update()
             .first_row()
             .await?)
@@ -952,6 +956,10 @@ fn require_token(row: &Row, token: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/workflow/store/lease.rs"]
+mod lease_tests;
 
 fn lease_available(query: Conditions, now: Timestamp) -> Conditions {
     query

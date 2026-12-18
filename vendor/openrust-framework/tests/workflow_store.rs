@@ -984,6 +984,100 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
 }
 
 #[tokio::test]
+async fn workflow_worker_retries_store_errors_but_reports_a_settled_failure_once() {
+    use openrust::{
+        database::{Db, migrations::MigrationEntry},
+        workflow::{self, Workflow as _},
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut config = workflow_worker_config(root, env)?;
+                config.get_mut("queue").unwrap()["failed"] =
+                    json!({"driver":"database-uuids","database":"test"});
+                Ok(config)
+            })
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let worker = [
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--force",
+        "--json",
+    ];
+    let (id, db) = app
+        .app()
+        .scope(async {
+            let id = FailingWorkflow.start().on_queue("workflow").await.unwrap();
+            (id, Db::connection(None).unwrap())
+        })
+        .await;
+    let mut schema = db.get_schema_builder();
+    schema
+        .rename("workflow_runs", "unavailable_runs")
+        .await
+        .unwrap();
+    let retry = app.artisan(worker).await;
+    schema
+        .rename("unavailable_runs", "workflow_runs")
+        .await
+        .unwrap();
+    retry.assert_successful();
+    assert!(
+        retry.stdout.contains("released_after_exception"),
+        "{}",
+        retry.stdout
+    );
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    db.table("jobs")
+        .update(std::collections::BTreeMap::from([(
+            "available_at".into(),
+            0.into(),
+        )]))
+        .await
+        .unwrap();
+    let reports = app.fake_exceptions(&[]).await.unwrap();
+    let result = app.artisan(worker).await;
+    result.assert_successful();
+    let row: serde_json::Value =
+        serde_json::from_str(result.stdout.lines().last().unwrap()).unwrap();
+    assert_eq!(row["status"], "failed", "{row}");
+    reports.assert_reported_count(1);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    app.app()
+        .scope(async {
+            let store = workflow::store().await.unwrap();
+            assert_eq!(
+                store.find(id).await.unwrap().unwrap().status,
+                Status::Failed
+            );
+            assert_eq!(store.entries(id).await.unwrap().len(), 1);
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
     use openrust::workflow::{self, Resumed};
     let mut app = TestApp::create(|builder| {
@@ -2519,6 +2613,11 @@ async fn verify_lease_takeover(store: &impl Store) {
         other => panic!("应仅有一个竞争者领取：{other:?}"),
     };
     assert_ne!(lease, expired);
+    let alternate = openrust::workflow::store::Lease::new(lease.as_str().to_ascii_uppercase());
+    if alternate != lease {
+        assert!(!store.renew(id, &alternate, Duration::ZERO).await.unwrap());
+        assert!(store.renew(id, &lease, duration).await.unwrap());
+    }
     assert!(!store.renew(id, &expired, duration).await.unwrap());
     assert!(store.renew(id, &lease, Duration::MAX).await.is_err());
     assert!(matches!(
@@ -2557,11 +2656,40 @@ async fn verify_lease_takeover(store: &impl Store) {
     ));
 }
 
+async fn verify_unique_key_isolation(store: &impl Store) {
+    let now = Timestamp::now();
+    let create = |key: &str| {
+        let mut start = run(RunId::generate(), now);
+        start.unique = Some(key.to_owned());
+        start
+    };
+    let original = create("Tenant-X:7");
+    let id = original.id;
+    assert_eq!(store.create(original).await.unwrap(), Created::Saved);
+    // 不区分大小写的唯一索引可以拒绝冲突，但不能返回另一租户的运行编号。
+    for key in ["tenant-x:7", "Tenant-X:7 "] {
+        match store.create(create(key)).await {
+            Ok(result) => assert_eq!(result, Created::Saved, "{key:?}"),
+            Err(error) => assert!(
+                error
+                    .to_string()
+                    .contains("唯一键在当前数据库排序规则下发生冲突"),
+                "{error:#}"
+            ),
+        }
+    }
+    assert_eq!(
+        store.create(create("Tenant-X:7")).await.unwrap(),
+        Created::Existing(id)
+    );
+}
+
 #[tokio::test]
 async fn memory_workflow_lease_and_wakeup_boundaries() {
     let store = MemoryStore::default();
     verify_lease_takeover(&store).await;
     verify_rescheduled_wakeup(&store).await;
+    verify_unique_key_isolation(&store).await;
 }
 
 #[tokio::test]
@@ -2591,6 +2719,7 @@ async fn database_workflow_lease_and_wakeup_boundaries() {
             let store = DatabaseStore::new(Db::connection(None).unwrap(), Settings::new()).unwrap();
             verify_lease_takeover(&store).await;
             verify_rescheduled_wakeup(&store).await;
+            verify_unique_key_isolation(&store).await;
         })
         .await;
     app.artisan(["migrate:rollback", "--force"])
@@ -2633,9 +2762,12 @@ async fn verify_rescheduled_wakeup(store: &impl Store) {
         Status::Waiting
     );
 
-    let Claim::Claimed { entries, lease, .. } =
-        store.claim_for(id, duration, Some(new)).await.unwrap()
-    else {
+    let (late, current) = tokio::join!(
+        store.claim_for(id, duration, Some(old)),
+        store.claim_for(id, duration, Some(new)),
+    );
+    assert!(matches!(late.unwrap(), Claim::Superseded));
+    let Claim::Claimed { entries, lease, .. } = current.unwrap() else {
         panic!("新排期未领取");
     };
     assert_eq!(entries.len(), 1);

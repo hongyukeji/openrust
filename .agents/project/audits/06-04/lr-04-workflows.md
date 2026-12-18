@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 租约、改期与故障结算
+
+在 MySQL 8.4.13 默认排序规则下复现大小写变体可以续租。`DatabaseStore::holding` 取写锁和回读均使用 `where_exact_text`，取锁不再写回外部令牌。唯一启动键冲突时逐字核对原值，大小写或尾空格不同的键不能取得另一运行的 ID。
+
+macOS arm64、Rust 1.100.0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 `nonzero_lease_is_available_at_the_exact_nanosecond` 和 `workflow_store` 的 `lease_and_wakeup_boundaries`、`workflow_worker_retries_store_errors`。临时表中的 125 毫秒租约在到期前 1 纳秒不可领，到期及之后可领。内存及三库均验证旧排期与新排期竞争、令牌变体、到期接管和唯一键隔离。改名运行表后执行 `queue:work --once --json`，确认异常释放；恢复后业务失败仅报告一次，清空任务且不重复写失败表。链与批次另验。
+
 ## 2026-12-18 原生进程与工厂读取
 
 macOS、Rust 1.100.0，`openrust-framework --test processes` 33 项通过，独立日志夹具由父测试运行。`Process::run` 同时收齐标准输出和标准错误各 1 MiB，`quietly().on_output().start()` 仍逐块交付同样的字节总量，最终结果不保留正文。重复读取工厂的增量输出不重放，完整错误流可继续读取。同期复验总超时的部分结果、管道继承、取消和超时终止进程组、后台进程存活及日志脱敏。
