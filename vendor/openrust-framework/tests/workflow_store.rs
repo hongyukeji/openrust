@@ -1072,6 +1072,42 @@ async fn workflow_worker_retries_store_errors_but_reports_a_settled_failure_once
             assert_eq!(store.entries(id).await.unwrap().len(), 1);
         })
         .await;
+    // 将第二次启动的推进任务作为批次链首，确认业务失败不会继续派发链尾。
+    let batch_id = app
+        .app()
+        .scope(async {
+            use openrust::{queue::Payload, support::facades::Bus};
+            let id = FailingWorkflow.start().on_queue("workflow").await.unwrap();
+            assert_eq!(db.table("jobs").delete().await.unwrap(), 1);
+            Bus::batch([])
+                .add_chain([
+                    Payload::new("workflow.advance.v1", id).unwrap(),
+                    Payload::new("workflow.advance.v1", RunId::generate()).unwrap(),
+                ])
+                .on_connection("database")
+                .on_queue("workflow")
+                .dispatch()
+                .await
+                .unwrap()
+                .id()
+        })
+        .await;
+    let result = app.artisan(worker).await;
+    result.assert_successful();
+    let row: serde_json::Value =
+        serde_json::from_str(result.stdout.lines().last().unwrap()).unwrap();
+    assert_eq!(row["status"], "failed", "{row}");
+    reports.assert_reported_count(2);
+    let batch = app
+        .app()
+        .scope(openrust::queue::find_batch(batch_id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(batch.failed_jobs(), 1);
+    assert!(batch.is_cancelled() && batch.is_finished());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();

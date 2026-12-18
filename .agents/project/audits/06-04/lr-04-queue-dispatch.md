@@ -1,5 +1,11 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 限流、模型恢复和链失败
+
+macOS arm64、Rust 1.100.0，`cargo test --locked -p openrust --features redis --test queue_hard_timeout`。`TEST_WORKER_BACKEND=sqlite TEST_QUOTA_ONLY=1` 下普通和隔离 Worker 各跑三种限流路径。等待分支以 `available_at - created_at` 检查约 60 秒释放，异常上限 1 时仍能再执行成功；预期等待超出 `retry_for` 和显式终止时，首次尝试即失败，回调收到限流原始原因，合计四条失败记录。
+
+`TEST_FAIL_EXCEPTION_ONLY=1` 通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7：普通和隔离 Worker 分别对临时缺表重试，恢复表后才按缺行策略处理；损坏的复合值键即使启用缺行删除也直接失败，异常不包含原始键内容。手动错误及类型化恢复均核对缺行删除与失败表。同步、普通及隔离链首缺行均按任务 UUID 验证只追加一次失败回调；数据库队列无遗留后继。另运行完整 SQLite 进程套件，验证硬超时后隔离任务与回调取得同一非空队列记录 ID，同步任务及回调无记录 ID，独立和应用内 Worker 内存策略、退出和恢复通过。
+
 ## 2026-12-18 独立 Worker、时钟与投递
 
 `openrust-framework --test queue_worker artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock` 在 macOS、Rust 1.100.0 和隔离 SQLite 通过。冻结派发应用时间后，普通相对延迟仍以数据库时间为基准（600 秒），绝对延迟按传入时间写入。独立 Worker 的应用时间推进至绝对排期之后时，两项任务仍未领取、尝试次数为零。将隔离记录的 `available_at` 设为数据库当前秒模拟到期，应用时间保持冻结，第二个 Worker 两项均首次成功，无剩余任务或失败记录。没有等待完整 600 秒。

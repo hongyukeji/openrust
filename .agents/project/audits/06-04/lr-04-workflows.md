@@ -2,9 +2,11 @@
 
 ## 2026-12-18 租约、改期与故障结算
 
+补验 `workflow_worker_retries_store_errors_but_reports_a_settled_failure_once`：三库分别将第二个失败工作流的推进任务放入批次链首，Worker 输出 `failed`，两次独立业务失败合计报告两次。批次失败数为一，已取消并结束，链尾未入队，`jobs` 和 `failed_jobs` 均为空。默认 `workflow_store` 另通过 27 项，两个独立进程夹具由父用例启动；`workflow_config` 4 项、`workflow_tables` 3 项通过。
+
 在 MySQL 8.4.13 默认排序规则下复现大小写变体可以续租。`DatabaseStore::holding` 取写锁和回读均使用 `where_exact_text`，取锁不再写回外部令牌。唯一启动键冲突时逐字核对原值，大小写或尾空格不同的键不能取得另一运行的 ID。
 
-macOS arm64、Rust 1.100.0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 `nonzero_lease_is_available_at_the_exact_nanosecond` 和 `workflow_store` 的 `lease_and_wakeup_boundaries`、`workflow_worker_retries_store_errors`。临时表中的 125 毫秒租约在到期前 1 纳秒不可领，到期及之后可领。内存及三库均验证旧排期与新排期竞争、令牌变体、到期接管和唯一键隔离。改名运行表后执行 `queue:work --once --json`，确认异常释放；恢复后业务失败仅报告一次，清空任务且不重复写失败表。链与批次另验。
+macOS arm64、Rust 1.100.0，SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别运行 `nonzero_lease_is_available_at_the_exact_nanosecond` 和 `workflow_store` 的 `lease_and_wakeup_boundaries`、`workflow_worker_retries_store_errors`。临时表中的 125 毫秒租约在到期前 1 纳秒不可领，到期及之后可领。内存及三库均验证旧排期与新排期竞争、令牌变体、到期接管和唯一键隔离。改名运行表后执行 `queue:work --once --json`，确认异常释放；恢复后业务失败仅报告一次，清空任务且不重复写失败表。
 
 ## 2026-12-18 原生进程与工厂读取
 

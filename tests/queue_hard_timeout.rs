@@ -87,7 +87,7 @@ mod acceptance {
 
     struct FailProbe(Probe);
 
-    #[openrust::model::model(table = "jobs")]
+    #[openrust::model::model(table = "worker_restore_rows")]
     struct IsolatedJobRow {
         id: i64,
     }
@@ -179,6 +179,9 @@ mod acceptance {
                     assert_eq!(payload.data()["body"].as_str().unwrap().len(), 1024 * 1024);
                     "sqs-overflow"
                 });
+                if kind.starts_with("sync-") {
+                    assert!(context.job_id().is_none());
+                }
                 let error = |source: std::io::Error| QueueError::Execution {
                     source: std::sync::Arc::new(source),
                 };
@@ -192,6 +195,18 @@ mod acceptance {
                 )
                 .map_err(error)?;
                 match kind {
+                    value if value.starts_with("quota-") => {
+                        use openrust::rate_limit::{Limit, attempt};
+                        let limit = Limit::per_minute(1);
+                        attempt(kind, limit).await.unwrap().unwrap();
+                        let denied = attempt(kind, limit).await.unwrap().unwrap_err();
+                        if kind.ends_with("-explicit") {
+                            context.fail_without_retry();
+                        }
+                        return Err(QueueError::Execution {
+                            source: Arc::new(denied),
+                        });
+                    }
                     "policy-terminal" => {
                         return Err(QueueError::Execution {
                             source: std::sync::Arc::new(HardPolicyError),
@@ -339,6 +354,15 @@ mod acceptance {
             Box::pin(async move {
                 use std::io::Write;
                 let kind = payload.data().as_str().unwrap();
+                if kind.starts_with("sync-") {
+                    assert!(context.job_id().is_none());
+                }
+                if kind.starts_with("quota-") {
+                    let QueueError::Execution { source } = cause else {
+                        panic!("限流失败丢失执行错误：{cause:?}");
+                    };
+                    assert_eq!(source.to_string(), "Too Many Attempts.");
+                }
                 let error = |source: std::io::Error| QueueError::Execution {
                     source: std::sync::Arc::new(source),
                 };
@@ -689,6 +713,19 @@ mod acceptance {
                     Queue::pop_using("priority-worker", None)?;
                 }
                 Queue::register("hard-timeout-probe", Arc::new(Probe(self.0.clone(), false)))?;
+                Bus::register_chain_callback("missing-row", |job, _| {
+                    Box::pin(async move {
+                        use std::io::Write as _;
+                        std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(std::env::temp_dir().join(format!("{}.catch", job.uuid())))
+                            .unwrap()
+                            .write_all(b"1")
+                            .unwrap();
+                        Ok(())
+                    })
+                })?;
                 Queue::register("hard-throttle-probe", Arc::new(Probe(self.0.clone(), true)))?;
                 Queue::register(
                     "fail-on-exception-probe",
@@ -1487,6 +1524,7 @@ mod acceptance {
 
     async fn verify_fail_on_exception(
         root: &Path,
+        app: &Application,
         manager: &QueueManager,
         db: &DatabaseConnection,
     ) {
@@ -1511,7 +1549,44 @@ mod acceptance {
             assert!(std::fs::read_to_string(&marker).unwrap().contains(":1:"));
             std::fs::remove_file(marker).unwrap();
         }
-        for (typed, discard) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut schema = db.get_schema_builder();
+        for isolated in [false, true] {
+            // 模型表暂不可用时必须重试，不能当成行已删除而直接丢弃。
+            schema.drop_if_exists("worker_restore_rows").await.unwrap();
+            let payload = Payload::new("restore-isolated-row", json!({"row": 7}))
+                .unwrap()
+                .with_options(JobOptions {
+                    hard_timeout: isolated,
+                    max_tries: Some(3),
+                    ..Default::default()
+                })
+                .delete_when_missing_models();
+            manager.dispatch(payload, options(), None).await.unwrap();
+            let (status, lines) = artisan(root, &args, false).await;
+            assert_eq!(status, Some(0), "{lines:?}");
+            assert_eq!(
+                lines.last().unwrap()["status"],
+                "released_after_exception",
+                "{lines:?}"
+            );
+            schema
+                .create("worker_restore_rows", |table| {
+                    table.id();
+                })
+                .await
+                .unwrap();
+            let (status, lines) = artisan(root, &args, false).await;
+            assert_eq!(status, Some(0), "{lines:?}");
+            assert_eq!(
+                lines.last().unwrap()["status"],
+                "missing_models",
+                "{lines:?}"
+            );
+        }
+        for (isolated, typed, discard) in [false, true].into_iter().flat_map(|isolated| {
+            [(false, false), (false, true), (true, false), (true, true)]
+                .map(|(typed, discard)| (isolated, typed, discard))
+        }) {
             let payload = if typed {
                 Payload::new("restore-isolated-row", json!({"row": i64::MAX}))
             } else {
@@ -1519,7 +1594,7 @@ mod acceptance {
             }
             .unwrap()
             .with_options(JobOptions {
-                hard_timeout: true,
+                hard_timeout: isolated,
                 max_tries: Some(3),
                 ..Default::default()
             });
@@ -1564,6 +1639,79 @@ mod acceptance {
                 assert!(output.status.success(), "{output:?}");
             }
         }
+        for isolated in [false, true] {
+            // 损坏的键不能按模型已删除处理，也不应耗尽重试预算才失败。
+            let payload = Payload::new("restore-isolated-row", json!({"row": {"unexpected":true}}))
+                .unwrap()
+                .with_options(JobOptions {
+                    hard_timeout: isolated,
+                    max_tries: Some(3),
+                    ..Default::default()
+                })
+                .delete_when_missing_models();
+            let uuid = payload.uuid().to_owned();
+            manager.dispatch(payload, options(), None).await.unwrap();
+            let (status, lines) = artisan(root, &args, false).await;
+            assert_eq!(status, Some(0), "{lines:?}");
+            assert_eq!(lines.last().unwrap()["status"], "failed", "{lines:?}");
+            let record = db.table("failed_jobs").r#where("uuid", "=", uuid.as_str());
+            let message = record.value::<String>("exception").await.unwrap().unwrap();
+            assert!(!message.contains("unexpected"), "{message}");
+            assert_eq!(record.delete().await.unwrap(), 1);
+        }
+        for (connection, hard_timeout) in [("sync", false), ("database", false), ("database", true)]
+        {
+            let head = Payload::new("restore-isolated-row", json!({"row": 7}))
+                .unwrap()
+                .with_options(JobOptions {
+                    hard_timeout,
+                    max_tries: Some(3),
+                    ..Default::default()
+                });
+            let uuid = head.uuid().to_owned();
+            let marker = std::env::temp_dir().join(format!("{uuid}.catch"));
+            let result = app
+                .scope(async {
+                    Bus::chain([
+                        head,
+                        Payload::new("hard-timeout-probe", "blocked-tail").unwrap(),
+                    ])
+                    .on_connection(connection)
+                    .on_queue("fail-exception-probe")
+                    .catch("missing-row")
+                    .dispatch()
+                    .await
+                })
+                .await;
+            if connection == "sync" {
+                assert!(result.is_err());
+            } else {
+                result.unwrap();
+                let (status, lines) = artisan(root, &[connection, args[0], args[1]], false).await;
+                assert_eq!(status, Some(0), "{lines:?}");
+                assert_eq!(lines.last().unwrap()["status"], "failed", "{lines:?}");
+                assert_eq!(
+                    db.table("failed_jobs")
+                        .r#where("uuid", "=", uuid.as_str())
+                        .delete()
+                        .await
+                        .unwrap(),
+                    1
+                );
+                assert_eq!(
+                    manager
+                        .connection(Some("database"))
+                        .unwrap()
+                        .size(Some("fail-exception-probe"))
+                        .await
+                        .unwrap(),
+                    0
+                );
+            }
+            assert_eq!(std::fs::read(&marker).unwrap(), b"1");
+            std::fs::remove_file(marker).unwrap();
+        }
+        schema.drop("worker_restore_rows").await.unwrap();
         let payload = Payload::new("fail-on-exception-probe", "callback-retry").unwrap();
         manager.dispatch(payload, options(), None).await.unwrap();
         assert_eq!(artisan(root, &args, false).await.0, Some(0));
@@ -1986,6 +2134,72 @@ mod acceptance {
             assert_eq!(queue.size(Some("retry-race")).await.unwrap(), 1);
             assert!(provider.ids(None).await.unwrap().is_empty());
         }
+    }
+
+    async fn verify_quota(root: &Path, manager: &QueueManager, db: &DatabaseConnection) {
+        for hard_timeout in [false, true] {
+            for mode in ["wait", "deadline", "explicit"] {
+                let kind = format!("quota-{hard_timeout}-{mode}");
+                let payload = Payload::new("hard-timeout-probe", kind.clone())
+                    .unwrap()
+                    .with_options(JobOptions {
+                        hard_timeout,
+                        max_exceptions: Some(1),
+                        retry_for: Some(Duration::from_secs(if mode == "deadline" {
+                            20
+                        } else {
+                            180
+                        })),
+                        ..Default::default()
+                    });
+                manager
+                    .dispatch(payload, DispatchOptions::default(), None)
+                    .await
+                    .unwrap();
+                let work = || artisan(root, &["--once"], false);
+                let (code, lines) = work().await;
+                assert_eq!(code, Some(0), "{kind}: {lines:?}");
+                let failed = root.join(format!("{kind}.failed"));
+                if mode == "wait" {
+                    assert!(
+                        lines.iter().any(|line| line["result"] == "released"),
+                        "{kind}: {lines:?}"
+                    );
+                    assert!(!failed.exists());
+                    let available = db
+                        .table("jobs")
+                        .value::<i64>("available_at")
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    let created = db
+                        .table("jobs")
+                        .value::<i64>("created_at")
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    let delay = available - created;
+                    assert!((59..=65).contains(&delay), "{kind}: {delay}");
+                    db.statement("UPDATE jobs SET available_at = 0", &[])
+                        .await
+                        .unwrap();
+                    let (_, retry) = work().await;
+                    assert!(
+                        retry.iter().any(|line| line["status"] == "success"),
+                        "{retry:?}"
+                    );
+                } else {
+                    assert!(
+                        lines.iter().any(|line| line["status"] == "failed"),
+                        "{kind}: {lines:?}"
+                    );
+                    let cause = std::fs::read_to_string(failed).unwrap();
+                    assert!(cause.starts_with("database:default:1:"), "{kind}: {cause}");
+                }
+                assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+            }
+        }
+        assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 4);
     }
 
     async fn verify_retry_deadline(
@@ -3230,6 +3444,11 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
+        if std::env::var_os("TEST_QUOTA_ONLY").is_some() {
+            assert_eq!(backend, "sqlite");
+            verify_quota(&root.0, &manager, &db).await;
+            return;
+        }
         if std::env::var_os("TEST_CONTAINER_SCOPE_ONLY").is_some() {
             verify_bus_dispatch(&root.0).await;
             manager
@@ -3324,7 +3543,7 @@ mod acceptance {
             return;
         }
         if std::env::var_os("TEST_FAIL_EXCEPTION_ONLY").is_some() {
-            verify_fail_on_exception(&root.0, &manager, &db).await;
+            verify_fail_on_exception(&root.0, &app, &manager, &db).await;
             assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 2);
             eprintln!("FailOnException process acceptance passed on {backend}");
             return;
@@ -3463,7 +3682,7 @@ mod acceptance {
                 .unwrap()
         });
         verify_bus_dispatch(&root.0).await;
-        verify_fail_on_exception(&root.0, &manager, &db).await;
+        verify_fail_on_exception(&root.0, &app, &manager, &db).await;
         db.statement(
             "delete from failed_jobs where queue = 'fail-exception-probe'",
             &[],
