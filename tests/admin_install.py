@@ -311,6 +311,8 @@ def run(root, args):
             department=connection.execute("INSERT INTO admin_departments(name,organization_id) VALUES ('Alpha',0)").lastrowid
             position=connection.execute("INSERT INTO admin_positions(name,department_id) VALUES ('Desk',?)",(department,)).lastrowid
         scope_path=api+f'roles/{role}/scopes'
+        effective=api+'roles/scopes/effective/'
+        request(effective+'1',422,dict(operation='read',resource='todos'),token)
         request(scope_path,422,dict(operation='read',resource='todos',mode='own',departments=[]),login['csrf_token'],'PUT')
         request(directory+'/unknown',404)
         groups=api+'roles/groups'
@@ -651,6 +653,8 @@ def run(root, args):
                     page.get_by_label('User ID',exact=True).fill('1')
                     page.get_by_role('button',name='Preview saved scope').click()
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
+                    page.get_by_role('button',name='Check record counts').click()
+                    expect(page.locator('.scope-counts')).to_contain_text('List: 0')
                 page.goto(base+'/admin?tab=page-S07')
                 expect(page.locator('.dictionary-page')).to_be_visible()
                 page.get_by_role('button',name='todo_priority',exact=True).click()
@@ -819,10 +823,18 @@ def run(root, args):
             assert json.loads(request(path))['meta']['total']==0
             assert json.loads(request(api+'dashboard'))['data']['counts'][resource]==0
             preview=api+f'roles/scopes/preview/1?operation=read&resource={resource}'
+            def counts(user=1,operation='read'):
+                return json.loads(request(effective+str(user),200,dict(operation=operation,resource=resource),token))['data']
+            assert counts()['counts']==dict(view_any=0,view=0)
+            assert counts(operation='write')['counts']==dict(update=0,delete=0)
+            assert not counts(2)['access']
+            request(effective+'999999',404,dict(operation='read',resource=resource),token)
             assert not json.loads(request(preview))['data']
             with closing(sqlite3.connect(db)) as connection, connection:
                 connection.executemany('INSERT INTO admin_assignments(user_id,department_id,position_id) VALUES (?,?,?)',[(1,department,position),(2,department,position)])
             assert len(json.loads(request(preview))['data'])==2
+            assert counts()['counts']==dict(view_any=1,view=1)
+            assert counts(operation='write')['counts']==dict(update=1,delete=1)
             assert json.loads(request(item))['data']['title']=='更新标题'
             request(item,200,{'title':'Allowed'},login['csrf_token'],'PATCH')
             with closing(sqlite3.connect(db)) as connection, connection:
@@ -860,6 +872,28 @@ def run(root, args):
             assert owners()==[1]
             policy('read','all')
             assert 2 in owners()
+            assert counts()['counts']==dict(view_any=0,view=0)
+            ability={'blog':'blog.article','forum':'forum.topic'}[module]+'.view_any'
+            with closing(sqlite3.connect(db)) as connection, connection:
+                probe_role=connection.execute('INSERT INTO admin_roles(name) VALUES (?)',('check-'+module,)).lastrowid
+                connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,2)',(probe_role,))
+                connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(probe_role,'admin.access'),(probe_role,ability)])
+            assert counts(2)['counts']==dict(view_any=1,view=None)
+            assert json.loads(request(api+'me'))['data']['id']==1
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('INSERT INTO admin_suspensions(user_id) VALUES (2)')
+            assert not counts(2)['access'] and counts(2)['counts']==dict(view_any=None,view=None)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('DELETE FROM admin_suspensions WHERE user_id=2')
+                connection.execute('DELETE FROM admin_role_users WHERE role_id=?',(probe_role,))
+                connection.execute('DELETE FROM admin_role_permissions WHERE role_id=?',(probe_role,))
+                connection.execute('DELETE FROM admin_roles WHERE id=?',(probe_role,))
+                connection.execute('DELETE FROM admin_role_permissions WHERE role_id=? AND ability=?',(admin_role,ability))
+            request(effective+'1',403,dict(operation='read',resource=resource),token)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',(admin_role,ability))
+            checks=json.loads(request(api+'audit?event=admin.api.scopes.effective'))['data']['items']
+            assert any(r.get('action')==resource and r['user']==2 and r['actor']=='1' for r in checks)
             request(item,404)
             policy('read','department_tree')
             request(org+f'/departments/{branch}',200,dict(name='Local',parent_id=newsroom),login['csrf_token'],'PUT')

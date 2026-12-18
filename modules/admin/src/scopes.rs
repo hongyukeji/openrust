@@ -30,6 +30,33 @@ pub(super) fn routes(router: &mut Router) {
         .get("/roles/scopes/preview/{user}", preview)
         .name("admin.api.scopes.preview")
         .can(MANAGE, &[]);
+    router
+        .post("/roles/scopes/effective/{user}", effective)
+        .name("admin.api.scopes.effective")
+        .can(MANAGE, &[]);
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Effective {
+    resource: String,
+    operation: String,
+}
+
+fn effective(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        authorized(request).await?.commit().await?;
+        let user = id(request, "user")?;
+        let input: Effective =
+            serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+                .map_err(|_| openrust::abort(422))?;
+        let data = App::make::<Registry>()
+            .await?
+            .scope_counts(request, &input.resource, user, &input.operation)
+            .await?;
+        Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
+            .with_header("cache-control", "private, no-store"))
+    })
 }
 
 async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {

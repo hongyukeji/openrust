@@ -61,6 +61,10 @@ async fn suspended(request: &mut Request) -> Result<bool, HttpError> {
     else {
         return Ok(false);
     };
+    suspended_id(id).await
+}
+
+pub(crate) async fn suspended_id(id: i64) -> Result<bool, HttpError> {
     Ok(Db::table("admin_suspensions")?
         .r#where("user_id", "=", id)
         .exists()

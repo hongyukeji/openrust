@@ -25,6 +25,28 @@ function departmentNodes(items:Department[]){
 }
 const named=(items:Named[])=>items.map(i=>({value:i.id,label:`${i.name} #${i.id}`}))
 
+const [checkRecords,noAccess,denied,unavailable,explanation,...operationLabels]=language==='zh-Hans'?
+    ['核验记录数','该用户无后台准入或已停用','无权限','无可核验的操作','按已保存的策略、资源查询和操作权限统计，不执行写入。','列表','详情','更新','删除']:language==='zh-Hant'?
+    ['核驗記錄數','該使用者無後台存取權或已停用','無權限','無可核驗的操作','依已儲存的規則、資源查詢與操作權限統計，不執行寫入。','清單','詳情','更新','刪除']:
+    ['Check record counts','No Admin access or suspended','Denied','No operations available','Counts apply saved policies, resource queries and operation permissions. No records are changed.','List','Detail','Update','Delete']
+type Effective={access:boolean;counts:Record<string,number|null>}
+function RecordCounts({request,actor,rule}:{request:Request;actor:number;rule:Rule}){
+    const [result,setResult]=useState<Effective>()
+    const [error,setError]=useState('')
+    const [busy,setBusy]=useState(false)
+    async function check(){
+        setBusy(true);setResult(undefined);setError('')
+        try{setResult((await request<Effective>(`roles/scopes/effective/${actor}`,'POST',{resource:rule.resource,operation:rule.operation})).data)}
+        catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    }
+    return <div className="scope-counts" style={{marginBottom:16}}>
+        <Space wrap><Button loading={busy} onClick={check}>{checkRecords}</Button><small>{explanation}</small></Space>
+        {error&&<Alert type="error" title={error}/>}
+        {result&&(!result.access?<Alert type="warning" title={noAccess}/>:!Object.keys(result.counts).length?<Alert type="info" title={unavailable}/>:
+            <div style={{marginTop:10}}>{Object.entries(result.counts).map(([key,count])=><Tag key={key} color={count===null?'default':'blue'}>{operationLabels[['view_any','view','update','delete'].indexOf(key)]}: {count??denied}</Tag>)}</div>)}
+    </div>
+}
+
 export function DataScopes({request}:{request:Request}){
     const [data,setData]=useState<Directory>()
     const [error,setError]=useState('')
@@ -92,6 +114,7 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
         </Form>
         <Alert type="info" title={note}/>
         <Space wrap style={{marginBlock:16}}><InputNumber min={1} precision={0} placeholder={user} aria-label={user} value={actor} onChange={v=>{setActor(v);setQuery(undefined)}}/><Button disabled={!actor} onClick={()=>actor&&setQuery({actor,page:1})}>{preview}</Button></Space>
+        {query&&rows&&<RecordCounts key={query.actor} actor={query.actor} request={request} rule={rule}/>}
         {query&&(error?<Alert type="error" title={error}/>:<Table rowKey="id" loading={!rows} dataSource={rows?.items??[]} pagination={{pageSize:20,showSizeChanger:false,current:query.page,total:rows?.total,onChange:page=>setQuery({...query,page})}} columns={[{title:user,dataIndex:'id'},{title:scope,render:(_,row:Named)=><Tag>{row.name}</Tag>}]}/>)}
     </>
 }

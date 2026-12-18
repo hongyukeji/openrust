@@ -157,6 +157,7 @@ pub trait Resource: Send + Sync + 'static {
 }
 
 type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
+type RecordScope = fn(&Value, Operation) -> Result<Builder<'static>, HttpError>;
 
 fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
     let query = R::scope(actor, operation)?;
@@ -204,7 +205,7 @@ async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, 
 struct Entry {
     dictionaries: &'static [(&'static str, &'static str)],
     fields: &'static [Field],
-    scoped: bool,
+    record_scope: Option<RecordScope>,
     personal_tasks: bool,
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
@@ -260,9 +261,71 @@ impl Registry {
     pub fn scoped_resources(&self) -> BTreeMap<&'static str, &'static str> {
         self.entries()
             .into_iter()
-            .filter(|(_, e)| e.scoped)
+            .filter(|(_, e)| e.record_scope.is_some())
             .map(|(path, e)| (path, e.label))
             .collect()
+    }
+
+    /// 由数据权限管理端鉴权后调用。仅按目标身份统计，不切换会话或读取记录内容。
+    pub async fn scope_counts(
+        &self,
+        request: &mut Request,
+        path: &str,
+        user: i64,
+        operation: &str,
+    ) -> Result<Value, HttpError> {
+        use openrust::auth::{Auth, AuthIdentifier};
+        let entries = self.entries();
+        let (&resource, entry) = entries
+            .get_key_value(path)
+            .ok_or_else(|| openrust::abort(422))?;
+        let scope = entry.record_scope.ok_or_else(|| openrust::abort(422))?;
+        let actions: &[(&str, Operation)] = match operation {
+            "read" => &[("view_any", Operation::Index), ("view", Operation::Show)],
+            "write" => &[("update", Operation::Update), ("delete", Operation::Delete)],
+            _ => return Err(openrust::abort(422).into()),
+        };
+        let viewer = Gate::for_request(request).await?;
+        if !viewer
+            .allows(&format!("{}.view_any", entry.ability), &[])
+            .await?
+        {
+            return Err(openrust::abort(403).into());
+        }
+        let provider = Auth::session_guard(request, None)?.get_provider();
+        let account = provider
+            .retrieve_by_id(&AuthIdentifier::Integer(user))
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let matches = match account.get_auth_identifier() {
+            AuthIdentifier::Integer(id) => id == user,
+            AuthIdentifier::UnsignedInteger(id) => id == user as u64,
+            _ => false,
+        };
+        if !matches {
+            return Err(HttpError::NotFound);
+        }
+        let target = Gate::for_user(Some(account.into()))?;
+        let access = target.allows("admin.access", &[]).await?
+            && !super::session::suspended_id(user).await?;
+        let mut counts = json!({});
+        for &(name, op) in actions {
+            let ability = format!("{}.{name}", entry.ability);
+            if (name == "update" && !entry.writable) || !viewer.allows(&ability, &[]).await? {
+                continue;
+            }
+            counts[name] = if access && target.allows(&ability, &[]).await? {
+                json!(scope(&json!(user), op)?.count_column("*").await?)
+            } else {
+                Value::Null
+            };
+        }
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(super::audit::ActionInfo(resource, Vec::new()));
+        Ok(json!({"resource":resource,"operation":operation,"access":access,"counts":counts}))
     }
 
     /// 仅描述当前用户已有的权限。内置操作由界面翻译，业务名称取自注册定义。
@@ -564,7 +627,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let entry = Entry {
         dictionaries: R::DICTIONARIES,
         fields: R::FIELDS,
-        scoped: R::OWNER_COLUMN.is_some(),
+        record_scope: R::OWNER_COLUMN.map(|_| scoped::<R> as RecordScope),
         personal_tasks: super::todos::is_personal::<R>(),
         describe: super::openapi::describe::<R>,
         dashboard: if R::DASHBOARD_COUNT {

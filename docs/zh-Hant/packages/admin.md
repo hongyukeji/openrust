@@ -49,6 +49,10 @@ cargo build --locked
 
 資源可宣告 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。該欄須為唯讀的宿主使用者編號，新增和匯入時由伺服器填入目前使用者。先執行 `./artisan migrate`。具有 `admin.roles.manage` 的內建管理員可在「資料權限」依一般角色、資源、讀寫分別設定。`GET /roles/scopes` 傳回已登記資源、角色、部門及規則；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 為 `read` 或 `write`；`mode` 可選 `all`、`department_tree`、`selected`（指定部門）、`own`（本人）、`department`（同部門，無任職為空）或 `inherit`（刪除此限制），非指定模式傳空陣列。多角色取符合規則的聯集，無符合規則時沿用業務規則。規則始終與 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 僅預覽角色規則允許的擁有者，不授予業務存取權。
 
+在已儲存範圍的擁有者清單上方按「核驗記錄數」，或向 `POST /roles/scopes/effective/2` 提交 `{"resource":"blog-articles","operation":"read"}`。此操作需要內建管理員、`admin.roles.manage` 及資源 `view_any` 權限。透過宿主使用者提供者與 Gate 檢查目標帳號，結合停用狀態、角色範圍與資源本身的查詢統計記錄，不切換登入使用者。稽核記錄操作者、目標使用者及資源。
+
+`access` 表示後台存取權。`counts` 在 `read` 下回傳 `view_any`、`view`，在 `write` 下回傳 `update`、`delete`。`null` 表示目標無權限，0 表示已授權但無符合記錄；資源不支援或操作者未獲授權的操作省略。統計不含新增、動作及寫入時的額外業務驗證。
+
 `department_tree`（本部門及下級）從使用者目前的所有任職部門向下展開，限同一組織，調職和分支移動後重新查詢即生效。無任職時此規則不符合任何人。`GET /roles/scopes` 的 `department_tree` 表示驅動程式是否支援（SQL Server 不支援）。`selected` 僅含明確勾選的部門。`all` 明確允許資源自身範圍內的全部擁有者，在多角色聯集中覆蓋其他角色限制；`inherit` 則只移除目前規則。兩者都不會繞過資源授權。儲存時建議附上 `"original":{"mode":"selected","departments":[3]}`（無規則時用 `inherit` 和空陣列）；若模式或部門集合已變更則回傳 409，重新整理核對後再儲存。
 
 內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 也接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
