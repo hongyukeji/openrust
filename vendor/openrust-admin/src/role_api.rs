@@ -33,6 +33,10 @@ pub fn routes(router: &mut Router) {
         .name("admin.api.roles.directory")
         .can("admin.users.manage", &[]);
     router
+        .post("/roles/members/lookup", directory)
+        .name("admin.api.roles.directory.lookup")
+        .can("admin.users.manage", &[]);
+    router
         .get("/assignable-roles", assignable)
         .name("admin.api.roles.assignable")
         .can("admin.users.manage", &[]);
@@ -491,11 +495,58 @@ fn admitted_members() -> Result<openrust::database::query::Builder<'static>, Htt
         .select(["admin_role_users.user_id"]))
 }
 
+fn administrators() -> Result<openrust::database::query::Builder<'static>, HttpError> {
+    Ok(Db::table("admin_role_users")?
+        .join_columns(
+            "admin_roles",
+            "admin_roles.id",
+            "=",
+            "admin_role_users.role_id",
+        )
+        .r#where("admin_roles.name", "=", "administrator")
+        .select(["admin_role_users.user_id"]))
+}
+
 fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let actor = actor_id(request).await?;
         let roles = assignable_roles(request).await?;
         let mut query = Db::table("users")?.r#where("users.id", "<>", actor);
+        if request.method() == "POST" {
+            if !local_accounts()?
+                || !administrators()?
+                    .r#where("admin_role_users.user_id", "=", actor)
+                    .exists()
+                    .await?
+            {
+                return Err(openrust::abort(403).into());
+            }
+            let body = request.json_field(None).await?.unwrap_or_default();
+            let login = body["login"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 254
+                        && body.as_object().is_some_and(|m| m.len() == 1)
+                })
+                .ok_or_else(|| openrust::abort(422))?;
+            // 先限制到可查看标识的账号，再统计和分页，避免通过总数探查隐藏账号。
+            let mut editable = Db::table("admin_role_users")?
+                .select(["user_id"])
+                .where_in("role_id", roles.keys().map(|id| (*id).into()).collect());
+            let fields = member_fields()?;
+            query = query
+                .where_in_sub("users.id", &mut editable)?
+                .where_not_in_sub("users.id", &mut administrators()?)?
+                .where_nested(|group| {
+                    let mut matches = group.r#where("email", "=", login.to_lowercase());
+                    for field in fields {
+                        matches = matches.or_where(field, "=", login.to_owned());
+                    }
+                    matches
+                });
+        }
         if let Some(value) = request.query(Some("role"))? {
             let role = value
                 .as_str()
@@ -553,14 +604,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         }
         let mut ids: Vec<_> = users.iter().map(|user| user.id.into()).collect();
         ids.push(actor.into());
-        let admins = Db::table("admin_role_users")?
-            .join_columns(
-                "admin_roles",
-                "admin_roles.id",
-                "=",
-                "admin_role_users.role_id",
-            )
-            .r#where("admin_roles.name", "=", "administrator")
+        let admins = administrators()?
             .where_in("admin_role_users.user_id", ids.clone())
             .pluck::<i64>("user_id")
             .await?;

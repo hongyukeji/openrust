@@ -43,6 +43,8 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
+按姓名或用户编号搜索时使用 `GET /roles/members?search=10`。当 `data.manage_accounts` 为 `true` 时，还可切换为账号查询。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 和 CSRF 请求头，精确匹配邮箱或 `data.member_fields` 中的标识。查询只覆盖本人可维护的成员，沿用目录的角色、状态、排序与分页规则。界面不把此标识写入网址，刷新后需重新输入。
+
 成员列表支持组合筛选。`GET /roles/members?status=granted&role=2` 在分页前按状态和可分配角色编号筛选。`status` 的取值为 `granted`（角色授予 `admin.access`）、`unassigned`（角色未授予准入）或 `suspended`（已禁用，优先于角色）。每条记录返回同名字段。列表反映后台角色授权；实际请求仍由宿主 Gate 决定。
 
 若 `users` 表有 `created_at` 列，成员目录返回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 按创建时间升序或降序排列。时间为空的账号排在末尾，同一时间按编号升序排列。`admin:user --create` 和后台新增成员时使用数据库当前时间填充已有的 `created_at` 和 `updated_at` 列。

@@ -956,6 +956,29 @@ async fn member_identifiers_require_opt_in_and_remain_unambiguous() {
         .unwrap()
         .assert_json_path("data.member_fields", json!(["username", "phone"]))
         .assert_json_path("data.items.0.username", "作者_2");
+    let lookup = "roles/members/lookup";
+    for login in ["MEMBER@example.test", "作者_2", "+8613800000002"] {
+        app.call(admin.request("POST", lookup, json!({"login":login})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("meta.total", 1)
+            .assert_json_path("data.items.0.id", 2);
+    }
+    for login in ["root", "作者%", "13800000002"] {
+        app.call(admin.request("POST", lookup, json!({"login":login})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("meta.total", 0);
+    }
+    config
+        .set("admin.member_fields", json!(["username"]))
+        .unwrap();
+    app.call(admin.request("POST", lookup, json!({"login":"+8613800000002"})))
+        .await
+        .unwrap()
+        .assert_json_path("meta.total", 0);
     for (login, status) in [
         ("member", 401),
         ("13800000002", 401),
@@ -973,6 +996,10 @@ async fn member_identifiers_require_opt_in_and_remain_unambiguous() {
         .assert_status(status);
     }
     let manager = Client::login(&mut app, "member@example.test").await;
+    app.call(manager.request("POST", lookup, json!({"login":"root"})))
+        .await
+        .unwrap()
+        .assert_status(403);
     let directory = app
         .call(manager.request("GET", path, json!({})))
         .await

@@ -43,6 +43,8 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
+依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。
+
 成員清單支援組合篩選。`GET /roles/members?status=granted&role=2` 在分頁前依狀態與可指派的角色編號篩選。`status` 可為 `granted`（角色授予 `admin.access`）、`unassigned`（角色未授予存取權）或 `suspended`（已停用，優先於角色）。每筆記錄傳回同名欄位。清單反映後台角色授權，實際請求仍由應用程式的 Gate 決定。
 
 若 `users` 資料表有 `created_at` 欄位，成員清單傳回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 依建立時間遞增或遞減排序。時間為空的帳號排在末尾，相同時間依編號遞增排序。`admin:user --create` 和後台新增成員時以資料庫目前時間填入既有的 `created_at` 和 `updated_at` 欄位。

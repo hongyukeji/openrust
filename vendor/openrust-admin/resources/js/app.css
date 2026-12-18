@@ -126,6 +126,8 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .member-tools,.member-name,.member-role {display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
 .member-tools,.member-role {justify-content:space-between}
 .member-tools {margin-bottom:18px;flex-wrap:wrap}.member-name small {display:block;font-size:12px}
+.member-search-mode {max-width:100%;margin-bottom:12px}
+.member-search-mode .ant-segmented-item-label {white-space:normal;overflow-wrap:anywhere}
 .member-tools .ant-input-search {flex:1 1 200px;min-width:0}
 .member-tools .ant-select {flex:0 1 150px;min-width:0}
 .member-compact-status {display:none}

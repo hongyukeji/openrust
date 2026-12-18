@@ -135,7 +135,7 @@ const createdLabels:Record<typeof language,string>={
     'zh-Hans':'创建时间','zh-Hant':'建立時間',en:'Created at',ja:'作成日時',ko:'생성 일시',fr:'Créé le',de:'Erstellt am',es:'Fecha de creación',pt:'Criado em',
     it:'Data di creazione',ru:'Дата создания',ar:'تاريخ الإنشاء',hi:'बनाने का समय',id:'Dibuat pada',vi:'Ngày tạo',th:'วันที่สร้าง',tr:'Oluşturulma tarihi',nl:'Aangemaakt op',
 }
-type MemberQuery={page:number;size:number;search:string;role?:string;status?:string;sort?:string}
+type MemberQuery={page:number;size:number;search:string;login?:string;role?:string;status?:string;sort?:string}
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
@@ -155,6 +155,7 @@ export function MemberDirectory({request}:{request:Request}) {
     const [selected,setSelected]=useState<number>()
     const [creating,setCreating]=useState(false)
     const [search,setSearch]=useState(query.search)
+    const [byLogin,setByLogin]=useState(false)
     const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
@@ -176,8 +177,12 @@ export function MemberDirectory({request}:{request:Request}) {
             else url.searchParams.delete(key)
         }
         history.replaceState(history.state,'',url)
-        request<Directory>(`roles/members?${params}`).then(({data,meta})=>{
+        const response=query.login
+            ? request<Directory>(`roles/members/lookup?${params}`,'POST',{login:query.login})
+            : request<Directory>(`roles/members?${params}`)
+        response.then(({data,meta})=>{
             if(!active)return
+            if(!data.manage_accounts&&byLogin){setByLogin(false);setSearch('')}
             if(!data.items.length&&query.page>1){setQuery({...query,page:Math.max(1,Math.ceil((meta?.total??0)/query.size))});return}
             if(selected!==undefined&&!data.items.some(row=>row.id===selected))setSelected(undefined)
             setResult({...data,total:meta?.total??0})
@@ -203,7 +208,7 @@ export function MemberDirectory({request}:{request:Request}) {
             }
             if(creating){
                 const {data}=await request<{id:number}>('roles/members','POST',payload)
-                setCreating(false);setSearch(String(data.id));setQuery({page:1,size:query.size,search:String(data.id)})
+                setCreating(false);setByLogin(false);setSearch(String(data.id));setQuery({page:1,size:query.size,search:String(data.id)})
             }else if(user){
                 await request(`roles/members/${user.id}`,'PATCH',payload)
                 setSelected(undefined);reload()
@@ -227,12 +232,18 @@ export function MemberDirectory({request}:{request:Request}) {
         } catch(e){message.error((e as Error).message)}
         finally {setSaving(false);reload()}
     }
+    const identifiers=loginLabel(['email',...result?.member_fields??[]])
+    const placeholder=byLogin?identifiers:directoryLabels.lookup
     return <Card>
+        {result?.manage_accounts&&<Segmented className="member-search-mode" value={byLogin?'login':'name'}
+            options={[{label:directoryLabels.lookup,value:'name'},{label:identifiers,value:'login'}]}
+            onChange={value=>{setByLogin(value==='login');setSearch('');if(query.login||query.search)setQuery({...query,page:1,search:'',login:undefined})}}/>}
         <div className="member-tools">
-            <Input.Search allowClear value={search} onChange={e=>setSearch(e.target.value)} aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({...query,page:1,search:v.trim()})}/>
+            <Input.Search allowClear autoComplete="off" value={search} onChange={e=>setSearch(e.target.value)} aria-label={placeholder} placeholder={placeholder}
+                onSearch={v=>setQuery({...query,page:1,search:byLogin?'':v.trim(),login:byLogin?v.trim():undefined})}/>
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
-            <Button onClick={()=>{setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
+            <Button onClick={()=>{setByLogin(false);setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
         </div>

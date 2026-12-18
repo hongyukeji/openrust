@@ -126,6 +126,13 @@ def run(root, binary, driver):
         assert [row['id'] for row in page['data']['items']] == [2]
         assert [page['meta'][key] for key in ('page','per_page','total','total_pages')] == [2,1,2,2]
         assert client.call('roles/members?status=granted&per_page=1')['meta']['total'] == 1
+        lookup = 'roles/members/lookup'
+        login = {'login':account['email']}
+        assert client.call(f'{lookup}?role={role}&status=granted', 'POST', login)['data']['items'][0]['id'] == member
+        assert client.call(lookup + '?status=suspended', 'POST', login)['meta']['total'] == 0
+        assert client.call(lookup, 'POST', {'login':'writer@example.test'})['meta']['total'] == 0
+        client.call(lookup, 'POST', {'login':' '}, 422)
+        client.call(lookup, 'POST', dict(login, field='password'), 422)
         for invalid in ['0','101','abc','1&page=18446744073709551615']:
             client.call('roles/members?per_page=' + invalid, expected=422)
         client.call('roles/members', 'POST', account, 409)
@@ -133,6 +140,7 @@ def run(root, binary, driver):
         client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)
         assert created.call('me/profile')['data']['name'] == '改名后'
         client.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)
+        assert client.call(lookup, 'POST', login)['meta']['total'] == 0
         created.call('me', expected=403)
         client.call(f'roles/{role}/users/2', 'PUT', {}, 204)
         writer = Client(port, 'writer', '/api')
