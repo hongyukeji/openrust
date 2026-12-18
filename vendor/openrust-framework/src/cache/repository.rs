@@ -286,6 +286,26 @@ impl Repository {
         }
     }
 
+    // 旧任务的清理不得删除并发写入的新值。零 TTL 的比较交换在存储内完成删除。
+    pub(crate) async fn forget_if_unchanged(
+        &self,
+        key: &str,
+        expected: &Value,
+    ) -> CacheResult<bool> {
+        self.emit(|store_name, tags| ForgettingKey {
+            store_name,
+            key: key.into(),
+            tags,
+        })
+        .await?;
+        let store = self.get_store();
+        let remove =
+            store.compare_and_swap(key, Some(expected), expected, std::time::Duration::ZERO);
+        let removed = self.trace_store("cache.remove", remove).await?;
+        self.forgotten(key, removed).await?;
+        Ok(removed)
+    }
+
     async fn forgotten(&self, key: &str, success: bool) -> CacheResult<()> {
         if success {
             self.emit(|store_name, tags| KeyForgotten {

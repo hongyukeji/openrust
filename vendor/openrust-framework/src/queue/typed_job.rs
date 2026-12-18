@@ -344,13 +344,16 @@ impl<J: Job> JobHandler for Handler<J> {
             let attempt = Arc::new(Attempt::new::<J>(context, payload)?);
             let middleware = job.middleware();
             let active = Arc::clone(&attempt);
-            let debounce_id = payload.debounce_id.clone();
+            let window = payload
+                .options()
+                .max_wait
+                .and_then(|_| payload.debounce_id.clone());
             let result = middleware
                 .run(
                     Arc::clone(&attempt),
                     Box::pin(async move {
-                        if let Some(id) = debounce_id {
-                            super::debounce::running(J::NAME, &id).await;
+                        if let Some(id) = window {
+                            super::debounce::running(J::NAME, &id, active.id()).await;
                         }
                         job.handle(&active).await
                     }),
