@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 默认跟随系统与菜单间距
+
+登录页与右上角共用语言菜单。跟随系统移除显式语言参数，保留筛选与其他查询；若有持久偏好，使用受 Web CSRF 保护的 `DELETE /session/locale` 调用 `SetLocale::store_preference` 清除宿主语言 Cookie。隔离站 Chromium 用繁中浏览器切换简中再恢复，另用宿主表单保存日语后恢复繁中。验收站复测搜索保留、简中和阿语下桌面 1400px 与移动 390px 图标宽 17px、文字间距 18px。实际应用浏览器打开 `/admin` 显示“跟随系统 · 简体中文”。前端生产构建、格式、工作区及双组合严格 Clippy 通过，macOS SQLite 完整模式 25 项、纯 API 24 项通过，各忽略三项手工预览。
+
 ## 2026-12-18 个人资料与修改密码
 
 从 `05d150874` 接续。账号菜单拆分个人资料与修改密码。`GET /session` 的 `password_update` 给出改密入口；后台默认 `PUT /me/password` 经 Web 会话、CSRF、后台准入和限流，复用当前密码规则与 Hash，按本人编号和旧哈希条件更新，清除记住登录令牌并注销当前会话。若有宿主 `user-password.update` 则沿用同源路由，Fortify 或宿主登录管线下禁止直接改密。

@@ -45,9 +45,16 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let current = App::current_locale()?;
         let language =
             openrust::localization::bundled_locale(&current).unwrap_or_else(|| "en".into());
-        let parameter = request
+        let selection = request
             .extensions()
-            .get::<openrust::http::middleware::LocaleSelection>()
+            .get::<openrust::http::middleware::LocaleSelection>();
+        let query_key = selection
+            .and_then(|s| s.query_parameter.as_deref())
+            .map(attribute)
+            .unwrap_or_default();
+        let preference = selection.is_some_and(|s| s.preference.is_some());
+        let can_clear = preference && selection.is_some_and(|s| s.can_store);
+        let parameter = selection
             .filter(|selection| selection.from_query)
             .and_then(|selection| selection.query_parameter.as_deref())
             .map(attribute)
@@ -80,7 +87,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let html = format!(
             r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}"></div>
+<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );
         Ok(Response::new(html)

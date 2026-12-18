@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Button, Dropdown, Empty, Input, Modal, Tooltip, type InputRef } from 'antd'
+import { App, Badge, Button, Dropdown, Empty, Input, Modal, Tooltip, type InputRef } from 'antd'
 import { CodeOutlined, MonitorOutlined, UserOutlined, HistoryOutlined, SafetyOutlined, TagsOutlined, CheckSquareOutlined, AppstoreOutlined, BellOutlined, DashboardOutlined, FileTextOutlined, FolderOpenOutlined, GlobalOutlined, MoonOutlined, NodeIndexOutlined, ProfileOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SunOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { directoryText, language, moduleText, rowText, sections, text } from './languages'
 
@@ -27,12 +27,32 @@ const [welcome,quick,recent,search,toggle,all,preview,write,expand,collapse,logi
 export const ui = {welcome,quick,recent,search,toggle,all,preview,write,expand,collapse,logins}
 const locales = {'zh-Hans':'简体中文','zh-Hant':'繁體中文',en:'English',ja:'日本語',ko:'한국어',fr:'Français',de:'Deutsch',es:'Español',pt:'Português',it:'Italiano',ru:'Русский',ar:'العربية',hi:'हिन्दी',id:'Indonesia',vi:'Tiếng Việt',th:'ไทย',tr:'Türkçe',nl:'Nederlands'}
 
-export function LanguageMenu({parameter}:{parameter:string}) {
-    return <Dropdown trigger={['click']} menu={{selectedKeys:[language],items:Object.entries(locales).map(([key,label]) => ({key,label})),onClick:({key})=>{
-        const url = new URL(location.href)
-        url.searchParams.set(parameter || 'locale',key)
-        location.assign(url)
-    }}}><Button type="text" aria-label={locales[language]} icon={<GlobalOutlined/>}/></Dropdown>
+const systemLanguage:Record<typeof language,string>={
+    'zh-Hans':'跟随系统','zh-Hant':'跟隨系統',en:'Follow system',ja:'システムに従う',ko:'시스템 설정 사용',
+    fr:'Langue du système',de:'Systemsprache',es:'Idioma del sistema',pt:'Idioma do sistema',it:'Lingua di sistema',
+    ru:'Язык системы',ar:'لغة النظام',hi:'सिस्टम की भाषा',id:'Bahasa sistem',vi:'Theo hệ thống',th:'ตามระบบ',tr:'Sistem dili',nl:'Systeemtaal',
+}
+export function LanguageMenu({clearLocale}:{clearLocale:()=>Promise<unknown>}) {
+    const {message}=App.useApp()
+    const [saving,setSaving]=useState(false)
+    const data=document.getElementById('admin')!.dataset
+    const parameter=data.languageQuery??'locale'
+    const automatic=!data.localeKey&&data.preference!=='true'
+    if(!parameter)return null
+    return <Dropdown trigger={['click']} menu={{selectedKeys:[automatic?'system':language],items:[
+        {key:'system',label:systemLanguage[language],disabled:data.preference==='true'&&data.clearLocale!=='true'},
+        {type:'divider'},...Object.entries(locales).map(([key,label])=>({key,label})),
+    ],style:{maxHeight:'70dvh',overflowY:'auto'},onClick:async({key})=>{
+        const url=new URL(location.href)
+        if(key==='system'){
+            if(data.clearLocale==='true'){
+                setSaving(true)
+                try{await clearLocale()}catch(e){message.error((e as Error).message);return}finally{setSaving(false)}
+            }
+            url.searchParams.delete(parameter)
+        }else url.searchParams.set(parameter,key)
+        if(url.href!==location.href||data.clearLocale==='true')location.assign(url)
+    }}}><Button type="text" loading={saving} aria-label={locales[language]} title={automatic?`${systemLanguage[language]} · ${locales[language]}`:locales[language]} icon={<GlobalOutlined/>}/></Dropdown>
 }
 
 export function Mark() {
@@ -59,8 +79,8 @@ export function eventTitle(event:string, menus:MenuItem[]) {
     const labels: Record<string,string> = {login:text.signIn,logout:text.signOut,store:rowText.create,update:rowText.edit,destroy:rowText.remove,delete:rowText.remove,profile:text.profile,users:sections.members,read:moduleText.markRead,unread:moduleText.markUnread,upload:moduleText.uploadFile,bulk:rowText.bulk,action:rowText.actions,import:'Excel ↑',export:'Excel ↓',positions:directoryText.position,departments:directoryText.department}
     return parts.map(key=>menus.find(m=>m.resource===key)?.label ?? labels[key] ?? key).join(' · ')
 }
-type ToolbarProps = {navigation:MenuItem[]; link:(key:string)=>string; unread:number; dark:boolean; switchTheme:()=>void;localeKey:string}
-export function Toolbar({navigation,link,unread,dark,switchTheme,localeKey}:ToolbarProps) {
+type ToolbarProps = {navigation:MenuItem[]; link:(key:string)=>string; unread:number; dark:boolean; switchTheme:()=>void;clearLocale:()=>Promise<unknown>}
+export function Toolbar({navigation,link,unread,dark,switchTheme,clearLocale}:ToolbarProps) {
     const [open,setOpen] = useState(false)
     const input=useRef<InputRef>(null)
     const [term,setTerm] = useState('')
@@ -76,7 +96,7 @@ export function Toolbar({navigation,link,unread,dark,switchTheme,localeKey}:Tool
     },[])
     return <>
         <Button className="search-trigger" type="text" icon={<SearchOutlined/>} aria-label={search} onClick={()=>setOpen(true)}><span>{search}</span><kbd>⌘ K</kbd></Button>
-        <LanguageMenu parameter={localeKey}/>
+        <LanguageMenu clearLocale={clearLocale}/>
         <Tooltip title={dark?text.light:text.dark}><Button type="text" aria-label={dark?text.light:text.dark} icon={dark?<SunOutlined/>:<MoonOutlined/>} onClick={switchTheme}/></Tooltip>
         {navigation.some(m=>m.resource==='notifications') && <Button type="text" href={link('notifications')} aria-label={sections.notifications} icon={<Badge count={unread} size="small"><BellOutlined/></Badge>}/>}
         <Modal open={open} footer={null} title={search} onCancel={()=>setOpen(false)} destroyOnHidden afterClose={()=>setTerm('')}

@@ -47,6 +47,8 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     return result
 }
 
+const clearLocale=()=>request('session/locale','DELETE')
+
 function fieldInput(f: Field, form?:Schema['form']) {
     const max = form?.properties[f.name]?.maxLength
     return <Form.Item key={f.name} name={f.name} label={f.label} required={form?.required?.includes(f.name)} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
@@ -397,7 +399,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
                 <g transform="matrix(2.4 1.3 -2.4 1.3 268 127)"><Mark/></g>
             </svg><div className="login-wordmark">OpenRust <b>Admin</b></div>
         </div>
-        <div className="login-main"><div className="login-tools"><LanguageMenu parameter={root.dataset.localeKey??''}/></div><section>
+        <div className="login-main"><div className="login-tools"><LanguageMenu clearLocale={clearLocale}/></div><section>
             <div className="login-symbol"><Mark/>{document.title}</div>
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
@@ -767,7 +769,7 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
-                    <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} localeKey={root.dataset.localeKey??''}/>
+                    <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>
                     <AccountMenu user={profile} passwordPath={passwordPath}/>
                 </div>
             </header>

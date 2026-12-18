@@ -12,8 +12,6 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .shell .rail .ant-menu-inline .ant-menu-sub {padding-inline:0;border-radius:6px}
 .shell .rail.ant-layout-sider-collapsed .ant-menu {padding-inline:4px}
 .shell .rail.ant-layout-sider-collapsed .brand {padding-inline:15px}
-.shell .rail .ant-menu-sub .ant-menu-item-icon {display:none}
-.shell .rail .ant-menu-sub .ant-menu-title-content {margin-inline-start:0}
 .shell .rail .ant-menu-sub .ant-menu-item {font-size:14px;height:38px;line-height:38px}
 .shell .page-tabs .ant-tabs-nav {overflow:hidden}
 .shell .page-tabs .ant-tabs-tab {margin-inline-end:4px}
@@ -42,8 +40,12 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .brand svg,.login-brand svg {flex-shrink:0}
 .rail .ant-menu,.nav-drawer .ant-menu {padding-inline:8px}
 .rail .ant-menu .ant-menu-item,.rail .ant-menu .ant-menu-submenu-title,.nav-drawer .ant-menu .ant-menu-item {padding-inline-start:18px!important}
-.rail .ant-menu .ant-menu-sub .ant-menu-item {padding-inline-start:44px!important}
-.rail .ant-menu-item-icon,.nav-drawer .ant-menu-item-icon {font-size:17px!important}
+.rail .ant-menu .ant-menu-sub .ant-menu-item {padding-inline-start:53px!important}
+.rail .ant-menu .anticon,.nav-drawer .ant-menu .anticon {font-size:17px}
+.rail:not(.ant-layout-sider-collapsed) .ant-menu .anticon+.ant-menu-title-content,
+.nav-drawer .ant-menu .anticon+.ant-menu-title-content {margin-inline-start:18px}
+.shell .rail .ant-menu-sub .ant-menu-item>.anticon {display:none}
+.shell .rail .ant-menu-sub .ant-menu-item>.ant-menu-title-content {margin-inline-start:0}
 .rail .ant-menu-item-selected {box-shadow:0 4px 12px #0001}
 .rail.ant-layout-sider-collapsed .brand span,.rail.ant-layout-sider-collapsed .side-footer {display:none}
 .rail.ant-layout-sider-collapsed .ant-menu-item,.rail.ant-layout-sider-collapsed .ant-menu-submenu-title {padding-inline-start:15px!important}

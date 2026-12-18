@@ -12,6 +12,9 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(super::web_group(), |router| {
         router.get("/session", session).name("admin.api.session");
         router
+            .delete("/session/locale", clear_locale)
+            .name("admin.api.session.locale.clear");
+        router
             .post("/login", login)
             .name("admin.api.login")
             .middleware_name("throttle:10,1");
@@ -20,6 +23,13 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .name("admin.api.logout")
             .middleware_name("auth");
         Ok(())
+    })
+}
+
+fn clear_locale(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        openrust::http::middleware::SetLocale::store_preference(request, None)?;
+        Ok(Response::no_content())
     })
 }
 
