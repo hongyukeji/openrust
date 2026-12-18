@@ -52,6 +52,20 @@ impl DatabaseTokenRepository {
             .table(&self.table)
             .use_write_pdo()
             .r#where("email", "=", email)
+            .where_exact_text("email", email)
+    }
+
+    async fn insert_new(&self, record: Record) -> AuthResult<bool> {
+        let query = self.database.table(&self.table);
+        // PostgreSQL 的唯一冲突会中止外层事务；MySQL 的 INSERT IGNORE 还会忽略截断。
+        if self.database.get_driver_name() == "pgsql" {
+            return Ok(query.insert_or_ignore(&[record]).await? == 1);
+        }
+        match query.insert(&[record]).await {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_unique_violation() => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     async fn record(&self, email: &str) -> AuthResult<Option<(String, Timestamp)>> {
@@ -79,16 +93,18 @@ impl TokenRepository for DatabaseTokenRepository {
     fn create<'a>(&'a self, user: &'a dyn CanResetPassword) -> AuthFuture<'a, AuthResult<String>> {
         Box::pin(async move {
             let (token, hash) = self.policy.generate(user).await?;
-            let record: Record = [
-                ("email".into(), user.get_email_for_password_reset().into()),
+            let email = user.get_email_for_password_reset();
+            let values: Record = [
                 ("token".into(), hash.into()),
                 ("created_at".into(), timestamp(now())),
             ]
             .into();
-            self.database
-                .table(&self.table)
-                .upsert(&[record], &["email"], Some(&["token", "created_at"]))
-                .await?;
+            // 唯一索引可能忽略大小写或重音，不能让 upsert 覆盖另一身份的令牌。
+            let mut record = values.clone();
+            record.insert("email".into(), email.into());
+            if !self.insert_new(record).await? && self.query(email).update(values).await? != 1 {
+                return Err(AuthError::InvalidIdentity);
+            }
             Ok(token)
         })
     }
@@ -127,12 +143,7 @@ impl TokenRepository for DatabaseTokenRepository {
             }
             let mut values = values;
             values.insert("email".into(), email.into());
-            let inserted = self
-                .database
-                .table(&self.table)
-                .insert_or_ignore(&[values])
-                .await?;
-            Ok((inserted == 1).then_some(token))
+            Ok(self.insert_new(values).await?.then_some(token))
         })
     }
 
@@ -154,7 +165,7 @@ impl TokenRepository for DatabaseTokenRepository {
             }
             let changed = self
                 .query(email)
-                .r#where("token", "=", hash.as_str())
+                .where_exact_text("token", &hash)
                 .r#where(
                     "created_at",
                     ">",
@@ -175,7 +186,7 @@ impl TokenRepository for DatabaseTokenRepository {
         Box::pin(async move {
             let query = self
                 .query(email)
-                .r#where("token", "=", format!("!{}", claim.hash));
+                .where_exact_text("token", &format!("!{}", claim.hash));
             if success {
                 query.delete().await?;
             } else {
@@ -234,7 +245,7 @@ impl TokenRepository for DatabaseTokenRepository {
                 .table(&self.table)
                 .r#where(
                     "created_at",
-                    "<",
+                    "<=",
                     timestamp(self.policy.expiry_cutoff(now())),
                 )
                 .delete()

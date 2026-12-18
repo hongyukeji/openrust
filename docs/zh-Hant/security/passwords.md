@@ -65,4 +65,6 @@ fn customize_reset_mail() -> AuthResult<()> {
 
 ## 權杖儲存
 
+資料庫權杖依 `CanResetPassword::get_email_for_password_reset` 回傳的電子郵件地址逐字比對。若業務忽略大小寫，請在使用者提供者中統一回傳已儲存的標準地址。如果唯一索引將兩個不同地址視為相同，儲存庫會拒絕覆寫既有權杖。
+
 用 `Password::broker(Some("users"))` 選擇代理，或設定 `auth.defaults.passwords`。預設資料表為 `password_reset_tokens`。`expire` 的單位為分鐘，`throttle` 的單位為秒。多執行個體使用快取權杖時，設定 `cache` 驅動和共用儲存。可執行 `./artisan auth:clear-resets` 清除過期的資料庫權杖，命令接受選用的代理名稱。
