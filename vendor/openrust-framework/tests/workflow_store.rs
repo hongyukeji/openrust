@@ -49,7 +49,27 @@ mod queue_migration {
 
 #[tokio::test]
 async fn workflow_signed_resume_link_delivers_to_waiting_run() {
-    use openrust::workflow;
+    verify_signed_resume_links::<false>().await;
+}
+
+#[tokio::test]
+async fn database_workflow_signed_resume_links_deliver_to_waiting_runs() {
+    verify_signed_resume_links::<true>().await;
+}
+
+async fn verify_signed_resume_links<const DATABASE: bool>() {
+    use openrust::{
+        database::migrations::MigrationEntry,
+        support::{Date, DateTimezone},
+        workflow,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    fn deadline() -> Timestamp {
+        Timestamp::from_second(1_800_000_000).unwrap()
+    }
     async fn confirmation(resume: workflow::Resume<u32>) -> openrust::Result<String> {
         Ok(format!("{}:{:?}", resume.value, resume.outcome))
     }
@@ -88,24 +108,27 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     }
     let mut app = TestApp::create(|builder| {
         builder
-            .with_config(|_, _| {
-                Ok([
-                    (
-                        "app".into(),
-                        json!({
-                            "locale":"en",
-                            "key":"fixture-key-only-for-testing-32a",
-                            "signed_url_ignore":["tracking", "workflow_token", "workflow_value"]
-                        }),
-                    ),
-                    (
+            .with_config(|root, env| {
+                let mut config = if DATABASE {
+                    workflow_worker_config(root, env)?
+                } else {
+                    Default::default()
+                };
+                config.insert("app".into(), json!({
+                    "locale":"en",
+                    "key":"fixture-key-only-for-testing-32a",
+                    "signed_url_ignore":["tracking", "workflow_token", "workflow_value"]
+                }));
+                if !DATABASE {
+                    config.insert(
                         "workflow".into(),
                         json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
-                    ),
-                    ("queue".into(), json!({"default":"sync"})),
-                ]
-                .into())
+                    );
+                }
+                config.insert("queue".into(), json!({"default":"sync"}));
+                Ok(config)
             })
+            .with_migrations(MIGRATIONS)
             .with_route_files(Routing::default().web(|| {
                 Route::get("/start-link", || async {
                     let id = ReplayWorkflow.start().await?;
@@ -117,9 +140,11 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                     let text = workflow::resume_url("unknown-text", "a b+c&d".to_owned())?
                         .respond(text_confirmation, [("source", "mail box")])?
                         .to_string();
+                    let timed = workflow::resume_url("unknown-text", "clock".to_owned())?
+                        .respond(text_confirmation, ())?.expires(deadline()).to_string();
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
                         openrust::http::StatusCode::OK,
-                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"details":details,"expired":expired,"text":text}),
+                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"details":details,"expired":expired,"text":text,"timed":timed}),
                     )?)
                 })?;
                 Route::get("/workflow-confirmation", confirmation)?;
@@ -129,9 +154,24 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
             }))
     })
     .unwrap();
+    if DATABASE {
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+    }
+    app.travel_to(Date::from_utc(deadline(), DateTimezone::UTC));
     let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let link = started["link"].as_str().unwrap();
     let text = started["text"].as_str().unwrap();
+    let timed = started["timed"].as_str().unwrap();
+    app.get(timed)
+        .await
+        .unwrap()
+        .assert_status(200)
+        .assert_content("clock:NotFound");
+    app.travel(1).second().await.unwrap();
+    app.get(timed).await.unwrap().assert_status(403);
+    app.travel(-1).second().await.unwrap();
     assert!(
         text.contains("workflow_token=unknown-text&workflow_value=%22a+b%2Bc%26d%22&signature=")
     );
@@ -237,6 +277,24 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         store.find(id).await.unwrap().unwrap().output.as_deref(),
         Some("42")
     );
+    if DATABASE {
+        app.app()
+            .scope(async {
+                let direct = workflow::DatabaseStore::new(
+                    openrust::database::Db::connection(None).unwrap(),
+                    openrust::config::workflow::DatabaseStore::new(),
+                )
+                .unwrap();
+                assert_eq!(
+                    direct.find(id).await.unwrap().unwrap().output.as_deref(),
+                    Some("42")
+                );
+            })
+            .await;
+        app.artisan(["migrate:rollback", "--force"])
+            .await
+            .assert_successful();
+    }
 }
 
 fn workflow_worker_config(

@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 签名恢复、冻结时钟和持久上下文
+
+macOS、Rust 1.100.0。内存与 SQLite 的 `workflow_signed_resume_link` 两项通过。隔离 MySQL 8.4.13、PostgreSQL 18.7 各运行 `database_workflow_signed_resume_links` 和 `database_workflow_is_advanced_by_artisan_worker`，各两项通过。HTTP 签名恢复覆盖 GET、POST、自定义响应、类型错误、参数篡改、重复签名、禁止 HEAD、终态重投；冻结时钟恰好到期仍可校验，下一秒返回 403。数据库场景从顶层 `workflow::DatabaseStore` 独立读回 HTTP 恢复后的结果。
+
+完整数据库 Worker 消费者核对启动请求的公开及隐藏上下文、恢复请求字段隔离、事务提交与回滚、扫描后改期、真实租约过期后的两个独立 Worker 竞争、步骤重放及回滚迁移。SQLite 的该独立 Worker 用例已在同批基线的 `workflow_store` 全量中执行。
+
 ## 2026-12-18 零租期、续租和溢出
 
 `openrust-framework --test workflow_store workflow_lease_and_wakeup_boundaries` 在 macOS、Rust 1.100.0 下通过 SQLite 和内存两项；另在隔离 MySQL 8.4.13、PostgreSQL 18.7 各通过数据库一项。过长租期拒绝后运行仍待领取；零租期立即被恢复扫描发现，两个并发领取仅一方获胜。过期持有者无法续租，当前持有者的溢出续租不缩短现有租期。续租到零后可再次接管，旧令牌不能提交结果，新令牌可提交一次。数据库专项冻结应用时钟，租约仍按实际系统时间变化。未单独控制系统时钟到同秒相差一纳秒的租约边界。
