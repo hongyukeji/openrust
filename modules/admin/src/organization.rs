@@ -82,6 +82,9 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
     {
         let mut item =
             json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?});
+        if table == "admin_departments" {
+            item["parent_id"] = json!(row.try_get::<i64>("parent_id")?);
+        }
         if let Some((_, key)) = parent(table) {
             let id = row.try_get::<i64>(key)?;
             if id > 0 {
@@ -135,11 +138,22 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .ok_or_else(|| openrust::abort(422))?;
         let relation = parent(table);
         if data.as_object().is_none_or(|obj| {
-            obj.keys()
-                .any(|k| k != "name" && relation.is_none_or(|(_, key)| key != k))
+            obj.keys().any(|k| {
+                k != "name"
+                    && !(table == "admin_departments" && k == "parent_id")
+                    && relation.is_none_or(|(_, key)| key != k)
+            })
         }) {
             return Err(openrust::abort(422).into());
         }
+        let superior = data
+            .get("parent_id")
+            .map(|v| {
+                v.as_i64()
+                    .filter(|id| *id >= 0)
+                    .ok_or_else(|| openrust::abort(422))
+            })
+            .transpose()?;
         let requested = relation
             .and_then(|(_, key)| data.get(key))
             .map(|value| {
@@ -173,6 +187,26 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(HttpError::NotFound);
         }
+        // 与多级分类相同，按主键顺序锁定拓扑，再校验移动后的祖先链。
+        let mut departments = BTreeMap::new();
+        if table == "admin_departments" {
+            for row in tx
+                .table(table)
+                .select(["id", "organization_id", "parent_id"])
+                .order_by_column("id", "asc")
+                .lock_for_update()
+                .get_rows()
+                .await?
+            {
+                departments.insert(
+                    row.try_get::<i64>("id")?,
+                    (
+                        row.try_get::<i64>("organization_id")?,
+                        row.try_get::<i64>("parent_id")?,
+                    ),
+                );
+            }
+        }
         let existing = if let Some(id) = record {
             Some(
                 tx.table(table)
@@ -194,6 +228,32 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .transpose()?
                 .unwrap_or(0);
             let target = requested.unwrap_or(previous);
+            if table == "admin_departments" {
+                let parent_id = superior
+                    .or_else(|| record.and_then(|id| departments.get(&id).map(|d| d.1)))
+                    .unwrap_or(0);
+                let mut cursor = parent_id;
+                let mut visited = std::collections::BTreeSet::new();
+                while cursor != 0 {
+                    let &(organization, next) = departments
+                        .get(&cursor)
+                        .ok_or_else(|| openrust::abort(422))?;
+                    if target == 0
+                        || organization != target
+                        || Some(cursor) == record
+                        || !visited.insert(cursor)
+                    {
+                        return Err(openrust::abort(422).into());
+                    }
+                    cursor = next;
+                }
+                if previous != target
+                    && record.is_some_and(|id| departments.values().any(|d| d.1 == id))
+                {
+                    return Err(openrust::abort(409).into());
+                }
+                values = values.set("parent_id", parent_id);
+            }
             if let Some(id) = record
                 && previous != target
             {
@@ -263,6 +323,17 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .is_none()
         {
             return Err(HttpError::NotFound);
+        }
+        if table == "admin_departments"
+            && tx
+                .table(table)
+                .r#where("parent_id", "=", record)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .is_some()
+        {
+            return Err(openrust::abort(409).into());
         }
         let references: &[&str] = match table {
             "admin_organizations" => &["admin_departments"],

@@ -1,10 +1,13 @@
-import { directoryText as directoryLabels, rowText, text, treeText } from './languages'
+import { directoryText as directoryLabels, language, rowText, text, treeText } from './languages'
 import { useEffect, useState, type ReactElement } from 'react'
 import { Alert, App, Button, Card, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tabs } from 'antd'
 import { ProTable } from '@ant-design/pro-components'
 import type { Request } from './roles'
 
-type Item = { id: number; name: string; organization_id?:number; department_id?:number }
+type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number }
+const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
+const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
+const addChild=language==='zh-Hans'?'添加子部门':language==='zh-Hant'?'新增子部門':'Add subdepartment'
 type Assignment = { department: number; position: number }
 type Directory = { companies:Item[]; departments: Item[]; positions: Item[]; assignments: Assignment[] }
 const labels = { companies:treeText.company, departments: directoryLabels.department, positions: directoryLabels.position }
@@ -13,7 +16,7 @@ type Kind = keyof typeof labels
 export function Organization({ request, initial, navigate }: { request: Request; initial:string; navigate:(key:string)=>void }) {
     const { message } = App.useApp()
     const [user, setUser] = useState<Item>()
-    const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number }>()
+    const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number; superior?:number }>()
     const [directory, setDirectory] = useState<Directory>()
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
@@ -22,9 +25,20 @@ export function Organization({ request, initial, navigate }: { request: Request;
     const company=Form.useWatch('company',assignmentForm)
     const department=Form.useWatch('department',assignmentForm)
     const companyName=(id?:number)=>directory?.companies.find(i=>i.id===id)?.name??treeText.unassigned
+    const byId=new Map(directory?.departments.map(d=>[d.id,d]))
+    const chain=(id?:number)=>{
+        const result:Item[]=[]
+        const seen=new Set<number>()
+        while(id&&!seen.has(id)){
+            const item=byId.get(id)
+            if(!item)break
+            seen.add(id);result.unshift(item);id=item.parent_id
+        }
+        return result
+    }
     const departmentPath=(id?:number)=>{
-        const item=directory?.departments.find(i=>i.id===id)
-        return item?`${companyName(item.organization_id)} / ${item.name}`:treeText.unassigned
+        const path=chain(id)
+        return [companyName(path[0]?.organization_id),...path.map(d=>d.name)].join(' / ')
     }
     const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     useEffect(() => {
@@ -46,16 +60,19 @@ export function Organization({ request, initial, navigate }: { request: Request;
         } catch (e) { message.error((e as Error).message) }
         finally { setSaving(false) }
     }
-    function catalog(kind: Kind, parent?:number):ReactElement {
-        const child=kind==='companies'?'departments':kind==='departments'?'positions':undefined
-        const rows=directory?.[kind].filter(i=>!parent||(kind==='departments'?i.organization_id:i.department_id)===parent)
+    function catalog(kind: Kind, parent?:number, manager=0):ReactElement {
+        const rows=directory?.[kind].filter(i=>kind==='departments'?(!parent||i.organization_id===parent)&&(i.parent_id??0)===manager:!parent||i.department_id===parent)
         return <Table<Item> size={parent?'small':'middle'} scroll={{x:'max-content'}} rowKey="id" loading={!directory} dataSource={rows}
-            expandable={child?{expandedRowRender:item=>catalog(child,item.id)}:undefined}
-            title={() => <Button type={parent?'default':'primary'} onClick={() => setEditing({kind,parent})}>{rowText.create} · {labels[kind]}</Button>}
+            expandable={kind==='positions'?undefined:{expandedRowRender:item=>kind==='companies'?catalog('departments',item.id):<>
+                {directory?.departments.some(d=>d.parent_id===item.id)&&catalog('departments',item.organization_id,item.id)}
+                {catalog('positions',item.id)}
+            </>}}
+            title={manager?undefined:() => <Button type={parent?'default':'primary'} onClick={() => setEditing({kind,parent})}>{rowText.create} · {labels[kind]}</Button>}
             columns={[
                 {title:labels[kind],dataIndex:'name'},
                 ...(parent||kind==='companies'?[]:[{title:kind==='departments'?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>kind==='departments'?companyName(item.organization_id):departmentPath(item.department_id)}]),
                 {title:rowText.actions,render:(_, item) => <Space>
+                    {kind==='departments'&&item.organization_id&&<Button type="link" onClick={()=>setEditing({kind,parent:item.organization_id,superior:item.id})}>{addChild}</Button>}
                     <Button type="link" onClick={() => setEditing({kind,item})}>{rowText.edit}</Button>
                     <Popconfirm title={`${rowText.remove} · ${item.name}`} description={directoryLabels.removeAssignments} onConfirm={() => save(`${kind}/${item.id}`, 'DELETE')}>
                         <Button type="link" danger disabled={saving}>{rowText.remove}</Button>
@@ -83,8 +100,11 @@ export function Organization({ request, initial, navigate }: { request: Request;
                 ]}/>},
         ]}/>
         <Drawer open={!!editing} title={editing && `${editing.item ? rowText.edit : rowText.create} · ${labels[editing.kind]}`} destroyOnHidden onClose={() => setEditing(undefined)}>
-            {editing && <Form layout="vertical" initialValues={editing.item??{[editing.kind==='departments'?'organization_id':'department_id']:editing.parent}} onFinish={values => editing.item ? save(`${editing.kind}/${editing.item.id}`, 'PUT', values) : save(editing.kind,'POST',values)}>
-                {editing.kind==='departments'&&<Form.Item name="organization_id" label={labels.companies} rules={[{required:true}]}><Select options={options(directory?.companies??[])}/></Form.Item>}
+            {editing && <Form layout="vertical" initialValues={editing.item??{[editing.kind==='departments'?'organization_id':'department_id']:editing.parent,parent_id:editing.superior??0}} onFinish={values => editing.item ? save(`${editing.kind}/${editing.item.id}`, 'PUT', values) : save(editing.kind,'POST',values)}>
+                {editing.kind==='departments'&&<Form.Item noStyle shouldUpdate>{form=><>
+                    <Form.Item name="organization_id" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>form.setFieldValue('parent_id',0)} options={options(directory?.companies??[])}/></Form.Item>
+                    <Form.Item name="parent_id" label={superior}><Select showSearch optionFilterProp="label" options={[{value:0,label:topLevel},...(directory?.departments??[]).filter(d=>d.organization_id&&d.organization_id===form.getFieldValue('organization_id')&&!chain(d.id).some(a=>a.id===editing.item?.id)).map(d=>({value:d.id,label:departmentPath(d.id)}))]}/></Form.Item>
+                </>}</Form.Item>}
                 {editing.kind==='positions'&&<Form.Item name="department_id" label={labels.departments} rules={[{required:true}]}><Select options={directory?.departments.map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>}
                 <Form.Item name="name" label={directoryLabels.name} rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
@@ -94,7 +114,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
             {directory && user && <>
                 <Form form={assignmentForm} clearOnDestroy layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
                     <Form.Item name="company" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={[...options(directory.companies),...(directory.departments.some(d=>!d.organization_id)?[{value:0,label:treeText.unassigned}]:[])]}/></Form.Item>
-                    <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={options(directory.departments.filter(d=>(d.organization_id??0)===company))}/></Form.Item>
+                    <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
                     <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} options={options(directory.positions.filter(p=>p.department_id===department||(!p.department_id&&company===0)))}/></Form.Item>
                     <Button type="primary" htmlType="submit" loading={saving}>{directoryLabels.assign}</Button>
                 </Form>

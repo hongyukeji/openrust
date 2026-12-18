@@ -274,6 +274,27 @@ def run(root, args):
             assert 'content="Editorial &lt;demo&gt;"' in html and 'rel="icon" href="/images/icon.png"' in html
         request(website,204,{'original':saved,'values':{'description':''}},login['csrf_token'],'PATCH')
         assert json.loads(request(website))['data']['values']['description']==''
+        org=api+'organization'
+        def create_node(kind, name, **fields):
+            return json.loads(request(f'{org}/{kind}',201,dict(name=name,**fields),token))['data']['id']
+        company=create_node('companies','Publishing')
+        other_company=create_node('companies','External')
+        newsroom=create_node('departments','Newsroom',organization_id=company)
+        branch=create_node('departments','Local',organization_id=company,parent_id=newsroom)
+        leaf=create_node('departments','Desk',organization_id=company,parent_id=branch)
+        parent_path=f'{org}/departments/{newsroom}'
+        for invalid in (leaf,newsroom,999999,-1):
+            request(parent_path,422,dict(name='Newsroom',parent_id=invalid),token,'PUT')
+        request(parent_path,409,dict(name='Newsroom',organization_id=other_company),token,'PUT')
+        request(parent_path,409,{},token,'DELETE')
+        request(org+'/departments',422,dict(name='Bad',organization_id=other_company,parent_id=branch),token)
+        leaf_path=f'{org}/departments/{leaf}'
+        for parent in (0,branch):
+            request(leaf_path,200,dict(name='Desk',parent_id=parent),token,'PUT')
+            request(leaf_path,200,dict(name='Desk'),token,'PUT')
+            rows=json.loads(request(org))['data']['departments']
+            assert next(row for row in rows if row['id']==leaf)['parent_id']==parent
+        assert any(row['record']==leaf for row in json.loads(request(api+'audit?event=admin.api.organization.rename'))['data']['items'])
         with closing(sqlite3.connect(db)) as connection, connection:
             role=connection.execute("INSERT INTO admin_roles(name) VALUES ('scope-test')").lastrowid
             connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,1)',(role,))
@@ -476,6 +497,10 @@ def run(root, args):
                 expect(page.locator('[data-frame="S10"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S01')
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
+                page.goto(base+'/admin?tab=page-U08')
+                for name in ('Newsroom','Local'):
+                    page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
+                expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')
