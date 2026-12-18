@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 第二次对话范围复核
+
+对照 `bcf9cb0a2`、留存的 2750～2882 十份设计和 2993、3086、3237、3272 四份后续记录，按最新用户修订归并到[主计划](../plans/admin.md#当前交付清单)。[遗漏对照](../plans/admin-contract.md#容易被合并遗漏的要求)保留消息及章节。复核发现 `roles.tsx` 和 `role_api.rs` 固定每页 20 条，原稿另有批量、导出；`resource.rs` 的基础字段与只读关联未覆盖组件清单；`openapi.rs` 导出登记资源不代表所有内置模块。更正八组导航旧说法，分开历史原型和最终 13 项复验。这次整理不新增功能通过结论。
+
 ## 2026-12-18 06.04 本人退出其他设备
 
 从 `2c29cca8b` 接续。内置改密页使用 Pro Components `ModalForm`、`ProFormText.Password`，`DELETE /me/other-sessions` 调用 `Auth::logout_other_devices`，后台页面、会话查询、授权 API 接入 `auth.session`。仅允许本人当前密码，拒绝指定目标账号，宿主 Fortify 接管时返回 404。默认骨架通过 `with_auth` 登录时建立指纹，定制宿主未建立指纹的旧会话不在保证内。
