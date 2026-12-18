@@ -2,6 +2,8 @@
 
 ## 2026-12-18 限流、模型恢复和链失败
 
+`TEST_WORKER_BACKEND=sqlite TEST_OUTCOMES_ONLY=1`：两个独立 Artisan 进程通过文件缓存读取同一防抖键，普通及硬超时模式下旧链首均输出 `debounced`，旧任务及其链尾均无副作用。新任务和显式删除链的两步各输出 `deleted`，成功延迟回调均交付，队列与失败表为空。此项核对 Artisan JSON 和实际执行结果，未采集 New Relic 数据。
+
 macOS arm64、Rust 1.100.0，`cargo test --locked -p openrust --features redis --test queue_hard_timeout`。`TEST_WORKER_BACKEND=sqlite TEST_QUOTA_ONLY=1` 下普通和隔离 Worker 各跑三种限流路径。等待分支以 `available_at - created_at` 检查约 60 秒释放，异常上限 1 时仍能再执行成功；预期等待超出 `retry_for` 和显式终止时，首次尝试即失败，回调收到限流原始原因，合计四条失败记录。
 
 `TEST_FAIL_EXCEPTION_ONLY=1` 通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7：普通和隔离 Worker 分别对临时缺表重试，恢复表后才按缺行策略处理；损坏的复合值键即使启用缺行删除也直接失败，异常不包含原始键内容。手动错误及类型化恢复均核对缺行删除与失败表。同步、普通及隔离链首缺行均按任务 UUID 验证只追加一次失败回调；数据库队列无遗留后继。另运行完整 SQLite 进程套件，验证硬超时后隔离任务与回调取得同一非空队列记录 ID，同步任务及回调无记录 ID，独立和应用内 Worker 内存策略、退出和恢复通过。

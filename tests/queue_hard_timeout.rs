@@ -93,6 +93,26 @@ mod acceptance {
     }
 
     #[derive(openrust::queue::Queueable)]
+    struct OutcomeProbe {
+        marker: String,
+    }
+
+    #[openrust::queue::job(name = "worker-outcome", debounce_for = Duration::from_secs(60))]
+    impl OutcomeProbe {
+        async fn handle(self, attempt: &openrust::queue::Attempt) -> openrust::Result<()> {
+            let root = openrust::resolve::<WorkerRoot>().await?;
+            let marker = root.0.join(self.marker);
+            let _ = openrust::support::defer(
+                async move { std::fs::write(marker, b"done") },
+                None,
+                false,
+            )?;
+            attempt.delete();
+            Ok(())
+        }
+    }
+
+    #[derive(openrust::queue::Queueable)]
     struct RestoreIsolatedRow {
         row: IsolatedJobRow,
     }
@@ -980,7 +1000,7 @@ mod acceptance {
                     "database": {"default": database, "connections": connections,
                         "redis": {"options": {"prefix": format!("{name}:")}, "default": {"port": redis_port}}
                     },
-                    "cache": {"default": "array", "stores": {
+                    "cache": {"default": if std::env::var_os("TEST_OUTCOMES_ONLY").is_some() { "file" } else { "array" }, "stores": {
                         "array": {"driver": "array"}, "redis": {"driver": "redis", "connection": "default"},
                         "file": {"driver": "file", "path": base.join("runtime-cache")}
                     }},
@@ -2133,6 +2153,69 @@ mod acceptance {
             );
             assert_eq!(queue.size(Some("retry-race")).await.unwrap(), 1);
             assert!(provider.ids(None).await.unwrap().is_empty());
+        }
+    }
+
+    async fn verify_outcomes(root: &Path, app: &Application, db: &DatabaseConnection) {
+        use openrust::queue::IntoJobs;
+        for hard_timeout in [false, true] {
+            let probe = |label: &str| OutcomeProbe {
+                marker: format!("{label}-{hard_timeout}"),
+            };
+            let payload = |label| {
+                let job = probe(label).into_jobs().unwrap().pop().unwrap();
+                let mut options = job.options().clone();
+                options.hard_timeout = hard_timeout;
+                job.with_options(options)
+            };
+            app.scope(async {
+                Bus::chain([payload("old"), payload("blocked")])
+                    .on_queue("outcomes")
+                    .dispatch()
+                    .await
+                    .unwrap();
+                probe("new")
+                    .dispatch()
+                    .on_queue("outcomes")
+                    .delay(Duration::ZERO)
+                    .await
+                    .unwrap();
+            })
+            .await;
+            let work = |expected: &'static str| async move {
+                let (code, lines) = artisan(root, &["--queue=outcomes", "--once"], false).await;
+                assert_eq!(code, Some(0), "{lines:?}");
+                assert_eq!(lines.last().unwrap()["status"], expected, "{lines:?}");
+            };
+            work("debounced").await;
+            work("deleted").await;
+            assert!(!root.join(probe("old").marker).exists());
+            assert!(!root.join(probe("blocked").marker).exists());
+            assert!(root.join(probe("new").marker).exists());
+            assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+            // 显式删除表示成功结束当前任务，已声明的后继仍需执行。
+            let plain = |label| {
+                Payload::new("worker-outcome", json!({"marker":probe(label).marker}))
+                    .unwrap()
+                    .with_options(JobOptions {
+                        hard_timeout,
+                        ..Default::default()
+                    })
+            };
+            app.scope(async {
+                Bus::chain([plain("head"), plain("tail")])
+                    .on_queue("outcomes")
+                    .dispatch()
+                    .await
+                    .unwrap();
+            })
+            .await;
+            for label in ["head", "tail"] {
+                work("deleted").await;
+                assert!(root.join(probe(label).marker).exists());
+            }
+            assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+            assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
         }
     }
 
@@ -3444,6 +3527,11 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
+        if std::env::var_os("TEST_OUTCOMES_ONLY").is_some() {
+            assert_eq!(backend, "sqlite");
+            verify_outcomes(&root.0, &app, &db).await;
+            return;
+        }
         if std::env::var_os("TEST_QUOTA_ONLY").is_some() {
             assert_eq!(backend, "sqlite");
             verify_quota(&root.0, &manager, &db).await;
