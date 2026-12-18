@@ -68,7 +68,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
@@ -82,6 +82,9 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         const label=item.personal_tasks&&item.label==='待办事项'?taskText.name:menuLabel(key,item.label)
         if(item.personal||key==='notifications'){
             list.push({...item,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
+        } else if(key==='settings'&&abilities.includes('admin.settings.website.view')){
+            add('@website',language==='zh-Hans'?'网站设置':language==='zh-Hant'?'網站設定':'Website')
+            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&a!=='admin.settings.website.view'))add(key,label===sections.settings?settings:label)
         } else if(key==='roles'){
             if(abilities.includes('admin.users.manage')){
                 add('@members',userManagement)

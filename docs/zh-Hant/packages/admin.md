@@ -47,6 +47,8 @@ cargo build --locked
 
 資源可宣告 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。該欄須為唯讀的宿主使用者編號，新增和匯入時由伺服器填入目前使用者。先執行 `./artisan migrate`。具有 `admin.roles.manage` 的內建管理員可在「資料權限」依一般角色、資源、讀寫分別設定。`GET /roles/scopes` 傳回已登記資源、角色、部門及規則；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 為 `read` 或 `write`；`mode` 為 `selected`（指定部門）、`own`（本人）、`department`（同部門，無任職為空）或 `inherit`（刪除此限制），非指定模式傳空陣列。多角色取符合規則的聯集，無符合規則時沿用業務規則。規則始終與 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 僅預覽角色規則允許的擁有者，不授予業務存取權。
 
+內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 僅接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
+
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
 依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。

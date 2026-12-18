@@ -45,7 +45,7 @@
   ]},
   {"name": ["系统管理", "系統管理", "System"], "icon": "settings", "sections": [
     {"name": ["系统设置", "系統設定", "Settings"], "pages": [
-      {"id": "S01", "keys": ["site-settings"], "name": ["网站设置", "網站設定", "Website"], "kind": "settings", "fields": ["站名", "描述", "Logo", "图标", "时区", "语言", "版权", "联系方式", "ICP备案", "公安备案", "SEO"], "filters": ["基本信息", "地区", "备案", "搜索"], "actions": ["选图", "预览", "保存", "恢复"]},
+      {"id": "S01", "keys": ["@website","site-settings"], "name": ["网站设置", "網站設定", "Website"], "kind": "settings", "fields": ["站名", "描述", "Logo", "图标", "时区", "语言", "版权", "联系方式", "ICP备案", "公安备案", "SEO"], "filters": ["基本信息", "地区", "备案", "搜索"], "actions": ["选图", "预览", "保存", "恢复"]},
       {"id": "S02", "keys": ["settings"], "name": ["后台外观", "後台外觀", "Appearance"], "kind": "settings", "fields": ["后台名称", "Logo", "品牌色", "登录背景", "水印", "默认布局"], "filters": ["登录页", "工作区"], "actions": ["实时预览", "发布", "还原"]},
       {"id": "S03", "keys": ["security-settings"], "name": ["注册与安全", "註冊與安全", "Registration & security"], "kind": "settings", "fields": ["注册开关", "登录标识", "验证码", "限流", "密码策略", "会话期限", "维护模式"], "filters": ["注册", "登录", "安全", "维护"], "actions": ["保存前显示影响"]},
       {"id": "S04", "keys": ["storage-settings"], "name": ["上传与存储", "上傳與儲存", "Storage"], "kind": "settings", "fields": ["磁盘", "路径", "允许类型", "大小", "访问级别", "端点", "桶", "密钥"], "filters": ["本地", "S3 兼容"], "actions": ["测试读写", "保存"]},

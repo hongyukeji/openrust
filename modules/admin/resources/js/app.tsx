@@ -575,6 +575,7 @@ type SettingsValues = Record<string,string | number | boolean>
 
 function SettingsForm({group, editable}: SettingsGroup) {
     const [form] = Form.useForm<SettingsValues>()
+    const draft=Form.useWatch([],form) as SettingsValues|undefined
     const [page, setPage] = useState<{fields:Field[];values:SettingsValues}>()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
@@ -609,21 +610,40 @@ function SettingsForm({group, editable}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={save} disabled={!editable || busy} style={{maxWidth:640}}>
+            {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {page?.fields.map(f=>fieldInput(f))}
-            {page && editable && <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>}
+            {page && editable && <Space><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+                {group==='website'&&<Button onClick={()=>form.setFieldsValue(page.values)}>{language.startsWith('zh')?'撤销更改':'Discard changes'}</Button>}
+            </Space>}
         </Form>
         <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
     </>
 }
 
-function Settings() {
+function WebsitePreview({values}:{values:SettingsValues}){
+    const cn=language.startsWith('zh')
+    const logo=String(values.logo??'')
+    const safe=/^\/(?!\/)[a-z0-9._/-]+\.(png|jpg|jpeg|webp|ico)$/.test(logo)&&!logo.includes('..')&&!logo.includes('//')
+    return <Card size="small" style={{marginBottom:20}}>
+        <Space wrap>{safe&&<img src={logo} alt="Logo" style={{maxWidth:90,maxHeight:48}}/>}<strong>{values.name}</strong><Tag>{ui.preview}</Tag></Space>
+        <p>{values.description}</p>
+        <small>{[values.copyright,values.contact,values.icp,values.police].filter(Boolean).join(' · ')}</small>
+        <div>{cn?'图片请使用本站公开路径，例如 /images/logo.png。':'Use public paths on this site, e.g. /images/logo.png.'}</div>
+    </Card>
+}
+
+function Settings({website=false}:{website?:boolean}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
     if (error) return <Alert type="error" title={error}/>
     if (!groups) return <Spin/>
+    const site=groups.find(g=>g.group==='website')
+    if(website)return site?<Card className="website-settings"><SettingsForm {...site}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    const others=groups.filter(g=>g.group!=='website')
+    if(site&&!others.length)return <Card><SettingsForm {...site}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
-    return <Tabs items={groups.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group}/>}))}/>
+    return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group}/>}))}/>
 }
 
 type AuditEntry = {
@@ -1000,7 +1020,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@website' ? <Settings website/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

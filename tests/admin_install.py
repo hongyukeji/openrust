@@ -223,6 +223,21 @@ def run(root, args):
         assert pages['M02']['target']=='@queue' and pages['U01']['target']=='@members'
         assert json.loads(request(directory+'/U02'))['data']==pages['U02']
         assert pages['U06']['target']=='@scopes'
+        assert pages['S01']['target']=='@website'
+        website=api+'settings/website'
+        initial=json.loads(request(website))['data']['values']
+        for invalid in [{'icon':'//example.test/x.png'},{'logo':'/../x.png'},{'timezone':'Not/AZone'},{'password':'secret'}]:
+            request(website,422,{'original':initial,'values':invalid},login['csrf_token'],'PATCH')
+        change={'original':initial,'values':{'name':'Editorial <demo>','icon':'/images/icon.png','description':'News','timezone':'Asia/Shanghai'}}
+        request(website,204,change,login['csrf_token'],'PATCH')
+        request(website,409,change,login['csrf_token'],'PATCH')
+        saved=json.loads(request(website))['data']['values']
+        assert saved['description']=='News' and saved['timezone']=='Asia/Shanghai'
+        if not args.api_only:
+            html=request('/admin').decode()
+            assert 'content="Editorial &lt;demo&gt;"' in html and 'rel="icon" href="/images/icon.png"' in html
+        request(website,204,{'original':saved,'values':{'description':''}},login['csrf_token'],'PATCH')
+        assert json.loads(request(website))['data']['values']['description']==''
         with closing(sqlite3.connect(db)) as connection, connection:
             role=connection.execute("INSERT INTO admin_roles(name) VALUES ('scope-test')").lastrowid
             connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,1)',(role,))
@@ -409,6 +424,8 @@ def run(root, args):
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                 page.goto(base+'/admin?tab=page-S07')
                 expect(page.locator('[data-frame="S07"] .frame-actions button').first).to_be_disabled()
+                page.goto(base+'/admin?tab=page-S01')
+                expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')
@@ -562,6 +579,7 @@ def run(root, args):
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)
+        request(website,403)
         request(api + 'dashboard/schedule/pause',403,{},login['csrf_token'])
         request(api + 'logout', 204, {}, login['csrf_token'])
         request(api + 'me', 401)

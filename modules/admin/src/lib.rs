@@ -8,6 +8,10 @@ use openrust::{
 use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
+#[cfg(feature = "settings")]
+mod website;
+#[cfg(feature = "settings")]
+pub use website::Website;
 mod catalog;
 mod groups;
 #[path = "../database/migrations/2026_12_19_000007_create_admin_user_groups.rs"]

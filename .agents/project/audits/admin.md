@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S01 网站设置第一批
+
+`website` 与宿主 `site` 分组共存。站名、描述、公开图片路径、时区、语言、版权、联系方式、备案和关键词共 11 项，复用 Settings 保存、授权、审计与冲突检查；处理空字符串经输入中间件变为 null 的快照冲突。宿主读 `Settings<module_admin::Website>`，后台 HTML 应用站名和图标。当前按公开路径填图，尚待媒体选图、默认值恢复和业务站点消费；语言与时区为站点资料，不修改进程配置。
+
+生产构建、格式、两包全特性严格 Clippy、34 测试通过 3 忽略、三语检查及 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，含非法图片与时区、旧快照 409、空值清除、HTML 转义、跨请求回读和撤权。18889 副本 `admin:user 1` 重复同步、1440px 保存与 390px 刷新、作者 403 通过；备份后更新 18888，入口 `app-DTvnJERt.js`，31 张表逐行一致，权限表仅内置管理员增加 `website.view/update` 两项。下一轮对照 S02～S06，优先检查设置消费者与真实生效路径，推进数据字典；U06 下级部门须先补齐部门树。
+
 ## 2026-12-19 U06 角色数据范围第一批
 
 内置管理员凭 `admin.roles.manage` 维护普通角色的资源读写限制。资源声明 `OWNER_COLUMN` 后按本人、同部门、指定部门过滤或清除限制，多个匹配策略取并集，与业务 `scope` 取交集。复用查询构造器原 `group_predicates` 为复合条件加括号，公开该入口供扩展使用。博客与论坛均已声明作者列。预览仅为角色策略允许的所有者，不代表最终授权。未覆盖下级部门树、并发冲突提示、独立关联资源、MySQL/PostgreSQL、导出及批量专项实测。

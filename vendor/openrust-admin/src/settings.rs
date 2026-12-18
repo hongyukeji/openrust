@@ -144,10 +144,23 @@ fn failure(error: SettingsError) -> HttpError {
 
 fn save<T: SettingsPage>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let body = request
+        let mut body = request
             .json_field(None)
             .await?
             .ok_or_else(|| openrust::abort(422))?;
+        // 宿主的空串转 null 中间件也会处理原始快照。设置投影中的文本始终为字符串。
+        for key in ["original", "values"] {
+            if let Some(map) = body.get_mut(key).and_then(Value::as_object_mut) {
+                for field in T::FIELDS {
+                    if matches!(field.kind, FieldType::Text | FieldType::Textarea)
+                        && let Some(value) = map.get_mut(field.name)
+                        && value.is_null()
+                    {
+                        *value = Value::String(String::new());
+                    }
+                }
+            }
+        }
         let changes = body["values"]
             .as_object()
             .filter(|m| !m.is_empty())

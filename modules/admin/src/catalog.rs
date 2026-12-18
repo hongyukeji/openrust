@@ -56,6 +56,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         for (ability, keys) in [
             ("admin.users.manage", &["@members", "@groups"][..]),
             ("admin.roles.manage", &["@permissions"]),
+            ("admin.settings.website.view", &["@website"]),
             (
                 "admin.organization.manage",
                 &["@companies", "@positions", "@assignments"],
@@ -74,6 +75,9 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         if !grants.iter().any(|g| g == "admin.roles.manage") {
             allowed.remove("roles");
+        }
+        if !grants.iter().any(|g| g == "admin.settings.ui_brand.view") {
+            allowed.remove("settings");
         }
         if allowed.contains("audit") {
             allowed.insert("@logins".into());

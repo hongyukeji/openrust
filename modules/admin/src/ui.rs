@@ -90,9 +90,16 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     })
             })
             .unwrap_or_default();
+        let site = attribute(config["website_name"].as_str().unwrap_or_default());
+        let icon = config["website_icon"]
+            .as_str()
+            .filter(|path| path.starts_with('/') && !path.starts_with("//"))
+            .map(|path| format!(r#"<link rel="icon" href="{}">"#, attribute(path)))
+            .unwrap_or_default();
         let html = format!(
             r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<meta name="application-name" content="{site}">{icon}
 <link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );

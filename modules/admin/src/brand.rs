@@ -66,6 +66,7 @@ pub(super) async fn boot(
     // 手动装配的宿主可能没有加载设置服务。
     if app.container().bound::<SettingsManager>() {
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
+        SettingsServiceProvider::register_settings::<crate::Website>(app).await?;
     }
     Ok(())
 }
@@ -73,6 +74,7 @@ pub(super) async fn boot(
 pub(super) fn register_brand(router: &mut Router) -> Result<(), RoutingError> {
     if App::get_container()?.bound::<Settings<Brand>>() {
         register_settings::<Brand>(router)?;
+        register_settings::<crate::Website>(router)?;
     }
     Ok(())
 }
@@ -90,6 +92,11 @@ pub(super) async fn apply_brand(config: &mut Value) -> Result<(), HttpError> {
         let brand = settings.get().await;
         config["title"] = json!(brand.title);
         config["primary"] = json!(brand.primary);
+        if let Ok(settings) = App::make::<Settings<crate::Website>>().await {
+            let website = settings.get().await;
+            config["website_name"] = json!(website.name);
+            config["website_icon"] = json!(website.icon);
+        }
     }
     Ok(())
 }
