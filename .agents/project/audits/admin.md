@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 成员任职查询标签截断
+
+`0af822930` 的 `/admin/organization?tab=assignments` 在 Chromium 1320px 复现：标签容器 80px，中文文字 98px，末字被裁。改用 ProTable 自动标签宽度和响应式栅格。前端构建及验收宿主重编译通过。`18888` 复测中文标签 112px，输入框 296px；简中、繁中、英文和阿语在 1320、1024、768、390px 均完整且无页面横向溢出。按编号 7 查询一条，重置恢复四条。
+
 ## 2026-12-18 02.01 管理员跨页导出
 
 接续 `899176ee3`。`POST /roles/members/export` 同时检查成员管理和导出权限，复用目录可见角色、状态和资源 Excel 写入。macOS 三库 `tests/admin_databases.py` 下载并检查禁用成员工作簿，混入本人 403。SQLite 专员回归验证授权前后、撤权、隐藏角色、内置管理员、重复与缺失编号、公式样式姓名按文本输出。首次扩展回归发现完整目录断言缺少新增 `can_export`，补入按 feature 判断的断言。默认应用依赖树无后台，`admin-api` 不引入 Excel 读写库。工作区格式和严格 Clippy、前端构建、三语内容、构建与两项文档浏览器检查通过。

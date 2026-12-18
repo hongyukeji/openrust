@@ -63,6 +63,7 @@ export function Organization({ request, initial }: { request: Request; initial:s
             {key:'departments',label:directoryLabels.department,children:catalog('departments')},
             {key:'positions',label:directoryLabels.position,children:catalog('positions')},
             {key:'users',label:directoryLabels.assignments,children:<ProTable<Item> rowKey="id" pagination={{pageSize:20,showSizeChanger:false}}
+                search={{labelWidth:'auto',span:{xs:24,sm:24,md:12}}}
                 request={async ({current, name}) => {
                     const search = typeof name === 'string' && name.trim()
                     const result = await request<Item[]>(`organization/users?page=${current ?? 1}${search ? `&search=${encodeURIComponent(search)}` : ''}`)
