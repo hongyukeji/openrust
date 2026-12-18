@@ -4,6 +4,8 @@
 
 ## 重新评审草案
 
+**框架全能力覆盖目标**：见[框架与官方扩展接入矩阵](admin-product.md#framework-coverage)。逐项区分默认管理、按需管理、只读诊断与底层复用。新增能力同步评估后台入口及独立 API；现有页面统计不代表框架集成已完成。
+
 **已明确的产品要求：默认安装交付完整通用后台。** 见[空站必验操作](admin-product.md#默认安装的必验操作)。按角色完成开站、团队、设置媒体、通知任务、审计运维、开发接入六组操作。业务应用的验收独立保留；具体菜单和装配方案仍待评审。
 
 **本轮评审入口：[Admin 产品规格与交付计划](admin-product.md)。** 已将下方 20 个模块整理为七项书面设计：[安装范围](admin-product.md#scope)、[三级菜单](admin-product.md#menu)、[整体界面](admin-product.md#ui)、[逐页规格](admin-product.md#pages)、[开发者框架](admin-product.md#framework)、[技术与接口](admin-product.md#api)、[阶段与验收](admin-product.md#acceptance)。按页号讨论，按原 ADMIN 编号追踪承诺。以下分析与历史计划供对照；新方案待评审，未恢复开发。
