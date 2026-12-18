@@ -1,4 +1,5 @@
 import { MenuEditor } from './menu-editor'
+import { UserGroups } from './groups'
 import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
@@ -1001,6 +1002,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
                 resource === '@password' ? passwordPath ? <ChangePassword path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

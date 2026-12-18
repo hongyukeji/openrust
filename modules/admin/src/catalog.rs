@@ -49,7 +49,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut allowed: BTreeSet<_> = visible(request).await?.into_keys().collect();
         allowed.extend([String::new(), "@overview".into()]);
         for (ability, keys) in [
-            ("admin.users.manage", &["@members"][..]),
+            ("admin.users.manage", &["@members", "@groups"][..]),
             ("admin.roles.manage", &["@permissions"]),
             (
                 "admin.organization.manage",

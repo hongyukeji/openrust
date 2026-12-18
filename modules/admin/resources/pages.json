@@ -28,7 +28,7 @@
   {"name": ["用户与权限", "使用者與權限", "Users & access"], "icon": "@members", "sections": [
     {"name": ["账号与分组", "帳號與分組", "Accounts"], "pages": [
       {"id": "U01", "keys": ["@members"], "name": ["用户管理", "使用者管理", "User management"], "kind": "table", "fields": ["ID", "头像", "姓名", "登录标识", "角色", "分组", "组织/部门/岗位", "准入", "创建时间", "最近登录/IP"], "filters": ["姓名或 ID", "精确标识", "组织树", "角色", "状态", "日期"], "actions": ["建号及初始授权", "详情", "编辑", "任职", "重置密码", "设备", "强退", "跨页启禁", "导出", "撤后台身份"]},
-      {"id": "U02", "keys": ["user-groups"], "name": ["用户分组", "使用者分組", "User groups"], "kind": "table", "fields": ["分组名", "标识", "说明", "人数", "成员"], "filters": ["名称", "状态", "成员"], "actions": ["维护分组", "批量加入/移出"]}
+      {"id": "U02", "keys": ["@groups"], "name": ["用户分组", "使用者分組", "User groups"], "kind": "table", "fields": ["分组名", "标识", "说明", "人数", "成员"], "filters": ["名称", "状态", "成员"], "actions": ["维护分组", "批量加入/移出"]}
     ]},
     {"name": ["访问控制", "存取控制", "Access control"], "pages": [
       {"id": "U03", "keys": ["roles"], "name": ["角色管理", "角色管理", "Roles"], "kind": "table", "fields": ["角色名", "标识", "说明", "成员数", "能力集合"], "filters": ["名称", "内置/自定义"], "actions": ["新建", "复制", "编辑", "分配成员", "删除"]},

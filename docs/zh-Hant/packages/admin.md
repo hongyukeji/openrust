@@ -43,6 +43,8 @@ cargo build --locked
 
 在「使用者管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
 
+「使用者分組」與使用者管理共用 `admin.users.manage`。執行 `./artisan migrate` 後，向 `POST /roles/groups` 提交 `{"name":"編輯部","code":"editors","enabled":true}`，可附加 `description`。識別碼僅接受 1～64 位英文字母、數字、底線或短橫線，統一儲存為小寫。用 `GET /roles/groups` 查看人數，向 `/roles/groups/{record}` 傳送 `PUT` 更新或 `DELETE` 刪除空組。查詢組內成員與候選人用 `GET /roles/groups/{record}/members` 與 `GET /roles/groups/{record}/candidates`，支援 `search`、`page` 和 `per_page`。向成員位址傳送 `PUT` 加入或 `DELETE` 移出，本文 `{"ids":[1,2]}`，每批最多 100 個不重複的使用者編號，整批成功或回滾。停用後只可移出。分組不授予角色或後台存取權。
+
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
 依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。

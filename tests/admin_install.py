@@ -223,6 +223,33 @@ def run(root, args):
         assert pages['M02']['target']=='@queue' and pages['U01']['target']=='@members'
         assert json.loads(request(directory+'/U02'))['data']==pages['U02']
         request(directory+'/unknown',404)
+        groups=api+'roles/groups'
+        csrf=login['csrf_token']
+        payload={'name':'Editors','code':'Editorial','description':'Team','enabled':True}
+        request(groups,422,dict(payload,code='bad code'),csrf)
+        key=json.loads(request(groups,201,payload,csrf))['data']['id']
+        item=f'{groups}/{key}'
+        members=item+'/members'
+        request(groups,409,dict(payload,code='editorial'),csrf)
+        request(members,422,{'ids':[1,1]},csrf,'PUT')
+        request(members,404,{'ids':[1,999999]},csrf,'PUT')
+        assert not json.loads(request(members))['data']
+        request(members,204,{'ids':[1,2]},csrf,'PUT')
+        assert json.loads(request(groups))['data'][0]['members']==2
+        assert json.loads(request(members+'?search=Reader'))['data']==[{'id':2,'name':'Reader'}]
+        assert not json.loads(request(item+'/candidates'))['data']
+        with closing(sqlite3.connect(db)) as connection:
+            assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
+        request(item,409,None,csrf,'DELETE')
+        request(item,200,dict(payload,enabled=False),csrf,'PUT')
+        request(members,409,{'ids':[2,999999]},csrf,'DELETE')
+        assert json.loads(request(groups))['data'][0]['members']==2
+        request(members,204,{'ids':[1,2]},csrf,'DELETE')
+        request(members,409,{'ids':[2]},csrf,'PUT')
+        request(item,204,None,csrf,'DELETE')
+        request(members,404)
+        audit_rows=json.loads(request(api+'audit?event=admin.api.groups.attach'))['data']['items']
+        assert any(r.get('ids')==[1,2] and r['record']==key and r['status']==204 for r in audit_rows)
         if args.page:
             page = request('/admin/briefing', 404 if args.api_only else 200)
             if not args.api_only:
@@ -358,9 +385,16 @@ def run(root, args):
                 expect(page.locator('aside .ant-menu-root > li.ant-menu-submenu')).to_have_count(7)
                 expect(page.get_by_role('button',name='All menus',exact=True)).to_have_count(0)
                 page.goto(base+'/admin?tab=page-U02')
-                expect(page.locator('[data-frame="U02"]')).to_be_visible()
+                expect(page.locator('.user-groups')).to_be_visible()
+                page.locator('.user-groups button.ant-btn-primary').click()
+                page.locator('#group-form').get_by_label('Group name').fill('Review team')
+                page.locator('#group-form').get_by_label('Code',exact=True).fill('review')
+                page.locator('.ant-modal-footer .ant-btn-primary').click()
+                expect(page.locator('.user-groups')).to_contain_text('Review team')
                 page.reload()
-                expect(page.locator('[data-frame="U02"] .frame-actions button').first).to_be_disabled()
+                expect(page.locator('.user-groups')).to_contain_text('Review team')
+                page.goto(base+'/admin?tab=page-U06')
+                expect(page.locator('[data-frame="U06"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')
@@ -471,7 +505,10 @@ def run(root, args):
             except subprocess.TimeoutExpired:
                 pass
         with closing(sqlite3.connect(db)) as connection, connection:
-            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.queue.view'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability IN ('admin.queue.view','admin.users.manage')")
+        request(groups,403)
+        request(groups,403,payload,csrf)
+        assert not json.loads(request(directory+'/U02'))['data']['connected']
         assert not json.loads(request(directory+'/M02'))['data']['connected']
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.menus.manage'")

@@ -1,0 +1,243 @@
+//! 用户分组仅为业务分类，不参与角色授权或后台准入。
+use crate::role_api::{id, user_page};
+use openrust::{
+    database::{DatabaseError, query::Values},
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::Router,
+    support::facades::Db,
+};
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::BTreeMap;
+
+const MANAGE: &str = "admin.users.manage";
+const GROUPS: &str = "admin_user_groups";
+const MEMBERS: &str = "admin_group_members";
+pub(super) fn routes(r: &mut Router) {
+    let base = "/roles/groups";
+    let item = "/roles/groups/{record}";
+    let members = "/roles/groups/{record}/members";
+    r.get(base, index)
+        .name("admin.api.groups.index")
+        .can(MANAGE, &[]);
+    r.post(base, save)
+        .name("admin.api.groups.create")
+        .can(MANAGE, &[]);
+    r.put(item, save)
+        .name("admin.api.groups.update")
+        .can(MANAGE, &[]);
+    r.delete(item, change)
+        .name("admin.api.groups.delete")
+        .can(MANAGE, &[]);
+    r.get(members, users::<false>)
+        .name("admin.api.groups.members")
+        .can(MANAGE, &[]);
+    r.get("/roles/groups/{record}/candidates", users::<true>)
+        .name("admin.api.groups.candidates")
+        .can(MANAGE, &[]);
+    r.put(members, change)
+        .name("admin.api.groups.attach")
+        .can(MANAGE, &[]);
+    r.delete(members, change)
+        .name("admin.api.groups.detach")
+        .can(MANAGE, &[]);
+}
+
+fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut counts = BTreeMap::new();
+        for row in Db::table(MEMBERS)?
+            .select(["group_id"])
+            .select_raw("COUNT(*) AS members", vec![])
+            .group_by(["group_id"])
+            .get_rows()
+            .await?
+        {
+            counts.insert(
+                row.try_get::<i64>("group_id")?,
+                row.try_get::<i64>("members")?,
+            );
+        }
+        let mut items = vec![];
+        for row in Db::table(GROUPS)?.order_by_desc("id").get_rows().await? {
+            let key = row.try_get::<i64>("id")?;
+            items.push(json!({"id":key,"name":row.try_get::<String>("name")?,"code":row.try_get::<String>("code")?,"description":row.try_get::<String>("description")?,"enabled":row.try_get::<i64>("enabled")?!=0,"members":counts.get(&key).copied().unwrap_or_default()}));
+        }
+        Response::json(StatusCode::OK, ApiResult::success(items))
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Group {
+    name: String,
+    code: String,
+    #[serde(default)]
+    description: String,
+    enabled: bool,
+}
+fn conflict(e: DatabaseError) -> HttpError {
+    if e.is_unique_violation() {
+        openrust::abort(409).into()
+    } else {
+        e.into()
+    }
+}
+fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let data: Group =
+            serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+                .map_err(|_| openrust::abort(422))?;
+        let name = data.name.trim();
+        let code = data.code.trim().to_ascii_lowercase();
+        if name.is_empty()
+            || name.chars().count() > 100
+            || data.description.chars().count() > 500
+            || !(1..=64).contains(&code.len())
+            || !code
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let values = Values::new()
+            .set("name", name.to_owned())
+            .set("code", code)
+            .set("description", data.description)
+            .set("enabled", i64::from(data.enabled));
+        let mut tx = Db::begin_transaction().await?;
+        let (status, key) = if request.method() == "POST" {
+            (
+                StatusCode::CREATED,
+                tx.table(GROUPS)
+                    .insert_get_id(values, "id")
+                    .await
+                    .map_err(conflict)?,
+            )
+        } else {
+            let key = id(request, "record")?;
+            tx.table(GROUPS)
+                .r#where("id", "=", key)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or(HttpError::NotFound)?;
+            tx.table(GROUPS)
+                .r#where("id", "=", key)
+                .update(values)
+                .await
+                .map_err(conflict)?;
+            (StatusCode::OK, key)
+        };
+        tx.commit().await?;
+        Response::json(status, ApiResult::success(json!({"id":key})))
+    })
+}
+
+fn users<const CANDIDATES: bool>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let key = id(request, "record")?;
+        if !Db::table(GROUPS)?.r#where("id", "=", key).exists().await? {
+            return Err(HttpError::NotFound);
+        }
+        let mut ids = Db::table(MEMBERS)?
+            .select(["user_id"])
+            .r#where("group_id", "=", key);
+        let query = Db::table("users")?;
+        user_page(
+            request,
+            if CANDIDATES {
+                query.where_not_in_sub("users.id", &mut ids)?
+            } else {
+                query.where_in_sub("users.id", &mut ids)?
+            },
+        )
+        .await
+    })
+}
+
+fn change(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let key = id(request, "record")?;
+        let delete = request.route_name() == Some("admin.api.groups.delete");
+        let ids = if delete {
+            None
+        } else {
+            Some(openrust_admin::panel::bulk_ids(request).await?)
+        };
+        let mut tx = Db::begin_transaction().await?;
+        // 增减成员、停用和删除共用分组行锁，整批提交。
+        let group = tx
+            .table(GROUPS)
+            .r#where("id", "=", key)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        if let Some(ids) = ids {
+            let attach = request.method() == "PUT";
+            let values = ids.iter().copied().map(Into::into).collect::<Vec<_>>();
+            if attach {
+                if group.try_get::<i64>("enabled")? == 0 {
+                    return Err(openrust::abort(409).into());
+                }
+                if tx
+                    .table("users")
+                    .select(["id"])
+                    .where_in("id", values)
+                    .order_by_column("id", "asc")
+                    .lock_for_update()
+                    .get_rows()
+                    .await?
+                    .len()
+                    != ids.len()
+                {
+                    return Err(HttpError::NotFound);
+                }
+                let rows: Vec<_> = ids
+                    .iter()
+                    .map(|user| {
+                        BTreeMap::from([
+                            ("group_id".to_owned(), key.into()),
+                            ("user_id".to_owned(), (*user).into()),
+                        ])
+                    })
+                    .collect();
+                tx.table(MEMBERS).insert(&rows).await.map_err(conflict)?;
+            } else if tx
+                .table(MEMBERS)
+                .r#where("group_id", "=", key)
+                .where_in("user_id", values)
+                .delete()
+                .await?
+                != ids.len() as u64
+            {
+                return Err(openrust::abort(409).into());
+            }
+            #[cfg(feature = "activitylog")]
+            request
+                .parts_mut()
+                .extensions
+                .insert(openrust_admin::panel::ActionInfo(
+                    if attach { "attach" } else { "detach" },
+                    ids.into_iter().collect(),
+                ));
+        } else {
+            if tx
+                .table(MEMBERS)
+                .r#where("group_id", "=", key)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .is_some()
+            {
+                return Err(openrust::abort(409).into());
+            }
+            tx.table(GROUPS).r#where("id", "=", key).delete().await?;
+        }
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}

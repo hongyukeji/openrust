@@ -43,6 +43,8 @@ cargo build --locked
 
 在“用户管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
 
+“用户分组”与用户管理共用 `admin.users.manage`。运行 `./artisan migrate` 后，向 `POST /roles/groups` 提交 `{"name":"编辑部","code":"editors","enabled":true}`，可附加 `description`。标识仅接受 1～64 位英文字母、数字、下划线或短横线，统一存为小写。用 `GET /roles/groups` 查看人数，向 `/roles/groups/{record}` 发送 `PUT` 更新或 `DELETE` 删除空组。查询组内成员和候选人用 `GET /roles/groups/{record}/members` 与 `GET /roles/groups/{record}/candidates`，支持 `search`、`page` 和 `per_page`。向成员地址发送 `PUT` 加入或 `DELETE` 移出，正文 `{"ids":[1,2]}`，每批最多 100 个不重复的用户编号，整批成功或回滚。停用后只可移出。分组不授予角色或后台准入。
+
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
 按姓名或用户编号搜索时使用 `GET /roles/members?search=10`。当 `data.manage_accounts` 为 `true` 时，还可切换为账号查询。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 和 CSRF 请求头，精确匹配邮箱或 `data.member_fields` 中的标识。查询只覆盖本人可维护的成员，沿用目录的角色、状态、排序与分页规则。界面不把此标识写入网址，刷新后需重新输入。

@@ -1,0 +1,105 @@
+import {useEffect,useState} from 'react'
+import {Alert,App,Button,Card,Drawer,Form,Input,Modal,Popconfirm,Segmented,Space,Switch,Table,Tag} from 'antd'
+import {language,rowText,sections,text} from './languages'
+import type {Request} from './roles'
+
+type Group={id:number;name:string;code:string;description:string;enabled:boolean;members:number}
+type User={id:number;name:string}
+const base='roles/groups'
+const [name,code,description,enabled,disabled,attach,detach,search,conflict,all,note]=language==='zh-Hans'?
+    ['分组名称','标识','说明','启用','停用','加入成员','移出成员','姓名或 ID','标识冲突或成员已变更，请刷新后重试','全部','分组不授予后台权限。停用后仍可移出成员，清空成员后可删除分组。']:language==='zh-Hant'?
+    ['分組名稱','識別碼','說明','啟用','停用','加入成員','移出成員','姓名或 ID','識別碼衝突或成員已變更，請重新整理','全部','分組不授予後台權限。停用後仍可移出成員，清空成員後可刪除分組。']:
+    ['Group name','Code','Description','Enabled','Disabled','Add members','Remove members','Name or ID','Duplicate code or membership changed. Refresh and retry.','All','Groups grant no access. Disabled groups allow removals. Empty a group before deleting it.']
+const failure=(e:unknown)=>(e as {status:number}).status===409?conflict:(e as Error).message
+
+export function UserGroups({request}:{request:Request}){
+    const {message}=App.useApp()
+    const [groups,setGroups]=useState<Group[]>()
+    const [revision,refresh]=useState(0)
+    const [error,setError]=useState('')
+    const [busy,setBusy]=useState(false)
+    const [editing,edit]=useState<Partial<Group>>()
+    const [group,open]=useState<Group>()
+    const [query,filter]=useState('')
+    const [status,setStatus]=useState(all)
+    useEffect(()=>{
+        let active=true
+        setError('')
+        request<Group[]>(base).then(r=>{if(active)setGroups(r.data)}).catch(e=>{if(active)setError(failure(e))})
+        return ()=>{active=false}
+    },[revision])
+    async function save(id?:number,values?:Partial<Group>){
+        setBusy(true)
+        try{
+            await request(id?`${base}/${id}`:base,!values?'DELETE':id?'PUT':'POST',values)
+            edit(undefined);refresh(n=>n+1)
+        }catch(e){message.error(failure(e))}finally{setBusy(false)}
+    }
+    const rows=groups?.filter(g=>(status===all||g.enabled===(status===enabled))&&`${g.name} ${g.code}`.toLowerCase().includes(query.trim().toLowerCase()))
+    return <Card className="user-groups">
+        <Space wrap style={{marginBottom:16}}>
+            <Input allowClear placeholder={`${name} / ${code}`} onChange={e=>filter(e.target.value)}/>
+            <Segmented options={[all,enabled,disabled]} value={status} onChange={setStatus}/>
+            <Button type="primary" onClick={()=>edit({enabled:true})}>{rowText.create}</Button>
+            <Button onClick={()=>refresh(n=>n+1)}>{text.refresh}</Button>
+        </Space>
+        {error&&<Alert type="error" title={error}/>}
+        <Table<Group> rowKey="id" loading={!groups&&!error} dataSource={rows} scroll={{x:'max-content'}} columns={[
+            {title:name,dataIndex:'name'},{title:code,dataIndex:'code'},{title:description,dataIndex:'description',width:260,ellipsis:true},
+            {title:enabled,render:(_,g)=><Tag color={g.enabled?'success':'default'}>{g.enabled?enabled:disabled}</Tag>},
+            {title:sections.members,render:(_,g)=><Button type="link" onClick={()=>open(g)}>{sections.members} ({g.members})</Button>},
+            {render:(_,g)=><Space><Button type="link" onClick={()=>edit(g)}>{rowText.edit}</Button>
+                <Popconfirm title={`${rowText.remove} · ${g.name}`} onConfirm={()=>save(g.id)}><Button danger type="link" disabled={busy||g.members>0}>{rowText.remove}</Button></Popconfirm></Space>},
+        ]}/>
+        <small>{note}</small>
+        {editing&&<Modal open title={editing.id?rowText.edit:rowText.create} onCancel={()=>edit(undefined)} confirmLoading={busy} okButtonProps={{htmlType:'submit',form:'group-form'}}>
+            <Form id="group-form" layout="vertical" initialValues={editing} onFinish={values=>save(editing.id,values)}>
+                <Form.Item label={name} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
+                <Form.Item label={code} name="code" rules={[{required:true,pattern:/^[a-zA-Z0-9_-]+$/}]}><Input maxLength={64}/></Form.Item>
+                <Form.Item label={description} name="description"><Input.TextArea maxLength={500}/></Form.Item>
+                <Form.Item label={enabled} name="enabled" valuePropName="checked"><Switch/></Form.Item>
+            </Form>
+        </Modal>}
+        {group&&<Members group={group} request={request} close={()=>open(undefined)} changed={()=>refresh(n=>n+1)}/>}
+    </Card>
+}
+
+function Members({group,request,close,changed}:{group:Group;request:Request;close:()=>void;changed:()=>void}){
+    const [adding,setAdding]=useState(false)
+    const [term,setTerm]=useState('')
+    const [page,setPage]=useState(1)
+    const [checked,check]=useState<number[]>([])
+    const [data,setData]=useState<{rows:User[];total:number}>()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const [revision,refresh]=useState(0)
+    const action=adding?attach:detach
+    const path=`${base}/${group.id}`
+    useEffect(()=>{
+        let active=true
+        setData(undefined);setError('');check([])
+        const params=new URLSearchParams({page:String(page),per_page:'20'})
+        if(term)params.set('search',term)
+        request<User[]>(`${path}/${adding?'candidates':'members'}?${params}`).then(r=>{
+            if(active)setData({rows:r.data,total:r.meta?.total??0})
+        }).catch(e=>{if(active)setError(failure(e))})
+        return ()=>{active=false}
+    },[page,term,adding,revision])
+    async function apply(){
+        setBusy(true)
+        try{
+            await request(`${path}/members`,adding?'PUT':'DELETE',{ids:checked})
+            changed();setPage(1);refresh(n=>n+1)
+        }catch(e){setError(failure(e))}finally{setBusy(false)}
+    }
+    return <Drawer open title={group.name} size={560} onClose={close}>
+        <Space wrap style={{marginBottom:16}}>
+            <Segmented disabled={busy} value={adding?attach:sections.members} options={group.enabled?[sections.members,attach]:[sections.members]} onChange={v=>{setAdding(v===attach);setPage(1);setTerm('')}}/>
+            <Input.Search key={action} allowClear placeholder={search} onSearch={v=>{setTerm(v.trim());setPage(1)}}/>
+            <Popconfirm title={`${action} (${checked.length})`} onConfirm={apply}><Button type="primary" danger={!adding} disabled={!checked.length} loading={busy}>{action} ({checked.length})</Button></Popconfirm>
+        </Space>
+        {error&&<Alert type="error" title={error} action={<Button onClick={()=>refresh(n=>n+1)}>{text.retry}</Button>}/>}
+        <Table<User> rowKey="id" loading={busy||(!data&&!error)} dataSource={data?.rows??[]} pagination={{current:page,pageSize:20,total:data?.total,showSizeChanger:false,onChange:setPage}}
+            rowSelection={{selectedRowKeys:checked,onChange:keys=>check(keys.map(Number))}} columns={[{title:'ID',dataIndex:'id'},{title:sections.members,dataIndex:'name'}]}/>
+    </Drawer>
+}

@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02 用户分组
+
+`/admin/roles?tab=groups` 和 U02 已接入 `admin.users.manage`，分组独立于授权。迁移、分组维护与启停、分页搜索成员和候选人、批量加入移出、非空删除保护、审计及三语说明已落地。`admin,blog,forum` 制品执行 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，含重复标识、错误成员整批回滚、停用、角色不变、审计目标、撤权拒绝、页面创建与刷新。模块全特性测试 34 通过、3 忽略，模块严格 Clippy、前端构建、三语正文检查通过。18889 副本两次迁移、桌面创建并批量加入两人、390px 查看、作者 API 403 通过。18888 备份并迁移，原 27 张非迁移表逐行相同，入口 `app-bznpODnX.js`。仅实测 SQLite，MySQL、PostgreSQL、并发及回滚迁移待验。下一项 U06：先核对资源的 `Resource::scope`、角色与任职，策略叠加不得放宽资源原有范围，覆盖列表及写入等全部消费者。
+
 ## 2026-12-19 标准页面框架与工作台首批填充
 
 56 项共用页面清单，已接入项保留业务地址，未接入项按编号进入禁用操作的独立框架。工作台按审计权限显示本人最近成功登录，数据概览按全部或本人最近 20 条审计记录统计事件，可展开同一批明细。未覆盖全历史、组织筛选和日期对比；框架字段、动作仍为简体中文。

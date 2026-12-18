@@ -9,6 +9,9 @@ use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
 mod catalog;
+mod groups;
+#[path = "../database/migrations/2026_12_19_000007_create_admin_user_groups.rs"]
+mod groups_migration;
 mod heartbeat;
 mod history;
 mod inspection;
@@ -46,6 +49,8 @@ impl ServiceProvider for AdminModuleProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             heartbeat::register(app).await?;
+            self.load_migrations_from(app, groups_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, runs_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, migration::ENTRIES).await?;
@@ -84,6 +89,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     panel::register_resources(router)?;
     router.group_with(panel::api_group(), |router| {
         role_api::routes(router);
+        groups::routes(router);
         inspection::routes(router);
         catalog::routes(router);
         media::routes(router);
