@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 #[cfg(feature = "excel")]
 #[path = "excel.rs"]
-mod excel;
+pub(super) mod excel;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

@@ -50,21 +50,29 @@ pub(super) fn export<R: Resource>(
             return Err(openrust::abort_with(422, "导出最多支持 1000 行，请先筛选记录").into());
         }
         let records = crate::relation::project::<R>(&user, rows, &fields).await?;
-        let data = tokio::task::spawn_blocking(move || workbook(fields, records))
-            .await
-            .map_err(|_| openrust::abort(500))?
-            .map_err(|_| openrust::abort(422))?;
-        Ok(Response::new(data)
-            .with_header(
-                "content-type",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
-            .with_header(
-                "content-disposition",
-                format!("attachment; filename=\"{}.xlsx\"", R::PATH),
-            )
-            .with_header("cache-control", "private, no-store"))
+        download(R::PATH, fields, records).await
     })
+}
+
+pub(crate) async fn download(
+    name: &str,
+    fields: Vec<&'static Field>,
+    records: Vec<Value>,
+) -> Result<Response, HttpError> {
+    let data = tokio::task::spawn_blocking(move || workbook(fields, records))
+        .await
+        .map_err(|_| openrust::abort(500))?
+        .map_err(|_| openrust::abort(422))?;
+    Ok(Response::new(data)
+        .with_header(
+            "content-type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        .with_header(
+            "content-disposition",
+            format!("attachment; filename=\"{name}.xlsx\""),
+        )
+        .with_header("cache-control", "private, no-store"))
 }
 
 // 在解析共享字符串和工作表前，校验实际解压字节数。

@@ -833,6 +833,63 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    #[cfg(feature = "excel")]
+    {
+        use calamine::{Reader, Xlsx};
+        let path = "roles/members/export";
+        app.call(manager.request("POST", path, json!({"ids":[3]})))
+            .await
+            .unwrap()
+            .assert_status(403);
+        db.statement(
+            "INSERT INTO admin_role_permissions(role_id,ability) VALUES(2,'admin.users.export')",
+            &[],
+        )
+        .await
+        .unwrap();
+        db.statement("UPDATE users SET name='=1+1' WHERE id=3", &[])
+            .await
+            .unwrap();
+        for (ids, status) in [
+            (vec![1, 3], 403),
+            (vec![2], 403),
+            (vec![3, 3], 422),
+            (vec![3, 99], 404),
+        ] {
+            app.call(manager.request("POST", path, json!({"ids":ids})))
+                .await
+                .unwrap()
+                .assert_status(status);
+        }
+        let response = app
+            .call(manager.request("POST", path, json!({"ids":[3]})))
+            .await
+            .unwrap();
+        response.assert_ok().assert_download("members.xlsx");
+        let mut book = Xlsx::new(std::io::Cursor::new(response.body())).unwrap();
+        let range = book.worksheet_range_at(0).unwrap().unwrap();
+        assert_eq!(
+            range
+                .rows()
+                .map(|row| row.iter().map(ToString::to_string).collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+            [
+                ["id", "name", "roles", "status"],
+                ["3", "=1+1", "准入", "granted"]
+            ]
+        );
+        assert!(book.worksheet_formula("Sheet1").unwrap().is_empty());
+        db.statement(
+            "DELETE FROM admin_role_permissions WHERE role_id=2 AND ability='admin.users.export'",
+            &[],
+        )
+        .await
+        .unwrap();
+        app.call(manager.request("POST", path, json!({"ids":[3]})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
     app.call(manager.request("PUT", "roles/members/suspensions", json!({"ids":[3]})))
         .await
         .unwrap()
@@ -1275,7 +1332,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
         .assert_json_path(
             "data.items",
-            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"status":"granted","suspended":false,"can_suspend":true}]),
+            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")}]),
         )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))

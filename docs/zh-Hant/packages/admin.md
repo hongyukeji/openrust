@@ -55,6 +55,8 @@ cargo build --locked
 
 在成員清單跨頁勾選帳號，確認編號後批次停用或恢復後台存取。向 `/roles/members/suspensions` 傳送 `PUT`（停用）或 `DELETE`（恢復），JSON 請求內容為 `{"ids":[7,9]}`。一次提交 1～100 個不重複的正整數。成功傳回 204，重複操作結果相同。包含本人或其他內建管理員時傳回 403，目標不存在傳回 404，格式錯誤傳回 422，失敗時整批不生效。恢復只解除停用，不授予角色。
 
+啟用 `admin-excel` 後，具備 `admin.users.manage` 和 `admin.users.export` 的成員可跨頁勾選並匯出。升級後可執行 `./artisan admin:user 1` 同步內建管理員權限（請將 1 換成既有管理員編號）。向 `POST /roles/members/export` 提交 `{"ids":[7,9]}` 與 CSRF 標頭，最多 100 個不重複的正整數。本人或內建管理員傳回 403，缺少目標傳回 404。`members.xlsx` 僅含編號、姓名、可指派的角色名稱及存取狀態，角色以換行分隔。
+
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。開啟成員抽屜，依姓名或使用者編號搜尋，核對編號後確認加入。移除成員後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
 
 `GET /roles/{role}/candidates` 傳回可加入的使用者編號和姓名，排除自己與現有成員。此介面和 `GET /roles/{role}/users` 皆相對於管理 API 前綴，需要 `admin.users.manage`，支援 `page` 和 `search`。與成員清單和 `GET /organization/users` 共用 `per_page` 範圍及預設值。數字精確比對編號，其他輸入依姓名搜尋。

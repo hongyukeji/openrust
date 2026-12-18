@@ -55,6 +55,8 @@ cargo build --locked
 
 在成员目录中跨页勾选账号，确认编号后批量禁用或恢复后台访问。向 `/roles/members/suspensions` 发送 `PUT`（禁用）或 `DELETE`（恢复），JSON 请求体为 `{"ids":[7,9]}`。一次提交 1～100 个不重复的正整数。成功返回 204，重复操作结果相同。包含本人或其他内置管理员时返回 403，目标不存在返回 404，格式错误返回 422，失败时整批不生效。恢复只解除禁用，不授予角色。
 
+启用 `admin-excel` 后，具备 `admin.users.manage` 和 `admin.users.export` 的成员可跨页勾选并导出。升级后可运行 `./artisan admin:user 1` 同步内置管理员权限（将 1 换成已有管理员编号）。向 `POST /roles/members/export` 提交 `{"ids":[7,9]}` 和 CSRF 请求头，最多 100 个唯一正整数。本人或内置管理员返回 403，缺少目标返回 404。`members.xlsx` 仅含编号、姓名、可分配的角色名称和准入状态，角色以换行分隔。
+
 在角色管理页创建角色，为需要登录后台的用户选择 `admin.access`，然后按需勾选资源权限。打开成员抽屉，在“添加成员”中按姓名或用户编号搜索，核对编号后确认添加。在“已有成员”中移除成员后，下次请求重新检查权限。移除全部成员后才能删除角色。内置管理员角色由命令管理。
 
 `GET /roles/{role}/candidates` 返回可添加用户的编号和姓名，排除自己和已有成员。该接口和 `GET /roles/{role}/users` 均相对于管理 API 前缀，要求 `admin.users.manage`，支持 `page` 和 `search`。与成员目录和 `GET /organization/users` 共用 `per_page` 范围和默认值。数字按编号精确匹配，其他输入按姓名搜索。

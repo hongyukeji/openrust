@@ -14,6 +14,7 @@ const labels: Record<string, string> = {
     ...inspectionLabels,
     'admin.access': directoryLabels.access, 'admin.roles.manage': sections.roles,
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
+    'admin.users.export': `${sections.members} · ${sheetText.download}`,
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
 }
 export type PermissionLabels = Record<string,{group:string;action?:string}>
@@ -124,7 +125,7 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
 type Identifier = 'username'|'phone'
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
 const accessLabels:Record<typeof language,[string,string]>={
     'zh-Hans':['已授权','未授权'],'zh-Hant':['已授權','未授權'],en:['Granted','Not granted'],ja:['許可済み','未許可'],ko:['허용됨','미허용'],
     fr:['Autorisé','Non autorisé'],de:['Erteilt','Nicht erteilt'],es:['Concedido','Sin conceder'],pt:['Concedido','Não concedido'],it:['Concesso','Non concesso'],
@@ -147,7 +148,7 @@ function memberQuery():MemberQuery {
 }
 type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
-export function MemberDirectory({request}:{request:Request}) {
+export function MemberDirectory({request,download}:{request:Request;download:(ids:number[])=>Promise<void>}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
     const [result,setResult]=useState<Directory & {total:number}>()
@@ -235,6 +236,12 @@ export function MemberDirectory({request}:{request:Request}) {
         finally {setSaving(false);reload()}
     }
     const identifiers=loginLabel(['email',...result?.member_fields??[]])
+    const canExport=result?.items.some(row=>row.can_export)
+    const canSuspend=result?.items.some(row=>row.can_suspend)
+    async function exportSelected(){
+        setSaving(true)
+        try{await download(checked)}catch(e){message.error((e as Error).message)}finally{setSaving(false)}
+    }
     async function batchAccess(restore:boolean){
         setSaving(true)
         try{
@@ -261,14 +268,15 @@ export function MemberDirectory({request}:{request:Request}) {
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
             headerTitle={sections.members}
-            rowSelection={result?.items.some(row=>row.can_suspend)||checked.length?{
+            rowSelection={canSuspend||canExport||checked.length?{
                 preserveSelectedRowKeys:true,selectedRowKeys:checked,
-                getCheckboxProps:row=>({disabled:saving||!row.can_suspend}),
+                getCheckboxProps:row=>({disabled:saving||!(row.can_suspend||row.can_export)}),
                 onChange:keys=>{if(keys.length>100)message.warning(`${rowText.bulk} ≤ 100`);else setChecked(keys.map(Number))},
             }:false}
             tableAlertRender={false}
             toolBarRender={()=>checked.length?[<Button key="clear" type="link" onClick={()=>setChecked([])}>{resetLabels[language]} ({checked.length})</Button>,
-                ...[false,true].map(restore=><Popconfirm key={String(restore)} title={`${restore?resume:suspend} · ${checked.length}`}
+                canExport&&<Button key="export" disabled={saving||loading} onClick={exportSelected}>{sheetText.download}</Button>,
+                ...(canSuspend?[false,true]:[]).map(restore=><Popconfirm key={String(restore)} title={`${restore?resume:suspend} · ${checked.length}`}
                     description={<div style={{maxWidth:240,overflowWrap:'anywhere'}}>ID {checked.join(', ')}</div>}
                     okButtonProps={{danger:!restore}} onConfirm={()=>batchAccess(restore)}>
                     <Button disabled={saving||loading} danger={!restore}>{restore?resume:suspend}</Button>

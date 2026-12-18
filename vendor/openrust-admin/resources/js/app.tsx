@@ -49,6 +49,19 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 
 const clearLocale=()=>request('session/locale','DELETE')
 
+async function downloadSheet(path:string,name:string,body?:unknown){
+    const response=await fetch(`${api}/${path}`,{
+        method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf,...(body?{'Content-Type':'application/json'}:{})},
+        body:JSON.stringify(body),
+    })
+    if(!response.ok)throw new Error((await response.json()).message)
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(await response.blob())
+    link.download=`${name}.xlsx`
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+
 function fieldInput(f: Field, form?:Schema['form']) {
     const max = form?.properties[f.name]?.maxLength
     return <Form.Item key={f.name} name={f.name} label={f.label} required={form?.required?.includes(f.name)} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
@@ -150,15 +163,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         if (exportQuery === undefined) return
         setSaving(true)
         try {
-            const response = await fetch(`${api}/${resource}/export?${exportQuery}`, {
-                method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},
-            })
-            if (!response.ok) throw new Error((await response.json()).message)
-            const link = document.createElement('a')
-            link.href = URL.createObjectURL(await response.blob())
-            link.download = `${resource}.xlsx`
-            link.click()
-            setTimeout(() => URL.revokeObjectURL(link.href),1000)
+            await downloadSheet(`${resource}/export?${exportQuery}`,resource)
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
@@ -872,7 +877,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
                 resource === '@password' ? passwordPath ? <ChangePassword path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
-                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource}/> :
                 menus && abilities ? <Overview statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}

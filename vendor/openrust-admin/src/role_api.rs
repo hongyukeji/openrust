@@ -11,6 +11,11 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn routes(router: &mut Router) {
+    #[cfg(feature = "excel")]
+    router
+        .post("/roles/members/export", export_members)
+        .name("admin.api.members.export")
+        .can("admin.users.manage", &[]);
     router
         .post("/roles/members", create_member)
         .name("admin.api.members.store")
@@ -563,6 +568,122 @@ fn administrators() -> Result<openrust::database::query::Builder<'static>, HttpE
         .select(["admin_role_users.user_id"]))
 }
 
+async fn member_access(
+    actor: i64,
+    users: &BTreeSet<i64>,
+    roles: &BTreeMap<i64, String>,
+) -> Result<MemberAccess, HttpError> {
+    // 只批量读取所选成员关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
+    let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    if !users.is_empty() && !roles.is_empty() {
+        for row in Db::table("admin_role_users")?
+            .select(["user_id", "role_id"])
+            .where_in("user_id", users.iter().map(|id| (*id).into()).collect())
+            .order_by_column("role_id", "asc")
+            .get_rows()
+            .await?
+        {
+            let role = row.try_get::<i64>("role_id")?;
+            if roles.contains_key(&role) {
+                grants
+                    .entry(row.try_get::<i64>("user_id")?)
+                    .or_default()
+                    .push(role);
+            }
+        }
+    }
+    let mut ids: Vec<_> = users.iter().map(|id| (*id).into()).collect();
+    ids.push(actor.into());
+    let admins = administrators()?
+        .where_in("admin_role_users.user_id", ids.clone())
+        .pluck::<i64>("user_id")
+        .await?;
+    let granted = admitted_members()?
+        .where_in("admin_role_users.user_id", ids.clone())
+        .pluck::<i64>("admin_role_users.user_id")
+        .await?;
+    let suspended = Db::table("admin_suspensions")?
+        .where_in("user_id", ids)
+        .pluck::<i64>("user_id")
+        .await?;
+    Ok(MemberAccess {
+        grants,
+        admins,
+        granted,
+        suspended,
+    })
+}
+
+struct MemberAccess {
+    grants: BTreeMap<i64, Vec<i64>>,
+    admins: Vec<i64>,
+    granted: Vec<i64>,
+    suspended: Vec<i64>,
+}
+
+impl MemberAccess {
+    fn status(&self, id: i64) -> &'static str {
+        if self.suspended.contains(&id) {
+            "suspended"
+        } else if self.granted.contains(&id) {
+            "granted"
+        } else {
+            "unassigned"
+        }
+    }
+}
+
+#[cfg(feature = "excel")]
+fn export_members(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        openrust::support::facades::Gate::authorize(request, "admin.users.export", &[]).await?;
+        let actor = actor_id(request).await?;
+        let ids = crate::resource::bulk_ids(request).await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::audit::ActionInfo(
+                "export",
+                ids.iter().copied().collect(),
+            ));
+        let roles = assignable_roles(request).await?;
+        let access = member_access(actor, &ids, &roles).await?;
+        if ids.contains(&actor) || ids.iter().any(|id| access.admins.contains(id)) {
+            return Err(openrust::abort(403).into());
+        }
+        let rows = Db::table("users")?
+            .select(["id", "name"])
+            .where_in("id", ids.iter().map(|id| (*id).into()).collect())
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await?;
+        if rows.len() != ids.len() {
+            return Err(openrust::abort(404).into());
+        }
+        let mut records = Vec::new();
+        for row in rows {
+            let id = row.try_get::<i64>("id")?;
+            let names = access
+                .grants
+                .get(&id)
+                .into_iter()
+                .flatten()
+                .map(|role| roles[role].as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            records.push(json!({"id":id,"name":row.try_get::<String>("name")?,"roles":names,"status":access.status(id)}));
+        }
+        const FIELDS: [crate::Field; 4] = [
+            crate::Field::new("id", "编号"),
+            crate::Field::new("name", "姓名"),
+            crate::Field::new("roles", "角色"),
+            crate::Field::new("status", "准入"),
+        ];
+        crate::resource::excel::download("members", FIELDS.iter().collect(), records).await
+    })
+}
+
 fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let actor = actor_id(request).await?;
@@ -639,39 +760,15 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .order_by_column("users.created_at", direction);
         }
         let (users, meta) = page_users(request, query, timestamps).await?;
-        // 只批量读取当前页关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
-        let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
-        if !users.is_empty() && !roles.is_empty() {
-            for row in Db::table("admin_role_users")?
-                .select(["user_id", "role_id"])
-                .where_in("user_id", users.iter().map(|user| user.id.into()).collect())
-                .order_by_column("role_id", "asc")
-                .get_rows()
+        let access =
+            member_access(actor, &users.iter().map(|user| user.id).collect(), &roles).await?;
+        let admins = &access.admins;
+        let grants = &access.grants;
+        let export = cfg!(feature = "excel")
+            && openrust::support::facades::Gate::for_request(request)
                 .await?
-            {
-                let role = row.try_get::<i64>("role_id")?;
-                if roles.contains_key(&role) {
-                    grants
-                        .entry(row.try_get::<i64>("user_id")?)
-                        .or_default()
-                        .push(role);
-                }
-            }
-        }
-        let mut ids: Vec<_> = users.iter().map(|user| user.id.into()).collect();
-        ids.push(actor.into());
-        let admins = administrators()?
-            .where_in("admin_role_users.user_id", ids.clone())
-            .pluck::<i64>("user_id")
-            .await?;
-        let granted = admitted_members()?
-            .where_in("admin_role_users.user_id", ids.clone())
-            .pluck::<i64>("admin_role_users.user_id")
-            .await?;
-        let suspended = Db::table("admin_suspensions")?
-            .where_in("user_id", ids)
-            .pluck::<i64>("user_id")
-            .await?;
+                .allows("admin.users.export", &[])
+                .await?;
         let manage_accounts = admins.contains(&actor) && local_accounts()?;
         let mut initial_roles = Vec::new();
         if manage_accounts && !roles.is_empty() {
@@ -713,11 +810,11 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             }
         }
         let items: Vec<_> = users.into_iter().map(|MemberRow{id,name,created_at}|{
-            let status=if suspended.contains(&id){"suspended"}else if granted.contains(&id){"granted"}else{"unassigned"};
+            let status=access.status(id);
             let mut item=json!({
                 "status":status,
-                "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
-                "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
+                "id":id,"name":name,"role_ids":grants.get(&id).cloned().unwrap_or_default(),
+                "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
             if let Some(account)=accounts.remove(&id){item["email"]=account["email"].clone();for &field in &fields {item[field]=account[field].clone();}}

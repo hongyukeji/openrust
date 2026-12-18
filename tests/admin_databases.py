@@ -1,5 +1,7 @@
 """使用独立 SQLite 或仓库的 MySQL、PostgreSQL 临时容器验证后台迁移与 HTTP。"""
 import argparse
+from io import BytesIO
+from zipfile import ZipFile
 from contextlib import closing, contextmanager
 import json
 import os
@@ -143,6 +145,17 @@ def run(root, binary, driver):
             client.call(batch, 'PUT', targets, 204)
         created.call('me', expected=403)
         assert client.call('roles/members?status=suspended')['meta']['total'] == 2
+        if 'admin.users.export' in client.call('me')['data']['abilities']:
+            export = 'roles/members/export'
+            client.call(export, 'POST', {'ids':[1,member]}, 403)
+            request = urllib.request.Request(client.base + export, json.dumps(targets).encode(),
+                {'Content-Type':'application/json', 'X-CSRF-TOKEN':client.token})
+            with client.http.open(request, timeout=5) as response:
+                assert response.headers.get_filename() == 'members.xlsx'
+                with ZipFile(BytesIO(response.read())) as book:
+                    strings = book.read('xl/sharedStrings.xml').decode()
+                    assert all(value in strings for value in ['Writer','新成员','验收角色','suspended'])
+                    assert '@example.test' not in strings
         client.call(batch, 'DELETE', {'ids':[member,1]}, 403)
         client.call(batch, 'DELETE', {'ids':[member,999]}, 404)
         assert client.call('roles/members?status=suspended')['meta']['total'] == 2
