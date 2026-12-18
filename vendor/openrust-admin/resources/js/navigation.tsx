@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Card, ColorPicker, Form, Radio, Switch } from 'antd'
-import { directoryText, language, menuLabel, sections, text } from './languages'
+import { directoryText, language, menuLabel, sections, text, treeText } from './languages'
 import { ui, type MenuItem } from './workspace'
 import { inspectors } from './inspection'
 import { shortcuts } from './shortcuts'
@@ -68,7 +68,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
@@ -86,6 +86,7 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
             if(abilities.includes('admin.users.manage'))add('@members',userManagement)
             if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}
         } else if(key==='organization'){
+            add('@companies',treeText.companies)
             add(key,label===sections.organization?departments:label)
             add('@positions',positions);add('@assignments',directoryText.assignments)
         } else {

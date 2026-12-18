@@ -123,7 +123,19 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 列表和详情显示名称，遇到旧值时显示原值。表单、筛选和 Excel 导入使用存储键，例如 `news`。无效写入返回 422 和 `errors.kind`。独立客户端可读取 Schema 的 `fields[].options`，或从 OpenAPI 写入字段和筛选参数中读取 `enum` 与 `x-enum-labels`。
 
-## 部门岗位与数据范围 {#organization}
+## 组织、部门、岗位与数据范围 {#organization}
+
+迁移会创建 `admin_organizations`。从“用户与权限 → 组织管理”创建某某公司，再创建归属于该公司的科技部和该部门的开发主管岗位。成员任职依次选择组织、部门和岗位。旧记录保留在“未归类”，可编辑归属。跨部门共用的旧岗位要先解除其他部门的任职，再按部门分别建立岗位。
+
+独立客户端先向 `/organization/companies` POST `{"name":"某某公司"}`，用返回的 `data.id` 作为 `/organization/departments` 的 `organization_id`，再用部门编号作为 `/organization/positions` 的 `department_id`。三步均提供 `name`。不同组织可有同名部门。岗位与部门不匹配返回 422，删除仍有下级的组织返回 409。回滚前需消除跨上级重名并备份归属关系。
+
+### 多级分类 {#category-tree}
+
+内容应用在宿主 `categories` 表准备自增 `id`、`name`（80 字符）、`description`（500 字符）、`status`（`enabled` 或 `disabled`）和默认值为 0 的整数 `parent_id`。旧分类增加此列后即为顶级。用 `openrust_admin::register_resource!(openrust_admin::Categories);` 替换同路径登记并授予相应 `category.*` 权限。列表可展开、搜索和新增子分类。编辑上级会连同下级一起移动。
+
+`GET /categories?tree=1` 按编号返回完整目录，客户端按 `parent_id` 组树。普通列表继续分页。向 `/categories/7` PATCH `{"parent_id":2}` 移动分支，传 0 回到顶级。不存在的上级、自身和后代返回 422，删除非叶节点返回 409。
+
+### 成员任职与数据范围
 
 升级后运行 `./artisan migrate` 创建 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理员权限。将 `42` 换成实际管理员编号。`admin.organization.manage` 允许管理所有部门、岗位和其他用户的任职。它可以改变业务数据的可见范围，只授予可信的组织管理员。
 

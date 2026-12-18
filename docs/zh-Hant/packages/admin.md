@@ -123,7 +123,19 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 清單與詳情顯示名稱，遇到舊值時顯示原值。表單、篩選與 Excel 匯入使用儲存鍵，例如 `news`。無效寫入傳回 422 和 `errors.kind`。獨立用戶端可讀取 Schema 的 `fields[].options`，或從 OpenAPI 寫入欄位與篩選參數讀取 `enum` 和 `x-enum-labels`。
 
-## 部門職位與資料範圍 {#organization}
+## 組織、部門、職位與資料範圍 {#organization}
+
+遷移會建立 `admin_organizations`。在組織管理建立公司，再建立所屬部門及職位。指派時依次選擇組織、部門及職位。舊資料保留為未分類，可編輯歸屬。指派跨部門共用的舊職位前，先解除其他部門的任職並分別建立職位。
+
+向 `/organization/companies` POST `{"name":"某某公司"}`，用傳回的 `data.id` 作為 `/organization/departments` 的 `organization_id`，再用部門編號作為 `/organization/positions` 的 `department_id`。三步均提供 `name`。不同組織可有同名部門。職位與部門不符傳回 422，刪除仍有下級的組織傳回 409。回復遷移前先消除跨上級重名並備份歸屬關係。
+
+### 多層分類 {#category-tree}
+
+在宿主 `categories` 表準備自動遞增 `id`、`name`（80 字元）、`description`（500 字元）、`status`（`enabled` 或 `disabled`）及預設為 0 的整數 `parent_id`。舊分類會成為頂層。以 `openrust_admin::register_resource!(openrust_admin::Categories);` 取代同路徑登記，授予所需的 `category.*` 權限。清單可展開、搜尋及新增子分類。
+
+`GET /categories?tree=1` 按編號傳回完整目錄，依 `parent_id` 組樹。一般清單仍分頁。向 `/categories/7` PATCH `{"parent_id":2}` 移動分支，傳 0 回到頂層。不存在的上層、自身及後代傳回 422，刪除有子分類的節點傳回 409。
+
+### 成員任職與資料範圍
 
 升級後執行 `./artisan migrate` 建立 `admin_departments`、`admin_positions` 和 `admin_assignments`，再用 `./artisan admin:user 42` 同步管理員權限。將 `42` 換成實際管理員編號。`admin.organization.manage` 允許管理所有部門、職位及其他使用者的任職。它能改變業務資料的可見範圍，只授予可信任的組織管理員。
 

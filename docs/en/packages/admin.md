@@ -123,7 +123,19 @@ Declare fixed choices in `FIELDS` with `Field::new("kind", "Category").options(&
 
 Lists and details show labels and fall back to the stored key for legacy values. Forms, filters and Excel imports use stored keys such as `news`. Invalid writes return 422 with `errors.kind`. Independent clients can read `fields[].options` from the UI schema or use `enum` and `x-enum-labels` on OpenAPI write properties and filter parameters.
 
-## Departments, positions and data access {#organization}
+## Organizations, departments, positions and data access {#organization}
+
+The migration creates `admin_organizations`. Create a company in Organizations, then a department in that company and a position in that department. Assign members by selecting all three in order. Existing records remain unassigned until edited. For a legacy position shared across departments, detach conflicting assignments and create separate positions before binding it.
+
+POST `{"name":"Example Ltd"}` to `/organization/companies`. Pass `data.id` as `organization_id` to `/organization/departments`, then the department ID as `department_id` to `/organization/positions`. Include `name` in each request. Departments in different companies can share a name. A mismatched position returns 422; deleting an organization with departments returns 409. Resolve duplicate names across parents and back up relationships before rolling back.
+
+### Category trees {#category-tree}
+
+Provide a host `categories` table with auto-incrementing `id`, `name` (80 characters), `description` (500 characters), `status` (`enabled` or `disabled`) and integer `parent_id` defaulting to 0. Existing categories become roots. Replace any registration at this path with `openrust_admin::register_resource!(openrust_admin::Categories);` and grant the required `category.*` permissions. Expand branches, search and add children from the list.
+
+`GET /categories?tree=1` returns the entire directory in ID order. Build the tree using `parent_id`. Regular requests remain paginated. PATCH `/categories/7` with `{"parent_id":2}` to move a branch or use 0 to return it to the root. Missing parents, self-links and descendants return 422. Deleting a non-leaf returns 409.
+
+### Assignments and data access
 
 After upgrading, run `./artisan migrate` to create `admin_departments`, `admin_positions` and `admin_assignments`. Run `./artisan admin:user 42` with an actual administrator ID to refresh permissions. Grant `admin.organization.manage` only to trusted administrators. They can manage all departments and positions and change other users’ assignments, which can affect access to business data.
 

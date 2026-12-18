@@ -678,6 +678,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":R::FIELDS,"actions":actions,
+                "category_tree":crate::categories::enabled::<R>(),
                 "form":super::openapi::fields::<R>(R::form(),true,false),
                 "grid":R::grid().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":R::detail().iter().map(|f|f.name).collect::<Vec<_>>(),
@@ -805,6 +806,26 @@ fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         let query = R::scope(&user, Operation::Index)?;
         let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
+        if crate::categories::enabled::<R>()
+            && params.get("tree").and_then(Value::as_str) == Some("1")
+        {
+            let rows = query
+                .select(crate::relation::columns::<R>(&grid))
+                .order_by_column("id", "asc")
+                .get_rows()
+                .await?;
+            let total = rows.len() as u64;
+            return Response::json(
+                StatusCode::OK,
+                ApiResult::success(crate::relation::project::<R>(&user, rows, &grid).await?)
+                    .with_meta(PageMeta {
+                        page: 1,
+                        per_page: total.max(1),
+                        total,
+                        total_pages: u64::from(total > 0),
+                    }),
+            );
+        }
         let (page, per_page, offset) = pagination(&params)?;
         let mut query = listing::<R>(query, &params, &grid)?;
         let total = query.clone_query().count_column("*").await?;
@@ -853,7 +874,10 @@ async fn input<R: Resource>(request: &mut Request, patch: bool) -> Result<Values
     validate_values::<R>(data, patch).await
 }
 
-async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values, HttpError> {
+pub(crate) async fn validate_values<R: Resource>(
+    data: Value,
+    patch: bool,
+) -> Result<Values, HttpError> {
     let fields = data
         .as_object()
         .filter(|m| !m.is_empty())
@@ -901,6 +925,9 @@ async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values
 fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
+        if crate::categories::enabled::<R>() {
+            return crate::categories::write(request, None, false).await;
+        }
         let values = R::creating(&user, input::<R>(request, false).await?)?;
         let id = R::scope(&user, Operation::Create)?
             .insert_get_id(values, "id")
@@ -913,6 +940,9 @@ fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
     Box::pin(async move {
         let id = record(request)?;
         let query = R::scope(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
+        if crate::categories::enabled::<R>() {
+            return crate::categories::write(request, Some(id), false).await;
+        }
         if !query.exists().await? {
             return Err(bad_record());
         }
@@ -927,6 +957,10 @@ fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
 fn destroy<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = record(request)?;
+        if crate::categories::enabled::<R>() {
+            actor(request).await?;
+            return crate::categories::write(request, Some(id), true).await;
+        }
         if R::scope(&actor(request).await?, Operation::Delete)?
             .r#where("id", "=", id)
             .delete()

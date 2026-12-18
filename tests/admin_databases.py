@@ -91,7 +91,7 @@ def run(root, binary, driver):
         subprocess.run([executable, 'artisan', *command], cwd=root, env=env, check=True, timeout=45)
 
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
-                'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos'}
+                'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions', 'admin_todos', 'admin_organizations'}
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -184,6 +184,7 @@ def run(root, binary, driver):
         assert client.call(f'roles/members?status=granted&role={role}')['meta']['total'] == 1
         writer.call('media')
         writer.call('organization', expected=403)
+        writer.call('organization/companies','POST',{'name':'公司'},403)
         assert client.call('organization/users?search=Writer')['data'] == [{'id': 2, 'name': 'Writer'}]
         for kind in ['departments', 'positions']:
             path = 'organization/' + kind
@@ -198,6 +199,19 @@ def run(root, binary, driver):
         client.call(assignment, 'DELETE', expected=204)
         for kind in ['departments', 'positions']:
             client.call('organization/' + kind + '/1', 'DELETE', expected=204)
+        def create(kind, **data):
+            return client.call('organization/'+kind,'POST',data,201)['data']['id']
+        first, second = [create('companies',name=name) for name in ['某某公司','另一公司']]
+        dept, other = [create('departments',name='科技部',organization_id=org) for org in [first,second]]
+        job = create('positions',name='开发主管',department_id=dept)
+        client.call(f'organization/members/2/{other}/{job}','PUT',{},422)
+        client.call(f'organization/members/2/{dept}/{job}','PUT',{},204)
+        client.call(f'organization/positions/{job}','PUT',dict(name='开发主管',department_id=other),409)
+        client.call(f'organization/companies/{first}','DELETE',expected=409)
+        client.call(f'organization/departments/{dept}','DELETE',expected=409)
+        directory=client.call('organization?user=2')['data']
+        assert directory['positions'][0]['department_id']==dept
+        assert directory['assignments']==[dict(department=dept,position=job)]
         client.call(f'roles/{role}', 'PUT', {'name':'验收角色','abilities':['admin.access']})
         writer.call('media', expected=403)
         client.call(f'roles/{role}/users/2', 'DELETE', expected=204)

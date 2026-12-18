@@ -16,10 +16,13 @@ import { Organization } from './organization'
 import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
+import { treeText, categoryText } from './languages'
+import { TreeSelect } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
 type Schema = {
+    category_tree?:boolean
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
@@ -90,6 +93,27 @@ function listState(schema:Schema, grid:Field[]) {
         sort:query.get('sort'),page:positive('page',1,Number.MAX_SAFE_INTEGER),size:positive('per_page',20,100)}
 }
 
+type Branch = Row & { children?:Branch[] }
+function categoryRows(rows:Row[],term:string,status:unknown){
+    const nodes=new Map<number,Branch>(rows.map(row=>[row.id,{...row}]))
+    const visible=new Set<number>()
+    for(const row of rows){
+        if(status&&row.status!==status||term&&!String(row.name).toLowerCase().includes(term.toLowerCase()))continue
+        let node=nodes.get(row.id)
+        while(node&&!visible.has(node.id)){
+            visible.add(node.id)
+            node=nodes.get(Number(node.parent_id))
+        }
+    }
+    const roots:Branch[]=[]
+    for(const node of nodes.values())if(visible.has(node.id)){
+        const parent=nodes.get(Number(node.parent_id))
+        if(parent)(parent.children??=[]).push(node)
+        else roots.push(node)
+    }
+    return roots
+}
+
 function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title:string }) {
     const resource = schema.resource
     const { message, modal } = App.useApp()
@@ -99,7 +123,19 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
     const [exportQuery,setExportQuery] = useState<string>()
-    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row }>()
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number }>()
+    const [categories,setCategories]=useState<Row[]>([])
+    const [expanded,setExpanded]=useState<React.Key[]>([])
+    const tree=schema.category_tree
+    const parentOptions=()=>{
+        const excluded=new Set([panel?.row?.id])
+        const queue=[panel?.row?.id]
+        while(queue.length){
+            const parent=queue.pop()
+            if(parent)for(const row of categories)if(row.parent_id===parent&&!excluded.has(row.id)){excluded.add(row.id);queue.push(row.id)}
+        }
+        return [{id:0,value:0,title:treeText.rootCategory,pId:-1},...categories.filter(row=>!excluded.has(row.id)).map(row=>({id:row.id,pId:Number(row.parent_id),value:row.id,title:String(row.name)}))]
+    }
     const [saving, setSaving] = useState(false)
     const can = (name: string) => schema.actions.includes(name)
     const field = (name: string) => schema.fields.find(f => f.name === name)!
@@ -107,7 +143,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const [initial] = useState(() => listState(schema,grid))
     const sequence = useRef(0)
     const editor = new URLSearchParams(location.search).get('edit')
-    const standalone = editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update')
+    const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
     const dirty=useRef(false)
     useEffect(()=>{
         function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
@@ -128,6 +164,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     }, [])
     const display = (f: Field, row?: Row) => {
         const value = row?.[f.name]
+        if(tree&&f.name==='parent_id')return value?categories.find(c=>c.id===value)?.name:treeText.rootCategory
         if (value == null) return '—'
         if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
         if (f.kind === 'textarea') return <Preview value={String(value)}/>
@@ -135,7 +172,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         return option ? <Tag color={f.options?.indexOf(option) ? 'success' : 'processing'}>{option[1]}</Tag> : value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
-        if (mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
+        if (!tree && mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
             const url = new URL(location.href)
             url.searchParams.set('edit',item ? String(item.id) : 'new')
             location.assign(url)
@@ -170,9 +207,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
-    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
+    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{parent_id:panel.parent??0,status:'enabled'}:undefined)}
         onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
-        {schema.writable.map(field).map(f=>fieldInput(f,schema.form))}
+        {schema.writable.map(field).map(f=>tree&&f.name==='parent_id'?<Form.Item key={f.name} name={f.name} label={treeText.parentCategory} rules={[{required:true}]}>
+            <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
+        </Form.Item>:fieldInput(f,schema.form))}
         <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
     </Form>
     if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}
@@ -180,13 +219,14 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         {loadError ? <Alert type="error" title={loadError}/> : fields ?? <Spin/>}
     </Card>
     const columns: ProColumns<Row>[] = grid.map(f => ({
-        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: f.sortable, search: f.filterable, ellipsis: true,
+        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: !tree&&f.sortable, search: f.filterable, ellipsis: !tree, hideInTable:tree&&f.name==='parent_id',
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
     if(schema.searchable)columns.unshift({title:grid.find(f=>f.name==='title')?.label??grid.find(f=>f.kind==='text'&&!f.options)?.label??rowText.records,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
-    columns.push({ title: rowText.actions, valueType: 'option', fixed: 'end', render: (_, row) => <Space>
+    columns.push({ title: rowText.actions, valueType: 'option', fixed: tree?undefined:'end', render: (_, row) => <Space>
+        {tree&&can('create')&&<Button type="link" onClick={()=>setPanel({mode:'create',parent:row.id})}>{treeText.addChild}</Button>}
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
         {schema.custom.map(a => <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST')}>
@@ -202,7 +242,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
             columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
-            pagination={{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
+            pagination={tree?false:{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
+            expandable={tree?{expandedRowKeys:expanded,onExpandedRowsChange:keys=>setExpanded([...keys])}:undefined}
             search={schema.searchable||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
             form={{initialValues:{...initial.filters,searchTerm:initial.keyword}}}
             onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(pageUrl(resource))}}
@@ -235,6 +276,17 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 for (const f of grid) if (f.filterable && filters[f.name] != null && filters[f.name] !== '') query.set(`filter[${f.name}]`, String(filters[f.name]))
                 for (const [key, order] of Object.entries(sort)) if (order) query.set('sort', (order === 'descend' ? '-' : '') + key)
                 setExportQuery(undefined)
+                if(tree){
+                    const {data}=await request<Row[]>(`${resource}?tree=1`)
+                    if(serial===sequence.current){
+                        setCategories(data)
+                        setExpanded(data.map(row=>row.id))
+                        const url=new URL(pageUrl(resource),location.origin)
+                        query.forEach((value,key)=>{if(key!=='page'&&key!=='per_page')url.searchParams.set(key,value)})
+                        history.replaceState(history.state,'',url)
+                    }
+                    return {data:categoryRows(data,String(searchTerm??'').trim(),filters.status),success:true}
+                }
                 const result = await request<Row[]>(`${resource}?${query}`)
                 if (serial === sequence.current) {
                     const url = new URL(pageUrl(resource),location.origin)
@@ -759,7 +811,13 @@ function ResourcePage({resource,user,item}:{resource:string;user:number;item?:Me
     },[resource])
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
-    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
+    if('blocks' in schema)return <PageContent {...schema}/>
+    if(schema.category_tree){
+        const labels:Record<string,string>={name:categoryText.name,parent_id:treeText.parentCategory,description:categoryText.description,status:moduleText.status}
+        const fields=schema.fields.map(f=>({...f,label:labels[f.name]??f.label,options:f.options?.map(([key])=>[key,key==='enabled'?categoryText.enabled:categoryText.disabled] as [string,string])}))
+        return <ResourceTable schema={{...schema,fields}} user={user} title={resourceTitle(item?.label&&item.label!=='分类管理'?item.label:categoryText.menu)}/>
+    }
+    return <ResourceTable schema={item?.personal_tasks?{...schema,fields:taskFields(schema.fields)}:schema} user={user}
         title={item?.personal_tasks?listTitles.tasks:item?resourceTitle(item.label):rowText.records}/>
 }
 
@@ -917,7 +975,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
-                ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
+                ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :

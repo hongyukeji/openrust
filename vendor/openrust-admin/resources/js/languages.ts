@@ -86,6 +86,30 @@ const menus: Record<Language,MenuLabels> = {
 const paths = ['roles','roles','menus','media','organization','audit','notifications','settings']
 const [roles,members,menu,media,organization,audit,notifications,settings] = menus[language]
 export const sections = {roles,members,menu,media,organization,audit,notifications,settings}
+const hierarchy:Record<Language,[string,string,string,string,string,string]>={
+    'zh-Hans':['组织管理','组织','未归类','顶级分类','新增子分类','上级分类'],
+    'zh-Hant':['組織管理','組織','未分類','頂層分類','新增子分類','上層分類'],
+    en:['Organizations','Organization','Unassigned','Top level','Add subcategory','Parent category'],
+    ja:['組織管理','組織','未分類','最上位','子カテゴリを追加','親カテゴリ'],ko:['조직 관리','조직','미분류','최상위','하위 분류 추가','상위 분류'],
+    fr:['Organisations','Organisation','Non affecté','Racine','Ajouter une sous-catégorie','Catégorie parente'],de:['Organisationen','Organisation','Nicht zugeordnet','Oberste Ebene','Unterkategorie hinzufügen','Übergeordnete Kategorie'],
+    es:['Organizaciones','Organización','Sin asignar','Nivel superior','Añadir subcategoría','Categoría superior'],pt:['Organizações','Organização','Sem atribuição','Raiz','Adicionar subcategoria','Categoria superior'],
+    it:['Organizzazioni','Organizzazione','Non assegnato','Radice','Aggiungi sottocategoria','Categoria superiore'],ru:['Организации','Организация','Без привязки','Верхний уровень','Добавить подкатегорию','Родительская категория'],
+    ar:['إدارة المؤسسات','المؤسسة','غير معين','المستوى الأعلى','إضافة فئة فرعية','الفئة الأصلية'],hi:['संगठन प्रबंधन','संगठन','अनिर्धारित','शीर्ष स्तर','उपश्रेणी जोड़ें','मूल श्रेणी'],
+    id:['Organisasi','Organisasi','Belum ditetapkan','Tingkat atas','Tambah subkategori','Kategori induk'],vi:['Quản lý tổ chức','Tổ chức','Chưa gán','Cấp cao nhất','Thêm danh mục con','Danh mục cha'],
+    th:['จัดการองค์กร','องค์กร','ยังไม่กำหนด','ระดับบนสุด','เพิ่มหมวดหมู่ย่อย','หมวดหมู่หลัก'],tr:['Kuruluşlar','Kuruluş','Atanmamış','Üst düzey','Alt kategori ekle','Üst kategori'],nl:['Organisaties','Organisatie','Niet toegewezen','Hoofdniveau','Subcategorie toevoegen','Bovenliggende categorie'],
+}
+const [companies,company,unassigned,rootCategory,addChild,parentCategory]=hierarchy[language]
+export const treeText={companies,company,unassigned,rootCategory,addChild,parentCategory}
+const categoryLabels:Record<Language,[string,string,string,string,string]>={
+    'zh-Hans':['分类管理','分类名称','说明','停用','启用'],'zh-Hant':['分類管理','分類名稱','說明','停用','啟用'],
+    en:['Categories','Category name','Description','Disabled','Enabled'],ja:['カテゴリ管理','カテゴリ名','説明','無効','有効'],ko:['분류 관리','분류명','설명','비활성','활성'],
+    fr:['Catégories','Catégorie','Description','Désactivée','Activée'],de:['Kategorien','Kategorie','Beschreibung','Inaktiv','Aktiv'],es:['Categorías','Categoría','Descripción','Inactiva','Activa'],
+    pt:['Categorias','Categoria','Descrição','Inativa','Ativa'],it:['Categorie','Categoria','Descrizione','Disattivata','Attivata'],ru:['Категории','Название','Описание','Отключено','Включено'],
+    ar:['الفئات','اسم الفئة','الوصف','معطلة','مفعلة'],hi:['श्रेणियाँ','श्रेणी','विवरण','निष्क्रिय','सक्रिय'],id:['Kategori','Nama kategori','Deskripsi','Nonaktif','Aktif'],
+    vi:['Danh mục','Tên danh mục','Mô tả','Tắt','Bật'],th:['หมวดหมู่','ชื่อหมวดหมู่','รายละเอียด','ปิด','เปิด'],tr:['Kategoriler','Kategori adı','Açıklama','Pasif','Aktif'],nl:['Categorieën','Categorienaam','Beschrijving','Uit','Aan'],
+}
+const [categoryMenu,categoryName,description,disabled,enabled]=categoryLabels[language]
+export const categoryText={menu:categoryMenu,name:categoryName,description,disabled,enabled}
 export function menuLabel(resource:string,label:string) {
     const index = paths.findIndex((path,i) => path === resource && menus['zh-Hans'][i] === label)
     return index === -1 ? label : menus[language][index]

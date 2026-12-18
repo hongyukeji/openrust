@@ -165,6 +165,9 @@ impl ServiceProvider for Fixture {
                 Box::pin(async move { Ok(allowed.into()) })
             });
             for action in ["view_any", "view", "create", "update", "delete"] {
+                gate.define(format!("category.{action}"), |_, _| {
+                    Box::pin(async { Ok(true.into()) })
+                });
                 gate.define(format!("todo.{action}"), |_, _| {
                     Box::pin(async { Ok(true.into()) })
                 });
@@ -421,6 +424,65 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
         .unwrap()
         .assert_ok()
         .assert_json_path("data.id", 7);
+}
+
+#[tokio::test]
+async fn category_branches_move_without_cycles_or_orphans() {
+    let mut app = resource_app::<openrust_admin::Categories, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE categories(id INTEGER PRIMARY KEY,name TEXT,description TEXT,status TEXT,parent_id INTEGER NOT NULL DEFAULT 0)",&[]).await.unwrap();
+    let write = |method: &str, path: &str, data: Value| {
+        http::Request::builder()
+            .method(method)
+            .uri(format!("/service/admin/v1/categories{path}?7"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    };
+    for (name, parent) in [("技术", 0), ("语言", 1), ("Rust", 2), ("教程", 0)] {
+        app.call(write(
+            "POST",
+            "",
+            json!({"name":name,"description":"简介","status":"enabled","parent_id":parent}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(201);
+    }
+    for bad in [1, 3, 99, -1] {
+        app.call(write("PATCH", "/1", json!({"parent_id":bad})))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    app.call(write("DELETE", "/1", json!({})))
+        .await
+        .unwrap()
+        .assert_status(409);
+    app.call(write("PATCH", "/2", json!({"parent_id":4})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(write("DELETE", "/1", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.get("/service/admin/v1/categories?7&tree=1")
+        .await
+        .unwrap()
+        .assert_json_path("data.0.parent_id", 4)
+        .assert_json_path("data.1.parent_id", 2);
 }
 
 #[tokio::test]

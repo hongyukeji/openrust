@@ -10,7 +10,9 @@ use serde_json::json;
 
 #[cfg(feature = "activitylog")]
 mod audit;
+mod categories;
 mod generator;
+pub use categories::Categories;
 mod inspection;
 mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
@@ -28,6 +30,8 @@ pub use page::{Block, Page, register_page};
 pub mod organization;
 #[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
 mod organization_migration;
+#[path = "../database/migrations/2026_12_18_000005_create_admin_organizations.rs"]
+mod organizations_migration;
 mod profile;
 mod relation;
 pub use relation::BelongsTo;
@@ -85,6 +89,8 @@ impl ServiceProvider for AdminServiceProvider {
             self.load_migrations_from(app, suspension_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, todos_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, organizations_migration::ENTRIES)
                 .await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);

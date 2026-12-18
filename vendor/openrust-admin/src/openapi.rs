@@ -137,6 +137,12 @@ pub(super) fn describe<R: Resource>(paths: &mut Value) {
             json!({"type":"integer","minimum":1,"maximum":100}),
         ),
     ];
+    if crate::categories::enabled::<R>() {
+        let mut tree = query("tree", json!({"type":"integer","enum":[1]}));
+        tree["description"] =
+            json!("返回完整分类目录，按 parent_id 组树；忽略分页、筛选和排序参数。");
+        params.push(tree);
+    }
     if R::SEARCH.is_some() {
         params.push(query("search", json!({"type":"string"})));
     }
