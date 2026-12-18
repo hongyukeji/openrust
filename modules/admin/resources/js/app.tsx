@@ -1,5 +1,5 @@
 import { MenuEditor } from './menu-editor'
-import {PageFrame,pagePanels,pageSlots,resolveCatalog,useCatalog} from './catalog'
+import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -905,7 +905,6 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
     const live=navigationFor(menus??[],abilities??[],passwordPath)
-    const catalog=useCatalog()
     const full=abilities?.includes('admin.menus.manage')===true
     const home={resource:'',label:nav.consoleLabel}
     const directory=full?resolveCatalog([home,...live]):[]
@@ -963,7 +962,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         groups.delete(g.name)
         const first=g.sections.flatMap(s=>s.pages).find(p=>p.item)?.item??extra[0]
         const sections=g.sections.map(s=>({type:'group' as const,key:`section:${g.name}:${s.name}`,label:s.name,children:s.pages.map(p=>p.item?link(p.item):{
-            key:p.key,label:<a href={pageUrl(p.key)} className="catalog-planned"><span>{p.label}</span><small>{catalog.pending}</small></a>,
+            key:p.key,label:<a href={pageUrl(p.key)} className="catalog-planned"><span>{p.label}</span><small>{pending}</small></a>,
         })}))
         return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...extra.map(link)]}
     })
@@ -974,14 +973,12 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const brand=<a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
     const sidebar=<>
         {brand}
-        {full&&catalog.trigger(!!desktop&&compact)}
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
             <Menu theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?items.find(item=>item.label===activeGroup)?.children:items}/>
         </ConfigProvider>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
     return <Layout onClick={follow} className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
-        {full&&catalog.view(directory,navigate)}
         {!top&&<Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?64:0} width={220}>
             {desktop&&sidebar}
         </Layout.Sider>}
@@ -989,7 +986,6 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         <div className="workspace">
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
-                {top&&full&&catalog.trigger(true)}
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">

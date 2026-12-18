@@ -121,7 +121,7 @@
 <a id="menu"></a>
 ## 2. 完整菜单树
 
-菜单管理员可从「全部菜单」或 `/admin?menu=all` 查阅完整目录，按名称、目录和编号检索，切换「仅显示已接入」。`modules/admin/resources/pages.json` 为页面清单，`/admin?tab=page-U02` 等编号入口按当前授权跳转业务页或显示只读框架。`GET /api/admin/v1/dashboard/pages` 和 `/dashboard/pages/{page}`（同一 API 前缀）要求 `admin.menus.manage`，返回布局、规划字段、筛选、动作和当前目标。`connected` 只表示入口可达；操作仍由业务 API 判权。普通账号仅展示授权入口。下表是产品目标，不以可预览代替功能交付。
+菜单管理员直接使用三级导航和顶栏搜索。`modules/admin/resources/pages.json` 为页面清单，`/admin?tab=page-U02` 等编号入口按当前授权跳转业务页或显示只读框架。`GET /api/admin/v1/dashboard/pages` 和 `/dashboard/pages/{page}`（同一 API 前缀）要求 `admin.menus.manage`，返回布局、规划字段、筛选、动作和当前目标。`connected` 只表示入口可达；操作仍由业务 API 判权。普通账号仅展示授权入口。下表是产品目标，不以可预览代替功能交付。
 
 每行是「一级 → 二级 → 三级叶页」。二级为目录，可折叠；无可见叶页时连同父目录隐藏。三级进入页面，新增、编辑、详情、回收站及抽屉属于该页，不再复制成菜单。默认均为 D，B 仅展示登记的业务。没有业务时是六个一级业务入口，有内容时是七个。菜单名可改，页面标识和深链保持稳定。
 
