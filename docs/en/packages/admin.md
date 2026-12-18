@@ -67,6 +67,8 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 ## Navigation and theme {#navigation}
 
+The bell opens your inbox. The account menu contains your profile, password, recent activity, preferences and sign-out, subject to availability and permissions. Set `"personal_pages": ["todos"]` in the `admin` configuration to put a registered personal task resource in this menu. `GET /menus` marks visible personal items with `personal: true`. The host controls placement. This setting neither grants access nor scopes records. Restrict reads and writes to the current user in the resource.
+
 Drag groups or resources in the menu tree to reorder them. You can also select a resource and move it with the arrow buttons. Save after changing a label or group. Clear the group to restore the default grouping. Child pages such as Permissions and Positions follow their parent resource. Choose a sidebar, top menu or mixed layout in Preferences. The tab menu lets you pin the current page or close other unpinned tabs.
 
 Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.

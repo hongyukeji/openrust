@@ -67,14 +67,14 @@ export function Mark() {
 
 const icons:Record<string,typeof DashboardOutlined> = {
     '@system':MonitorOutlined,'@cache':MonitorOutlined,'@routes':CodeOutlined,'@packages':CodeOutlined,
-    '@profile':UserOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
+    '@profile':UserOutlined,'@recent':HistoryOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
     todos:CheckSquareOutlined,categories:FolderOpenOutlined,tags:TagsOutlined,
     '':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
 export function Icon({name}:{name:string}) {
     const Glyph = icons[name] ?? AppstoreOutlined
     return <Glyph/>
 }
-export type MenuItem = {resource:string;label:string;group?:string}
+export type MenuItem = {resource:string;label:string;group?:string;personal?:boolean}
 export type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
 export function eventTitle(event:string, menus:MenuItem[]) {
     const parts = event.replace(/^admin\.api\./,'').split('.')

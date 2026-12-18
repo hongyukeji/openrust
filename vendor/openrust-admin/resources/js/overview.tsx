@@ -32,7 +32,7 @@ function Donut({chart}:{chart:Distribution}) {
 
 export function Overview({navigation,name,request,link,unread,total,reload,statsOnly,favorites}:Props & {statsOnly:boolean;favorites:string[]}) {
     const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
-        ...navigation.filter(item=>!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
+        ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
     const [data,setData]=useState<DashboardData>()
     const [chart,setChart]=useState<Distribution>()
     const [entries,setEntries]=useState<Entry[]>([])

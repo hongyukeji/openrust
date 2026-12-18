@@ -375,11 +375,12 @@ function ChangePassword({path}:{path:string}) {
     </Card>
 }
 
-function AccountMenu({user,passwordPath}:{user?:Account;passwordPath?:string}) {
+function AccountMenu({user,passwordPath,items}:{user?:Account;passwordPath?:string;items:MenuItem[]}) {
     const {message}=App.useApp()
     return <Dropdown trigger={['click']} menu={{items:[
         {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
         passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
+        ...items.map(item=>({key:`personal:${item.resource}`,icon:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})),
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
         {type:'divider'},
         {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
@@ -852,8 +853,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     }
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
-    const personal=(key:string)=>key==='@profile'||key==='@password'||key==='@preferences'
-    const activeGroup=personal(resource)?text.home:current?.group??text.home
+    const accountItems=navigation.filter(item=>item.personal&&!['@profile','@password','@preferences','notifications'].includes(item.resource))
+    const activeGroup=current?.personal?text.home:current?.group??text.home
     const [expanded,setExpanded]=useState<string[]>([])
     React.useLayoutEffect(()=>{
         if(!menus||!abilities)return
@@ -862,7 +863,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     },[activeGroup,desktop,compact,!!menus,!!abilities])
     const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
     for(const item of navigation){
-        if(personal(item.resource))continue
+        if(item.personal)continue
         const group=item.group??nav.content
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(item)
@@ -892,7 +893,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
-                    <AccountMenu user={profile} passwordPath={passwordPath}/>
+                    <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
                 </div>
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
@@ -900,7 +901,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {current && !inspector && !['@preferences','@profile','@password','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus} reload={loadMenus}/> : <Spin/> :
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :

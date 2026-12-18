@@ -1417,6 +1417,24 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_json_path("data", expected_menus(layout["items"].clone(), 3));
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    config
+        .set(
+            "admin.personal_pages",
+            json!(["reports", "roles", "missing"]),
+        )
+        .unwrap();
+    let mut personal = layout["items"].clone();
+    personal[0]["personal"] = json!(true);
+    app.call(admin.request("GET", "menus", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data", expected_menus(personal, 3));
+    config.set("admin.personal_pages", json!([])).unwrap();
     app.call(admin.request(
         "PUT",
         "menus",

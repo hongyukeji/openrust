@@ -3,7 +3,7 @@ use openrust::{
     contracts::validation::Validator as _,
     database::{Value, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    support::facades::{Db, Validator},
+    support::facades::{Config, Db, Validator},
     validation::{Data, RuleSet},
 };
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ struct Item {
     label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    personal: bool,
 }
 
 pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -42,6 +44,7 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                         resource,
                         label,
                         group,
+                        personal: false,
                     });
                 }
                 _ => {}
@@ -51,7 +54,17 @@ pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             resource,
             label,
             group: None,
+            personal: false,
         }));
+        // 位置由宿主指定，只标记已经获准显示的页面，保存菜单时不采纳客户端的位置声明。
+        let configured = Config::get("admin.personal_pages")?.unwrap_or_default();
+        for item in &mut items {
+            item.personal = item.resource == "notifications"
+                || (crate::resource::valid_path(&item.resource)
+                    && configured
+                        .as_array()
+                        .is_some_and(|keys| keys.iter().any(|key| key == &item.resource)));
+        }
         Response::json(StatusCode::OK, ApiResult::success(items))
     })
 }

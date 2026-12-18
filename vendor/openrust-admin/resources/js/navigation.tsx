@@ -79,7 +79,9 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         const group=groupOf(item)
         const add=(resource:string,label:string)=>list.push({resource,label,group})
         const label=menuLabel(key,item.label)
-        if(key==='roles'){
+        if(item.personal||key==='notifications'){
+            list.push({resource:key,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
+        } else if(key==='roles'){
             if(abilities.includes('admin.users.manage'))add('@members',admins)
             if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}
         } else if(key==='organization'){
@@ -87,7 +89,7 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
             add('@positions',positions);add('@assignments',directoryText.assignments)
         } else {
             if(key==='audit'){
-                list.push({resource:'@recent',label:ui.recent,group:text.home})
+                list.push({resource:'@recent',label:ui.recent,group:text.profile,personal:true})
                 add('@logins',ui.logins)
             }
             const standard=key==='menus'?sections.menu:sections[key as keyof typeof sections]
@@ -95,9 +97,9 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         }
     }
     list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
-    list.push({resource:'@profile',label:personalInfo,group:text.profile})
-    if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile})
-    list.push({resource:'@preferences',label:preferences,group:text.profile})
+    list.push({resource:'@profile',label:personalInfo,group:text.profile,personal:true})
+    if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile,personal:true})
+    list.push({resource:'@preferences',label:preferences,group:text.profile,personal:true})
     return list
 }
 
