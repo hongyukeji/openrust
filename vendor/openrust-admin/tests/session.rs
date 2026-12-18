@@ -221,6 +221,9 @@ async fn create_admin_is_atomic_and_supports_session_login() {
         .unwrap()
         .connection(None)
         .unwrap();
+    db.statement("ALTER TABLE users ADD COLUMN created_at TEXT", &[])
+        .await
+        .unwrap();
     app.app()
         .command("admin:user --create -n")
         .await
@@ -271,6 +274,13 @@ async fn create_admin_is_atomic_and_supports_session_login() {
         );
     }
     let editor = Client::login(&mut app, "editor@example.test").await;
+    let created = db
+        .table("users")
+        .r#where("id", "=", 2)
+        .pluck::<String>("created_at")
+        .await
+        .unwrap();
+    assert!(!created[0].is_empty());
     app.call(editor.request("GET", "roles", json!({})))
         .await
         .unwrap()
@@ -928,6 +938,10 @@ async fn account_creation_commits_with_role_and_limits_profile_edits() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;
     let path = "roles/members";
+    app.call(admin.request("GET", "roles/members?sort=created_at", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
     for (name, abilities) in [
         ("成员专员", json!(["admin.access", "admin.users.manage"])),
         ("无准入", json!(["report.view_any"])),

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 02.01 成员创建时间与排序
+
+从 `de5e7b9ea` 接续。后台和 `admin:user --create` 在建号事务之前读取宿主列，按存在的时间戳列写数据库当前时间。目录支持 `sort=created_at`、`sort=-created_at`，空值最后，同值按编号，缺列宿主拒绝时间排序。原站旧账号无时间时显示“—”，不回填推测值。
+
+macOS 下 `tests/admin_databases.py` 首次 PostgreSQL 排序返回 500，隔离库复现不排序也失败，定位 `created_at` 按文本列解码失败。改用驱动原生 `Value` 后 SQLite、MySQL、PostgreSQL 均通过新建时间、空值排序、非法排序和跨进程回归。工作区格式及严格 Clippy，扩展 `excel,settings,activitylog` 完整与纯 API 严格 Clippy 和测试（27、26 项通过，各忽略 3 个预览），前端生产构建、三语正文、站点构建、浏览器和章节检查通过。
+
+`18889` 独立 SQLite 夹具含 2024 年记录、新建成员及空时间。Chromium 点击表头升降序、刷新、390px 抽屉读取时间均通过。更新 `18888` 后使用原账号核对表头及旧记录空值，11 张业务表旧记录保留。未复跑 Windows 和 Linux。下一项继续 02.01 密码重置与设备会话撤销。
+
 ## 2026-12-18 01.03、02.01 官方菜单间距与管理员列表
 
 从 `f2c1f9ae0` 接续。核对 Ant Design Pro 6.0.3 仓库的 MIT 许可、`config/defaultSettings.ts` 和 `src/pages/table-list/index.tsx`。官方示例使用 Umi Max，当前 Vite 宿主直接用已锁定 Pro Components 3.0.0 的 ProTable；侧栏按该版本 `layout/components/SiderMenu/style/menu.js` 的 `token.marginXS` 配置 Ant Design Menu。尚未整体切换 ProLayout。

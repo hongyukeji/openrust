@@ -45,6 +45,8 @@ cargo build --locked
 
 成員清單支援組合篩選。`GET /roles/members?status=granted&role=2` 在分頁前依狀態與可指派的角色編號篩選。`status` 可為 `granted`（角色授予 `admin.access`）、`unassigned`（角色未授予存取權）或 `suspended`（已停用，優先於角色）。每筆記錄傳回同名欄位。清單反映後台角色授權，實際請求仍由應用程式的 Gate 決定。
 
+若 `users` 資料表有 `created_at` 欄位，成員清單傳回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 依建立時間遞增或遞減排序。時間為空的帳號排在末尾，相同時間依編號遞增排序。`admin:user --create` 和後台新增成員時以資料庫目前時間填入既有的 `created_at` 和 `updated_at` 欄位。
+
 使用標準 `users` 工作階段時，內建管理員可在「管理員管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
 
 在「管理員管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。

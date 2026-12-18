@@ -4,7 +4,7 @@ use openrust::{
     database::{Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::{App, Config, Db, Hash, Validator},
+    support::facades::{App, Config, Db, Hash, Schema, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
@@ -104,18 +104,25 @@ pub(super) async fn user_page(
     request: &mut Request,
     query: openrust::database::query::Builder<'_>,
 ) -> Result<Response, HttpError> {
-    let (users, meta) = page_users(request, query).await?;
+    let (users, meta) = page_users(request, query, false).await?;
     let items: Vec<_> = users
         .into_iter()
-        .map(|(id, name)| json!({"id":id,"name":name}))
+        .map(|user| json!({"id":user.id,"name":user.name}))
         .collect();
     Response::json(StatusCode::OK, ApiResult::success(items).with_meta(meta))
+}
+
+struct MemberRow {
+    id: i64,
+    name: String,
+    created_at: Option<String>,
 }
 
 async fn page_users(
     request: &mut Request,
     mut query: openrust::database::query::Builder<'_>,
-) -> Result<(Vec<(i64, String)>, openrust::http::PageMeta), HttpError> {
+    timestamps: bool,
+) -> Result<(Vec<MemberRow>, openrust::http::PageMeta), HttpError> {
     let page = match request.query(Some("page"))? {
         None => 1,
         Some(value) => value
@@ -136,8 +143,12 @@ async fn page_users(
         };
     }
     let total = query.clone_query().count_column("*").await?;
+    let mut columns = vec!["users.id", "users.name"];
+    if timestamps {
+        columns.push("users.created_at");
+    }
     let rows = query
-        .select(["users.id", "users.name"])
+        .select(columns)
         .order_by_column("users.id", "asc")
         .offset((page - 1) * 20)
         .limit(20)
@@ -145,7 +156,20 @@ async fn page_users(
         .await?;
     let mut users = Vec::new();
     for row in rows {
-        users.push((row.try_get::<i64>("id")?, row.try_get::<String>("name")?));
+        users.push(MemberRow {
+            id: row.try_get("id")?,
+            name: row.try_get("name")?,
+            created_at: if timestamps {
+                // PostgreSQL 时间戳按驱动原生类型解码，不能按文本列读取。
+                match row.try_get::<openrust::database::Value>("created_at")? {
+                    openrust::database::Value::Text(value) => Some(value),
+                    openrust::database::Value::Null => None,
+                    _ => return Err(openrust::abort(500).into()),
+                }
+            } else {
+                None
+            },
+        });
     }
     Ok((
         users,
@@ -342,6 +366,9 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         if name.is_empty() {
             return Err(openrust::abort(422).into());
         }
+        let values = super::roles::new_user_values()
+            .await?
+            .set("name", name.to_owned());
         // 先检查内置管理员身份，避免委派成员专员触发高成本哈希。
         let mut tx = Db::begin_transaction().await?;
         if !administrator(&mut tx, actor).await? {
@@ -357,13 +384,7 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         {
             return Err(openrust::abort(422).into());
         }
-        let values = account_values(
-            &mut tx,
-            None,
-            &input,
-            Values::new().set("name", name.to_owned()),
-        )
-        .await?;
+        let values = account_values(&mut tx, None, &input, values).await?;
         let password = input["password"]
             .as_str()
             .ok_or_else(|| openrust::abort(422))?;
@@ -505,16 +526,24 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 _ => return Err(openrust::abort(422).into()),
             };
         }
-        let (users, meta) = page_users(request, query).await?;
+        let timestamps = Schema::has_column("users", "created_at").await?;
+        if let Some(sort) = request.query(Some("sort"))? {
+            let direction = match sort.as_str() {
+                Some("created_at") if timestamps => "asc",
+                Some("-created_at") if timestamps => "desc",
+                _ => return Err(openrust::abort(422).into()),
+            };
+            query = query
+                .order_by_raw("CASE WHEN created_at IS NULL THEN 1 ELSE 0 END", vec![])
+                .order_by_column("users.created_at", direction);
+        }
+        let (users, meta) = page_users(request, query, timestamps).await?;
         // 只批量读取当前页关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
         let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
         if !users.is_empty() && !roles.is_empty() {
             for row in Db::table("admin_role_users")?
                 .select(["user_id", "role_id"])
-                .where_in(
-                    "user_id",
-                    users.iter().map(|(id, _)| (*id).into()).collect(),
-                )
+                .where_in("user_id", users.iter().map(|user| user.id.into()).collect())
                 .order_by_column("role_id", "asc")
                 .get_rows()
                 .await?
@@ -528,7 +557,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 }
             }
         }
-        let mut ids: Vec<_> = users.iter().map(|(id, _)| (*id).into()).collect();
+        let mut ids: Vec<_> = users.iter().map(|user| user.id.into()).collect();
         ids.push(actor.into());
         let admins = Db::table("admin_role_users")?
             .join_columns(
@@ -589,19 +618,20 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 accounts.insert(row.try_get::<i64>("id")?, account);
             }
         }
-        let items: Vec<_> = users.into_iter().map(|(id,name)|{
+        let items: Vec<_> = users.into_iter().map(|MemberRow{id,name,created_at}|{
             let status=if suspended.contains(&id){"suspended"}else if granted.contains(&id){"granted"}else{"unassigned"};
             let mut item=json!({
                 "status":status,
                 "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
                 "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
+            if timestamps {item["created_at"]=json!(created_at);}
             if let Some(account)=accounts.remove(&id){item["email"]=account["email"].clone();for &field in &fields {item[field]=account[field].clone();}}
             item
         }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields,"has_created_at":timestamps})).with_meta(meta),
         )
     })
 }

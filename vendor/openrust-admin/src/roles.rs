@@ -5,11 +5,14 @@ use openrust::{
     contracts::{
         container::Container as _, foundation::Application as _, validation::Validator as _,
     },
-    database::{DatabaseError, DatabaseManager, Value, query::Values},
+    database::{
+        DatabaseError, DatabaseManager, Value,
+        query::{Expression, Values},
+    },
     foundation::Application,
     support::{
         ProviderResult,
-        facades::{App, Artisan, Db, Hash, Validator},
+        facades::{App, Artisan, Db, Hash, Schema, Validator},
     },
     validation::{Data, RuleSet},
 };
@@ -108,6 +111,18 @@ pub fn commands() -> Result<(), ConsoleError> {
     Artisan::add(Box::new(Grant(CommandDefinition::new(syntax))))
 }
 
+// 宿主可省略时间戳列。先读取表结构，再开启建号事务，兼容单连接池。
+pub(super) async fn new_user_values() -> Result<Values, DatabaseError> {
+    let columns = Schema::get_column_listing("users").await?;
+    let mut values = Values::new();
+    for key in ["created_at", "updated_at"] {
+        if columns.iter().any(|name| name == key) {
+            values = values.set(key, Expression::new("CURRENT_TIMESTAMP"));
+        }
+    }
+    Ok(values)
+}
+
 enum Account {
     Existing(i64),
     New {
@@ -203,6 +218,13 @@ impl ArtisanCommand for Grant {
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?
                 .names();
+            let values = if matches!(account, Account::New { .. }) {
+                new_user_values()
+                    .await
+                    .map_err(|e| ConsoleError::new(e.to_string()))?
+            } else {
+                Values::new()
+            };
             let id = db
                 .transaction(async |tx| {
                     let id = match account {
@@ -242,7 +264,7 @@ impl ArtisanCommand for Grant {
                             }
                             tx.table("users")
                                 .insert_get_id(
-                                    Values::new()
+                                    values
                                         .set("name", name)
                                         .set("email", email)
                                         .set("password", hash),

@@ -124,23 +124,27 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
 type Identifier = 'username'|'phone'
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean}
 const accessLabels:Record<typeof language,[string,string]>={
     'zh-Hans':['已授权','未授权'],'zh-Hant':['已授權','未授權'],en:['Granted','Not granted'],ja:['許可済み','未許可'],ko:['허용됨','미허용'],
     fr:['Autorisé','Non autorisé'],de:['Erteilt','Nicht erteilt'],es:['Concedido','Sin conceder'],pt:['Concedido','Não concedido'],it:['Concesso','Non concesso'],
     ru:['Разрешено','Нет доступа'],ar:['مصرح','غير مصرح'],hi:['अनुमति प्राप्त','अनुमति नहीं'],id:['Diizinkan','Belum diizinkan'],
     vi:['Đã cấp','Chưa cấp'],th:['อนุญาตแล้ว','ยังไม่อนุญาต'],tr:['İzin verildi','İzin verilmedi'],nl:['Toegekend','Niet toegekend'],
 }
-type MemberQuery={page:number;search:string;role?:string;status?:string}
+const createdLabels:Record<typeof language,string>={
+    'zh-Hans':'创建时间','zh-Hant':'建立時間',en:'Created at',ja:'作成日時',ko:'생성 일시',fr:'Créé le',de:'Erstellt am',es:'Fecha de creación',pt:'Criado em',
+    it:'Data di creazione',ru:'Дата создания',ar:'تاريخ الإنشاء',hi:'बनाने का समय',id:'Dibuat pada',vi:'Ngày tạo',th:'วันที่สร้าง',tr:'Oluşturulma tarihi',nl:'Aangemaakt op',
+}
+type MemberQuery={page:number;search:string;role?:string;status?:string;sort?:string}
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
 }
 function memberQuery():MemberQuery {
     const params=new URLSearchParams(location.search)
-    return {page:Number(params.get('page'))||1,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined}
+    return {page:Number(params.get('page'))||1,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
 }
-type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[]}
+type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
 export function MemberDirectory({request}:{request:Request}) {
     const {message}=App.useApp()
@@ -162,8 +166,9 @@ export function MemberDirectory({request}:{request:Request}) {
         if(query.search)params.set('search',query.search)
         if(query.role)params.set('role',query.role)
         if(query.status)params.set('status',query.status)
+        if(query.sort)params.set('sort',query.sort)
         const url=new URL(location.href)
-        for(const key of ['search','role','status','page']){
+        for(const key of ['search','role','status','page','sort']){
             const value=params.get(key)
             if(value&&!(key==='page'&&value==='1'))url.searchParams.set(key,value)
             else url.searchParams.delete(key)
@@ -233,11 +238,18 @@ export function MemberDirectory({request}:{request:Request}) {
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
             headerTitle={sections.members}
+            onChange={(_,__,sorter,extra)=>{
+                if(extra.action!=='sort'||Array.isArray(sorter))return
+                const sort=sorter.order==='descend'?'-created_at':sorter.order==='ascend'?'created_at':undefined
+                setQuery({...query,sort,page:1})
+            }}
             pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
             columns={[
                 {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
                 {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:moduleText.status,dataIndex:'status',responsive:['md'],render:(_,row)=>badge(row)},
+                {title:createdLabels[language],dataIndex:'created_at',responsive:['lg'],hideInTable:!result?.has_created_at,sorter:true,
+                    sortOrder:query.sort==='-created_at'?'descend':query.sort==='created_at'?'ascend':null,render:(_,row)=>row.created_at||'—'},
                 {title:rowText.actions,key:'actions',valueType:'option',width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
@@ -255,7 +267,7 @@ export function MemberDirectory({request}:{request:Request}) {
                 </>}
                 <Form.Item><Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button></Form.Item>
             </Form>}
-            {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small></div></div>
+            {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small>{result?.has_created_at&&<small>{createdLabels[language]} · {user.created_at||'—'}</small>}</div></div>
             {user.can_suspend&&<div className="member-role">
                 <span>{directoryLabels.access}</span>
                 <Popconfirm title={user.suspended?resume:suspend} description={`${user.name} · ID ${user.id}`} okButtonProps={{danger:!user.suspended}} onConfirm={()=>toggleAccess(user)}>

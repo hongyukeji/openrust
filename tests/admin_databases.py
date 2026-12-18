@@ -108,6 +108,12 @@ def run(root, binary, driver):
         account = dict(name='新成员', email='new@example.test', role_id=role,
                        password='admin-session-fixture', password_confirmation='admin-session-fixture')
         member = client.call('roles/members', 'POST', account, 201)['data']['id']
+        assert sql('SELECT COUNT(*) FROM users WHERE created_at IS NOT NULL AND updated_at IS NOT NULL') == ['1']
+        for sort in ['created_at', '-created_at']:
+            directory = client.call('roles/members?sort=' + sort)['data']
+            assert directory['has_created_at'] and directory['items'][0]['id'] == member
+            assert directory['items'][0]['created_at'] and directory['items'][1]['created_at'] is None
+        client.call('roles/members?sort=password', expected=422)
         client.call('roles/members', 'POST', account, 409)
         created = Client(second, 'new', '/api')
         client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)
