@@ -112,8 +112,29 @@ async fn native_process_wait_does_not_wait_for_background_descendants() {
 }
 
 #[cfg(unix)]
+#[test]
+fn native_process_logs_only_program_and_exit_status() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "native_process_log_subscriber_fixture",
+            "--ignored",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[cfg(unix)]
 #[tokio::test]
-async fn native_process_logs_only_program_and_exit_status() {
+#[ignore = "由原生进程日志测试在独立 tracing 注册表中启动"]
+async fn native_process_log_subscriber_fixture() {
     use openrust::{process, testing::TestApp};
     use std::{
         fmt::Debug,
@@ -288,6 +309,51 @@ async fn native_quiet_process_observes_output_and_idle_timeout() {
             assert!(timeout.is_idle());
             assert_eq!(timeout.timeout(), std::time::Duration::from_secs(1));
             assert!(timeout.result().output_bytes().is_empty());
+        })
+        .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn native_run_and_quiet_start_drain_both_pipes_under_load() {
+    use openrust::{
+        process::{OutputKind, Process},
+        testing::TestApp,
+    };
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    const BYTES: usize = 1_048_576;
+    let command = format!("head -c {BYTES} /dev/zero & head -c {BYTES} /dev/zero >&2 & wait");
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let full = Process::shell(&command).run().await.unwrap();
+            assert!(full.successful());
+            assert_eq!(full.output_bytes().len(), BYTES);
+            assert_eq!(full.error_output_bytes().len(), BYTES);
+
+            let counts = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+            let observed = counts.clone();
+            let result = Process::shell(&command)
+                .quietly()
+                .on_output(move |output| {
+                    let index = usize::from(output.kind() == OutputKind::Stderr);
+                    observed[index].fetch_add(output.bytes().len(), Ordering::Relaxed);
+                })
+                .start()
+                .unwrap()
+                .wait()
+                .await
+                .unwrap();
+            assert!(result.successful());
+            assert!(result.output_bytes().is_empty());
+            assert!(result.error_output_bytes().is_empty());
+            assert_eq!(counts[0].load(Ordering::Relaxed), BYTES);
+            assert_eq!(counts[1].load(Ordering::Relaxed), BYTES);
         })
         .await;
 }
@@ -1167,6 +1233,8 @@ mod unix {
         );
         assert!(process.running());
         assert_eq!(process.latest_error_output(), b"ready");
+        assert!(process.latest_error_output().is_empty());
+        assert_eq!(process.error_output(), b"ready");
 
         assert!(
             tokio::time::timeout(Duration::from_millis(15), process.wait_until(|_, _| false))

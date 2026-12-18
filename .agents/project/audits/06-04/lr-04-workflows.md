@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 原生进程与工厂读取
+
+macOS、Rust 1.100.0，`openrust-framework --test processes` 33 项通过，独立日志夹具由父测试运行。`Process::run` 同时收齐标准输出和标准错误各 1 MiB，`quietly().on_output().start()` 仍逐块交付同样的字节总量，最终结果不保留正文。重复读取工厂的增量输出不重放，完整错误流可继续读取。同期复验总超时的部分结果、管道继承、取消和超时终止进程组、后台进程存活及日志脱敏。
+
+macOS 的 `sigaddset` 未拒绝编号 0，原生 `RunningProcess::signal` 现在显式拒绝非正编号，正常 `SIGUSR1` 仍可送达。日志断言在全量并行用例中曾漏录事件，改为由独立测试进程捕获，避免同进程的其他测试共享 tracing 注册表。
+
 ## 2026-12-18 签名恢复、冻结时钟和持久上下文
 
 macOS、Rust 1.100.0。内存与 SQLite 的 `workflow_signed_resume_link` 两项通过。隔离 MySQL 8.4.13、PostgreSQL 18.7 各运行 `database_workflow_signed_resume_links` 和 `database_workflow_is_advanced_by_artisan_worker`，各两项通过。HTTP 签名恢复覆盖 GET、POST、自定义响应、类型错误、参数篡改、重复签名、禁止 HEAD、终态重投；冻结时钟恰好到期仍可校验，下一秒返回 403。数据库场景从顶层 `workflow::DatabaseStore` 独立读回 HTTP 恢复后的结果。

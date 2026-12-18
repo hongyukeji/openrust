@@ -68,11 +68,12 @@ impl RunningProcess {
     pub fn signal(&self, signal: crate::console::Signal) -> Result<()> {
         let number = signal.number();
         // sigaddset 验证系统支持的信号编号，且仅写入本地集合。
-        let valid = unsafe {
-            let mut set = std::mem::zeroed();
-            libc::sigemptyset(&mut set);
-            libc::sigaddset(&mut set, number) == 0
-        };
+        let valid = number > 0
+            && unsafe {
+                let mut set = std::mem::zeroed();
+                libc::sigemptyset(&mut set);
+                libc::sigaddset(&mut set, number) == 0
+            };
         if !valid {
             return Err(
                 std::io::Error::new(std::io::ErrorKind::InvalidInput, "无效的进程信号").into(),
