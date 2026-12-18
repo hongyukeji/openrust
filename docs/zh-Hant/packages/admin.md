@@ -45,6 +45,8 @@ cargo build --locked
 
 「使用者分組」與使用者管理共用 `admin.users.manage`。執行 `./artisan migrate` 後，向 `POST /roles/groups` 提交 `{"name":"編輯部","code":"editors","enabled":true}`，可附加 `description`。識別碼僅接受 1～64 位英文字母、數字、底線或短橫線，統一儲存為小寫。用 `GET /roles/groups` 查看人數，向 `/roles/groups/{record}` 傳送 `PUT` 更新或 `DELETE` 刪除空組。查詢組內成員與候選人用 `GET /roles/groups/{record}/members` 與 `GET /roles/groups/{record}/candidates`，支援 `search`、`page` 和 `per_page`。向成員位址傳送 `PUT` 加入或 `DELETE` 移出，本文 `{"ids":[1,2]}`，每批最多 100 個不重複的使用者編號，整批成功或回滾。停用後只可移出。分組不授予角色或後台存取權。
 
+用 `GET /roles/groups?member_id=2` 查詢成員所屬分組，人數仍為各組總人數。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可整批遷移成員。來源組可停用，目標必須是另一個啟用組。成員已移出、已在目標組或目標已停用時回傳 409，整批回滾。稽核記錄來源 `record`、目標 `destination` 和遷移成功的 `ids`。
+
 資源可宣告 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。該欄須為唯讀的宿主使用者編號，新增和匯入時由伺服器填入目前使用者。先執行 `./artisan migrate`。具有 `admin.roles.manage` 的內建管理員可在「資料權限」依一般角色、資源、讀寫分別設定。`GET /roles/scopes` 傳回已登記資源、角色、部門及規則；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 為 `read` 或 `write`；`mode` 可選 `all`、`department_tree`、`selected`（指定部門）、`own`（本人）、`department`（同部門，無任職為空）或 `inherit`（刪除此限制），非指定模式傳空陣列。多角色取符合規則的聯集，無符合規則時沿用業務規則。規則始終與 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 僅預覽角色規則允許的擁有者，不授予業務存取權。
 
 `department_tree`（本部門及下級）從使用者目前的所有任職部門向下展開，限同一組織，調職和分支移動後重新查詢即生效。無任職時此規則不符合任何人。`GET /roles/scopes` 的 `department_tree` 表示驅動程式是否支援（SQL Server 不支援）。`selected` 僅含明確勾選的部門。`all` 明確允許資源自身範圍內的全部擁有者，在多角色聯集中覆蓋其他角色限制；`inherit` 則只移除目前規則。兩者都不會繞過資源授權。儲存時建議附上 `"original":{"mode":"selected","departments":[3]}`（無規則時用 `inherit` 和空陣列）；若模式或部門集合已變更則回傳 409，重新整理核對後再儲存。

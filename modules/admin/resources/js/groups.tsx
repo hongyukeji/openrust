@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react'
-import {Alert,App,Button,Card,Drawer,Form,Input,Modal,Popconfirm,Segmented,Space,Switch,Table,Tag} from 'antd'
+import {Alert,App,Button,Card,Drawer,Form,Input,Modal,Popconfirm,Segmented,Select,Space,Switch,Table,Tag} from 'antd'
 import {language,rowText,sections,text} from './languages'
 import type {Request} from './roles'
 
 type Group={id:number;name:string;code:string;description:string;enabled:boolean;members:number}
 type User={id:number;name:string}
 const base='roles/groups'
+const [memberId,move,target,moveNote]=language==='zh-Hans'?['成员 ID','迁移成员','目标分组','如果任一成员已在目标组，整批取消。']:language==='zh-Hant'?['成員 ID','遷移成員','目標分組','如果任一成員已在目標組，整批取消。']:['Member ID','Move members','Destination group','If any member already belongs to the destination, nobody moves.']
 const [name,code,description,enabled,disabled,attach,detach,search,conflict,all,note]=language==='zh-Hans'?
     ['分组名称','标识','说明','启用','停用','加入成员','移出成员','姓名或 ID','标识冲突或成员已变更，请刷新后重试','全部','分组不授予后台权限。停用后仍可移出成员，清空成员后可删除分组。']:language==='zh-Hant'?
     ['分組名稱','識別碼','說明','啟用','停用','加入成員','移出成員','姓名或 ID','識別碼衝突或成員已變更，請重新整理','全部','分組不授予後台權限。停用後仍可移出成員，清空成員後可刪除分組。']:
@@ -21,13 +22,15 @@ export function UserGroups({request}:{request:Request}){
     const [editing,edit]=useState<Partial<Group>>()
     const [group,open]=useState<Group>()
     const [query,filter]=useState('')
+    const [member,setMember]=useState('')
     const [status,setStatus]=useState(all)
     useEffect(()=>{
         let active=true
         setError('')
-        request<Group[]>(base).then(r=>{if(active)setGroups(r.data)}).catch(e=>{if(active)setError(failure(e))})
+        setGroups(undefined)
+        request<Group[]>(member?`${base}?member_id=${encodeURIComponent(member)}`:base).then(r=>{if(active)setGroups(r.data)}).catch(e=>{if(active)setError(failure(e))})
         return ()=>{active=false}
-    },[revision])
+    },[revision,member])
     async function save(id?:number,values?:Partial<Group>){
         setBusy(true)
         try{
@@ -39,6 +42,7 @@ export function UserGroups({request}:{request:Request}){
     return <Card className="user-groups">
         <Space wrap style={{marginBottom:16}}>
             <Input allowClear placeholder={`${name} / ${code}`} onChange={e=>filter(e.target.value)}/>
+            <Input.Search allowClear inputMode="numeric" maxLength={19} placeholder={memberId} onSearch={v=>setMember(v.trim())}/>
             <Segmented options={[all,enabled,disabled]} value={status} onChange={setStatus}/>
             <Button type="primary" onClick={()=>edit({enabled:true})}>{rowText.create}</Button>
             <Button onClick={()=>refresh(n=>n+1)}>{text.refresh}</Button>
@@ -65,6 +69,8 @@ export function UserGroups({request}:{request:Request}){
 }
 
 function Members({group,request,close,changed}:{group:Group;request:Request;close:()=>void;changed:()=>void}){
+    const [targets,setTargets]=useState<Group[]>([])
+    const [destination,setDestination]=useState<number>()
     const [adding,setAdding]=useState(false)
     const [term,setTerm]=useState('')
     const [page,setPage]=useState(1)
@@ -85,10 +91,17 @@ function Members({group,request,close,changed}:{group:Group;request:Request;clos
         }).catch(e=>{if(active)setError(failure(e))})
         return ()=>{active=false}
     },[page,term,adding,revision])
-    async function apply(){
+    useEffect(()=>{
+        let active=true
+        setDestination(undefined);setTargets([])
+        if(!adding)request<Group[]>(base).then(r=>{if(active)setTargets(r.data.filter(g=>g.enabled&&g.id!==group.id))}).catch(e=>{if(active)setError(failure(e))})
+        return ()=>{active=false}
+    },[adding,revision,group.id])
+    async function apply(transfer=false){
         setBusy(true)
         try{
-            await request(`${path}/members`,adding?'PUT':'DELETE',{ids:checked})
+            if(transfer)await request(`${path}/transfer/${destination}`,'POST',{ids:checked})
+            else await request(`${path}/members`,adding?'PUT':'DELETE',{ids:checked})
             changed();setPage(1);refresh(n=>n+1)
         }catch(e){setError(failure(e))}finally{setBusy(false)}
     }
@@ -96,7 +109,11 @@ function Members({group,request,close,changed}:{group:Group;request:Request;clos
         <Space wrap style={{marginBottom:16}}>
             <Segmented disabled={busy} value={adding?attach:sections.members} options={group.enabled?[sections.members,attach]:[sections.members]} onChange={v=>{setAdding(v===attach);setPage(1);setTerm('')}}/>
             <Input.Search key={action} allowClear placeholder={search} onSearch={v=>{setTerm(v.trim());setPage(1)}}/>
-            <Popconfirm title={`${action} (${checked.length})`} onConfirm={apply}><Button type="primary" danger={!adding} disabled={!checked.length} loading={busy}>{action} ({checked.length})</Button></Popconfirm>
+            <Popconfirm title={`${action} (${checked.length})`} onConfirm={()=>apply()}><Button type="primary" danger={!adding} disabled={!checked.length} loading={busy}>{action} ({checked.length})</Button></Popconfirm>
+            {!adding&&targets.length>0&&<>
+                <Select aria-label={target} placeholder={target} style={{width:210}} disabled={busy} value={destination} onChange={setDestination} options={targets.map(g=>({value:g.id,label:`${g.name} (${g.code})`}))}/>
+                <Popconfirm title={`${group.name} → ${targets.find(g=>g.id===destination)?.name} (${checked.length})`} description={moveNote} onConfirm={()=>apply(true)}><Button disabled={!destination||!checked.length||busy}>{move}</Button></Popconfirm>
+            </>}
         </Space>
         {error&&<Alert type="error" title={error} action={<Button onClick={()=>refresh(n=>n+1)}>{text.retry}</Button>}/>}
         <Table<User> rowKey="id" loading={busy||(!data&&!error)} dataSource={data?.rows??[]} pagination={{current:page,pageSize:20,total:data?.total,showSizeChanger:false,onChange:setPage}}

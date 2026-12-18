@@ -333,7 +333,27 @@ def run(root, args):
         request(item,200,dict(payload,enabled=False),csrf,'PUT')
         request(members,409,{'ids':[2,999999]},csrf,'DELETE')
         assert json.loads(request(groups))['data'][0]['members']==2
-        request(members,204,{'ids':[1,2]},csrf,'DELETE')
+        team=dict(payload,name='Archive',code='archive',enabled=False)
+        dest=json.loads(request(groups,201,team,csrf))['data']['id']
+        archive=f'{groups}/{dest}'
+        move=f'{item}/transfer/{dest}'
+        request(groups+'?member_id=0',422)
+        request(f'{item}/transfer/{key}',422,{'ids':[1]},csrf)
+        request(move,409,{'ids':[1]},csrf)
+        request(archive,200,dict(team,enabled=True),csrf,'PUT')
+        request(move,409,{'ids':[1,999999]},csrf)
+        request(archive+'/members',204,{'ids':[2]},csrf,'PUT')
+        request(move,409,{'ids':[1,2]},csrf)
+        assert len(json.loads(request(members))['data'])==2
+        assert len(json.loads(request(groups+'?member_id=1'))['data'])==1
+        request(archive+'/members',204,{'ids':[2]},csrf,'DELETE')
+        request(move,204,{'ids':[1,2]},csrf)
+        assert [g['id'] for g in json.loads(request(groups+'?member_id=2'))['data']]==[dest]
+        assert len(json.loads(request(archive+'/members'))['data'])==2
+        with closing(sqlite3.connect(db)) as connection:
+            assert not connection.execute('SELECT 1 FROM admin_role_users WHERE user_id=2').fetchone()
+        transfers=json.loads(request(api+'audit?event=admin.api.groups.transfer'))['data']['items']
+        assert any(r['record']==key and r['destination']==dest and r.get('ids')==[1,2] and r['status']==204 for r in transfers)
         request(members,409,{'ids':[2]},csrf,'PUT')
         request(item,204,None,csrf,'DELETE')
         request(members,404)
@@ -587,6 +607,19 @@ def run(root, args):
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
                 page.reload()
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
+                page.get_by_placeholder('Member ID',exact=True).fill('2')
+                page.get_by_placeholder('Member ID',exact=True).press('Enter')
+                expect(page.locator('.user-groups')).not_to_contain_text('Review team')
+                page.locator('.user-groups tbody tr').filter(has_text='Archive').get_by_role('button').first.click()
+                page.locator('.ant-drawer tbody tr').filter(has_text='Reader').locator('input[type=checkbox]').check()
+                page.locator('.ant-drawer .ant-select').click()
+                page.get_by_text('Review team (review)',exact=True).last.click()
+                page.get_by_role('button',name='Move members',exact=True).click()
+                with page.expect_response(lambda r:'/transfer/' in r.url) as moved:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert moved.value.status==204
+                expect(page.locator('.user-groups')).to_contain_text('Review team')
+                expect(page.locator('.user-groups')).not_to_contain_text('Archive')
                 page.goto(base+'/admin?tab=page-U06')
                 expect(page.locator('.data-scopes')).to_be_visible()
                 if args.module:
@@ -840,6 +873,7 @@ def run(root, args):
         request(dictionaries,403,labels,login['csrf_token'])
         request(groups,403)
         request(groups,403,payload,csrf)
+        request(move,403,{'ids':[1]},csrf)
         assert not json.loads(request(directory+'/U02'))['data']['connected']
         assert not json.loads(request(directory+'/M02'))['data']['connected']
         with closing(sqlite3.connect(db)) as connection, connection:

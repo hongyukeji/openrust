@@ -41,10 +41,70 @@ pub(super) fn routes(r: &mut Router) {
     r.delete(members, change)
         .name("admin.api.groups.detach")
         .can(MANAGE, &[]);
+    r.post("/roles/groups/{record}/transfer/{destination}", transfer)
+        .name("admin.api.groups.transfer")
+        .can(MANAGE, &[]);
 }
 
-fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn transfer(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let source = id(request, "record")?;
+        let destination = id(request, "destination")?;
+        if source == destination {
+            return Err(openrust::abort(422).into());
+        }
+        let ids = openrust_admin::panel::bulk_ids(request).await?;
+        let mut tx = Db::begin_transaction().await?;
+        // 双向迁移按同一顺序锁定两组，复用增减成员、停用和删除的锁。
+        for key in [source.min(destination), source.max(destination)] {
+            let group = tx
+                .table(GROUPS)
+                .r#where("id", "=", key)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or(HttpError::NotFound)?;
+            if key == destination && group.try_get::<i64>("enabled")? == 0 {
+                return Err(openrust::abort(409).into());
+            }
+        }
+        let moved = tx
+            .table(MEMBERS)
+            .r#where("group_id", "=", source)
+            .where_in("user_id", ids.iter().copied().map(Into::into).collect())
+            .update(Values::new().set("group_id", destination))
+            .await
+            .map_err(conflict)?;
+        if moved != ids.len() as u64 {
+            return Err(openrust::abort(409).into());
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(openrust_admin::panel::ActionInfo(
+                "transfer",
+                ids.into_iter().collect(),
+            ));
+        Ok(Response::no_content())
+    })
+}
+
+fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut groups = Db::table(GROUPS)?;
+        if let Some(member) = request.query(Some("member_id"))? {
+            let user = member
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            let mut memberships = Db::table(MEMBERS)?
+                .select(["group_id"])
+                .r#where("user_id", "=", user);
+            groups = groups.where_in_sub("id", &mut memberships)?;
+        }
         let mut counts = BTreeMap::new();
         for row in Db::table(MEMBERS)?
             .select(["group_id"])
@@ -59,7 +119,7 @@ fn index(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             );
         }
         let mut items = vec![];
-        for row in Db::table(GROUPS)?.order_by_desc("id").get_rows().await? {
+        for row in groups.order_by_desc("id").get_rows().await? {
             let key = row.try_get::<i64>("id")?;
             items.push(json!({"id":key,"name":row.try_get::<String>("name")?,"code":row.try_get::<String>("code")?,"description":row.try_get::<String>("description")?,"enabled":row.try_get::<i64>("enabled")?!=0,"members":counts.get(&key).copied().unwrap_or_default()}));
         }

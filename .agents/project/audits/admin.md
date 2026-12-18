@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U02 按成员筛选与批量迁移
+
+分组列表支持按成员编号筛选；成员抽屉可迁移到其他启用组。`POST /roles/groups/{record}/transfer/{destination}` 沿用 `admin.users.manage` 与批量编号校验，按编号顺序锁定两组，在事务内更新成员关系。停用组可迁出，成员缺失或重复时整批回滚。审计投影增加目标编号。
+
+macOS SQLite：`admin,blog,forum` 制品运行 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，覆盖同组拒绝、目标停用、批量冲突回滚、原组删除、角色不变、审计、撤权及 Chromium 筛选后迁移。两包全特性 34 通过 3 忽略，严格 Clippy、格式、前端构建和三语内容检查通过。18889 副本 1440px 建组加人、390px 迁移后刷新及受限账号 403 通过。18888 备份部署 `app-CaqLLPJo.js`，34 张表逐行一致。其他数据库的反向并发迁移尚未实测。
+
 ## 2026-12-19 S04 私有盘上传策略
 
 `ui_uploads` 管理 `local` 私有目录、1～5120 KiB 上限和 JPEG、PNG、WebP、PDF 开关。设置页可显式测试，保存及恢复前复用同一写入、内容回读和删除检查。媒体库与选图器使用 `GET /media/policy`，上传仍由服务端验证内容和扩展名。历史附件沿用已存路径。未覆盖 S3、多磁盘切换、凭据管理及外部驱动故障。

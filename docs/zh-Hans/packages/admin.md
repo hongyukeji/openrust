@@ -45,6 +45,8 @@ cargo build --locked
 
 “用户分组”与用户管理共用 `admin.users.manage`。运行 `./artisan migrate` 后，向 `POST /roles/groups` 提交 `{"name":"编辑部","code":"editors","enabled":true}`，可附加 `description`。标识仅接受 1～64 位英文字母、数字、下划线或短横线，统一存为小写。用 `GET /roles/groups` 查看人数，向 `/roles/groups/{record}` 发送 `PUT` 更新或 `DELETE` 删除空组。查询组内成员和候选人用 `GET /roles/groups/{record}/members` 与 `GET /roles/groups/{record}/candidates`，支持 `search`、`page` 和 `per_page`。向成员地址发送 `PUT` 加入或 `DELETE` 移出，正文 `{"ids":[1,2]}`，每批最多 100 个不重复的用户编号，整批成功或回滚。停用后只可移出。分组不授予角色或后台准入。
 
+用 `GET /roles/groups?member_id=2` 查询该成员所在的分组，人数仍为各组总人数。向 `POST /roles/groups/{record}/transfer/{destination}` 提交 `{"ids":[1,2]}` 可以整批迁移成员。来源组可停用，目标必须是另一个启用组。成员已移出、已在目标组或目标已停用时返回 409，整批回滚。审计记录来源 `record`、目标 `destination` 和迁移成功的 `ids`。
+
 资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 可选 `all`、`department_tree`、`selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
 
 `department_tree`（本部门及下级）从用户当前的全部任职部门向下展开，限同一组织，调岗和分支移动后重新查询即生效。无任职时该策略不匹配任何人。`GET /roles/scopes` 的 `department_tree` 表示驱动是否支持（SQL Server 不支持）。`selected` 仅含明确勾选的部门。`all` 明确允许资源自身范围内的全部所有者，在多角色并集中覆盖其他角色限制；`inherit` 则只移除当前规则。两者都不会绕过资源授权。保存时建议附上 `"original":{"mode":"selected","departments":[3]}`（无规则时用 `inherit` 和空数组）；若模式或部门集合已改变则返回 409，刷新核对后再保存。
