@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S01／S02 默认值恢复
+
+网站设置和后台外观启用 `SettingsPage::RESETTABLE`，宿主自定义组默认关闭。POST 只接受原始快照，复用 Settings 的逐字段 reset 和单次保存，仅恢复页面字段。编辑器分开撤销草稿与恢复持久化配置，后台名称和颜色可即时预览。尚待媒体选图、登录背景、水印、默认布局、暗色检查以及锁定字段专项。
+
+macOS SQLite：`admin,blog,forum` 制品 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，覆盖输入 422、旧值 409、只读 403、恢复审计、HTML 回读、草稿撤销、网站整组恢复与刷新。两包全特性 34 通过 3 忽略，严格 Clippy、格式、前端构建和三语检查通过。18889 副本 1440px 保存、390px 恢复站点和品牌、旧宿主 site 未启用恢复、作者 403 通过。18888 备份后部署 `app-B0F5A0AC.js`，32 张表逐行一致，权限表仅内置管理员新增 `ui_brand` 查看、更新两项。
+
 ## 2026-12-19 U06 含下级与显式全部
 
 新增 `department_tree` 与 `all`，原同部门和指定部门仍只匹配直接任职。按当前任职在资源查询内递归，同组织向下去重；显式全部仍与资源业务条件取交集。指定部门改用组织树，保存携带原模式与部门集合，旧快照返回 409。兼容未传 `original` 的直接写入。SQL Server 不支持子查询内递归，入口按驱动关闭，已有该规则时该分支不匹配。尚未验收 MySQL、PostgreSQL、并发压测、业务自定义范围和最终授权预览。

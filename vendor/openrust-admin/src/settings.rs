@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 /// 仅公开列出的标量设置，沿用宿主设置组的校验和持久化策略。
 pub trait SettingsPage: SettingsGroup {
     const LABEL: &'static str;
+    /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
+    const RESETTABLE: bool = false;
     const FIELDS: &'static [Field];
 }
 
@@ -68,10 +70,17 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
             .name(&format!("admin.api.settings.{group}.show"))
             .can(&view, &[]);
         router
-            .patch(&path, save::<T>)
+            .patch(&path, save::<T, false>)
             .name(&format!("admin.api.settings.{group}.update"))
             .can(&view, &[])
             .can(&update, &[]);
+        if T::RESETTABLE {
+            router
+                .post(&format!("{path}/reset"), save::<T, true>)
+                .name(&format!("admin.api.settings.{group}.reset"))
+                .can(&view, &[])
+                .can(&update, &[]);
+        }
         Ok(())
     })
 }
@@ -125,7 +134,9 @@ fn show<T: SettingsPage>(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         let values = project(App::make::<Settings<T>>().await?.get().await)?;
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"fields":T::FIELDS,"values":values})),
+            ApiResult::success(
+                json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE}),
+            ),
         )
     })
 }
@@ -142,7 +153,9 @@ fn failure(error: SettingsError) -> HttpError {
     }
 }
 
-fn save<T: SettingsPage>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+fn save<T: SettingsPage, const RESET: bool>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut body = request
             .json_field(None)
@@ -161,19 +174,32 @@ fn save<T: SettingsPage>(request: &mut Request) -> HttpFuture<'_, Result<Respons
                 }
             }
         }
-        let changes = body["values"]
-            .as_object()
-            .filter(|m| !m.is_empty())
-            .ok_or_else(|| openrust::abort(422))?;
-        if body.as_object().map(|o| o.len()) != Some(2)
+        if body.as_object().map(|o| o.len()) != Some(if RESET { 1 } else { 2 })
             || !body["original"].is_object()
-            || changes
-                .keys()
-                .any(|key| !T::FIELDS.iter().any(|f| f.name == key))
         {
             return Err(openrust::abort(422).into());
         }
         let settings = App::make::<Settings<T>>().await?;
+        if RESET {
+            if project(settings.get().await)? != body["original"] {
+                return Err(failure(SettingsError::Conflict));
+            }
+            for field in T::FIELDS {
+                settings.reset(field.name).await.map_err(failure)?;
+            }
+            settings.save().await.map_err(failure)?;
+            return Ok(Response::no_content());
+        }
+        let changes = body["values"]
+            .as_object()
+            .filter(|m| !m.is_empty())
+            .ok_or_else(|| openrust::abort(422))?;
+        if changes
+            .keys()
+            .any(|key| !T::FIELDS.iter().any(|f| f.name == key))
+        {
+            return Err(openrust::abort(422).into());
+        }
         if project(settings.get().await)? != body["original"] {
             return Err(failure(SettingsError::Conflict));
         }

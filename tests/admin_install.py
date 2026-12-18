@@ -369,6 +369,15 @@ def run(root, args):
         if not args.api_only:
             html = request('/admin/settings').decode()
             assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
+        assert json.loads(request(path))['data']['resettable']
+        request(path+'/reset',422,change,login['csrf_token'])
+        request(path+'/reset',409,{'original':original},login['csrf_token'])
+        request(path+'/reset',204,{'original':change['values']},login['csrf_token'])
+        assert json.loads(request(path))['data']['values']==original
+        log=json.loads(request(api+'audit?event=admin.api.settings.ui_brand.reset'))['data']['items']
+        assert any(r['actor']=='1' and r['status']==204 for r in log)
+        if not args.api_only:
+            assert '研发 &lt;后台&gt;' not in request('/admin').decode()
         if args.database_queue:
             def monitor(kind):
                 return json.loads(request(api + 'dashboard/' + kind))['data']
@@ -503,6 +512,15 @@ def run(root, args):
                 expect(page.locator('[data-frame="S10"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S01')
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
+                page.locator('.website-settings input#name').fill('Unsaved')
+                page.get_by_role('button',name='Discard changes').click()
+                expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
+                page.get_by_role('button',name='Restore defaults').click()
+                page.locator('.ant-popconfirm .ant-btn-primary').click()
+                expect(page.locator('.website-settings input#name')).to_have_value(initial['name'])
+                page.reload()
+                expect(page.locator('.website-settings input#name')).to_have_value(initial['name'])
+                assert json.loads(request(website))['data']['values']==initial
                 page.goto(base+'/admin?tab=page-U08')
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
@@ -664,6 +682,8 @@ def run(root, args):
         if args.site_settings:
             assert json.loads(request(api + 'settings'))['data'][0]['editable']
             path = api + 'settings/site'
+            assert not json.loads(request(path))['data']['resettable']
+            request(path+'/reset',404,{},login['csrf_token'])
             original = json.loads(request(path))['data']['values']
             assert set(original) == {'title', 'registration_enabled'}
             change = {'original': original, 'values': {'title': '示例网站', 'registration_enabled': True}}
@@ -696,6 +716,9 @@ def run(root, args):
         assert not json.loads(request(directory+'/M02'))['data']['connected']
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.menus.manage'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.website.update'")
+        current_site=json.loads(request(website))['data']['values']
+        request(website+'/reset',403,{'original':current_site},login['csrf_token'])
         request(directory,403)
         request(directory+'/M02',403)
         with closing(sqlite3.connect(db)) as connection, connection:

@@ -577,11 +577,13 @@ const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
 type SettingsGroup = {group:string; label:string; editable:boolean}
 type SettingsValues = Record<string,string | number | boolean>
+type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean}
+const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 function SettingsForm({group, editable}: SettingsGroup) {
     const [form] = Form.useForm<SettingsValues>()
     const draft=Form.useWatch([],form) as SettingsValues|undefined
-    const [page, setPage] = useState<{fields:Field[];values:SettingsValues}>()
+    const [page, setPage] = useState<SettingsData>()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const {message} = App.useApp()
@@ -590,21 +592,22 @@ function SettingsForm({group, editable}: SettingsGroup) {
         setBusy(true)
         setError('')
         try {
-            const {data} = await request<{fields:Field[];values:SettingsValues}>(path)
+            const {data} = await request<SettingsData>(path)
             setPage(data)
             form.setFieldsValue(data.values)
         } catch (e) { setPage(undefined); setError((e as Error).message) }
         finally { setBusy(false) }
     }
     useEffect(() => { load() }, [group])
-    async function save(values:SettingsValues) {
-        if (!page || !editable) return
+    async function save(values:SettingsValues,reset=false) {
+        if (!page || !editable || busy) return
         const changes = Object.fromEntries(Object.entries(values).filter(([key,value]) => value !== page.values[key]))
-        if (!Object.keys(changes).length) { message.info(moduleText.unchanged); return }
+        if (!reset&&!Object.keys(changes).length) { message.info(moduleText.unchanged); return }
         setBusy(true)
         setError('')
         try {
-            await request(path,'PATCH',{original:page.values,values:changes})
+            if(reset)await request(`${path}/reset`,'POST',{original:page.values})
+            else await request(path,'PATCH',{original:page.values,values:changes})
             message.success(rowText.success)
             await load()
         } catch(e) {
@@ -614,15 +617,26 @@ function SettingsForm({group, editable}: SettingsGroup) {
     }
     return <>
         {error && <Alert type="error" title={error}/>}
-        <Form form={form} layout="vertical" onFinish={save} disabled={!editable || busy} style={{maxWidth:640}}>
+        <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
+            {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
             {page?.fields.map(f=>fieldInput(f))}
-            {page && editable && <Space><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
-                {group==='website'&&<Button onClick={()=>form.setFieldsValue(page.values)}>{language.startsWith('zh')?'撤销更改':'Discard changes'}</Button>}
+            {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+                <Button onClick={()=>form.setFieldsValue(page.values)}>{discard}</Button>
+                {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
             </Space>}
         </Form>
         <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
     </>
+}
+
+function BrandPreview({values}:{values:SettingsValues}){
+    const primary=String(values.primary??'')
+    return <Card size="small" className="brand-preview" style={{marginBottom:20}}>
+        <Space wrap><strong>{values.title}</strong><Tag>{ui.preview}</Tag>
+            {/^#[a-f0-9]{6}$/i.test(primary)&&<Tag color={primary}>{primary}</Tag>}
+        </Space>
+    </Card>
 }
 
 function WebsitePreview({values}:{values:SettingsValues}){

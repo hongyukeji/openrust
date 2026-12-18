@@ -51,6 +51,8 @@ cargo build --locked
 
 內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 僅接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
 
+網站設定與後台外觀均支援還原應用程式預設值。「撤銷變更」只捨棄表單草稿；「還原預設值」確認後清除目前頁面欄位的持久化覆寫，重新整理後即可看到預設品牌與圖示。讀取 `GET /settings/{group}` 的 `data.resettable`，為真且具有該組檢視與更新權限時，向 `POST /settings/{group}/reset` 僅提交 `original`（完整 `data.values`）。欄位已鎖定或快照過期回傳 409。自訂 `SettingsPage` 預設關閉此功能，可宣告 `const RESETTABLE: bool = true;`，僅還原 `FIELDS` 列出的欄位。
+
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
 依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。

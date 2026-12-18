@@ -53,6 +53,7 @@ impl SettingsGroup for Brand {
 }
 
 impl SettingsPage for Brand {
+    const RESETTABLE: bool = true;
     const LABEL: &'static str = "后台外观";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "后台名称").writable("required|string|max:60"),

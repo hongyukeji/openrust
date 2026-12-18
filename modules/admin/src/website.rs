@@ -69,6 +69,7 @@ impl SettingsGroup for Website {
 }
 
 impl SettingsPage for Website {
+    const RESETTABLE: bool = true;
     const LABEL: &'static str = "网站设置";
     const FIELDS: &'static [Field] = &[
         Field::new("name", "站点名称").writable("required|string|max:100"),
