@@ -1,8 +1,23 @@
 # OpenRust Admin 产品规格与交付计划（评审稿）
 
-2026-12-18 · 对照代码 `c6b9c12b9`、[原始线框](admin-design.md)、[承诺核对表](admin-contract.md)和[验收记录](../audits/admin.md)。用户明确要求完整管理后台。默认交付完整通用功能是产品要求；具体菜单、接口和业务套件装配方式仍为评审方案。本稿不表示实现或验收通过。功能开发暂停，定时任务已删除。
+2026-12-18 · 对照代码 `c6b9c12b9`、[原始线框](admin-design.md)、[承诺核对表](admin-contract.md)和[验收记录](../audits/admin.md)。用户已要求恢复开发，默认交付完整通用后台；博客与论坛作为可独立启用的业务模块。具体菜单和接口仍需逐项验证。开发自动化未恢复。
 
 评审入口：[1 安装范围](#scope) · [2 菜单树](#menu) · [3 界面](#ui) · [4 逐页规格](#pages) · [5 开发框架](#framework) · [6 技术与接口](#api) · [7 阶段与验收](#acceptance)。反馈可直接引用页面编号，如 `U01`。编号用于追踪，不是 URL 或权限名。
+
+<a id="benchmarks"></a>
+### GitHub 成熟方案与完整交付标准
+
+2026-12-18 首轮核对以下固定修订。每项交付记录对应源码、交互与失败分支、OpenRust 实际实现、可复跑测试和剩余差异。对照行为与设计，沿用 OpenRust 的服务、权限和事务。引用项目名称或装配组件库不足以验收。
+
+| 产品 | 已核对的源码 | 必须复验的产品行为 |
+| --- | --- | --- |
+| Admin 列表 | Ant Design Pro [表格页](https://github.com/ant-design/ant-design-pro/blob/e798bb69c027ceb07e40706f7e1a64625fde33a8/src/pages/table-list/index.tsx)和[测试](https://github.com/ant-design/ant-design-pro/blob/e798bb69c027ceb07e40706f7e1a64625fde33a8/src/pages/table-list/index.test.tsx) | 查询、选行、批量操作、表单校验、提交后刷新和选择清理；补真实网络、失败重试及触屏 |
+| Admin 开发框架 | Filament [Resource](https://github.com/filamentphp/filament/blob/c2fdc72ffdc371ec3ae6439b515b3cf1be485129/packages/panels/src/Resources/Resource.php) | 表格、表单、关联分别声明，由同一资源产生界面和 API。两个独立模块不得依赖 UI 专名分支 |
+| Admin 运维 | Horizon [DashboardStatsController](https://github.com/laravel/horizon/blob/dd9a331f0a34fa79ce6707f99e29542df54e0ab2/src/Http/Controllers/DashboardStatsController.php) | 分清吞吐、等待、暂停与进程存活。停止 Worker 后仍可见积压，恢复后核对实际消费；零数据和未采集分别呈现 |
+| 博客 | Ghost [Post](https://github.com/TryGhost/Ghost/blob/23997ce5b9d8daf2dc439e57432678b11ef7ffbf/ghost/core/server/models/post.js)、WordPress [版本管理](https://github.com/WordPress/wordpress-develop/blob/6d03758b97570781d2b965ec7e6746a683a39521/src/wp-includes/revision.php) | 区分草稿、预约、取消预约、发布、撤稿；验证改期、恢复历史、无变化不重复创建版本及公开站同步 |
+| 论坛 | Discourse [Reviewable](https://github.com/discourse/discourse/blob/f479ff4fad3786e2bd460cf0a0aa62a7c3edf73f/app/models/reviewable.rb)、Flarum [DiscussionPolicy](https://github.com/flarum/framework/blob/be84a4ea4792a8705e261ca15c625da9eb5271b2/framework/core/src/Discussion/Access/DiscussionPolicy.php) | 审核对象、动作、执行人和处理状态分离；楼主、版主、访客分别验证隐藏、锁帖、跨版移动、重复处置和引用可见性 |
+
+**发布条件**：在干净宿主分别安装 Admin、Admin＋博客、Admin＋论坛及三者共存，完整走通六组空站操作、BLOG-01～05、FORUM-01～05。不得依赖演示库、额外手工建表或开发者补写通用控制器。业务模块需有实际可用的前台和运营后台；同版本验证升级、停用、数据保留、恢复、权限、移动端和独立客户端。仅有作者 CRUD 的阶段只能标为开发中。
 
 <a id="scope"></a>
 ## 1. 完整功能清单与安装边界
@@ -64,6 +79,7 @@
 | 能力与来源 | 接入位置 | 目标操作或验证 |
 | --- | --- | --- |
 | `admin`、`admin-api`、`admin-excel` | D 全局、S15、T04 | 管理界面与独立客户端共用资源、授权及数据交换；纯 API 无界面资产 |
+| `blog`、`forum` | B `modules/blog`、`modules/forum` | 独立登记资源、权限和迁移，单装与共装并验；完整业务见两个专项计划 |
 | 身份、会话、Gate、Policy、`fortify`、`passkeys`、`socialite`、`oidc` | D＋X L01、P03、S03、M01 | 查看认证方式、管理设备与通行密钥、检查第三方登录回调；接管宿主登录后无备用密码旁路 |
 | `sanctum`、`passport` | X P03、U01、T06 | 管理令牌、客户端、授权范围、过期与撤销；撤销后客户端立即失去访问权 |
 | 模型、关系、连接、迁移、事务、分页、验证、`dynamodb` | D 资源层、T01～T02；X 驱动诊断 | 模型生成、结构与迁移状态、字段错误、关联回滚；按驱动实际能力展示，不把非关系驱动当作 SQL 表 |

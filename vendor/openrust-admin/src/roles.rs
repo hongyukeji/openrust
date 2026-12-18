@@ -37,6 +37,10 @@ pub(crate) const ABILITIES: &[&str] = &[
     "admin.media.manage_all",
     "admin.organization.manage",
     "admin.system.view",
+    "admin.queue.view",
+    "admin.queue.control",
+    "admin.schedule.view",
+    "admin.schedule.control",
     "admin.routes.view",
     "admin.packages.view",
     #[cfg(feature = "activitylog")]

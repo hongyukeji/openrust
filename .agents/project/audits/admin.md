@@ -4,6 +4,17 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 恢复开发：品牌与审计、队列与调度、业务模块
+
+用户要求恢复开发，开发者安装 Admin 后只需写业务模块；博客与论坛放入 `modules/`。三者以[固定 GitHub 源码对照及验收门槛](../plans/admin-product.md#benchmarks)为准。首轮核对 Ant Design Pro、Filament、Horizon、Ghost、WordPress、Discourse、Flarum。开发定时任务保持删除，以下调度均为宿主应用的 Artisan 调度。
+
+- R1：应用 `admin-api`、`admin` 均装配设置及活动日志；`ui_brand` 分组负责公开标题及主色，组件地址仍由宿主决定。验证非法颜色 422、过期表单 409、标题转义、写入者和状态审计。默认无 Admin 的普通依赖树不包含这三个包。
+- M02、M05：系统监控可查看默认队列指标、调度列表、下次时间、互斥及暂停例外，可分别暂停和恢复默认队列或整个调度器。读写权限分离。框架新增 `schedule:list --status-json`，保留原 `--json`，修正自动任务名可能泄露命令参数和回调路径的问题。
+- BLOG-01、FORUM-01 起步：[模块指南](../../../modules/README.md)。两个独立可选包提供迁移、作者范围、资源和管理 API，复用同一套界面。不存在业务专用 React 或手写 CRUD 路由。实际验证创建、编辑、读取、类型校验、伪造归属拒绝、转属后详情 404 与列表计数归零。
+- macOS，经构建守卫 `admin-core`，`CARGO_PROFILE_DEV_DEBUG=0`，`cargo test --locked -p openrust-admin --features settings,activitylog` 通过 30、忽略 3；`cargo test --locked -p openrust-framework --test schedule_clock` 通过 14、忽略 1。`cargo fmt --all --check`、严格工作区 Clippy、前端 `npm run build` 和三语内容检查通过。前端构建有 Ant Design 指令及大块体积提示。
+- 隔离 SQLite、文件缓存，分别编译 `admin`、`admin-api`、`blog`、`admin,forum`、`admin,blog,forum`，运行 `tests/admin_install.py`。共装另加 `--module blog --module forum --database-queue --browser`；Chromium 重新登录、队列和调度暂停与恢复、两个模块表单创建并由独立 HTTP 会话读取和删除均通过。独立 Artisan 读取暂停状态、撤销控制权后只读及拒绝写入均通过。未写入 18888。
+- 未验收：命名队列、心跳、吞吐等待、失败重试、批次、调度历史与单任务触发；博客公开发布与版本、论坛版块权限与审核等专项完整流程；新功能全语种、三库、多系统和升级验收。以上是阶段证据，不标记完整交付。
+
 ## 2026-12-18 范围追加：管理后台覆盖整个 OpenRust 框架
 
 用户要求将框架完整能力纳入后台。已将[框架能力与扩展接入矩阵](../plans/admin-product.md#framework-coverage)加入产品规格和 R7 退出条件。`admin-coverage` 守卫下读取应用与框架 Cargo 清单、`vendor/openrust-*/Cargo.toml` 和框架 `src/lib.rs`，逐集合检查：应用 47 个 feature、框架 15 个 feature、36 个包、58 个去重顶层公开模块均有规划归属。统计口径有交叉，不能相加或当作功能完成率。

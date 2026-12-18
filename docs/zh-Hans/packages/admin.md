@@ -187,7 +187,9 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 应用设置 {#settings}
 
-同时启用 `settings` 和 `admin` 或 `admin-api`，按[数据库设置](settings.md)声明并注册 `SiteSettings`，再在同一模块添加以下代码。
+应用的 `admin` 和 `admin-api` 默认启用 `settings`。`GET /settings/ui_brand` 需要 `admin.settings.ui_brand.view`；PATCH 另需 `admin.settings.ui_brand.update`。修改后台名称 `title` 和品牌色 `primary`（`#RRGGBB`）后刷新生效，个人选色优先。
+
+要增加业务设置，按[数据库设置](settings.md)声明并注册 `SiteSettings`，再在同一模块添加以下代码。
 
 ```rust
 use openrust_admin::{Field, FieldType, SettingsPage};
@@ -213,11 +215,21 @@ openrust_admin::register_settings!(SiteSettings);
 
 选择“登录日志”可单独查看后台直接登录记录。`GET /audit?event=admin.api.login&actor=1` 按事件名和操作人编号筛选。两个参数均可省略，翻页时保留筛选条件。登录失败未识别操作人时，按编号查询不会返回该记录。
 
-同时启用 `admin` 或 `admin-api` 和 [Activitylog](activitylog.md)，重编后运行 `./artisan migrate`。为需要查看日志的角色授予 `admin.audit.view`。已有管理员可再次运行 `./artisan admin:user 1` 同步新增权限，将 `1` 换成实际用户编号。
+应用的 `admin` 和 `admin-api` 默认启用 [Activitylog](activitylog.md)，重编后运行 `./artisan migrate`。为需要查看日志的角色授予 `admin.audit.view`。已有管理员可再次运行 `./artisan admin:user 1` 同步新增权限，将 `1` 换成实际用户编号。
 
 后台将经过审计中间件的写请求记录到 `admin` 日志组，包括后台直接登录、退出和业务动作。日志保存路由名、响应状态、已认证的用户编号和可用的目标编号，省略请求正文。宿主登录管线由应用记录。审计写入失败时框架报告异常，保留原请求结果。
 
 在“操作日志”页面查看，或调用 `GET /audit`。`data.items` 按编号倒序返回最多 20 条记录，`created_at` 使用 Unix 毫秒时间戳。若 `data.next` 为 `42`，下一次请求 `GET /audit?before=42`。`null` 表示已到末页。
+
+## 队列与调度 {#operations}
+
+系统监控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分别需要 `admin.queue.view` 和 `admin.schedule.view`。追加 `/pause` 或 `/resume` 发送 POST，另需同组 `.control` 权限及 CSRF 令牌。仅控制默认连接的默认队列，全局暂停仍有效；同步连接无独立 Worker。调度暂停影响除 `even_when_paused()` 外的所有任务。
+
+`./artisan schedule:list --status-json` 显示暂停状态和计划时间，省略命令参数。各进程须共享缓存及命名空间。暂停状态不代表进程在线，仍需部署 `queue:work` 和 `schedule:work` 或定时执行 `schedule:run`。
+
+## 业务模块 {#business-modules}
+
+以 `admin,blog,forum` 编译、迁移并授权后可管理自己的博客草稿及论坛主题。单独启用 `blog` 或 `forum` 会带入 `admin-api`。参照 `modules/blog`、`modules/forum` 的 `src/lib.rs` 注册迁移和资源。示例提供 `/blog-articles`、`/forum-topics` 管理接口，尚无公开发布流程。
 
 ## 个人中心 {#profile}
 

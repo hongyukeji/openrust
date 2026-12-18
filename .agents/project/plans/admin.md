@@ -1,6 +1,6 @@
 # OpenRust Admin 官方可选扩展计划
 
-**暂停功能开发，重新评审产品计划。** 2026-12-18 用户指出实际产品与原约定差距过大。已删除 Admin 持续开发定时任务。以下为待讨论草案，未经用户确认，不按旧顺序自动开工。ADMIN-00 有原型证据；ADMIN-01～09 均有未交付项，ADMIN-10 未通过。现有用法见[开发指南](../../../docs/zh-Hans/packages/admin.md)，实测见[验收记录](../audits/admin.md)。
+**2026-12-18 用户已明确恢复功能开发。** 默认后台负责框架通用能力，包括队列和定时任务。博客、论坛在 `modules/` 下独立开发，保留各自验收计划，并验证同装。三者均以[成熟项目源码对照和完整交付标准](admin-product.md#benchmarks)为准。ADMIN-01～09 仍有未交付项，ADMIN-10 未通过。现有用法见[开发指南](../../../docs/zh-Hans/packages/admin.md)，实测见[验收记录](../audits/admin.md)。已删除的持续开发自动化未恢复。
 
 ## 重新评审草案
 
@@ -8,7 +8,7 @@
 
 **已明确的产品要求：默认安装交付完整通用后台。** 见[空站必验操作](admin-product.md#默认安装的必验操作)。按角色完成开站、团队、设置媒体、通知任务、审计运维、开发接入六组操作。业务应用的验收独立保留；具体菜单和装配方案仍待评审。
 
-**本轮评审入口：[Admin 产品规格与交付计划](admin-product.md)。** 已将下方 20 个模块整理为七项书面设计：[安装范围](admin-product.md#scope)、[三级菜单](admin-product.md#menu)、[整体界面](admin-product.md#ui)、[逐页规格](admin-product.md#pages)、[开发者框架](admin-product.md#framework)、[技术与接口](admin-product.md#api)、[阶段与验收](admin-product.md#acceptance)。按页号讨论，按原 ADMIN 编号追踪承诺。以下分析与历史计划供对照；新方案待评审，未恢复开发。
+**本轮开发入口：[Admin 产品规格与交付计划](admin-product.md)。** 按页号讨论，按原 ADMIN 编号追踪承诺。以下分析与历史计划供对照，原独立分支用于隔离验收，业务源码以模块目录为准。
 
 ### 产品差距分析（2026-12-18）
 

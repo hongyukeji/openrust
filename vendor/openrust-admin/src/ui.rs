@@ -42,6 +42,12 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let css = attribute(&vendor_asset("admin", "app.css"));
         let js = attribute(&vendor_asset("admin", "admin.js"));
         let config = Config::get("admin")?.unwrap_or_default();
+        #[cfg(feature = "settings")]
+        let config = {
+            let mut config = config;
+            super::settings::apply_brand(&mut config).await?;
+            config
+        };
         let current = App::current_locale()?;
         let language =
             openrust::localization::bundled_locale(&current).unwrap_or_else(|| "en".into());

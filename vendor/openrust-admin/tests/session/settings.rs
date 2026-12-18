@@ -136,7 +136,10 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
     app.call(admin.request("GET", "settings", json!({})))
         .await
         .unwrap()
-        .assert_json_path("data", json!([]));
+        .assert_json_path(
+            "data",
+            json!([{"group":"ui_brand","label":"后台外观","editable":true}]),
+        );
     app.call(admin.request("GET", path, json!({})))
         .await
         .unwrap()

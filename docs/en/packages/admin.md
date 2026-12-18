@@ -187,7 +187,9 @@ Grant `admin.media.view` to list 20 attachments per page with `GET /media?page=1
 
 ## Application settings {#settings}
 
-Enable `settings` alongside `admin` or `admin-api`. Define and register `SiteSettings` as shown in [Database settings](settings.md), then add this code to the same module.
+The application's `admin` and `admin-api` features include `settings`. `GET /settings/ui_brand` requires `admin.settings.ui_brand.view`; PATCH also requires `admin.settings.ui_brand.update`. Edit `title` and `primary` (`#RRGGBB`) and reload. Personal color preferences take precedence.
+
+To add business settings, define and register `SiteSettings` as shown in [Database settings](settings.md), then add this code to the same module.
 
 ```rust
 use openrust_admin::{Field, FieldType, SettingsPage};
@@ -213,11 +215,21 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 
 Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
-Enable [Activitylog](activitylog.md) alongside `admin` or `admin-api`, rebuild, and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
+The application's `admin` and `admin-api` features include [Activitylog](activitylog.md). Rebuild and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
 
 The audit middleware records write requests to the `admin` log, including direct Admin sign-ins, sign-outs, and resource actions. It stores the route name, response status, authenticated user ID, and available target IDs. It omits request bodies. The host application handles logging for its own sign-in flow. If logging fails, the framework reports the error and preserves the original response.
 
 Open the activity log or call `GET /audit`. The `data.items` array contains up to 20 records in descending ID order. `created_at` is a Unix timestamp in milliseconds. If `data.next` is `42`, request `GET /audit?before=42` for the next page. A null cursor marks the last page.
+
+## Queues and scheduling {#operations}
+
+Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring `admin.queue.view` and `admin.schedule.view` respectively. POST to the same path with `/pause` or `/resume` appended requires the corresponding `.control` permission and a CSRF token. Queue controls affect the default queue on the default connection. Global pauses still apply. Synchronous connections have no separate worker. Scheduler controls affect all tasks except those using `even_when_paused()`.
+
+`./artisan schedule:list --status-json` reports pause state and due times without command arguments. Processes must share the cache and namespace. Pause state is not a heartbeat. Deploy `queue:work` and `schedule:work` or invoke `schedule:run` periodically.
+
+## Business modules {#business-modules}
+
+Build with `admin,blog,forum`, migrate and grant permissions to manage your own drafts and topics. `blog` and `forum` each enable `admin-api`. See `src/lib.rs` in `modules/blog` and `modules/forum` for migration and resource registration. These examples provide `/blog-articles` and `/forum-topics` management endpoints without public publishing.
 
 ## Personal profile {#profile}
 

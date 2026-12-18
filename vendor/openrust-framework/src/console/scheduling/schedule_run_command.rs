@@ -337,6 +337,13 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
         if matches!(operation, Operation::List) {
             syntax = syntax
                 .arg(
+                    Arg::new("status-json")
+                        .long("status-json")
+                        .conflicts_with("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Show scheduler state and task metadata without command arguments"),
+                )
+                .arg(
                     Arg::new("environment")
                         .long("environment")
                         .action(ArgAction::Append)
@@ -504,6 +511,7 @@ impl ScheduleRunCommand {
         output: &mut Output,
     ) -> Result<(), ConsoleError> {
         let json = input.matches().get_flag("json");
+        let status = input.matches().get_flag("status-json");
         let environments = input.matches().get_many::<String>("environment");
         let events: Vec<_> = self
             .schedule
@@ -514,7 +522,7 @@ impl ScheduleRunCommand {
                     .is_none_or(|mut names| names.any(|name| event.runs_in_environment(name)))
             })
             .collect();
-        if events.is_empty() {
+        if events.is_empty() && !status {
             if json {
                 output.stdout.push_str("[]\n");
             } else {
@@ -620,7 +628,42 @@ impl ScheduleRunCommand {
                 },
             });
         }
-        if json {
+        if status {
+            let tasks: Vec<_> = listed
+                .iter()
+                .map(|row| {
+                    // command() 默认把整条命令当作描述，回调默认名可能包含模块路径。
+                    let name = match &row.event.action {
+                        Action::Command(args)
+                            if row.event.description == row.event.command_line =>
+                        {
+                            args.first().and_then(|name| name.to_str())
+                        }
+                        _ => row
+                            .event
+                            .description
+                            .as_deref()
+                            .and_then(|s| s.rsplit("::").next()),
+                    };
+                    serde_json::json!({
+                        "name":name,
+                        "expressions":row.expressions,
+                        "next_due_date":row.next_due_date,
+                        "timezone":row.timezone,
+                        "has_mutex":row.has_mutex,
+                        "runs_when_paused":row.event.runs_when_paused(),
+                        "repeat_seconds":row.event.interval.map(|interval| interval.as_secs()),
+                        "environments":row.event.environments,
+                    })
+                })
+                .collect();
+            let state = serde_json::json!({
+                "paused":self.is_paused().await?,
+                "pausable":self.schedule.pausable,
+                "tasks":tasks,
+            });
+            writeln!(output.stdout, "{state}").expect("写入字符串");
+        } else if json {
             display_json(&listed, output);
         } else {
             display_text(&listed, verbose, output);

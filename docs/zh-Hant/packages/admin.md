@@ -187,7 +187,9 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 應用程式設定 {#settings}
 
-同時啟用 `settings` 和 `admin` 或 `admin-api`，依照[資料庫設定](settings.md)宣告並註冊 `SiteSettings`，再於同一模組加入以下程式碼。
+應用程式的 `admin` 和 `admin-api` 預設啟用 `settings`。`GET /settings/ui_brand` 需要 `admin.settings.ui_brand.view`；PATCH 另需 `admin.settings.ui_brand.update`。修改後台名稱 `title` 和品牌色 `primary`（`#RRGGBB`）後重新整理生效，個人選色優先。
+
+要增加業務設定，依照[資料庫設定](settings.md)宣告並註冊 `SiteSettings`，再於同一模組加入以下程式碼。
 
 ```rust
 use openrust_admin::{Field, FieldType, SettingsPage};
@@ -213,11 +215,21 @@ openrust_admin::register_settings!(SiteSettings);
 
 選擇「登入日誌」可單獨查看後台直接登入紀錄。`GET /audit?event=admin.api.login&actor=1` 按事件名稱和操作人編號篩選。兩個參數皆可省略，翻頁時保留篩選條件。登入失敗未識別操作人時，按編號查詢不會傳回該紀錄。
 
-同時啟用 `admin` 或 `admin-api` 與 [Activitylog](activitylog.md)，重新編譯後執行 `./artisan migrate`。為需要查看日誌的角色授予 `admin.audit.view`。已有管理員可再次執行 `./artisan admin:user 1` 同步新增權限，將 `1` 換成實際使用者編號。
+應用程式的 `admin` 和 `admin-api` 預設啟用 [Activitylog](activitylog.md)，重新編譯後執行 `./artisan migrate`。為需要查看日誌的角色授予 `admin.audit.view`。已有管理員可再次執行 `./artisan admin:user 1` 同步新增權限，將 `1` 換成實際使用者編號。
 
 後台將經過稽核中介層的寫入請求記錄到 `admin` 日誌群組，包括後台直接登入、登出和業務動作。日誌儲存路由名稱、回應狀態、已驗證的使用者編號和可用的目標編號，略過請求本文。宿主登入流程由應用程式記錄。稽核寫入失敗時框架回報例外，保留原請求結果。
 
 在「操作日誌」頁面查看，或呼叫 `GET /audit`。`data.items` 依編號遞減順序傳回最多 20 筆記錄，`created_at` 使用 Unix 毫秒時間戳記。若 `data.next` 為 `42`，下一次請求 `GET /audit?before=42`。`null` 表示已到末頁。
+
+## 佇列與排程 {#operations}
+
+系統監控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分別需要 `admin.queue.view` 和 `admin.schedule.view`。附加 `/pause` 或 `/resume` 傳送 POST，另需同組 `.control` 權限及 CSRF 權杖。僅控制預設連線的預設佇列，全域暫停仍有效；同步連線無獨立 Worker。排程暫停影響除 `even_when_paused()` 外的所有任務。
+
+`./artisan schedule:list --status-json` 顯示暫停狀態和排程時間，省略命令參數。各處理程序須共用快取及命名空間。暫停狀態不代表程序在線，仍需部署 `queue:work` 和 `schedule:work` 或定時執行 `schedule:run`。
+
+## 業務模組 {#business-modules}
+
+以 `admin,blog,forum` 編譯、遷移並授權後可管理自己的部落格草稿及論壇主題。單獨啟用 `blog` 或 `forum` 會帶入 `admin-api`。參照 `modules/blog`、`modules/forum` 的 `src/lib.rs` 註冊遷移和資源。範例提供 `/blog-articles`、`/forum-topics` 管理介面，尚無公開發佈流程。
 
 ## 個人中心 {#profile}
 

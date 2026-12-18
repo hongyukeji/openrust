@@ -1,0 +1,46 @@
+use openrust::{
+    database::query::{Builder, Values},
+    http::HttpError,
+    support::facades::Db,
+};
+use openrust_admin::{Field, FieldType, Operation, Resource};
+use serde_json::Value;
+
+pub(super) struct Articles;
+
+impl Resource for Articles {
+    const PATH: &'static str = "blog-articles";
+    const LABEL: &'static str = "博客草稿";
+    const ABILITY: &'static str = "blog.article";
+    const SEARCH: Option<&'static str> = Some("title");
+    const DASHBOARD_COUNT: bool = true;
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "ID").kind(FieldType::Integer).sortable(),
+        Field::new("title", "标题")
+            .writable("required|string|max:160")
+            .sortable(),
+        Field::new("summary", "摘要").writable("nullable|string|max:500"),
+        Field::new("content", "正文")
+            .kind(FieldType::Textarea)
+            .writable("required|string|max:100000"),
+    ];
+    fn grid() -> Vec<&'static Field> {
+        Self::FIELDS
+            .iter()
+            .filter(|f| f.name != "content")
+            .collect()
+    }
+    fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(Db::table("blog_articles")?.r#where(
+            "author_id",
+            "=",
+            actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+        ))
+    }
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values.set(
+            "author_id",
+            actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+        ))
+    }
+}

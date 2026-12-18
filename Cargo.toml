@@ -10,7 +10,7 @@ readme = "README.md"
 publish = false
 
 [workspace]
-members = ["vendor/openrust-*", "vendor/imgalifier-avif", "vendor/mysql_async"]
+members = ["modules/*", "vendor/openrust-*", "vendor/imgalifier-avif", "vendor/mysql_async"]
 exclude = [
     "vendor/reqwest", "vendor/pcre2", "vendor/sqlx-core", "vendor/crypto-glue",
     "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/tokio-postgres",
@@ -91,9 +91,11 @@ passport = ["dep:openrust-passport"]
 fortify = ["dep:openrust-fortify"]
 socialite = ["dep:openrust-socialite", "openrust-fortify?/socialite"]
 oidc = ["dep:openrust-oidc"]
-admin-api = ["dep:openrust-admin"]
+admin-api = ["dep:openrust-admin", "settings", "activitylog"]
 admin = ["admin-api", "openrust-admin/ui"]
 admin-excel = ["openrust-admin?/excel"]
+blog = ["admin-api", "dep:module-blog"]
+forum = ["admin-api", "dep:module-forum"]
 settings = ["dep:openrust-settings", "openrust-admin?/settings"]
 localization-database = ["dep:openrust-localization-database"]
 translate = ["dep:openrust-translate"]
@@ -116,6 +118,8 @@ scout = ["dep:openrust-scout"]
 telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope", "openrust-admin?/telescope"]
 
 [dependencies]
+module-blog = { path = "modules/blog", optional = true }
+module-forum = { path = "modules/forum", optional = true }
 openrust-sms = { path = "vendor/openrust-sms", optional = true }
 jiff = { version = "=0.2.46", features = ["serde"] }
 clap = "4.6.1"

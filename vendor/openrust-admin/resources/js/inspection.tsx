@@ -3,6 +3,7 @@ import { Alert, Button, Card, Descriptions, Input, Table, Tag } from 'antd'
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
+import { Operations, operations } from './operations'
 
 const words: Record<typeof language,[string,string,string,string,string,string,string,string]> = {
     'zh-Hans':['系统监控','系统信息','缓存状态','开发工具','路由查看','扩展查看','路由缓存','配置缓存'],
@@ -25,8 +26,10 @@ const words: Record<typeof language,[string,string,string,string,string,string,s
     nl:['Bewaking','Systeeminformatie','Cachestatus','Ontwikkeltools','Routes','Pakketten','Routecache','Configuratiecache'],
 }
 const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[language]
-export const inspectionLabels:Record<string,string>={'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages}
+export const inspectionLabels:Record<string,string>={'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,'admin.queue.view':operations.queue,'admin.schedule.view':operations.schedule,'admin.queue.control':operations.queue+' · '+operations.control,'admin.schedule.control':operations.schedule+' · '+operations.control}
 export const inspectors=[
+    {resource:'@queue',label:operations.queue,group:monitor,endpoint:'queue'},
+    {resource:'@schedule',label:operations.schedule,group:monitor,endpoint:'schedule'},
     {resource:'@system',label:system,group:monitor,endpoint:'system'},
     {resource:'@cache',label:cache,group:monitor,endpoint:'system'},
     {resource:'@routes',label:routes,group:tools,endpoint:'routes'},
@@ -36,7 +39,12 @@ export const inspectors=[
 type Route={methods:string[];uri:string}
 type Package={name:string;version:string}
 type System={framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number}
-export function Inspector({item,request}:{item:typeof inspectors[number];request:Request}){
+type Props={item:typeof inspectors[number];request:Request}
+export function Inspector({item,request,abilities}:Props & {abilities:string[]}){
+    if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
+    return <InspectionTable item={item} request={request}/>
+}
+function InspectionTable({item,request}:Props){
     const [data,setData]=useState<System|Route[]|Package[]>()
     const [error,setError]=useState('')
     const [version,reload]=useState(0)

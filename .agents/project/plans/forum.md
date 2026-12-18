@@ -1,6 +1,6 @@
-# 论坛应用分支计划
+# 论坛业务模块计划
 
-2026-12-18 登记，待排期。以有版主分工和用户互动的社区为目标。参考 [Discourse](https://github.com/discourse/discourse)、[Flarum](https://github.com/flarum/framework) 和 [Discuz!](https://www.discuz.net/) 的主题组织与社区治理体验。见[项目计划](../plan.md)和[待办](../todo.md)。
+2026-12-18 已开工：`modules/forum`，起步资源 `forum-topics` 仅覆盖本人的提问和讨论。按[Discourse 与 Flarum 源码对照](admin-product.md#benchmarks)推进版块、回复、审核和前台。单独启用、与博客共存及独立分支验收都要通过；以下五项均未整体验收。见[项目计划](../plan.md)和[待办](../todo.md)。
 
 ## 优先交付
 

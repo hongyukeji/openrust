@@ -1,6 +1,8 @@
-# 博客应用分支计划
+# 博客业务模块计划
 
-2026-12-18 登记，待排期。以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
+2026-12-18 已开工：`modules/blog`，起步资源 `blog-articles` 仅覆盖本人草稿。按[Ghost 与 WordPress 源码对照](admin-product.md#benchmarks)推进发布、版本和前台。单独启用、与论坛共存及独立分支验收都要通过；以下五项均未整体验收。
+
+以多作者博客为目标，作为 [OpenRust Admin](admin.md) 的首个业务验证场景。参考 [WordPress](https://wordpress.org/)、[Ghost](https://ghost.org/) 和 [Typecho](https://typecho.org/) 的编辑与发布体验。见[项目计划](../plan.md)和[待办](../todo.md)。
 
 ## 优先交付
 

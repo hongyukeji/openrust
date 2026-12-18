@@ -128,7 +128,7 @@ def run(root, args):
                DB_CONNECTION='sqlite', DB_DATABASE=str(db), DB_URL='', DB_PREFIX='',
                SESSION_DRIVER='file', CACHE_STORE='file', QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4',
                INERTIA_HOME='true' if args.inertia_build else 'false')
-    if args.inbox:
+    if args.inbox or args.database_queue:
         env['QUEUE_CONNECTION'] = 'database'
     if args.inertia_build:
         shutil.copytree(args.inertia_build, root / 'public/build')
@@ -231,14 +231,95 @@ def run(root, args):
             assert len(messages) == 1 and messages[0]['title'] == '后台任务完成' and 'internal' not in messages[0]
             request(api + 'notifications/' + messages[0]['id'] + '/read', 204, {}, login['csrf_token'], 'PUT')
             assert not json.loads(request(api + 'notifications?unread=1'))['data']
-        if args.activitylog:
-            audit = json.loads(request(api + 'audit'))['data']
-            if not args.fortify:
-                entry = audit['items'][0]
-                assert entry['event'] == 'admin.api.login' and entry['actor'] == '1' and entry['status'] == 200
-            assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
-        else:
-            request(api + 'audit', 404)
+        audit = json.loads(request(api + 'audit?event=admin.api.login'))['data']
+        if not args.fortify:
+            entry = audit['items'][0]
+            assert entry['event'] == 'admin.api.login' and entry['actor'] == '1' and entry['status'] == 200
+        assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
+        path = api + 'settings/ui_brand'
+        original = json.loads(request(path))['data']['values']
+        change = {'original':original,'values':{'title':'研发 <后台>', 'primary':'#189456'}}
+        request(path, 422, {'original':original,'values':{'primary':'#123'}}, login['csrf_token'], 'PATCH')
+        request(path, 204, change, login['csrf_token'], 'PATCH')
+        request(path, 409, change, login['csrf_token'], 'PATCH')
+        assert json.loads(request(path))['data']['values'] == change['values']
+        log = json.loads(request(api + 'audit?event=admin.api.settings.ui_brand.update'))['data']['items']
+        assert any(row['actor']=='1' and row['status']==204 for row in log)
+        if not args.api_only:
+            html = request('/admin/settings').decode()
+            assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
+        if args.browser:
+            from playwright.sync_api import expect, sync_playwright
+            with sync_playwright() as driver:
+                browser = driver.chromium.launch()
+                page = browser.new_page(locale='en-US')
+                page.goto(base+'/admin?tab=schedule')
+                page.locator('[autocomplete=username]').fill(credentials['email'])
+                page.locator('[autocomplete=current-password]').fill(credentials['password'])
+                page.locator('[autocomplete=current-password]').press('Enter')
+                expect(page.locator('.workspace')).to_be_visible()
+                for kind in ['schedule','queue']:
+                    page.goto(base+'/admin?tab='+kind)
+                    for label in ['Pause','Resume']:
+                        page.get_by_role('button',name=label,exact=True).click(timeout=5000)
+                        page.locator('.ant-popconfirm .ant-btn-primary').click(timeout=5000)
+                        expect(page.get_by_text('Paused' if label=='Pause' else 'Not paused',exact=True)).to_be_visible()
+                for module in args.module:
+                    resource = 'blog-articles' if module=='blog' else 'forum-topics'
+                    page.goto(base+'/admin/'+resource)
+                    page.get_by_role('button',name='Create',exact=True).click(timeout=5000)
+                    page.locator('input#title').fill('界面创建 '+module,timeout=5000)
+                    page.locator('textarea:visible').first.fill('独立模块内容',timeout=5000)
+                    if module=='forum':
+                        page.locator('.ant-form-item').filter(has_text='类型').locator('.ant-select').last.click()
+                        page.locator('.ant-select-item-option').filter(has_text='讨论').click()
+                    page.get_by_role('button',name='Save',exact=True).click()
+                    expect(page.get_by_text('界面创建 '+module,exact=True).first).to_be_visible()
+                    result = json.loads(request(api+resource))['data']
+                    assert result[0]['title']=='界面创建 '+module
+                    request(api+resource+'/'+str(result[0]['id']),200,{},login['csrf_token'],'DELETE')
+                browser.close()
+        for kind in ['schedule', 'queue']:
+            endpoint = api + 'dashboard/' + kind
+            state = json.loads(request(endpoint))['data']
+            if kind == 'queue' and not (args.inbox or args.database_queue):
+                assert state['connection']=='sync' and not state['controllable']
+                request(endpoint + '/pause',409,{},login['csrf_token'])
+                continue
+            assert not state['paused']
+            if kind == 'queue':
+                assert state['sizes']['pending']==0 and state['connection']=='database'
+            for action in ['pause','resume']:
+                request(endpoint + '/' + action,204,{},login['csrf_token'])
+                assert json.loads(request(endpoint))['data']['paused'] == (action=='pause')
+                if kind == 'schedule':
+                    cli = subprocess.check_output([binary,'artisan','schedule:list','--status-json'],cwd=root,env=env,timeout=15)
+                    assert json.loads(cli)['paused'] == (action=='pause')
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('DELETE FROM admin_role_permissions WHERE ability=?',(f'admin.{kind}.control',))
+            request(endpoint)
+            request(endpoint + '/pause',403,{},login['csrf_token'])
+        menus = {entry['resource'] for entry in json.loads(request(api+'menus'))['data']}
+        for module, resource, extra in [('blog','blog-articles',{'summary':'简述'}),('forum','forum-topics',{'kind':'discussion'})]:
+            path = api + resource
+            if module not in args.module:
+                assert resource not in menus
+                request(path,404)
+                continue
+            assert resource in menus
+            payload = dict(title='模块示例',content='测试正文',**extra)
+            request(path,422,dict(payload,author_id=2),login['csrf_token'])
+            if module=='forum':
+                request(path,422,dict(payload,kind='unknown'),login['csrf_token'])
+            record = json.loads(request(path,201,payload,login['csrf_token']))['data']['id']
+            item = path + f'/{record}'
+            request(item,200,{'title':'更新标题'},login['csrf_token'],'PATCH')
+            assert json.loads(request(item))['data']['title']=='更新标题'
+            with closing(sqlite3.connect(db)) as connection, connection:
+                table = resource.replace('-','_')
+                assert connection.execute(f'UPDATE {table} SET author_id=2 WHERE author_id=1').rowcount==1
+            request(item,404)
+            assert json.loads(request(path))['meta']['total']==0
         if args.site_settings:
             assert json.loads(request(api + 'settings'))['data'][0]['editable']
             path = api + 'settings/site'
@@ -268,8 +349,9 @@ def run(root, args):
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
         request(api + 'todos', 403)
-        if args.activitylog:
-            request(api + 'audit', 403)
+        request(api + 'audit', 403)
+        request(api + 'settings/ui_brand', 403)
+        request(api + 'dashboard/schedule/pause',403,{},login['csrf_token'])
         request(api + 'logout', 204, {}, login['csrf_token'])
         request(api + 'me', 401)
     finally:
@@ -283,9 +365,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--api-only', action='store_true')
+    parser.add_argument('--module',action='append',choices=['blog','forum'],default=[])
+    parser.add_argument('--database-queue',action='store_true')
+    parser.add_argument('--browser',action='store_true',help='在数据库队列模式下验证监控界面')
     parser.add_argument('--page', action='store_true', help='验证指南页面与主题配置缓存')
     parser.add_argument('--inbox', action='store_true', help='验证独立 Worker 和消息中心')
-    parser.add_argument('--activitylog', action='store_true', help='验证后台操作审计和权限撤销')
     parser.add_argument('--site-settings', action='store_true', help='验证指南中的网站设置组')
     parser.add_argument('--create-admin', action='store_true', help='通过 POSIX 伪终端创建首位管理员')
     parser.add_argument('--fortify', action='store_true', help='验证安装 Fortify 后的两步登录')

@@ -6,6 +6,7 @@ use openrust::{
 use serde_json::json;
 
 pub(super) fn routes(router: &mut Router) {
+    super::operations::routes(router);
     router
         .get("/dashboard/system", system)
         .name("admin.api.system")

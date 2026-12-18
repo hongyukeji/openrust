@@ -21,6 +21,7 @@ mod menus;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]
 mod monitoring;
 mod notifications;
+mod operations;
 pub use notifications::{AdminRecipient, register_notifications};
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
@@ -92,6 +93,8 @@ impl ServiceProvider for AdminServiceProvider {
                 .await?;
             self.load_migrations_from(app, organizations_migration::ENTRIES)
                 .await?;
+            #[cfg(feature = "settings")]
+            settings::boot(app).await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
             self.commands(app, generator::commands);
@@ -130,6 +133,8 @@ fn api_group() -> RouteGroup {
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    #[cfg(feature = "settings")]
+    settings::register_brand(router)?;
     let mut resources: Vec<_> = __inventory::iter::<Registration>.into_iter().collect();
     resources.sort_by_key(|entry| entry.0);
     if !resources

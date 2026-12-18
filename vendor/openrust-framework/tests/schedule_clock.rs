@@ -367,6 +367,7 @@ async fn typed_schedule_callbacks_resolve_services_and_configuration() -> TestRe
         TestApp::create(|builder| {
             let builder = configure(builder).with_schedule(|schedule, _| {
                 schedule.call(record).every_minute();
+                schedule.command("list --secret=private-argument").hourly();
                 schedule.call(|| async {}).name("heartbeat").every_minute();
             });
             if enabled {
@@ -386,6 +387,15 @@ async fn typed_schedule_callbacks_resolve_services_and_configuration() -> TestRe
     listed.assert_successful();
     assert!(listed.stdout.contains("::record"));
     assert!(listed.stdout.contains("heartbeat"));
+    let status = app.artisan(["schedule:list", "--status-json"]).await;
+    status.assert_successful();
+    let metadata: serde_json::Value = serde_json::from_str(&status.stdout).unwrap();
+    assert_eq!(metadata["paused"], false);
+    let tasks = metadata["tasks"].as_array().unwrap();
+    assert!(tasks.iter().any(|task| task["name"] == "heartbeat"));
+    assert!(tasks.iter().all(|task| task.get("command").is_none()));
+    assert!(!status.stdout.contains("::record"));
+    assert!(!status.stdout.contains("private-argument"));
     assert!(runs.0.lock().unwrap().is_empty());
     app.artisan(["schedule:run"]).await.assert_successful();
     app.artisan(["schedule:run"]).await.assert_successful();

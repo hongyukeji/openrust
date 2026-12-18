@@ -1,13 +1,18 @@
 use crate::{Field, FieldType, resource::Registry};
 use openrust::{
     auth::access::GateRegistry,
-    contracts::{container::Container as _, validation::Validator as _},
+    contracts::{
+        container::Container as _, foundation::Application as _, validation::Validator as _,
+    },
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError},
     support::facades::{App, Gate, Validator},
     validation::{Data, RuleSet},
 };
-use openrust_settings::{Settings, SettingsError, SettingsGroup};
+use openrust_settings::{
+    Settings, SettingsError, SettingsGroup, SettingsManager, SettingsResult,
+    SettingsServiceProvider,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -15,6 +20,88 @@ use std::collections::BTreeSet;
 pub trait SettingsPage: SettingsGroup {
     const LABEL: &'static str;
     const FIELDS: &'static [Field];
+}
+
+/// 登录页和工作区共用的公开品牌，不允许从数据库配置脚本地址。
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Brand {
+    title: String,
+    primary: String,
+}
+
+fn valid_primary(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl SettingsGroup for Brand {
+    fn group() -> &'static str {
+        "ui_brand"
+    }
+
+    fn defaults(config: &dyn openrust::contracts::config::Repository) -> SettingsResult<Self> {
+        let admin = config.get("admin").unwrap_or_default();
+        Ok(Self {
+            title: admin["title"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("OpenRust Admin")
+                .to_owned(),
+            primary: admin["primary"]
+                .as_str()
+                .filter(|s| valid_primary(s))
+                .unwrap_or("#1677ff")
+                .to_owned(),
+        })
+    }
+
+    fn validate(&self) -> SettingsResult<()> {
+        if self.title.trim().is_empty() || !valid_primary(&self.primary) {
+            return Err(SettingsError::InvalidValue);
+        }
+        Ok(())
+    }
+}
+
+impl SettingsPage for Brand {
+    const LABEL: &'static str = "后台外观";
+    const FIELDS: &'static [Field] = &[
+        Field::new("title", "后台名称").writable("required|string|max:60"),
+        Field::new("primary", "品牌色").writable("required|string|size:7|hex_color"),
+    ];
+}
+
+pub(super) async fn boot(
+    app: &openrust::foundation::Application,
+) -> openrust::support::ProviderResult {
+    // 手动装配的宿主可能没有加载设置服务。
+    if app.container().bound::<SettingsManager>() {
+        SettingsServiceProvider::register_settings::<Brand>(app).await?;
+    }
+    Ok(())
+}
+
+pub(super) fn register_brand(router: &mut Router) -> Result<(), RoutingError> {
+    if App::get_container()?.bound::<Settings<Brand>>() {
+        register_settings::<Brand>(router)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "ui")]
+pub(super) async fn apply_brand(config: &mut Value) -> Result<(), HttpError> {
+    if App::get_container()?.bound::<Settings<Brand>>() {
+        // 安装器在迁移前也能打开登录页。品牌读取失败时沿用宿主配置，设置 API 仍报告错误。
+        let Ok(settings) = App::make::<Settings<Brand>>().await else {
+            openrust::report(std::io::Error::other(
+                "无法读取后台品牌设置，已沿用应用配置",
+            ));
+            return Ok(());
+        };
+        let brand = settings.get().await;
+        config["title"] = json!(brand.title);
+        config["primary"] = json!(brand.primary);
+    }
+    Ok(())
 }
 
 /// 在设置类型旁登记页面，宿主仍负责注册 SettingsGroup 的作用域绑定。

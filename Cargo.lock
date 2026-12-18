@@ -6353,6 +6353,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-blog"
+version = "0.0.0"
+dependencies = [
+ "openrust-admin",
+ "openrust-framework",
+ "serde_json",
+]
+
+[[package]]
+name = "module-forum"
+version = "0.0.0"
+dependencies = [
+ "openrust-admin",
+ "openrust-framework",
+ "serde_json",
+]
+
+[[package]]
 name = "moka"
 version = "0.12.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6805,6 +6823,8 @@ dependencies = [
  "axum",
  "clap",
  "jiff 0.2.46",
+ "module-blog",
+ "module-forum",
  "openrust-activitylog",
  "openrust-admin",
  "openrust-ai",

@@ -27,9 +27,9 @@ def run():
 ''')
     binary = Path(os.environ['CARGO_TARGET_DIR']) / 'debug' / ('main.exe' if os.name == 'nt' else 'main')
     for feature in ['admin', 'admin-api']:
-        subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', feature + ',settings,activitylog'],
+        subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', feature],
                        cwd=root, check=True)
-        cmd = [sys.executable, '-B', root / 'tests/admin_install.py', '--binary', binary, '--site-settings', '--activitylog']
+        cmd = [sys.executable, '-B', root / 'tests/admin_install.py', '--binary', binary, '--site-settings']
         if feature == 'admin-api':
             cmd.append('--api-only')
         subprocess.run(cmd, check=True)

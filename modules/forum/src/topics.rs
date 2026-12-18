@@ -1,0 +1,49 @@
+use openrust::{
+    database::query::{Builder, Values},
+    http::HttpError,
+    support::facades::Db,
+};
+use openrust_admin::{Field, FieldType, Operation, Resource};
+use serde_json::Value;
+
+pub(super) struct Topics;
+
+impl Resource for Topics {
+    const PATH: &'static str = "forum-topics";
+    const LABEL: &'static str = "论坛主题";
+    const ABILITY: &'static str = "forum.topic";
+    const SEARCH: Option<&'static str> = Some("title");
+    const DASHBOARD_COUNT: bool = true;
+    const FIELDS: &'static [Field] = &[
+        Field::new("id", "ID").kind(FieldType::Integer).sortable(),
+        Field::new("title", "标题")
+            .writable("required|string|max:160")
+            .sortable(),
+        Field::new("kind", "类型")
+            .writable("required|string")
+            .filterable()
+            .options(&[("question", "提问"), ("discussion", "讨论")]),
+        Field::new("content", "正文")
+            .kind(FieldType::Textarea)
+            .writable("required|string|max:20000"),
+    ];
+    fn grid() -> Vec<&'static Field> {
+        Self::FIELDS
+            .iter()
+            .filter(|f| f.name != "content")
+            .collect()
+    }
+    fn scope(actor: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+        Ok(Db::table("forum_topics")?.r#where(
+            "author_id",
+            "=",
+            actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+        ))
+    }
+    fn creating(actor: &Value, values: Values) -> Result<Values, HttpError> {
+        Ok(values.set(
+            "author_id",
+            actor.as_i64().ok_or_else(|| openrust::abort(403))?,
+        ))
+    }
+}
