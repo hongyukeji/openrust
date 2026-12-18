@@ -52,6 +52,15 @@ pub(super) async fn dispatch(
 pub(super) struct Claim {
     latest: String,
     owner: Value,
+    previous: Option<Value>,
+    ttl: Duration,
+    window: Option<WindowChange>,
+}
+
+struct WindowChange {
+    key: String,
+    previous: Option<Value>,
+    written: Option<Value>,
 }
 
 async fn latest_id(key: &str) -> Option<JobId> {
@@ -73,9 +82,42 @@ async fn latest_id(key: &str) -> Option<JobId> {
 
 impl Claim {
     pub(super) async fn release(self) {
-        if let Err(error) = remove(&self.latest, &self.owner).await {
+        if let Err(error) = self.restore().await {
             tracing::warn!(%error, "任务派发失败后清理防抖记录失败");
         }
+    }
+
+    async fn restore(&self) -> CacheResult<()> {
+        let store = Cache::get_store()?;
+        if Cache::get(&self.latest).await?.as_ref() != Some(&self.owner) {
+            return Ok(());
+        }
+        // 先恢复等待窗口，避免暴露旧 UUID 后再覆盖其处理器的清理结果。
+        let window_result = match &self.window {
+            Some(WindowChange {
+                key,
+                previous: Some(old),
+                written,
+            }) => {
+                store
+                    .compare_and_swap(key, written.as_ref(), old, self.ttl)
+                    .await
+            }
+            Some(WindowChange {
+                key,
+                written: Some(new),
+                ..
+            }) => remove(key, new).await,
+            _ => Ok(false),
+        };
+        if let Some(old) = &self.previous {
+            store
+                .compare_and_swap(&self.latest, Some(&self.owner), old, self.ttl)
+                .await?;
+        } else {
+            remove(&self.latest, &self.owner).await?;
+        }
+        window_result.map(|_| ())
     }
 }
 
@@ -94,7 +136,7 @@ fn window_start(value: &Value) -> Option<Timestamp> {
 }
 
 impl Claim {
-    async fn elapsed_window(&self, key: &str, limit: Duration, ttl: Duration) -> CacheResult<bool> {
+    async fn elapsed_window(&mut self, key: &str, limit: Duration) -> CacheResult<bool> {
         let now = crate::time::clock_timestamp();
         for _ in 0..16 {
             let current = Cache::get(key).await?;
@@ -108,6 +150,11 @@ impl Claim {
             {
                 // 只有成功关闭本窗口的派发者可绕过防抖。
                 if remove(key, window).await? {
+                    self.window = Some(WindowChange {
+                        key: key.into(),
+                        previous: current,
+                        written: None,
+                    });
                     return Ok(true);
                 }
             } else {
@@ -116,9 +163,14 @@ impl Claim {
                     serde_json::json!({"start":start.unwrap_or(now), "owner":self.owner.as_str()}),
                 );
                 if Cache::get_store()?
-                    .compare_and_swap(key, current.as_ref(), &window, ttl)
+                    .compare_and_swap(key, current.as_ref(), &window, self.ttl)
                     .await?
                 {
+                    self.window = Some(WindowChange {
+                        key: key.into(),
+                        previous: current,
+                        written: Some(window),
+                    });
                     return Ok(false);
                 }
             }
@@ -140,15 +192,32 @@ pub(super) async fn claim(
     let ttl = retention(delay, max_wait);
     payload.uuid().parse::<JobId>().map_err(backend)?;
     let owner = Value::from(payload.uuid());
-    if !Cache::put(&latest, &owner, ttl).await.map_err(backend)? {
-        return Err(super::QueueError::InvalidConfiguration);
-    }
-    let claim = Claim { latest, owner };
-    let waited = match max_wait {
-        Some(limit) => claim
-            .elapsed_window(&since, limit, ttl)
+    let store = Cache::get_store().map_err(backend)?;
+    let mut attempts = 0;
+    let previous = loop {
+        let previous = Cache::get(&latest).await.map_err(backend)?;
+        if store
+            .compare_and_swap(&latest, previous.as_ref(), &owner, ttl)
             .await
-            .map_err(backend),
+            .map_err(backend)?
+        {
+            break previous;
+        }
+        attempts += 1;
+        if attempts == 16 {
+            return Err(backend(CacheError::LimiterTimeout));
+        }
+        tokio::task::yield_now().await;
+    };
+    let mut claim = Claim {
+        latest,
+        owner,
+        previous,
+        ttl,
+        window: None,
+    };
+    let waited = match max_wait {
+        Some(limit) => claim.elapsed_window(&since, limit).await.map_err(backend),
         None => Ok(false),
     };
     let waited = match waited {

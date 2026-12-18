@@ -1,5 +1,9 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-19 入队失败恢复前一代防抖记录
+
+`typed_job_debounce_keeps_latest_per_key` 连续派发两条同键任务，再重命名 SQLite 队列表制造真实写入失败。修复前最新 UUID 变为 `None`。改为比较交换取得前值，在窗口内及达到 `max_wait` 后失败均条件恢复原值，10 次独立 Worker 验证旧消息没有复活，前一条有效消息仅处理一次。`typed_queue_job`、`cache_facade`、框架 `--lib` 共 126 项通过，4 项忽略。未覆盖缓存与队列同时失联或跨服务原子提交。
+
 ## 2026-12-18 防抖窗口换代与失败清理
 
 对照 Laravel Rust `dc1a14e32` 的 `crates/queue/src/queue/debounce.rs`，修复本仓整秒截断和无条件清理。`typed_queue_job::debounce_preserves_a_newer_window_and_honors_subsecond_deadlines` 在修复前复现旧处理器清除等待窗口。窗口改用首次应用时间和当前 UUID，比较交换换代，条件删除关闭到期窗口；兼容已有整数秒记录。SQLite + 文件缓存覆盖中间件同键派发、500 毫秒截止前 1 纳秒、恰好截止、回拨与旧记录。`failed_dispatch_cannot_forget_the_replacement_written_during_cleanup` 通过数组缓存的 `ForgettingKey` 监听器在删除前写入另一 UUID，确认失败回滚不能误删。

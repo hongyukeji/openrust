@@ -6419,6 +6419,14 @@ async fn typed_job_debounce_keeps_latest_per_key() {
 
             DebouncedRecord {
                 key: "rejected".into(),
+                message: "superseded-before-error".into(),
+            }
+            .dispatch()
+            .delay(0.seconds())
+            .await
+            .unwrap();
+            DebouncedRecord {
+                key: "rejected".into(),
                 message: "before-error".into(),
             }
             .dispatch()
@@ -6436,6 +6444,39 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                 .is_err()
             );
 
+            let db = Db::connection(None).unwrap();
+            let name = "test.typed.debounce";
+            let latest = format!("queue:debounce:{}:{name}:rejected", name.len());
+            let since = format!("queue:debounce-wait:{}:{name}:rejected", name.len());
+            let previous = openrust::cache::Cache::get(&latest).await.unwrap().unwrap();
+            let window = openrust::cache::Cache::get(&since).await.unwrap().unwrap();
+            db.unprepared("ALTER TABLE jobs RENAME TO unavailable_jobs")
+                .await
+                .unwrap();
+            for seconds in [0, 5] {
+                app.app().travel(seconds.seconds());
+                assert!(
+                    DebouncedRecord {
+                        key: "rejected".into(),
+                        message: "write-error".into()
+                    }
+                    .dispatch()
+                    .await
+                    .is_err()
+                );
+                assert_eq!(
+                    openrust::cache::Cache::get(&latest).await.unwrap().as_ref(),
+                    Some(&previous)
+                );
+                assert_eq!(
+                    openrust::cache::Cache::get(&since).await.unwrap().as_ref(),
+                    Some(&window)
+                );
+                app.app().travel_back();
+            }
+            db.unprepared("ALTER TABLE unavailable_jobs RENAME TO jobs")
+                .await
+                .unwrap();
             DebouncedRecord {
                 key: "wait".into(),
                 message: "waiting".into(),
@@ -6508,7 +6549,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), queued);
         })
         .await;
-    for _ in 0..9 {
+    for _ in 0..10 {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(20),
             tokio::process::Command::new(std::env::current_exe().unwrap())
