@@ -179,6 +179,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 个人中心 {#profile}
 
+点击右上角头像，分别选择“个人资料”或“修改密码”。登录后读取 `GET /session` 的 `data.password_update`。值为 `me/password` 时，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密码须与当前密码不同，至少 12 个字符且不超过 72 字节。成功返回 204，当前会话失效，请重新登录。若返回以 `/` 开头的同源路径，请使用宿主的 `user-password.update` 路由并遵循其验证流程。值为空时隐藏修改密码入口。
+
 从页头打开个人中心，查看本人的编号、姓名、邮箱、角色和当前权限。默认 `users` 会话可通过 `GET /me/profile` 读取资料，通过 `GET /me` 查询有效权限。`editable` 为 `true` 时，可向 `PATCH /me/profile` 提交 `{"name":"林编辑"}`，成功返回 204。姓名最多 100 个字符。启用 Fortify 或注册 `user-profile-information.update` 路由后，资料在后台只读，请通过应用修改。
 
 ## 生成管理资源 {#generate}

@@ -1,5 +1,5 @@
 import { MenuEditor } from './menu-editor'
-import { nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
+import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
@@ -26,7 +26,7 @@ const root = document.getElementById('admin')!
 const api = root.dataset.api!
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const resource = panels[tab] === root.dataset.resource ? tab : root.dataset.resource!
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; challenge?: string }
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; password_update?:string; challenge?: string }
 let csrf = ''
 
 class RequestError extends Error {
@@ -299,13 +299,52 @@ function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}
                     <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 </Form> : <Alert type="info" title={account.name} description={notice.profileSettings}/>}
             </> : null
-    return <Card loading={busy&&!account} title={nav.profile}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
+    return <Card loading={busy&&!account} title={accountText.personalInfo}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
 }
 
-function AccountMenu({user}:{user?:Account}) {
+function ChangePassword({path}:{path:string}) {
+    const [form]=Form.useForm()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const {message}=App.useApp()
+    const direct=path==='me/password'
+    async function submit(values:Record<string,string>){
+        setBusy(true);setError('')
+        try{
+            await request(path,'PUT',values)
+            form.resetFields()
+            if(direct){
+                await message.success(`${rowText.success} · ${text.signIn}`,1)
+                location.replace(pageUrl(''))
+            }else message.success(rowText.success)
+        }catch(e){
+            if(e instanceof RequestError&&e.fields)form.setFields(Object.entries(e.fields).map(([name,errors])=>({name,errors})))
+            else setError((e as Error).message)
+        }finally{setBusy(false)}
+    }
+    return <Card title={accountText.changePassword}>
+        <Form form={form} layout="vertical" style={{maxWidth:480}} onFinish={submit} disabled={busy}>
+            {error&&<Alert type="error" title={error} style={{marginBottom:16}}/>}
+            <Form.Item name="current_password" label={accountText.currentPassword} rules={[{required:true}]}>
+                <Input.Password autoComplete="current-password"/>
+            </Form.Item>
+            <Form.Item name="password" label={accountText.newPassword} rules={[{required:true},...(direct?[{min:12}]:[])]}
+                extra={direct?(language==='zh-Hans'?'至少 12 个字符，最多 72 字节。保存后请重新登录。':'≥ 12 · UTF-8 ≤ 72 B · '+text.signIn):undefined}>
+                <Input.Password autoComplete="new-password"/>
+            </Form.Item>
+            <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}>
+                <Input.Password autoComplete="new-password"/>
+            </Form.Item>
+            <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+        </Form>
+    </Card>
+}
+
+function AccountMenu({user,passwordPath}:{user?:Account;passwordPath?:string}) {
     const {message}=App.useApp()
     return <Dropdown trigger={['click']} menu={{items:[
-        {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{text.profile}</a>},
+        {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{accountText.personalInfo}</a>},
+        passwordPath?{key:'password',icon:<LockOutlined/>,label:<a href={pageUrl('@password')}>{accountText.changePassword}</a>}:null,
         {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
         {type:'divider'},
         {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
@@ -328,7 +367,7 @@ function Admin({prefs}:{prefs:PreferencesState}) {
         setSession(data)
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
-    if (session?.allowed) return <Dashboard prefs={prefs}/>
+    if (session?.allowed) return <Dashboard prefs={prefs} passwordPath={session.password_update}/>
     const identifiers = session?.login_fields ?? ['email']
     const field = identifiers.length === 1 ? identifiers[0] : 'login'
     async function login(values: Record<string, string>) {
@@ -660,7 +699,7 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-function Dashboard({prefs}:{prefs:PreferencesState}) {
+function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:string}) {
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
     const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
@@ -694,10 +733,10 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
         request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities);setMetadata(data.permission_labels??{})}).catch(e => setError(e.message))
         if (resource && !resource.startsWith('@') && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation=navigationFor(menus??[],abilities??[])
+    const navigation=navigationFor(menus??[],abilities??[],passwordPath)
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
-    const personal=(key:string)=>key==='@profile'||key==='@preferences'
+    const personal=(key:string)=>key==='@profile'||key==='@password'||key==='@preferences'
     const activeGroup=personal(resource)?text.home:current?.group??text.home
     const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
     for(const item of navigation){
@@ -729,12 +768,12 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} localeKey={root.dataset.localeKey??''}/>
-                    <AccountMenu user={profile}/>
+                    <AccountMenu user={profile} passwordPath={passwordPath}/>
                 </div>
             </header>
             <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}</div>
             <main className="page-body">
-            {current && !inspector && !['@preferences','@profile','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
+            {current && !inspector && !['@preferences','@profile','@password','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus} reload={loadMenus}/> : <Spin/> :
@@ -742,6 +781,7 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
+                resource === '@password' ? passwordPath ? <ChangePassword path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :

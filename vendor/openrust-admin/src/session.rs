@@ -49,6 +49,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
             "login":login,"login_fields":fields,
+            "password_update":if allowed {super::profile::password_path()?} else {None},
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
             .with_header("cache-control", "private, no-store"))
@@ -109,7 +110,7 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
-async fn clear(request: &mut Request) -> Result<(), HttpError> {
+pub(super) async fn clear(request: &mut Request) -> Result<(), HttpError> {
     Auth::session_guard(request, None)?.logout().await?;
     let session = request.session_mut().map_err(AuthError::from)?;
     session.invalidate().await.map_err(AuthError::from)?;

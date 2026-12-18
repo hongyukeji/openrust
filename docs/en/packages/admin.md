@@ -179,6 +179,8 @@ Open the activity log or call `GET /audit`. The `data.items` array contains up t
 
 ## Personal profile {#profile}
 
+Select **Personal information** or **Change password** from the avatar menu. After login, read `data.password_update` from `GET /session`. If the value is `me/password`, send `current_password`, `password` and `password_confirmation` to `PUT /me/password` under the admin API prefix. The new password must differ from the current password, contain at least 12 characters and fit in 72 bytes. A 204 response invalidates the current session. Sign in again. For a same-origin path starting with `/`, follow the host’s `user-password.update` flow instead. Hide the action when the value is null.
+
 Open your profile in the header to see your ID, name, email, roles, and effective permissions. With the default `users` session, call `GET /me/profile` for your profile and `GET /me` for effective permissions. When `editable` is `true`, send `{"name":"Alex"}` to `PATCH /me/profile` and expect 204. Names are limited to 100 characters. If Fortify is enabled or the host registers `user-profile-information.update`, the dashboard shows a read-only profile. Make changes through the host application.
 
 ## Generate an admin resource {#generate}

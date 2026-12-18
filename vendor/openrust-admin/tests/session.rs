@@ -670,6 +670,52 @@ async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
 }
 
 #[tokio::test]
+async fn password_change_requires_proof_and_revokes_the_current_session() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "me/password";
+    let next = "changed-fixture-2026";
+    let body =
+        json!({"current_password":"session-fixture","password":next,"password_confirmation":next});
+    let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+    app.call(guest.request("PUT", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(401);
+    for (field, value) in [
+        ("current_password", "bad"),
+        ("password_confirmation", "bad"),
+        ("id", "2"),
+    ] {
+        let mut invalid = body.clone();
+        invalid[field] = json!(value);
+        app.call(admin.request("PUT", path, invalid))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    app.call(admin.request("PUT", path, body))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(admin.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(401);
+    for (password, status) in [("session-fixture", 401), (next, 200)] {
+        let client = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+        app.call(client.request(
+            "POST",
+            "login",
+            json!({"email":"admin@example.test","password":password}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(status);
+    }
+}
+
+#[tokio::test]
 async fn host_profile_management_disables_direct_updates() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;
@@ -685,6 +731,10 @@ async fn host_profile_management_disables_direct_updates() {
         .assert_ok()
         .assert_json_path("data.editable", false);
     app.call(admin.request("PATCH", "me/profile", json!({"name":"禁止修改"})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(admin.request("PUT", "me/password", json!({})))
         .await
         .unwrap()
         .assert_status(404);

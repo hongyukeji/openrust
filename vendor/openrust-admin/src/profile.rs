@@ -2,17 +2,20 @@ use openrust::{
     contracts::validation::Validator as _,
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    support::facades::{Config, Db, Facade, Url, Validator},
+    support::facades::{Config, Db, Facade, Hash, Url, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
 
-async fn account(request: &mut Request) -> Result<i64, HttpError> {
+fn standard_provider() -> bool {
     let guard = Config::string_or("auth.defaults.guard", "web");
-    if Config::string_or(&format!("auth.guards.{guard}.driver"), "") != "session"
-        || Config::string_or(&format!("auth.guards.{guard}.provider"), "") != "users"
-        || Config::string_or("auth.providers.users.table", "users") != "users"
-    {
+    Config::string_or(&format!("auth.guards.{guard}.driver"), "") == "session"
+        && Config::string_or(&format!("auth.guards.{guard}.provider"), "") == "users"
+        && Config::string_or("auth.providers.users.table", "users") == "users"
+}
+
+async fn account(request: &mut Request) -> Result<i64, HttpError> {
+    if !standard_provider() {
         return Err(HttpError::NotFound);
     }
     openrust::auth::user_id(request)
@@ -20,6 +23,98 @@ async fn account(request: &mut Request) -> Result<i64, HttpError> {
         .filter(|(_, column)| column == "id")
         .and_then(|(id, _)| id.as_i64())
         .ok_or_else(|| openrust::auth::unauthenticated().into())
+}
+
+pub(super) fn password_path() -> Result<Option<String>, HttpError> {
+    if let Ok(path) = Url::route("user-password.update", &[], false) {
+        return Ok(
+            Some(path).filter(|s| s.starts_with('/') && !s.starts_with("//") && !s.contains('\\'))
+        );
+    }
+    // 自定义认证管线必须自行处理凭据版本、二次验证及令牌撤销。
+    if !standard_provider()
+        || Config::get_facade_root()?.get("fortify").is_some()
+        || Url::route("login.store", &[], false).is_ok()
+        || Config::get("auth.session_credential_version_attribute")?.is_some()
+        || !matches!(
+            Config::string_or("auth.providers.users.driver", "").as_str(),
+            "database" | "eloquent"
+        )
+    {
+        return Ok(None);
+    }
+    Ok(Some("me/password".into()))
+}
+
+pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if password_path()?.as_deref() != Some("me/password") {
+            return Err(HttpError::NotFound);
+        }
+        let id = account(request).await?;
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        if !body.as_object().is_some_and(|fields| {
+            fields.len() == 3
+                && fields.keys().all(|k| {
+                    matches!(
+                        k.as_str(),
+                        "current_password" | "password" | "password_confirmation"
+                    )
+                })
+        }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
+            || body["current_password"]
+                .as_str()
+                .is_some_and(|s| s.len() > 4096)
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let user = openrust::auth::Auth::user(request)
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let previous = user
+            .get_auth_password()
+            .ok_or(HttpError::NotFound)?
+            .to_owned();
+        let data = Validator::make(
+            Data::new(body)?,
+            RuleSet::parse([
+                ("current_password", "required|string|current_password"),
+                (
+                    "password",
+                    "required|string|min:12|confirmed|different:current_password",
+                ),
+                ("password_confirmation", "required|string"),
+            ])?,
+        )?
+        .validate_request(request)
+        .await?
+        .into_value();
+        let next = data["password"]
+            .as_str()
+            .ok_or_else(|| openrust::abort(422))?;
+        let hash = Hash::make(next, &Default::default())
+            .await
+            .map_err(|_| openrust::abort(500))?;
+        // 旧凭据并发变化时不覆盖其他请求已保存的新密码。
+        if Db::table("users")?
+            .r#where("id", "=", id)
+            .r#where("password", "=", previous)
+            .update(
+                Values::new()
+                    .set("password", hash)
+                    .set("remember_token", openrust::database::Value::Null),
+            )
+            .await?
+            != 1
+        {
+            return Err(openrust::abort(409).into());
+        }
+        super::session::clear(request).await?;
+        Ok(Response::no_content())
+    })
 }
 
 fn editable() -> Result<bool, HttpError> {

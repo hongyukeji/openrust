@@ -136,6 +136,10 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .can("admin.audit.view", &[]);
         router.get("/me", me).name("admin.api.me");
         router
+            .put("/me/password", profile::password)
+            .name("admin.api.password.update")
+            .middleware_name("throttle:5,1");
+        router
             .get("/me/profile", profile::show)
             .name("admin.api.profile");
         router

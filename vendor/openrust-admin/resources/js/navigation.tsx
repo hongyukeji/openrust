@@ -24,6 +24,28 @@ const words:Record<typeof language,string[]> = {
     tr:['İçerik','Kullanıcılar ve izinler','Sistem','Denetim','Tercihler','Sistem','Renk','Açık kenar çubuğu','Sabitle','Kaldır','Diğerlerini kapat'],
     nl:['Inhoud','Gebruikers en rechten','Systeem','Audit','Voorkeuren','Systeem','Kleur','Lichte zijbalk','Vastzetten','Losmaken','Andere sluiten'],
 }
+const accountLabels:Record<typeof language,[string,string,string,string,string]>={
+    'zh-Hans':['个人资料','修改密码','当前密码','新密码','确认新密码'],
+    'zh-Hant':['個人資料','修改密碼','目前密碼','新密碼','確認新密碼'],
+    en:['Personal information','Change password','Current password','New password','Confirm new password'],
+    ja:['個人情報','パスワード変更','現在のパスワード','新しいパスワード','新しいパスワードの確認'],
+    ko:['내 정보','비밀번호 변경','현재 비밀번호','새 비밀번호','새 비밀번호 확인'],
+    fr:['Profil','Changer le mot de passe','Mot de passe actuel','Nouveau mot de passe','Confirmer le mot de passe'],
+    de:['Profil','Passwort ändern','Aktuelles Passwort','Neues Passwort','Passwort bestätigen'],
+    es:['Perfil','Cambiar contraseña','Contraseña actual','Nueva contraseña','Confirmar contraseña'],
+    pt:['Perfil','Alterar senha','Senha atual','Nova senha','Confirmar nova senha'],
+    it:['Profilo','Cambia password','Password attuale','Nuova password','Conferma password'],
+    ru:['Профиль','Изменить пароль','Текущий пароль','Новый пароль','Повторите пароль'],
+    ar:['الملف الشخصي','تغيير كلمة المرور','كلمة المرور الحالية','كلمة المرور الجديدة','تأكيد كلمة المرور'],
+    hi:['प्रोफ़ाइल','पासवर्ड बदलें','वर्तमान पासवर्ड','नया पासवर्ड','नए पासवर्ड की पुष्टि करें'],
+    id:['Profil','Ubah kata sandi','Kata sandi saat ini','Kata sandi baru','Konfirmasi kata sandi baru'],
+    vi:['Hồ sơ','Đổi mật khẩu','Mật khẩu hiện tại','Mật khẩu mới','Xác nhận mật khẩu mới'],
+    th:['โปรไฟล์','เปลี่ยนรหัสผ่าน','รหัสผ่านปัจจุบัน','รหัสผ่านใหม่','ยืนยันรหัสผ่านใหม่'],
+    tr:['Profil','Parola değiştir','Geçerli parola','Yeni parola','Yeni parolayı doğrula'],
+    nl:['Profiel','Wachtwoord wijzigen','Huidig wachtwoord','Nieuw wachtwoord','Bevestig wachtwoord'],
+}
+const [personalInfo,changePassword,currentPassword,newPassword,confirmPassword]=accountLabels[language]
+export const accountText={personalInfo,changePassword,currentPassword,newPassword,confirmPassword}
 const layoutLabels:Record<typeof language,[string,string,string,string,string]>={
     'zh-Hans':['布局','左侧菜单','顶部菜单','混合布局','恢复默认'],
     'zh-Hant':['版面配置','側邊選單','頂部選單','混合配置','還原預設'],
@@ -44,11 +66,11 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
-export function navigationFor(items:MenuItem[],abilities:string[]) {
+export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:string) {
     const list:MenuItem[]=[{resource:'@overview',label:overview,group:text.home}]
     const names:Record<string,string>={organization:departments,menus,settings,media,notifications}
     for(const item of items){
@@ -72,7 +94,9 @@ export function navigationFor(items:MenuItem[],abilities:string[]) {
         }
     }
     list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
-    list.push({resource:'@profile',label:profile,group:text.profile},{resource:'@preferences',label:preferences,group:text.profile})
+    list.push({resource:'@profile',label:personalInfo,group:text.profile})
+    if(passwordPath)list.push({resource:'@password',label:changePassword,group:text.profile})
+    list.push({resource:'@preferences',label:preferences,group:text.profile})
     return list
 }
 
