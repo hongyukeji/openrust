@@ -463,9 +463,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：实测延迟启动和睡眠的提前投递、改期、取消及到期后推进，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [x] LR-04：实测工作流已记录失败时的 Worker 输出、失败表、报告次数、链与批次及存储异常重试，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [x] LR-04：实测 TooManyAttempts 的普通及隔离释放时间、异常次数、retry_for 期限和显式失败回调，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：核对异常重试告警、最终失败报告次数、主动释放及 Artisan JSON 和 New Relic 分类，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：核对普通及隔离 Worker 跳过被替代任务、模型缺失的两种策略、链后继与观测状态，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：实测显式删除的 Worker 结果、Artisan JSON、New Relic、任务链、批次与延迟回调，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04：核对异常重试告警、最终失败报告次数、主动释放及 Artisan JSON 和 New Relic 分类，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04：核对普通及隔离 Worker 跳过被替代任务、模型缺失的两种策略、链后继与观测状态，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04：实测显式删除的 Worker 结果、Artisan JSON、New Relic、任务链、批次与延迟回调，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [x] LR-04：实测隔离进程及失败回调的队列记录 ID 一致性和同步任务空值，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
 
 #### 广播、进程与存储

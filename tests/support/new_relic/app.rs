@@ -21,7 +21,10 @@ use openrust::{
     foundation::{Application, configuration::Routing, run_application},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     log::LogContext,
-    queue::{DispatchOptions, JobContext, JobOptions, Payload, QueueFuture, QueueResult},
+    queue::{
+        DispatchOptions, IntoJobs, JobContext, JobOptions, Payload, QueueError, QueueFuture,
+        QueueResult,
+    },
     support::{
         ProviderResult, ServiceProvider,
         facades::{Bus, Log, Queue, Route},
@@ -29,6 +32,19 @@ use openrust::{
 };
 
 struct BatchProbe;
+
+#[derive(openrust::queue::Queueable)]
+struct DeleteProbe {
+    superseded: bool,
+}
+
+#[openrust::queue::job(name = "telemetry.delete", debounce_for = Duration::from_secs(60))]
+impl DeleteProbe {
+    async fn handle(self, attempt: &openrust::queue::Attempt) {
+        assert!(!self.superseded, "被替代的任务不应执行");
+        attempt.delete();
+    }
+}
 
 #[derive(Debug)]
 struct ReportProbe {
@@ -69,6 +85,13 @@ impl JobHandler for BatchProbe {
                     context.release(Duration::ZERO);
                 }
                 Some("hard-timeout") => tokio::time::sleep(Duration::from_secs(10)).await,
+                Some("retry-once") if context.attempts() == 1 => {
+                    return Err(QueueError::execution(io::Error::other("临时故障")));
+                }
+                Some("terminal") => {
+                    return Err(QueueError::execution(io::Error::other("持续故障")));
+                }
+                Some("missing") => return Err(QueueError::MissingModel("fixture".into())),
                 _ => {}
             }
             Ok(())
@@ -145,8 +168,42 @@ impl Command for Probe {
                     .matches()
                     .get_one::<String>("input")
                     .expect("scenario");
+                let isolated = case.starts_with("isolated-");
+                let case = case.strip_prefix("isolated-").unwrap_or(case);
+                if case == "replace" {
+                    // 新任务更新共享防抖键；旧任务仍然留在数据库队列中等待领取。
+                    let old = DeleteProbe { superseded: true }
+                        .into_jobs()
+                        .map_err(|error| ConsoleError::new(error.to_string()))?
+                        .pop()
+                        .unwrap();
+                    let mut options = old.options().clone();
+                    options.hard_timeout = isolated;
+                    Bus::chain([old.with_options(options)])
+                        .on_queue("telemetry")
+                        .dispatch()
+                        .await
+                        .map_err(ConsoleError::from_source)?;
+                    DeleteProbe { superseded: false }
+                        .dispatch()
+                        .on_queue("telemetry")
+                        .delay(Duration::ZERO)
+                        .await
+                        .map_err(|error| ConsoleError::new(error.to_string()))?;
+                    return Ok(0);
+                }
                 let mut payload = Payload::new("telemetry.batch.item", case)
                     .map_err(ConsoleError::from_source)?;
+                if case == "missing" {
+                    payload = payload.delete_when_missing_models();
+                }
+                if isolated {
+                    payload = payload.with_options(JobOptions {
+                        hard_timeout: true,
+                        timeout: Some(Duration::from_secs(10)),
+                        ..Default::default()
+                    });
+                }
                 if case == "hard-timeout" {
                     payload = payload.with_options(JobOptions {
                         hard_timeout: true,
@@ -170,6 +227,17 @@ impl Command for Probe {
             }
             if self.0.name() == "telemetry:batch" {
                 let make = || {
+                    if input
+                        .matches()
+                        .get_one::<String>("input")
+                        .is_some_and(|v| v == "delete")
+                    {
+                        return Payload::new(
+                            "telemetry.delete",
+                            serde_json::json!({"superseded":false}),
+                        )
+                        .map_err(ConsoleError::from_source);
+                    }
                     Payload::new("telemetry.batch.item", "private-job-input")
                         .map_err(ConsoleError::from_source)
                 };
@@ -504,6 +572,14 @@ async fn main() -> ExitCode {
                 Ok(config)
             })
             .with_exceptions(|exceptions| {
+                if let Some(path) = std::env::var_os("NEW_RELIC_TEST_REPORTS") {
+                    exceptions.reportable_all(move |_| {
+                        use std::io::Write as _;
+                        std::fs::OpenOptions::new().create(true).append(true).open(&path).unwrap()
+                            .write_all(b"1").unwrap();
+                        openrust::foundation::configuration::ReportDecision::Continue
+                    });
+                }
                 exceptions
                     .use_exception::<ReportProbe>()
                     .dont_report_when(|exception| {

@@ -3,12 +3,15 @@
 运行时通过 PYTHONPATH 提供 opentelemetry-proto==1.43.0。
 """
 import argparse
-from contextlib import contextmanager
+from collections import Counter
+from contextlib import closing, contextmanager
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -321,6 +324,71 @@ def scheduled_processes(binary, env, root, collector):
     print("后台调度父进程先完成，子进程沿用链路并记录各自退出状态", flush=True)
 
 
+def worker_outcomes(binary, enabled, root, collector):
+    reports = root / "worker-reports"
+    log = root / "parallel-logs.log"
+    worker = enabled | {"NEW_RELIC_TEST_REPORTS": str(reports), "NEW_RELIC_APP_NAME": "outcome-worker",
+                        "LOG_CHANNEL": "telemetry_file"}
+    cases = {
+        "retry-once": ["retrying", "processed"],
+        "release-once": ["released", "processed"],
+        "terminal": ["retrying", "failed"],
+        "missing": ["missing_models"],
+        "replace": ["debounced", "deleted"],
+    }
+    statuses = {"processed": "success", "retrying": "released_after_exception"}
+    for isolated in (False, True):
+        for case, expected in cases.items():
+            reports.write_bytes(b"")
+            cli(binary, enabled, "telemetry:lifecycle", ("isolated-" if isolated else "") + case)
+            for index, outcome in enumerate(expected):
+                start = len(collector.requests)
+                offset = log.stat().st_size if log.exists() else 0
+                result = cli(binary, worker, "queue:work", "database", "--queue=telemetry",
+                             "--once", "--tries=2", "--json")
+                row = json.loads(result.stdout.splitlines()[-1])
+                assert row["status"] == statuses.get(outcome, outcome), (case, row)
+                if outcome in ("released", "retrying"):
+                    assert row["retrying"] == (outcome == "retrying"), row
+                assert row["level"] == ("warning" if outcome in ("retrying", "failed") else "info"), row
+                assert reports.read_bytes() == (b"1" if outcome == "failed" else b""), (case, row)
+                records = log.read_bytes()[offset:].decode().splitlines() if log.exists() else []
+                warnings = [line for line in records if '"retry_in_ms"' in line]
+                assert len(warnings) == int(outcome == "retrying"), (case, warnings)
+                for line in warnings:
+                    assert ".WARNING:" in line, line
+                    context = json.loads(line[line.index("{"):])
+                    assert (context["job"], context["attempt"], context["retry_in_ms"]) == ("telemetry.batch.item", 1, 0)
+                spans, metrics, _ = decode(collector.requests[start:])
+                consumer, = [s for service, s in spans if service == "outcome-worker" and s.kind == 5]
+                fields = attrs(consumer.attributes)
+                assert fields["queue.attempt"] == row["attempts"] == (1 if case == "replace" else index + 1)
+                label = "error" if outcome == "failed" else "success"
+                assert (fields["queue.outcome"], fields["queue.result"]) == (outcome, label), fields
+                assert (consumer.status.code == 2) == (outcome == "failed"), fields
+                points = [(attrs(p.attributes), p.count) for service, m in metrics
+                          if service == "outcome-worker" and m.name == "queue.job.duration"
+                          for p in m.histogram.data_points]
+                assert [(a["queue.outcome"], a["queue.result"], n) for a, n in points] == [(outcome, label, 1)], points
+                children = [s for _, s in spans if s.name.startswith("queue execute ")]
+                assert len(children) == int(isolated and not (case == "replace" and index == 1)), (case, children)
+                for child in children:
+                    assert child.parent_span_id == consumer.span_id and child.trace_id == consumer.trace_id
+                    assert attrs(child.attributes)["queue.outcome"] == ("failed" if outcome == "retrying" else outcome)
+    with closing(sqlite3.connect(root / "db.sqlite")) as db:
+        before = db.execute("select count(*) from job_batches").fetchone()[0]
+    cli(binary, enabled, "telemetry:batch", "delete")
+    start = len(collector.requests)
+    cli(binary, worker, "queue:work", "database", "--queue=telemetry", "--stop-when-empty", "--json")
+    spans, _, _ = decode(collector.requests[start:])
+    assert Counter(attrs(s.attributes)["queue.outcome"] for _, s in spans if s.kind == 5) == {"deleted": 2}
+    with closing(sqlite3.connect(root / "db.sqlite")) as db:
+        assert db.execute("select count(*) from jobs where queue='telemetry'").fetchone() == (0,)
+        assert db.execute("select count(*) from job_batches where pending_jobs=0 and failed_jobs=0 "
+                          "and finished_at is not null").fetchone() == (before + 1,)
+    print("普通与隔离 Worker 的重试、释放、失败报告、缺行、防抖、删除和批次 OTLP 通过", flush=True)
+
+
 def main(binary, driver, queue):
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     with collector_server() as collector, collector_server() as other, tempfile.TemporaryDirectory(
@@ -419,7 +487,9 @@ def main(binary, driver, queue):
         for event in reported:
             report_fields = attrs(event.attributes)
             assert "ReportProbe" in report_fields["exception.type"]
-            assert report_fields["exception.stacktrace"] and "std::io" in report_fields["exception.cause_types"]
+            assert report_fields["exception.stacktrace"]
+            # type_name 返回定义位置；新版 Rust 将 io::Error 的定义移至 core。
+            assert report_fields["exception.cause_types"] in ("std::io::error::Error", "core::io::error::Error")
         assert http_spans[201].name == "logged transaction"
         assert http_spans[206].name == "GET /api/probe/{id}"
         assert attrs(http_spans[201].attributes).get("custom.operation") == "fixture"
@@ -534,6 +604,7 @@ def main(binary, driver, queue):
         print(f"独立 Artisan、{queue}/{driver} Worker 的生产者／批量关联、隔离子进程、拒收和退出刷新通过", flush=True)
 
         if queue == "database" and driver == "sqlite":
+            worker_outcomes(binary, enabled, root, collector)
             start = len(collector.requests)
             producer = enabled | {"NEW_RELIC_APP_NAME": "acceptance-lifecycle-producer"}
             worker = enabled | {"NEW_RELIC_APP_NAME": "acceptance-lifecycle-worker",

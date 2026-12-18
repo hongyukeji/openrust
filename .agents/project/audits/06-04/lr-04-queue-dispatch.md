@@ -1,5 +1,11 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 Worker 状态与 New Relic 导出
+
+macOS arm64、Rust 1.100.0，构建 `cargo test --locked -p openrust --features new-relic --test new_relic_app --no-run`，通过 `PYTHONPATH` 提供 `opentelemetry-proto==1.43.0`，执行 `python3 -B tests/new_relic_acceptance.py <binary>`。SQLite 专项通过 18 次独立 `queue:work --once --json`，逐次比对进程输出、文件警告、应用报告计数、消费 Span、隔离子 Span 和 `queue.job.duration` 直方图。自动重试仅记录一次含任务名、尝试编号、延迟的警告，主动释放无警告；持续故障的第二次尝试只报告一次。隔离子任务可记录 `failed`，父 Worker 成功安排退避时记录 `retrying`，两者同一追踪且只计一次消费耗时。
+
+缺行删除为 `missing_models`，被替代为 `debounced`，显式删除为 `deleted`。普通和隔离任务组成的两成员删除批次完成，无待执行或失败成员。结合 `6d3e8f678` 与 `6672bba3f` 的缺行策略、续链和延迟回调验证。三库常规 OTLP 回归通过，MySQL 8.4.13、PostgreSQL 18.7 使用独立容器。Rust 1.100 的 `type_name::<std::io::Error>()` 返回 `core::io::error::Error`，异常源断言精确接受两种定义路径。以上仅为本地 OTLP protobuf 接收器，未连接托管租户。
+
 ## 2026-12-18 限流、模型恢复和链失败
 
 `TEST_WORKER_BACKEND=sqlite TEST_OUTCOMES_ONLY=1`：两个独立 Artisan 进程通过文件缓存读取同一防抖键，普通及硬超时模式下旧链首均输出 `debounced`，旧任务及其链尾均无副作用。新任务和显式删除链的两步各输出 `deleted`，成功延迟回调均交付，队列与失败表为空。此项核对 Artisan JSON 和实际执行结果，未采集 New Relic 数据。

@@ -28,6 +28,10 @@ Artisan 命令（包含說明、清單及版本快速入口）與佇列執行嘗
 
 透過佇列管理器派發的工作可以攜帶選用追蹤中繼資料。批次派發時，每個工作使用獨立的建立 Span。非同步 Worker 的 Span Link 會關聯工作的來源。既有工作缺少此欄位時仍可照常執行。佇列與命令耗時指標可分別使用 `queue.job.duration` 和 `artisan.command.duration` 查詢。
 
+依 `queue.outcome` 分組檢視 `queue.job.duration`，可區分處理完成（`processed`）、例外退避（`retrying`）、主動釋放（`released`）、明確刪除（`deleted`）、被新工作取代（`debounced`）及依策略略過缺失模型（`missing_models`）。這些結果的 `queue.result` 都是 `success`。統計失敗和逾時請篩選 `queue.result=error`，再依 `failed` 和 `timed_out` 區分。
+
+例如，隔離工作首次執行拋出例外但仍可重試時，子程序的執行 Span 為 `failed`，Worker 的消費 Span 為 `retrying`。統計嘗試次數時使用消費 Span 上的 `queue.attempt`，避免重複計算同一次嘗試。
+
 ## 日誌與例外 {#logs-and-errors}
 
 設定 `NEW_RELIC_LOGS_ENABLED=true`，並在 `logging.channels` 中明確新增通道。下例是通道的設定值。
