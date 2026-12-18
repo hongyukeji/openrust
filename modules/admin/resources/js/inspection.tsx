@@ -35,6 +35,7 @@ export const inspectors=[
     {resource:'@schedule',label:operations.schedule,group:monitor,endpoint:'schedule'},
     {resource:'@system',label:system,group:monitor,endpoint:'system'},
     {resource:'@cache',label:cache,group:monitor,endpoint:'system'},
+    {resource:'@health',label:w.health,group:monitor,endpoint:'system'},
     {resource:'@routes',label:routes,group:tools,endpoint:'routes'},
     {resource:'@packages',label:packages,group:tools,endpoint:'packages'},
 ].map(item=>({...item,ability:`admin.${item.endpoint}.view`}))
@@ -75,8 +76,8 @@ function InspectionTable({item,request}:Props){
     return <Card loading={!data&&!error} extra={<Button icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>reload(v=>v+1)}/>}
         title={Array.isArray(data)?<Input allowClear prefix={<SearchOutlined/>} value={term} onChange={e=>setTerm(e.target.value)} placeholder={item.label} style={{maxWidth:320}}/>:item.label}>
         {error&&<Alert type="error" title={error}/>}
-        {data&&!Array.isArray(data)&&item.resource==='@system'&&<Health data={data}/>}
-        {data&&!Array.isArray(data)&&<Descriptions bordered column={{xs:1,sm:1,md:2}} items={item.resource==='@cache'?[
+        {data&&!Array.isArray(data)&&item.resource!=='@cache'&&<Health data={data}/>}
+        {data&&!Array.isArray(data)&&item.resource!=='@health'&&<Descriptions bordered column={{xs:1,sm:1,md:2}} items={item.resource==='@cache'?[
             {label:configCache,children:status(data.configuration_cached)},{label:routeCache,children:status(data.routes_cached)},
         ]:[{label:'OpenRust',children:data.framework},{label:'OpenRust Admin',children:data.admin},{label:'OS',children:data.os},{label:'CPU',children:data.arch},
             {label:routes,children:data.route_count},{label:packages,children:data.package_count}]}/>}

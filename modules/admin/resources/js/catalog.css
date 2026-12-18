@@ -1,0 +1,19 @@
+.rail .catalog-trigger,.nav-drawer .catalog-trigger{display:flex;margin:12px 12px 4px;width:calc(100% - 24px);height:38px;justify-content:flex-start;padding-inline:16px;border:1px solid #a5b7d133;color:#dce8fc;background:#a5b7d112}
+.rail.ant-layout-sider-collapsed .catalog-trigger{justify-content:center;padding:0}
+.light-rail .catalog-trigger{color:var(--ink,#25324a);border-color:var(--line,#e8ecf0)}
+.rail .catalog-trigger:hover,.nav-drawer .catalog-trigger:hover{color:var(--accent);background:#779dc623}
+.rail .ant-menu-item-group-title,.nav-drawer .ant-menu-item-group-title{font-size:12px;padding-block:10px 3px;padding-inline-start:32px;line-height:20px;letter-spacing:.03em}
+.rail .ant-menu-item-group-list,.nav-drawer .ant-menu-item-group-list{padding-inline:0}
+.catalog-planned{display:flex;gap:5px;align-items:center;justify-content:space-between;min-width:0}
+.catalog-planned>span{overflow:hidden;text-overflow:ellipsis}
+.catalog-planned small,.catalog-map small{font-size:11px;line-height:17px;padding:0 5px;background:#8b9db422;color:inherit;opacity:.75;border-radius:4px;white-space:nowrap}
+.catalog-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-block-end:18px}
+.catalog-tools>.ant-input-affix-wrapper{flex:1 1 240px;max-width:440px}
+.catalog-map{columns:3 285px;column-gap:16px}
+.catalog-map section{break-inside:avoid;border:1px solid #8898ac40;border-radius:10px;padding:15px;margin-bottom:16px}
+.catalog-map h3{font-size:16px;margin:0 0 10px;display:flex;gap:9px;align-items:center}
+.catalog-map h3 .anticon{color:var(--accent,#1677ff)}
+.catalog-map h4{font-size:12px;font-weight:500;opacity:.65;margin:12px 0 5px;border-top:1px solid #8898ac30;padding-top:10px}
+.catalog-map button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;color:inherit;background:none;border:none;width:100%;padding:7px 8px;cursor:pointer;border-radius:6px;font:inherit}
+.catalog-map button:hover,.catalog-map button:focus-visible{background:#1677ff14;color:var(--accent,#1677ff)}
+@media(max-width:680px){.catalog-map{columns:1}.catalog-map button{min-height:42px}}

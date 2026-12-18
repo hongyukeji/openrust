@@ -349,6 +349,15 @@ def run(root, args):
                 page.locator('[autocomplete=current-password]').fill(credentials['password'])
                 page.locator('[autocomplete=current-password]').press('Enter')
                 expect(page.locator('.workspace')).to_be_visible()
+                page.get_by_role('button',name='All menus',exact=True).click()
+                catalog=page.locator('.catalog-map')
+                expect(catalog.locator('section')).to_have_count(7)
+                expect(catalog.locator('h4')).to_have_count(21)
+                expect(catalog.locator('button')).to_have_count(56)
+                page.locator('.catalog-tools input').fill('M02')
+                expect(catalog.locator('button')).to_have_count(1)
+                catalog.locator('[data-page="M02"]').click()
+                expect(page).to_have_url(base+'/admin?tab=queue')
                 if args.database_queue:
                     page.clock.install()
                 for kind in ['schedule','queue']:

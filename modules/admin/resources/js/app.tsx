@@ -1,4 +1,5 @@
 import { MenuEditor } from './menu-editor'
+import {resolveCatalog,useCatalog} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -928,34 +929,51 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
     const accountItems=navigation.filter(item=>item.personal&&!['@profile','@password','@preferences','notifications'].includes(item.resource))
-    const activeGroup=current?.personal?text.home:current?.group??text.home
+    const catalog=useCatalog()
+    const full=abilities?.includes('admin.menus.manage')===true
+    const home={resource:'',label:nav.consoleLabel}
+    const directory=full?resolveCatalog([home,...navigation]):[]
+    const placed=new Map<string,string>()
+    for(const g of directory)for(const s of g.sections)for(const p of s.pages)if(p.item)placed.set(p.item.resource,g.name)
+    const activeGroup=placed.get(resource)??(current?.personal?text.home:current?.group??text.home)
     const [expanded,setExpanded]=useState<string[]>([])
     React.useLayoutEffect(()=>{
         if(!menus||!abilities)return
         const key=`group:${activeGroup}`
         setExpanded(keys=>keys.includes(key)?keys:[...keys,key])
     },[activeGroup,desktop,compact,!!menus,!!abilities])
-    const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
+    const groups=new Map<string,MenuItem[]>(full?[]:[[text.home,[home]]])
     for(const item of navigation){
-        if(item.personal)continue
+        if(item.personal||placed.has(item.resource))continue
         const group=item.group??nav.content
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(item)
     }
     const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})
-    const items=Array.from(groups,([group,children])=>({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,children:children.map(link)}))
+    const items=directory.map(g=>{
+        const extra=groups.get(g.name)??[]
+        groups.delete(g.name)
+        const first=g.sections.flatMap(s=>s.pages).find(p=>p.item)?.item??extra[0]
+        const sections=g.sections.map(s=>({type:'group' as const,key:`section:${g.name}:${s.name}`,label:s.name,children:s.pages.map(p=>p.item?link(p.item):{
+            key:`preview:${p.id}`,label:<span className="catalog-planned"><span>{p.label}</span><small>{catalog.pending}</small></span>,onClick:()=>catalog.setPreview(p),
+        })}))
+        return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...extra.map(link)]}
+    })
+    for(const [group,children] of groups)items.push({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,first:children[0].resource,children:children.map(link)})
     const mixed=desktop&&prefs.layout==='mixed'
     const top=desktop&&prefs.layout==='top'
     const light=prefs.rail==='light'
     const brand=<a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
     const sidebar=<>
         {brand}
+        {full&&catalog.trigger(!!desktop&&compact)}
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
-            <Menu theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
+            <Menu theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} openKeys={desktop&&compact?undefined:expanded} onOpenChange={keys=>{if(!desktop||!compact)setExpanded(keys)}} selectedKeys={[resource||homeTab]} items={mixed?items.find(item=>item.label===activeGroup)?.children:items}/>
         </ConfigProvider>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
     return <Layout onClick={follow} className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
+        {full&&catalog.view(directory,navigate)}
         {!top&&<Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?64:0} width={220}>
             {desktop&&sidebar}
         </Layout.Sider>}
@@ -963,8 +981,9 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         <div className="workspace">
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
-                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
-                ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
+                {top&&full&&catalog.trigger(true)}
+                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
+                ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
                     <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
