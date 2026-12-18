@@ -40,6 +40,83 @@ impl Drop for Sandbox {
 }
 
 #[tokio::test]
+async fn standalone_read_through_manager_protects_transfer_targets() -> openrust::Result<()> {
+    use openrust::{
+        config::filesystems::{Filesystems, LocalDisk, ReadThroughDisk},
+        storage::{InvalidPath, NotFound, StorageManager},
+        stream::TryStreamExt as _,
+    };
+
+    let root = Sandbox::new();
+    let other_root = Sandbox::new();
+    let mut config = Filesystems {
+        default: "migration".into(),
+        disks: Default::default(),
+    };
+    config
+        .add_disk("primary", LocalDisk::new("new"))
+        .add_disk("alias", LocalDisk::new("new"))
+        .add_disk("fallback", LocalDisk::new("old"))
+        .add_disk("migration", ReadThroughDisk::new("primary", "fallback"))
+        .add_disk("nested", ReadThroughDisk::new("alias", "migration"))
+        .add_disk("cycle", ReadThroughDisk::new("primary", "cycle"));
+
+    let manager = StorageManager::new(&config, &root.0);
+    let migration = manager.default_disk()?;
+    let primary = manager.disk("primary")?;
+    let fallback = manager.disk("fallback")?;
+    let alias = manager.disk("alias")?;
+    let nested = manager.disk("nested")?;
+    assert!(manager.disk("cycle").is_err());
+    assert!(manager.disk("unknown").is_err());
+
+    fallback.put("backup", "legacy").await?;
+    assert_eq!(nested.metadata("backup").await?.size, 6);
+    assert!(migration.files("").try_next().await?.is_none());
+    migration.copy("backup", "copied").await?;
+    assert_eq!(primary.get("copied").await?, "legacy");
+    assert!(primary.missing("backup").await?);
+    assert_eq!(fallback.get("backup").await?, "legacy");
+
+    let error = primary
+        .copy_to_disk_as(&alias, "copied", "./copied")
+        .await
+        .unwrap_err();
+    assert!(error.is::<InvalidPath>());
+    assert_eq!(alias.get("copied").await?, "legacy");
+
+    primary.put("both", "newer").await?;
+    fallback.put("both", "older").await?;
+    let error = nested.move_to_disk(&fallback, "both").await.unwrap_err();
+    assert!(error.is::<InvalidPath>());
+    assert_eq!(primary.get("both").await?, "newer");
+    assert_eq!(fallback.get("both").await?, "older");
+
+    let other = StorageManager::new(&config, &other_root.0).disk("primary")?;
+    other.put("both", "other root").await?;
+    nested.move_to_disk(&other, "both").await?;
+    assert_eq!(other.get("both").await?, "newer");
+    assert!(primary.missing("both").await?);
+    assert!(fallback.missing("both").await?);
+
+    let error = migration
+        .move_to_disk_as(&other, "missing", "both")
+        .await
+        .unwrap_err();
+    assert!(error.is::<NotFound>());
+    assert_eq!(other.get("both").await?, "newer");
+
+    let no_promotion =
+        manager.build(ReadThroughDisk::new("primary", "fallback").without_promotion())?;
+    assert_eq!(no_promotion.get("backup").await?, "legacy");
+    assert!(primary.missing("backup").await?);
+    migration.move_to("backup", "renamed").await?;
+    assert_eq!(primary.get("renamed").await?, "legacy");
+    assert!(migration.missing("backup").await?);
+    Ok(())
+}
+
+#[tokio::test]
 async fn named_and_on_demand_disks_isolate_files_and_honor_error_policy() {
     let root = Sandbox::new();
     let other = Sandbox::new();

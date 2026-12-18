@@ -16,6 +16,10 @@ macOS、Rust 1.100.0，`openrust-framework --test filesystem_custom --test files
 
 读穿盘的 `get_with_limit` 将上限传到实际打开文件的磁盘，在读取正文和创建暂存文件前核对长度。原实现虽然返回 `TooLarge`，却已创建暂存目录并尝试回填。回归验证超限返回带原上限的 `TooLarge`，不创建暂存目录、不尝试写主盘、不产生回填错误报告；恰好等于上限仍按既定规则回填。默认与 `redis,s3` 各 26 项存储和 URL 测试通过，工作区严格 Clippy 通过。
 
+## 2026-12-18 独立管理器与传输目标保护
+
+`filesystem_local standalone_read_through_manager_protects_transfer_targets` 通过公开 `StorageManager::new` 在无应用作用域时构建两个相同磁盘配置、不同本地根目录的管理器。覆盖具名及按需读穿盘、循环配置拒绝、主盘优先、元数据及复制不回填、枚举只查主盘、同根别名拒绝复制到自身。嵌套读穿盘拒绝向移动后会被删除的备用盘对象写入，源和目标内容均保留；迁往独立根目录后清理两份源文件，缺失源文件保留已有目标。`redis,s3` 功能组合的文件系统和 URL 测试共 27 项通过，严格工作区 Clippy 通过。
+
 ## 实现与历史待验项
 
 对照 7837d40d8 storage/disk.rs 的 EntryStream 和 storage/bucket.rs 的分页枚举。OpenRust 的自定义 Cloud 驱动仅提供 Vec 接口，新增 Filesystem::list_entries 默认方法保留现有实现，可选覆盖后按页返回目录项。原生 Disk 四个枚举入口接入，既有批量方法不变。待独立驱动分页、提前停止、递归与出错验收。
