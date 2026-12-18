@@ -28,6 +28,10 @@ Artisan 命令（含帮助、列表和版本快捷入口）及队列执行尝试
 
 通过队列管理器派发的任务可以携带可选链路元数据。批量派发时，每个任务使用独立的创建 Span。异步 Worker 的 Span Link 关联任务的来源。已有任务缺少该字段时可照常执行。队列和命令耗时指标可分别按 `queue.job.duration` 和 `artisan.command.duration` 查询。
 
+按 `queue.outcome` 分组查看 `queue.job.duration`，可以区分完成处理（`processed`）、异常退避（`retrying`）、主动释放（`released`）、显式删除（`deleted`）、被新任务替代（`debounced`）和按策略跳过缺失模型（`missing_models`）。这些结果的 `queue.result` 都是 `success`。统计失败和超时请筛选 `queue.result=error`，再按 `failed` 和 `timed_out` 区分。
+
+例如，隔离任务首次执行抛出异常但仍可重试时，子进程的执行 Span 为 `failed`，Worker 的消费 Span 为 `retrying`。统计尝试次数时使用消费 Span 上的 `queue.attempt`，避免把一次尝试重复计算。
+
 ## 日志与异常 {#logs-and-errors}
 
 设置 `NEW_RELIC_LOGS_ENABLED=true`，并在 `logging.channels` 中显式添加渠道。下例是渠道的配置值。

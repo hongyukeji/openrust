@@ -28,6 +28,10 @@ Outgoing HTTP calls and SQL operations recorded during an execution use its acti
 
 Queue dispatches through the manager can carry optional trace metadata to a Worker. Batch jobs each get their own creation Span. The consumer's Span Link identifies the origin of an asynchronous task. Older payloads without these fields continue to run. Queue and command duration metrics can be queried by their `queue.job.duration` and `artisan.command.duration` names.
 
+Group `queue.job.duration` by `queue.outcome` to distinguish completed jobs (`processed`), automatic retries (`retrying`), explicit releases (`released`), explicit deletions (`deleted`), superseded jobs (`debounced`), and jobs skipped because a model was missing (`missing_models`). These outcomes all have `queue.result=success`. Filter on `queue.result=error` to count failures (`failed`) and timeouts (`timed_out`).
+
+For example, when an isolated job throws on its first attempt and the Worker schedules a retry, the child execution Span records `failed` and the consumer Span records `retrying`. Use `queue.attempt` on the consumer Span to identify the attempt without counting it twice.
+
 ## Logs and errors {#logs-and-errors}
 
 Set `NEW_RELIC_LOGS_ENABLED=true` and add an opted-in channel under `logging.channels`. The following shows the channel's configuration value.
