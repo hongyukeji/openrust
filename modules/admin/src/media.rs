@@ -58,6 +58,22 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .ok_or_else(|| openrust::abort(422))? as u64,
         };
         let mut query = scope(request).await?;
+        if let Some(filter) = request.query(Some("type"))? {
+            if filter.as_str() != Some("image") {
+                return Err(openrust::abort(422).into());
+            }
+            query = query.where_in(
+                "mime",
+                vec!["image/png".into(), "image/jpeg".into(), "image/webp".into()],
+            );
+        }
+        if let Some(search) = request.query(Some("search"))? {
+            let term = search
+                .as_str()
+                .filter(|s| s.len() <= 512)
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.where_like("name", &format!("%{term}%"), false);
+        }
         let total = query.clone_query().count_column("*").await?;
         let rows = query
             .select(["id", "name", "mime", "bytes", "user_id"])
@@ -66,9 +82,30 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .limit(20)
             .get_rows()
             .await?;
+        let mut refs = std::collections::BTreeMap::<i64, Vec<String>>::new();
+        if !rows.is_empty() {
+            let ids = rows
+                .iter()
+                .map(|r| r.try_get::<i64>("id").map(Into::into))
+                .collect::<Result<Vec<_>, _>>()?;
+            for r in Db::table("admin_media_references")?
+                .where_in("media_id", ids)
+                .get_rows()
+                .await?
+            {
+                refs.entry(r.try_get("media_id")?)
+                    .or_default()
+                    .push(format!(
+                        "{}.{}",
+                        r.try_get::<String>("settings_group")?,
+                        r.try_get::<String>("field_name")?
+                    ));
+            }
+        }
         let mut items = Vec::new();
         for row in rows {
-            items.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
+            let id = row.try_get::<i64>("id")?;
+            items.push(json!({"id":id,"references":refs.remove(&id).unwrap_or_default(),"name":row.try_get::<String>("name")?,"mime":row.try_get::<String>("mime")?,"bytes":row.try_get::<i64>("bytes")?,"user_id":row.try_get::<i64>("user_id")?}));
         }
         Response::json(
             StatusCode::OK,
@@ -158,16 +195,74 @@ fn download(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     })
 }
 
+/// 只公开仍有发布引用的图片，不公开文件名、存储地址和其他附件。
+pub(super) fn published(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let id = request
+            .route("record")
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|n| *n > 0)
+            .ok_or(HttpError::NotFound)?;
+        let mut refs = Db::table("admin_media_references")?
+            .select(["media_id"])
+            .r#where("media_id", "=", id);
+        let row = Db::table("admin_media")?
+            .where_in_sub("id", &mut refs)?
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        let mime = row.try_get::<String>("mime")?;
+        if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
+            return Err(HttpError::NotFound);
+        }
+        let bytes = Storage::disk(Some("local"))?
+            .get(&row.try_get::<String>("path")?)
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        Ok(Response::new(bytes)
+            .with_header("content-type", mime)
+            .with_header("cache-control", "no-store")
+            .with_header("x-content-type-options", "nosniff"))
+    })
+}
+
 fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let (query, row) = find(request).await?;
+        let (_, row) = find(request).await?;
+        let id = row.try_get::<i64>("id")?;
+        let mut tx = Db::begin_transaction().await?;
+        let row = tx
+            .table("admin_media")
+            .r#where("id", "=", id)
+            .r#where("user_id", "=", row.try_get::<i64>("user_id")?)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        if tx
+            .table("admin_media_references")
+            .r#where("media_id", "=", id)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .is_some()
+        {
+            return Err(openrust::abort_with(409, "图片仍被设置引用，请先替换或移除引用").into());
+        }
         let path = row.try_get::<String>("path")?;
+        if tx
+            .table("admin_media")
+            .r#where("id", "=", id)
+            .delete()
+            .await?
+            == 0
+        {
+            return Err(HttpError::NotFound);
+        }
         if !Storage::disk(Some("local"))?.delete(&path).await? {
             return Err(openrust::abort(500).into());
         }
-        if query.delete().await? == 0 {
-            return Err(HttpError::NotFound);
-        }
+        tx.commit().await?;
         Ok(Response::no_content())
     })
 }

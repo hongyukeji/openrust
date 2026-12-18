@@ -17,6 +17,10 @@ use serde_json::{Value, json};
 struct Brand {
     title: String,
     primary: String,
+    #[serde(default)]
+    logo: String,
+    #[serde(default)]
+    background: String,
 }
 
 fn valid_primary(value: &str) -> bool {
@@ -31,6 +35,8 @@ impl SettingsGroup for Brand {
     fn defaults(config: &dyn openrust::contracts::config::Repository) -> SettingsResult<Self> {
         let admin = config.get("admin").unwrap_or_default();
         Ok(Self {
+            logo: String::new(),
+            background: String::new(),
             title: admin["title"]
                 .as_str()
                 .filter(|s| !s.trim().is_empty())
@@ -45,7 +51,11 @@ impl SettingsGroup for Brand {
     }
 
     fn validate(&self) -> SettingsResult<()> {
-        if self.title.trim().is_empty() || !valid_primary(&self.primary) {
+        if self.title.trim().is_empty()
+            || !valid_primary(&self.primary)
+            || !crate::website::image(&self.logo)
+            || !crate::website::image(&self.background)
+        {
             return Err(SettingsError::InvalidValue);
         }
         Ok(())
@@ -53,11 +63,14 @@ impl SettingsGroup for Brand {
 }
 
 impl SettingsPage for Brand {
+    const PUBLIC_IMAGES: &'static [&'static str] = &["logo", "background"];
     const RESETTABLE: bool = true;
     const LABEL: &'static str = "后台外观";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "后台名称").writable("required|string|max:60"),
         Field::new("primary", "品牌色").writable("required|string|size:7|hex_color"),
+        Field::new("logo", "后台 Logo").writable("string|max:255"),
+        Field::new("background", "登录背景").writable("string|max:255"),
     ];
 }
 
@@ -93,10 +106,15 @@ pub(super) async fn apply_brand(config: &mut Value) -> Result<(), HttpError> {
         let brand = settings.get().await;
         config["title"] = json!(brand.title);
         config["primary"] = json!(brand.primary);
+        config["brand_logo"] = json!(brand.logo);
+        config["brand_background"] = json!(brand.background);
         if let Ok(settings) = App::make::<Settings<crate::Website>>().await {
             let website = settings.get().await;
             config["website_name"] = json!(website.name);
             config["website_icon"] = json!(website.icon);
+            if brand.logo.is_empty() {
+                config["brand_logo"] = json!(website.logo);
+            }
         }
     }
     Ok(())

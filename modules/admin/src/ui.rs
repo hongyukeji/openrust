@@ -91,16 +91,32 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             })
             .unwrap_or_default();
         let site = attribute(config["website_name"].as_str().unwrap_or_default());
-        let icon = config["website_icon"]
-            .as_str()
-            .filter(|path| path.starts_with('/') && !path.starts_with("//"))
-            .map(|path| format!(r#"<link rel="icon" href="{}">"#, attribute(path)))
-            .unwrap_or_default();
+        let image = |key: &str| {
+            let path = config[key].as_str().unwrap_or_default();
+            if let Some(id) = path
+                .strip_prefix("media:")
+                .and_then(|v| v.parse::<u64>().ok())
+            {
+                format!("{api}/branding/{id}")
+            } else if path.starts_with('/') && !path.starts_with("//") {
+                attribute(path)
+            } else {
+                String::new()
+            }
+        };
+        let logo = image("brand_logo");
+        let background = image("brand_background");
+        let icon = image("website_icon");
+        let icon = if icon.is_empty() {
+            String::new()
+        } else {
+            format!(r#"<link rel="icon" href="{icon}">"#)
+        };
         let html = format!(
             r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <meta name="application-name" content="{site}">{icon}
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
+<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-logo="{logo}" data-background="{background}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );
         Ok(Response::new(html)

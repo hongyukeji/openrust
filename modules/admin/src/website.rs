@@ -17,8 +17,12 @@ pub struct Website {
     pub keywords: String,
 }
 
-fn image(path: &str) -> bool {
+pub(super) fn image(path: &str) -> bool {
     path.is_empty()
+        || path.strip_prefix("media:").is_some_and(|s| {
+            s.parse::<i64>()
+                .is_ok_and(|id| id > 0 && id.to_string() == s)
+        })
         || (path.starts_with('/')
             && !path.contains("//")
             && !path.contains("..")
@@ -69,6 +73,7 @@ impl SettingsGroup for Website {
 }
 
 impl SettingsPage for Website {
+    const PUBLIC_IMAGES: &'static [&'static str] = &["logo", "icon"];
     const RESETTABLE: bool = true;
     const LABEL: &'static str = "网站设置";
     const FIELDS: &'static [Field] = &[

@@ -1,6 +1,7 @@
 """在独立目录验证管理后台制品、宿主用户、会话与撤权。"""
 
 import argparse
+import base64
 from contextlib import closing
 import hashlib
 import http.cookiejar
@@ -359,21 +360,61 @@ def run(root, args):
         assert all(value not in json.dumps(audit) for value in [credentials['email'], credentials['password'], token])
         path = api + 'settings/ui_brand'
         original = json.loads(request(path))['data']['values']
-        change = {'original':original,'values':{'title':'研发 <后台>', 'primary':'#189456'}}
+        png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+        def upload_image():
+            body=b'--image-test\r\nContent-Disposition: form-data; name="file"; filename="brand-test.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--image-test--\r\n'
+            req=urllib.request.Request(base+api+'media',body,{'Content-Type':'multipart/form-data; boundary=image-test','X-CSRF-TOKEN':login['csrf_token'],'Accept':'application/json'})
+            with client.open(req,timeout=5) as result:
+                return json.load(result)['data']['id']
+        image_id=upload_image()
+        image=f'media:{image_id}'
+        public=api+f'branding/{image_id}'
+        private=api+f'media/{image_id}'
+        request(public,404)
+        with closing(sqlite3.connect(db)) as connection, connection:
+            admin_role=connection.execute("SELECT id FROM admin_roles WHERE name='administrator'").fetchone()[0]
+            connection.execute('UPDATE admin_media SET user_id=2 WHERE id=?',(image_id,))
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.manage_all'")
+        bind={'original':original,'values':{'logo':image}}
+        request(path,404,bind,login['csrf_token'],'PATCH')
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute('UPDATE admin_media SET user_id=1 WHERE id=?',(image_id,))
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.media.view'")
+        request(path,403,bind,login['csrf_token'],'PATCH')
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(admin_role,'admin.media.manage_all'),(admin_role,'admin.media.view')])
+        request(path,404,{'original':original,'values':{'logo':image,'background':'media:999999'}},login['csrf_token'],'PATCH')
+        request(public,404)
+        change = {'original':original,'values':{'title':'研发 <后台>', 'primary':'#189456','logo':image,'background':image}}
         request(path, 422, {'original':original,'values':{'primary':'#123'}}, login['csrf_token'], 'PATCH')
         request(path, 204, change, login['csrf_token'], 'PATCH')
         request(path, 409, change, login['csrf_token'], 'PATCH')
         assert json.loads(request(path))['data']['values'] == change['values']
+        with urllib.request.urlopen(base+public,timeout=5) as response:
+            assert response.read()==png and response.headers['Content-Type']=='image/png' and response.headers['Cache-Control']=='no-store'
+        refs=json.loads(request(api+'media?type=image&search=brand-test'))['data'][0]['references']
+        assert sorted(refs)==['ui_brand.background','ui_brand.logo']
+        request(private,409,{},login['csrf_token'],'DELETE')
+        current_site=json.loads(request(website))['data']['values']
+        request(website,204,{'original':current_site,'values':{'icon':image}},login['csrf_token'],'PATCH')
         log = json.loads(request(api + 'audit?event=admin.api.settings.ui_brand.update'))['data']['items']
         assert any(row['actor']=='1' and row['status']==204 for row in log)
         if not args.api_only:
             html = request('/admin/settings').decode()
             assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
+            assert f'data-logo="{public}"' in html and f'data-background="{public}"' in html and f'rel="icon" href="{public}"' in html
         assert json.loads(request(path))['data']['resettable']
         request(path+'/reset',422,change,login['csrf_token'])
         request(path+'/reset',409,{'original':original},login['csrf_token'])
         request(path+'/reset',204,{'original':change['values']},login['csrf_token'])
         assert json.loads(request(path))['data']['values']==original
+        assert request(public)==png
+        request(private,409,{},login['csrf_token'],'DELETE')
+        request(website,204,{'original':dict(current_site,icon=image),'values':{'icon':''}},login['csrf_token'],'PATCH')
+        request(public,404)
+        assert request(private)==png
+        if not args.browser:
+            request(private,204,{},login['csrf_token'],'DELETE')
         log=json.loads(request(api+'audit?event=admin.api.settings.ui_brand.reset'))['data']['items']
         assert any(r['actor']=='1' and r['status']==204 for r in log)
         if not args.api_only:
@@ -512,6 +553,15 @@ def run(root, args):
                 expect(page.locator('[data-frame="S10"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S01')
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
+                with page.expect_response(lambda r:'/media?type=image' in r.url,timeout=5000) as media_list:
+                    page.get_by_role('button',name='Choose image',exact=True).first.click()
+                assert media_list.value.status==200,media_list.value.text()
+                page.get_by_role('button',name='brand-test.png').click(timeout=5000)
+                expect(page.locator('.website-settings input#logo')).to_have_value(image)
+                page.locator('.website-settings button[type=submit]').click()
+                expect(page.locator('.ant-message-success')).to_be_visible()
+                page.reload()
+                expect(page.locator('.brand-image').first).to_have_attribute('src',public)
                 page.locator('.website-settings input#name').fill('Unsaved')
                 page.get_by_role('button',name='Discard changes').click()
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
@@ -521,6 +571,8 @@ def run(root, args):
                 page.reload()
                 expect(page.locator('.website-settings input#name')).to_have_value(initial['name'])
                 assert json.loads(request(website))['data']['values']==initial
+                request(public,404)
+                request(private,204,{},login['csrf_token'],'DELETE')
                 page.goto(base+'/admin?tab=page-U08')
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()

@@ -34,6 +34,10 @@ type Schema = {
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
+function BrandMark(){
+    const [failed,setFailed]=useState(false)
+    return root.dataset.logo&&!failed?<img className="brand-image" alt="" style={{width:34,height:34,objectFit:'contain'}} src={root.dataset.logo} onError={()=>setFailed(true)}/>:<Mark/>
+}
 const tab = '@'+new URLSearchParams(location.search).get('tab')
 const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; password_update?:string; challenge?: string }
@@ -487,17 +491,17 @@ function Admin({prefs}:{prefs:PreferencesState}) {
     }
     if(!session)return error ? <Alert type="error" title={error} action={<Button onClick={()=>location.reload()}>{text.retry}</Button>}/> : <Spin fullscreen delay={250}/>
     return <main className="login">
-        <div className="login-art"><div className="login-brand"><Mark/> {document.title}</div>
-            <svg viewBox="0 0 540 440" aria-hidden="true"><defs>
+        <div className="login-art" style={root.dataset.background?{backgroundImage:`linear-gradient(#07182b66,#07182b88),url(${JSON.stringify(root.dataset.background)})`,backgroundPosition:'center',backgroundSize:'cover'}:undefined}><div className="login-brand"><BrandMark/> {document.title}</div>
+            {!root.dataset.background&&<svg viewBox="0 0 540 440" aria-hidden="true"><defs>
                 <linearGradient id="pane" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#58ffe2" stopOpacity=".72"/><stop offset="1" stopColor="#0f6d78" stopOpacity=".16"/></linearGradient>
                 <g id="surface"><path d="M65 180 268 70 475 180 269 294Z" stroke="#91fff2" strokeWidth="1.5" fill="url(#pane)"/><path d="M65 180v14l204 114 206-114v-14L269 294Z" fill="#1eb9a8" opacity=".45"/></g></defs>
                 <g fill="none" stroke="#59dfc7" strokeOpacity=".4" strokeDasharray="4 6"><path d="M65 180V304M268 70v128M475 180V304M269 294v124"/></g>
                 <use href="#surface" y="110" opacity=".4"/><use href="#surface" y="55" opacity=".65"/><use href="#surface"/>
                 <g transform="matrix(2.4 1.3 -2.4 1.3 268 127)"><Mark/></g>
-            </svg><div className="login-wordmark">OpenRust <b>Admin</b></div>
+            </svg>}<div className="login-wordmark">OpenRust <b>Admin</b></div>
         </div>
         <div className="login-main"><div className="login-tools"><LanguageMenu clearLocale={clearLocale}/></div><section>
-            <div className="login-symbol"><Mark/>{document.title}</div>
+            <div className="login-symbol"><BrandMark/>{document.title}</div>
         <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {session.authenticated ?
@@ -575,12 +579,12 @@ function PageTabs({ menus, user, resource, navigate, refresh, forget }: { menus:
 
 const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
-type SettingsGroup = {group:string; label:string; editable:boolean}
+type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
-type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean}
+type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[]}
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
-function SettingsForm({group, editable}: SettingsGroup) {
+function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     const [form] = Form.useForm<SettingsValues>()
     const draft=Form.useWatch([],form) as SettingsValues|undefined
     const [page, setPage] = useState<SettingsData>()
@@ -620,7 +624,7 @@ function SettingsForm({group, editable}: SettingsGroup) {
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
-            {page?.fields.map(f=>fieldInput(f))}
+            {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(f))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 <Button onClick={()=>form.setFieldsValue(page.values)}>{discard}</Button>
                 {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
@@ -651,18 +655,18 @@ function WebsitePreview({values}:{values:SettingsValues}){
     </Card>
 }
 
-function Settings({website=false}:{website?:boolean}) {
+function Settings({website=false,abilities}:{website?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
     if (error) return <Alert type="error" title={error}/>
     if (!groups) return <Spin/>
     const site=groups.find(g=>g.group==='website')
-    if(website)return site?<Card className="website-settings"><SettingsForm {...site}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const others=groups.filter(g=>g.group!=='website')
-    if(site&&!others.length)return <Card><SettingsForm {...site}/></Card>
+    if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
-    return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group}/>}))}/>
+    return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
 }
 
 type AuditEntry = {
@@ -716,7 +720,52 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
     </Card>
 }
 
-type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number }
+type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; references:string[] }
+const [pickImage,publishNote,references]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有引用后停止公开。','引用位置']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有引用後停止公開。','引用位置']:['Choose image','Saving publishes the image until the last reference is removed.','Used by']
+
+function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;onChange?:(v:string)=>void;abilities:string[];editable:boolean;id?:string}){
+    const [open,setOpen]=useState(false)
+    const [search,setSearch]=useState('')
+    const [result,setResult]=useState<Result<Attachment[]>>()
+    const [page,setPage]=useState(1)
+    const [error,setError]=useState('')
+    const [busy,setBusy]=useState(false)
+    const input=useRef<HTMLInputElement>(null)
+    const canView=abilities.includes('admin.media.view')
+    const key=/^media:([1-9]\d*)$/.exec(value)?.[1]
+    useEffect(()=>{
+        if(!open)return
+        let active=true
+        setError('');setResult(undefined)
+        const params=new URLSearchParams({type:'image',page:String(page)})
+        if(search.trim())params.set('search',search.trim())
+        request<Attachment[]>(`media?${params}`).then(r=>{if(active)setResult(r)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[open,page,search])
+    function choose(key:number){onChange?.(`media:${key}`);setOpen(false)}
+    async function upload(file:File){
+        setBusy(true);setError('')
+        try{
+            if(file.size>5*1024*1024)throw new Error(notice.limit)
+            const data=new FormData();data.append('file',file)
+            choose((await request<{id:number}>('media','POST',data)).data.id)
+        }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    }
+    return <div className="public-image"><Space wrap>
+        {key&&<Image width={54} height={40} style={{objectFit:'contain'}} src={`${api}/${canView?'media':'branding'}/${key}`}/>}
+        <Input id={id} value={value} allowClear placeholder="/images/logo.png" onChange={e=>onChange?.(e.target.value)}/>
+        {editable&&canView&&<Button onClick={()=>setOpen(true)}>{pickImage}</Button>}
+    </Space>
+    <Drawer open={open} title={pickImage} onClose={()=>setOpen(false)} closable={!busy}>
+        <Space wrap><Input.Search allowClear placeholder={moduleText.file} onSearch={s=>{setPage(1);setSearch(s)}}/>
+            {abilities.includes('admin.media.upload')&&<><input hidden type="file" ref={input} accept=".png,.webp,.jpg,.jpeg" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void upload(f)}}/><Button loading={busy} onClick={()=>input.current?.click()}>{moduleText.uploadFile}</Button></>}
+        </Space>
+        {error&&<Alert type="error" title={error}/>}
+        <Table<Attachment> rowKey="id" showHeader={false} loading={!result&&!error} dataSource={result?.data} pagination={{current:page,total:result?.meta?.total,pageSize:20,showSizeChanger:false,onChange:setPage,simple:true}} columns={[
+            {render:(_,row)=><Button type="text" style={{height:'auto',maxWidth:'100%'}} disabled={busy} onClick={()=>choose(row.id)}><img width={60} height={46} style={{objectFit:'contain'}} alt="" src={`${api}/media/${row.id}`}/><span style={{whiteSpace:'normal',overflowWrap:'anywhere'}}>{row.name}</span></Button>},
+        ]}/>
+    </Drawer></div>
+}
 
 function Media({abilities}:{abilities:string[]}) {
     const table = useRef<ActionType>(null)
@@ -757,10 +806,11 @@ function Media({abilities}:{abilities:string[]}) {
         ] : []} columns={[
             {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
             {title:moduleText.type,dataIndex:'mime'}, {title:moduleText.bytes,dataIndex:'bytes'}, {title:moduleText.uploader,dataIndex:'user_id'},
+            {title:references,render:(_,row)=>row.references?.map(ref=><Tag key={ref}>{ref}</Tag>)},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 {abilities.includes('admin.media.delete') && <Popconfirm title={rowText.deletePrompt} onConfirm={() => mutate(row.id)}>
-                    <Button type="link" disabled={busy} danger>{rowText.remove}</Button>
+                    <Button type="link" disabled={busy||!!row.references?.length} danger>{rowText.remove}</Button>
                 </Popconfirm>}
             </Space>},
         ]}/>
@@ -1013,7 +1063,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const mixed=desktop&&prefs.layout==='mixed'
     const top=desktop&&prefs.layout==='top'
     const light=prefs.rail==='light'
-    const brand=<a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
+    const brand=<a className="brand" href={pageUrl('')}><BrandMark/><span>{document.title}</span></a>
     const sidebar=<>
         {brand}
         <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
@@ -1039,7 +1089,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@website' ? <Settings website/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

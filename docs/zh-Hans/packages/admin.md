@@ -49,7 +49,11 @@ cargo build --locked
 
 `department_tree`（本部门及下级）从用户当前的全部任职部门向下展开，限同一组织，调岗和分支移动后重新查询即生效。无任职时该策略不匹配任何人。`GET /roles/scopes` 的 `department_tree` 表示驱动是否支持（SQL Server 不支持）。`selected` 仅含明确勾选的部门。`all` 明确允许资源自身范围内的全部所有者，在多角色并集中覆盖其他角色限制；`inherit` 则只移除当前规则。两者都不会绕过资源授权。保存时建议附上 `"original":{"mode":"selected","departments":[3]}`（无规则时用 `inherit` 和空数组）；若模式或部门集合已改变则返回 409，刷新核对后再保存。
 
-内置“网站设置”使用独立的 `website` 组，与自定义 `site` 组共存。升级后用 `./artisan admin:user 1` 为指定的内置管理员同步权限（将 `1` 换为实际用户编号）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。将上次响应的 `data.values` 完整对象放入 `original`，变更字段放入 `values`；过期返回 409。图标和 Logo 只接受本站公开图片路径，例如 `/images/icon.png`。刷新后台后，站名与图标用于 HTML 的 `application-name` 和 `icon`。宿主可通过 `openrust_settings::Settings<module_admin::Website>` 读取公开资料；时区、语言等信息由宿主按需使用，不改写进程配置。
+内置“网站设置”使用独立的 `website` 组，与自定义 `site` 组共存。升级后用 `./artisan admin:user 1` 为指定的内置管理员同步权限（将 `1` 换为实际用户编号）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。将上次响应的 `data.values` 完整对象放入 `original`，变更字段放入 `values`；过期返回 409。图标和 Logo 也接受本站公开图片路径，例如 `/images/icon.png`。刷新后台后，站名与图标用于 HTML 的 `application-name` 和 `icon`。宿主可通过 `openrust_settings::Settings<module_admin::Website>` 读取公开资料；时区、语言等信息由宿主按需使用，不改写进程配置。
+
+运行 `./artisan migrate` 后，可在网站设置的 Logo、图标及后台外观的 Logo、登录背景中选择或上传图片。未设置后台 Logo 时使用网站 Logo。选择后先预览，保存后访客才可读取图片。上传需要 `admin.media.upload`；绑定需要 `admin.media.view` 和该设置组的查看、更新权限。没有 `admin.media.manage_all` 时仅可绑定本人附件。
+
+客户端从 `GET /media?type=image&search=logo` 读取图片和 `references`。在 `GET /settings/{group}` 的 `public_images` 字段中选择目标，按原快照协议提交，例如 `values` 为 `{"logo":"media:42"}`。仅支持 PNG、JPEG 和 WebP。通过设置 API 维护引用，避免直接改写存储。公开地址为 API 前缀下的 `/branding/42`，原下载接口仍需登录。引用未解除时删除返回 409；清空、替换或恢复默认值解除最后一个引用后，公开地址返回 404。
 
 网站设置与后台外观均支持恢复应用默认值。“撤销更改”仅丢弃表单草稿；“恢复默认值”确认后清除当前页面字段的持久化覆盖，刷新页面即可看到默认品牌和图标。读取 `GET /settings/{group}` 的 `data.resettable`，为真且具有该组查看与更新权限时，向 `POST /settings/{group}/reset` 仅提交 `original`（完整 `data.values`）。字段已锁定或快照过期返回 409。自定义 `SettingsPage` 默认关闭此功能，可声明 `const RESETTABLE: bool = true;`，仅 `FIELDS` 列出的字段会恢复。
 

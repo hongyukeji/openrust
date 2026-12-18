@@ -28,6 +28,8 @@ mod jobs;
 mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
+#[path = "../database/migrations/2026_12_19_000011_create_admin_media_references.rs"]
+mod media_references_migration;
 mod menus;
 #[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
 mod migration;
@@ -72,6 +74,8 @@ impl ServiceProvider for AdminModuleProvider {
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.load_migrations_from(app, media_migration::ENTRIES)
                 .await?;
+            self.load_migrations_from(app, media_references_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, suspension_migration::ENTRIES)
@@ -102,6 +106,9 @@ impl ServiceProvider for AdminModuleProvider {
     }
 }
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .get("/admin/v1/branding/{record}", media::published)
+        .name("admin.branding.image");
     #[cfg(feature = "settings")]
     brand::register_brand(router)?;
     panel::register_resources(router)?;

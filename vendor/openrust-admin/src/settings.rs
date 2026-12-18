@@ -4,7 +4,7 @@ use openrust::{
     contracts::{container::Container as _, validation::Validator as _},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError},
-    support::facades::{App, Gate, Validator},
+    support::facades::{App, Db, Gate, Validator},
     validation::{Data, RuleSet},
 };
 use openrust_settings::{Settings, SettingsError, SettingsGroup};
@@ -16,6 +16,8 @@ pub trait SettingsPage: SettingsGroup {
     const LABEL: &'static str;
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
+    /// 允许显式发布媒体库图片的文本字段，保存时维护引用并校验附件访问权。
+    const PUBLIC_IMAGES: &'static [&'static str] = &[];
     const FIELDS: &'static [Field];
 }
 
@@ -44,6 +46,11 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
     if !valid(group)
         || pages.contains_key(group)
         || T::FIELDS.is_empty()
+        || T::PUBLIC_IMAGES.iter().any(|key| {
+            !T::FIELDS
+                .iter()
+                .any(|f| f.name == *key && f.kind == FieldType::Text)
+        })
         || T::FIELDS.iter().any(|f| {
             !valid(f.name)
                 || !f.valid_options()
@@ -135,7 +142,7 @@ fn show<T: SettingsPage>(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE}),
+                json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE,"public_images":T::PUBLIC_IMAGES}),
             ),
         )
     })
@@ -151,6 +158,89 @@ fn failure(error: SettingsError) -> HttpError {
         | SettingsError::UnknownProperty => openrust::abort(422).into(),
         _ => openrust::abort(500).into(),
     }
+}
+
+async fn persist<T: SettingsPage>(
+    request: &mut Request,
+    settings: &Settings<T>,
+    original: &Value,
+) -> Result<Response, HttpError> {
+    let next = project(settings.get().await)?;
+    let changed: Vec<_> = T::PUBLIC_IMAGES
+        .iter()
+        .copied()
+        .filter(|key| next[*key] != original[*key])
+        .collect();
+    if changed.is_empty() {
+        settings.save().await.map_err(failure)?;
+        return Ok(Response::no_content());
+    }
+    let mut images = Vec::new();
+    for &field in &changed {
+        if let Some(key) = next[field].as_str().and_then(|s| s.strip_prefix("media:")) {
+            let id = key
+                .parse::<i64>()
+                .ok()
+                .filter(|id| *id > 0 && id.to_string() == key)
+                .ok_or_else(|| openrust::abort(422))?;
+            images.push((id, field));
+        }
+    }
+    images.sort_unstable();
+    let owner = if images.is_empty() {
+        None
+    } else {
+        if !Gate::allows(request, "admin.media.view", &[]).await? {
+            return Err(openrust::abort(403).into());
+        }
+        if Gate::allows(request, "admin.media.manage_all", &[]).await? {
+            None
+        } else {
+            Some(
+                openrust::auth::user_id(request)
+                    .await?
+                    .and_then(|id| id.0.as_i64())
+                    .ok_or_else(|| openrust::abort(403))?,
+            )
+        }
+    };
+    let mut tx = Db::begin_transaction().await?;
+    for &(id, _) in &images {
+        let mut query = tx.table("admin_media").r#where("id", "=", id);
+        if let Some(user) = owner {
+            query = query.r#where("user_id", "=", user);
+        }
+        let row = query
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        if !matches!(
+            row.try_get::<String>("mime")?.as_str(),
+            "image/png" | "image/jpeg" | "image/webp"
+        ) {
+            return Err(openrust::abort(422).into());
+        }
+    }
+    settings.save_in(&mut tx).await.map_err(failure)?;
+    for field in changed {
+        tx.table("admin_media_references")
+            .r#where("settings_group", "=", T::group())
+            .r#where("field_name", "=", field)
+            .delete()
+            .await?;
+    }
+    for (id, field) in images {
+        tx.table("admin_media_references")
+            .insert(&[std::collections::BTreeMap::from([
+                ("settings_group".into(), T::group().into()),
+                ("field_name".into(), field.into()),
+                ("media_id".into(), id.into()),
+            ])])
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(Response::no_content())
 }
 
 fn save<T: SettingsPage, const RESET: bool>(
@@ -187,8 +277,7 @@ fn save<T: SettingsPage, const RESET: bool>(
             for field in T::FIELDS {
                 settings.reset(field.name).await.map_err(failure)?;
             }
-            settings.save().await.map_err(failure)?;
-            return Ok(Response::no_content());
+            return persist(request, &settings, &body["original"]).await;
         }
         let changes = body["values"]
             .as_object()
@@ -217,7 +306,6 @@ fn save<T: SettingsPage, const RESET: bool>(
             .await?
             .into_value();
         settings.fill(input).await.map_err(failure)?;
-        settings.save().await.map_err(failure)?;
-        Ok(Response::no_content())
+        persist(request, &settings, &body["original"]).await
     })
 }

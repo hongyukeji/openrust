@@ -49,7 +49,11 @@ cargo build --locked
 
 `department_tree`（本部門及下級）從使用者目前的所有任職部門向下展開，限同一組織，調職和分支移動後重新查詢即生效。無任職時此規則不符合任何人。`GET /roles/scopes` 的 `department_tree` 表示驅動程式是否支援（SQL Server 不支援）。`selected` 僅含明確勾選的部門。`all` 明確允許資源自身範圍內的全部擁有者，在多角色聯集中覆蓋其他角色限制；`inherit` 則只移除目前規則。兩者都不會繞過資源授權。儲存時建議附上 `"original":{"mode":"selected","departments":[3]}`（無規則時用 `inherit` 和空陣列）；若模式或部門集合已變更則回傳 409，重新整理核對後再儲存。
 
-內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 僅接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
+內建「網站設定」使用獨立的 `website` 群組，與自訂 `site` 群組共存。升級後用 `./artisan admin:user 1` 為指定內建管理員同步權限（將 `1` 換為實際使用者編號）。`GET /settings/website` 需要 `admin.settings.website.view`，`PATCH` 另需 `admin.settings.website.update`。將上次回應的 `data.values` 完整物件放入 `original`，變更欄位放入 `values`；過期回傳 409。圖示與 Logo 也接受本站公開圖片路徑，例如 `/images/icon.png`。重新整理後，站名與圖示用於 HTML 的 `application-name` 與 `icon`。宿主可透過 `openrust_settings::Settings<module_admin::Website>` 讀取公開資料；時區、語言等資訊由宿主按需使用，不改寫程序設定。
+
+執行 `./artisan migrate` 後，可在網站設定的 Logo、圖示及後台外觀的 Logo、登入背景中選擇或上傳圖片。未設定後台 Logo 時使用網站 Logo。選擇後先預覽，儲存後訪客才可讀取圖片。上傳需要 `admin.media.upload`；綁定需要 `admin.media.view` 和該設定群組的檢視、更新權限。沒有 `admin.media.manage_all` 時僅可綁定自己的附件。
+
+用戶端從 `GET /media?type=image&search=logo` 讀取圖片與 `references`。從 `GET /settings/{group}` 的 `public_images` 選取目標欄位，依原快照協定提交，例如 `values` 為 `{"logo":"media:42"}`。只支援 PNG、JPEG 與 WebP。透過設定 API 維護引用，避免直接改寫儲存。公開網址為 API 前綴下的 `/branding/42`，原下載介面仍須登入。引用未解除時刪除回傳 409；清空、替換或還原預設值解除最後一個引用後，公開網址回傳 404。
 
 網站設定與後台外觀均支援還原應用程式預設值。「撤銷變更」只捨棄表單草稿；「還原預設值」確認後清除目前頁面欄位的持久化覆寫，重新整理後即可看到預設品牌與圖示。讀取 `GET /settings/{group}` 的 `data.resettable`，為真且具有該組檢視與更新權限時，向 `POST /settings/{group}/reset` 僅提交 `original`（完整 `data.values`）。欄位已鎖定或快照過期回傳 409。自訂 `SettingsPage` 預設關閉此功能，可宣告 `const RESETTABLE: bool = true;`，僅還原 `FIELDS` 列出的欄位。
 
