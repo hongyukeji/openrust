@@ -2,6 +2,8 @@
 
 ## 2026-12-18 失联、扩缩容与积压预演
 
+补齐 PostgreSQL／database、MySQL／Redis 两组，两种数据库与两种队列的四个同机多进程组合均通过。MySQL／Redis 组另开 `TEST_WEBHOOK_TOPOLOGY_S3=1`，以固定摘要的 SeaweedFS 容器验证私有对象跨节点读取、失联与篡改拒绝、崩溃补偿和到期删除。两组另用独立新库运行 `receiver`、`send`、`worker`、`verified_rate`、`routes` 脚本，均通过。每库双入口 28 个真实 HTTP 和 6 个独立 Worker，公开路由组各 148 个 HTTP 和 89 个独立 Worker，覆盖去重、旧令牌、处理进程终止、恢复派发、入列后丢失、受控重放和附件回收。
+
 macOS arm64、Rust 1.100.0。`webhooks_app` 启用 `webhook-client,webhook-server,redis,s3`。`tests/webhooks_topology_acceptance.py` 通过 SQLite 单节点、MySQL 8.4.13／database 和 PostgreSQL 18.7／Redis 8.12.2。后两组开启 `TEST_WEBHOOK_TOPOLOGY_{OUTAGE,OWNERSHIP,SCALING}=1`，后一组另开 `TEST_WEBHOOK_TOPOLOGY_REDIS=1`。两节点断开写库时拒绝新收件与登记，已有投递不消耗尝试；恢复后原 HTTP 进程继续处理。Redis 断开时持久收件保留、调度选举拒绝且不转投数据库。复验旧领取隔离、端点和凭据撤销、Scheduler 退出、共享附件与 2→3→1 进程交接。均在同一物理主机，未替代跨主机和托管存储验收。
 
 SQLite 另跑 `tests/webhooks_{acceptance,receiver_acceptance,worker_acceptance,routes_acceptance,send_acceptance,verified_rate_acceptance}.py`。原文验签、重复事件竞争、入库后派发失败、延迟关联、强杀接管、受控重放、发送重试预算及双进程共享配额通过。默认与手动入口在配置缓存前后均拒绝 414／431／413，收件与任务数不变；超限预检用 `Expect: 100-continue` 避免客户端断管。未传完正文的请求均返回 408。

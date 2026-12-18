@@ -2,6 +2,8 @@
 
 ## 2026-12-18 三库分段写入和事务故障
 
+补验 `database_sql` 8 项：三库保存点观察者与回调次序、SQLite／MySQL 查询前置钩子、PostgreSQL HTTP／Artisan 事务游标、MySQL 断线读写路由、在途查询重放边界、弃用游标及首次交付后的重放限制。`database_query_template::shutdown_tracks_retired_and_on_demand_connections` 另通过 SQLite 旧连接、按需连接、关闭取消、在途事务归还及重复关闭。
+
 macOS arm64、Rust 1.100.0、SQLite、MySQL 8.4.13、PostgreSQL 18.7。`database_typed_eager` 11 项通过。声明式 `Model::upsert` 连续写入三个列集不同的行，回读默认值和显式值；通过 Schema Builder 删除末段才引用的列，确认失败后前两段的更新和插入都已回滚。`eloquent_relationships` 的 `related_upsert_on` 三库通过，含关系转发与唯一 ID。三库分别运行 `eloquent_scopes` 的 `model_scopes_query_replacement`，核对 `upsert_values` 时间戳与更新列优先级。不同 `eloquent_scopes` 用例共用固定表名，外部数据库须隔离。
 
 `eloquent_write_variants` 对照 22 组结果，在三库复验事件、取消、回滚和冲突忽略。原断言只认通用 Driver 变体，现用 `is_unique_violation()` 核对实际唯一冲突，其他执行错误不算通过。
