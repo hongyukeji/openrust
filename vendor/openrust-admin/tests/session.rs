@@ -164,6 +164,9 @@ async fn empty_form_omits_create_and_update_from_schema_and_grants() {
         .unwrap();
     let data = me.json();
     let grants = data["data"]["abilities"].as_array().unwrap();
+    let labels = data["data"]["permission_labels"].as_object().unwrap();
+    assert!(labels["report.view"]["group"].is_string());
+    assert!(labels.keys().all(|key| grants.contains(&json!(key))));
     assert!(grants.contains(&json!("report.view")));
     for name in ["report.create", "report.update"] {
         assert!(!grants.contains(&json!(name)));
@@ -512,6 +515,24 @@ async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
         .assert_json_path("data.items.0.status", 204);
     let body = first.json();
     assert_eq!(body["data"]["items"].as_array().unwrap().len(), 20);
+    let logins = app
+        .call(admin.request("GET", "audit?event=admin.api.login&actor=1", json!({})))
+        .await
+        .unwrap();
+    logins
+        .assert_ok()
+        .assert_json_path("data.items.0.event", "admin.api.login");
+    assert_eq!(logins.json()["data"]["items"].as_array().unwrap().len(), 1);
+    app.call(admin.request("GET", "audit?actor=2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items", json!([]));
+    for invalid in ["audit?event=login", "audit?actor=0"] {
+        app.call(admin.request("GET", invalid, json!({})))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
     for private in ["password", "hidden", "sensitive", "private", "测试姓名"] {
         assert!(!body.to_string().contains(private));
     }

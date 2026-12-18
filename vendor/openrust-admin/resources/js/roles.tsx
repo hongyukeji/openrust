@@ -1,4 +1,5 @@
-import { directoryText as directoryLabels, rowText, sections } from './languages'
+import { directoryText as directoryLabels, moduleText, rowText, sections, sheetText } from './languages'
+import { ui } from './workspace'
 import { useRef, useState } from 'react'
 import { Alert, App, Button, Checkbox, Drawer, Form, Input, Popconfirm, Segmented, Space, Tag } from 'antd'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
@@ -9,11 +10,39 @@ export type Request = <T>(path: string, method?: string, body?: unknown) => Prom
 const labels: Record<string, string> = {
     'admin.access': directoryLabels.access, 'admin.roles.manage': sections.roles,
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
-    'admin.organization.manage': sections.organization,
+    'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
 }
-const label = (name: string) => labels[name] ?? name
+export type PermissionLabels = Record<string,{group:string;action?:string}>
+const actions:Record<string,string> = {view:rowText.view,view_any:rowText.records,create:rowText.create,update:rowText.edit,delete:rowText.remove,upload:moduleText.uploadFile,manage_all:ui.all,import:sheetText.upload,export:sheetText.download}
+function permission(key:string, metadata:PermissionLabels) {
+    const group = metadata[key]?.group ?? (key.startsWith('admin.media.') ? sections.media : '')
+    const action = metadata[key]?.action ?? labels[key] ?? actions[key.split('.').at(-1)!] ?? key
+    return {group,action}
+}
+export function Grants({keys,metadata}:{keys:string[];metadata:PermissionLabels}) {
+    return <Space size={[2,4]} wrap>{keys.map(key=>{
+        const {group,action}=permission(key,metadata)
+        return <Tag key={key} title={key}>{[group,action].filter(Boolean).join(' · ')}</Tag>
+    })}</Space>
+}
+function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];metadata:PermissionLabels;value?:string[];onChange?:(keys:string[])=>void}) {
+    const groups = new Map<string,string[]>()
+    for(const key of abilities){
+        const group=permission(key,metadata).group || 'OpenRust Admin'
+        if(!groups.has(group))groups.set(group,[])
+        groups.get(group)!.push(key)
+    }
+    return <div className="permissions">{Array.from(groups,([group,keys])=>{
+        const selected=keys.filter(k=>value.includes(k))
+        const change=(next:string[])=>onChange?.([...value.filter(k=>!keys.includes(k)),...next])
+        return <section key={group}>
+            <Checkbox checked={selected.length===keys.length} indeterminate={!!selected.length&&selected.length<keys.length} onChange={e=>change(e.target.checked?keys:[])}>{group} · {selected.length}/{keys.length}</Checkbox>
+            <Checkbox.Group value={selected} onChange={change} options={keys.map(key=>({value:key,label:<span title={key}>{permission(key,metadata).action}</span>}))}/>
+        </section>
+    })}</div>
+}
 
-export function Roles({ abilities, request }: { abilities: string[]; request: Request }) {
+export function Roles({ abilities, request, metadata }: { abilities: string[]; request: Request; metadata:PermissionLabels }) {
     const { message } = App.useApp()
     const table = useRef<ActionType>(undefined)
     const [editing, setEditing] = useState<Partial<Role>>()
@@ -38,8 +67,8 @@ export function Roles({ abilities, request }: { abilities: string[]; request: Re
             request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
             columns={[
-                {title:directoryLabels.role, dataIndex:'name'},
-                {title:directoryLabels.permissions, hideInTable:!canEdit, render:(_, row) => <Space wrap>{row.abilities?.map(key => <Tag key={key}>{label(key)}</Tag>)}</Space>},
+                {title:directoryLabels.role, dataIndex:'name',width:145,render:(_,row)=><strong>{row.name}</strong>},
+                {title:directoryLabels.permissions, hideInTable:!canEdit, render:(_, row) => <Grants keys={row.abilities??[]} metadata={metadata}/>},
                 {title:rowText.actions, valueType:'option', render:(_, row) => row.name === 'administrator' ? directoryLabels.administrator : <Space>
                     {canEdit && <Button type="link" onClick={() => setEditing(row)}>{rowText.edit}</Button>}
                     {canAssign && <Button type="link" onClick={() => setMembers(row)}>{sections.members}</Button>}
@@ -48,11 +77,11 @@ export function Roles({ abilities, request }: { abilities: string[]; request: Re
                     </Popconfirm>}
                 </Space>},
             ]}/>
-        <Drawer open={!!editing} title={`${editing?.id ? rowText.edit : rowText.create} · ${directoryLabels.role}`} onClose={() => setEditing(undefined)} destroyOnHidden>
+        <Drawer size={580} open={!!editing} title={`${editing?.id ? rowText.edit : rowText.create} · ${directoryLabels.role}`} onClose={() => setEditing(undefined)} destroyOnHidden>
             {editing && <Form layout="vertical" initialValues={editing} onFinish={values => mutate(editing.id ? `roles/${editing.id}` : 'roles', editing.id ? 'PUT' : 'POST', values)}>
                 <Form.Item label={directoryLabels.role} name="name" rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
                 <Form.Item label={directoryLabels.permissions} name="abilities" rules={[{required:true, type:'array', min:1}]}>
-                    <Checkbox.Group options={abilities.map(value => ({value,label:label(value)}))}/>
+                    <Permissions abilities={abilities} metadata={metadata}/>
                 </Form.Item>
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}

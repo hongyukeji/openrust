@@ -47,6 +47,10 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 ## Navigation and theme {#navigation}
 
+Press `Ctrl+K` or `⌘K` to search authorized menus and Enter to open the first result. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
+
+Long text fields support Markdown editing and preview. Saving preserves the source. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.
+
 Resource lists keep the search term, filters, sort order, page and page size in the URL. For an article resource that supports filtering by status and sorting by title, try `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`. The server checks your permissions and data scope each time you open the link.
 
 Forms with a text area and forms on narrow screens open on a separate page. Choose **Records** to discard unsaved changes. Saving returns you to the list with its query intact. Short desktop forms open in a drawer.
@@ -156,6 +160,8 @@ Rebuild and migrate. Grant `admin.settings.site.view` to allow reading settings 
 `GET /settings` lists visible groups. After reading `GET /settings/site`, send the complete `data.values` as `original` and changed fields as `values` to `PATCH /settings/site`. Success returns 204. Changed or locked settings return 409. Reload and review the current values before saving again. Validation errors return 422.
 
 ## Activity log {#audit}
+
+Select **Sign-in log** to see direct admin sign-ins. `GET /audit?event=admin.api.login&actor=1` filters by event name and actor ID. Both filters are optional. Keep them when requesting the next page. An actor ID filter excludes failed attempts with no identified actor.
 
 Enable [Activitylog](activitylog.md) alongside `admin` or `admin-api`, rebuild, and run `./artisan migrate`. Grant `admin.audit.view` to roles that need access. To add the new permission to an existing administrator, rerun `./artisan admin:user 1` with the actual user ID.
 

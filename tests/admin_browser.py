@@ -9,7 +9,7 @@ def check(browser, base, device):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_default_timeout(8000)
-    page.goto(base + '/roles?locale=en')
+    page.goto(base + '/roles?locale=en', wait_until='networkidle')
     email = page.locator('[autocomplete=username]')
     email.click()
     email.press_sequentially('admin@example.test')
@@ -20,6 +20,13 @@ def check(browser, base, device):
     password.fill('admin-session-fixture')
     page.keyboard.press('Enter')
     expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Find a page').click()
+    search = page.get_by_role('dialog').get_by_role('textbox')
+    expect(search).to_be_focused()
+    search.fill('articles')
+    expect(page.get_by_role('dialog').get_by_role('link')).to_have_count(1)
+    page.keyboard.press('Escape')
+    expect(page.get_by_role('dialog')).to_be_hidden()
     create = page.get_by_role('button', name='Create · Role')
     if device:
         create.tap()
@@ -45,6 +52,7 @@ def check(browser, base, device):
     with page.expect_response('**/service/admin/v1/articles?*') as listing:
         page.goto(base + '/articles?locale=ar')
     assert listing.value.status == 200
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'articles RTL'
     page.get_by_role('button', name='استيراد من Excel').click()
     dialog = page.get_by_role('dialog')
     expect(dialog).to_contain_text('الحد الأقصى لحجم الملف 2 MiB')
@@ -57,7 +65,13 @@ def check(browser, base, device):
         button.tap()
     else:
         button.click()
-    expect(page.get_by_role('textbox', name='正文')).to_be_visible()
+    body = page.get_by_role('textbox', name='正文')
+    expect(body).to_be_visible()
+    body.fill('## 编辑预览\n\n**内容**')
+    page.get_by_text('Preview', exact=True).click()
+    expect(page.get_by_role('heading', name='编辑预览')).to_be_visible()
+    page.get_by_text('Write', exact=True).click()
+    expect(body).to_have_value('## 编辑预览\n\n**内容**')
     assert 'edit=new' in page.url
     page.get_by_role('button', name='Records', exact=True).click()
     expect(button).to_be_visible()

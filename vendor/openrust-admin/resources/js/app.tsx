@@ -1,15 +1,20 @@
+import { DownOutlined, ArrowUpOutlined, ArrowDownOutlined, UserOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
+import { Overview } from './overview'
+import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
+import { Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
-import { Roles } from './roles'
+import { Grants, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
 type Schema = {
+    form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean }[]; searchable: boolean
 }
@@ -38,11 +43,12 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     return result
 }
 
-function fieldInput(f: Field) {
-    return <Form.Item key={f.name} name={f.name} label={f.label} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
+function fieldInput(f: Field, form?:Schema['form']) {
+    const max = form?.properties[f.name]?.maxLength
+    return <Form.Item key={f.name} name={f.name} label={f.label} required={form?.required?.includes(f.name)} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label}))}/> :
-         f.kind === 'textarea' ? <Input.TextArea autoSize={{ minRows: 10, maxRows: 32 }}/> :
-         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input/>}
+         f.kind === 'textarea' ? <Editor max={max}/> :
+         f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
     </Form.Item>
 }
 
@@ -97,7 +103,9 @@ function ResourceTable({ schema }: { schema: Schema }) {
         const value = row?.[f.name]
         if (value == null) return '—'
         if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
-        return f.options?.find(([key]) => key === value)?.[1] ?? value
+        if (f.kind === 'textarea') return <Preview value={String(value)}/>
+        const option = f.options?.find(([key]) => key === value)
+        return option ? <Tag color={f.options?.indexOf(option) ? 'success' : 'processing'}>{option[1]}</Tag> : value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         if (mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
@@ -144,7 +152,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
     }
     const fields = panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
         onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
-        {schema.writable.map(field).map(fieldInput)}
+        {schema.writable.map(field).map(f=>fieldInput(f,schema.form))}
         <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
     </Form>
     if (standalone) return <Card title={editor === 'new' ? rowText.create : rowText.edit}
@@ -152,7 +160,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         {loadError ? <Alert type="error" title={loadError}/> : fields ?? <Spin/>}
     </Card>
     const columns: ProColumns<Row>[] = grid.map(f => ({
-        title: f.label, dataIndex: f.name, sorter: f.sortable, search: f.filterable, ellipsis: true,
+        title: f.label, dataIndex: f.name, width:f.name==='id'?84:undefined, sorter: f.sortable, search: f.filterable, ellipsis: true,
         defaultSortOrder: f.sortable && initial.sort === f.name ? 'ascend' : f.sortable && initial.sort === `-${f.name}` ? 'descend' : undefined,
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
@@ -176,7 +184,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
                     content:rowText.rollback,
                     onOk:() => mutate(`${resource}/bulk/${action.name}`, 'POST', {ids:selection}),
                 })}>{rowText.bulk} · {action.label}</Button>)}</Space>}
-            headerTitle={rowText.records} pagination={{ defaultCurrent:initial.page,defaultPageSize:initial.size }} search={grid.some(f => f.filterable) ? {} : false}
+            columnsState={{persistenceKey:`admin.columns.${adminHome}.${resource}`,persistenceType:"localStorage"}} headerTitle={rowText.records} pagination={{ defaultCurrent:initial.page,defaultPageSize:initial.size }} search={grid.some(f => f.filterable) ? {} : false}
             form={{initialValues:initial.filters}} params={{searchTerm:search}}
             onReset={() => {
                 if (Object.keys(initial.filters).length) return location.replace(pageUrl(resource))
@@ -184,9 +192,9 @@ function ResourceTable({ schema }: { schema: Schema }) {
                 setSearch('')
             }}
             toolBarRender={() => [
-                schema.searchable && <Input.Search key="search" allowClear value={keyword} onChange={e => setKeyword(e.target.value)}
+                schema.searchable && <Input.Search aria-label={rowText.records} placeholder={locale.Table?.filterSearchPlaceholder ?? rowText.records} key="search" allowClear value={keyword} onChange={e => setKeyword(e.target.value)}
                     onSearch={value => { table.current?.setPageInfo?.({current:1}); setSearch(value) }}/>,
-                can('export') && <Button key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
+                can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
@@ -196,10 +204,10 @@ function ResourceTable({ schema }: { schema: Schema }) {
                     data.append('file',file)
                     modal.confirm({title:<>{sheetText.upload} · <bdi>{file.name}</bdi></>,content:`${sheetText.rows} ${rowText.rollback}`,onOk:() => mutate(`${resource}/import`,'POST',data)})
                 }}/>,
-                can('import') && <Button key="import" disabled={saving} onClick={() => modal.info({title:sheetText.upload,
+                can('import') && <Button icon={<UploadOutlined aria-hidden/>} key="import" disabled={saving} onClick={() => modal.info({title:sheetText.upload,
                     content:<>{sheetText.headers}<div dir="ltr">{schema.writable.join(', ')}</div>{sheetText.size}</>,
                     okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.upload}</Button>,
-                can('create') && <Button key="create" type="primary" onClick={() => open('create')}>{rowText.create}</Button>,
+                can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={() => open('create')}>{rowText.create}</Button>,
             ]}
             request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
                 const serial = ++sequence.current
@@ -238,7 +246,7 @@ function SignOut() {
 
 type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
 
-function Profile() {
+function Profile({user,refresh,metadata}:{user?:Account;refresh:()=>void;metadata:PermissionLabels}) {
     const { message } = App.useApp()
     const [account, setAccount] = useState<Account>()
     const [abilities, setAbilities] = useState<string[]>([])
@@ -258,6 +266,7 @@ function Profile() {
         try {
             await request('me/profile', 'PATCH', {name})
             setAccount(undefined)
+            refresh()
             message.success(rowText.success)
         } catch (e) {
             if (e instanceof RequestError && e.fields?.name) form.setFields([{name:'name', errors:e.fields.name}])
@@ -265,14 +274,23 @@ function Profile() {
         } finally { setBusy(false) }
     }
     return <>
-        <Button type="text" loading={!account && busy} onClick={open}>{text.profile}</Button>
+        <Dropdown trigger={['click']} menu={{items:[
+            {key:'profile',icon:<UserOutlined/>,label:text.profile,onClick:open},
+            {type:'divider'},
+            {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
+                try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
+            }},
+        ]}}><Button className="personal" type="text" loading={!account&&busy} aria-label={text.profile}>
+            <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
+        </Button></Dropdown>
         <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
             {account && <>
+                <div className="account-header"><Avatar size={52}>{account.name[0]}</Avatar><div><strong>{account.name}</strong><small>{account.email}</small></div></div>
                 <Descriptions column={1} items={[
-                    {key:'id', label:'ID', children:account.id},
+                    {key:'id' , label:'ID', children:account.id},
                     {key:'email', label:text.email, children:account.email},
                     {key:'roles', label:directoryLabels.role, children:new Intl.ListFormat(language).format(account.roles) || '—'},
-                    {key:'abilities', label:directoryLabels.permissions, children:new Intl.ListFormat(language).format(abilities)},
+                    {key:'abilities', label:directoryLabels.permissions, children:<Grants keys={abilities} metadata={metadata}/>},
                 ]}/>
                 {account.editable ? <Form form={form} layout="vertical" clearOnDestroy initialValues={{name:account.name}} onFinish={save}>
                     <Form.Item label={directoryLabels.name} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
@@ -315,12 +333,23 @@ function Admin() {
             setBusy(false)
         }
     }
-    return <main className="login"><section>
-        <Typography.Title level={3}>{document.title}</Typography.Title>
+    return <main className="login">
+        <div className="login-art"><div className="login-brand"><Mark/> {document.title}</div>
+            <svg viewBox="0 0 540 440" aria-hidden="true"><defs>
+                <linearGradient id="pane" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#58ffe2" stopOpacity=".72"/><stop offset="1" stopColor="#0f6d78" stopOpacity=".16"/></linearGradient>
+                <g id="surface"><path d="M65 180 268 70 475 180 269 294Z" stroke="#91fff2" strokeWidth="1.5" fill="url(#pane)"/><path d="M65 180v14l204 114 206-114v-14L269 294Z" fill="#1eb9a8" opacity=".45"/></g></defs>
+                <g fill="none" stroke="#59dfc7" strokeOpacity=".4" strokeDasharray="4 6"><path d="M65 180V304M268 70v128M475 180V304M269 294v124"/></g>
+                <use href="#surface" y="110" opacity=".4"/><use href="#surface" y="55" opacity=".65"/><use href="#surface"/>
+                <g transform="matrix(2.4 1.3 -2.4 1.3 268 127)"><Mark/></g>
+            </svg><div className="login-wordmark">OpenRust <b>Admin</b></div>
+        </div>
+        <div className="login-main"><div className="login-tools"><LanguageMenu parameter={root.dataset.localeKey??''}/></div><section>
+            <div className="login-symbol"><Mark/>{document.title}</div>
+        <Typography.Title level={2}>{challenge?text.verify:ui.welcome}</Typography.Title>
         {error && <Alert type="error" title={error}/>}
         {!session ? error ? <Button onClick={() => location.reload()}>{text.retry}</Button> : <Spin/> : session.authenticated ?
             <Space orientation="vertical"><Alert type="warning" title={text.denied}/><SignOut/></Space> :
-            <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} layout="vertical" onFinish={login}>
+            <Form key={challenge ? (recovery ? 'recovery' : 'code') : 'login'} size="large" requiredMark={false} layout="vertical" onFinish={login}>
                 {challenge ? <>
                     {recovery ? <Form.Item label={text.recovery} name="recovery_code" rules={[{required:true}]}><Input.Password autoComplete="off"/></Form.Item> :
                         <Form.Item label={text.code} name="code" rules={[{ required: true }]}><Input inputMode="numeric" autoComplete="one-time-code"/></Form.Item>}
@@ -329,21 +358,21 @@ function Admin() {
                     </Button>
                 </> : <>
                     <Form.Item name={field} label={loginLabel(identifiers)} rules={[{ required: true, whitespace: true, type: field === 'email' ? 'email' : 'string' }]}>
-                        <Input dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username"/>
+                        <Input prefix={<UserOutlined/>} dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username"/>
                     </Form.Item>
-                    <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password autoComplete="current-password"/></Form.Item>
+                    <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password prefix={<LockOutlined/>} autoComplete="current-password"/></Form.Item>
                 </>}
                 <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>
             </Form>}
-    </section></main>
+    </section></div></main>
 }
 
-type MenuItem = {resource: string; label: string; group?: string}
+
 
 function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise<void>}) {
     const { message } = App.useApp()
     const [saving, setSaving] = useState(false)
-    return <Form initialValues={{items:menus}} layout="vertical" onFinish={async values => {
+    return <Card title={sections.menu}><Form className="menu-editor" initialValues={{items:menus}} layout="vertical" onFinish={async values => {
         setSaving(true)
         try {
             await request('menus','PUT',values)
@@ -352,15 +381,16 @@ function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise
         } catch(e) {message.error((e as Error).message)}
         finally {setSaving(false)}
     }}>
-        <Form.List name="items">{(fields, {move}) => fields.map(({key,name}) => <Space wrap key={key} align="baseline">
+        <Form.List name="items">{(fields, {move}) => fields.map(({key,name}) => <div className="menu-row" key={key}>
+            <span className="menu-ordinal">{name+1}</span>
             <Form.Item name={[name,'resource']} label={moduleText.resource}><Input readOnly/></Form.Item>
             <Form.Item name={[name,'label']} label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
             <Form.Item name={[name,'group']} label={moduleText.group}><Input maxLength={100} placeholder={moduleText.top} allowClear/></Form.Item>
-            <Button disabled={!name} onClick={() => move(name, name-1)}>{moduleText.up}</Button>
-            <Button disabled={name===fields.length-1} onClick={() => move(name, name+1)}>{moduleText.down}</Button>
-        </Space>)}</Form.List>
+            <Space><Button title={moduleText.up} aria-label={moduleText.up} disabled={!name} onClick={() => move(name, name-1)} icon={<ArrowUpOutlined/>}/>
+            <Button disabled={name===fields.length-1} title={moduleText.down} aria-label={moduleText.down} onClick={() => move(name, name+1)} icon={<ArrowDownOutlined/>}/></Space>
+        </div>)}</Form.List>
         <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
-    </Form>
+    </Form></Card>
 }
 
 const currentPath = location.pathname.replace(/\/+$/u, '')
@@ -437,7 +467,7 @@ function SettingsForm({group, editable}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={save} disabled={!editable || busy} style={{maxWidth:640}}>
-            {page?.fields.map(fieldInput)}
+            {page?.fields.map(f=>fieldInput(f))}
             {page && editable && <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>}
         </Form>
         <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
@@ -459,7 +489,9 @@ type AuditEntry = {
     action?: string; ids?: number[]; record?: number; role?: number; user?: number
 }
 
-function AuditLog() {
+function AuditLog({menus}:{menus:MenuItem[]}) {
+    const [event,setEvent]=useState('')
+    const [actor,setActor]=useState('')
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
     const [history, setHistory] = useState<number[]>([])
     const [error, setError] = useState('')
@@ -469,7 +501,11 @@ function AuditLog() {
         setLoading(true)
         try {
             const before = cursors.at(-1)
-            const result = await request<{items:AuditEntry[]; next:number | null}>(before ? `audit?before=${before}` : 'audit')
+            const query = new URLSearchParams()
+            if(before)query.set('before',String(before))
+            if(event)query.set('event',event)
+            if(actor)query.set('actor',actor)
+            const result = await request<{items:AuditEntry[]; next:number | null}>(`audit?${query}`)
             setPage(result.data)
             setHistory(cursors)
         } catch (e) {
@@ -477,14 +513,17 @@ function AuditLog() {
             setError((e as Error).message)
         } finally { setLoading(false) }
     }
-    useEffect(() => { load([]) }, [])
-    return <>
+    useEffect(() => { load([]) }, [event,actor])
+    return <Card><Space wrap style={{marginBottom:18}}>
+        <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
+        <Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>
+    </Space>
         {error && <Alert type="error" title={error}/>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
             scroll={{x:'max-content'}} columns={[
                 {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
                 {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
-                {title:rowText.actions, dataIndex:'event', render: (event, row) => [event, row.action].filter(Boolean).join(' · ')},
+                {title:rowText.actions, dataIndex:'event', render: (event, row) => <span title={event}>{[eventTitle(event,menus),row.action].filter(Boolean).join(' · ')}</span>},
                 {title:moduleText.target, render: (_, row) => [row.role && `${directoryLabels.role} ${row.role}`, row.user && `${directoryLabels.user} ${row.user}`,
                     row.ids?.join(', ') ?? row.record].filter(Boolean).join(' · ') || '—', width:240, ellipsis:true},
                 {title:moduleText.status, dataIndex:'status', render: status => status ? <Tag color={status < 400 ? 'green' : 'red'}>{status}</Tag> : '—'},
@@ -493,7 +532,7 @@ function AuditLog() {
                 <Button disabled={loading || !history.length} onClick={() => load(history.slice(0,-1))}>{moduleText.previous}</Button>
                 <Button disabled={loading || !page?.next} onClick={() => page?.next && load([...history,page.next])}>{moduleText.next}</Button>
             </Space>}/>
-    </>
+    </Card>
 }
 
 type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number }
@@ -535,7 +574,7 @@ function Media({abilities}:{abilities:string[]}) {
             }}/>,
             <Button key="upload" type="primary" loading={busy} onClick={() => picker.current?.click()}>{moduleText.uploadFile}</Button>
         ] : []} columns={[
-            {title:moduleText.file,dataIndex:'name',width:280,ellipsis:true},
+            {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
             {title:moduleText.type,dataIndex:'mime'}, {title:moduleText.bytes,dataIndex:'bytes'}, {title:moduleText.uploader,dataIndex:'user_id'},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
@@ -546,9 +585,9 @@ function Media({abilities}:{abilities:string[]}) {
         ]}/>
 }
 
-type Notice = {id:string;title:string|null;body:string|null;created_at:string;unread:boolean}
 
-function Inbox() {
+
+function Inbox({refresh}:{refresh:()=>void}) {
     const [unread,setUnread] = useState(false)
     const [busy,setBusy] = useState(false)
     const table = useRef<ActionType>(null)
@@ -558,6 +597,7 @@ function Inbox() {
         try {
             await request(`notifications/${row.id}/read`,row.unread ? 'PUT' : 'DELETE')
             await table.current?.reload(unread)
+            refresh()
         } catch(e) { message.error((e as Error).message) }
         finally { setBusy(false) }
     }
@@ -574,40 +614,6 @@ function Inbox() {
             {title:`${moduleText.time} (UTC)`,dataIndex:'created_at'},
             {title:rowText.actions,valueType:'option',render:(_,row) => <Button type="link" disabled={busy} onClick={() => mark(row)}>{row.unread ? moduleText.markRead : moduleText.markUnread}</Button>},
         ]}/>
-}
-
-function Overview({navigation}:{navigation:MenuItem[]}) {
-    type Monitor = {name:string; url:string}
-    const [links,setLinks] = useState<Monitor[]>([])
-    const [counts,setCounts] = useState<Record<string,number>>({})
-    const [error,setError] = useState('')
-    const [loading,setLoading] = useState(false)
-    async function refresh() {
-        setLoading(true)
-        setError('')
-        try {
-            const {data} = await request<{counts:Record<string,number>;links:Monitor[]}>('dashboard')
-            setCounts(data.counts)
-            setLinks(data.links ?? [])
-        }
-        catch(e) { setCounts({}); setLinks([]); setError((e as Error).message) }
-        finally { setLoading(false) }
-    }
-    useEffect(() => { refresh() }, [])
-    const cards = navigation.filter(item => Object.hasOwn(counts,item.resource))
-    return <Space orientation="vertical" size="large" style={{width:'100%'}}>
-        {error && <Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
-        {cards.length > 0 && <Card title={text.overview} extra={<Button loading={loading} onClick={refresh}>{text.refresh}</Button>}>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:16}}>
-                {cards.map(item => <a key={item.resource} href={pageUrl(item.resource)}><Card hoverable size="small">
-                    <Statistic title={item.label} value={counts[item.resource]}/>
-                </Card></a>)}
-            </div>
-        </Card>}
-        {links.length > 0 && <Card title={text.monitoring}><Space wrap>{links.map(link =>
-            <Button key={link.name} href={link.url} target="_blank" rel="noopener noreferrer">{link.name}</Button>)}</Space></Card>}
-        <Space wrap>{navigation.map(item => <Button key={item.resource} size="large" href={pageUrl(item.resource)}>{item.label}</Button>)}</Space>
-    </Space>
 }
 
 type PageBlock = {title:string} & (
@@ -651,48 +657,83 @@ function PageContent({blocks}: CustomPage) {
 
 function Dashboard() {
     const appearance = React.useContext(Appearance)
+    const desktop = Grid.useBreakpoint().lg
+    const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
+    const [show,setShow] = useState(false)
+    const [profile,setProfile]=useState<Account>()
+    const [inbox,setInbox]=useState<{items:Notice[];total:number}>({items:[],total:0})
+    function toggle(){
+        if(!desktop){setShow(!show);return}
+        setCompact(!compact)
+        try{localStorage.setItem('openrust.admin.compact',compact?'0':'1')}catch{/* 存储不可用时只切换当前页面。 */}
+    }
+    async function fetchAccount(){
+        try{setProfile((await request<Account>('me/profile')).data)}catch{setProfile(undefined)}
+    }
+    async function refreshInbox(){
+        if(!menus?.some(m=>m.resource==='notifications'))return
+        try{const r=await request<Notice[]>('notifications?unread=1');setInbox({items:r.data,total:r.meta?.total??0})}
+        catch{setInbox({items:[],total:0})}
+    }
     const [user, setUser] = useState<number>()
     const [schema, setSchema] = useState<Schema | CustomPage>()
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
+    const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
+    useEffect(()=>{refreshInbox()},[menus])
+    useEffect(()=>{fetchAccount()},[])
     async function loadMenus() { setMenus((await request<MenuItem[]>('menus')).data) }
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
-        request<{id:number; abilities:string[]}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities)}).catch(e => setError(e.message))
+        request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities);setMetadata(data.permission_labels??{})}).catch(e => setError(e.message))
         if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
     const navigation = (menus ?? []).map(item => ({...item,label:menuLabel(item.resource,item.label)}))
     const current = navigation.find(item => item.resource === resource)
-    const link = (item: MenuItem) => ({ key:item.resource, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
+    const link = (item: MenuItem) => ({ key:item.resource,icon:<Icon name={item.resource}/>, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
     const groups = new Map<string, ReturnType<typeof link>[]>()
-    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'', label:<a href={pageUrl('')}>{text.home}</a>}]
+    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'',icon:<Icon name=""/>, label:<a href={pageUrl('')}>{text.home}</a>}]
     for (const item of navigation) {
         if (!item.group) { items.push(link(item)); continue }
         if (!groups.has(item.group)) {
             const children: ReturnType<typeof link>[] = []
             groups.set(item.group, children)
-            items.push({key:`group:${item.group}`, label:item.group, children})
+            items.push({key:`group:${item.group}`,icon:<Icon name={item.resource}/>, label:item.group, children})
         }
         groups.get(item.group)!.push(link(item))
     }
-    return <Layout style={{ minHeight: '100vh' }}>
-        <Layout.Sider breakpoint="lg" collapsedWidth={0} width={220}>
-            <div className="brand">{document.title}</div>
-            <Menu theme="dark" mode="inline" selectedKeys={[resource]} items={items}/>
+    const sidebar = <>
+        <a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
+        <Menu key={current?.group??'-'} theme="dark" mode="inline" defaultOpenKeys={current?.group?[`group:${current.group}`]:[]} selectedKeys={[resource]} items={items}/>
+        <div className="side-footer"><span/> OpenRust Admin</div>
+    </>
+    return <Layout className="shell" style={{ minHeight: '100dvh' }}>
+        <Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?72:0} width={232}>
+            {desktop&&sidebar}
         </Layout.Sider>
+        {!desktop&&<Drawer className="nav-drawer" open={show} onClose={()=>setShow(false)} placement={document.dir==='rtl'?'right':'left'} size={260} closable={false}>{sidebar}</Drawer>}
         <Layout.Content className="workspace">
-            <header><Breadcrumb items={[{title:text.home,href:resource ? pageUrl('') : undefined},
-                ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>
-                <Space wrap><Button onClick={appearance.toggle}>{appearance.dark ? text.light : text.dark}</Button><Profile/><SignOut/></Space></header>
-            {menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}
-            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+            <header><div className="crumbs">
+                <Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>
+                <Breadcrumb items={[{title:text.home,href:resource ? pageUrl('') : undefined},
+                ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/></div>
+                <div className="tools">
+                    <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} localeKey={root.dataset.localeKey??''}/>
+                    <Profile user={profile} refresh={fetchAccount} metadata={metadata}/>
+                </div>
+            </header>
+            <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}</div>
+            <main className="page-body">
+            {current&&<div className="page-heading"><h1>{current.label}</h1><Button aria-label={text.refresh} title={text.refresh} type="text" icon={<ReloadOutlined/>} onClick={()=>location.reload()}/></div>}
+            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
+                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'organization' && abilities ? <Organization request={request}/> :
-                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request}/> :
+                resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
-                <Overview navigation={navigation}/>}
+                menus ? <Overview name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
+            </main>
         </Layout.Content>
     </Layout>
 }
@@ -709,9 +750,10 @@ function Shell() {
         setDark(!dark)
         try { localStorage.setItem('openrust.admin.theme', dark ? 'light' : 'dark') } catch { /* 仅当前页面生效。 */ }
     }
-    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token:root.dataset.primary ? {colorPrimary:root.dataset.primary} : undefined}}>
-        <App className={dark ? 'dark' : undefined}><Admin/></App>
+    return <Appearance.Provider value={{dark, toggle}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        token:{colorPrimary:root.dataset.primary||'#087e73',colorLink:root.dataset.primary||'#087e73',borderRadius:7,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
+        components:{Card:{headerHeight:55},Menu:{darkItemBg:'#111e31',darkSubMenuItemBg:'#0b1728',darkItemSelectedBg:root.dataset.primary||'#087e73',darkItemColor:'#bfccdd',itemHeight:44,itemMarginBlock:5}}}}>
+        <App style={{'--accent':root.dataset.primary||'#087e73'} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin/></App>
     </ConfigProvider></Appearance.Provider>
 }
 

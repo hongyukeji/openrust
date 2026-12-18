@@ -47,6 +47,10 @@ cargo build --locked
 
 ## 頁面導覽與主題 {#navigation}
 
+按 `Ctrl+K` 或 `⌘K` 搜尋已授權的選單，按 Enter 開啟第一個結果。點選頭像查看個人中心或登出。`GET /me` 的 `permission_labels` 以目前帳號的權限名稱為鍵，提供已登記資源、頁面和設定群組的名稱及自訂操作標籤。
+
+長文字支援 Markdown 編輯與預覽，儲存的是原文。`GET /schemas/articles` 的 `data.form` 沿用新增操作的 OpenAPI 物件定義，可讀取 `required` 和 `properties.title.maxLength` 顯示欄位提示。最終驗證由伺服器執行。
+
 資源清單會將搜尋詞、篩選條件、排序、頁碼和每頁筆數保存在網址中。例如，支援依狀態篩選和依標題排序的文章清單可以開啟 `/admin/articles?filter[status]=draft&sort=-title&page=2&per_page=10`。重新開啟連結時，伺服器仍會檢查目前帳號的權限和資料範圍。
 
 包含長文字欄位的表單和手機窄螢幕表單使用獨立頁面。點選「記錄清單」放棄尚未儲存的修改。儲存成功後會回到原清單並保留查詢條件。桌面短表單使用抽屜。
@@ -156,6 +160,8 @@ openrust_admin::register_settings!(SiteSettings);
 `GET /settings` 列出可見設定群組。讀取 `GET /settings/site` 後，將完整的 `data.values` 作為 `original`，把變更放入 `values`，向 `PATCH /settings/site` 提交。成功傳回 204。設定已變更或鎖定時傳回 409，重新載入並核對後再儲存。驗證失敗傳回 422。
 
 ## 操作日誌 {#audit}
+
+選擇「登入日誌」可單獨查看後台直接登入紀錄。`GET /audit?event=admin.api.login&actor=1` 按事件名稱和操作人編號篩選。兩個參數皆可省略，翻頁時保留篩選條件。登入失敗未識別操作人時，按編號查詢不會傳回該紀錄。
 
 同時啟用 `admin` 或 `admin-api` 與 [Activitylog](activitylog.md)，重新編譯後執行 `./artisan migrate`。為需要查看日誌的角色授予 `admin.audit.view`。已有管理員可再次執行 `./artisan admin:user 1` 同步新增權限，將 `1` 換成實際使用者編號。
 

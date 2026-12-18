@@ -79,6 +79,29 @@ async fn record(
 pub(super) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
+        if let Some(value) = request.query(Some("event"))? {
+            let event = value
+                .as_str()
+                .filter(|name| {
+                    name.starts_with("admin.api.")
+                        && name.len() <= 160
+                        && name
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+                })
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.for_event(event);
+        }
+        if let Some(value) = request.query(Some("actor"))? {
+            let actor = value
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .filter(|id| *id > 0)
+                .ok_or_else(|| openrust::abort(422))?;
+            query = query.caused_by(
+                &Subject::new("user", actor.to_string()).map_err(|_| openrust::abort(422))?,
+            );
+        }
         if let Some(value) = request.query(Some("before"))? {
             let before = value
                 .as_str()

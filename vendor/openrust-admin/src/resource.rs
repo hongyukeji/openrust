@@ -181,6 +181,36 @@ pub(crate) struct Registry {
 }
 
 impl Registry {
+    /// 仅描述当前用户已有的权限。内置操作由界面翻译，业务名称取自注册定义。
+    pub(crate) fn permission_labels(&self, allowed: &[String]) -> Value {
+        let allowed = allowed.iter().collect::<std::collections::BTreeSet<_>>();
+        let mut labels = json!({});
+        let mut add = |key: String, group: &str, action: Option<&str>| {
+            if allowed.contains(&key) {
+                labels[key] = json!({"group":group,"action":action});
+            }
+        };
+        for entry in self.entries().values() {
+            for key in entry.names() {
+                let suffix = key
+                    .strip_prefix(entry.ability)
+                    .and_then(|s| s.strip_prefix('.'));
+                let action = entry.actions.iter().find(|a| suffix == Some(a.name));
+                add(key, entry.label, action.map(|a| a.label));
+            }
+        }
+        for (path, label) in self.pages.read().expect("后台页面注册表锁中毒").iter() {
+            add(super::page::ability(path), label, None);
+        }
+        #[cfg(feature = "settings")]
+        for (group, label) in self.settings.read().expect("后台设置注册表锁中毒").iter() {
+            for key in super::settings::abilities(group) {
+                add(key, label, None);
+            }
+        }
+        labels
+    }
+
     pub(crate) fn paths(&self) -> Value {
         let mut paths = json!({});
         for entry in self.entries().values() {
@@ -626,6 +656,7 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
             StatusCode::OK,
             ApiResult::success(json!({
                 "version":1,"resource":R::PATH,"fields":R::FIELDS,"actions":actions,
+                "form":super::openapi::fields::<R>(R::form(),true,false),
                 "grid":R::grid().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":R::detail().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some(),"custom":custom

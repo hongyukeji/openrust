@@ -57,7 +57,7 @@ fn choices(field: &Field, schema: &mut Value) {
     }
 }
 
-fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
+pub(super) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bool) -> Value {
     let mut schema = json!({"type":"object","additionalProperties":false,"properties":{}});
     let mut required = Vec::new();
     for f in selection {

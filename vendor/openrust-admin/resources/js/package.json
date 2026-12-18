@@ -6,10 +6,13 @@
         "build": "tsc --noEmit && vp build"
     },
     "dependencies": {
+        "@ant-design/icons": "6.3.4",
         "@ant-design/pro-components": "3.0.0",
         "antd": "6.7.4",
         "react": "19.3.0",
-        "react-dom": "19.3.0"
+        "react-dom": "19.3.0",
+        "react-markdown": "10.1.0",
+        "remark-gfm": "4.0.1"
     },
     "devDependencies": {
         "@types/react": "19.3.0",

@@ -521,6 +521,8 @@ async fn scoped_crud_does_not_disclose_other_authors_or_accept_status_changes() 
             json!(["id", "title", "content", "status", "author"]),
         )
         .assert_json_path("data.writable", json!(["title", "content"]))
+        .assert_json_path("data.form.required", json!(["title", "content"]))
+        .assert_json_path("data.form.properties.title.maxLength", 100)
         .assert_json_path("data.fields.2.kind", "textarea")
         .assert_json_path(
             "data.fields.3.options",

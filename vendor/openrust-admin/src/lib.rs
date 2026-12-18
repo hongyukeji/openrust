@@ -154,9 +154,12 @@ fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(openrust::auth::unauthenticated().into());
         };
         let abilities = resource::abilities(request).await?;
+        let labels = openrust::support::facades::App::make::<resource::Registry>()
+            .await?
+            .permission_labels(&abilities);
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"id": id,"abilities":abilities})),
+            ApiResult::success(json!({"id": id,"abilities":abilities,"permission_labels":labels})),
         )
     })
 }

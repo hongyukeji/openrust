@@ -1,6 +1,16 @@
 # OpenRust Admin 验收记录
 
+**当前结论：用户现场验收未通过。** 下文首版结论只说明当时的技术检查，产品完整性、界面与操作体验重新按[现场验收整改](../plans/admin.md#现场验收整改)核对。
+
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
+
+## 2026-12-18 现场整改第一轮：导航、工作台与内容编辑
+
+以 `be6dcd258` 为起点，复用隔离宿主并同步本轮扩展源码、测试和预构建资源，保留编辑部定制和 SQLite 数据。在 `18889` 数据副本上检查管理员、作者、编辑分别可见 30、12、30 篇，状态图显示草稿 20、8、20 篇，点击进入带 `filter[status]=draft` 的列表。角色抽屉显示文章、编辑简报、网站设置等权限分组和发布动作；登录日志按事件筛选，附件缩略图加载到原宽 1200 像素的图片。修正工具栏换行后，390 像素视口的文章页文档宽从 446 降至 390，工作台、编辑、菜单、角色、审计、组织、消息、附件、设置、简报也无整页横向溢出。
+
+验收站 `18888` 复测折叠后刷新、移动抽屉、个人资料、深色偏好和阿语方向。最后一次更新后用 Chromium 从用户名登录，经 Ctrl+K 搜索回车进入文章、切到 390 像素、新增并预览 Markdown 标题，未提交文章。`browser_preview` 配合 `python3 -B tests/admin_browser.py --port 18765` 在 WebKit 26.6 模拟 iPhone 13、Chromium 153 模拟 Pixel 5、Firefox 155 桌面通过，覆盖搜索焦点与 Escape、角色必填、RTL、Excel 提示、Markdown 往返及退出编辑。已停止临时预览。
+
+根目录构建守卫下执行前端 `npm run build`、`cargo fmt --all --check`、工作区及扩展严格 Clippy、三语 `node docs/tests/check_content.mjs` 通过。`cargo test --locked -p openrust-admin --features excel,settings,activitylog` 通过 22 项，追加 `--no-default-features` 通过 21 项，各跳过 3 个手工预览。此次 Rust 行为验证限 macOS SQLite。尚需补成员管理入口和按用户核对授权、旧页面撤权、空数据与错误恢复、业务发布通知、安装升级和跨平台复验。浏览器自动检查不代表用户视觉验收。
 
 ## ADMIN-01 多标识登录复验
 
