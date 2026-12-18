@@ -124,6 +124,10 @@ Dispatcher 按监听器配置写入任务删除策略。queue_worker 通过 HTTP
 
 ## 自定义存储参数迁移
 
+2026-12-18，macOS arm64、SQLite：`cached_workflow_store_is_rebuilt_by_independent_workers` 将启动后配置仓库的 JSON 快照传给两个独立 `queue:work` 进程，禁止回退到配置加载函数。HTTP 发起工作流，首个 Worker 执行步骤并等待，交付信号后第二个 Worker 恢复并返回 `42`。分别核对工厂收到的连接名，错误 JSON 类型和误用进程参数均拒绝。此项直接验证 `APP_CONFIG_CACHE` 的读取，未调用 `config:cache` 生成命令。
+
+`named_store_is_resolved_lazily_and_shared_by_http_consumers` 同一驱动配置两种进程参数和一个缺参实例，验证配置快照排除进程参数、错误类型和缺参被拒绝、首次工厂失败后可重试、并发按名称复用及 HTTP／Artisan 读取隔离。经构建守卫执行 `cargo test --locked -p openrust-framework --test workflow_store --test workflow_config --test workflow_tables`，28 + 4 + 3 项通过，两个忽略的进程入口由父测试单独启动。格式和工作区严格 Clippy 通过。
+
 固定框架 `7837d40d8` 的 `crates/workflow/src/workflow/drivers.rs` 以 `settings::<T>()?` 借用原始参数。原有 JSON 配置构造和工厂读取改用 `json_settings`，保留配置文件中的 settings 键；迁移 workflow_config 和 workflow_store。应用级配置由 Registrar 注册，进程内对象禁止序列化。待验 HTTP 共享实例、缺失和错误类型、配置缓存与 Worker 重建。
 
 核对 OpenRust `ac0a6a8c1`、Laravel Rust Framework v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9` 和旧版 `origin/v0.x` `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`。固定上游的 Workflows 是经现有队列推进的独立状态机。OpenRust 现有的任务链、批次和 Scheduler 可以作为运行基础。项目的工作流模块、应用持久化表、运行与恢复命令、测试夹具及相关公开入口均待实现。旧版的 `dispatch_chain` 和 `TaskGroup` 可供核对顺序与失败用例。 [固定教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/workflows.md) · [固定根导出](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/workflow.rs)
