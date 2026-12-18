@@ -61,6 +61,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 &["@dictionary-types", "@dictionary-items"],
             ),
             ("admin.settings.website.view", &["@website"]),
+            ("admin.settings.ui_security.view", &["@security"]),
             (
                 "admin.organization.manage",
                 &["@companies", "@positions", "@assignments"],

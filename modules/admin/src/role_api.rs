@@ -292,10 +292,15 @@ async fn member_input(
         .await?
         .ok_or_else(|| openrust::abort(422))?;
     let mut rules = vec![("name", "required|string|max:100")];
+    let password_rule;
     if creating {
+        password_rule = format!(
+            "required|string|min:{}|confirmed",
+            openrust_admin::security::current().await?.password_min
+        );
         rules.extend([
             ("email", "required|string|email|max:254"),
-            ("password", "required|string|min:12|confirmed"),
+            ("password", password_rule.as_str()),
             ("password_confirmation", "required|string"),
             ("role_id", "required|integer|min:1"),
         ]);

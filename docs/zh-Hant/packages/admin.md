@@ -57,6 +57,10 @@ cargo build --locked
 
 網站設定與後台外觀均支援還原應用程式預設值。「撤銷變更」只捨棄表單草稿；「還原預設值」確認後清除目前頁面欄位的持久化覆寫，重新整理後即可看到預設品牌與圖示。讀取 `GET /settings/{group}` 的 `data.resettable`，為真且具有該組檢視與更新權限時，向 `POST /settings/{group}/reset` 僅提交 `original`（完整 `data.values`）。欄位已鎖定或快照過期回傳 409。自訂 `SettingsPage` 預設關閉此功能，可宣告 `const RESETTABLE: bool = true;`，僅還原 `FIELDS` 列出的欄位。
 
+在「註冊與安全」管理後台內建登入的失敗次數與限流視窗，以及新密碼的最小長度。升級後按上文同步管理員權限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改與還原還需 `admin.settings.ui_security.update`。PATCH 時提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。長度允許 12～32 個字元（仍有 72 位元組上限），失敗次數 2～5 次，視窗 60～900 秒。預設值為 12、5、60。
+
+密碼規則用於後台建立使用者、內建個人改密及 `admin:user` 建立帳號。`GET /me` 回傳 `password_min`，現有密碼不失效。內建 Guard 依帳號和 IP 限流，達到上限繼續登入回傳 429；原路由限流仍生效。Fortify 或宿主登入、改密及前台註冊由對應服務管理。
+
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
 依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。

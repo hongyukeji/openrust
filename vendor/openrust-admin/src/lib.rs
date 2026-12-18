@@ -27,6 +27,7 @@ mod relation;
 pub use relation::BelongsTo;
 mod resource;
 mod roles;
+pub mod security;
 mod session;
 #[cfg(feature = "settings")]
 mod settings;
@@ -142,7 +143,7 @@ pub fn me(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes}),
+                json!({"id": id,"abilities":abilities,"permission_labels":labels,"manages_scopes":manages_scopes,"password_min":security::current().await?.password_min}),
             ),
         )
     })

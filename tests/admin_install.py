@@ -225,6 +225,7 @@ def run(root, args):
         assert json.loads(request(directory+'/U02'))['data']==pages['U02']
         assert pages['U06']['target']=='@scopes'
         assert pages['S01']['target']=='@website'
+        assert pages['S03']['target']=='@security'
         assert [pages[k]['target'] for k in ('S07','S08')]==['@dictionary-types','@dictionary-items']
         dictionaries=api+'dashboard/dictionaries'
         token=login['csrf_token']
@@ -419,6 +420,30 @@ def run(root, args):
         assert any(r['actor']=='1' and r['status']==204 for r in log)
         if not args.api_only:
             assert '研发 &lt;后台&gt;' not in request('/admin').decode()
+        security=api+'settings/ui_security'
+        defaults=json.loads(request(security))['data']['values']
+        assert defaults==dict(password_min=12,attempts=5,decay_seconds=60)
+        for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901)]:
+            request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
+        strict=dict(password_min=20,attempts=2,decay_seconds=120)
+        request(security,204,dict(original=defaults,values=strict),token,'PATCH')
+        assert json.loads(request(api+'me'))['data']['password_min']==20
+        if not args.fortify:
+            short=dict(password='Example-123456',password_confirmation='Example-123456')
+            for endpoint,method,fields in [('me/password','PUT',dict(current_password=credentials['password'])),('roles/members','POST',dict(name='Example',email='short@example.test',role_id=role))]:
+                rejected=json.loads(request(api+endpoint,422,dict(short,**fields),token,method))
+                assert 'password' in rejected['errors'],rejected
+            previous_client=client
+            client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            try:
+                guest=json.loads(request(api+'session'))['data']
+                for status in (401,401,429):
+                    request(api+'login',status,dict(email='reader@example.test',password='wrong'),guest['csrf_token'])
+            finally:
+                client=previous_client
+        assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_security.update'))['data']['items'])
+        request(security+'/reset',204,dict(original=strict),token)
+        assert json.loads(request(api+'me'))['data']['password_min']==12
         if args.database_queue:
             def monitor(kind):
                 return json.loads(request(api + 'dashboard/' + kind))['data']
@@ -577,6 +602,14 @@ def run(root, args):
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
                 expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
+                page.goto(base+'/admin?tab=page-S03')
+                page.locator('.security-settings #password_min').fill('16')
+                expect(page.locator('.security-settings .ant-alert')).to_contain_text('16 characters')
+                page.locator('.security-settings button[type=submit]').click()
+                expect(page.locator('.ant-message-success')).to_be_visible()
+                page.reload()
+                expect(page.locator('.security-settings #password_min')).to_have_value('16')
+                assert json.loads(request(api+'me'))['data']['password_min']==16
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')
@@ -769,6 +802,9 @@ def run(root, args):
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.menus.manage'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.website.update'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_security.update'")
+        current_policy=json.loads(request(security))['data']['values']
+        request(security+'/reset',403,dict(original=current_policy),login['csrf_token'])
         current_site=json.loads(request(website))['data']['values']
         request(website+'/reset',403,{'original':current_site},login['csrf_token'])
         request(directory,403)

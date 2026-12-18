@@ -402,7 +402,7 @@ function OtherSessions(){
     </ModalForm>
 }
 
-function ChangePassword({path}:{path:string}) {
+function ChangePassword({path,minimum}:{path:string;minimum:number}) {
     const [form]=Form.useForm()
     const [busy,setBusy]=useState(false)
     const [error,setError]=useState('')
@@ -428,8 +428,8 @@ function ChangePassword({path}:{path:string}) {
             <Form.Item name="current_password" label={accountText.currentPassword} rules={[{required:true}]}>
                 <Input.Password autoComplete="current-password"/>
             </Form.Item>
-            <Form.Item name="password" label={accountText.newPassword} rules={[{required:true},...(direct?[{min:12}]:[])]}
-                extra={direct?(language==='zh-Hans'?'至少 12 个字符，最多 72 字节。保存后请重新登录。':'≥ 12 · UTF-8 ≤ 72 B · '+text.signIn):undefined}>
+            <Form.Item name="password" label={accountText.newPassword} rules={[{required:true},...(direct?[{min:minimum}]:[])]}
+                extra={direct?(language==='zh-Hans'?`至少 ${minimum} 个字符，最多 72 字节。保存后请重新登录。`:`≥ ${minimum} · UTF-8 ≤ 72 B · `+text.signIn):undefined}>
                 <Input.Password autoComplete="new-password"/>
             </Form.Item>
             <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}>
@@ -622,6 +622,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
+            {group==='ui_security'&&page&&<SecurityImpact values={draft??page.values}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
             {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(f))}
@@ -632,6 +633,12 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         </Form>
         <Button type="link" disabled={busy} onClick={load}>{text.refresh}</Button>
     </>
+}
+
+function SecurityImpact({values}:{values:SettingsValues}){
+    const {password_min:min,attempts,decay_seconds:seconds}=values
+    const impact=language==='zh-Hans'?`后台新密码至少 ${min} 个字符，已有密码继续有效。内置登录按账号和 IP 在 ${seconds} 秒内最多允许 ${attempts} 次失败。宿主接管登录时使用宿主的限流规则。`:language==='zh-Hant'?`後台新密碼至少 ${min} 個字元，已有密碼繼續有效。內建登入依帳號與 IP 在 ${seconds} 秒內最多允許 ${attempts} 次失敗。宿主接管登入時使用宿主的限流規則。`:`New Admin passwords require ${min} characters. Existing passwords remain valid. Built-in login allows ${attempts} failures per account and IP in ${seconds} seconds. Host login uses its own limits.`
+    return <Alert type="info" showIcon style={{marginBottom:18}} title={impact}/>
 }
 
 function BrandPreview({values}:{values:SettingsValues}){
@@ -655,7 +662,7 @@ function WebsitePreview({values}:{values:SettingsValues}){
     </Card>
 }
 
-function Settings({website=false,abilities}:{website?:boolean;abilities?:string[]}) {
+function Settings({website=false,security=false,abilities}:{website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
@@ -663,7 +670,9 @@ function Settings({website=false,abilities}:{website?:boolean;abilities?:string[
     if (!groups) return <Spin/>
     const site=groups.find(g=>g.group==='website')
     if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
-    const others=groups.filter(g=>g.group!=='website')
+    const policy=groups.find(g=>g.group==='ui_security')
+    if(security)return policy?<Card className="security-settings"><SettingsForm {...policy}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    const others=groups.filter(g=>g.group!=='website'&&g.group!=='ui_security')
     if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
     return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
@@ -968,6 +977,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const [user, setUser] = useState<number>()
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
+    const [minimum,setMinimum]=useState(12)
     const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
@@ -977,11 +987,11 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     useEffect(() => {
         let active=true
         // 切页时后台复核权限，未返回前保持导航稳定。
-        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean}>('me')])
+        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean;password_min:number}>('me')])
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
-                setManagesScopes(data.manages_scopes)
+                setManagesScopes(data.manages_scopes);setMinimum(data.password_min??12)
                 const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
                 for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
@@ -1089,7 +1099,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
@@ -1099,9 +1109,9 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
-                resource === '@password' ? passwordPath ? <ChangePassword path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
-                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory minimum={minimum} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}

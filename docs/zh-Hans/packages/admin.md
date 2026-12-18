@@ -57,6 +57,10 @@ cargo build --locked
 
 网站设置与后台外观均支持恢复应用默认值。“撤销更改”仅丢弃表单草稿；“恢复默认值”确认后清除当前页面字段的持久化覆盖，刷新页面即可看到默认品牌和图标。读取 `GET /settings/{group}` 的 `data.resettable`，为真且具有该组查看与更新权限时，向 `POST /settings/{group}/reset` 仅提交 `original`（完整 `data.values`）。字段已锁定或快照过期返回 409。自定义 `SettingsPage` 默认关闭此功能，可声明 `const RESETTABLE: bool = true;`，仅 `FIELDS` 列出的字段会恢复。
 
+在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
+
+密码规则用于后台创建用户、内置个人改密及 `admin:user` 新建账号。`GET /me` 返回 `password_min`，现有密码不失效。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。Fortify 或宿主登录、改密及前台注册由对应服务管理。
+
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
 按姓名或用户编号搜索时使用 `GET /roles/members?search=10`。当 `data.manage_accounts` 为 `true` 时，还可切换为账号查询。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 和 CSRF 请求头，精确匹配邮箱或 `data.member_fields` 中的标识。查询只覆盖本人可维护的成员，沿用目录的角色、状态、排序与分页规则。界面不把此标识写入网址，刷新后需重新输入。

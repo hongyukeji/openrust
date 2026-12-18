@@ -144,8 +144,15 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         let key = format!("admin:{}:{}", request.ip(), email.to_lowercase());
         let credentials = Credentials::new([("email", Value::Text(email))], password);
+        let policy = super::security::current().await?;
         if !Auth::session_guard(request, None)?
-            .attempt_throttled(&credentials, false, &key, 5, 60)
+            .attempt_throttled(
+                &credentials,
+                false,
+                &key,
+                policy.attempts,
+                policy.decay_seconds,
+            )
             .await?
         {
             return Err(openrust::auth::unauthenticated().into());

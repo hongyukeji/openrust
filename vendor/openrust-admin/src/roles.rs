@@ -164,8 +164,14 @@ async fn create_account(input: &Input, output: &mut Output) -> Result<Account, C
         .await
         .map_err(|_| ConsoleError::new("请输入有效的姓名和邮箱"))?;
     let password = io.password("密码").required(true).await?;
-    if password.chars().count() < 12 || password.len() > 72 {
-        return Err(ConsoleError::new("密码至少 12 个字符，最多 72 字节"));
+    let minimum = super::security::current()
+        .await
+        .map_err(|_| ConsoleError::new("无法读取后台密码策略"))?
+        .password_min;
+    if password.chars().count() < minimum || password.len() > 72 {
+        return Err(ConsoleError::new(format!(
+            "密码至少 {minimum} 个字符，最多 72 字节"
+        )));
     }
     if password != io.password("确认密码").required(true).await? {
         return Err(ConsoleError::new("两次输入的密码不一致"));
