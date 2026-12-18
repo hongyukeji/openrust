@@ -1,6 +1,8 @@
 # 管理后台与管理 API
 
-`openrust-admin` 是可选扩展。完整模式提供 `/admin` 和管理 API，界面资源随程序嵌入。使用独立前端时，纯 API 模式提供相同的数据和授权接口。当前版本使用应用的 `users` 表、整数主键和 Web 会话。
+`modules/admin` 提供后台产品、迁移与管理 API，`vendor/openrust-admin` 提供 Rust 资源开发框架。完整模式提供 `/admin`，界面资源随程序嵌入。使用独立前端时，纯 API 模式提供相同的数据和授权接口。当前版本使用应用的 `users` 表、整数主键和 Web 会话。
+
+用 `./artisan module:list` 对比默认启用与实际编译的模块。`install:blog` 和 `install:forum` 分别启用对应资源及管理 API，界面另启用 `admin`。创建本地模块时先运行 `./artisan make:module Shop`，再用 `cargo tree --features shop` 更新锁文件。`module:install Shop` 与 `module:enable Shop` 均启用模块，停止所有副本、生产者、调度器和 Worker 后，运行 `module:disable Shop --offline` 停用并保留表。变更后重新编译并重启。在源码宿主中，`module:migrate Shop` 仅运行已登记的模块迁移，`module:seed Shop` 调用模块内的 `#[openrust::database::seeder(default)]` 函数。首次安装先运行全局迁移以满足依赖。`make:model`、`make:controller` 和 `make:admin-resource` 可用 `--module=Shop` 指定生成位置。
 
 ## 启用与授权 {#installation}
 

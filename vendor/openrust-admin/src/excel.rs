@@ -54,7 +54,7 @@ pub(super) fn export<R: Resource>(
     })
 }
 
-pub(crate) async fn download(
+pub async fn download(
     name: &str,
     fields: Vec<&'static Field>,
     records: Vec<Value>,

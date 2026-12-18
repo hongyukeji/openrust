@@ -179,7 +179,7 @@ def run(root, args):
             raise TimeoutError(base)
         for path in ['/admin', '/admin/articles']:
             request(path, 404 if args.api_only else 200)
-        assets = Path(__file__).resolve().parents[1] / 'vendor/openrust-admin/resources/assets'
+        assets = Path(__file__).resolve().parents[1] / 'modules/admin/resources/assets'
         for filename in ['admin.js', 'app.css']:
             content = request('/vendor/admin/' + filename, 404 if args.api_only else 200)
             if not args.api_only:

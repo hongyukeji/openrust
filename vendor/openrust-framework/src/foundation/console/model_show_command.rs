@@ -14,6 +14,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     let syntax = Syntax::new("model:show")
         .about("查看已编译模型的静态声明")
         .arg(Arg::new("model").required(true))
+        .arg(Arg::new("module").long("module"))
         .arg(Arg::new("json").long("json").action(ArgAction::SetTrue));
     artisan.add_command(Box::new(ModelShowCommand(CommandDefinition::new(syntax))))
 }
@@ -43,10 +44,25 @@ impl Command for ModelShowCommand {
                 .map(|part| snake_case(part))
                 .collect::<Vec<_>>()
                 .join("::");
-            let suffix = format!("::app::models::{path}");
+            let module = input
+                .matches()
+                .get_one::<String>("module")
+                .map(|raw| super::source_edit::module_name(raw))
+                .transpose()?;
+            let suffix = match &module {
+                Some(name) => format!("module_{name}::models::{path}"),
+                None => format!("::app::models::{path}"),
+            };
             let mut models = inventory::iter::<__ModelDescription>
                 .into_iter()
-                .filter(|entry| entry.class == *class && entry.module.ends_with(&suffix));
+                .filter(|entry| {
+                    entry.class == *class
+                        && if module.is_some() {
+                            entry.module == suffix
+                        } else {
+                            entry.module.ends_with(&suffix)
+                        }
+                });
             let model = models
                 .next()
                 .ok_or_else(|| ConsoleError::new(format!("找不到已编译的模型 [{name}]")))?;

@@ -48,6 +48,7 @@ pub(super) const PACKAGES: &[&str] = &[
     "web3",
 ];
 
+mod modules;
 mod quiescence;
 
 pub(super) fn features() -> impl Iterator<Item = &'static str> {
@@ -69,10 +70,11 @@ pub(super) fn features() -> impl Iterator<Item = &'static str> {
 }
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    modules::register(artisan)?;
     artisan.add_command(Box::new(List(CommandDefinition::new(
         clap::Command::new("install:list").about("查看官方扩展的安装与编译状态"),
     ))))?;
-    for feature in features() {
+    for feature in features().chain(["blog", "forum"]) {
         for (operation, namespace, verb) in [
             (Operation::Install, "install", "启用"),
             (Operation::Uninstall, "uninstall", "停用"),
@@ -130,7 +132,7 @@ impl Command for List {
             let selected = default_features(&manifest)?;
             let compiled = app.package_manifest().application_features();
 
-            let mut names = features().collect::<Vec<_>>();
+            let mut names = features().chain(["blog", "forum"]).collect::<Vec<_>>();
             names.sort_unstable();
             for name in names {
                 let status = match (selected.contains(name), compiled.contains(&name)) {
@@ -147,10 +149,17 @@ impl Command for List {
 }
 
 fn default_features(manifest: &DocumentMut) -> Result<BTreeSet<&str>, ConsoleError> {
+    feature_closure(manifest, "default")
+}
+
+pub(super) fn feature_closure<'a>(
+    manifest: &'a DocumentMut,
+    start: &'a str,
+) -> Result<BTreeSet<&'a str>, ConsoleError> {
     let Some(features) = manifest.get("features").and_then(Item::as_table_like) else {
         return Ok(BTreeSet::new());
     };
-    let mut pending = vec!["default"];
+    let mut pending = vec![start];
     let mut seen = BTreeSet::new();
     while let Some(feature) = pending.pop() {
         if !seen.insert(feature) {
@@ -203,7 +212,14 @@ impl Command for Manage {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let dry_run = input.matches().get_flag("dry-run");
-            let feature = if self.feature == "admin" && input.matches().get_flag("api-only") {
+            let name;
+            let feature = if self.feature.is_empty() {
+                name = super::source_edit::module_name(
+                    input.matches().get_one::<String>("name").unwrap(),
+                )?;
+                super::source_edit::module_source(app.base_path(), &name)?;
+                name.as_str()
+            } else if self.feature == "admin" && input.matches().get_flag("api-only") {
                 "admin-api"
             } else {
                 self.feature

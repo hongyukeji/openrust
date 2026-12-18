@@ -1,6 +1,8 @@
 # 用独立模块扩展 OpenRust Admin
 
-两个示例均可单独启用。博客演示作者隔离与摘要，论坛演示类型筛选和选项校验。当前提供管理端资源，公开站点和审核流程仍在开发。
+`admin/` 是官方管理后台产品，包含管理路由、迁移、前端源码、嵌入资产与整合测试。`vendor/openrust-admin` 提供 Resource、Page、表单、权限、会话、OpenAPI 和生成器。只有产品包参与后台服务发现，由它依次装配核心和产品 Provider。业务包只依赖开发框架，不引用后台产品源码。
+
+`blog/` 和 `forum/` 均可单独启用。博客演示作者隔离与摘要，论坛演示类型筛选和选项校验。当前提供管理端资源，公开站点和审核流程仍在开发。
 
 ## 运行示例
 
@@ -16,9 +18,20 @@ cargo run --locked --features admin,blog,forum
 
 ## 从博客模块创建自己的资源
 
-1. 复制 `blog/` 为 `catalog/`，将清单包名改为 `module-catalog`，保留 `package.metadata.openrust.discovery`。在根 `Cargo.toml` 的 `[dependencies]` 增加 `module-catalog = { path = "modules/catalog", optional = true }`，在 `[features]` 增加 `catalog = ["admin-api", "dep:module-catalog"]`。运行 `cargo tree --features catalog` 更新锁文件。
+1. 在宿主根运行 `./artisan make:module Catalog`，生成 `modules/catalog`、`module-catalog` 可选依赖和 `catalog` 特性。运行 `cargo tree --features catalog` 更新锁文件。`./artisan module:enable Catalog --dry-run` 可预览，去掉 `--dry-run` 才会预检并写入默认特性。`module:install` 同样启用本地模块。重新编译后用 `./artisan module:list` 对比清单与当前制品。
 2. 参照 [迁移](blog/database/migrations/2026_12_18_010000_create_blog_articles.rs) 为商品建立独立表。更换时间戳、文件名、`MigrationEntry` 路径、创建和回滚的表名。同步修改 [Provider](blog/src/lib.rs) 的模块路径和资源登记。
 3. 参照 [文章资源](blog/src/articles.rs) 设置 `PATH = "catalog-products"`、`ABILITY = "catalog.product"`、显示名称和字段。`scope` 必须限制数据范围，`creating` 从登录身份取得归属。需要枚举时参考 [主题类型](forum/src/topics.rs) 的 `options` 和 `filterable`。
 4. 以 `admin,catalog` 重跑迁移、授权和启动。检查列表、创建、编辑、删除，再使用另一账号验证无权读取原记录。管理界面和 CRUD 由 Resource 生成；公开访问另行定义路由和数据范围。
 
 更多说明见 [Admin 开发指南](../docs/zh-Hans/packages/admin.md)。
+
+`make:model Product --module=Catalog` 与 `make:controller ProductController --module=Catalog` 分别写入 `src/models`、`src/http/controllers`。模块控制器不支持同时生成宿主关联模型或请求。在新模块的 `src/lib.rs` 声明生成的子模块：
+
+```rust
+pub mod models { pub mod product; }
+pub mod http { pub mod controllers { pub mod product_controller; } }
+```
+
+默认模块模型只声明 `id`。补充业务字段、可写列表和迁移，编译后以 `./artisan model:show Product --module=Catalog --json` 核对表名。用 `./artisan make:admin-resource Product --module=Catalog --generate` 从已迁移表生成并登记资源。手写资源和生成器二选一，避免重复登记。检查 `scope`、`creating` 及可写字段后再授权。
+
+可用 `module:migrate Catalog` 仅运行已登记在 `modules/catalog/database/migrations` 下的迁移，用 `module:seed Catalog` 调用该包的 `#[openrust::database::seeder(default)]` 函数。首次安装应先运行全局 `migrate` 以满足表依赖。先以 `module:disable Catalog --dry-run` 查看计划，停止各副本、生产者、调度器及 Worker 后用 `module:disable Catalog --offline` 通过停用预检，保留表和模块源码。启停均需重新编译并重启常驻进程。

@@ -27,6 +27,67 @@ use std::{
 
 use crate::console::{ConsoleError, generator_command::write_generated};
 
+pub fn module_name(raw: &str) -> Result<String, ConsoleError> {
+    if !raw.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !raw.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    {
+        return Err(ConsoleError::new(
+            "模块名须以英文字母开头，仅允许英文字母、数字和下划线",
+        ));
+    }
+    Ok(crate::console::generator_command::snake_case(raw))
+}
+
+/// 仅允许操作宿主清单中按约定挂载的本地模块。
+pub fn module_source(root: &Path, raw: &str) -> Result<PathBuf, ConsoleError> {
+    let name = module_name(raw)?;
+    let package = format!("module-{name}");
+    let path = format!("modules/{name}");
+    let dir = root.join(&path);
+    let parse = |file: &Path| {
+        read(file)?
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(ConsoleError::from_source)
+    };
+    let manifest = parse(&root.join("Cargo.toml"))?;
+    let dependency = format!("dep:{package}");
+    let attached = super::extension_command::feature_closure(&manifest, &name)?
+        .iter()
+        .any(|feature| {
+            manifest
+                .get("features")
+                .and_then(|f| f.get(*feature))
+                .and_then(|f| f.as_array())
+                .is_some_and(|entries| {
+                    entries
+                        .iter()
+                        .any(|entry| entry.as_str() == Some(&dependency))
+                })
+        });
+    if root.join("modules").is_symlink()
+        || dir.is_symlink()
+        || dir.join("src").is_symlink()
+        || dir.join("Cargo.toml").is_symlink()
+        || manifest
+            .get("dependencies")
+            .and_then(|d| d.get(&package))
+            .and_then(|d| d.get("path"))
+            .and_then(|p| p.as_str())
+            != Some(&path)
+        || !attached
+        || parse(&dir.join("Cargo.toml"))?
+            .get("package")
+            .and_then(|p| p.get("name"))
+            .and_then(|p| p.as_str())
+            != Some(&package)
+    {
+        return Err(ConsoleError::new(format!(
+            "请检查模块 {name} 的目录、包名及应用特性声明"
+        )));
+    }
+    Ok(dir.join("src"))
+}
+
 pub fn lock_manifest(root: &Path) -> Result<File, ConsoleError> {
     let manifest_path = root.join("Cargo.toml");
     File::open(&manifest_path).map_err(|error| file_error(&manifest_path, error))?;

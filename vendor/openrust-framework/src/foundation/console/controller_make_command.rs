@@ -23,6 +23,11 @@ use crate::{
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     let mut syntax = Syntax::new("make:controller")
         .about("创建 HTTP 控制器")
+        .arg(
+            Arg::new("module")
+                .long("module")
+                .conflicts_with_all(["model", "parent", "requests"]),
+        )
         .arg(Arg::new("name").required(true).help("控制器类型名称"))
         .arg(
             Arg::new("type")
@@ -123,9 +128,18 @@ impl Command for ControllerMakeCommand {
 }
 
 impl GeneratorCommand for ControllerMakeCommand {
-    fn get_path(&self, app: &Application, name: &str, _: &Input) -> Result<PathBuf, ConsoleError> {
+    fn get_path(
+        &self,
+        app: &Application,
+        name: &str,
+        input: &Input,
+    ) -> Result<PathBuf, ConsoleError> {
         let (root, parts) = relative_name(name);
-        let mut path = app.base_path().join(root);
+        let mut path = match input.matches().get_one::<String>("module") {
+            Some(module) => super::source_edit::module_source(app.base_path(), module)?
+                .join(root.strip_prefix("app/").unwrap_or("")),
+            None => app.base_path().join(root),
+        };
         path.extend(name_parts(parts)?.map(snake_case));
         Ok(path.with_extension("rs"))
     }

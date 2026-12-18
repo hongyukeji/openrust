@@ -285,7 +285,7 @@ fn build_app<const SESSION: bool>() -> TestApp {
 
 fn resource_app<R: Resource, const SESSION: bool>() -> TestApp {
     TestApp::create(move |b| {
-        let mut providers = openrust_admin::package_providers();
+        let mut providers = module_admin::package_providers();
         #[cfg(feature="activitylog")]
         providers.extend(openrust_activitylog::package_providers());
         if !SESSION {providers.push(Box::new(Fixture));}

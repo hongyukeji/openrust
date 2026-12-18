@@ -77,7 +77,7 @@ async fn host_with_providers(
     inbox: bool,
     extra: Vec<Box<dyn openrust::support::ServiceProvider>>,
 ) -> TestApp {
-    let mut providers = openrust_admin::package_providers();
+    let mut providers = module_admin::package_providers();
     providers.extend(extra);
     #[cfg(feature = "activitylog")]
     let providers = providers

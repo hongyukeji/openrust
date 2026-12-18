@@ -118,7 +118,7 @@ pub fn commands() -> Result<(), ConsoleError> {
 }
 
 // 宿主可省略时间戳列。先读取表结构，再开启建号事务，兼容单连接池。
-pub(super) async fn new_user_values() -> Result<Values, DatabaseError> {
+pub async fn new_user_values() -> Result<Values, DatabaseError> {
     let columns = Schema::get_column_listing("users").await?;
     let mut values = Values::new();
     for key in ["created_at", "updated_at"] {

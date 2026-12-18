@@ -1,4 +1,3 @@
-use crate::resource::{Registry, abilities};
 use openrust::{
     contracts::validation::Validator as _,
     database::{Transaction, query::Values},
@@ -7,6 +6,7 @@ use openrust::{
     support::facades::{App, Config, Db, Hash, Schema, Validator},
     validation::{Data, RuleSet},
 };
+use openrust_admin::panel::{Registry, abilities};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -141,7 +141,7 @@ async fn page_users(
     timestamps: bool,
 ) -> Result<(Vec<MemberRow>, openrust::http::PageMeta), HttpError> {
     let params = request.query(None)?.unwrap_or_default();
-    let (page, per_page, offset) = crate::resource::pagination(&params)?;
+    let (page, per_page, offset) = openrust_admin::panel::pagination(&params)?;
     if let Some(value) = params.get("search") {
         let search = value
             .as_str()
@@ -259,8 +259,8 @@ async fn administrator(tx: &mut Transaction, user: i64) -> Result<bool, HttpErro
 }
 
 fn local_accounts() -> Result<bool, HttpError> {
-    Ok(super::profile::editable()?
-        && super::profile::password_path()?.as_deref() == Some("me/password"))
+    Ok(openrust_admin::panel::editable()?
+        && openrust_admin::panel::password_path()?.as_deref() == Some("me/password"))
 }
 
 async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
@@ -272,7 +272,7 @@ async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
 
 fn member_fields() -> Result<Vec<&'static str>, HttpError> {
     let configured = Config::get("admin.member_fields")?.unwrap_or_default();
-    Ok(super::session::login_fields()?
+    Ok(openrust_admin::panel::login_fields()?
         .into_iter()
         .filter(|key| {
             *key != "email"
@@ -331,7 +331,7 @@ async fn account_values(
     input: &serde_json::Value,
     mut values: Values,
 ) -> Result<Values, HttpError> {
-    let fields = super::session::login_fields()?;
+    let fields = openrust_admin::panel::login_fields()?;
     for &key in &fields {
         let Some(value) = input[key].as_str() else {
             continue;
@@ -377,7 +377,7 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         if name.is_empty() {
             return Err(openrust::abort(422).into());
         }
-        let values = super::roles::new_user_values()
+        let values = openrust_admin::panel::new_user_values()
             .await?
             .set("name", name.to_owned());
         // 先检查内置管理员身份，避免委派成员专员触发高成本哈希。
@@ -500,12 +500,12 @@ fn suspension(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
         let users = if request.route("user").is_some() {
             BTreeSet::from([id(request, "user")?])
         } else {
-            let ids = crate::resource::bulk_ids(request).await?;
+            let ids = openrust_admin::panel::bulk_ids(request).await?;
             #[cfg(feature = "activitylog")]
             request
                 .parts_mut()
                 .extensions
-                .insert(crate::audit::ActionInfo(
+                .insert(openrust_admin::panel::ActionInfo(
                     if resume { "resume" } else { "suspend" },
                     ids.iter().copied().collect(),
                 ));
@@ -638,12 +638,12 @@ fn export_members(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
     Box::pin(async move {
         openrust::support::facades::Gate::authorize(request, "admin.users.export", &[]).await?;
         let actor = actor_id(request).await?;
-        let ids = crate::resource::bulk_ids(request).await?;
+        let ids = openrust_admin::panel::bulk_ids(request).await?;
         #[cfg(feature = "activitylog")]
         request
             .parts_mut()
             .extensions
-            .insert(crate::audit::ActionInfo(
+            .insert(openrust_admin::panel::ActionInfo(
                 "export",
                 ids.iter().copied().collect(),
             ));
@@ -674,13 +674,13 @@ fn export_members(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
                 .join("\n");
             records.push(json!({"id":id,"name":row.try_get::<String>("name")?,"roles":names,"status":access.status(id)}));
         }
-        const FIELDS: [crate::Field; 4] = [
-            crate::Field::new("id", "编号"),
-            crate::Field::new("name", "姓名"),
-            crate::Field::new("roles", "角色"),
-            crate::Field::new("status", "准入"),
+        const FIELDS: [openrust_admin::Field; 4] = [
+            openrust_admin::Field::new("id", "编号"),
+            openrust_admin::Field::new("name", "姓名"),
+            openrust_admin::Field::new("roles", "角色"),
+            openrust_admin::Field::new("status", "准入"),
         ];
-        crate::resource::excel::download("members", FIELDS.iter().collect(), records).await
+        openrust_admin::panel::download("members", FIELDS.iter().collect(), records).await
     })
 }
 

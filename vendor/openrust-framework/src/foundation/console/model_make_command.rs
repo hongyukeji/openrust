@@ -17,6 +17,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         Syntax::new("make:model")
             .about("Create a new Eloquent model")
             .arg(Arg::new("name").required(true))
+            .arg(Arg::new("module").long("module"))
             .arg(Arg::new("force").long("force").action(ArgAction::SetTrue))
             .arg(
                 Arg::new("fields")
@@ -75,9 +76,22 @@ impl Command for ModelMakeCommand {
 }
 
 impl GeneratorCommand for ModelMakeCommand {
-    fn get_path(&self, app: &Application, name: &str, _: &Input) -> Result<PathBuf, ConsoleError> {
-        let mut path = app.base_path().join("app/models");
+    fn get_path(
+        &self,
+        app: &Application,
+        name: &str,
+        input: &Input,
+    ) -> Result<PathBuf, ConsoleError> {
+        let mut path = match input.matches().get_one::<String>("module") {
+            Some(module) => {
+                super::source_edit::module_source(app.base_path(), module)?.join("models")
+            }
+            None => app.base_path().join("app/models"),
+        };
         for part in validated_parts(name)? {
+            if path.is_symlink() {
+                return Err(ConsoleError::new("模型目录不能为符号链接"));
+            }
             path.push(snake_case(part));
         }
         Ok(path.with_extension("rs"))
@@ -92,6 +106,15 @@ impl GeneratorCommand for ModelMakeCommand {
         let class = parts.last().expect("validated model name");
         let table = super::model_fields_command::table_name(input, class);
         let quoted_table = format!("{table:?}");
+        // 模块的管理资源生成器需要可由 model:show 读取的编译期元数据。
+        if input.matches().contains_id("module")
+            && !input.matches().get_flag("fields")
+            && !app.base_path().join("stubs/model.rs.stub").exists()
+        {
+            return Ok(Cow::Owned(format!(
+                "use openrust::model::model;\n\n#[model(table = {quoted_table})]\npub struct {class} {{\n    pub id: u64,\n}}\n"
+            )));
+        }
         let stub = Stub::Model
             .load(app.base_path())
             .map_err(|error| ConsoleError::new(error.to_string()))?;

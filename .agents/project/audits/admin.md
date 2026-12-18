@@ -4,6 +4,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 Admin 产品与开发框架分层
+
+- 源码对照：Filament [HasPlugins](https://github.com/filamentphp/filament/blob/c2fdc72ffdc371ec3ae6439b515b3cf1be485129/packages/panels/src/Panel/Concerns/HasPlugins.php) 的面板注册与标识、Laravel Modules [创建命令](https://github.com/nWidart/laravel-modules/blob/f155eb3b326c93723b528e764bec7ce822a0263f/src/Commands/Make/ModuleMakeCommand.php)和[启用命令](https://github.com/nWidart/laravel-modules/blob/f155eb3b326c93723b528e764bec7ce822a0263f/src/Commands/Actions/EnableCommand.php)。OpenRust 沿用 `make:*`、Cargo 特性与 PackageManifest；清单选中和当前二进制编译状态分开显示。
+- `cargo test --locked -p module-admin --all-features` 通过 32、忽略 3；该组合严格全目标 Clippy 通过。六组普通依赖树核对默认无后台、纯 API、完整、博客、论坛及三模块共装通过。
+
+- [产品入口](../../../modules/admin/README.md)：六个迁移保留原名，管理路由、品牌、前端源码与嵌入资产、产品测试迁入 `module-admin`。只由产品包发现装配两个 Provider；`openrust-admin` 保留 Resource、Page、会话授权、注册宏、生成器和 API 协议。博客和论坛不直接依赖产品包。
+- macOS，`CARGO_PROFILE_DEV_DEBUG=0`，从仓库根经构建守卫运行。`cargo fmt --all --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 和三语 `node docs/tests/check_content.mjs` 均通过。构建期间守卫触发停线，持锁清理后重新编译。
+- `admin,blog,forum` 制品运行 `tests/admin_install.py --binary <main> --module blog --module forum --database-queue --browser`，隔离 SQLite、实际 Chromium 验证三模块共装、登录、品牌、审计、资源读写及运维控制。`admin-api` 制品运行同脚本 `--api-only`，验证 API 可用、UI 与制品路由 404。均通过。
+- `tests/admin_upgrade.py`：从 `a431df246` 升级隔离应用，旧资产目录移除后重新编译。原会话、定制页面与组件、角色及撤权、菜单、部门岗位、品牌配置和新资源内容通过。未修改 18888。
+- `tests/admin_modules.py <三模块制品> --compile`：隔离宿主生成 Shop，拒绝重名、保留名称、越界路径和非模块特性。验证单模块迁移范围和重复执行。将生成的模型和控制器声明进新包，注册默认填充器，编译后执行 `module:seed Shop` 并核对实际建表；`make:admin-resource Product --module=Shop` 后再编译并核对 OpenAPI `/products` 通过。
+- 在无真实密钥的隔离源码、SQLite、文件缓存及同步队列中实际执行 `migrate --force`、`install:admin --api-only`、`install:admin`、`install:blog`、`module:enable Forum`、`module:disable Blog --offline`。逐次经过安装器隔离编译预检，默认特性最终为 `admin-api,admin,forum`，停用博客保留其他选择。
+- 边界：模块启停为编译期选择，需重编译和重启。未验收热插拔、跨平台及多数据库升级。博客、论坛业务完整度和 ADMIN-10 沿用原计划继续核对。
+
 ## 2026-12-18 恢复开发：品牌与审计、队列与调度、业务模块
 
 用户要求恢复开发，开发者安装 Admin 后只需写业务模块；博客与论坛放入 `modules/`。三者以[固定 GitHub 源码对照及验收门槛](../plans/admin-product.md#benchmarks)为准。首轮核对 Ant Design Pro、Filament、Horizon、Ghost、WordPress、Discourse、Flarum。开发定时任务保持删除，以下调度均为宿主应用的 Artisan 调度。

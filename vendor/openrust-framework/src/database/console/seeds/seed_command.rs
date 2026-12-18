@@ -16,6 +16,11 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .about("Seed the database with records")
             .arg(Arg::new("seeder").value_name("class"))
             .arg(Arg::new("class").long("class"))
+            .arg(
+                Arg::new("module")
+                    .long("module")
+                    .conflicts_with_all(["class", "seeder"]),
+            )
             .arg(Arg::new("database").long("database"))
             .arg(flag("force")),
     );
@@ -47,8 +52,28 @@ impl Command for SeedCommand {
                 .or_else(|| matches.get_one::<String>("class"))
                 .map(String::as_str);
             let database = matches.get_one::<String>("database").map(String::as_str);
-            let selected = seeder::select(application, name)
-                .map_err(|error| ConsoleError::new(error.to_string()))?;
+            let selected = if let Some(module) = matches.get_one::<String>("module") {
+                let module = crate::foundation::console::source_edit::module_name(module)?;
+                let package = application
+                    .package_manifest()
+                    .packages()
+                    .iter()
+                    .find(|p| p.name == format!("module-{module}"))
+                    .ok_or_else(|| ConsoleError::new("未发现已启用的模块"))?;
+                let mut entries = inventory::iter::<seeder::__CompiledSeeder>
+                    .into_iter()
+                    .filter(|entry| entry.crate_name == package.library && entry.default);
+                let entry = entries
+                    .next()
+                    .ok_or_else(|| ConsoleError::new("模块没有默认填充器"))?;
+                if entries.next().is_some() {
+                    return Err(ConsoleError::new("模块存在多个默认填充器"));
+                }
+                seeder::SelectedSeeder::Compiled(entry)
+            } else {
+                seeder::select(application, name)
+                    .map_err(|error| ConsoleError::new(error.to_string()))?
+            };
             seeder::run(application, database, selected, output).await?;
             Ok(0)
         })

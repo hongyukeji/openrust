@@ -31,7 +31,7 @@ def run(tmp):
                QUEUE_CONNECTION='sync', BCRYPT_ROUNDS='4', **params)
     binary = deploy / ('main.exe' if os.name == 'nt' else 'main')
     start = 'a431df246'
-    target = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    target = subprocess.check_output(['git', 'rev-parse', '--verify', os.environ.get('ADMIN_UPGRADE_TARGET', 'HEAD')], text=True).strip()
     print(start, '->', target, flush=True)
     snapshot(source, start)
     customize(source, component=True)
@@ -49,8 +49,9 @@ def run(tmp):
 
     for upgrade in [False, True]:
         if upgrade:
-            snapshot(source, target, 'Cargo.toml', 'Cargo.lock', 'vendor/openrust-admin',
-                     'vendor/openrust-horizon', 'vendor/openrust-pulse')
+            shutil.rmtree(source / 'vendor/openrust-admin')
+            snapshot(source, target, 'Cargo.toml', 'Cargo.lock', 'modules', 'vendor')
+            asset = source / 'modules/admin/resources/assets/admin.js'
             assert all(path.read_bytes() == data for path, data in custom.items())
             assert asset.read_bytes() != original_script
         subprocess.run(['cargo', 'build', '-q', '--locked', '-p', 'openrust', '--features', 'admin'],

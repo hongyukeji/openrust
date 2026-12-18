@@ -25,7 +25,7 @@ async fn account(request: &mut Request) -> Result<i64, HttpError> {
         .ok_or_else(|| openrust::auth::unauthenticated().into())
 }
 
-pub(super) fn password_path() -> Result<Option<String>, HttpError> {
+pub fn password_path() -> Result<Option<String>, HttpError> {
     if let Ok(path) = Url::route("user-password.update", &[], false) {
         return Ok(
             Some(path).filter(|s| s.starts_with('/') && !s.starts_with("//") && !s.contains('\\'))
@@ -143,7 +143,7 @@ pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
     })
 }
 
-pub(super) fn editable() -> Result<bool, HttpError> {
+pub fn editable() -> Result<bool, HttpError> {
     Ok(Config::get_facade_root()?.get("fortify").is_none()
         && Url::route("user-profile-information.update", &[], false).is_err())
 }

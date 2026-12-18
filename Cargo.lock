@@ -6353,6 +6353,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-admin"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "calamine",
+ "http",
+ "openrust-activitylog",
+ "openrust-admin",
+ "openrust-framework",
+ "openrust-horizon",
+ "openrust-pulse",
+ "openrust-settings",
+ "openrust-telescope",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "module-blog"
 version = "0.0.0"
 dependencies = [
@@ -6823,6 +6843,7 @@ dependencies = [
  "axum",
  "clap",
  "jiff 0.2.46",
+ "module-admin",
  "module-blog",
  "module-forum",
  "openrust-activitylog",
@@ -6882,10 +6903,8 @@ dependencies = [
 name = "openrust-admin"
 version = "0.0.0"
 dependencies = [
- "axum",
  "calamine",
  "clap",
- "http",
  "openrust-activitylog",
  "openrust-framework",
  "openrust-horizon",

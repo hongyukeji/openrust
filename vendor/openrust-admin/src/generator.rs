@@ -20,6 +20,7 @@ pub fn commands() -> Result<(), ConsoleError> {
     let syntax = clap::Command::new("make:admin-resource")
         .about("根据已编译的模型创建管理资源")
         .arg(clap::Arg::new("model").required(true))
+        .arg(clap::Arg::new("module").long("module"))
         .arg(
             clap::Arg::new("generate")
                 .long("generate")
@@ -48,18 +49,15 @@ impl ArtisanCommand for Make {
             let mut parts = source_name_parts(model, "请使用 PascalCase 模型名称")?;
             let class = parts.next().expect("已验证名称");
             if parts.next().is_some() || class != model {
-                return Err(ConsoleError::new("请输入 app/models 下的顶层模型名称"));
+                return Err(ConsoleError::new("请输入 models 下的顶层模型名称"));
             }
             let name = snake_case(class);
             let mut description = Output::default();
-            if Artisan::call(
-                "model:show",
-                &[model.into(), "--json".into()],
-                &mut description,
-            )
-            .await?
-                != 0
-            {
+            let mut arguments = vec![std::ffi::OsString::from(model), "--json".into()];
+            if let Some(module) = input.matches().get_one::<String>("module") {
+                arguments.push(format!("--module={module}").into());
+            }
+            if Artisan::call_exact("model:show", &arguments, &mut description).await? != 0 {
                 return Err(ConsoleError::new("请先编译应用模型"));
             }
             let meta: Value = serde_json::from_str(&description.stdout)
@@ -93,8 +91,18 @@ impl ArtisanCommand for Make {
                 .replace("{{name}}", &name)
                 .replace("{{table}}", table)
                 .replace("{{fields}}", &fields.join(",\n        "));
-            install(app.base_path(), &format!("{name}_resource"), &source)?;
-            output.info(&format!("已生成 app/admin/resources/{name}_resource.rs。请检查字段、数据范围和创建规则，重新编译后授予资源权限。"));
+            let path = install(
+                app.base_path(),
+                input.matches().get_one::<String>("module"),
+                &format!("{name}_resource"),
+                &source,
+            )?;
+            output.info(&format!(
+                "已生成 {}。请检查字段、数据范围和创建规则，重新编译后授予资源权限。",
+                path.strip_prefix(app.base_path())
+                    .unwrap_or(&path)
+                    .display()
+            ));
             Ok(0)
         })
     }
@@ -169,19 +177,31 @@ fn field(meta: &Value, column: &Column) -> Option<String> {
     Some(field)
 }
 
-fn install(root: &Path, module: &str, source: &str) -> Result<(), ConsoleError> {
+fn install(
+    root: &Path,
+    target: Option<&String>,
+    module: &str,
+    source: &str,
+) -> Result<std::path::PathBuf, ConsoleError> {
     let _lock = source_edit::lock_source(root)?;
-    let app = root.join("app");
+    let app = match target {
+        Some(name) => source_edit::module_source(root, name)?,
+        None => root.join("app"),
+    };
     let admin = app.join("admin");
     let resources = admin.join("resources");
     let path = resources.join(format!("{module}.rs"));
     let mut changes = Vec::new();
     for (dir, name, feature) in [
-        (&app, "admin", Some("admin-api")),
+        (&app, "admin", target.is_none().then_some("admin-api")),
         (&admin, "resources", None),
         (&resources, module, None),
     ] {
-        let file = dir.join("mod.rs");
+        let file = dir.join(if target.is_some() && dir == &app {
+            "lib.rs"
+        } else {
+            "mod.rs"
+        });
         if dir.is_symlink() || file.is_symlink() || dir.join(format!("{name}.rs")).exists() {
             return Err(ConsoleError::new(format!(
                 "请检查 {} 下的模块冲突或符号链接",
@@ -222,5 +242,5 @@ fn install(root: &Path, module: &str, source: &str) -> Result<(), ConsoleError> 
             return Err(error);
         }
     }
-    Ok(())
+    Ok(path)
 }

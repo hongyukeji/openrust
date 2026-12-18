@@ -1,6 +1,8 @@
 # Admin Dashboard and API
 
-The optional `openrust-admin` package provides the dashboard at `/admin` and an API. The application binary includes the dashboard assets. API-only mode provides the same data and authorization endpoints for a separate frontend. The package currently uses the application’s `users` table, integer primary keys, and web sessions.
+`modules/admin` provides the dashboard at `/admin`, migrations and the API. `vendor/openrust-admin` provides the Rust resource framework. The application binary includes the dashboard assets in full mode. API-only mode provides the same data and authorization endpoints for a separate frontend. Both modes use the application’s `users` table, integer primary keys, and web sessions.
+
+Run `./artisan module:list` to compare default and compiled modules. `install:blog` and `install:forum` enable their respective resources and the admin API. Enable `admin` for the UI. To create a local module, run `./artisan make:module Shop`, then `cargo tree --features shop` to update the lockfile. `module:install Shop` and `module:enable Shop` enable it; After stopping all instances, producers, schedulers and workers, run `module:disable Shop --offline` to disable it and keep its tables. Rebuild and restart after changes. On a source checkout, `module:migrate Shop` targets registered module migrations and `module:seed Shop` calls the module’s `#[openrust::database::seeder(default)]` function. Run global migrations first for dependencies. Use `--module=Shop` with `make:model`, `make:controller` or `make:admin-resource` to target the module.
 
 ## Installation and access {#installation}
 

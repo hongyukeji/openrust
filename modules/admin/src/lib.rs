@@ -1,0 +1,115 @@
+//! OpenRust 官方后台产品：业务页面、管理路由、迁移和嵌入资产。
+use openrust::{
+    foundation::Application,
+    http::HttpFuture,
+    routing::{Router, RoutingError},
+    support::{ProviderResult, ServiceProvider},
+};
+use openrust_admin::panel;
+#[cfg(feature = "settings")]
+mod brand;
+mod inspection;
+mod media;
+#[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
+mod media_migration;
+mod menus;
+#[path = "../database/migrations/2026_12_18_000000_create_admin_tables.rs"]
+mod migration;
+mod operations;
+mod organization;
+#[path = "../database/migrations/2026_12_18_000002_create_admin_organization.rs"]
+mod organization_migration;
+#[path = "../database/migrations/2026_12_18_000005_create_admin_organizations.rs"]
+mod organizations_migration;
+mod role_api;
+#[path = "../database/migrations/2026_12_18_000003_create_admin_suspensions.rs"]
+mod suspension_migration;
+#[path = "../database/migrations/2026_12_18_000004_create_admin_todos.rs"]
+mod todos_migration;
+#[cfg(feature = "ui")]
+mod ui;
+pub struct AdminModuleProvider;
+
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
+    let mut providers = openrust_admin::package_providers();
+    providers.push(Box::new(AdminModuleProvider));
+    providers
+}
+
+impl ServiceProvider for AdminModuleProvider {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            self.load_migrations_from(app, migration::ENTRIES).await?;
+            self.load_migrations_from(app, media_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, organization_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, suspension_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, todos_migration::ENTRIES)
+                .await?;
+            self.load_migrations_from(app, organizations_migration::ENTRIES)
+                .await?;
+            #[cfg(feature = "settings")]
+            brand::boot(app).await?;
+            Ok(())
+        })
+    }
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.register_services(|services| {
+                services.routing().api(routes);
+                #[cfg(feature = "ui")]
+                services
+                    .routing()
+                    .assets("admin", openrust::embed!("resources/assets"))
+                    .web(ui::routes);
+            })
+            .await
+        })
+    }
+}
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    #[cfg(feature = "settings")]
+    brand::register_brand(router)?;
+    panel::register_resources(router)?;
+    router.group_with(panel::api_group(), |router| {
+        role_api::routes(router);
+        inspection::routes(router);
+        media::routes(router);
+        organization::routes(router);
+        router
+            .get("/dashboard", panel::dashboard)
+            .name("admin.api.dashboard");
+        #[cfg(feature = "settings")]
+        router
+            .get("/settings", panel::settings_index)
+            .name("admin.api.settings");
+        #[cfg(feature = "activitylog")]
+        router
+            .get("/audit", panel::audit_index)
+            .name("admin.api.audit")
+            .can("admin.audit.view", &[]);
+        router.get("/me", panel::me).name("admin.api.me");
+        router
+            .delete("/me/other-sessions", panel::logout_others)
+            .name("admin.api.other-sessions.destroy")
+            .middleware_name("throttle:5,1");
+        router
+            .put("/me/password", panel::password)
+            .name("admin.api.password.update")
+            .middleware_name("throttle:5,1");
+        router
+            .get("/me/profile", panel::show)
+            .name("admin.api.profile");
+        router
+            .patch("/me/profile", panel::update)
+            .name("admin.api.profile.update");
+        router.get("/menus", menus::index).name("admin.api.menus");
+        router
+            .put("/menus", menus::save)
+            .name("admin.api.menus.update")
+            .can("admin.menus.manage", &[]);
+        Ok(())
+    })
+}

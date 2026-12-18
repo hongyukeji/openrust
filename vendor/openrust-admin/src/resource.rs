@@ -180,7 +180,7 @@ impl Entry {
 }
 
 #[derive(Default)]
-pub(crate) struct Registry {
+pub struct Registry {
     pub(crate) pages: std::sync::RwLock<BTreeMap<&'static str, &'static str>>,
     entries: std::sync::RwLock<BTreeMap<&'static str, Entry>>,
     #[cfg(feature = "settings")]
@@ -231,7 +231,7 @@ impl Registry {
             .expect("后台资源注册表锁中毒")
             .contains_key(path)
     }
-    pub(crate) fn personal_tasks(&self) -> bool {
+    pub fn personal_tasks(&self) -> bool {
         self.entries
             .read()
             .expect("后台资源注册表锁中毒")
@@ -241,7 +241,7 @@ impl Registry {
     fn entries(&self) -> BTreeMap<&'static str, Entry> {
         self.entries.read().expect("后台资源注册表锁中毒").clone()
     }
-    pub(crate) fn names(&self) -> std::collections::BTreeSet<String> {
+    pub fn names(&self) -> std::collections::BTreeSet<String> {
         let mut names = super::roles::ABILITIES
             .iter()
             .map(|s| s.to_string())
@@ -264,7 +264,7 @@ impl Registry {
     }
 }
 
-pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, HttpError> {
+pub async fn abilities(request: &mut Request) -> Result<Vec<String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let names = App::make::<Registry>().await?.names();
     let mut allowed = Vec::new();
@@ -276,7 +276,7 @@ pub(crate) async fn abilities(request: &mut Request) -> Result<Vec<String>, Http
     Ok(allowed)
 }
 
-pub(crate) fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+pub fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
         let gate = Gate::for_request(request).await?;
@@ -303,7 +303,7 @@ pub(crate) fn dashboard(request: &mut Request) -> HttpFuture<'_, Result<Response
     })
 }
 
-pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
+pub async fn visible(request: &mut Request) -> Result<BTreeMap<String, String>, HttpError> {
     let gate = Gate::for_request(request).await?;
     let mut items = BTreeMap::new();
     let pages = App::make::<Registry>()
@@ -350,7 +350,7 @@ pub(crate) async fn visible(request: &mut Request) -> Result<BTreeMap<String, St
     Ok(items)
 }
 
-pub(crate) fn valid_path(path: &str) -> bool {
+pub fn valid_path(path: &str) -> bool {
     !path.is_empty()
         && path != "audit"
         && path != "settings"
@@ -534,9 +534,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     })
 }
 
-pub(super) async fn bulk_ids(
-    request: &mut Request,
-) -> Result<std::collections::BTreeSet<i64>, HttpError> {
+pub async fn bulk_ids(request: &mut Request) -> Result<std::collections::BTreeSet<i64>, HttpError> {
     let body = request
         .json_field(None)
         .await?
@@ -779,7 +777,7 @@ fn listing<R: Resource>(
     Ok(query)
 }
 
-pub(super) fn pagination(params: &Value) -> Result<(u64, u64, u64), HttpError> {
+pub fn pagination(params: &Value) -> Result<(u64, u64, u64), HttpError> {
     let number = |key: &str, default: u64| match params.get(key) {
         None => Ok(default),
         Some(v) => v

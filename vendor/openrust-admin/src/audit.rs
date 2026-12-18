@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 pub(super) struct Audit;
 
 #[derive(Clone)]
-pub(super) struct ActionInfo(pub &'static str, pub Vec<i64>);
+pub struct ActionInfo(pub &'static str, pub Vec<i64>);
 
 async fn identity(request: &mut Request) -> Option<String> {
     match openrust::auth::user_id(request).await.ok()??.0 {
@@ -76,7 +76,7 @@ async fn record(
     Ok(())
 }
 
-pub(super) fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+pub fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut query = Activitylog::repository()?.query().in_log("admin");
         if let Some(value) = request.query(Some("event"))? {
