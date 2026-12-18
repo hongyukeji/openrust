@@ -9,6 +9,8 @@ use serde_json::Value;
 pub(super) struct Articles;
 
 impl Resource for Articles {
+    const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
+        &[openrust_admin::organization::SHARED_GROUP];
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "blog-articles";
     const LABEL: &'static str = "博客草稿";

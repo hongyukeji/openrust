@@ -10,6 +10,10 @@ pub(super) struct Audit;
 #[derive(Clone)]
 pub struct ActionInfo(pub &'static str, pub Vec<i64>);
 
+/// 只记录经过登记校验的资源与策略标识，不记录业务查询内容。
+#[derive(Clone)]
+pub struct ScopeInfo(pub String, pub String);
+
 /// 非数字作业标识及每项操作的机器可读结果，不保存请求体或异常内容。
 #[derive(Clone)]
 pub struct OperationResults(pub Vec<(String, &'static str)>);
@@ -53,6 +57,10 @@ impl Middleware for Audit {
                 actor = identity(request).await;
             }
             properties["status"] = json!(response.status().as_u16());
+            if let Some(ScopeInfo(resource, mode)) = request.parts().extensions.get::<ScopeInfo>() {
+                properties["resource"] = json!(resource);
+                properties["mode"] = json!(mode);
+            }
             if let Some(OperationResults(results)) =
                 request.parts().extensions.get::<OperationResults>()
             {
@@ -167,6 +175,11 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
     }
     if let Some(name) = row.properties["action"].as_str() {
         item["action"] = json!(name);
+    }
+    for key in ["resource", "mode"] {
+        if let Some(value) = row.properties[key].as_str() {
+            item[key] = json!(value);
+        }
     }
     if let Some(results) = row.properties["results"].as_array() {
         let safe: Vec<_> = results

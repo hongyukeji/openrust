@@ -655,6 +655,15 @@ def run(root, args):
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                     page.get_by_role('button',name='Check record counts').click()
                     expect(page.locator('.scope-counts')).to_contain_text('List: 0')
+                    for choice in ['Custom · Shared active group','Inherit resource rules']:
+                        page.locator('.data-scopes .ant-form-item .ant-select').first.click()
+                        page.locator('.ant-select-item-option').filter(has_text=choice).click()
+                        page.locator('.data-scopes').get_by_role('button',name='Save',exact=True).click()
+                        with page.expect_response(lambda r:r.request.method=='PUT' and r.url.endswith('/scopes')) as applied:
+                            page.locator('.ant-popconfirm .ant-btn-primary').click()
+                        assert applied.value.status==204,applied.value.text()
+                        page.reload()
+                        expect(page.locator('.data-scopes .ant-form-item').first).to_contain_text(choice)
                 page.goto(base+'/admin?tab=page-S07')
                 expect(page.locator('.dictionary-page')).to_be_visible()
                 page.get_by_role('button',name='todo_priority',exact=True).click()
@@ -812,6 +821,44 @@ def run(root, args):
             assert json.loads(request(item))['data']['title']=='更新标题'
             def policy(op,mode,ids=None,status=204):
                 request(scope_path,status,dict(operation=op,resource=resource,mode=mode,departments=ids or []),login['csrf_token'],'PUT')
+            assert scopes['custom'][resource]['custom:group']=='同一启用分组'
+            def change_mode(op,old,new,status=204):
+                request(scope_path,status,dict(operation=op,resource=resource,mode=new,departments=[],original=dict(mode=old,departments=[])),login['csrf_token'],'PUT')
+            change_mode('read','inherit','custom:missing',422)
+            policy('read','custom:group',status=422)
+            for op in ['read','write']:
+                change_mode(op,'inherit','custom:group')
+            policy('read','all',status=409)
+            change_mode('read','inherit','all',409)
+            group_preview=api+f'roles/scopes/preview/1?operation=read&resource={resource}'
+            def group_owners():
+                return sorted(row['id'] for row in json.loads(request(group_preview))['data'])
+            request(archive,200,dict(team,enabled=False),csrf,'PUT')
+            assert group_owners()==[]
+            request(item,404)
+            request(item,404,{'title':'denied'},csrf,'PATCH')
+            request(path,403,payload,csrf)
+            request(archive,200,dict(team,enabled=True),csrf,'PUT')
+            if args.browser:
+                request(archive+'/members',204,dict(ids=[2]),csrf,'PUT')
+            assert group_owners()==[1,2]
+            request(item,200,{'title':'更新标题'},csrf,'PATCH')
+            assert json.loads(request(path))['meta']['total']==1
+            request(archive+'/members',204,dict(ids=[1]),csrf,'DELETE')
+            assert group_owners()==[]
+            request(item,404)
+            assert json.loads(request(api+'dashboard'))['data']['counts'][resource]==0
+            request(archive+'/members',204,dict(ids=[1]),csrf,'PUT')
+            if args.browser:
+                request(archive+'/members',204,dict(ids=[2]),csrf,'DELETE')
+            audit=json.loads(request(api+'audit?event=admin.api.scopes.save'))['data']['items']
+            assert any(r.get('resource')==resource and r.get('mode')=='custom:group' and r.get('action')=='write.custom' for r in audit)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute("UPDATE admin_data_scopes SET mode='custom:retired' WHERE role_id=? AND resource=? AND operation='read'",(role,resource))
+            assert group_owners()==[]
+            request(item,404)
+            change_mode('read','custom:retired','inherit')
+            change_mode('write','custom:group','inherit')
             policy('read','selected',[],422)
             policy('read','selected',[999999],404)
             policy('read','department')

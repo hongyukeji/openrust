@@ -130,6 +130,8 @@ pub trait Resource: Send + Sync + 'static {
     const DASHBOARD_COUNT: bool = false;
     /// 启用角色数据范围。列为服务器维护的用户编号，新增记录固定归当前用户。
     const OWNER_COLUMN: Option<&'static str> = None;
+    /// 额外的角色范围，标识为 custom: 加 1～9 位小写字母、数字或下划线。
+    const OWNER_SCOPES: &'static [crate::organization::OwnerScope] = &[];
     /// 字段名与动态字典标识。固定 options 仍是业务允许值的上限。
     const DICTIONARIES: &'static [(&'static str, &'static str)] = &[];
     const EXPORT: bool = false;
@@ -206,6 +208,7 @@ struct Entry {
     dictionaries: &'static [(&'static str, &'static str)],
     fields: &'static [Field],
     record_scope: Option<RecordScope>,
+    owner_scopes: &'static [crate::organization::OwnerScope],
     personal_tasks: bool,
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
@@ -257,6 +260,13 @@ impl Registry {
             }
         }
         bindings
+    }
+    pub fn owner_scopes(&self, path: &str) -> &'static [crate::organization::OwnerScope] {
+        self.entries
+            .read()
+            .expect("后台资源注册表锁中毒")
+            .get(path)
+            .map_or(&[], |e| e.owner_scopes)
     }
     pub fn scoped_resources(&self) -> BTreeMap<&'static str, &'static str> {
         self.entries()
@@ -524,6 +534,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     let mut names = std::collections::BTreeSet::new();
     let mut relations = std::collections::BTreeSet::new();
     let mut dictionaries = std::collections::BTreeSet::new();
+    let mut scope_names = std::collections::BTreeSet::new();
     let mut actions =
         std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
     let valid_selection = |fields: &[&Field]| {
@@ -539,6 +550,17 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         actions.insert("import");
     }
     if !valid_path(R::PATH)
+        || R::OWNER_SCOPES.iter().any(|s| {
+            R::OWNER_COLUMN.is_none()
+                || s.label.trim().is_empty()
+                || !scope_names.insert(s.mode)
+                || !s.mode.strip_prefix("custom:").is_some_and(|key| {
+                    (1..=9).contains(&key.len())
+                        && key
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                })
+        })
         || R::DICTIONARIES.iter().any(|&(name, code)| {
             !dictionaries.insert(name)
                 || !crate::dictionary::valid_code(code)
@@ -628,6 +650,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         dictionaries: R::DICTIONARIES,
         fields: R::FIELDS,
         record_scope: R::OWNER_COLUMN.map(|_| scoped::<R> as RecordScope),
+        owner_scopes: R::OWNER_SCOPES,
         personal_tasks: super::todos::is_personal::<R>(),
         describe: super::openapi::describe::<R>,
         dashboard: if R::DASHBOARD_COUNT {

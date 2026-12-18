@@ -49,6 +49,19 @@ Use `GET /roles/groups?member_id=2` to find a user’s groups with their full me
 
 Run `./artisan migrate` and declare `const OWNER_COLUMN: Option<&'static str> = Some("author_id");` on a resource to opt in. The column must be a read-only host user ID. Creation and import bind it to the current user. Built-in administrators with `admin.roles.manage` can configure ordinary roles in Data scopes. `GET /roles/scopes` returns registered resources, roles, departments and rules. Send `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}` to `PUT /roles/{role}/scopes`. Choose `read` or `write`. Modes are `all`, `department_tree`, `selected`, `own`, `department` (no assignments means no matches) and `inherit` (remove the rule). Pass an empty array unless using `selected`. Matching role rules are combined by union and intersected with `Resource::scope`. Without matching rules the resource’s own restrictions apply. `GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` previews permitted owners before resource restrictions and grants no access.
 
+Register custom data scopes in a `Resource` implementation with `OWNER_COLUMN`. Blog drafts and forum topics use this declaration:
+
+```rust
+const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
+    &[openrust_admin::organization::SHARED_GROUP];
+```
+
+`GET /roles/scopes` lists mode keys and labels by resource under `custom`. `custom:group` matches users sharing at least one active group with the actor. No active group means no matches for this rule. Membership removals and group deactivation take effect on the next request. Groups grant no admission, roles or operation permissions. Blog and forum author isolation still applies.
+
+Include `original` when selecting or replacing a custom scope. For example, send `{"resource":"blog-articles","operation":"read","mode":"custom:group","departments":[],"original":{"mode":"inherit","departments":[]}}` for the first assignment. Unregistered modes return 422. Removing a declaration makes the saved branch match nobody until an administrator selects a replacement using the previous snapshot.
+
+To implement a scope, supply a unique `mode` (`custom:` plus 1–9 lowercase ASCII letters, digits or underscores), `label` and `owners` on `OwnerScope`. The callback takes the actor ID and `read` or `write`. Return a query builder selecting one column of user IDs. All registered callbacks run during query construction, so only build a subquery; do not execute reads or writes.
+
 Choose **Check record counts** above the saved scope’s owner list or send `{"resource":"blog-articles","operation":"read"}` to `POST /roles/scopes/effective/2`. This requires a built-in administrator with `admin.roles.manage` and the resource’s `view_any` permission. The check resolves the target account through the host user provider and applies Gate, suspension, role restrictions and resource queries without switching the signed-in user. The audit records the operator, target user and resource.
 
 `access` indicates Admin admission. `counts` reports `view_any` and `view` for `read`, or `update` and `delete` for `write`. A `null` means denied; zero means allowed with no matching records. Unsupported operations and those unavailable to the operator are omitted. Counts exclude creation, actions and additional business validation at write time.

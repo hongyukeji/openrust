@@ -71,7 +71,14 @@ async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut tx = authorized(request).await?;
-        let resources = App::make::<Registry>().await?.scoped_resources();
+        let registry = App::make::<Registry>().await?;
+        let resources = registry.scoped_resources();
+        let mut custom = json!({});
+        for &path in resources.keys() {
+            for scope in registry.owner_scopes(path) {
+                custom[path][scope.mode] = json!(scope.label);
+            }
+        }
         let mut roles = Vec::new();
         for row in tx
             .table("admin_roles")
@@ -129,7 +136,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"roles":roles,"resources":resources,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?}),
+                json!({"roles":roles,"resources":resources,"custom":custom,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?}),
             ),
         )
     })
@@ -154,9 +161,6 @@ struct Snapshot {
 
 // 角色行已锁定。使用当前读，避免可重复读事务拿到等待锁之前的快照。
 async fn check_original(tx: &mut Transaction, role: i64, policy: &Policy) -> Result<(), HttpError> {
-    let Some(original) = &policy.original else {
-        return Ok(());
-    };
     let mode = tx
         .table(RULES)
         .r#where("role_id", "=", role)
@@ -167,6 +171,12 @@ async fn check_original(tx: &mut Transaction, role: i64, policy: &Policy) -> Res
         .await?
         .map(|row| row.try_get::<String>("mode"))
         .transpose()?;
+    let Some(original) = &policy.original else {
+        if mode.as_deref().is_some_and(|m| m.starts_with("custom:")) {
+            return Err(openrust::abort(409).into());
+        }
+        return Ok(());
+    };
     let mut departments = BTreeSet::new();
     for row in tx
         .table(LINKS)
@@ -207,10 +217,18 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let mut tx = authorized(request).await?;
         validate(&p.resource, &p.operation).await?;
         let ids: BTreeSet<_> = p.departments.iter().copied().collect();
-        if !matches!(
-            p.mode.as_str(),
-            "inherit" | "all" | "own" | "department" | "department_tree" | "selected"
-        ) || ids.len() > 100
+        let custom = App::make::<Registry>()
+            .await?
+            .owner_scopes(&p.resource)
+            .iter()
+            .find(|s| s.mode == p.mode);
+        if (custom.is_none()
+            && !matches!(
+                p.mode.as_str(),
+                "inherit" | "all" | "own" | "department" | "department_tree" | "selected"
+            ))
+            || ids.len() > 100
+            || (custom.is_some() && p.original.is_none())
             || (p.mode == "department_tree" && !supports_department_tree()?)
             || ids.len() != p.departments.len()
             || (p.mode == "selected") == ids.is_empty()
@@ -280,6 +298,11 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         request
             .parts_mut()
             .extensions
+            .insert(openrust_admin::panel::ScopeInfo(p.resource, p.mode.clone()));
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
             .insert(openrust_admin::panel::ActionInfo(
                 match (p.operation.as_str(), p.mode.as_str()) {
                     ("read", "own") => "read.own",
@@ -287,12 +310,14 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     ("read", "department_tree") => "read.department_tree",
                     ("read", "department") => "read.department",
                     ("read", "selected") => "read.selected",
+                    ("read", _) if custom.is_some() => "read.custom",
                     ("read", _) => "read.inherit",
                     (_, "own") => "write.own",
                     (_, "all") => "write.all",
                     (_, "department_tree") => "write.department_tree",
                     (_, "department") => "write.department",
                     (_, "selected") => "write.selected",
+                    _ if custom.is_some() => "write.custom",
                     _ => "write.inherit",
                 },
                 ids.into_iter().collect(),

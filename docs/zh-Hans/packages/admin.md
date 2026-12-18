@@ -49,6 +49,19 @@ cargo build --locked
 
 资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 可选 `all`、`department_tree`、`selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
 
+在带有 `OWNER_COLUMN` 的 `Resource` 实现中登记业务范围。例如，博客草稿和论坛主题使用以下声明：
+
+```rust
+const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
+    &[openrust_admin::organization::SHARED_GROUP];
+```
+
+`GET /roles/scopes` 在 `custom` 下按资源返回策略标识和标签。`custom:group` 只匹配与当前用户共享至少一个启用分组的成员。无启用分组时该策略不匹配任何人。移出成员或停用分组后，下一次请求立即生效。分组不授予后台准入、角色或操作权限；博客和论坛仍限制为本人作品。
+
+切换到自定义策略或替换它时必须提交 `original`，例如首次设置提交 `{"resource":"blog-articles","operation":"read","mode":"custom:group","departments":[],"original":{"mode":"inherit","departments":[]}}`。未登记的模式返回 422；策略下线后已保存的该分支不再匹配，管理员可依据原快照改选其他策略。
+
+开发自有策略时，为 `OwnerScope` 提供唯一的 `mode`（`custom:` 加 1～9 个小写英文字母、数字或下划线）、`label` 和 `owners`。回调接收用户编号和 `read` 或 `write`，返回仅选择一列用户编号的查询构造器。框架构造查询时会遍历已登记策略，回调应只构建子查询，不执行读写。
+
 在已保存范围的所有者列表上方点击“核验记录数”，或向 `POST /roles/scopes/effective/2` 提交 `{"resource":"blog-articles","operation":"read"}`。该操作要求内置管理员、`admin.roles.manage` 及资源 `view_any` 权限。它通过宿主用户提供器与 Gate 检查目标账号，结合停用状态、角色范围与资源自己的查询统计记录，不切换登录用户。审计记录操作者、目标用户和资源。
 
 `access` 表示后台准入。`counts` 在 `read` 下返回 `view_any`、`view`，在 `write` 下返回 `update`、`delete`。`null` 表示目标无权限，0 表示已授权但无匹配记录；资源不支持或操作者未获授权的操作省略。统计不包含新建、动作和写入时的额外业务校验。

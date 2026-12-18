@@ -1,6 +1,40 @@
-use openrust::{database::query::Builder, http::HttpError, support::facades::Db};
+use openrust::{
+    contracts::container::Container as _,
+    database::query::Builder,
+    http::HttpError,
+    support::facades::{App, Db},
+};
 use serde_json::Value;
 const ASSIGNMENTS: &str = "admin_assignments";
+
+/// 业务声明的所有者子查询。仅选择一列用户编号，不在此处执行查询。
+#[derive(Clone, Copy)]
+pub struct OwnerScope {
+    pub mode: &'static str,
+    pub label: &'static str,
+    pub owners: fn(i64, &str) -> Result<Builder<'static>, HttpError>,
+}
+
+/// 仅匹配与操作者至少共享一个启用分组的用户。未分组时不匹配任何人。
+pub const SHARED_GROUP: OwnerScope = OwnerScope {
+    mode: "custom:group",
+    label: "同一启用分组",
+    owners: |actor, _| {
+        let mut groups = Db::table("admin_group_members")?
+            .join_columns(
+                "admin_user_groups",
+                "admin_group_members.group_id",
+                "=",
+                "admin_user_groups.id",
+            )
+            .select(["admin_group_members.group_id"])
+            .r#where("admin_group_members.user_id", "=", actor)
+            .r#where("admin_user_groups.enabled", "=", 1_i64);
+        Ok(Db::table("admin_group_members")?
+            .select(["user_id"])
+            .where_in_sub("group_id", &mut groups)?)
+    },
+};
 
 pub async fn manages_scopes(actor: &Value, abilities: &[String]) -> Result<bool, HttpError> {
     if !abilities.iter().any(|v| v == "admin.roles.manage") {
@@ -60,9 +94,20 @@ pub fn permitted_owners(
         .select(["user_id"])
         .where_in_sub("department_id", &mut departments)?;
     // 多角色取显式范围并集；无策略时沿用业务资源原先的授权。
-    let owners = Db::table("users")?
+    let mut owners = Db::table("users")?
         .select(["id"])
         .where_not_exists(&mut rules)?;
+    // 只枚举当前资源登记的策略。策略下线后保留原规则，不回退到无规则状态。
+    let registry = App::get_container()?.make::<crate::resource::Registry>()?;
+    for custom in registry.owner_scopes(path) {
+        let mut enabled = rules.clone_query().r#where("mode", "=", custom.mode);
+        let mut candidates = (custom.owners)(actor, operation)?;
+        let mut matching = Db::table("users")?
+            .select(["id"])
+            .where_exists(&mut enabled)?
+            .where_in_sub("id", &mut candidates)?;
+        owners = owners.or_where_in_sub("id", &mut matching)?;
+    }
     let mut all = rules.r#where("mode", "=", "all");
     Ok(owners
         .or_where_exists(&mut all)?

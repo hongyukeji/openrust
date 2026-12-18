@@ -6,7 +6,11 @@ import type {Request} from './roles'
 type Named={id:number;name:string}
 type Rule={role:number;resource:string;operation:string;mode:string;departments:number[]}
 type Department=Named&{organization:number;organization_name?:string;parent_id:number}
-type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean}
+type Directory={roles:Named[];resources:Record<string,string>;departments:Department[];rules:Rule[];department_tree:boolean;custom:Record<string,Record<string,string>>}
+const [customLabel,sharedGroup,sharedNote,missingRule]=language==='zh-Hans'?
+    ['业务自定义','同一启用分组','只匹配与用户共享至少一个启用分组的成员。无启用分组时不匹配任何人。','原策略已下线，不再匹配任何成员。请选择替代策略。']:language==='zh-Hant'?
+    ['業務自訂','同一啟用分組','只符合與使用者共享至少一個啟用分組的成員。無啟用分組時不符合任何人。','原規則已下線，不再符合任何成員。請選取替代規則。']:
+    ['Custom','Shared active group','Matches members of at least one active group shared with this user. No active group means no matches.','The saved rule is no longer registered and matches nobody. Choose a replacement.']
 const [role,resource,read,write,scope,inherit,own,department,selected,save,preview,user,note,empty,success,confirm]=language==='zh-Hans'?
     ['角色','资源','读取','写入','数据范围','沿用资源规则','仅本人','同部门','指定部门','保存','预览已保存范围','用户 ID','多角色取已配置范围的并集，再与资源自身限制取交集。预览只列出角色策略允许的所有者，不代表最终业务授权。','请先创建普通角色并登记带有 OWNER_COLUMN 的资源。','已保存','确认变更该角色的数据范围？']:language==='zh-Hant'?
     ['角色','資源','讀取','寫入','資料範圍','沿用資源規則','僅本人','同部門','指定部門','儲存','預覽已儲存範圍','使用者 ID','多角色取已設定範圍的聯集，再與資源限制取交集。預覽只列出角色規則允許的擁有者，不代表最終授權。','請先建立一般角色並登記帶有 OWNER_COLUMN 的資源。','已儲存','確認變更資料範圍？']:
@@ -82,6 +86,9 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const {departments}=directory
     const {message}=App.useApp()
     const [mode,setMode]=useState(rule.mode)
+    const custom=Object.entries(directory.custom?.[rule.resource]??{}).map(([value,label])=>({value,label:`${customLabel} · ${value==='custom:group'?sharedGroup:label}`}))
+    const choices=[...modes.filter(m=>directory.department_tree||m.value!=='department_tree'),...custom]
+    const missing=!choices.some(m=>m.value===mode)
     const [ids,select]=useState(rule.departments)
     const [busy,setBusy]=useState(false)
     const [actor,setActor]=useState<number|null>(null)
@@ -107,9 +114,9 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     }
     return <>
         <Form layout="vertical" style={{marginBlock:20,maxWidth:640}}>
-            <Form.Item label={scope} extra={mode==='all'?allNote:mode==='department_tree'?branchNote:undefined}><Select value={mode} options={modes.filter(m=>directory.department_tree||m.value!=='department_tree')} onChange={setMode}/></Form.Item>
+            <Form.Item label={scope} extra={missing?missingRule:mode==='custom:group'?sharedNote:mode==='all'?allNote:mode==='department_tree'?branchNote:undefined}><Select aria-label={scope} value={mode} options={choices} onChange={setMode}/></Form.Item>
             {mode==='selected'&&<Form.Item label={selected} extra={selectedNote}><TreeSelect multiple treeDataSimpleMode treeDefaultExpandAll showSearch={{treeNodeFilterProp:'title'}} maxCount={100} treeData={departmentNodes(departments)} value={ids} onChange={select}/></Form.Item>}
-            <Popconfirm title={confirm} onConfirm={submit}><Button type="primary" disabled={mode==='selected'&&!ids.length} loading={busy}>{save}</Button></Popconfirm>
+            <Popconfirm title={confirm} onConfirm={submit}><Button type="primary" disabled={missing||(mode==='selected'&&!ids.length)} loading={busy}>{save}</Button></Popconfirm>
             <Button type="link" disabled={busy} onClick={refresh}>{text.refresh}</Button>
         </Form>
         <Alert type="info" title={note}/>

@@ -9,6 +9,8 @@ use serde_json::Value;
 pub(super) struct Topics;
 
 impl Resource for Topics {
+    const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
+        &[openrust_admin::organization::SHARED_GROUP];
     const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "forum-topics";
     const LABEL: &'static str = "论坛主题";

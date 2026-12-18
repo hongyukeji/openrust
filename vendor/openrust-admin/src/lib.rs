@@ -41,7 +41,7 @@ pub use todos::PersonalTodos;
 /// 管理面板装配接口。业务资源只需使用包根的 Resource 和注册宏。
 pub mod panel {
     #[cfg(feature = "activitylog")]
-    pub use super::audit::{ActionInfo, OperationResults, index as audit_index};
+    pub use super::audit::{ActionInfo, OperationResults, ScopeInfo, index as audit_index};
     pub use super::profile::{editable, logout_others, password, password_path, show, update};
     #[cfg(feature = "excel")]
     pub use super::resource::excel::download;
