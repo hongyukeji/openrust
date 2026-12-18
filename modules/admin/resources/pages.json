@@ -1,0 +1,114 @@
+[
+  {"name": ["工作台", "工作台", "Dashboard"], "icon": "", "sections": [
+    {"name": ["日常工作", "日常工作", "Daily work"], "pages": [
+      {"id": "W01", "keys": [""], "name": ["控制台", "控制台", "Console"], "kind": "dashboard", "fields": ["身份", "最近登录", "版本", "指标", "待办", "公告", "消息", "快捷入口", "队列"], "filters": ["我的", "团队", "待办状态"], "actions": ["添加", "查看", "完成", "重开", "标读", "下钻"]}
+    ]},
+    {"name": ["数据分析", "資料分析", "Analytics"], "pages": [
+      {"id": "W02", "keys": ["@overview"], "name": ["数据概览", "資料概覽", "Overview"], "kind": "dashboard", "fields": ["趋势", "分布", "来源", "排行", "明细", "统计口径"], "filters": ["日期", "组织", "资源", "维度"], "actions": ["切图", "比较", "下钻", "重置"]}
+    ]}
+  ]},
+  {"name": ["内容管理", "內容管理", "Content"], "icon": "articles", "sections": [
+    {"name": ["文章与审核", "文章與審核", "Publishing"], "pages": [
+      {"id": "B01", "keys": ["articles", "blog-articles"], "name": ["文章管理", "文章管理", "Articles"], "kind": "table", "fields": ["标题", "摘要", "正文", "封面", "多图", "作者", "分类", "标签", "版本", "发布时间"], "filters": ["关键词", "作者", "分类树", "标签", "状态", "日期", "回收站"], "actions": ["新建", "预览", "自动保存", "送审", "历史恢复", "批量移类", "软删/恢复/永久删除"]},
+      {"id": "B02", "keys": ["reviews"], "name": ["审核中心", "審核中心", "Review center"], "kind": "table", "fields": ["稿件", "送审人", "版本差异", "原因", "历史"], "filters": ["待审", "已拒", "已发布", "已撤", "审核人"], "actions": ["拒审必填原因", "重提", "立即/定时发布", "撤稿", "批审"]},
+      {"id": "B03", "keys": ["comments"], "name": ["评论管理", "留言管理", "Comments"], "kind": "table", "fields": ["评论", "文章", "用户", "父回复", "举报", "时间"], "filters": ["文章", "用户", "状态"], "actions": ["回复", "通过", "驳回", "隐藏", "恢复"]}
+    ]},
+    {"name": ["分类与标签", "分類與標籤", "Taxonomy"], "pages": [
+      {"id": "B04", "keys": ["categories"], "name": ["分类管理", "分類管理", "Categories"], "kind": "tree", "fields": ["分类名", "上级", "说明", "状态", "排序", "引用数"], "filters": ["名称", "状态", "树分支"], "actions": ["新增子级", "展开", "移动", "回到顶级"]},
+      {"id": "B05", "keys": ["tags"], "name": ["标签管理", "標籤管理", "Tags"], "kind": "table", "fields": ["标签名", "标识", "说明", "状态", "文章数"], "filters": ["名称", "启停"], "actions": ["维护", "合并", "查看引用"]}
+    ]},
+    {"name": ["社区管理", "社群管理", "Community"], "pages": [
+      {"id": "B06", "keys": ["forum-boards"], "name": ["版块管理", "版面管理", "Boards"], "kind": "tree", "fields": ["分区", "版块", "上级", "版主", "可见范围", "排序"], "filters": ["分区", "版主", "状态"], "actions": ["维护", "授权", "移动", "锁定"]},
+      {"id": "B07", "keys": ["forum-topics"], "name": ["主题管理", "主題管理", "Topics"], "kind": "table", "fields": ["标题", "版块", "作者", "回复数", "最后活动", "状态"], "filters": ["版块", "作者", "置顶", "锁定", "时间"], "actions": ["置顶", "精华", "锁帖", "移动", "合并", "审核"]},
+      {"id": "B08", "keys": ["forum-replies"], "name": ["回复管理", "回覆管理", "Replies"], "kind": "table", "fields": ["楼层", "回复", "引用", "作者", "附件", "编辑历史"], "filters": ["主题", "用户", "状态"], "actions": ["查看上下文", "隐藏", "恢复", "审核"]},
+      {"id": "B09", "keys": ["forum-reports"], "name": ["举报处理", "檢舉處理", "Reports"], "kind": "table", "fields": ["举报对象", "证据", "原因", "提交人", "处理人"], "filters": ["版块", "原因", "进度"], "actions": ["受理", "驳回", "转处置", "结案"]},
+      {"id": "B10", "keys": ["forum-appeals"], "name": ["违规与申诉", "違規與申訴", "Appeals"], "kind": "table", "fields": ["违规记录", "处罚范围", "期限", "申诉材料", "复核结果"], "filters": ["用户", "类型", "有效期"], "actions": ["禁言", "封禁", "解除", "复核申诉"]}
+    ]}
+  ]},
+  {"name": ["用户与权限", "使用者與權限", "Users & access"], "icon": "@members", "sections": [
+    {"name": ["账号与分组", "帳號與分組", "Accounts"], "pages": [
+      {"id": "U01", "keys": ["@members"], "name": ["用户管理", "使用者管理", "User management"], "kind": "table", "fields": ["ID", "头像", "姓名", "登录标识", "角色", "分组", "组织/部门/岗位", "准入", "创建时间", "最近登录/IP"], "filters": ["姓名或 ID", "精确标识", "组织树", "角色", "状态", "日期"], "actions": ["建号及初始授权", "详情", "编辑", "任职", "重置密码", "设备", "强退", "跨页启禁", "导出", "撤后台身份"]},
+      {"id": "U02", "keys": ["user-groups"], "name": ["用户分组", "使用者分組", "User groups"], "kind": "table", "fields": ["分组名", "标识", "说明", "人数", "成员"], "filters": ["名称", "状态", "成员"], "actions": ["维护分组", "批量加入/移出"]}
+    ]},
+    {"name": ["访问控制", "存取控制", "Access control"], "pages": [
+      {"id": "U03", "keys": ["roles"], "name": ["角色管理", "角色管理", "Roles"], "kind": "table", "fields": ["角色名", "标识", "说明", "成员数", "能力集合"], "filters": ["名称", "内置/自定义"], "actions": ["新建", "复制", "编辑", "分配成员", "删除"]},
+      {"id": "U04", "keys": ["@permissions"], "name": ["权限管理", "權限管理", "Permissions"], "kind": "table", "fields": ["能力键", "模块", "页面", "按钮", "字段读写", "角色矩阵"], "filters": ["资源", "角色", "已授权", "变更类型"], "actions": ["勾选", "预览差异", "同步", "保存"]},
+      {"id": "U05", "keys": ["menus"], "name": ["菜单管理", "選單管理", "Menus"], "kind": "tree", "fields": ["树节点", "类型", "多语名", "图标", "路由", "父级", "排序", "显隐", "绑定能力"], "filters": ["名称", "类型", "启停"], "actions": ["同步", "增改", "拖动", "排序", "预览", "删除"]},
+      {"id": "U06", "keys": ["data-scopes"], "name": ["数据权限", "資料權限", "Data scopes"], "kind": "table", "fields": ["角色", "适用资源", "操作", "范围", "指定部门树"], "filters": ["角色", "组织", "资源"], "actions": ["选择全部/本人/本部门/含下级/指定/业务自定义，预览用户实际范围", "保存"]}
+    ]},
+    {"name": ["组织架构", "組織架構", "Organization"], "pages": [
+      {"id": "U07", "keys": ["@companies"], "name": ["组织管理", "組織管理", "Organizations"], "kind": "tree", "fields": ["组织名称", "编码", "负责人", "状态", "下属部门"], "filters": ["名称", "状态"], "actions": ["维护", "展开部门和岗位", "就地新增"]},
+      {"id": "U08", "keys": ["organization"], "name": ["部门管理", "部門管理", "Departments"], "kind": "tree", "fields": ["组织", "上级部门", "名称", "负责人", "排序", "人数"], "filters": ["组织", "关键词", "启停"], "actions": ["增加子部门", "移动", "排序", "停用", "删除"]},
+      {"id": "U09", "keys": ["@positions"], "name": ["岗位管理", "職位管理", "Positions"], "kind": "table", "fields": ["组织路径", "所属部门", "岗位名", "编码", "人数"], "filters": ["组织", "部门", "状态"], "actions": ["维护", "查看任职"]},
+      {"id": "U10", "keys": ["@assignments"], "name": ["成员任职", "成員任職", "Assignments"], "kind": "table", "fields": ["用户", "组织", "部门", "岗位", "主职/兼任"], "filters": ["姓名或 ID", "组织", "部门", "岗位"], "actions": ["三级联动", "分配", "调岗", "解除"]}
+    ]}
+  ]},
+  {"name": ["系统管理", "系統管理", "System"], "icon": "settings", "sections": [
+    {"name": ["系统设置", "系統設定", "Settings"], "pages": [
+      {"id": "S01", "keys": ["site-settings"], "name": ["网站设置", "網站設定", "Website"], "kind": "settings", "fields": ["站名", "描述", "Logo", "图标", "时区", "语言", "版权", "联系方式", "ICP备案", "公安备案", "SEO"], "filters": ["基本信息", "地区", "备案", "搜索"], "actions": ["选图", "预览", "保存", "恢复"]},
+      {"id": "S02", "keys": ["settings"], "name": ["后台外观", "後台外觀", "Appearance"], "kind": "settings", "fields": ["后台名称", "Logo", "品牌色", "登录背景", "水印", "默认布局"], "filters": ["登录页", "工作区"], "actions": ["实时预览", "发布", "还原"]},
+      {"id": "S03", "keys": ["security-settings"], "name": ["注册与安全", "註冊與安全", "Registration & security"], "kind": "settings", "fields": ["注册开关", "登录标识", "验证码", "限流", "密码策略", "会话期限", "维护模式"], "filters": ["注册", "登录", "安全", "维护"], "actions": ["保存前显示影响"]},
+      {"id": "S04", "keys": ["storage-settings"], "name": ["上传与存储", "上傳與儲存", "Storage"], "kind": "settings", "fields": ["磁盘", "路径", "允许类型", "大小", "访问级别", "端点", "桶", "密钥"], "filters": ["本地", "S3 兼容"], "actions": ["测试读写", "保存"]},
+      {"id": "S05", "keys": ["message-settings"], "name": ["邮件与短信", "郵件與簡訊", "Mail & SMS"], "kind": "settings", "fields": ["渠道", "主机", "端口", "发件人", "签名", "模板", "凭据"], "filters": ["邮件", "短信", "服务商"], "actions": ["测试发送", "启停", "保存"]},
+      {"id": "S06", "keys": ["parameters"], "name": ["参数配置", "參數設定", "Parameters"], "kind": "settings", "fields": ["键", "名称", "类型", "值", "默认值", "说明", "作用域"], "filters": ["分组", "关键词", "是否覆盖"], "actions": ["修改", "重置", "对比"]}
+    ]},
+    {"name": ["数据字典", "資料字典", "Dictionaries"], "pages": [
+      {"id": "S07", "keys": ["dictionary-types"], "name": ["字典类型", "字典類型", "Dictionary types"], "kind": "table", "fields": ["类型标识", "多语名称", "说明", "状态", "引用数"], "filters": ["关键词", "状态"], "actions": ["维护", "进入项目", "刷新缓存"]},
+      {"id": "S08", "keys": ["dictionary-items"], "name": ["字典项目", "字典項目", "Dictionary entries"], "kind": "table", "fields": ["所属类型", "值", "多语标签", "颜色", "排序", "启用"], "filters": ["类型", "关键词", "状态"], "actions": ["维护", "拖动", "启停"]}
+    ]},
+    {"name": ["文件管理", "檔案管理", "Files"], "pages": [
+      {"id": "S09", "keys": ["media"], "name": ["媒体库", "媒體庫", "Media library"], "kind": "table", "fields": ["目录", "缩略图", "名称", "类型", "尺寸", "大小", "上传者", "引用", "时间"], "filters": ["目录", "文件名", "类型", "日期", "上传者"], "actions": ["建目录", "拖放上传", "预览", "裁剪", "移动", "单多选", "下载", "临时链接", "批删"]}
+    ]},
+    {"name": ["消息与协作", "訊息與協作", "Communication"], "pages": [
+      {"id": "S10", "keys": ["announcements"], "name": ["系统公告", "系統公告", "Announcements"], "kind": "table", "fields": ["标题", "正文", "受众", "置顶", "发布时间", "有效期"], "filters": ["草稿/已发/已撤", "时间"], "actions": ["编辑", "预览受众", "发布", "撤回"]},
+      {"id": "S11", "keys": ["message-templates"], "name": ["消息模板", "訊息範本", "Templates"], "kind": "table", "fields": ["模板键", "语言", "渠道", "标题", "变量", "正文", "版本"], "filters": ["渠道", "语言", "启停"], "actions": ["维护", "变量预览", "试发", "发布"]},
+      {"id": "S12", "keys": ["send-message"], "name": ["发送消息", "傳送訊息", "Send message"], "kind": "form", "fields": ["模板", "变量", "接收用户/组织/角色", "渠道", "计划时间"], "filters": ["受众", "内容", "发送方式"], "actions": ["预览去重人数", "试发", "确认", "取消计划"]},
+      {"id": "S13", "keys": ["deliveries"], "name": ["发送记录", "傳送記錄", "Delivery history"], "kind": "table", "fields": ["批次", "接收人", "渠道", "状态", "失败原因", "尝试次数"], "filters": ["时间", "模板", "状态"], "actions": ["查看明细", "重试失败项"]},
+      {"id": "S14", "keys": ["team-tasks"], "name": ["团队待办", "團隊待辦", "Team tasks"], "kind": "table", "fields": ["标题", "正文", "负责人", "期限", "优先级", "完成情况"], "filters": ["派发人", "负责人", "状态", "逾期"], "actions": ["派发", "改派", "催办", "撤销", "查看结果"]}
+    ]},
+    {"name": ["数据交换", "資料交換", "Data exchange"], "pages": [
+      {"id": "S15", "keys": ["transfers"], "name": ["导入导出任务", "匯入匯出任務", "Imports & exports"], "kind": "table", "fields": ["资源", "方向", "格式", "提交人", "进度", "成功/失败数", "文件有效期"], "filters": ["资源", "时间", "状态"], "actions": ["模板下载", "校验预览", "启动", "取消", "重试", "下载结果与失败清单"]}
+    ]}
+  ]},
+  {"name": ["日志审计", "稽核日誌", "Audit"], "icon": "audit", "sections": [
+    {"name": ["访问与变更", "存取與變更", "Access & changes"], "pages": [
+      {"id": "J01", "keys": ["@logins"], "name": ["登录日志", "登入日誌", "Sign-in log"], "kind": "table", "fields": ["账号", "时间", "IP", "设备", "登录渠道", "成功/失败", "退出"], "filters": ["用户", "时间", "结果", "渠道"], "actions": ["查看详情", "关联会话"]},
+      {"id": "J02", "keys": ["audit"], "name": ["操作日志", "操作日誌", "Activity log"], "kind": "table", "fields": ["操作者", "资源", "目标", "动作", "前后值", "结果", "请求号"], "filters": ["用户", "模块", "时间", "结果"], "actions": ["查看脱敏差异", "关联目标", "授权导出"]}
+    ]},
+    {"name": ["风险与故障", "風險與故障", "Risk & errors"], "pages": [
+      {"id": "J03", "keys": ["security-events"], "name": ["安全事件", "安全事件", "Security events"], "kind": "table", "fields": ["风险类型", "等级", "主体", "时间", "来源", "处置结果"], "filters": ["风险", "等级", "处理状态"], "actions": ["查看", "确认", "记录处置"]},
+      {"id": "J04", "keys": ["exceptions"], "name": ["异常日志", "例外日誌", "Exceptions"], "kind": "table", "fields": ["异常摘要", "频次", "首末发生时间", "请求号", "环境"], "filters": ["时间", "模块", "类型"], "actions": ["聚合", "查看脱敏上下文", "标记处理"]}
+    ]}
+  ]},
+  {"name": ["系统监控", "系統監控", "Monitoring"], "icon": "@system", "sections": [
+    {"name": ["用户会话", "使用者工作階段", "Sessions"], "pages": [
+      {"id": "M01", "keys": ["sessions"], "name": ["在线用户", "線上使用者", "Online users"], "kind": "table", "fields": ["用户", "设备", "IP", "最近活动", "会话状态"], "filters": ["组织", "用户", "活跃时间"], "actions": ["查看", "逐台或全部强退"]}
+    ]},
+    {"name": ["后台任务", "背景工作", "Background work"], "pages": [
+      {"id": "M02", "keys": ["@queue"], "name": ["队列监控", "佇列監控", "Queue monitor"], "kind": "monitor", "fields": ["连接", "队列", "积压", "吞吐", "等待", "Worker 心跳"], "filters": ["连接", "队列", "时段"], "actions": ["刷新", "查看失败", "跳转批次"]},
+      {"id": "M03", "keys": ["@failures"], "name": ["失败任务", "失敗任務", "Failed jobs"], "kind": "table", "fields": ["作业", "队列", "失败时间", "次数", "异常摘要"], "filters": ["队列", "时间", "作业"], "actions": ["详情", "单项/批量重试", "清理"]},
+      {"id": "M04", "keys": ["@batches"], "name": ["批次管理", "批次管理", "Job batches"], "kind": "table", "fields": ["批次", "总量", "进度", "失败", "取消时间"], "filters": ["名称", "状态", "时间"], "actions": ["详情", "取消", "重试失败项"]},
+      {"id": "M05", "keys": ["@schedule"], "name": ["定时任务", "排程任務", "Scheduled tasks"], "kind": "table", "fields": ["计划名", "周期", "时区", "上次结果", "下次运行", "锁状态"], "filters": ["任务", "状态"], "actions": ["查看历史", "授权触发已登记任务"]}
+    ]},
+    {"name": ["运行环境", "執行環境", "Runtime"], "pages": [
+      {"id": "M06", "keys": ["@cache"], "name": ["缓存状态", "快取狀態", "Cache status"], "kind": "monitor", "fields": ["存储", "可用性", "延迟", "命中指标", "配置与路由缓存"], "filters": ["存储", "缓存类型"], "actions": ["检测", "刷新", "失效已登记范围"]},
+      {"id": "M07", "keys": ["@system"], "name": ["系统信息", "系統資訊", "System information"], "kind": "monitor", "fields": ["应用", "框架", "构建", "系统版本", "扩展", "运行时长"], "filters": ["版本", "环境", "依赖"], "actions": ["刷新", "复制脱敏诊断"]},
+      {"id": "M08", "keys": ["@health"], "name": ["服务状态", "服務狀態", "Service health"], "kind": "monitor", "fields": ["服务", "健康度", "响应时间", "最近检查", "指标趋势"], "filters": ["服务", "状态", "时段"], "actions": ["重检", "查看错误和授权扩展入口"]}
+    ]}
+  ]},
+  {"name": ["开发工具", "開發工具", "Developer tools"], "icon": "@routes", "sections": [
+    {"name": ["资源开发", "資源開發", "Resources"], "pages": [
+      {"id": "T01", "keys": ["generator"], "name": ["CRUD 生成器", "CRUD 產生器", "CRUD generator"], "kind": "form", "fields": ["模型", "连接", "表", "字段映射", "关系", "权限", "生成路径"], "filters": ["模型", "资源", "预览差异"], "actions": ["生成预览", "下载", "复制 CLI"]},
+      {"id": "T02", "keys": ["schema"], "name": ["数据表结构", "資料表結構", "Database schema"], "kind": "table", "fields": ["表", "列", "类型", "默认值", "索引", "外键", "注释"], "filters": ["连接", "表名", "字段"], "actions": ["查看结构", "带入生成器"]}
+    ]},
+    {"name": ["接口管理", "介面管理", "API"], "pages": [
+      {"id": "T03", "keys": ["@routes"], "name": ["路由查看", "路由檢視", "Routes"], "kind": "table", "fields": ["方法", "URI", "名称", "中间件", "处理器"], "filters": ["方法", "路径", "模块"], "actions": ["查看", "复制", "转接口文档"]},
+      {"id": "T04", "keys": ["api-docs"], "name": ["接口文档", "介面文件", "API docs"], "kind": "table", "fields": ["端点", "参数", "授权", "请求响应", "错误示例"], "filters": ["资源", "方法", "版本"], "actions": ["查看", "导出 OpenAPI", "生成类型"]},
+      {"id": "T05", "keys": ["api-console"], "name": ["接口调试", "介面測試", "API console"], "kind": "form", "fields": ["已登记端点", "参数", "请求体", "响应", "耗时"], "filters": ["环境", "资源", "方法"], "actions": ["校验", "发送", "复制脱敏示例"]}
+    ]},
+    {"name": ["扩展管理", "擴充管理", "Extensions"], "pages": [
+      {"id": "T06", "keys": ["@packages"], "name": ["扩展清单", "擴充清單", "Packages"], "kind": "table", "fields": ["包名", "版本", "依赖", "启用状态", "服务配置"], "filters": ["名称", "类型", "状态"], "actions": ["详情", "配置", "连通检查", "查看安装/停用说明"]},
+      {"id": "T07", "keys": ["features"], "name": ["功能开关", "功能開關", "Feature flags"], "kind": "table", "fields": ["开关键", "说明", "默认值", "当前值", "影响范围"], "filters": ["分组", "状态"], "actions": ["预览影响", "切换", "恢复默认"]}
+    ]}
+  ]}
+]

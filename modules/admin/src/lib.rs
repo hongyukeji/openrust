@@ -8,6 +8,7 @@ use openrust::{
 use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
+mod catalog;
 mod heartbeat;
 mod history;
 mod inspection;
@@ -84,6 +85,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(panel::api_group(), |router| {
         role_api::routes(router);
         inspection::routes(router);
+        catalog::routes(router);
         media::routes(router);
         organization::routes(router);
         router

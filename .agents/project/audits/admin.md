@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 标准页面框架与工作台首批填充
+
+56 项共用页面清单，已接入项保留业务地址，未接入项按编号进入禁用操作的独立框架。工作台按审计权限显示本人最近成功登录，数据概览按全部或本人最近 20 条审计记录统计事件，可展开同一批明细。未覆盖全历史、组织筛选和日期对比；框架字段、动作仍为简体中文。
+
+格式、严格 Clippy、前端构建、`module-admin --all-features`（34 通过、3 忽略）、`admin,blog,forum` 制品的 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过。检查目录和单页、未知编号、撤权、U02 刷新及 W02 统计。18889 定制站副本 Chromium 1440/390 验证 M05 框架、W02 跳转、作者不可见。18888 沿用旧后端，同步 UI `app-BHKOknUd.js`，U02 返回 200，28 张表逐行一致；新目录 API 仅在新版产品验证。
+
 ## 2026-12-19 完整菜单预览
 
 菜单管理权限开启「全部菜单」与侧栏标准目录，实际链接从当前授权导航绑定，未接入项只读预览。`admin,blog,forum` 生产制品通过 `tests/admin_install.py --database-queue --browser --module blog --module forum`，Chromium 检查 7 个一级菜单、21 个目录、56 个标准入口，检索 M02 后进入队列监控。18889 定制站副本实测 1440px 和 390px，检索未接入的 M05、查看说明、跳转用户管理，普通作者无完整目录。备份后替换 18888 定制站，`/admin?menu=all` 返回 200，入口资源 `app-CH2VypS2.js`，28 张表逐行一致。定制站沿用原后端，目录数量不代表全部业务功能已上线。

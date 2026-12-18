@@ -17,3 +17,9 @@
 .catalog-map button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;color:inherit;background:none;border:none;width:100%;padding:7px 8px;cursor:pointer;border-radius:6px;font:inherit}
 .catalog-map button:hover,.catalog-map button:focus-visible{background:#1677ff14;color:var(--accent,#1677ff)}
 @media(max-width:680px){.catalog-map{columns:1}.catalog-map button{min-height:42px}}
+.page-frame{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.page-frame .frame-actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:16px}
+.page-frame .frame-actions button{height:auto;white-space:normal;max-width:100%}
+.page-frame .frame-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:18px}
+.page-frame .frame-fields input{margin-top:6px}
+.page-frame .ant-space-item{max-width:100%}

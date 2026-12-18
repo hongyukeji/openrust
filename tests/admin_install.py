@@ -217,6 +217,12 @@ def run(root, args):
             login = json.loads(request(api + 'login', 200, credentials, token))['data']
         assert login['allowed'] and login['csrf_token'] != token
         assert json.loads(request(api + 'me'))['data']['id'] == 1
+        directory = api + 'dashboard/pages'
+        pages = {item['id']:item for item in json.loads(request(directory))['data']}
+        assert len(pages)==56 and pages['W01']['connected'] and pages['W01']['target']==''
+        assert pages['M02']['target']=='@queue' and pages['U01']['target']=='@members'
+        assert json.loads(request(directory+'/U02'))['data']==pages['U02']
+        request(directory+'/unknown',404)
         if args.page:
             page = request('/admin/briefing', 404 if args.api_only else 200)
             if not args.api_only:
@@ -354,6 +360,13 @@ def run(root, args):
                 expect(catalog.locator('section')).to_have_count(7)
                 expect(catalog.locator('h4')).to_have_count(21)
                 expect(catalog.locator('button')).to_have_count(56)
+                catalog.locator('[data-page="U02"]').click()
+                expect(page.locator('[data-frame="U02"]')).to_be_visible()
+                page.reload()
+                expect(page.locator('[data-frame="U02"] .frame-actions button').first).to_be_disabled()
+                page.goto(base+'/admin?tab=page-W02')
+                expect(page.locator('.activity-widget')).to_contain_text('Latest records')
+                page.get_by_role('button',name='All menus',exact=True).click()
                 page.locator('.catalog-tools input').fill('M02')
                 expect(catalog.locator('button')).to_have_count(1)
                 catalog.locator('[data-page="M02"]').click()
@@ -463,6 +476,13 @@ def run(root, args):
                 server.wait(timeout=180)
             except subprocess.TimeoutExpired:
                 pass
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.queue.view'")
+        assert not json.loads(request(directory+'/M02'))['data']['connected']
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.menus.manage'")
+        request(directory,403)
+        request(directory+'/M02',403)
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)

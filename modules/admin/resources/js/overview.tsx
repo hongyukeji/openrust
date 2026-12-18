@@ -46,7 +46,42 @@ function Breakdown({parts,path,scope,navigate}:{parts:Part[];path:string}&Pick<P
     </div></>
 }
 
-export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites,abilities}:Props & {statsOnly:boolean;favorites:string[];abilities:string[]}) {
+function ActivityWidget({request,navigation,user,statsOnly,link}:Pick<Props,'request'|'navigation'|'link'>&{user:number;statsOnly:boolean}){
+    const [rows,setRows]=useState<Entry[]>()
+    const [updated,setUpdated]=useState<Date>()
+    const [error,setError]=useState('')
+    const [attempt,retry]=useState(0)
+    const [mine,setMine]=useState(false)
+    const [event,selectEvent]=useState('')
+    const cn=language.startsWith('zh')
+    useEffect(()=>{
+        let active=true
+        setRows(undefined);setError('');setUpdated(undefined);selectEvent('')
+        const params=new URLSearchParams()
+        if(!statsOnly||mine)params.set('actor',String(user))
+        if(!statsOnly)params.set('event','admin.api.login')
+        request<{items:Entry[]}>(`audit?${params}`).then(({data})=>{
+            if(active){setRows(data.items);setUpdated(new Date())}
+        }).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[attempt,mine,user,statsOnly])
+    const login=rows?.find(r=>r.status>=200&&r.status<300)
+    const counts=new Map<string,number>()
+    for(const row of rows??[])counts.set(row.event,(counts.get(row.event)??0)+1)
+    const ranking=[...counts].sort((a,b)=>b[1]-a[1])
+    return <Card className="activity-widget" title={statsOnly?(cn?'近期操作排行':'Recent activity by event'):(cn?'最近成功登录':'Last successful login')} extra={<Button type="text" icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>retry(n=>n+1)}/> }>
+        {statsOnly&&<Segmented value={mine?'mine':'all'} options={[{label:ui.all,value:'all'},{label:cn?'我的':'Mine',value:'mine'}]} onChange={v=>setMine(v==='mine')}/>}
+        {error?<Alert type="error" title={error}/>:!rows?<Skeleton active/>:!statsOnly?<Space wrap>
+            <strong>{login?new Date(login.created_at).toLocaleString(language):'—'}</strong><a href={link('@recent')}>{ui.recent}</a>
+        </Space>:!rows.length?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>:<>
+            <p><small>{cn?'最近记录数':'Latest records'}: {rows.length} · {updated?.toLocaleString(language)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small></p>
+            {ranking.map(([key,count])=><div key={key}><Button type={event===key?'primary':'link'} onClick={()=>selectEvent(event===key?'':key)}>{eventTitle(key,navigation)} · {count}</Button><Progress percent={100*count/rows.length} showInfo={false}/></div>)}
+            {event&&rows.filter(r=>r.event===event).map(r=><p key={r.id}><Tag>{r.status}</Tag>{new Date(r.created_at).toLocaleString(language)} · {r.actor??moduleText.anonymous}</p>)}
+        </>}
+    </Card>
+}
+
+export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites,abilities,user}:Props & {statsOnly:boolean;favorites:string[];abilities:string[];user:number}) {
     const personalTasks=navigation.find(item=>item.personal_tasks)
     const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
         ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
@@ -144,6 +179,7 @@ export function Overview({navigation,name,request,link,inbox,reload,scope,naviga
         {!loading&&!error&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
         {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
+            {has('audit')&&<ActivityWidget key={version} user={user} request={request} navigation={navigation} statsOnly={statsOnly} link={link}/>}
             {!statsOnly&&personalTasks&&<TaskCard label={personalTasks.label} abilities={abilities} request={request} url={link(personalTasks.resource)} changed={()=>setVersion(v=>v+1)}/>}
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}

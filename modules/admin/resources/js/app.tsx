@@ -1,5 +1,5 @@
 import { MenuEditor } from './menu-editor'
-import {resolveCatalog,useCatalog} from './catalog'
+import {PageFrame,pagePanels,pageSlots,resolveCatalog,useCatalog} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -32,7 +32,7 @@ type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: 
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 const tab = '@'+new URLSearchParams(location.search).get('tab')
-const initialResource = panels[tab] === root.dataset.resource ? tab : root.dataset.resource!
+const initialResource = (panels[tab]??pagePanels[tab]) === root.dataset.resource ? tab : root.dataset.resource!
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; password_update?:string; challenge?: string }
 let csrf = ''
 
@@ -519,7 +519,7 @@ const homeTab = '@home'
 const localeQuery = root.dataset.localeKey && root.dataset.locale
     ? '?' + new URLSearchParams([[root.dataset.localeKey,root.dataset.locale]]) : ''
 function pageUrl(key:string):string {
-    const path=panels[key]??key
+    const path=panels[key]??pagePanels[key]??key
     const query=new URLSearchParams(localeQuery)
     if(key.startsWith('@'))query.set('tab',key.slice(1))
     return adminHome+(path?`/${encodeURIComponent(path)}`:'')+(query.size?'?'+query:'')
@@ -904,7 +904,20 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         window.addEventListener('popstate',restore)
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
-    const navigation=navigationFor(menus??[],abilities??[],passwordPath)
+    const live=navigationFor(menus??[],abilities??[],passwordPath)
+    const catalog=useCatalog()
+    const full=abilities?.includes('admin.menus.manage')===true
+    const home={resource:'',label:nav.consoleLabel}
+    const directory=full?resolveCatalog([home,...live]):[]
+    const slots=pageSlots(directory)
+    const slot=slots.find(p=>(p.item?.resource??p.key)===resource||p.key===resource)
+    const target=slot?.key===resource?slot.item?.resource:undefined
+    React.useLayoutEffect(()=>{
+        if(target===undefined)return
+        history.replaceState({adminPage:target},'',pageUrl(target))
+        setResource(target)
+    },[target])
+    const navigation=[...live,...slots.filter(p=>!p.item).map((p):MenuItem=>({resource:p.key,label:p.label,group:p.group}))]
     function navigate(key:string,target?:string){
         // 独立编辑页交给浏览器处理未保存内容的离开确认。
         if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
@@ -929,12 +942,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
     const accountItems=navigation.filter(item=>item.personal&&!['@profile','@password','@preferences','notifications'].includes(item.resource))
-    const catalog=useCatalog()
-    const full=abilities?.includes('admin.menus.manage')===true
-    const home={resource:'',label:nav.consoleLabel}
-    const directory=full?resolveCatalog([home,...navigation]):[]
-    const placed=new Map<string,string>()
-    for(const g of directory)for(const s of g.sections)for(const p of s.pages)if(p.item)placed.set(p.item.resource,g.name)
+    const placed=new Map(slots.map(p=>[p.item?.resource??p.key,p.group]))
     const activeGroup=placed.get(resource)??(current?.personal?text.home:current?.group??text.home)
     const [expanded,setExpanded]=useState<string[]>([])
     React.useLayoutEffect(()=>{
@@ -955,7 +963,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         groups.delete(g.name)
         const first=g.sections.flatMap(s=>s.pages).find(p=>p.item)?.item??extra[0]
         const sections=g.sections.map(s=>({type:'group' as const,key:`section:${g.name}:${s.name}`,label:s.name,children:s.pages.map(p=>p.item?link(p.item):{
-            key:`preview:${p.id}`,label:<span className="catalog-planned"><span>{p.label}</span><small>{catalog.pending}</small></span>,onClick:()=>catalog.setPreview(p),
+            key:p.key,label:<a href={pageUrl(p.key)} className="catalog-planned"><span>{p.label}</span><small>{catalog.pending}</small></a>,
         })}))
         return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...extra.map(link)]}
     })
@@ -983,7 +991,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top&&full&&catalog.trigger(true)}
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
-                ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
+                ...(activeGroup!==text.home ? [{title:activeGroup}] : []), ...(slot&&resource ? [{title:slot.section}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
                     <AccountMenu user={profile} passwordPath={passwordPath} items={accountItems}/>
@@ -991,7 +999,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             </header>
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
-            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+            {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
@@ -1003,7 +1012,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
-                menus && abilities && user!==undefined ? <Overview abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
+                menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
         </div>
     </Layout>
