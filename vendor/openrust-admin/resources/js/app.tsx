@@ -1,7 +1,7 @@
 import { MenuEditor } from './menu-editor'
 import { nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
-import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Editor, Preview } from './editor'
@@ -257,7 +257,7 @@ function SignOut() {
 
 type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
 
-function Profile({user,refresh,metadata,inline=false}:{inline?:boolean;user?:Account;refresh:()=>void;metadata:PermissionLabels}) {
+function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}) {
     const { message } = App.useApp()
     const [account, setAccount] = useState<Account>()
     const [abilities, setAbilities] = useState<string[]>([])
@@ -276,8 +276,7 @@ function Profile({user,refresh,metadata,inline=false}:{inline?:boolean;user?:Acc
         setBusy(true)
         try {
             await request('me/profile', 'PATCH', {name})
-            if(inline) await open()
-            else setAccount(undefined)
+            await open()
             refresh()
             message.success(rowText.success)
         } catch (e) {
@@ -285,7 +284,7 @@ function Profile({user,refresh,metadata,inline=false}:{inline?:boolean;user?:Acc
             else message.error((e as Error).message)
         } finally { setBusy(false) }
     }
-    useEffect(()=>{if(inline)open()},[inline])
+    useEffect(()=>{open()},[])
     const content=account ? <>
 
                 <div className="account-header"><Avatar size={52}>{account.name[0]}</Avatar><div><strong>{account.name}</strong><small>{account.email}</small></div></div>
@@ -300,21 +299,21 @@ function Profile({user,refresh,metadata,inline=false}:{inline?:boolean;user?:Acc
                     <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 </Form> : <Alert type="info" title={account.name} description={notice.profileSettings}/>}
             </> : null
-    if(inline)return <Card loading={busy&&!account} title={nav.profile}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
-    return <>
-        <Dropdown trigger={['click']} menu={{items:[
-            {key:'profile',icon:<UserOutlined/>,label:text.profile,onClick:open},
-            {type:'divider'},
-            {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
-                try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
-            }},
-        ]}}><Button className="personal" type="text" loading={!account&&busy} aria-label={text.profile}>
-            <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
-        </Button></Dropdown>
-        <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
-            {content}
-        </Drawer>
-    </>
+    return <Card loading={busy&&!account} title={nav.profile}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
+}
+
+function AccountMenu({user}:{user?:Account}) {
+    const {message}=App.useApp()
+    return <Dropdown trigger={['click']} menu={{items:[
+        {key:'profile',icon:<UserOutlined/>,label:<a href={pageUrl('@profile')}>{text.profile}</a>},
+        {key:'preferences',icon:<SettingOutlined/>,label:<a href={pageUrl('@preferences')}>{nav.preferences}</a>},
+        {type:'divider'},
+        {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
+            try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
+        }},
+    ]}}><Button className="personal" type="text" aria-label={text.profile}>
+        <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
+    </Button></Dropdown>
 }
 
 function Admin({prefs}:{prefs:PreferencesState}) {
@@ -698,9 +697,11 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
     const navigation=navigationFor(menus??[],abilities??[])
     const current=navigation.find(item=>item.resource===resource)
     const inspector=inspectors.find(i=>i.resource===resource)
-    const activeGroup=current?.group??text.home
+    const personal=(key:string)=>key==='@profile'||key==='@preferences'
+    const activeGroup=personal(resource)?text.home:current?.group??text.home
     const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
     for(const item of navigation){
+        if(personal(item.resource))continue
         const group=item.group??nav.content
         if(!groups.has(group))groups.set(group,[])
         groups.get(group)!.push(item)
@@ -728,7 +729,7 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} localeKey={root.dataset.localeKey??''}/>
-                    <Profile user={profile} refresh={fetchAccount} metadata={metadata}/>
+                    <AccountMenu user={profile}/>
                 </div>
             </header>
             <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}</div>
@@ -741,7 +742,7 @@ function Dashboard({prefs}:{prefs:PreferencesState}) {
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
-                resource === '@profile' ? <Profile inline user={profile} refresh={fetchAccount} metadata={metadata}/> :
+                resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource && resource!=='@overview' ? <Spin/> :

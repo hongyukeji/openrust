@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 个人中心入口调整
+
+按用户意见将个人中心和界面偏好移入右上角账号下拉菜单，保留原网址、标签及菜单搜索。生产构建通过。Chromium 在 1400px 和 390px 分别从头像进入资料页和偏好页，桌面侧栏及移动抽屉均无个人中心分组。更新 `18888` 后复验右上角三个菜单项及资料页跳转。
+
 ## 2026-12-18 现场整改第三轮：恢复原稿、菜单树和运行信息
 
 从 `b82cbc955` 接续，恢复[原始功能树及线框](../plans/admin-design.md)。复用 Ant Design Tree、ProTable 和运行时 `Application::routes()`、`package_manifest()`。`dashboard/system`、`dashboard/routes`、`dashboard/packages` 独立检查 Gate。受限管理账号三项均返回 403，路由响应没有处理器和中间件。菜单树保存仍使用 `PUT /menus` 的一级分组契约，派生页面和检查工具由前端根据能力生成。
