@@ -79,12 +79,14 @@ export function Operations({kind,request,control,abilities}:{kind:'queue'|'sched
         finally {reload(n=>n+1)}
     }
     const action=localPaused?t.resume:t.pause
-    return <Card title={t[kind]} extra={<Space>
-        {control&&(state?.pausable||state?.controllable)&&<Popconfirm title={action+' · '+t[kind]} description={kind==='queue'?`${state.connection} / ${state.queue}`:t.scheduler} onConfirm={()=>change()}>
-            <Button danger={!localPaused} disabled={busy}>{action}</Button></Popconfirm>}
-        <Button icon={<ReloadOutlined/>} loading={busy} aria-label={text.refresh} onClick={()=>{setError('');reload(n=>n+1)}}/>
-    </Space>}>
+    return <Card aria-label={t[kind]}>
         <Space orientation="vertical" size="middle" style={{width:'100%'}}>
+            <Space wrap>
+                <Switch size="small" aria-label={t.auto} checked={auto} onChange={setAuto}/>{t.auto}
+                {control&&(state?.pausable||state?.controllable)&&<Popconfirm title={action+' · '+t[kind]} description={kind==='queue'?`${state.connection} / ${state.queue}`:t.scheduler} onConfirm={()=>change()}>
+                    <Button danger={!localPaused} disabled={busy}>{action}</Button></Popconfirm>}
+                <Button icon={<ReloadOutlined/>} loading={busy} aria-label={text.refresh} onClick={()=>{setError('');reload(n=>n+1)}}/>
+            </Space>
             {error&&<Alert type="error" title={error}/>}
             {notice&&<Alert type="success" title={notice}/>}
             {kind==='queue'&&<Space wrap>
@@ -93,7 +95,6 @@ export function Operations({kind,request,control,abilities}:{kind:'queue'|'sched
                 {abilities.includes('admin.workers.restart')&&<Popconfirm title={w.restart} description={w.restartHint} onConfirm={()=>change('restart')}><Button disabled={busy||!state}>{w.restart}</Button></Popconfirm>}
                 {(['failures','batches'] as const).map(k=>abilities.includes(`admin.${k}.view`)&&<Button key={k} href={`?tab=${k}`}>{w[k]}</Button>)}
             </Space>}
-            <Space><Switch size="small" aria-label={t.auto} checked={auto} onChange={setAuto}/>{t.auto}</Space>
             {state&&<>
                 {state.global_paused&&<Alert type="warning" title={t.global} description={`${t.local} · ${localPaused?t.paused:t.ready} — ${t.scope}`}/>}
                 {beat&&<Descriptions bordered column={{xs:1,md:2}} items={[

@@ -69,7 +69,7 @@ export function Roles({ abilities, request, metadata, matrix=false }: { abilitie
     }
     return <>
         {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false}
-            headerTitle={listTitles.matrix} scroll={{x:'max-content'}}
+            aria-label={listTitles.matrix} scroll={{x:'max-content'}}
             request={async()=>({data:(await request<Role[]>('roles')).data,success:true})}
             onRequestError={e=>message.error(e.message)}
             columns={[
@@ -79,7 +79,7 @@ export function Roles({ abilities, request, metadata, matrix=false }: { abilitie
                     return {title:<span title={key}>{group||'OpenRust Admin'}<br/>{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
                 }),
             ]}/> : <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
-            headerTitle={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
+            aria-label={canEdit ? listTitles.roles : listTitles.users} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
             request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
             columns={[
@@ -268,7 +268,7 @@ export function MemberDirectory({request,download}:{request:Request;download:(id
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
-            headerTitle={listTitles.users}
+            aria-label={listTitles.users}
             rowSelection={canSuspend||canExport||checked.length?{
                 preserveSelectedRowKeys:true,selectedRowKeys:checked,
                 getCheckboxProps:row=>({disabled:saving||!(row.can_suspend||row.can_export)}),

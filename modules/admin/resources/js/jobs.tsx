@@ -55,11 +55,12 @@ export function Jobs({kind,abilities,request}:{kind:'failures'|'batches';abiliti
     }
     const status=(row:Job)=>row.cancelled_at?w.cancelled:row.finished_at?w.finished:w.running
     const items=data?.items.filter(row=>[...Object.values(row),failures?'':status(row),dateTime(row.created_at)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
-    return <Card title={w[kind]} extra={<Button aria-label={text.refresh} loading={busy} icon={<ReloadOutlined/>} onClick={()=>{setError('');reload(n=>n+1)}}/>}>
+    return <Card aria-label={w[kind]}>
         <Space orientation="vertical" size="middle" style={{width:'100%'}}>
             {error&&<Alert type="error" title={error}/>}
             {receipt&&<Alert closable type={receipt.items.every(x=>['queued','deleted','cancelled'].includes(x.status))?'success':'warning'} title={w.result} description={<div style={{maxHeight:150,overflow:'auto'}}>{receipt.items.map(x=><div key={x.id}><code>{x.id}</code> · {x.status}</div>)}</div>}/>}
             <Space wrap><Input allowClear placeholder={w.filter} value={search} onChange={e=>{setSearch(e.target.value);select([])}} prefix={<SearchOutlined/>}/>
+                <Button aria-label={text.refresh} loading={busy} icon={<ReloadOutlined/>} onClick={()=>{setError('');reload(n=>n+1)}}/>
                 {failures&&selection.length>0&&<>{selection.length}{action('retry',selection)}{action('delete',selection)}</>}
             </Space>
             <Table<Job> loading={busy} rowKey="id" size="middle" pagination={false} scroll={{x:850}} dataSource={items} rowSelection={failures&&(can('retry')||can('delete'))?{selectedRowKeys:selection,onChange:select}:undefined} columns={[

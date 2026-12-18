@@ -237,7 +237,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         </Popconfirm>}
     </Space> })
     return <>
-        <ProTable<Row> className="resource-grid" headerTitle={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+        <ProTable<Row> className="resource-grid" aria-label={title} rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
@@ -653,7 +653,7 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
         } finally { setLoading(false) }
     }
     useEffect(() => { load([]) }, [event,actor])
-    return <Card title={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
+    return <Card aria-label={resource==='@recent'?ui.recent:undefined}><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
         {resource!=='@recent'&&<Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>}
     </Space>
@@ -701,7 +701,7 @@ function Media({abilities}:{abilities:string[]}) {
     }
     if (!abilities.includes('admin.media.view')) return <Alert type="warning" title={directoryLabels.noAccess}/>
     return <ProTable<Attachment> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle={listTitles.files} onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} aria-label={listTitles.files} onRequestError={e => message.error(e.message)}
         request={async ({current}) => {
             const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
             return {data:result.data,total:result.meta?.total,success:true}
@@ -748,7 +748,7 @@ function Inbox({refresh}:{refresh:()=>void}) {
         finally { setBusy(false) }
     }
     return <ProTable<Notice> rowKey="id" actionRef={table} search={false} pagination={{pageSize:20,showSizeChanger:false}}
-        scroll={{x:'max-content'}} headerTitle={listTitles.messages} onRequestError={e => message.error(e.message)}
+        scroll={{x:'max-content'}} aria-label={listTitles.messages} onRequestError={e => message.error(e.message)}
         params={{unread:Number(unread)}} request={async ({current,unread}) => {
             const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
             return {data:result.data,total:result.meta?.total,success:true}
