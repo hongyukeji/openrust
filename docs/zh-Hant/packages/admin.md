@@ -45,6 +45,8 @@ cargo build --locked
 
 「使用者分組」與使用者管理共用 `admin.users.manage`。執行 `./artisan migrate` 後，向 `POST /roles/groups` 提交 `{"name":"編輯部","code":"editors","enabled":true}`，可附加 `description`。識別碼僅接受 1～64 位英文字母、數字、底線或短橫線，統一儲存為小寫。用 `GET /roles/groups` 查看人數，向 `/roles/groups/{record}` 傳送 `PUT` 更新或 `DELETE` 刪除空組。查詢組內成員與候選人用 `GET /roles/groups/{record}/members` 與 `GET /roles/groups/{record}/candidates`，支援 `search`、`page` 和 `per_page`。向成員位址傳送 `PUT` 加入或 `DELETE` 移出，本文 `{"ids":[1,2]}`，每批最多 100 個不重複的使用者編號，整批成功或回滾。停用後只可移出。分組不授予角色或後台存取權。
 
+資源可宣告 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。該欄須為唯讀的宿主使用者編號，新增和匯入時由伺服器填入目前使用者。先執行 `./artisan migrate`。具有 `admin.roles.manage` 的內建管理員可在「資料權限」依一般角色、資源、讀寫分別設定。`GET /roles/scopes` 傳回已登記資源、角色、部門及規則；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 為 `read` 或 `write`；`mode` 為 `selected`（指定部門）、`own`（本人）、`department`（同部門，無任職為空）或 `inherit`（刪除此限制），非指定模式傳空陣列。多角色取符合規則的聯集，無符合規則時沿用業務規則。規則始終與 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 僅預覽角色規則允許的擁有者，不授予業務存取權。
+
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
 依姓名或使用者編號搜尋時使用 `GET /roles/members?search=10`。當 `data.manage_accounts` 為 `true` 時，還可切換為帳號查詢。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 與 CSRF 標頭，精確比對電子郵件或 `data.member_fields` 中的識別欄位。只搜尋本人可維護的成員，沿用清單的角色、狀態、排序與分頁規則。介面不把識別值寫入網址，重新整理後需再次輸入。

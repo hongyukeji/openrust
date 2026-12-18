@@ -31,6 +31,9 @@ mod organizations_migration;
 mod role_api;
 #[path = "../database/migrations/2026_12_18_000006_create_admin_schedule_runs.rs"]
 mod runs_migration;
+mod scopes;
+#[path = "../database/migrations/2026_12_19_000008_create_admin_data_scopes.rs"]
+mod scopes_migration;
 #[path = "../database/migrations/2026_12_18_000003_create_admin_suspensions.rs"]
 mod suspension_migration;
 #[path = "../database/migrations/2026_12_18_000004_create_admin_todos.rs"]
@@ -49,6 +52,8 @@ impl ServiceProvider for AdminModuleProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             heartbeat::register(app).await?;
+            self.load_migrations_from(app, scopes_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, groups_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, runs_migration::ENTRIES)
@@ -90,6 +95,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(panel::api_group(), |router| {
         role_api::routes(router);
         groups::routes(router);
+        scopes::routes(router);
         inspection::routes(router);
         catalog::routes(router);
         media::routes(router);

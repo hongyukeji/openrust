@@ -266,7 +266,7 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         }
         let references: &[&str] = match table {
             "admin_organizations" => &["admin_departments"],
-            "admin_departments" => &["admin_positions", ASSIGNMENTS],
+            "admin_departments" => &["admin_positions", ASSIGNMENTS, "admin_scope_departments"],
             _ => &[ASSIGNMENTS],
         };
         for child in references {

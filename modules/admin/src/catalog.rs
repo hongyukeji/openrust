@@ -47,6 +47,11 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let grants = abilities(request).await?;
         let mut allowed: BTreeSet<_> = visible(request).await?.into_keys().collect();
+        if let Some((actor, _)) = openrust::auth::user_id(request).await?
+            && openrust_admin::organization::manages_scopes(&actor, &grants).await?
+        {
+            allowed.insert("@scopes".into());
+        }
         allowed.extend([String::new(), "@overview".into()]);
         for (ability, keys) in [
             ("admin.users.manage", &["@members", "@groups"][..]),

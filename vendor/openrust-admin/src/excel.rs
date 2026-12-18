@@ -40,7 +40,11 @@ pub(super) fn export<R: Resource>(
         let user = actor(request).await?;
         let fields = R::grid();
         let params = request.query(None)?.unwrap_or_default();
-        let query = listing::<R>(R::scope(&user, Operation::Index)?, &params, &fields)?;
+        let query = listing::<R>(
+            super::scoped::<R>(&user, Operation::Index)?,
+            &params,
+            &fields,
+        )?;
         let rows = query
             .select(crate::relation::columns::<R>(&fields))
             .limit(EXPORT_LIMIT + 1)
@@ -164,9 +168,10 @@ pub(super) fn import<R: Resource>(
             .ok_or_else(|| invalid("file"))?;
         let mut values = Vec::new();
         for row in rows {
-            values.push(R::creating(&user, validate_values::<R>(row, false).await?)?);
+            values
+                .push(super::creating::<R>(&user, validate_values::<R>(row, false).await?).await?);
         }
-        let mut query = R::scope(&user, Operation::Create)?;
+        let mut query = super::scoped::<R>(&user, Operation::Create)?;
         let connection = query.get_connection()?;
         let ids = connection
             .transaction(async |_| {

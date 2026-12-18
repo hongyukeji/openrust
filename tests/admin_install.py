@@ -222,6 +222,14 @@ def run(root, args):
         assert len(pages)==56 and pages['W01']['connected'] and pages['W01']['target']==''
         assert pages['M02']['target']=='@queue' and pages['U01']['target']=='@members'
         assert json.loads(request(directory+'/U02'))['data']==pages['U02']
+        assert pages['U06']['target']=='@scopes'
+        with closing(sqlite3.connect(db)) as connection, connection:
+            role=connection.execute("INSERT INTO admin_roles(name) VALUES ('scope-test')").lastrowid
+            connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,1)',(role,))
+            department=connection.execute("INSERT INTO admin_departments(name,organization_id) VALUES ('Alpha',0)").lastrowid
+            position=connection.execute("INSERT INTO admin_positions(name,department_id) VALUES ('Desk',?)",(department,)).lastrowid
+        scope_path=api+f'roles/{role}/scopes'
+        request(scope_path,422,dict(operation='read',resource='todos',mode='own',departments=[]),login['csrf_token'],'PUT')
         request(directory+'/unknown',404)
         groups=api+'roles/groups'
         csrf=login['csrf_token']
@@ -394,7 +402,13 @@ def run(root, args):
                 page.reload()
                 expect(page.locator('.user-groups')).to_contain_text('Review team')
                 page.goto(base+'/admin?tab=page-U06')
-                expect(page.locator('[data-frame="U06"] .frame-actions button').first).to_be_disabled()
+                expect(page.locator('.data-scopes')).to_be_visible()
+                if args.module:
+                    page.get_by_label('User ID',exact=True).fill('1')
+                    page.get_by_role('button',name='Preview saved scope').click()
+                    expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
+                page.goto(base+'/admin?tab=page-S07')
+                expect(page.locator('[data-frame="S07"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-W02')
                 expect(page.locator('.activity-widget')).to_contain_text('Latest records')
                 page.goto(base+'/admin?tab=page-M02')
@@ -474,6 +488,34 @@ def run(root, args):
             item = path + f'/{record}'
             request(item,200,{'title':'更新标题'},login['csrf_token'],'PATCH')
             assert json.loads(request(item))['data']['title']=='更新标题'
+            def policy(op,mode,ids=None,status=204):
+                request(scope_path,status,dict(operation=op,resource=resource,mode=mode,departments=ids or []),login['csrf_token'],'PUT')
+            policy('read','selected',[],422)
+            policy('read','selected',[999999],404)
+            policy('read','department')
+            policy('write','selected',[department])
+            request(item,404)
+            request(item,404,{'title':'blocked'},login['csrf_token'],'PATCH')
+            request(item,404,{},login['csrf_token'],'DELETE')
+            request(path,403,payload,login['csrf_token'])
+            assert json.loads(request(path))['meta']['total']==0
+            assert json.loads(request(api+'dashboard'))['data']['counts'][resource]==0
+            preview=api+f'roles/scopes/preview/1?operation=read&resource={resource}'
+            assert not json.loads(request(preview))['data']
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.executemany('INSERT INTO admin_assignments(user_id,department_id,position_id) VALUES (?,?,?)',[(1,department,position),(2,department,position)])
+            assert len(json.loads(request(preview))['data'])==2
+            assert json.loads(request(item))['data']['title']=='更新标题'
+            request(item,200,{'title':'Allowed'},login['csrf_token'],'PATCH')
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('DELETE FROM admin_assignments WHERE department_id=?',(department,))
+            request(item,404)
+            assert json.loads(request(path+'?search=Allowed'))['meta']['total']==0
+            policy('read','own')
+            assert len(json.loads(request(preview))['data'])==1
+            request(item)
+            policy('read','inherit')
+            policy('write','inherit')
             with closing(sqlite3.connect(db)) as connection, connection:
                 table = resource.replace('-','_')
                 assert connection.execute(f'UPDATE {table} SET author_id=2 WHERE author_id=1').rowcount==1

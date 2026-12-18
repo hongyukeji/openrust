@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U06 角色数据范围第一批
+
+内置管理员凭 `admin.roles.manage` 维护普通角色的资源读写限制。资源声明 `OWNER_COLUMN` 后按本人、同部门、指定部门过滤或清除限制，多个匹配策略取并集，与业务 `scope` 取交集。复用查询构造器原 `group_predicates` 为复合条件加括号，公开该入口供扩展使用。博客与论坛均已声明作者列。预览仅为角色策略允许的所有者，不代表最终授权。未覆盖下级部门树、并发冲突提示、独立关联资源、MySQL/PostgreSQL、导出及批量专项实测。
+
+`admin,blog,forum` 制品 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过：非法资源、无任职、指定部门、兼任查询、调岗后旧地址、统计、搜索、详情、增改删和作者隔离。四包全特性测试 34 通过、3 忽略；严格 Clippy、格式、前端构建及三语检查通过。18889 定制站副本迁移两次，桌面保存刷新、390px 预览和作者 403 通过；18888 备份后迁移，原 29 张非迁移表逐行一致，入口 `app-CONDEE_W.js`。下一项 S01 复用 Settings 及已有冲突检查。
+
 ## 2026-12-19 U02 用户分组
 
 `/admin/roles?tab=groups` 和 U02 已接入 `admin.users.manage`，分组独立于授权。迁移、分组维护与启停、分页搜索成员和候选人、批量加入移出、非空删除保护、审计及三语说明已落地。`admin,blog,forum` 制品执行 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，含重复标识、错误成员整批回滚、停用、角色不变、审计目标、撤权拒绝、页面创建与刷新。模块全特性测试 34 通过、3 忽略，模块严格 Clippy、前端构建、三语正文检查通过。18889 副本两次迁移、桌面创建并批量加入两人、390px 查看、作者 API 403 通过。18888 备份并迁移，原 27 张非迁移表逐行相同，入口 `app-bznpODnX.js`。仅实测 SQLite，MySQL、PostgreSQL、并发及回滚迁移待验。下一项 U06：先核对资源的 `Resource::scope`、角色与任职，策略叠加不得放宽资源原有范围，覆盖列表及写入等全部消费者。

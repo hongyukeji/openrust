@@ -1368,7 +1368,8 @@ impl<'connection> Builder<'connection> {
         self
     }
 
-    pub(in crate::database) fn group_predicates(mut self) -> Self {
+    /// 将已有 WHERE 条件作为一个括号组，避免其中的 OR 越过后续附加的范围限制。
+    pub fn group_predicates(mut self) -> Self {
         self.predicates = Conditions::default().where_nested(|_| self.predicates);
         self
     }

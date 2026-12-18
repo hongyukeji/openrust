@@ -9,6 +9,7 @@ use serde_json::Value;
 pub(super) struct Articles;
 
 impl Resource for Articles {
+    const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "blog-articles";
     const LABEL: &'static str = "博客草稿";
     const ABILITY: &'static str = "blog.article";

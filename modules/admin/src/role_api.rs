@@ -243,7 +243,7 @@ async fn assignable_roles(request: &mut Request) -> Result<BTreeMap<i64, String>
     Ok(roles)
 }
 
-async fn administrator(tx: &mut Transaction, user: i64) -> Result<bool, HttpError> {
+pub(super) async fn administrator(tx: &mut Transaction, user: i64) -> Result<bool, HttpError> {
     Ok(tx
         .table("admin_role_users")
         .join_columns(
@@ -263,7 +263,7 @@ fn local_accounts() -> Result<bool, HttpError> {
         && openrust_admin::panel::password_path()?.as_deref() == Some("me/password"))
 }
 
-async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
+pub(super) async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
     Ok(openrust::auth::user_id(request)
         .await?
         .and_then(|id| id.0.as_i64())
@@ -1012,6 +1012,12 @@ fn destroy(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let allowed = abilities(request).await?;
         let mut tx = Db::begin_transaction().await?;
         editable(&mut tx, role, &allowed).await?;
+        for table in ["admin_scope_departments", "admin_data_scopes"] {
+            tx.table(table)
+                .r#where("role_id", "=", role)
+                .delete()
+                .await?;
+        }
         if tx
             .table("admin_role_users")
             .r#where("role_id", "=", role)

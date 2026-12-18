@@ -45,6 +45,8 @@ cargo build --locked
 
 “用户分组”与用户管理共用 `admin.users.manage`。运行 `./artisan migrate` 后，向 `POST /roles/groups` 提交 `{"name":"编辑部","code":"editors","enabled":true}`，可附加 `description`。标识仅接受 1～64 位英文字母、数字、下划线或短横线，统一存为小写。用 `GET /roles/groups` 查看人数，向 `/roles/groups/{record}` 发送 `PUT` 更新或 `DELETE` 删除空组。查询组内成员和候选人用 `GET /roles/groups/{record}/members` 与 `GET /roles/groups/{record}/candidates`，支持 `search`、`page` 和 `per_page`。向成员地址发送 `PUT` 加入或 `DELETE` 移出，正文 `{"ids":[1,2]}`，每批最多 100 个不重复的用户编号，整批成功或回滚。停用后只可移出。分组不授予角色或后台准入。
 
+资源可声明 `const OWNER_COLUMN: Option<&'static str> = Some("author_id");`。该列必须是只读的宿主用户编号，新增和导入时由服务器写入当前用户。先运行 `./artisan migrate`。具有 `admin.roles.manage` 的内置管理员可在“数据权限”按普通角色、资源、读写分别配置。`GET /roles/scopes` 返回已登记资源、角色、部门及规则；向 `PUT /roles/{role}/scopes` 提交 `{"resource":"blog-articles","operation":"read","mode":"selected","departments":[3]}`。`operation` 为 `read` 或 `write`；`mode` 为 `selected`（指定部门）、`own`（本人）、`department`（同部门，无任职为空）或 `inherit`（删除本条限制），非指定模式传空数组。多角色取匹配策略的并集，无匹配时沿用业务规则。策略始终与 `Resource::scope` 取交集。`GET /roles/scopes/preview/{user}?resource=blog-articles&operation=read` 仅预览角色策略允许的所有者，不授予业务访问权限。
+
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
 按姓名或用户编号搜索时使用 `GET /roles/members?search=10`。当 `data.manage_accounts` 为 `true` 时，还可切换为账号查询。向 `POST /roles/members/lookup?status=granted` 提交 JSON `{"login":"member@example.test"}` 和 CSRF 请求头，精确匹配邮箱或 `data.member_fields` 中的标识。查询只覆盖本人可维护的成员，沿用目录的角色、状态、排序与分页规则。界面不把此标识写入网址，刷新后需重新输入。

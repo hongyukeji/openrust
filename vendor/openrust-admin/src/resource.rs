@@ -128,6 +128,8 @@ pub trait Resource: Send + Sync + 'static {
     const ABILITY: &'static str;
     /// 在工作台统计当前用户能列出的记录数。
     const DASHBOARD_COUNT: bool = false;
+    /// 启用角色数据范围。列为服务器维护的用户编号，新增记录固定归当前用户。
+    const OWNER_COLUMN: Option<&'static str> = None;
     const EXPORT: bool = false;
     const IMPORT: bool = false;
     const FIELDS: &'static [Field];
@@ -154,8 +156,51 @@ pub trait Resource: Send + Sync + 'static {
 
 type DashboardScope = fn(&Value) -> Result<Builder<'static>, HttpError>;
 
+fn scoped<R: Resource>(actor: &Value, operation: Operation) -> Result<Builder<'static>, HttpError> {
+    let query = R::scope(actor, operation)?;
+    let Some(owner) = R::OWNER_COLUMN else {
+        return Ok(query);
+    };
+    if operation == Operation::Create {
+        return Ok(query);
+    }
+    let user = actor
+        .as_i64()
+        .filter(|v| *v > 0)
+        .ok_or_else(|| openrust::abort(403))?;
+    let mode = if matches!(operation, Operation::Index | Operation::Show) {
+        "read"
+    } else {
+        "write"
+    };
+    let mut allowed = crate::organization::permitted_owners(user, R::PATH, mode)?;
+    Ok(query.group_predicates().where_in_sub(owner, &mut allowed)?)
+}
+
+async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, HttpError> {
+    let values = R::creating(actor, values)?;
+    let Some(owner) = R::OWNER_COLUMN else {
+        return Ok(values);
+    };
+    let user = actor
+        .as_i64()
+        .filter(|v| *v > 0)
+        .ok_or_else(|| openrust::abort(403))?;
+    let mut allowed = crate::organization::permitted_owners(user, R::PATH, "write")?;
+    if !openrust::support::facades::Db::table("users")?
+        .r#where("id", "=", user)
+        .where_in_sub("id", &mut allowed)?
+        .exists()
+        .await?
+    {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(values.set(owner, user))
+}
+
 #[derive(Clone)]
 struct Entry {
+    scoped: bool,
     personal_tasks: bool,
     describe: fn(&mut Value),
     dashboard: Option<DashboardScope>,
@@ -188,6 +233,14 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub fn scoped_resources(&self) -> BTreeMap<&'static str, &'static str> {
+        self.entries()
+            .into_iter()
+            .filter(|(_, e)| e.scoped)
+            .map(|(path, e)| (path, e.label))
+            .collect()
+    }
+
     /// 仅描述当前用户已有的权限。内置操作由界面翻译，业务名称取自注册定义。
     pub(crate) fn permission_labels(&self, allowed: &[String]) -> Value {
         let allowed = allowed.iter().collect::<std::collections::BTreeSet<_>>();
@@ -398,6 +451,13 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         actions.insert("import");
     }
     if !valid_path(R::PATH)
+        || R::OWNER_COLUMN.is_some_and(|key| {
+            !valid(key)
+                || key == "id"
+                || R::FIELDS
+                    .iter()
+                    .any(|f| f.name == key && f.write_rules.is_some())
+        })
         || R::BELONGS_TO.iter().any(|relation| {
             !relations.insert(relation.field)
                 || !valid(relation.foreign_key)
@@ -452,10 +512,11 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let entry = Entry {
+        scoped: R::OWNER_COLUMN.is_some(),
         personal_tasks: super::todos::is_personal::<R>(),
         describe: super::openapi::describe::<R>,
         dashboard: if R::DASHBOARD_COUNT {
-            Some(|actor| R::scope(actor, Operation::Index))
+            Some(|actor| scoped::<R>(actor, Operation::Index))
         } else {
             None
         },
@@ -578,13 +639,13 @@ fn bulk<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
                 action.name,
                 ids.iter().copied().collect(),
             ));
-        let connection = R::scope(&user, operation)?.get_connection()?;
+        let connection = scoped::<R>(&user, operation)?.get_connection()?;
         let mut tx = connection.begin().await?;
         // 使用稳定的主键顺序加锁，业务错误保留原 HTTP 响应。
         let result = tx
             .scope(async |tx| {
                 for &id in &ids {
-                    let mut query = match R::scope(&user, operation) {
+                    let mut query = match scoped::<R>(&user, operation) {
                         Ok(q) => q.r#where("id", "=", id),
                         Err(e) => return Ok(Err(e)),
                     };
@@ -630,7 +691,7 @@ fn run_action<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Respo
             .parts_mut()
             .extensions
             .insert(crate::audit::ActionInfo(action.name, vec![id]));
-        let query = R::scope(&actor(request).await?, Operation::Action(action.name))?
+        let query = scoped::<R>(&actor(request).await?, Operation::Action(action.name))?
             .r#where("id", "=", id);
         (action.handle)(query).await?;
         Response::json(StatusCode::OK, ApiResult::success(json!({"id":id})))
@@ -801,7 +862,7 @@ pub fn pagination(params: &Value) -> Result<(u64, u64, u64), HttpError> {
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
-        let query = R::scope(&user, Operation::Index)?;
+        let query = scoped::<R>(&user, Operation::Index)?;
         let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
         if crate::categories::enabled::<R>()
@@ -850,7 +911,7 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
     Box::pin(async move {
         let detail = R::detail();
         let user = actor(request).await?;
-        let row = R::scope(&user, Operation::Show)?
+        let row = scoped::<R>(&user, Operation::Show)?
             .select(crate::relation::columns::<R>(&detail))
             .r#where("id", "=", record(request)?)
             .first_row()
@@ -926,8 +987,8 @@ fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
         if crate::categories::enabled::<R>() {
             return crate::categories::write(request, None, false).await;
         }
-        let values = R::creating(&user, input::<R>(request, false).await?)?;
-        let id = R::scope(&user, Operation::Create)?
+        let values = creating::<R>(&user, input::<R>(request, false).await?).await?;
+        let id = scoped::<R>(&user, Operation::Create)?
             .insert_get_id(values, "id")
             .await?;
         Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
@@ -937,7 +998,7 @@ fn store<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, 
 fn update<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = record(request)?;
-        let query = R::scope(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
+        let query = scoped::<R>(&actor(request).await?, Operation::Update)?.r#where("id", "=", id);
         if crate::categories::enabled::<R>() {
             return crate::categories::write(request, Some(id), false).await;
         }
@@ -959,7 +1020,7 @@ fn destroy<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response
             actor(request).await?;
             return crate::categories::write(request, Some(id), true).await;
         }
-        if R::scope(&actor(request).await?, Operation::Delete)?
+        if scoped::<R>(&actor(request).await?, Operation::Delete)?
             .r#where("id", "=", id)
             .delete()
             .await?

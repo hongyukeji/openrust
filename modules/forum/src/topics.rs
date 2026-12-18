@@ -9,6 +9,7 @@ use serde_json::Value;
 pub(super) struct Topics;
 
 impl Resource for Topics {
+    const OWNER_COLUMN: Option<&'static str> = Some("author_id");
     const PATH: &'static str = "forum-topics";
     const LABEL: &'static str = "论坛主题";
     const ABILITY: &'static str = "forum.topic";

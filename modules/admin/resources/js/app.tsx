@@ -1,5 +1,6 @@
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
+import { DataScopes } from './scopes'
 import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
@@ -878,6 +879,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const [user, setUser] = useState<number>()
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
+    const [managesScopes,setManagesScopes]=useState(false)
     const [metadata,setMetadata]=useState<PermissionLabels>({})
     const [error, setError] = useState('')
     useEffect(()=>{refreshInbox()},[menus])
@@ -886,11 +888,12 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     useEffect(() => {
         let active=true
         // 切页时后台复核权限，未返回前保持导航稳定。
-        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me')])
+        Promise.all([request<MenuItem[]>('menus'),request<{id:number; abilities:string[];permission_labels:PermissionLabels;manages_scopes:boolean}>('me')])
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
-                const allowed=navigationFor(list.data,data.abilities,passwordPath)
+                setManagesScopes(data.manages_scopes)
+                const allowed=navigationFor(list.data,data.abilities,passwordPath,data.manages_scopes)
                 for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
             }).catch(e=>{
@@ -905,7 +908,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         window.addEventListener('popstate',restore)
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
-    const live=navigationFor(menus??[],abilities??[],passwordPath)
+    const live=navigationFor(menus??[],abilities??[],passwordPath,managesScopes)
     const full=abilities?.includes('admin.menus.manage')===true
     const home={resource:'',label:nav.consoleLabel}
     const directory=full?resolveCatalog([home,...live]):[]
@@ -1003,6 +1006,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
                 resource === '@password' ? passwordPath ? <ChangePassword path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :

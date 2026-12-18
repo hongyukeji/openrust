@@ -1,0 +1,248 @@
+//! 角色数据范围。管理端只接受已登记资源和固定策略，不接受表名、字段或 SQL。
+use crate::role_api::{actor_id, administrator, id, user_page};
+use openrust::{
+    database::Transaction,
+    http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::Router,
+    support::facades::{App, Db},
+};
+use openrust_admin::{organization::permitted_owners, panel::Registry};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+const RULES: &str = "admin_data_scopes";
+const LINKS: &str = "admin_scope_departments";
+const MANAGE: &str = "admin.roles.manage";
+pub(super) fn routes(router: &mut Router) {
+    router
+        .get("/roles/scopes", index)
+        .name("admin.api.scopes.index")
+        .can(MANAGE, &[]);
+    router
+        .put("/roles/{role}/scopes", save)
+        .name("admin.api.scopes.save")
+        .can(MANAGE, &[]);
+    router
+        .get("/roles/scopes/preview/{user}", preview)
+        .name("admin.api.scopes.preview")
+        .can(MANAGE, &[]);
+}
+
+async fn authorized(request: &mut Request) -> Result<Transaction, HttpError> {
+    let actor = actor_id(request).await?;
+    let mut tx = Db::begin_transaction().await?;
+    if !administrator(&mut tx, actor).await? {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(tx)
+}
+
+fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut tx = authorized(request).await?;
+        let resources = App::make::<Registry>().await?.scoped_resources();
+        let mut roles = Vec::new();
+        for row in tx
+            .table("admin_roles")
+            .r#where("name", "<>", "administrator")
+            .order_by_column("name", "asc")
+            .get_rows()
+            .await?
+        {
+            roles.push(
+                json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}),
+            );
+        }
+        let mut departments = Vec::new();
+        for row in tx
+            .table("admin_departments")
+            .order_by_column("name", "asc")
+            .get_rows()
+            .await?
+        {
+            departments.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"organization":row.try_get::<i64>("organization_id")?}));
+        }
+        let mut links = BTreeMap::<_, Vec<i64>>::new();
+        for row in tx
+            .table(LINKS)
+            .order_by_column("department_id", "asc")
+            .get_rows()
+            .await?
+        {
+            links
+                .entry((
+                    row.try_get::<i64>("role_id")?,
+                    row.try_get::<String>("resource")?,
+                    row.try_get::<String>("operation")?,
+                ))
+                .or_default()
+                .push(row.try_get("department_id")?);
+        }
+        let mut rules = Vec::new();
+        for row in tx.table(RULES).get_rows().await? {
+            let key = (
+                row.try_get::<i64>("role_id")?,
+                row.try_get::<String>("resource")?,
+                row.try_get::<String>("operation")?,
+            );
+            if resources.contains_key(key.1.as_str()) {
+                rules.push(json!({"role":key.0,"resource":key.1,"operation":key.2,"mode":row.try_get::<String>("mode")?,"departments":links.remove(&key).unwrap_or_default()}));
+            }
+        }
+        tx.commit().await?;
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(
+                json!({"roles":roles,"resources":resources,"departments":departments,"rules":rules}),
+            ),
+        )
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    resource: String,
+    operation: String,
+    mode: String,
+    departments: Vec<i64>,
+}
+
+async fn validate(resource: &str, operation: &str) -> Result<(), HttpError> {
+    if !matches!(operation, "read" | "write")
+        || !App::make::<Registry>()
+            .await?
+            .scoped_resources()
+            .contains_key(resource)
+    {
+        return Err(openrust::abort(422).into());
+    }
+    Ok(())
+}
+
+fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let role = id(request, "role")?;
+        let p: Policy = serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+            .map_err(|_| openrust::abort(422))?;
+        let mut tx = authorized(request).await?;
+        validate(&p.resource, &p.operation).await?;
+        let ids: BTreeSet<_> = p.departments.iter().copied().collect();
+        if !matches!(
+            p.mode.as_str(),
+            "inherit" | "own" | "department" | "selected"
+        ) || ids.len() > 100
+            || ids.len() != p.departments.len()
+            || (p.mode == "selected") == ids.is_empty()
+            || ids.iter().any(|v| *v <= 0)
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let record = tx
+            .table("admin_roles")
+            .r#where("id", "=", role)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or(HttpError::NotFound)?;
+        if record.try_get::<String>("name")? == "administrator" {
+            return Err(openrust::abort(403).into());
+        }
+        if !ids.is_empty()
+            && tx
+                .table("admin_departments")
+                .select(["id"])
+                .where_in("id", ids.iter().copied().map(Into::into).collect())
+                .order_by_column("id", "asc")
+                .lock_for_update()
+                .get_rows()
+                .await?
+                .len()
+                != ids.len()
+        {
+            return Err(HttpError::NotFound);
+        }
+        for table in [LINKS, RULES] {
+            tx.table(table)
+                .r#where("role_id", "=", role)
+                .r#where("resource", "=", p.resource.as_str())
+                .r#where("operation", "=", p.operation.as_str())
+                .delete()
+                .await?;
+        }
+        if p.mode != "inherit" {
+            tx.table(RULES)
+                .insert(&[BTreeMap::from([
+                    ("role_id".into(), role.into()),
+                    ("resource".into(), p.resource.clone().into()),
+                    ("operation".into(), p.operation.clone().into()),
+                    ("mode".into(), p.mode.clone().into()),
+                ])])
+                .await?;
+            if !ids.is_empty() {
+                let rows: Vec<_> = ids
+                    .iter()
+                    .map(|v| {
+                        BTreeMap::from([
+                            ("role_id".into(), role.into()),
+                            ("resource".into(), p.resource.clone().into()),
+                            ("operation".into(), p.operation.clone().into()),
+                            ("department_id".into(), (*v).into()),
+                        ])
+                    })
+                    .collect();
+                tx.table(LINKS).insert(&rows).await?;
+            }
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(openrust_admin::panel::ActionInfo(
+                match (p.operation.as_str(), p.mode.as_str()) {
+                    ("read", "own") => "read.own",
+                    ("read", "department") => "read.department",
+                    ("read", "selected") => "read.selected",
+                    ("read", _) => "read.inherit",
+                    (_, "own") => "write.own",
+                    (_, "department") => "write.department",
+                    (_, "selected") => "write.selected",
+                    _ => "write.inherit",
+                },
+                ids.into_iter().collect(),
+            ));
+        Ok(Response::no_content())
+    })
+}
+
+fn preview(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        authorized(request).await?.commit().await?;
+        let user = id(request, "user")?;
+        let params = request.query(None)?.unwrap_or_default();
+        let path = params
+            .get("resource")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let op = params
+            .get("operation")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        validate(path, op).await?;
+        if !Db::table("users")?
+            .r#where("id", "=", user)
+            .exists()
+            .await?
+        {
+            return Err(HttpError::NotFound);
+        }
+        let mut owners = permitted_owners(user, path, op)?;
+        user_page(
+            request,
+            Db::table("users")?.where_in_sub("users.id", &mut owners)?,
+        )
+        .await
+    })
+}
