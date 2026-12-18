@@ -645,7 +645,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
-- [ ] Webhook 共享请求快照：待比对默认与自定义 HTTP 入口的原文、请求目标、414／431 无副作用和读取失败路径。[接收账本](audits/webhooks/receiver.md)
+- [x] Webhook 共享请求快照：复验默认与自定义 HTTP 入口原文、请求目标、414／431／413 无持久副作用和 408 读取超时。[接收账本](audits/webhooks/receiver.md) · [多进程验收](audits/webhooks/topology.md)
 - [x] Webhook 验收原始方法覆盖、请求目标预算、431／414／413、手动处理器 400 及拒绝观测和副作用隔离。[验收记录](audits/webhooks/receiver.md#2026-12-18-请求快照拒绝观测)
 - [x] WH-00 三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
 - [x] WH-00 三库 Worker 验证未登记和核对异常期间过期、任务替换及迟到失败，见 [接收账本](audits/webhooks/receiver.md)。

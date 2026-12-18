@@ -1,5 +1,13 @@
 # Webhook 单机与双节点验收
 
+## 2026-12-18 失联、扩缩容与积压预演
+
+macOS arm64、Rust 1.100.0。`webhooks_app` 启用 `webhook-client,webhook-server,redis,s3`。`tests/webhooks_topology_acceptance.py` 通过 SQLite 单节点、MySQL 8.4.13／database 和 PostgreSQL 18.7／Redis 8.12.2。后两组开启 `TEST_WEBHOOK_TOPOLOGY_{OUTAGE,OWNERSHIP,SCALING}=1`，后一组另开 `TEST_WEBHOOK_TOPOLOGY_REDIS=1`。两节点断开写库时拒绝新收件与登记，已有投递不消耗尝试；恢复后原 HTTP 进程继续处理。Redis 断开时持久收件保留、调度选举拒绝且不转投数据库。复验旧领取隔离、端点和凭据撤销、Scheduler 退出、共享附件与 2→3→1 进程交接。均在同一物理主机，未替代跨主机和托管存储验收。
+
+SQLite 另跑 `tests/webhooks_{acceptance,receiver_acceptance,worker_acceptance,routes_acceptance,send_acceptance,verified_rate_acceptance}.py`。原文验签、重复事件竞争、入库后派发失败、延迟关联、强杀接管、受控重放、发送重试预算及双进程共享配额通过。默认与手动入口在配置缓存前后均拒绝 414／431／413，收件与任务数不变；超限预检用 `Expect: 100-continue` 避免客户端断管。未传完正文的请求均返回 408。
+
+独立应用 `main` 仅启用 `webhook-client,webhook-server`，`tests/webhooks_backlog_acceptance.py --receive` 在三库通过。改用已声明的数据库队列和不存在的任务表模拟离线，补齐收件样本 `updated_at`。逐次比对快照，预演不派发、不改库，实际恢复仍拒绝缺少投递策略的应用。
+
 ## 2026-12-17 发送与多节点故障复验
 
 经构建守卫运行 `cargo test --locked -p openrust --features webhook-client,webhook-server,s3 --test webhooks_app --no-run`，Redis 组合另加 `redis` 特性。以生成的可执行文件为参数运行 `tests/webhooks_send_acceptance.py`，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均通过签名、原文、回滚、重复领取、重试、撤销、超时、崩溃恢复、事件与自定义 Job。

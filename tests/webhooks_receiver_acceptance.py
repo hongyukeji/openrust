@@ -53,7 +53,7 @@ def main():
             with (root/f"http-{cached}.log").open("w") as log:
                 server=http_helpers["serve"](binary,env,log)
                 try:
-                    def send(profile,body,status,valid=True,opaque=False,*,query="x=%2F",padding=0):
+                    def send(profile,body,status,valid=True,opaque=False,*,query="x=%2F",padding=0,package=False):
                         nonlocal request_count
                         signature=hmac.new(SECRET.encode(),body,hashlib.sha256).hexdigest()
                         headers={"Signature":signature if valid else "0"*64}
@@ -64,7 +64,8 @@ def main():
                             headers={"webhook-id":event_id,"webhook-timestamp":str(timestamp),"webhook-signature":f"v1,{sig}"}
                         connection=http.client.HTTPConnection("127.0.0.1",port,timeout=10)
                         try:
-                            connection.putrequest("POST",f"/api/received/{profile}?{query}")
+                            path = "/api/package/post" if package else f"/api/received/{profile}"
+                            connection.putrequest("POST",f"{path}?{query}")
                             if padding:connection.putheader("X-Padding","a"*padding)
                             connection.putheader("Content-Type","application/octet-stream");connection.putheader("Content-Length",str(len(body)))
                             connection.putheader("Accept","application/json");connection.putheader("X-Source","test-supplier")
@@ -72,7 +73,13 @@ def main():
                             if opaque:connection.putheader("X-Opaque",b"\xff")
                             connection.putheader("Authorization","must-not-be-stored")
                             for key,value in headers.items():connection.putheader(key,value)
-                            connection.endheaders(body);response=connection.getresponse();value=response.read()
+                            if status == 413:
+                                # 超限请求应在读取正文前被拒绝，避免与服务端关闭连接竞争。
+                                connection.putheader("Expect", "100-continue")
+                                connection.endheaders()
+                            else:
+                                connection.endheaders(body)
+                            response=connection.getresponse();value=response.read()
                             assert response.status==status,(profile,response.status,status,value[:160])
                             assert SECRET.encode() not in value and STANDARD.encode() not in value
                             if status==200:assert json.loads(value)=={"message":"ok"}
@@ -82,9 +89,12 @@ def main():
                     send("spatie",b"invalid",403,False)
                     send("ignored",b"ignored-valid-event",200)
                     send("unknown",b"",404)
-                    send("spatie",b"",414,query="x="+"a"*8192)
-                    send("spatie",b"",431,padding=64*1024)
-                    send("spatie",b"x"*(1024*1024+1),413)
+                    for package in (False, True):
+                        send("spatie",b"",414,query="x="+"a"*8192,package=package)
+                        send("spatie",b"",431,padding=64*1024,package=package)
+                        send("spatie",b"x"*(1024*1024+1),413,package=package)
+                        assert int(sql("SELECT COUNT(*) FROM webhook_calls"))==previous
+                        assert sql("SELECT COUNT(*) FROM jobs")=="0"
                     assert int(sql("SELECT COUNT(*) FROM webhook_calls"))==previous
                     assert "0"==sql("SELECT COUNT(*) FROM jobs")
                     write_sql("ALTER TABLE webhook_calls RENAME TO webhook_calls_unavailable")

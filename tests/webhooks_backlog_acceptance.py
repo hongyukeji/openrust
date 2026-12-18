@@ -25,9 +25,9 @@ def verify_receive(artisan, insert, snapshot, now, scope, other_scope):
     insert("""
         insert into webhook_calls
         (id, scope, scope_key, name, revision, url, method, headers, raw_body,
-         created_at, processing_until, processed_at)
-        values (?, ?, ?, 'fixture', 'v1', 'http://localhost/', 'POST', '{}', '', ?, ?, ?)
-        """, [(key, name, scope_key, now, lease, completed)
+         created_at, updated_at, processing_until, processed_at)
+        values (?, ?, ?, 'fixture', 'v1', 'http://localhost/', 'POST', '{}', '', ?, ?, ?, ?)
+        """, [(key, name, scope_key, now, now, lease, completed)
               for key, name, scope_key, _, _, lease, completed, _ in cases])
     insert("""
         insert into webhook_dispatch_intents
@@ -58,9 +58,9 @@ def verify_receive(artisan, insert, snapshot, now, scope, other_scope):
     private_marker = "fixture-private-exception"
     insert("""
         insert into webhook_calls
-        (id, scope, scope_key, name, revision, url, method, headers, raw_body, created_at, exception)
-        values (?, 'acceptance', ?, 'fixture', 'v1', 'http://localhost/', 'POST', '{}', '', ?, ?)
-        """, [(receipt, scope, now, private_marker)])
+        (id, scope, scope_key, name, revision, url, method, headers, raw_body, created_at, updated_at, exception)
+        values (?, 'acceptance', ?, 'fixture', 'v1', 'http://localhost/', 'POST', '{}', '', ?, ?, ?)
+        """, [(receipt, scope, now, now, private_marker)])
     insert("""
         insert into webhook_processing_attempts
         (id, call_id, generation, started_at, finished_at, outcome)
@@ -106,7 +106,9 @@ def verify(binary, receive=False, driver="sqlite"):
         )}
         env.update(APP_BASE_PATH=folder, APP_ENV="production", APP_LOCALE="en",
                    APP_FALLBACK_LOCALE="en", CACHE_STORE="array", LOG_CHANNEL="stderr",
-                   DB_CONNECTION="sqlite", DB_DATABASE=str(database), QUEUE_CONNECTION="unavailable-fixture",
+                   # 启动时会校验连接名。使用已声明连接和不存在的表模拟队列离线。
+                   DB_CONNECTION="sqlite", DB_DATABASE=str(database), QUEUE_CONNECTION="database",
+                   DB_QUEUE_TABLE="unavailable_fixture_jobs",
                    APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
         if driver != "sqlite":
@@ -233,7 +235,7 @@ def verify(binary, receive=False, driver="sqlite"):
             env["DB_CONNECTION"] = driver
 
         before_recovery = snapshot()
-        env["QUEUE_CONNECTION"] = "database"
+        del env["DB_QUEUE_TABLE"]
         error = artisan("webhook-server:recover", "--scope=acceptance", succeeds=False)
         assert "delivery.policy" in error, error
         assert snapshot() == before_recovery
