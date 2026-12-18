@@ -4,13 +4,22 @@ use openrust::{
     database::{Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::{App, Db, Validator},
+    support::facades::{App, Db, Hash, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn routes(router: &mut Router) {
+    router
+        .post("/roles/members", create_member)
+        .name("admin.api.members.store")
+        .can("admin.users.manage", &[])
+        .middleware_name("throttle:10,1");
+    router
+        .patch("/roles/members/{user}", rename_member)
+        .name("admin.api.members.update")
+        .can("admin.users.manage", &[]);
     router
         .put("/roles/members/{user}/suspension", suspension)
         .name("admin.api.members.suspend")
@@ -214,29 +223,184 @@ async fn administrator(tx: &mut Transaction, user: i64) -> Result<bool, HttpErro
         .await?)
 }
 
+fn local_accounts() -> Result<bool, HttpError> {
+    Ok(super::profile::editable()?
+        && super::profile::password_path()?.as_deref() == Some("me/password"))
+}
+
+async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
+    Ok(openrust::auth::user_id(request)
+        .await?
+        .and_then(|id| id.0.as_i64())
+        .ok_or_else(openrust::auth::unauthenticated)?)
+}
+
+fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if !local_accounts()? {
+            return Err(HttpError::NotFound);
+        }
+        let actor = actor_id(request).await?;
+        let allowed = abilities(request).await?;
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        if !body.as_object().is_some_and(|fields| {
+            fields.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "name" | "email" | "password" | "password_confirmation" | "role_id"
+                )
+            })
+        }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let input = Validator::make(
+            Data::new(body)?,
+            RuleSet::parse([
+                ("name", "required|string|max:100"),
+                ("email", "required|string|email|max:255"),
+                ("password", "required|string|min:12|confirmed"),
+                ("password_confirmation", "required|string"),
+                ("role_id", "required|integer|min:1"),
+            ])?,
+        )?
+        .validate_request(request)
+        .await?
+        .into_value();
+        let role = input["role_id"]
+            .as_i64()
+            .ok_or_else(|| openrust::abort(422))?;
+        let name = input["name"].as_str().unwrap_or_default().trim();
+        let email = input["email"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        if name.is_empty() {
+            return Err(openrust::abort(422).into());
+        }
+        // 先检查内置管理员身份，避免委派成员专员触发高成本哈希。
+        let mut tx = Db::begin_transaction().await?;
+        if !administrator(&mut tx, actor).await? {
+            return Err(openrust::abort(403).into());
+        }
+        editable(&mut tx, role, &allowed).await?;
+        if !tx
+            .table("admin_role_permissions")
+            .r#where("role_id", "=", role)
+            .r#where("ability", "=", "admin.access")
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(422).into());
+        }
+        if tx
+            .table("users")
+            .r#where("email", "=", email.clone())
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(409).into());
+        }
+        let password = input["password"]
+            .as_str()
+            .ok_or_else(|| openrust::abort(422))?;
+        let hash = Hash::make(password, &Default::default())
+            .await
+            .map_err(|_| openrust::abort(500))?;
+        let user = tx
+            .table("users")
+            .insert_get_id(
+                Values::new()
+                    .set("name", name.to_owned())
+                    .set("email", email)
+                    .set("password", hash),
+                "id",
+            )
+            .await?;
+        tx.table("admin_role_users")
+            .insert(&[BTreeMap::from([
+                ("role_id".into(), role.into()),
+                ("user_id".into(), user.into()),
+            ])])
+            .await?;
+        tx.commit().await?;
+        Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":user})))
+    })
+}
+
+async fn lock_member(request: &mut Request) -> Result<(Transaction, i64), HttpError> {
+    let user = id(request, "user")?;
+    let actor = actor_id(request).await?;
+    if actor == user {
+        return Err(openrust::abort(403).into());
+    }
+    let mut tx = Db::begin_transaction().await?;
+    // 与 admin:user 按相同顺序锁定目标，禁止停用内置管理员。
+    let target = tx
+        .table("users")
+        .select(["id"])
+        .r#where("id", "=", user)
+        .lock_for_update()
+        .first_row()
+        .await?;
+    if !administrator(&mut tx, actor).await? || administrator(&mut tx, user).await? {
+        return Err(openrust::abort(403).into());
+    }
+    target.ok_or_else(|| openrust::abort(404))?;
+    Ok((tx, user))
+}
+
+fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if !local_accounts()? {
+            return Err(HttpError::NotFound);
+        }
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        if !body
+            .as_object()
+            .is_some_and(|f| f.len() == 1 && f.contains_key("name"))
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let input = Validator::make(
+            Data::new(body)?,
+            RuleSet::parse([("name", "required|string|max:100")])?,
+        )?
+        .validate_request(request)
+        .await?
+        .into_value();
+        let name = input["name"].as_str().unwrap_or_default().trim();
+        if name.is_empty() {
+            return Err(openrust::abort(422).into());
+        }
+        let (mut tx, user) = lock_member(request).await?;
+        if !tx
+            .table("admin_role_users")
+            .r#where("user_id", "=", user)
+            .exists()
+            .await?
+        {
+            return Err(openrust::abort(403).into());
+        }
+        tx.table("users")
+            .r#where("id", "=", user)
+            .update(Values::new().set("name", name.to_owned()))
+            .await?;
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}
+
 fn suspension(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let user = id(request, "user")?;
-        let actor = openrust::auth::user_id(request)
-            .await?
-            .and_then(|id| id.0.as_i64())
-            .ok_or_else(openrust::auth::unauthenticated)?;
-        if actor == user {
-            return Err(openrust::abort(403).into());
-        }
-        let mut tx = Db::begin_transaction().await?;
-        // 与 admin:user 按相同顺序锁定目标，禁止停用内置管理员。
-        let target = tx
-            .table("users")
-            .select(["id"])
-            .r#where("id", "=", user)
-            .lock_for_update()
-            .first_row()
-            .await?;
-        if !administrator(&mut tx, actor).await? || administrator(&mut tx, user).await? {
-            return Err(openrust::abort(403).into());
-        }
-        target.ok_or_else(|| openrust::abort(404))?;
+        let (mut tx, user) = lock_member(request).await?;
         let rows = tx.table("admin_suspensions");
         if request.method() == "DELETE" {
             rows.r#where("user_id", "=", user).delete().await?;
@@ -300,13 +464,43 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .where_in("user_id", ids)
             .pluck::<i64>("user_id")
             .await?;
-        let items: Vec<_> = users.into_iter().map(|(id,name)|json!({
-            "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
-            "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
-        })).collect();
+        let manage_accounts = admins.contains(&actor) && local_accounts()?;
+        let mut initial_roles = Vec::new();
+        if manage_accounts && !roles.is_empty() {
+            initial_roles = Db::table("admin_role_permissions")?
+                .r#where("ability", "=", "admin.access")
+                .where_in("role_id", roles.keys().map(|id| (*id).into()).collect())
+                .pluck::<i64>("role_id")
+                .await?;
+        }
+        // 只为可维护的成员补充登录邮箱，普通用户和委派角色目录不暴露邮箱。
+        let mut emails = BTreeMap::new();
+        let editable_ids: Vec<_> = grants
+            .keys()
+            .filter(|id| !admins.contains(id))
+            .map(|id| (*id).into())
+            .collect();
+        if manage_accounts && !editable_ids.is_empty() {
+            for row in Db::table("users")?
+                .select(["id", "email"])
+                .where_in("id", editable_ids)
+                .get_rows()
+                .await?
+            {
+                emails.insert(row.try_get::<i64>("id")?, row.try_get::<String>("email")?);
+            }
+        }
+        let items: Vec<_> = users.into_iter().map(|(id,name)|{
+            let mut item=json!({
+                "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
+                "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
+            });
+            if let Some(email)=emails.remove(&id){item["email"]=json!(email);}
+            item
+        }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"roles":role_items(&roles)})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles})).with_meta(meta),
         )
     })
 }

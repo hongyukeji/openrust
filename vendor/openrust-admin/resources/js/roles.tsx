@@ -1,8 +1,9 @@
 import { directoryText as directoryLabels, language, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
+import { accountText } from './navigation'
 import { inspectionLabels } from './inspection'
 import { useEffect, useState, useRef } from 'react'
-import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Space, Table, Tag } from 'antd'
+import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Table, Tag } from 'antd'
 import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
@@ -122,8 +123,8 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     vi:['Đã khóa','Khóa quyền quản trị','Khôi phục quyền quản trị'],th:['ระงับแล้ว','ระงับการเข้าถึงแผงควบคุม','คืนสิทธิ์เข้าถึงแผงควบคุม'],
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
-type Member = User & {role_ids:number[];suspended:boolean;can_suspend:boolean}
-type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[]}
+type Member = User & {email?:string;role_ids:number[];suspended:boolean;can_suspend:boolean}
+type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[]}
 
 export function MemberDirectory({request}:{request:Request}) {
     const {message}=App.useApp()
@@ -131,6 +132,9 @@ export function MemberDirectory({request}:{request:Request}) {
     const [result,setResult]=useState<Directory & {total:number}>()
     const [error,setError]=useState('')
     const [selected,setSelected]=useState<number>()
+    const [creating,setCreating]=useState(false)
+    const [search,setSearch]=useState('')
+    const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
     const user=result?.items.find(item=>item.id===selected)
@@ -154,6 +158,24 @@ export function MemberDirectory({request}:{request:Request}) {
         finally {setSaving(false);reload()}
     }
     const title=assignableLabels[language]
+    const initialRoles=result?.roles.filter(role=>result.initial_roles.includes(role.id))??[]
+    async function saveAccount(values:Record<string,unknown>){
+        setSaving(true)
+        try {
+            if(creating){
+                const {data}=await request<{id:number}>('roles/members','POST',values)
+                setCreating(false);setSearch(String(data.id));setQuery({page:1,search:String(data.id)})
+            }else if(user){
+                await request(`roles/members/${user.id}`,'PATCH',{name:values.name})
+                setSelected(undefined);reload()
+            }
+            message.success(rowText.success)
+        } catch(e){
+            const fields=(e as {fields?:Record<string,string[]>}).fields
+            if(fields&&Object.keys(fields).length)form.setFields(Object.entries(fields).map(([name,errors])=>({name,errors})))
+            else message.error((e as Error).message)
+        } finally {setSaving(false)}
+    }
     const [suspended,suspend,resume]=suspensionLabels[language]
     async function toggleAccess(member:Member){
         setSaving(true)
@@ -165,18 +187,30 @@ export function MemberDirectory({request}:{request:Request}) {
     }
     return <Card>
         <div className="member-tools">
-            <Input.Search allowClear aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({page:1,search:v.trim()})}/>
+            <Input.Search allowClear value={search} onChange={e=>setSearch(e.target.value)} aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({page:1,search:v.trim()})}/>
+            {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
         </div>
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
         <Table<Member> rowKey="id" dataSource={result?.items} loading={loading}
             pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
             columns={[
-                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}</small></div></div>},
+                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}{row.email&&` · ${row.email}`}</small></div></div>},
                 {title,render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:rowText.actions,width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
-        <Drawer open={selected!==undefined} title={title} onClose={()=>setSelected(undefined)} loading={loading} destroyOnHidden>
+        <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
+            {creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:
+            (creating||(result?.manage_accounts&&user?.can_suspend&&user.role_ids.length>0))&&<Form form={form} key={user?.id??'new'} layout="vertical" clearOnDestroy initialValues={{name:user?.name}} onFinish={saveAccount} disabled={saving}>
+                <Form.Item name="name" label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
+                {creating&&<>
+                    <Form.Item name="email" label={text.email} rules={[{required:true,type:'email'}]}><Input autoComplete="off" maxLength={255}/></Form.Item>
+                    <Form.Item name="role_id" label={directoryLabels.role} rules={[{required:true}]}><Select options={initialRoles.map(r=>({value:r.id,label:r.name}))}/></Form.Item>
+                    <Form.Item name="password" label={accountText.newPassword} extra="≥ 12 · UTF-8 ≤ 72 B" rules={[{required:true,min:12}]}><Input.Password autoComplete="new-password"/></Form.Item>
+                    <Form.Item name="password_confirmation" label={accountText.confirmPassword} rules={[{required:true}]}><Input.Password autoComplete="new-password"/></Form.Item>
+                </>}
+                <Form.Item><Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button></Form.Item>
+            </Form>}
             {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small></div></div>
             {user.can_suspend&&<div className="member-role">
                 <span>{directoryLabels.access}</span>

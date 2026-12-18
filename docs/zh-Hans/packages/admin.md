@@ -41,6 +41,8 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 每页最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
+使用标准 `users` 会话时，内置管理员可在“管理员管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 仅提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
+
 在“管理员管理”中选择成员并点击“编辑”。`can_suspend` 为 `true` 时，可向 `/roles/members/{user}/suspension` 发送 `PUT` 禁用后台访问，发送 `DELETE` 恢复，成功均返回 204。只有具备成员管理权限的内置管理员可操作，不能禁用自己或其他内置管理员。`suspended` 为 `true` 时，新登录和旧会话访问后台均返回 403。角色和前台会话保留，恢复后仍须满足原有权限。
 
 在角色管理页创建角色，为需要登录后台的用户选择 `admin.access`，然后按需勾选资源权限。打开成员抽屉，在“添加成员”中按姓名或用户编号搜索，核对编号后确认添加。在“已有成员”中移除成员后，下次请求重新检查权限。移除全部成员后才能删除角色。内置管理员角色由命令管理。

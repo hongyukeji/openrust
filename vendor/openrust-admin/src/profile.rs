@@ -117,7 +117,7 @@ pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
     })
 }
 
-fn editable() -> Result<bool, HttpError> {
+pub(super) fn editable() -> Result<bool, HttpError> {
     Ok(Config::get_facade_root()?.get("fortify").is_none()
         && Url::route("user-profile-information.update", &[], false).is_err())
 }

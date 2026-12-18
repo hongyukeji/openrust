@@ -818,6 +818,99 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
 }
 
 #[tokio::test]
+async fn account_creation_commits_with_role_and_limits_profile_edits() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let path = "roles/members";
+    for (name, abilities) in [
+        ("成员专员", json!(["admin.access", "admin.users.manage"])),
+        ("无准入", json!(["report.view_any"])),
+    ] {
+        app.call(admin.request("POST", "roles", json!({"name":name,"abilities":abilities})))
+            .await
+            .unwrap()
+            .assert_status(201);
+    }
+    app.call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.initial_roles", json!([2]));
+    let mut body = json!({"name":" 新成员 ","email":"New@example.test","password":"session-fixture","password_confirmation":"session-fixture","role_id":2});
+    for (key, value, status) in [
+        ("role_id", json!(1), 403),
+        ("role_id", json!(3), 422),
+        ("password_confirmation", json!("wrong"), 422),
+        ("id", json!(5), 422),
+    ] {
+        let mut invalid = body.clone();
+        invalid[key] = value;
+        app.call(admin.request("POST", path, invalid))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    app.call(admin.request("POST", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(201)
+        .assert_json_path("data", json!({"id":2}));
+    app.call(admin.request("POST", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(409);
+    let member = Client::login(&mut app, "new@example.test").await;
+    app.call(member.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.manage_accounts", false);
+    body["email"] = json!("third@example.test");
+    app.call(member.request("POST", path, body.clone()))
+        .await
+        .unwrap()
+        .assert_status(403);
+    for (client, user, input, status) in [
+        (&member, 1, json!({"name":"越权"}), 403),
+        (&admin, 1, json!({"name":"自己"}), 403),
+        (
+            &admin,
+            2,
+            json!({"name":"越权","email":"other@example.test"}),
+            422,
+        ),
+        (&admin, 2, json!({"name":"编辑"}), 204),
+    ] {
+        app.call(client.request("PATCH", &format!("{path}/{user}"), input))
+            .await
+            .unwrap()
+            .assert_status(status);
+    }
+    app.call(member.request("GET", "me/profile", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.name", "编辑")
+        .assert_json_path("data.email", "new@example.test");
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TRIGGER deny_member BEFORE INSERT ON admin_role_users BEGIN SELECT RAISE(ABORT,'deny'); END",&[]).await.unwrap();
+    app.call(admin.request("POST", path, body))
+        .await
+        .unwrap()
+        .assert_status(500);
+    assert!(
+        !db.table("users")
+            .r#where("email", "=", "third@example.test")
+            .exists()
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
 async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     let mut app = application().await;
     let db = app
@@ -930,7 +1023,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
         .assert_json_path(
             "data.items",
-            json!([{"id":2,"name":"用户","role_ids":[2],"suspended":false,"can_suspend":true}]),
+            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"suspended":false,"can_suspend":true}]),
         )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))

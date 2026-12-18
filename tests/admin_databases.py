@@ -105,6 +105,15 @@ def run(root, binary, driver):
         client = Client(port, 'admin', '/api')
         assert 'admin.media.view' in client.call('me')['data']['abilities']
         role = client.call('roles', 'POST', {'name':'验收角色','abilities':['admin.access','admin.media.view']}, 201)['data']['id']
+        account = dict(name='新成员', email='new@example.test', role_id=role,
+                       password='admin-session-fixture', password_confirmation='admin-session-fixture')
+        member = client.call('roles/members', 'POST', account, 201)['data']['id']
+        client.call('roles/members', 'POST', account, 409)
+        created = Client(second, 'new', '/api')
+        client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)
+        assert created.call('me/profile')['data']['name'] == '改名后'
+        client.call(f'roles/{role}/users/{member}', 'DELETE', expected=204)
+        created.call('me', expected=403)
         client.call(f'roles/{role}/users/2', 'PUT', {}, 204)
         writer = Client(port, 'writer', '/api')
         writer.base = f'http://localhost:{second}/api/admin/v1/'
