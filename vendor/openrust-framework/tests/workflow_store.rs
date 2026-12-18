@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use openrust::{
     container::Inject,
+    contracts::foundation::Application as _,
     foundation::configuration::Routing,
     support::facades::Route,
     testing::TestApp,
@@ -319,15 +320,41 @@ fn workflow_worker_config(
     ].into())
 }
 
+fn register_archive(services: &mut openrust::container::Registrar<'_>) {
+    use openrust::contracts::container::Container as _;
+    services
+        .workflow()
+        .extend("archive", |container, definition| async move {
+            assert_eq!(definition.name(), "primary");
+            assert!(definition.settings::<String>().is_err());
+            assert!(definition.json_settings::<u32>().is_err());
+            let connection = definition.json_settings::<String>()?;
+            if let Some(marker) = std::env::var_os("WORKFLOW_CACHED_ARCHIVE") {
+                std::fs::write(marker, &connection)?;
+            }
+            let database = container.make::<openrust::database::DatabaseManager>()?;
+            openrust::workflow::DatabaseStore::new(
+                database.connection(connection.as_str())?,
+                openrust::config::workflow::DatabaseStore::new(),
+            )
+        });
+}
+
 #[tokio::test]
 #[ignore = "由工作流独立 Worker 集成测试启动"]
 async fn workflow_worker_artisan_fixture() {
     use std::{ffi::OsString, path::PathBuf};
 
     let root = PathBuf::from(std::env::var_os("WORKFLOW_WORKER_FIXTURE").unwrap());
-    let app = openrust::Application::configure_at(root)
-        .with_config(workflow_worker_config)
-        .create();
+    let builder = openrust::Application::configure_at(root);
+    let app = if std::env::var_os("WORKFLOW_CACHED_ARCHIVE").is_some() {
+        builder
+            .with_config(|_, _| panic!("应读取已缓存的工作流存储配置"))
+            .with_services(register_archive)
+    } else {
+        builder.with_config(workflow_worker_config)
+    }
+    .create();
     let arguments = [
         "queue:work",
         "database",
@@ -356,6 +383,10 @@ fn worker_process(root: &std::path::Path) -> tokio::process::Command {
 
 async fn independent_worker(root: &std::path::Path) {
     let mut command = worker_process(root);
+    run_worker(&mut command).await;
+}
+
+async fn run_worker(command: &mut tokio::process::Command) {
     let output = tokio::time::timeout(Duration::from_secs(15), command.output())
         .await
         .unwrap()
@@ -1211,6 +1242,92 @@ impl ContextWorkflow {
         Ok(
             json!({"initial": initial, "current": Context::get("workflow-origin")?, "hidden": Context::get_hidden("workflow-hidden")?}),
         )
+    }
+}
+
+#[tokio::test]
+async fn cached_workflow_store_is_rebuilt_by_independent_workers() {
+    use openrust::{database::migrations::MigrationEntry, workflow};
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+        .with_config(|root, env| {
+            let mut config = workflow_worker_config(root, env)?;
+            let path = root.join("archive.sqlite");
+            std::fs::write(&path, []).unwrap();
+            config.insert("database".into(), json!({
+                "default":"archive_db",
+                "connections":{"archive_db":{"driver":"sqlite","database":path}},
+                "migrations":{"table":"history"}
+            }));
+            config.insert("workflow".into(), json!({
+                "default":"primary",
+                "stores":{"primary":{"driver":"custom","driver_name":"archive","settings":"archive_db"}}
+            }));
+            Ok(config)
+        })
+        .with_services(register_archive)
+        .with_migrations(MIGRATIONS)
+        .with_route_files(Routing::default().web(|| {
+            Route::get("/archive", || async {
+                let id = ReplayWorkflow.start().await?;
+                Ok::<_, openrust::Error>(openrust::http::Response::json(
+                    openrust::http::StatusCode::OK, id,
+                )?)
+            })?;
+            Ok(())
+        }))
+    }).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let cache = app.root().join("archive-config.json");
+    std::fs::write(
+        &cache,
+        serde_json::to_vec(&app.app().config().unwrap().all()).unwrap(),
+    )
+    .unwrap();
+    let id: RunId =
+        serde_json::from_value(app.get("/archive").await.unwrap().try_json().unwrap()).unwrap();
+    let store = app
+        .app()
+        .make::<workflow::StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    for status in [Status::Waiting, Status::Completed] {
+        let marker = app.root().join(format!("factory-{status:?}"));
+        run_worker(
+            worker_process(app.root())
+                .env("WORKFLOW_CACHED_ARCHIVE", &marker)
+                .env("APP_CONFIG_CACHE", &cache),
+        )
+        .await;
+        assert_eq!(std::fs::read_to_string(marker).unwrap(), "archive_db");
+        let record = store.find(id).await.unwrap().unwrap();
+        assert_eq!(record.status, status);
+        if status == Status::Waiting {
+            assert_eq!(
+                app.app()
+                    .scope(workflow::resume("replay-approval", 2u32))
+                    .await
+                    .unwrap(),
+                workflow::Resumed::Delivered
+            );
+        } else {
+            assert_eq!(record.output.as_deref(), Some("42"));
+        }
     }
 }
 
@@ -3407,11 +3524,24 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
                     "external",
                     StoreConfig::custom("mock").settings(factory_calls.clone()),
                 );
-                config.add_store("other", StoreConfig::Memory);
+                config.add_store(
+                    "other",
+                    StoreConfig::custom("mock").settings(String::from("secondary")),
+                );
+                config.add_store("missing", StoreConfig::custom("mock"));
                 services.workflow().configure(config);
                 services.workflow().extend("MOCK", move |_, definition| {
                     let calls = factory_calls.clone();
                     async move {
+                        if definition.name() == "other" {
+                            assert_eq!(definition.settings::<String>()?, "secondary");
+                            assert!(definition.settings::<Arc<AtomicUsize>>().is_err());
+                            return Ok(MemoryStore::default());
+                        }
+                        if definition.name() == "missing" {
+                            definition.settings::<String>()?;
+                            panic!("未配置参数的存储不应借用其他实例的参数");
+                        }
                         assert_eq!(definition.name(), "external");
                         assert!(definition.settings::<String>().is_err());
                         assert!(Arc::ptr_eq(
@@ -3459,6 +3589,13 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
     app.boot().await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let manager = app.app().make::<StoreManager>().await.unwrap();
+    assert!(manager.store(Some("missing")).await.is_err());
+    let snapshot = serde_json::to_value(app.app().config().unwrap().all()).unwrap();
+    assert!(
+        snapshot["workflow"]["stores"]["other"]
+            .get("settings")
+            .is_none()
+    );
     assert!(manager.store(None).await.is_err());
     let (default, named) = tokio::join!(manager.store(None), manager.store(Some("external")));
     assert!(Arc::ptr_eq(&default.unwrap(), &named.unwrap()));
