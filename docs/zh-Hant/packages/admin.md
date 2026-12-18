@@ -41,6 +41,8 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 每頁最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
+在「管理員管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。
+
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。開啟成員抽屜，依姓名或使用者編號搜尋，核對編號後確認加入。移除成員後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
 
 `GET /roles/{role}/candidates` 傳回可加入的使用者編號和姓名，排除自己與現有成員。此介面和 `GET /roles/{role}/users` 皆相對於管理 API 前綴，需要 `admin.users.manage`，支援 `page` 和 `search`。每頁 20 筆，數字精確比對編號，其他輸入依姓名搜尋。

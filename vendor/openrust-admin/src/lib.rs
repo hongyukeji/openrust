@@ -37,6 +37,8 @@ mod roles;
 mod session;
 #[cfg(feature = "settings")]
 mod settings;
+#[path = "../database/migrations/2026_12_18_000003_create_admin_suspensions.rs"]
+mod suspension_migration;
 #[cfg(feature = "settings")]
 pub use settings::{SettingsPage, register_settings};
 #[cfg(feature = "ui")]
@@ -76,6 +78,8 @@ impl ServiceProvider for AdminServiceProvider {
                 .await?;
             self.load_migrations_from(app, organization_migration::ENTRIES)
                 .await?;
+            self.load_migrations_from(app, suspension_migration::ENTRIES)
+                .await?;
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
             self.commands(app, generator::commands);
@@ -109,6 +113,7 @@ fn api_group() -> RouteGroup {
     web_group()
         .middleware_name("auth")
         .middleware_name("can:admin.access")
+        .middleware(session::CheckSuspension)
 }
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {

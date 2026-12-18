@@ -207,8 +207,25 @@ impl ArtisanCommand for Grant {
                 .transaction(async |tx| {
                     let id = match account {
                         Account::Existing(id) => {
-                            if !tx.table("users").r#where("id", "=", id).exists().await? {
+                            if tx
+                                .table("users")
+                                .r#where("id", "=", id)
+                                .lock_for_update()
+                                .first_row()
+                                .await?
+                                .is_none()
+                            {
                                 return Err(DatabaseError::InvalidQuery("用户不存在"));
+                            }
+                            if tx
+                                .table("admin_suspensions")
+                                .r#where("user_id", "=", id)
+                                .exists()
+                                .await?
+                            {
+                                return Err(DatabaseError::InvalidQuery(
+                                    "请先恢复该用户的后台访问",
+                                ));
                             }
                             id
                         }

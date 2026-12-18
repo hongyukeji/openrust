@@ -343,6 +343,9 @@ async fn page_uses_request_language_and_direction() {
 #[tokio::test]
 async fn page_and_embedded_assets_follow_the_ui_feature() {
     let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let page = app.get("/admin/articles?7").await.unwrap();
     #[cfg(feature = "ui")]
     let script = include_bytes!("../resources/assets/admin.js");

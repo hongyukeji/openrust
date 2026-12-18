@@ -111,7 +111,18 @@ const assignableLabels:Record<typeof language,string> = {
     ru:'Доступные для назначения роли',ar:'الأدوار القابلة للتعيين',hi:'असाइन करने योग्य भूमिकाएँ',id:'Peran yang dapat ditetapkan',
     vi:'Vai trò có thể gán',th:'บทบาทที่กำหนดได้',tr:'Atanabilir roller',nl:'Toewijsbare rollen',
 }
-type Member = User & {role_ids:number[]}
+const suspensionLabels:Record<typeof language,[string,string,string]>={
+    'zh-Hans':['已禁用','禁用后台访问','恢复后台访问'],'zh-Hant':['已停用','停用後台存取','恢復後台存取'],
+    en:['Suspended','Suspend admin access','Restore admin access'],ja:['停止中','管理画面へのアクセスを停止','管理画面へのアクセスを再開'],
+    ko:['정지됨','관리자 접근 중지','관리자 접근 복원'],fr:['Suspendu','Suspendre l’accès admin','Rétablir l’accès admin'],
+    de:['Gesperrt','Adminzugriff sperren','Adminzugriff wiederherstellen'],es:['Suspendido','Suspender acceso al panel','Restaurar acceso al panel'],
+    pt:['Suspenso','Suspender acesso ao painel','Restaurar acesso ao painel'],it:['Sospeso','Sospendi accesso al pannello','Ripristina accesso al pannello'],
+    ru:['Заблокирован','Закрыть доступ к панели','Вернуть доступ к панели'],ar:['موقوف','إيقاف الوصول إلى لوحة الإدارة','استعادة الوصول إلى لوحة الإدارة'],
+    hi:['निलंबित','एडमिन पहुँच रोकें','एडमिन पहुँच बहाल करें'],id:['Ditangguhkan','Tangguhkan akses admin','Pulihkan akses admin'],
+    vi:['Đã khóa','Khóa quyền quản trị','Khôi phục quyền quản trị'],th:['ระงับแล้ว','ระงับการเข้าถึงแผงควบคุม','คืนสิทธิ์เข้าถึงแผงควบคุม'],
+    tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
+}
+type Member = User & {role_ids:number[];suspended:boolean;can_suspend:boolean}
 type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[]}
 
 export function MemberDirectory({request}:{request:Request}) {
@@ -143,6 +154,15 @@ export function MemberDirectory({request}:{request:Request}) {
         finally {setSaving(false);reload()}
     }
     const title=assignableLabels[language]
+    const [suspended,suspend,resume]=suspensionLabels[language]
+    async function toggleAccess(member:Member){
+        setSaving(true)
+        try {
+            await request(`roles/members/${member.id}/suspension`,member.suspended?'DELETE':'PUT',{})
+            message.success(rowText.success)
+        } catch(e){message.error((e as Error).message)}
+        finally {setSaving(false);reload()}
+    }
     return <Card>
         <div className="member-tools">
             <Input.Search allowClear aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({page:1,search:v.trim()})}/>
@@ -152,12 +172,18 @@ export function MemberDirectory({request}:{request:Request}) {
         <Table<Member> rowKey="id" dataSource={result?.items} loading={loading}
             pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
             columns={[
-                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}<small>ID {row.id}</small></div></div>},
+                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}</small></div></div>},
                 {title,render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:rowText.actions,width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={selected!==undefined} title={title} onClose={()=>setSelected(undefined)} loading={loading} destroyOnHidden>
             {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small></div></div>
+            {user.can_suspend&&<div className="member-role">
+                <span>{directoryLabels.access}</span>
+                <Popconfirm title={user.suspended?resume:suspend} description={`${user.name} · ID ${user.id}`} okButtonProps={{danger:!user.suspended}} onConfirm={()=>toggleAccess(user)}>
+                    <Button disabled={saving} danger={!user.suspended}>{user.suspended?resume:suspend}</Button>
+                </Popconfirm>
+            </div>}
             {!result?.roles.length&&<Empty/>}
             {result?.roles.map(role=>{
                 const assigned=user.role_ids.includes(role.id)

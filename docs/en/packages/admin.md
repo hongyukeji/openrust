@@ -41,6 +41,8 @@ Open `/admin/roles?tab=members` in the role menu group. Search by name or user I
 
 `GET /roles/members?search=10&page=1` requires `admin.users.manage`. `data.roles` lists assignable roles. `data.items` contains up to 20 users per page with `id`, `name` and `role_ids`. Send `PUT` to `/roles/{role}/users/{user}` to grant a role or `DELETE` to revoke it. Each write checks authorization again and returns 204 on success. Once a user loses `admin.access`, even an open tab receives 403 on its next protected request.
 
+Choose **Edit** on a member. When `can_suspend` is `true`, send `PUT` to `/roles/members/{user}/suspension` to suspend admin access or `DELETE` to restore it. Both return 204. Only built-in administrators with member management permission can do this. They cannot suspend themselves or other built-in administrators. When `suspended` is `true`, direct admin login and protected requests from existing sessions return 403. Roles and site sessions remain intact. Restoring access still requires the usual permissions.
+
 Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer, search by name or user ID, and check the ID before confirming. Removing a member takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
 
 `GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with 20 users per page. Numeric input matches an exact ID. Other input searches names.

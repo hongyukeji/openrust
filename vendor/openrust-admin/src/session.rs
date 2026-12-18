@@ -33,6 +33,41 @@ fn clear_locale(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
     })
 }
 
+// 停用仅限制后台入口，宿主自定义 Gate 也须遵守；不注销前台会话。
+pub(super) struct CheckSuspension;
+
+impl openrust::contracts::http::Middleware for CheckSuspension {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            if suspended(request).await? {
+                return Err(openrust::abort(403).into());
+            }
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+async fn suspended(request: &mut Request) -> Result<bool, HttpError> {
+    let Some(id) = openrust::auth::user_id(request)
+        .await?
+        .and_then(|id| id.0.as_i64())
+    else {
+        return Ok(false);
+    };
+    Ok(Db::table("admin_suspensions")?
+        .r#where("user_id", "=", id)
+        .exists()
+        .await?)
+}
+
+pub(super) async fn allowed(request: &mut Request) -> Result<bool, HttpError> {
+    Ok(Gate::allows(request, "admin.access", &[]).await? && !suspended(request).await?)
+}
+
 fn login_fields() -> Result<Vec<&'static str>, HttpError> {
     let configured = Config::get("admin.login_fields")?.unwrap_or_default();
     let mut fields = vec!["email"];
@@ -50,7 +85,7 @@ fn login_fields() -> Result<Vec<&'static str>, HttpError> {
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let authenticated = Auth::user(request).await?.is_some();
-        let allowed = authenticated && Gate::allows(request, "admin.access", &[]).await?;
+        let allowed = authenticated && allowed(request).await?;
         let login = Url::route("login.store", &[], false).ok();
         let fields = if login.is_some() {
             vec![Config::string_or("fortify.username", "email")]
@@ -112,7 +147,7 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(openrust::auth::unauthenticated().into());
         }
-        if !Gate::allows(request, "admin.access", &[]).await? {
+        if !allowed(request).await? {
             clear(request).await?;
             return Err(openrust::abort(403).into());
         }

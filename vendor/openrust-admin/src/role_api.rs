@@ -12,6 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn routes(router: &mut Router) {
     router
+        .put("/roles/members/{user}/suspension", suspension)
+        .name("admin.api.members.suspend")
+        .can("admin.users.manage", &[]);
+    router
+        .delete("/roles/members/{user}/suspension", suspension)
+        .name("admin.api.members.resume")
+        .can("admin.users.manage", &[]);
+    router
         .get("/roles/members", directory)
         .name("admin.api.roles.directory")
         .can("admin.users.manage", &[]);
@@ -191,6 +199,56 @@ async fn assignable_roles(request: &mut Request) -> Result<BTreeMap<i64, String>
     Ok(roles)
 }
 
+async fn administrator(tx: &mut Transaction, user: i64) -> Result<bool, HttpError> {
+    Ok(tx
+        .table("admin_role_users")
+        .join_columns(
+            "admin_roles",
+            "admin_roles.id",
+            "=",
+            "admin_role_users.role_id",
+        )
+        .r#where("admin_roles.name", "=", "administrator")
+        .r#where("admin_role_users.user_id", "=", user)
+        .exists()
+        .await?)
+}
+
+fn suspension(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = id(request, "user")?;
+        let actor = openrust::auth::user_id(request)
+            .await?
+            .and_then(|id| id.0.as_i64())
+            .ok_or_else(openrust::auth::unauthenticated)?;
+        if actor == user {
+            return Err(openrust::abort(403).into());
+        }
+        let mut tx = Db::begin_transaction().await?;
+        // 与 admin:user 按相同顺序锁定目标，禁止停用内置管理员。
+        let target = tx
+            .table("users")
+            .select(["id"])
+            .r#where("id", "=", user)
+            .lock_for_update()
+            .first_row()
+            .await?;
+        if !administrator(&mut tx, actor).await? || administrator(&mut tx, user).await? {
+            return Err(openrust::abort(403).into());
+        }
+        target.ok_or_else(|| openrust::abort(404))?;
+        let rows = tx.table("admin_suspensions");
+        if request.method() == "DELETE" {
+            rows.r#where("user_id", "=", user).delete().await?;
+        } else {
+            rows.insert_or_ignore(&[BTreeMap::from([("user_id".into(), user.into())])])
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(Response::no_content())
+    })
+}
+
 fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let actor = openrust::auth::user_id(request)
@@ -225,7 +283,27 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 }
             }
         }
-        let items: Vec<_> = users.into_iter().map(|(id,name)|json!({"id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default()})).collect();
+        let mut ids: Vec<_> = users.iter().map(|(id, _)| (*id).into()).collect();
+        ids.push(actor.into());
+        let admins = Db::table("admin_role_users")?
+            .join_columns(
+                "admin_roles",
+                "admin_roles.id",
+                "=",
+                "admin_role_users.role_id",
+            )
+            .r#where("admin_roles.name", "=", "administrator")
+            .where_in("admin_role_users.user_id", ids.clone())
+            .pluck::<i64>("user_id")
+            .await?;
+        let suspended = Db::table("admin_suspensions")?
+            .where_in("user_id", ids)
+            .pluck::<i64>("user_id")
+            .await?;
+        let items: Vec<_> = users.into_iter().map(|(id,name)|json!({
+            "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
+            "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
+        })).collect();
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({"items":items,"roles":role_items(&roles)})).with_meta(meta),

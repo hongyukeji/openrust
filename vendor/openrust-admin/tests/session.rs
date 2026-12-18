@@ -774,6 +774,10 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    app.call(manager.request("PUT", "roles/members/3/suspension", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
     for path in ["dashboard/system", "dashboard/routes", "dashboard/packages"] {
         app.call(manager.request("GET", path, json!({})))
             .await
@@ -882,6 +886,38 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_status(409);
     let reader = Client::login(&mut app, "reader@example.test").await;
+    let suspension = "roles/members/2/suspension";
+    app.call(admin.request("PUT", "roles/members/1/suspension", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    for _ in 0..2 {
+        app.call(admin.request("PUT", suspension, json!({})))
+            .await
+            .unwrap()
+            .assert_status(204);
+    }
+    app.call(reader.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(reader.request("GET", "session", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.allowed", false)
+        .assert_json_path("data.password_update", json!(null));
+    app.call(admin.request("GET", "roles/members?search=2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items.0.suspended", true);
+    app.call(admin.request("DELETE", suspension, json!({})))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(reader.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
     let profile = "me/profile";
     app.call(reader.request("GET", "roles/members", json!({})))
         .await
@@ -892,7 +928,10 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .unwrap()
         .assert_ok()
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
-        .assert_json_path("data.items", json!([{"id":2,"name":"用户","role_ids":[2]}]))
+        .assert_json_path(
+            "data.items",
+            json!([{"id":2,"name":"用户","role_ids":[2],"suspended":false,"can_suspend":true}]),
+        )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))
         .await

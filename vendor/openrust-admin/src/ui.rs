@@ -1,7 +1,7 @@
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     routing::{RouteGroup, Router, RoutingError},
-    support::facades::{App, Auth, Config, Gate, Url},
+    support::facades::{App, Auth, Config, Url},
     url::vendor_asset,
 };
 
@@ -25,9 +25,7 @@ fn attribute(value: &str) -> String {
 fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         // 访客使用同一个页面登录，资源接口仍逐次验证身份和权限。
-        if Auth::user(request).await?.is_some()
-            && !Gate::allows(request, "admin.access", &[]).await?
-        {
+        if Auth::user(request).await?.is_some() && !super::session::allowed(request).await? {
             return Err(openrust::abort(403).into());
         }
         let resource = request.route("resource").unwrap_or_default();

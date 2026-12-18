@@ -89,7 +89,7 @@ def run(root, binary, driver):
         subprocess.run([executable, 'artisan', *command], cwd=root, env=env, check=True, timeout=45)
 
     expected = {'admin_media', 'admin_roles', 'admin_role_users', 'admin_role_permissions', 'admin_menus',
-                'admin_departments', 'admin_positions', 'admin_assignments'}
+                'admin_departments', 'admin_positions', 'admin_assignments', 'admin_suspensions'}
     assert not sql(tables)
     artisan('migrate','--force')
     artisan('migrate','--force')
@@ -109,6 +109,9 @@ def run(root, binary, driver):
         writer = Client(port, 'writer', '/api')
         writer.base = f'http://localhost:{second}/api/admin/v1/'
         assert writer.call('me')['data']['id'] == 2
+        client.call('roles/members/2/suspension', 'PUT', {}, 204)
+        writer.call('me', expected=403)
+        client.call('roles/members/2/suspension', 'DELETE', {}, 204)
         writer.call('media')
         writer.call('organization', expected=403)
         assert client.call('organization/users?search=Writer')['data'] == [{'id': 2, 'name': 'Writer'}]

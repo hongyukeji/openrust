@@ -4,6 +4,16 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 对话复核与 02.01 后台访问启禁
+
+`72a0e597f` 补入[对话承诺核对表](../plans/admin-contract.md)。此前记录仅覆盖部分界面和技术路径，尤其不能用宿主资源、CLI 建号和框架独立能力代替产品操作。下一项为成员建号、编辑和账号列表，继续按核对表逐项交付。
+
+管理员管理 → 编辑 → 禁用后台访问或恢复后台访问。`PUT/DELETE /roles/members/{user}/suspension` 仅限持有成员管理权限的内置管理员，保护自己及内置管理员。`admin_suspensions` 独立于宿主用户和角色；暂停期间拒绝旧会话，恢复后原有授权重新生效，不等于设备注销。升级需迁移。
+
+macOS 下前端生产构建、工作区格式和严格 Clippy、隔离宿主 `openrust-admin` 携带 `excel,settings,activitylog` 完整与纯 API 严格 Clippy、测试分别 25 和 24 项通过（各忽略 3 个预览）。根应用 `admin,activitylog,settings,admin-excel` 制品运行 `tests/admin_databases.py`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 均通过空库迁移、重跑、回滚重建、双进程启禁和撤权。三语正文、站点构建、浏览器与章节范围检查通过。
+
+Chromium 在 `18889` SQLite 副本分别登录管理员和作者，禁用后作者原会话访问 `/admin`、`/me`、文章列表均为 403，新登录 403，恢复后三个入口均为 200。`18888` 升级后使用原账号打开编辑抽屉，逐表核对用户、角色、关系、任职、文章、分类、标签、待办、媒体、消息无旧记录丢失，禁用表为空。未复跑 Windows、Linux 或宿主自定义身份组合。
+
 ## 2026-12-18 默认跟随系统与菜单间距
 
 登录页与右上角共用语言菜单。跟随系统移除显式语言参数，保留筛选与其他查询；若有持久偏好，使用受 Web CSRF 保护的 `DELETE /session/locale` 调用 `SetLocale::store_preference` 清除宿主语言 Cookie。隔离站 Chromium 用繁中浏览器切换简中再恢复，另用宿主表单保存日语后恢复繁中。验收站复测搜索保留、简中和阿语下桌面 1400px 与移动 390px 图标宽 17px、文字间距 18px。实际应用浏览器打开 `/admin` 显示“跟随系统 · 简体中文”。前端生产构建、格式、工作区及双组合严格 Clippy 通过，macOS SQLite 完整模式 25 项、纯 API 24 项通过，各忽略三项手工预览。
