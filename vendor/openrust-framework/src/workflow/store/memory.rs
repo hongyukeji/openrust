@@ -1,5 +1,5 @@
 // 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -325,11 +325,21 @@ impl Store for MemoryStore {
     }
 
     async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        self.cancel_matching(id, reason, now, Filter::new(1)).await
+    }
+
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
         let mut state = self.state();
         let Some(kept) = state
             .runs
             .get_mut(&id)
-            .filter(|kept| !kept.run.status.has_ended())
+            .filter(|kept| !kept.run.status.has_ended() && filter.matches(&kept.run))
         else {
             return Ok(false);
         };
@@ -362,7 +372,7 @@ impl Store for MemoryStore {
 
     async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
         let state = self.state();
-        let resumed: Vec<RunId> = state
+        let resumed: HashSet<RunId> = state
             .owners
             .iter()
             .filter(|(token, (run, number))| {

@@ -284,7 +284,11 @@ impl DatabaseStore {
                 entry.finished_at.map_or(Value::Null, date),
             ),
         ]);
-        if existing.is_some() {
+        if let Some(existing) = existing {
+            if text(&existing, "name")? != entry.name {
+                tx.roll_back(None).await?;
+                return Err(fail("工作流步骤名称在当前数据库排序规则下发生冲突"));
+            }
             tx.table(self.settings.steps_table.as_str())
                 .r#where("run_id", "=", key.as_str())
                 .r#where("kind", "=", entry.kind.as_str())
@@ -639,6 +643,16 @@ impl DatabaseStore {
     }
 
     pub async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        self.cancel_matching(id, reason, now, Filter::new(1)).await
+    }
+
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
         let key = id.to_string();
         let mut tx = self.connection.begin_transaction().await?;
         tx.table(self.settings.runs_table.as_str())
@@ -659,6 +673,19 @@ impl DatabaseStore {
             tx.roll_back(None).await?;
             return Ok(false);
         };
+        // 与 set_attributes 共用运行行锁，确认期间状态或属性改变时不得误取消。
+        if !filter.attributes.is_empty() {
+            let attributes = tx
+                .table(self.settings.attributes_table.as_str())
+                .r#where("run_id", "=", key.as_str())
+                .get_rows()
+                .await?;
+            run.attributes = read_attributes(attributes)?;
+        }
+        if !filter.matches(&run) {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
         run.cancel(reason, now);
         self.save_outcome(&mut tx, run).await?;
         tx.commit().await?;
@@ -703,15 +730,19 @@ impl DatabaseStore {
             query = query.r#where("status", "=", status.as_str());
         }
         if let Some(workflow) = filter.workflow {
-            query = query.r#where("workflow", "=", workflow);
+            query = query
+                .r#where("workflow", "=", &workflow)
+                .where_exact_text("workflow", &workflow);
         }
         for (name, value) in filter.attributes {
             let mut attributes = self
                 .connection
                 .table(self.settings.attributes_table.as_str())
                 .select(["run_id"])
-                .r#where("name", "=", name)
-                .r#where("value", "=", value);
+                .r#where("name", "=", &name)
+                .r#where("value", "=", &value)
+                .where_exact_text("name", &name)
+                .where_exact_text("value", &value);
             query = query.where_in_sub("id", &mut attributes)?;
         }
         let rows = query
@@ -724,20 +755,24 @@ impl DatabaseStore {
 
     async fn select_runs(&self, rows: Vec<Row>) -> Result<Vec<RunRecord>> {
         let mut runs = rows.into_iter().map(decode).collect::<Result<Vec<_>>>()?;
-        let ids: Vec<_> = runs.iter().map(|run| run.id.to_string()).collect();
-        for ids in ids.chunks(200) {
+        for chunk in runs.chunks_mut(200) {
             let attributes = self
                 .connection
                 .table(self.settings.attributes_table.as_str())
                 .use_write_connection()
-                .where_in("run_id", ids.iter().map(Value::from).collect())
+                .where_in(
+                    "run_id",
+                    chunk
+                        .iter()
+                        .map(|run| Value::from(run.id.to_string()))
+                        .collect(),
+                )
                 .get_rows()
                 .await?;
-            let by_id = runs
+            let mut by_id = chunk
                 .iter_mut()
                 .map(|run| (run.id, run))
                 .collect::<BTreeMap<_, _>>();
-            let mut by_id = by_id;
             for attribute in attributes {
                 let id: RunId = text(&attribute, "run_id")?.parse()?;
                 if let Some(run) = by_id.get_mut(&id) {
@@ -934,6 +969,16 @@ impl super::Store for DatabaseStore {
 
     async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
         DatabaseStore::cancel(self, id, reason, now).await
+    }
+
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
+        DatabaseStore::cancel_matching(self, id, reason, now, filter).await
     }
 
     async fn retry(&self, id: RunId, now: Timestamp) -> Result<bool> {

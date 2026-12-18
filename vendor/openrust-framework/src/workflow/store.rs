@@ -413,6 +413,21 @@ pub trait Store: Send + Sync + 'static {
         reason: Option<String>,
         now: Timestamp,
     ) -> impl Future<Output = Result<bool>> + Send;
+    /// 按当前状态和属性取消。自定义存储应覆盖此方法，在同一临界区内核对条件并取消。
+    fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> impl Future<Output = Result<bool>> + Send {
+        async move {
+            if !self.find(id).await?.is_some_and(|run| filter.matches(&run)) {
+                return Ok(false);
+            }
+            self.cancel(id, reason, now).await
+        }
+    }
     fn retry(&self, id: RunId, now: Timestamp) -> impl Future<Output = Result<bool>> + Send;
     fn overdue(&self, now: Timestamp) -> impl Future<Output = Result<Vec<RunRecord>>> + Send;
     fn prune(&self, before: Timestamp) -> impl Future<Output = Result<u64>> + Send;

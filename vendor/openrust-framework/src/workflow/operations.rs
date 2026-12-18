@@ -94,6 +94,7 @@ pub fn cancel(id: RunId) -> PendingCancel {
         app,
         id,
         reason: None,
+        filter: None,
     }
 }
 
@@ -102,9 +103,16 @@ pub struct PendingCancel {
     app: Result<Arc<Application>>,
     id: RunId,
     reason: Option<String>,
+    filter: Option<store::Filter>,
 }
 
 impl PendingCancel {
+    /// 仅在运行仍符合筛选条件时取消，忽略列表数量上限。
+    pub fn matching(mut self, filter: store::Filter) -> Self {
+        self.filter = Some(filter);
+        self
+    }
+
     pub fn reason(mut self, reason: impl Into<String>) -> Self {
         self.reason = Some(reason.into());
         self
@@ -124,10 +132,16 @@ impl IntoFuture for PendingCancel {
                 let Some(run) = store.find(self.id).await? else {
                     return Ok(false);
                 };
-                if !store
-                    .cancel(self.id, self.reason.clone(), crate::time::clock_timestamp())
-                    .await?
-                {
+                let now = crate::time::clock_timestamp();
+                let cancelled = match self.filter {
+                    Some(filter) => {
+                        store
+                            .cancel_matching(self.id, self.reason.clone(), now, filter)
+                            .await?
+                    }
+                    None => store.cancel(self.id, self.reason.clone(), now).await?,
+                };
+                if !cancelled {
                     return Ok(false);
                 }
                 Event::dispatch(RunCancelled {

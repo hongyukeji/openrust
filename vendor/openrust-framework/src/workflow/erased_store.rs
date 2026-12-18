@@ -83,6 +83,20 @@ pub trait ErasedStore: Send + Sync + 'static {
         reason: Option<String>,
         now: Timestamp,
     ) -> BoxFuture<'_, Result<bool>>;
+    fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move {
+            if !self.find(id).await?.is_some_and(|run| filter.matches(&run)) {
+                return Ok(false);
+            }
+            self.cancel(id, reason, now).await
+        })
+    }
     fn retry(&self, id: RunId, now: Timestamp) -> BoxFuture<'_, Result<bool>>;
     fn overdue(&self, now: Timestamp) -> BoxFuture<'_, Result<Vec<RunRecord>>>;
     fn prune(&self, before: Timestamp) -> BoxFuture<'_, Result<u64>>;
@@ -189,6 +203,16 @@ impl<S: Store> ErasedStore for S {
         now: Timestamp,
     ) -> BoxFuture<'_, Result<bool>> {
         Box::pin(Store::cancel(self, id, reason, now))
+    }
+
+    fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(Store::cancel_matching(self, id, reason, now, filter))
     }
 
     fn retry(&self, id: RunId, now: Timestamp) -> BoxFuture<'_, Result<bool>> {

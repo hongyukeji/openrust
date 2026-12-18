@@ -579,6 +579,8 @@ Use `workflow::Manager::of(&container).store()?` to obtain a default store handl
 
 Match resume tokens exactly. If ownership changes between lookup and locking, the database store returns `Resumed::NotFound` instead of forwarding the value to the new run. Use a distinct token per run for delayed callbacks: a new delivery started after token reuse targets the current owner. Avoid tokens that differ only in case or trailing spaces when your database collation ignores those differences.
 
+Workflow names, attribute names and values match exactly, including case and trailing spaces. Conflicting values for the same attribute are rejected. The database and memory stores recheck filters under lock before cancellation. Use `openrust::workflow::cancel(id).matching(filter).await?` with an `openrust::workflow::store::Filter` to cancel one run conditionally. This ignores `limit`. Custom stores default to a read followed by cancellation. Override `Store::cancel_matching` to perform both operations under one lock or transaction.
+
 `workflow:recover` carries the scanned deadline for overdue pending and waiting runs. `workflow:retry` carries the time recorded for that retry. A worker skips the queued advance if its deadline has since changed. A received notification or expired lease can still wake a run immediately without waiting for a future timer.
 
 Before retrying a busy lease or waking a run after notification, the worker skips runs it finds already ended. It also skips a timer retry if the deadline changed. The store still checks the deadline when claiming the lease.

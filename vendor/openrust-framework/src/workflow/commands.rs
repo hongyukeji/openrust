@@ -120,14 +120,22 @@ fn error(error: impl std::fmt::Display) -> ConsoleError {
     ConsoleError::new(error.to_string())
 }
 
-fn filter(args: &ArgMatches) -> Filter {
+fn filter(args: &ArgMatches) -> Result<Filter, ConsoleError> {
     let mut filter = Filter::new(*args.get_one::<usize>("limit").expect("默认数量"));
     filter.status = args.get_one::<Status>("status").copied();
     filter.workflow = args.get_one::<String>("name").cloned();
     if let Some(attributes) = args.get_many::<(String, String)>("attribute") {
-        filter.attributes.extend(attributes.cloned());
+        for (name, value) in attributes {
+            if filter
+                .attributes
+                .insert(name.clone(), value.clone())
+                .is_some_and(|old| old != *value)
+            {
+                return Err(ConsoleError::new("同一工作流属性不能指定不同的筛选值。"));
+            }
+        }
     }
-    filter
+    Ok(filter)
 }
 
 fn has_filter(filter: &Filter) -> bool {
@@ -140,7 +148,7 @@ async fn list(
     output: &mut Output,
 ) -> Result<i32, ConsoleError> {
     let args = input.matches();
-    let runs = store.list(filter(args)).await.map_err(error)?;
+    let runs = store.list(filter(args)?).await.map_err(error)?;
     if args.get_flag("json") {
         let records: Vec<_> = runs
             .iter()
@@ -252,7 +260,7 @@ async fn cancel_runs(
     output: &mut Output,
 ) -> Result<i32, ConsoleError> {
     let args = input.matches();
-    let selection = filter(args);
+    let selection = filter(args)?;
     let selected = has_filter(&selection);
     let mut failed = false;
     let ids = if let Some(given) = args.get_many::<String>("ids") {
@@ -315,13 +323,18 @@ async fn cancel_runs(
     let reason = args.get_one::<String>("reason");
     for id in ids {
         let mut pending = cancel(id);
+        if selected {
+            pending = pending.matching(selection.clone());
+        }
         if let Some(reason) = reason {
             pending = pending.reason(reason);
         }
         if pending.await.map_err(error)? {
             output.info(&format!("已取消工作流运行 {id}。"));
         } else {
-            output.error(&format!("工作流运行 {id} 不存在或已结束。"));
+            output.error(&format!(
+                "工作流运行 {id} 不存在、已结束或不再符合筛选条件。"
+            ));
             failed = true;
         }
     }
