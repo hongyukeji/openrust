@@ -734,6 +734,58 @@ fn register(_: &mut Artisan) -> Result<(), ConsoleError> {
     Schedule::configure(daily)
 }
 
+#[tokio::test]
+async fn manual_schedule_requires_opt_in_and_obeys_environment_and_pause() -> TestResult {
+    fn commands(_: &mut Artisan) -> Result<(), ConsoleError> {
+        Schedule::configure(|s| {
+            daily(s)?;
+            s.call_with_output(|_, out| {
+                Box::pin(async move {
+                    out.stdout.push_str("manual fixture ran\n");
+                    Ok(())
+                })
+            })
+            .name("allowed")
+            .allow_manual_run();
+            s.call_with_output(|_, _| Box::pin(async { panic!("不应跨环境执行") }))
+                .name("blocked")
+                .environments(["production"])
+                .allow_manual_run();
+            Ok(())
+        })
+    }
+    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(commands))?;
+    let list = app.artisan(["schedule:list", "--status-json"]).await;
+    let data: Value = serde_json::from_str(&list.stdout)?;
+    let arg = |name: &str| {
+        format!(
+            "--manual-id={}",
+            data["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+        )
+    };
+    app.artisan(["schedule:run", &arg("Clock task")])
+        .await
+        .assert_exit_code(2);
+    app.artisan(["schedule:run", &arg("blocked")])
+        .await
+        .assert_exit_code(3);
+    let ran = app.artisan(["schedule:run", &arg("allowed")]).await;
+    ran.assert_successful();
+    assert!(ran.stdout.contains("manual fixture ran"));
+    app.artisan(["schedule:pause"]).await.assert_successful();
+    app.artisan(["schedule:run", &arg("allowed")])
+        .await
+        .assert_exit_code(3);
+    Ok(())
+}
+
 fn custom(_: &mut Artisan) -> Result<(), ConsoleError> {
     Schedule::configure(|schedule| {
         schedule.use_clock(|| UNIX_EPOCH + Duration::from_secs(30 * 60));

@@ -27,6 +27,19 @@ pub trait FailedJobProviderInterface: Send + Sync {
     fn log<'a>(&'a self, job: &'a FailedJob) -> QueueFuture<'a, QueueResult<Option<String>>>;
     fn all(&self) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>>;
 
+    /// 按存储顺序读取一页。数据库驱动直接下推分页条件。
+    fn page(&self, offset: u64, limit: u64) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
+        Box::pin(async move {
+            Ok(self
+                .all()
+                .await?
+                .into_iter()
+                .skip(offset as usize)
+                .take(limit as usize)
+                .collect())
+        })
+    }
+
     /// List the retry identifiers, optionally limited to the given queue.
     fn ids<'a>(&'a self, queue: Option<&'a str>) -> QueueFuture<'a, QueueResult<Vec<String>>> {
         Box::pin(async move {

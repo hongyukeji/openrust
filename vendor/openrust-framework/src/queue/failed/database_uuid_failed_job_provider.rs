@@ -96,11 +96,20 @@ impl FailedJobProviderInterface for DatabaseUuidFailedJobProvider {
     }
 
     fn all(&self) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
+        self.page(0, u64::MAX)
+    }
+
+    fn page(&self, offset: u64, limit: u64) -> QueueFuture<'_, QueueResult<Vec<FailedJob>>> {
         Box::pin(async move {
-            self.connection
+            let mut query = self
+                .connection
                 .table(&self.table)
                 .use_write_pdo()
-                .order_by_desc("id")
+                .order_by_desc("id");
+            if limit != u64::MAX {
+                query = query.offset(offset).limit(limit);
+            }
+            query
                 .get_rows()
                 .await
                 .map_err(backend)?

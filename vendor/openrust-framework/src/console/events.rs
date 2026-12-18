@@ -218,6 +218,22 @@ impl Event for ScheduledBackgroundTaskFinished {
     }
 }
 
+/// 单次调度的脱敏结果，后台任务在完成进程中报告最终状态。
+pub struct ScheduleReport {
+    pub background: bool,
+    pub reason: Option<&'static str>,
+    pub id: String,
+    pub status: &'static str,
+    pub manual: bool,
+    pub elapsed: Duration,
+    pub exit_code: Option<i32>,
+}
+impl Event for ScheduleReport {
+    fn name(&self) -> &str {
+        "console.schedule_report"
+    }
+}
+
 /// A scheduled execution has run its after hooks, including unsuccessful callbacks.
 pub struct ScheduledTaskCompleted {
     pub command: String,

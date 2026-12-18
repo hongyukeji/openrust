@@ -529,6 +529,21 @@ impl DatabaseBatchRepository {
         }))
     }
 
+    /// 成员跟踪可区分成功和跳过；旧批次没有这项证据。
+    pub async fn succeeded_jobs(&self, batch: &Batch) -> QueueResult<Option<u64>> {
+        if !batch.tracks_members() {
+            return Ok(None);
+        }
+        self.connection
+            .table(&self.jobs_table)
+            .r#where("batch_id", "=", batch.id.as_str())
+            .r#where("status", "=", "succeeded")
+            .count()
+            .await
+            .map(Some)
+            .map_err(backend)
+    }
+
     /// Returns batches newest first, optionally before the supplied ID.
     pub async fn get(&self, limit: u64, before: Option<&str>) -> QueueResult<Vec<Batch>> {
         let mut query = self

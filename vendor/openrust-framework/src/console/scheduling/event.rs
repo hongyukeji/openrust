@@ -159,6 +159,7 @@ pub struct Event {
     user: Option<String>,
     even_in_maintenance_mode: bool,
     even_when_paused: bool,
+    pub(super) manual: bool,
     pub(super) environments: Vec<String>,
     windows: Vec<TimeWindow>,
     pub(super) invalid_configuration: Option<ConsoleError>,
@@ -188,6 +189,7 @@ impl Event {
             user: None,
             even_in_maintenance_mode: false,
             even_when_paused: false,
+            manual: false,
             environments: Vec::new(),
             windows: Vec::new(),
             invalid_configuration: None,
@@ -1159,6 +1161,20 @@ impl Event {
                 .join(" "),
             _ => self.get_summary_for_display(),
         }
+    }
+
+    /// 允许通过登记标识单次触发。自动与手动执行共用防重叠锁。
+    pub fn allow_manual_run(&mut self) -> &mut Self {
+        self.manual = true;
+        if self.overlap.is_none() {
+            self.without_overlapping();
+        }
+        self
+    }
+
+    /// 使用调度锁的任务指纹，避免在管理接口传输命令及参数。
+    pub fn schedule_id(&self) -> String {
+        self.mutex_key()[9..].to_owned()
     }
 
     pub fn get_summary_for_display(&self) -> String {

@@ -56,7 +56,7 @@ enum TaskOutcome {
 enum AttemptOutcome {
     Skipped,
     Succeeded,
-    Failed,
+    Failed(&'static str, Option<i32>),
 }
 
 use crate::schedule::events as lifecycle;
@@ -326,13 +326,19 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
     for (operation, name, description) in builtins {
         let mut syntax = clap::Command::new(name).about(description);
         if matches!(operation, Operation::Run) {
-            syntax = syntax.arg(
-                Arg::new("silent-when-idle")
-                    .long("silent-when-idle")
-                    .alias("whisper")
-                    .action(ArgAction::SetTrue)
-                    .help("Suppress the message when no tasks run"),
-            );
+            syntax = syntax
+                .arg(
+                    Arg::new("silent-when-idle")
+                        .long("silent-when-idle")
+                        .alias("whisper")
+                        .action(ArgAction::SetTrue)
+                        .help("Suppress the message when no tasks run"),
+                )
+                .arg(
+                    Arg::new("manual-id")
+                        .long("manual-id")
+                        .help("按登记标识触发一个允许手动执行的调度任务"),
+                );
         }
         if matches!(operation, Operation::List) {
             syntax = syntax
@@ -458,6 +464,11 @@ impl Command for ScheduleRunCommand {
                             );
                             return Ok(1);
                         }
+                    }
+                    if matches!(self.operation, Operation::Run)
+                        && let Some(id) = input.matches().get_one::<String>("manual-id")
+                    {
+                        return self.manual(app, output, id).await;
                     }
                     let (shutdown, signals) = if let Some(shutdown) = input.shutdown() {
                         (shutdown.clone(), None)
@@ -646,6 +657,7 @@ impl ScheduleRunCommand {
                             .and_then(|s| s.rsplit("::").next()),
                     };
                     serde_json::json!({
+                        "id":row.event.schedule_id(),"manual":row.event.manual,
                         "name":name,
                         "expressions":row.expressions,
                         "next_due_date":row.next_due_date,
@@ -872,6 +884,63 @@ impl ScheduleRunCommand {
         }
     }
 
+    async fn manual(
+        &self,
+        app: &Application,
+        output: &mut Output,
+        id: &str,
+    ) -> Result<i32, ConsoleError> {
+        let mut matches = self
+            .schedule
+            .event_handles()
+            .enumerate()
+            .filter(|(_, e)| e.schedule_id() == id);
+        let Some((index, event)) = matches.next() else {
+            return Ok(2);
+        };
+        if matches.next().is_some() || !event.manual || event.overlap.is_none() {
+            return Ok(2);
+        }
+        let EnvironmentResult::String(env) = app.environment(None).map_err(error)? else {
+            return Ok(2);
+        };
+        let time = self.schedule.current_time()?;
+        let (zone, record) = timezone(app)?;
+        let mut entry = Due {
+            index,
+            event,
+            recorded_timezone: event.zone.as_ref().or(record.then_some(&zone)),
+            election: None,
+            next_run: Instant::now(),
+            active: false,
+        };
+        let store = self.store()?;
+        let start = Instant::now();
+        let result = if !event.runs_in_environment(&env)
+            || (!event.runs_in_maintenance_mode()
+                && app.is_down_for_maintenance().await.map_err(error)?)
+            || (!event.runs_when_paused() && self.is_paused().await?)
+        {
+            dispatch_skipped(app, event).await
+        } else {
+            Box::pin(self.run_event(
+                app,
+                output,
+                &mut entry,
+                time,
+                Some(&CacheEventMutex::new(store.clone())),
+                Some(&CacheSchedulingMutex::new(store)),
+            ))
+            .await
+        };
+        report_attempt(event, true, start, &result).await;
+        Ok(match result? {
+            AttemptOutcome::Succeeded => 0,
+            AttemptOutcome::Failed(..) => 1,
+            AttemptOutcome::Skipped => 3,
+        })
+    }
+
     async fn run(
         &self,
         app: &Application,
@@ -1046,11 +1115,13 @@ impl ScheduleRunCommand {
                     task_output.set_progress_decorated(output.progress_is_decorated());
                     // 避免作用域的多层包装在调试构建中反复搬运完整任务状态。
                     running.push(app.scope(Box::pin(async move {
+                        let started=Instant::now();
                         let result = if paused_task {
                             dispatch_skipped(app, attempt.event).await
                         } else {
                             self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
                         };
+                        report_attempt(attempt.event,false,started,&result).await;
                         (slot, attempt.election, task_output, result)
                     })));
                 }
@@ -1120,7 +1191,7 @@ impl ScheduleRunCommand {
                 {
                     let _ = app.report(&listener_failure).await;
                 }
-                return Ok(AttemptOutcome::Failed);
+                return Ok(AttemptOutcome::Failed("admission_error", None));
             }
         }
         let mut listener_failed = emit(
@@ -1164,6 +1235,10 @@ impl ScheduleRunCommand {
         if let Some(completed) = completed {
             listener_failed |= emit_finished(app, completed, &release).await;
         }
+        let code = match &result {
+            Ok(TaskOutcome::NonZeroExit(code, _)) => *code,
+            _ => None,
+        };
         let failure: Option<Arc<dyn Error + Send + Sync>> = match result {
             Ok(outcome) => Events::dispatch(ScheduledTaskFinished {
                 task: event.clone(),
@@ -1181,9 +1256,9 @@ impl ScheduleRunCommand {
         let failure = failure.or(starting_failure);
         let outcome = if let Some(error) = failure {
             report_task_failure(app, output, event, error, Some(runtime)).await?;
-            AttemptOutcome::Failed
+            AttemptOutcome::Failed("execution_error", code)
         } else if listener_failed {
-            AttemptOutcome::Failed
+            AttemptOutcome::Failed("listener_error", None)
         } else {
             AttemptOutcome::Succeeded
         };
@@ -1625,6 +1700,16 @@ impl ScheduleRunCommand {
                 Ok(())
             };
             release?;
+            let _ = Events::dispatch(crate::console::events::ScheduleReport {
+                id: task.schedule_id(),
+                background: true,
+                reason: None,
+                status: if code == 0 { "succeeded" } else { "failed" },
+                manual: false,
+                elapsed: start.elapsed(),
+                exit_code: Some(code),
+            })
+            .await;
             let finished = Events::dispatch(ScheduledBackgroundTaskFinished {
                 task: task.clone(),
                 exit_code: code,
@@ -1841,6 +1926,37 @@ async fn report_task_failure(
     dispatched.map(|_| ()).map_err(error)
 }
 
+async fn report_attempt(
+    event: &Event,
+    manual: bool,
+    start: Instant,
+    result: &Result<AttemptOutcome, ConsoleError>,
+) {
+    let status = match result {
+        Ok(AttemptOutcome::Skipped) => "skipped",
+        Ok(AttemptOutcome::Succeeded) if event.background => "launched",
+        Ok(AttemptOutcome::Succeeded) => "succeeded",
+        _ => "failed",
+    };
+    let _ = Events::dispatch(crate::console::events::ScheduleReport {
+        id: event.schedule_id(),
+        background: false,
+        reason: match result {
+            Ok(AttemptOutcome::Failed(reason, _)) => Some(reason),
+            Err(_) => Some("scheduler_error"),
+            _ => None,
+        },
+        status,
+        manual,
+        elapsed: start.elapsed(),
+        exit_code: match result {
+            Ok(AttemptOutcome::Failed(_, code)) => *code,
+            _ => None,
+        },
+    })
+    .await;
+}
+
 async fn dispatch_skipped(
     app: &Application,
     event: &Arc<Event>,
@@ -1858,7 +1974,7 @@ async fn dispatch_skipped(
     .await
     .map_err(error)?;
     Ok(if failed {
-        AttemptOutcome::Failed
+        AttemptOutcome::Failed("listener_error", None)
     } else {
         AttemptOutcome::Skipped
     })
