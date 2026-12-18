@@ -24,6 +24,10 @@
 
 ## 清理過期工作階段 {#clearing-expired-sessions}
 
+資料庫、檔案和陣列驅動程式按應用程式時鐘計算閒置時間。恰好達到 `SESSION_LIFETIME` 時仍可讀取，超過期限後才會清理。資料庫以秒記錄活動時間。加密工作階段 Cookie 在 `expires` 指定的秒數開始失效。測試時可用 `travel_to` 和 `travel` 控制這些邊界。
+
+資料庫工作階段 ID 區分大小寫。即使資料庫的唯一索引忽略大小寫，不同 ID 也不能讀寫或刪除彼此的工作階段；建立時發生這類衝突會傳回儲存錯誤。
+
 ```sh
 ./artisan session:garbage-collect
 ```

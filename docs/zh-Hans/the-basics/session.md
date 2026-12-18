@@ -24,6 +24,10 @@
 
 ## 清理过期会话 {#clearing-expired-sessions}
 
+数据库、文件和数组驱动按应用时钟计算空闲时间。恰好达到 `SESSION_LIFETIME` 时仍可读取，超过期限后才会清理。数据库按秒记录活动时间。加密会话 Cookie 在 `expires` 所指的秒开始失效。测试时可用 `travel_to` 和 `travel` 控制这些边界。
+
+数据库会话 ID 区分大小写。即使数据库的唯一索引忽略大小写，不同 ID 也不能读写或删除彼此的会话；创建发生此类冲突时会返回存储错误。
+
 ```sh
 ./artisan session:garbage-collect
 ```

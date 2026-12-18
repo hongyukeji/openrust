@@ -2,7 +2,7 @@ use std::{
     fs, io,
     io::{Read as _, Write as _},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 use crate::contracts::session::SessionHandler;
@@ -50,35 +50,36 @@ impl FileSessionHandler {
 impl SessionHandler for FileSessionHandler {
     fn read<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<Option<Vec<u8>>>> {
         let lifetime = self.lifetime;
-        Box::pin(self.with_id(id, move |directory, id| {
-            let Some(root) = open_root(directory)? else {
-                return Ok(None);
-            };
-            let file = match root.open_with(id, private_options().read(true)) {
-                Ok(file) => file,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-                Err(error) => return Err(storage(error)),
-            };
-            let metadata = file.metadata().map_err(storage)?;
-            if !metadata.is_file() {
-                return Err(SessionError::Storage);
-            }
-            let modified = metadata.modified().map_err(storage)?.into_std();
-            if SystemTime::now()
-                .duration_since(modified)
-                .is_ok_and(|age| age > lifetime)
-            {
-                return Ok(None);
-            }
-            let mut payload = Vec::new();
-            file.take(MAX_PAYLOAD_BYTES as u64 + 1)
-                .read_to_end(&mut payload)
-                .map_err(storage)?;
-            if payload.len() > MAX_PAYLOAD_BYTES {
-                return Err(SessionError::PayloadTooLarge);
-            }
-            Ok(Some(payload))
-        }))
+        Box::pin(async move {
+            let now = crate::time::as_system_time(crate::time::clock_timestamp());
+            self.with_id(id, move |directory, id| {
+                let Some(root) = open_root(directory)? else {
+                    return Ok(None);
+                };
+                let file = match root.open_with(id, private_options().read(true)) {
+                    Ok(file) => file,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+                    Err(error) => return Err(storage(error)),
+                };
+                let metadata = file.metadata().map_err(storage)?;
+                if !metadata.is_file() {
+                    return Err(SessionError::Storage);
+                }
+                let modified = metadata.modified().map_err(storage)?.into_std();
+                if now.duration_since(modified).is_ok_and(|age| age > lifetime) {
+                    return Ok(None);
+                }
+                let mut payload = Vec::new();
+                file.take(MAX_PAYLOAD_BYTES as u64 + 1)
+                    .read_to_end(&mut payload)
+                    .map_err(storage)?;
+                if payload.len() > MAX_PAYLOAD_BYTES {
+                    return Err(SessionError::PayloadTooLarge);
+                }
+                Ok(Some(payload))
+            })
+            .await
+        })
     }
 
     fn write<'a>(
@@ -100,6 +101,7 @@ impl SessionHandler for FileSessionHandler {
                 return Err(SessionError::PayloadTooLarge);
             }
             let payload = payload.to_vec();
+            let written_at = crate::time::as_system_time(crate::time::clock_timestamp());
             self.with_id(id, move |directory, id| {
                 if mode == super::Write::New {
                     fs::create_dir_all(directory).map_err(storage)?;
@@ -124,8 +126,10 @@ impl SessionHandler for FileSessionHandler {
                 let mut file = root
                     .open_with(&temporary, private_options().write(true).create_new(true))
                     .map_err(storage)?;
-                let written = file.write_all(&payload).and_then(|()| file.flush());
-                drop(file);
+                let written = file
+                    .write_all(&payload)
+                    .and_then(|()| file.flush())
+                    .and_then(|()| file.into_std().set_modified(written_at));
                 let published = written.and_then(|()| root.rename(&temporary, &root, id));
                 if published.is_err() {
                     let _ = root.remove_file(&temporary);
@@ -148,35 +152,36 @@ impl SessionHandler for FileSessionHandler {
 
     fn gc(&mut self, lifetime: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         let directory = self.directory.clone();
-        Box::pin(on_disk(move || {
-            let Some(root) = open_root(&directory)? else {
-                return Ok(Some(0));
-            };
-            let _gate = lock(&root)?;
-            let now = SystemTime::now();
-            let mut deleted = 0;
-            for entry in root.entries().map_err(storage)? {
-                let entry = entry.map_err(storage)?;
-                let name = entry.file_name();
-                if let Some(id) = name.to_str().filter(|id| valid_id(id))
-                    && entry.file_type().map_err(storage)?.is_file()
-                {
-                    let modified = entry
-                        .metadata()
-                        .and_then(|metadata| metadata.modified())
-                        .map_err(storage)?
-                        .into_std();
-                    if now
-                        .duration_since(modified)
-                        .is_ok_and(|age| age >= lifetime)
-                        && remove(&root, id)?
+        Box::pin(async move {
+            let now = crate::time::as_system_time(crate::time::clock_timestamp());
+            on_disk(move || {
+                let Some(root) = open_root(&directory)? else {
+                    return Ok(Some(0));
+                };
+                let _gate = lock(&root)?;
+                let mut deleted = 0;
+                for entry in root.entries().map_err(storage)? {
+                    let entry = entry.map_err(storage)?;
+                    let name = entry.file_name();
+                    if let Some(id) = name.to_str().filter(|id| valid_id(id))
+                        && entry.file_type().map_err(storage)?.is_file()
                     {
-                        deleted += 1;
+                        let modified = entry
+                            .metadata()
+                            .and_then(|metadata| metadata.modified())
+                            .map_err(storage)?
+                            .into_std();
+                        if now.duration_since(modified).is_ok_and(|age| age > lifetime)
+                            && remove(&root, id)?
+                        {
+                            deleted += 1;
+                        }
                     }
                 }
-            }
-            Ok(Some(deleted))
-        }))
+                Ok(Some(deleted))
+            })
+            .await
+        })
     }
 }
 

@@ -37,9 +37,87 @@ impl Authenticatable for Identity {
     }
 }
 fn routes() -> Result<(), openrust::routing::RoutingError> {
+    Route::get("/overlap", overlap)?;
     Route::get("/reset", reset)?;
     Route::get("/repeat", repeat)?;
     Ok(())
+}
+fn overlap(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let gate = request
+            .parts()
+            .extensions
+            .get::<Arc<tokio::sync::Barrier>>()
+            .unwrap()
+            .clone();
+        let subject = request.try_header("x-subject")?.map(str::to_owned);
+        assert_eq!(Auth::guard_name(request, None)?, "first");
+        assert!(Auth::resolved_user(None)?.is_none());
+        let reset = subject.as_deref() == Some("tenant-a:7");
+        if reset {
+            Auth::should_use(request, "second")?;
+        }
+        let expected = subject.map(AuthIdentifier::from);
+        assert_eq!(
+            Auth::user(request)
+                .await?
+                .map(|user| user.get_auth_identifier()),
+            expected
+        );
+        gate.wait().await;
+        if reset {
+            Auth::forget_guards(request)?;
+        }
+        gate.wait().await;
+        assert_eq!(
+            Auth::guard_name(request, None)?,
+            if reset { "second" } else { "first" }
+        );
+        assert_eq!(
+            Auth::resolved_user(None)?.map(|user| user.get_auth_identifier()),
+            if reset { None } else { expected }
+        );
+        Response::json(StatusCode::OK, json!({"ok":true}))
+    })
+}
+
+#[tokio::test]
+async fn overlapping_requests_keep_guard_selection_identity_and_guest_state_local() {
+    use openrust::contracts::http::Kernel as _;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = application(calls.clone()).await;
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let gate = Arc::new(tokio::sync::Barrier::new(3));
+    let send = |subject: Option<&str>| {
+        let mut req = http::Request::get("/overlap")
+            .header("host", "localhost")
+            .extension(openrust::http::RequestSecurity(false))
+            .extension(gate.clone());
+        if let Some(subject) = subject {
+            req = req.header("x-subject", subject);
+        }
+        kernel
+            .clone()
+            .handle_transport(req.body(Body::empty()).unwrap())
+    };
+    let (a, b, guest) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(
+            send(Some("tenant-a:7")),
+            send(Some("tenant-b:7")),
+            send(None)
+        )
+    })
+    .await
+    .unwrap();
+    for response in [a, b, guest] {
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    let manager = app.app().make::<AuthManager>().await.unwrap();
+    assert!(manager.resolved_user(None).is_none());
+    assert_eq!(manager.get_default_driver(), "first");
 }
 fn reset(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {

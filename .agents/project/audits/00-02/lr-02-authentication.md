@@ -1,5 +1,13 @@
 # LR-02 认证契约验收
 
+## 2026-12-18 常驻内核、会话标识与到期边界
+
+macOS arm64、Rust 1.100.0。`auth_cache_reset` 在同一 HTTP 内核并发交错两个租户的同号身份与访客，请求间不共享 Guard 选择与缓存。`session_database` 在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证大小写和尾空格变体不能续写、读取或删除原 ID，会话并发创建、登出后条件保存及加密存储均通过。保留索引等值条件后追加精确比较；新建遇唯一冲突仅允许按原 ID 更新。
+
+原先数据库和文件在截止点仍可读取，清理却会删除。现统一在超过期限后清理。`session_database` 控制应用时钟检查数组、实际文件与三库。`session_http` 的 `replayed_cookie_and_collection_observe_the_application_clock` 在三库从 HTTP 写入，前进 60 秒后通过 `session:garbage-collect` 保留并成功续读，续读后再前进 61 秒清除，原 Cookie 只得到访客。Cookie 驱动独立核对第 59 秒及第 60 秒重放。三语 `check_content.mjs` 通过。
+
+启用 `sanctum`，配置三库并显式包含忽略用例，`authorization`、`sanctum_authentication`、`session_authentication` 和 `session_database` 共 24 项通过。`auth_cache_reset`、`auth_configured_extensions`、`broadcasting`、`native_request_guard`、`session_devices` 和 `session_http` 共 49 项通过；另复验 `password_reset`、`typed_credentials`、`password_user_bindings` 和 `validation_current_password`，未配置外部 Redis 密码重置夹具。
+
 `8b97baae1` 的 `native_composite_identity` 通过。两个租户都使用编号 7，错误邮箱提交令牌返回 422，正确邮箱可使用一次，再次使用返回 `errors.email`。另一租户不能用新密码登录。登录后仅回传 Cookie 仍得到 `[1,7]`，未验证的邮箱访问受保护页面返回 403。结合 `native_user_provider` 的 `0007` 与 `7` 查找、失效账号、旧哈希写冲突和验证链接错误传递，覆盖原生提供器与包装用户。
 
 ## 2026-12-18 密钥轮换与凭据撤销

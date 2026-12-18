@@ -37,7 +37,7 @@ pub(super) fn valid_id(id: &str) -> bool {
 }
 
 pub(crate) fn unix_seconds() -> i64 {
-    crate::support::timestamp_seconds(jiff::Timestamp::now())
+    crate::support::timestamp_seconds(crate::time::clock_timestamp())
 }
 
 pub(crate) fn confirmation_seconds() -> i64 {

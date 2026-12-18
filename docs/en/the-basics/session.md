@@ -24,6 +24,10 @@ The default `web` group starts the session before the handler when a session dri
 
 ## Clearing expired sessions {#clearing-expired-sessions}
 
+The database, file, and array drivers measure idle time with the application clock. A session is still readable exactly at `SESSION_LIFETIME` and becomes eligible for collection after that point. The database records activity in whole seconds. An encrypted session cookie expires at the start of its `expires` second. Use `travel_to` and `travel` to exercise these boundaries in tests.
+
+Database session IDs are case-sensitive. Even if the database uses a case-insensitive unique index, a different ID cannot read, overwrite, or delete the original session. Creating a session with a conflicting ID returns a storage error.
+
 ```sh
 ./artisan session:garbage-collect
 ```

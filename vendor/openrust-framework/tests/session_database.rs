@@ -28,6 +28,7 @@ async fn verify(db: Connection) {
     db.statement("create table sessions (id varchar(255) primary key, user_id bigint null, ip_address varchar(45) null, user_agent text null, payload text not null, last_activity integer not null)", &[]).await.unwrap();
 
     let mut first = DatabaseSessionHandler::new(db.clone(), "sessions", 120).unwrap();
+    verify_cutoff(&mut DatabaseSessionHandler::new(db.clone(), "sessions", 1).unwrap()).await;
     let mut second = DatabaseSessionHandler::new(db.clone(), "sessions", 120).unwrap();
     assert!(first.read("unknown").await.unwrap().is_none());
     first.set_metadata(DatabaseSessionMetadata {
@@ -52,6 +53,23 @@ async fn verify(db: Connection) {
     assert_eq!(row.get("user_id"), Some(&7_i64.into()));
     assert_eq!(row.get("ip_address"), Some(&"127.0.0.1".into()));
     assert_eq!(row.get("user_agent"), Some(&Value::Text("é".repeat(500))));
+
+    for alias in ["KNOWN", "known "] {
+        assert!(!second.validate_id(alias).await.unwrap());
+        assert!(second.read(alias).await.unwrap().is_none());
+        second
+            .write_with_mode(alias, b"wrong", Write::Existing)
+            .await
+            .unwrap();
+        assert_eq!(first.read("known").await.unwrap().unwrap(), b"next");
+        match second.write(alias, b"separate").await {
+            Ok(()) => assert_eq!(second.read(alias).await.unwrap().unwrap(), b"separate"),
+            Err(SessionError::Storage) => assert!(!second.validate_id(alias).await.unwrap()),
+            Err(error) => panic!("{error}"),
+        }
+        second.destroy(alias).await.unwrap();
+        assert_eq!(first.read("known").await.unwrap().unwrap(), b"next");
+    }
 
     let (left, right) = tokio::join!(
         first.write("race", b"first"),
@@ -110,6 +128,49 @@ async fn verify(db: Connection) {
         encrypted().read(&id).await,
         Err(SessionError::Storage)
     ));
+}
+
+async fn verify_cutoff(handler: &mut dyn SessionHandler) {
+    use openrust::{
+        support::{Date, DateTimezone},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.travel_to(Date::from_utc(
+        "2031-01-01T00:00:00Z".parse().unwrap(),
+        DateTimezone::UTC,
+    ));
+    let id = "b".repeat(40);
+    let lifetime = Duration::from_secs(60);
+    app.app()
+        .scope(handler.write(&id, b"active"))
+        .await
+        .unwrap();
+    app.travel(60).seconds().await.unwrap();
+    assert_eq!(
+        app.app().scope(handler.gc(lifetime)).await.unwrap(),
+        Some(0)
+    );
+    assert_eq!(
+        app.app().scope(handler.read(&id)).await.unwrap().unwrap(),
+        b"active"
+    );
+    app.travel(1).seconds().await.unwrap();
+    assert!(app.app().scope(handler.read(&id)).await.unwrap().is_none());
+    assert_eq!(
+        app.app().scope(handler.gc(lifetime)).await.unwrap(),
+        Some(1)
+    );
+}
+
+#[tokio::test]
+async fn file_and_array_sessions_share_the_read_and_collection_boundary() {
+    use openrust::session::{ArraySessionHandler, FileSessionHandler};
+    let dir = tempfile::tempdir().unwrap();
+    let lifetime = Duration::from_secs(60);
+    verify_cutoff(&mut ArraySessionHandler::new(lifetime)).await;
+    verify_cutoff(&mut FileSessionHandler::new(dir.path().into(), lifetime).unwrap()).await;
 }
 
 #[tokio::test]

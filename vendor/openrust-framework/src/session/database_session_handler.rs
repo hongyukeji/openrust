@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, OnceLock},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, UNIX_EPOCH},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -79,9 +79,8 @@ impl DatabaseSessionHandler {
 
     /// Checks row existence, including expired rows that have not been collected.
     pub async fn validate_id(&self, id: &str) -> SessionResult<bool> {
-        self.query()
+        self.by_id(id)
             .select(["id"])
-            .r#where("id", "=", id)
             .first_row()
             .await
             .map(|row| row.is_some())
@@ -128,6 +127,13 @@ impl DatabaseSessionHandler {
 
     fn query(&self) -> Builder<'static> {
         self.connection.table(&self.table).use_write_pdo()
+    }
+
+    fn by_id(&self, id: &str) -> Builder<'static> {
+        // 保留主键索引查找，再排除排序规则忽略的大小写及尾空格差异。
+        self.query()
+            .r#where("id", "=", id)
+            .where_exact_text("id", id)
     }
 
     fn record(&self, id: &str, payload: &[u8]) -> SessionResult<Record> {
@@ -188,9 +194,8 @@ impl SessionHandler for DatabaseSessionHandler {
     fn read<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<Option<Vec<u8>>>> {
         Box::pin(async move {
             let row = self
-                .query()
+                .by_id(id)
                 .select(["payload", "last_activity"])
-                .r#where("id", "=", id)
                 .first_row()
                 .await
                 .map_err(|_| SessionError::Storage)?;
@@ -225,34 +230,43 @@ impl SessionHandler for DatabaseSessionHandler {
     ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             let mut row = self.record(id, payload)?;
-            if mode == Write::Existing {
-                row.remove("id");
-                return self
-                    .query()
-                    .r#where("id", "=", id)
-                    .update(row)
-                    .await
-                    .map(|_| ())
-                    .map_err(|_| SessionError::Storage);
+            if mode == Write::New {
+                // 普通 upsert 可能把排序规则等价的另一个会话覆盖。仅精确匹配时才允许更新。
+                let rows = std::slice::from_ref(&row);
+                let inserted = if self.connection.get_driver_name() == "pgsql" {
+                    // PostgreSQL 事务不能在唯一冲突报错后继续执行。
+                    self.query()
+                        .insert_or_ignore(rows)
+                        .await
+                        .map_err(|_| SessionError::Storage)?
+                        != 0
+                } else {
+                    match self.query().insert(rows).await {
+                        Ok(_) => true,
+                        Err(error) if error.is_unique_violation() => false,
+                        Err(_) => return Err(SessionError::Storage),
+                    }
+                };
+                if inserted {
+                    return Ok(());
+                }
             }
-            let columns: Vec<_> = row
-                .keys()
-                .filter(|key| key.as_str() != "id")
-                .cloned()
-                .collect();
-            let updates: Vec<_> = columns.iter().map(String::as_str).collect();
-            self.query()
-                .upsert(&[row], &["id"], Some(&updates))
+            row.remove("id");
+            let changed = self
+                .by_id(id)
+                .update(row)
                 .await
-                .map(|_| ())
-                .map_err(|_| SessionError::Storage)
+                .map_err(|_| SessionError::Storage)?;
+            if mode == Write::New && changed == 0 && !self.validate_id(id).await? {
+                return Err(SessionError::Storage);
+            }
+            Ok(())
         })
     }
 
     fn destroy<'a>(&'a mut self, id: &'a str) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            self.query()
-                .r#where("id", "=", id)
+            self.by_id(id)
                 .delete()
                 .await
                 .map(|_| ())
@@ -299,8 +313,7 @@ impl SessionHandler for DatabaseSessionHandler {
                                 continue;
                             };
                             handler
-                                .query()
-                                .r#where("id", "=", id.as_str())
+                                .by_id(id)
                                 .r#where("user_id", "=", user_id.clone())
                                 .where_raw(unchanged, vec![Value::from(encoded)])
                                 .delete()
@@ -320,7 +333,7 @@ impl SessionHandler for DatabaseSessionHandler {
     fn gc(&mut self, max_lifetime: Duration) -> SessionFuture<'_, SessionResult<Option<u64>>> {
         Box::pin(async move {
             self.query()
-                .r#where("last_activity", "<=", cutoff(max_lifetime)?)
+                .r#where("last_activity", "<", cutoff(max_lifetime)?)
                 .delete()
                 .await
                 .map(Some)
@@ -335,7 +348,7 @@ fn cutoff(lifetime: Duration) -> SessionResult<i64> {
 }
 
 fn now() -> SessionResult<i64> {
-    let seconds = SystemTime::now()
+    let seconds = crate::time::as_system_time(crate::time::clock_timestamp())
         .duration_since(UNIX_EPOCH)
         .map_err(|_| SessionError::Clock)?
         .as_secs();

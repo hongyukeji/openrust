@@ -811,6 +811,102 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 }
 
 #[tokio::test]
+async fn replayed_cookie_and_collection_observe_the_application_clock() {
+    verify_session_clock("cookie").await;
+    verify_session_clock("sqlite").await;
+    for key in ["TEST_SESSION_MYSQL_URL", "TEST_SESSION_POSTGRES_URL"] {
+        if std::env::var_os(key).is_some() {
+            verify_session_clock(key).await;
+        }
+    }
+}
+
+async fn verify_session_clock(key: &str) {
+    use openrust::{
+        session::Session,
+        testing::{MakesHttpRequests, TestApp},
+    };
+    fn settings(key: &str) -> std::collections::BTreeMap<String, Value> {
+        let database = match key {
+            "cookie" | "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
+            _ => json!({"url":std::env::var(key).unwrap()}),
+        };
+        let driver = if key == "cookie" {
+            "cookie"
+        } else {
+            "database"
+        };
+        [
+            ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
+            ("database".into(), json!({"default":"fixture","connections":{"fixture":database}})),
+            ("session".into(),json!({"driver":driver,"table":"clock_sessions","cookie":"clock","lifetime":1,"lottery":[0,100]})),
+        ].into()
+    }
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(match key {
+                "cookie" => |_, _| Ok(settings("cookie")),
+                "sqlite" => |_, _| Ok(settings("sqlite")),
+                "TEST_SESSION_MYSQL_URL" => |_, _| Ok(settings("TEST_SESSION_MYSQL_URL")),
+                "TEST_SESSION_POSTGRES_URL" => |_, _| Ok(settings("TEST_SESSION_POSTGRES_URL")),
+                _ => unreachable!(),
+            })
+            .with_route_files(
+                Routing::default().web(|router: &mut openrust::routing::Router| {
+                    router.get("/seed", |session: Session| async move {
+                        session.put("actor", "Ada");
+                        "saved"
+                    });
+                    router.get("/read", |session: Session| async move {
+                        session
+                            .get::<String>("actor")
+                            .unwrap_or_else(|| "guest".into())
+                    });
+                    Ok(())
+                }),
+            )
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let db = fixture
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    if key != "cookie" {
+        create_session_table(&db, "clock_sessions").await;
+    }
+    fixture.freeze_second().await.unwrap();
+    let original = MakesHttpRequests::get(fixture.app(), "/seed").await;
+    original.assert_ok().assert_cookie_present("clock");
+    let cases = if key != "cookie" {
+        [(60, "Ada"), (61, "guest")]
+    } else {
+        [(59, "Ada"), (1, "guest")]
+    };
+    for (seconds, expected) in cases {
+        fixture.travel(seconds).seconds().await.unwrap();
+        if key != "cookie" {
+            fixture
+                .artisan(["session:garbage-collect"])
+                .await
+                .assert_successful();
+            assert_eq!(
+                db.table("clock_sessions").count().await.unwrap(),
+                u64::from(expected == "Ada")
+            );
+        }
+        MakesHttpRequests::get(fixture.app(), "/read")
+            .with_cookies_from(&original)
+            .await
+            .assert_ok()
+            .assert_content(expected);
+    }
+}
+
+#[tokio::test]
 async fn cookie_sessions_report_the_exact_plaintext_boundary_in_production() {
     use openrust::{
         foundation::configuration::ReportDecision,
