@@ -112,6 +112,7 @@ fn web_group() -> RouteGroup {
 fn api_group() -> RouteGroup {
     web_group()
         .middleware_name("auth")
+        .middleware_name("auth.session")
         .middleware_name("can:admin.access")
         .middleware(session::CheckSuspension)
 }
@@ -140,6 +141,10 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .name("admin.api.audit")
             .can("admin.audit.view", &[]);
         router.get("/me", me).name("admin.api.me");
+        router
+            .delete("/me/other-sessions", profile::logout_others)
+            .name("admin.api.other-sessions.destroy")
+            .middleware_name("throttle:5,1");
         router
             .put("/me/password", profile::password)
             .name("admin.api.password.update")

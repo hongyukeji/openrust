@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 06.04 本人退出其他设备
+
+从 `2c29cca8b` 接续。内置改密页使用 Pro Components `ModalForm`、`ProFormText.Password`，`DELETE /me/other-sessions` 调用 `Auth::logout_other_devices`，后台页面、会话查询、授权 API 接入 `auth.session`。仅允许本人当前密码，拒绝指定目标账号，宿主 Fortify 接管时返回 404。默认骨架通过 `with_auth` 登录时建立指纹，定制宿主未建立指纹的旧会话不在保证内。
+
+macOS `tests/admin_databases.py` SQLite、MySQL、PostgreSQL 双进程均通过：错误密码保留两端；成功后当前会话可用，另一进程已访问及仅登录的旧会话均 401，同一密码可重新登录。扩展完整及纯 API（`excel,settings,activitylog`）28、27 项通过，各忽略 3 项预览。格式、工作区与双模式严格 Clippy、前端生产构建、三语正文、站点构建及两项文档浏览器检查通过。
+
+Chromium 隔离站 390px 实测弹窗，错误密码 422、正确密码 204，双浏览器上下文 `/me` 分别 200、401，再开弹窗密码为空。审计属性仅有状态码。`18888` 更新后只打开弹窗，11 张业务表旧记录均保留。未验 Windows、Linux、实体设备及定制 Guard。02.01 管理员重置其他成员密码和强退仍待实现。
+
 ## 2026-12-18 02.01 成员创建时间与排序
 
 从 `de5e7b9ea` 接续。后台和 `admin:user --create` 在建号事务之前读取宿主列，按存在的时间戳列写数据库当前时间。目录支持 `sort=created_at`、`sort=-created_at`，空值最后，同值按编号，缺列宿主拒绝时间排序。原站旧账号无时间时显示“—”，不回填推测值。

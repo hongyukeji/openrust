@@ -10,7 +10,10 @@ use serde_json::json;
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.group_with(super::web_group(), |router| {
-        router.get("/session", session).name("admin.api.session");
+        router
+            .get("/session", session)
+            .name("admin.api.session")
+            .middleware_name("auth.session");
         router
             .delete("/session/locale", clear_locale)
             .name("admin.api.session.locale.clear");

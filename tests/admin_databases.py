@@ -103,6 +103,14 @@ def run(root, binary, driver):
     sql("INSERT INTO users(name,email,password) SELECT 'Writer','writer@example.test',password FROM users WHERE id=1")
     with replica(executable, root, env) as port, replica(executable, root, env) as second:
         client = Client(port, 'admin', '/api')
+        other = Client(second, 'admin', '/api')
+        client.call('me/other-sessions', 'DELETE', {'current_password':'wrong'}, 422)
+        other.call('me')
+        idle = Client(second, 'admin', '/api')
+        client.call('me/other-sessions', 'DELETE', {'current_password':'admin-session-fixture'}, 204)
+        other.call('me', expected=401)
+        idle.call('me', expected=401)
+        Client(second, 'admin', '/api').call('me')
         assert 'admin.media.view' in client.call('me')['data']['abilities']
         role = client.call('roles', 'POST', {'name':'验收角色','abilities':['admin.access','admin.media.view']}, 201)['data']['id']
         account = dict(name='新成员', email='new@example.test', role_id=role,

@@ -680,6 +680,55 @@ async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
 }
 
 #[tokio::test]
+async fn logout_other_sessions_checks_password_and_preserves_current_device() {
+    let mut app = application().await;
+    let first = Client::login(&mut app, "admin@example.test").await;
+    let second = Client::login(&mut app, "admin@example.test").await;
+    let path = "me/other-sessions";
+    let proof = json!({"current_password":"session-fixture"});
+    let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+    app.call(guest.request("DELETE", path, proof.clone()))
+        .await
+        .unwrap()
+        .assert_status(401);
+    for invalid in [
+        json!({"current_password":"wrong"}),
+        json!({"current_password":"session-fixture","id":2}),
+    ] {
+        app.call(first.request("DELETE", path, invalid))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    app.call(second.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(first.request("DELETE", path, proof.clone()))
+        .await
+        .unwrap()
+        .assert_status(204);
+    app.call(first.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(second.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap()
+        .set("fortify", json!({}))
+        .unwrap();
+    app.call(first.request("DELETE", path, proof))
+        .await
+        .unwrap()
+        .assert_status(404);
+}
+
+#[tokio::test]
 async fn password_change_requires_proof_and_revokes_the_current_session() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;

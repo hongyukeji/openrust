@@ -9,7 +9,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
-import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
+import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
@@ -304,6 +304,31 @@ function Profile({refresh,metadata}:{refresh:()=>void;metadata:PermissionLabels}
     return <Card loading={busy&&!account} title={accountText.personalInfo}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
 }
 
+const logoutOthers:Record<typeof language,string>={
+    'zh-Hans':'退出其他设备','zh-Hant':'登出其他裝置',en:'Sign out other devices',ja:'他の端末からログアウト',ko:'다른 기기에서 로그아웃',
+    fr:'Déconnecter les autres appareils',de:'Andere Geräte abmelden',es:'Cerrar sesión en otros dispositivos',pt:'Sair de outros dispositivos',
+    it:'Disconnetti gli altri dispositivi',ru:'Выйти на других устройствах',ar:'تسجيل الخروج من الأجهزة الأخرى',hi:'अन्य डिवाइस से साइन आउट करें',
+    id:'Keluar dari perangkat lain',vi:'Đăng xuất khỏi thiết bị khác',th:'ออกจากระบบในอุปกรณ์อื่น',tr:'Diğer cihazlardan çıkış yap',nl:'Andere apparaten afmelden',
+}
+
+function OtherSessions(){
+    const {message}=App.useApp()
+    const title=logoutOthers[language]
+    return <ModalForm<{current_password:string}> title={title} width={440}
+        trigger={<Button icon={<LogoutOutlined/>}>{title}</Button>}
+        modalProps={{destroyOnHidden:true,okText:title}}
+        onFinish={async values=>{
+            try{
+                await request('me/other-sessions','DELETE',values)
+                message.success(rowText.success)
+                return true
+            }catch(e){message.error((e as Error).message);return false}
+        }}>
+        <ProFormText.Password name="current_password" label={accountText.currentPassword}
+            fieldProps={{autoComplete:'current-password'}} rules={[{required:true}]}/>
+    </ModalForm>
+}
+
 function ChangePassword({path}:{path:string}) {
     const [form]=Form.useForm()
     const [busy,setBusy]=useState(false)
@@ -339,6 +364,7 @@ function ChangePassword({path}:{path:string}) {
             </Form.Item>
             <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
         </Form>
+        {direct&&<div style={{marginTop:24}}><OtherSessions/></div>}
     </Card>
 }
 

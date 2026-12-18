@@ -191,6 +191,8 @@ openrust_admin::register_settings!(SiteSettings);
 
 點選右上角頭像，分別選擇「個人資料」或「修改密碼」。登入後讀取 `GET /session` 的 `data.password_update`。值為 `me/password` 時，向管理 API 的 `PUT /me/password` 提交 `current_password`、`password` 和 `password_confirmation`。新密碼須與目前密碼不同，至少 12 個字元且不超過 72 位元組。成功傳回 204，目前工作階段失效，請重新登入。若傳回以 `/` 開頭的同源路徑，請使用應用程式的 `user-password.update` 路由並遵循其驗證流程。值為空時隱藏修改密碼入口。
 
+使用內建改密入口時，可在同一頁選擇「登出其他裝置」。向 `DELETE /me/other-sessions` 提交 JSON `{"current_password":"…"}`，密碼錯誤傳回 422，成功傳回 204 並保留目前工作階段。後台透過 `auth.session` 拒絕舊憑證指紋。使用預設骨架的 `with_auth` 工作階段設定，或在登入前啟用 `auth.session_fingerprint_on_login`，以涵蓋登入後尚未造訪後台的裝置。此操作不撤銷 API 權杖，也不保證實際刪除工作階段檔案。
+
 從頁首開啟個人中心，查看本人的編號、姓名、電子郵件、角色和目前權限。預設 `users` 工作階段可透過 `GET /me/profile` 讀取資料，透過 `GET /me` 查詢有效權限。`editable` 為 `true` 時，可向 `PATCH /me/profile` 提交 `{"name":"林編輯"}`，成功傳回 204。姓名最多 100 個字元。啟用 Fortify 或註冊 `user-profile-information.update` 路由後，後台僅供檢視，請透過應用程式修改。
 
 ## 產生管理資源 {#generate}

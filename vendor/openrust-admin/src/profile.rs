@@ -46,6 +46,32 @@ pub(super) fn password_path() -> Result<Option<String>, HttpError> {
     Ok(Some("me/password".into()))
 }
 
+pub fn logout_others(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        if password_path()?.as_deref() != Some("me/password") {
+            return Err(HttpError::NotFound);
+        }
+        account(request).await?;
+        let body = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        let password = body["current_password"]
+            .as_str()
+            .filter(|value| {
+                !value.is_empty()
+                    && value.len() <= 4096
+                    && body.as_object().is_some_and(|m| m.len() == 1)
+            })
+            .ok_or_else(|| openrust::abort(422))?;
+        match openrust::auth::Auth::logout_other_devices(request, password).await {
+            Ok(()) => Ok(Response::no_content()),
+            Err(openrust::auth::AuthError::InvalidPassword) => Err(openrust::abort(422).into()),
+            Err(error) => Err(error.into()),
+        }
+    })
+}
+
 pub fn password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if password_path()?.as_deref() != Some("me/password") {

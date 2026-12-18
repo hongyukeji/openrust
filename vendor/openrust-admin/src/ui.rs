@@ -6,7 +6,9 @@ use openrust::{
 };
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
-    let group = RouteGroup::new().prefix("admin");
+    let group = RouteGroup::new()
+        .prefix("admin")
+        .middleware_name("auth.session");
     router.group_with(group, |router| {
         router.get("/", page).name("admin.home");
         router.get("/{resource}", page).name("admin.resource");
