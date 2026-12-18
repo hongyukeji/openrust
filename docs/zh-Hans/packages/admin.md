@@ -27,6 +27,8 @@ cargo build --locked
 
 默认用户表只有邮箱可用于登录。若宿主已有唯一的 `users.username` 和 `users.phone` 文本列，在 `config/mod.rs` 的 `admin` 配置中加入 `"login_fields": ["email", "username", "phone"]`，重新编译并更新配置缓存。只加入已存在、由宿主维护的登录字段。手机号按保存格式匹配，仍需密码。可修改的显示名 `name` 不用于登录。
 
+如果还要允许内置管理员维护登录标识，在同一配置中显式加入 `"member_fields": ["username", "phone"]`。仅 `login_fields` 同时启用的用户名和手机号可维护。使用宿主验证手机号或找回密码时，请由宿主维护该字段。`GET /roles/members` 的 `data.member_fields` 列出可写标识。新增或修改成员时随 `name` 提交，省略保留原值。用户名为 1～64 个字符，以字母（含汉字）或下划线开头，后续还可用数字、点和连字符；手机号为 7～15 位数字，可带前导 `+`。与其他账号的登录标识冲突返回 409。
+
 直接登录时，`GET /session` 的 `data.login_fields` 列出可用标识。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，也可沿用 `email` 和 `password`。邮箱始终可用。若同一输入匹配多个用户，登录返回 401。同一账号的三种登录方式共享密码失败限流。
 
 ## 使用 Fortify 登录 {#fortify}
@@ -41,7 +43,7 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 每页最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
-使用标准 `users` 会话时，内置管理员可在“管理员管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 仅提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
+使用标准 `users` 会话时，内置管理员可在“管理员管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
 
 在“管理员管理”中选择成员并点击“编辑”。`can_suspend` 为 `true` 时，可向 `/roles/members/{user}/suspension` 发送 `PUT` 禁用后台访问，发送 `DELETE` 恢复，成功均返回 204。只有具备成员管理权限的内置管理员可操作，不能禁用自己或其他内置管理员。`suspended` 为 `true` 时，新登录和旧会话访问后台均返回 403。角色和前台会话保留，恢复后仍须满足原有权限。
 

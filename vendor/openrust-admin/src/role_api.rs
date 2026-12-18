@@ -4,7 +4,7 @@ use openrust::{
     database::{Transaction, query::Values},
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::Router,
-    support::facades::{App, Db, Hash, Validator},
+    support::facades::{App, Config, Db, Hash, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
@@ -235,6 +235,98 @@ async fn actor_id(request: &mut Request) -> Result<i64, HttpError> {
         .ok_or_else(openrust::auth::unauthenticated)?)
 }
 
+fn member_fields() -> Result<Vec<&'static str>, HttpError> {
+    let configured = Config::get("admin.member_fields")?.unwrap_or_default();
+    Ok(super::session::login_fields()?
+        .into_iter()
+        .filter(|key| {
+            *key != "email"
+                && configured
+                    .as_array()
+                    .is_some_and(|fields| fields.iter().any(|value| value == key))
+        })
+        .collect())
+}
+
+async fn member_input(
+    request: &mut Request,
+    creating: bool,
+) -> Result<serde_json::Value, HttpError> {
+    let body = request
+        .json_field(None)
+        .await?
+        .ok_or_else(|| openrust::abort(422))?;
+    let mut rules = vec![("name", "required|string|max:100")];
+    if creating {
+        rules.extend([
+            ("email", "required|string|email|max:254"),
+            ("password", "required|string|min:12|confirmed"),
+            ("password_confirmation", "required|string"),
+            ("role_id", "required|integer|min:1"),
+        ]);
+    }
+    for field in member_fields()? {
+        if body.get(field).is_some() {
+            let rule = match field {
+                "username" => r"required|string|regex:/^[\p{L}_][\p{L}0-9_.-]{0,63}$/u",
+                "phone" => r"required|string|regex:/^\+?[0-9]{7,15}$/",
+                _ => return Err(openrust::abort(422).into()),
+            };
+            rules.push((field, rule));
+        }
+    }
+    if !body.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|key| rules.iter().any(|(name, _)| key == name))
+    }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
+    {
+        return Err(openrust::abort(422).into());
+    }
+    Ok(Validator::make(Data::new(body)?, RuleSet::parse(rules)?)?
+        .validate_request(request)
+        .await?
+        .into_value())
+}
+
+// 标识查询必须覆盖所有可登录列，包括尚未开放给管理员修改的宿主列。
+async fn account_values(
+    tx: &mut Transaction,
+    user: Option<i64>,
+    input: &serde_json::Value,
+    mut values: Values,
+) -> Result<Values, HttpError> {
+    let fields = super::session::login_fields()?;
+    for &key in &fields {
+        let Some(value) = input[key].as_str() else {
+            continue;
+        };
+        let value = if key == "email" {
+            value.trim().to_lowercase()
+        } else {
+            value.to_owned()
+        };
+        if value.len() > 254 {
+            return Err(openrust::abort(422).into());
+        }
+        let mut matches = tx.table("users").r#where("email", "=", value.clone());
+        for &field in &fields[1..] {
+            matches = matches.or_where(field, "=", value.clone());
+        }
+        if matches
+            .limit(2)
+            .pluck::<i64>("id")
+            .await?
+            .into_iter()
+            .any(|id| Some(id) != user)
+        {
+            return Err(openrust::abort(409).into());
+        }
+        values = values.set(key, value);
+    }
+    Ok(values)
+}
+
 fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if !local_accounts()? {
@@ -242,43 +334,11 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         }
         let actor = actor_id(request).await?;
         let allowed = abilities(request).await?;
-        let body = request
-            .json_field(None)
-            .await?
-            .ok_or_else(|| openrust::abort(422))?;
-        if !body.as_object().is_some_and(|fields| {
-            fields.keys().all(|k| {
-                matches!(
-                    k.as_str(),
-                    "name" | "email" | "password" | "password_confirmation" | "role_id"
-                )
-            })
-        }) || body["password"].as_str().is_some_and(|s| s.len() > 72)
-        {
-            return Err(openrust::abort(422).into());
-        }
-        let input = Validator::make(
-            Data::new(body)?,
-            RuleSet::parse([
-                ("name", "required|string|max:100"),
-                ("email", "required|string|email|max:255"),
-                ("password", "required|string|min:12|confirmed"),
-                ("password_confirmation", "required|string"),
-                ("role_id", "required|integer|min:1"),
-            ])?,
-        )?
-        .validate_request(request)
-        .await?
-        .into_value();
+        let input = member_input(request, true).await?;
         let role = input["role_id"]
             .as_i64()
             .ok_or_else(|| openrust::abort(422))?;
         let name = input["name"].as_str().unwrap_or_default().trim();
-        let email = input["email"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase();
         if name.is_empty() {
             return Err(openrust::abort(422).into());
         }
@@ -297,14 +357,13 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         {
             return Err(openrust::abort(422).into());
         }
-        if tx
-            .table("users")
-            .r#where("email", "=", email.clone())
-            .exists()
-            .await?
-        {
-            return Err(openrust::abort(409).into());
-        }
+        let values = account_values(
+            &mut tx,
+            None,
+            &input,
+            Values::new().set("name", name.to_owned()),
+        )
+        .await?;
         let password = input["password"]
             .as_str()
             .ok_or_else(|| openrust::abort(422))?;
@@ -313,13 +372,7 @@ fn create_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
             .map_err(|_| openrust::abort(500))?;
         let user = tx
             .table("users")
-            .insert_get_id(
-                Values::new()
-                    .set("name", name.to_owned())
-                    .set("email", email)
-                    .set("password", hash),
-                "id",
-            )
+            .insert_get_id(values.set("password", hash), "id")
             .await?;
         tx.table("admin_role_users")
             .insert(&[BTreeMap::from([
@@ -359,23 +412,7 @@ fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         if !local_accounts()? {
             return Err(HttpError::NotFound);
         }
-        let body = request
-            .json_field(None)
-            .await?
-            .ok_or_else(|| openrust::abort(422))?;
-        if !body
-            .as_object()
-            .is_some_and(|f| f.len() == 1 && f.contains_key("name"))
-        {
-            return Err(openrust::abort(422).into());
-        }
-        let input = Validator::make(
-            Data::new(body)?,
-            RuleSet::parse([("name", "required|string|max:100")])?,
-        )?
-        .validate_request(request)
-        .await?
-        .into_value();
+        let input = member_input(request, false).await?;
         let name = input["name"].as_str().unwrap_or_default().trim();
         if name.is_empty() {
             return Err(openrust::abort(422).into());
@@ -389,9 +426,16 @@ fn rename_member(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         {
             return Err(openrust::abort(403).into());
         }
+        let values = account_values(
+            &mut tx,
+            Some(user),
+            &input,
+            Values::new().set("name", name.to_owned()),
+        )
+        .await?;
         tx.table("users")
             .r#where("id", "=", user)
-            .update(Values::new().set("name", name.to_owned()))
+            .update(values)
             .await?;
         tx.commit().await?;
         Ok(Response::no_content())
@@ -473,8 +517,13 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .pluck::<i64>("role_id")
                 .await?;
         }
-        // 只为可维护的成员补充登录邮箱，普通用户和委派角色目录不暴露邮箱。
-        let mut emails = BTreeMap::new();
+        // 只为可维护的成员补充登录标识。
+        let fields = if manage_accounts {
+            member_fields()?
+        } else {
+            vec![]
+        };
+        let mut accounts = BTreeMap::new();
         let editable_ids: Vec<_> = grants
             .keys()
             .filter(|id| !admins.contains(id))
@@ -482,12 +531,21 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .collect();
         if manage_accounts && !editable_ids.is_empty() {
             for row in Db::table("users")?
-                .select(["id", "email"])
+                .select(
+                    ["id", "email"]
+                        .into_iter()
+                        .chain(fields.iter().copied())
+                        .collect::<Vec<_>>(),
+                )
                 .where_in("id", editable_ids)
                 .get_rows()
                 .await?
             {
-                emails.insert(row.try_get::<i64>("id")?, row.try_get::<String>("email")?);
+                let mut account = json!({"email":row.try_get::<String>("email")?});
+                for &field in &fields {
+                    account[field] = json!(row.try_get::<Option<String>>(field)?);
+                }
+                accounts.insert(row.try_get::<i64>("id")?, account);
             }
         }
         let items: Vec<_> = users.into_iter().map(|(id,name)|{
@@ -495,12 +553,12 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
                 "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
-            if let Some(email)=emails.remove(&id){item["email"]=json!(email);}
+            if let Some(account)=accounts.remove(&id){item["email"]=account["email"].clone();for &field in &fields {item[field]=account[field].clone();}}
             item
         }).collect();
         Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles})).with_meta(meta),
+            ApiResult::success(json!({"items":items,"roles":role_items(&roles),"manage_accounts":manage_accounts,"initial_roles":initial_roles,"member_fields":fields})).with_meta(meta),
         )
     })
 }

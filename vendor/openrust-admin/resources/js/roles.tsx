@@ -1,4 +1,4 @@
-import { directoryText as directoryLabels, language, moduleText, rowText, sections, sheetText, text } from './languages'
+import { directoryText as directoryLabels, language, loginLabel, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
 import { accountText } from './navigation'
 import { inspectionLabels } from './inspection'
@@ -123,8 +123,9 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     vi:['Đã khóa','Khóa quyền quản trị','Khôi phục quyền quản trị'],th:['ระงับแล้ว','ระงับการเข้าถึงแผงควบคุม','คืนสิทธิ์เข้าถึงแผงควบคุม'],
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
-type Member = User & {email?:string;role_ids:number[];suspended:boolean;can_suspend:boolean}
-type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[]}
+type Identifier = 'username'|'phone'
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;role_ids:number[];suspended:boolean;can_suspend:boolean}
+type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[]}
 
 export function MemberDirectory({request}:{request:Request}) {
     const {message}=App.useApp()
@@ -162,11 +163,15 @@ export function MemberDirectory({request}:{request:Request}) {
     async function saveAccount(values:Record<string,unknown>){
         setSaving(true)
         try {
+            const payload={...values}
+            for(const key of result?.member_fields??[]){
+                if(!payload[key]||payload[key]===user?.[key])delete payload[key]
+            }
             if(creating){
-                const {data}=await request<{id:number}>('roles/members','POST',values)
+                const {data}=await request<{id:number}>('roles/members','POST',payload)
                 setCreating(false);setSearch(String(data.id));setQuery({page:1,search:String(data.id)})
             }else if(user){
-                await request(`roles/members/${user.id}`,'PATCH',{name:values.name})
+                await request(`roles/members/${user.id}`,'PATCH',payload)
                 setSelected(undefined);reload()
             }
             message.success(rowText.success)
@@ -195,14 +200,17 @@ export function MemberDirectory({request}:{request:Request}) {
         <Table<Member> rowKey="id" dataSource={result?.items} loading={loading}
             pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
             columns={[
-                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}{row.email&&` · ${row.email}`}</small></div></div>},
+                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}{row.email&&` · ${row.email}`}</small></div></div>},
                 {title,render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
                 {title:rowText.actions,width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
             {creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:
-            (creating||(result?.manage_accounts&&user?.can_suspend&&user.role_ids.length>0))&&<Form form={form} key={user?.id??'new'} layout="vertical" clearOnDestroy initialValues={{name:user?.name}} onFinish={saveAccount} disabled={saving}>
+            (creating||(result?.manage_accounts&&user?.can_suspend&&user.role_ids.length>0))&&<Form form={form} key={user?.id??'new'} layout="vertical" clearOnDestroy initialValues={{name:user?.name,username:user?.username??'',phone:user?.phone??''}} onFinish={saveAccount} disabled={saving}>
                 <Form.Item name="name" label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
+                {result?.member_fields.map(key=><Form.Item key={key} name={key} label={loginLabel([key])} rules={[{required:!!user?.[key],whitespace:true}]}>
+                    <Input autoComplete="off" type={key==='phone'?'tel':'text'} maxLength={key==='phone'?16:64}/>
+                </Form.Item>)}
                 {creating&&<>
                     <Form.Item name="email" label={text.email} rules={[{required:true,type:'email'}]}><Input autoComplete="off" maxLength={255}/></Form.Item>
                     <Form.Item name="role_id" label={directoryLabels.role} rules={[{required:true}]}><Select options={initialRoles.map(r=>({value:r.id,label:r.name}))}/></Form.Item>

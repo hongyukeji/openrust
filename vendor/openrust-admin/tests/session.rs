@@ -818,6 +818,112 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
 }
 
 #[tokio::test]
+async fn member_identifiers_require_opt_in_and_remain_unambiguous() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for sql in [
+        "ALTER TABLE users ADD COLUMN username TEXT",
+        "ALTER TABLE users ADD COLUMN phone TEXT",
+        "UPDATE users SET username='root',phone='13800000001' WHERE id=1",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let config = app
+        .app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap();
+    config
+        .set("admin.login_fields", json!(["username", "phone"]))
+        .unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    app.call(admin.request(
+        "POST",
+        "roles",
+        json!({"name":"专员","abilities":["admin.access","admin.users.manage"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    let path = "roles/members";
+    let account = json!({"role_id":2,"name":"成员","email":"member@example.test","password":"session-fixture","password_confirmation":"session-fixture","username":"member","phone":"13800000002"});
+    app.call(admin.request("POST", path, account.clone()))
+        .await
+        .unwrap()
+        .assert_status(422);
+    config
+        .set(
+            "admin.member_fields",
+            json!(["username", "phone", "email", "password"]),
+        )
+        .unwrap();
+    app.call(admin.request("POST", path, account))
+        .await
+        .unwrap()
+        .assert_status(201);
+    for (key, value, status) in [
+        ("username", "root", 409),
+        ("phone", "13800000001", 409),
+        ("username", "admin@example.test", 422),
+        ("phone", "not-a-phone", 422),
+        ("username", "13800000003", 422),
+        ("email", "changed@example.test", 422),
+    ] {
+        app.call(admin.request(
+            "PATCH",
+            "roles/members/2",
+            json!({"name":"成员",(key):value}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(status);
+    }
+    app.call(admin.request(
+        "PATCH",
+        "roles/members/2",
+        json!({"name":"成员","username":"作者_2","phone":"+8613800000002"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    app.call(admin.request("GET", path, json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.member_fields", json!(["username", "phone"]))
+        .assert_json_path("data.items.0.username", "作者_2");
+    for (login, status) in [
+        ("member", 401),
+        ("13800000002", 401),
+        ("作者_2", 200),
+        ("+8613800000002", 200),
+    ] {
+        let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+        app.call(guest.request(
+            "POST",
+            "login",
+            json!({"login":login,"password":"session-fixture"}),
+        ))
+        .await
+        .unwrap()
+        .assert_status(status);
+    }
+    let manager = Client::login(&mut app, "member@example.test").await;
+    let directory = app
+        .call(manager.request("GET", path, json!({})))
+        .await
+        .unwrap();
+    directory
+        .assert_json_path("data.member_fields", json!([]))
+        .assert_dont_see("13800000001");
+}
+
+#[tokio::test]
 async fn account_creation_commits_with_role_and_limits_profile_edits() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;

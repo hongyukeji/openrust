@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 02.01 成员登录标识维护
+
+从 `be87077ac` 接续。`admin.member_fields` 和 `admin.login_fields` 同时启用的 `username`、`phone` 才可由内置管理员新增和更新。省略保留原值，邮箱不可改；委派专员目录不暴露标识。新增回归发现 PCRE2 默认按字节匹配导致中文用户名被拒绝，改为 Unicode 模式后通过。
+
+macOS 前端生产构建、工作区格式和严格 Clippy、三语正文、站点构建、浏览器与章节检查通过。隔离宿主 `openrust-admin` 启用 `excel,settings,activitylog` 完整及纯 API 测试分别 27、26 项通过，各忽略 3 个预览，两组严格 Clippy 通过。`tests/admin_databases.py` 在 SQLite、MySQL、PostgreSQL 复跑默认邮箱建号和授权通过。多标识写入仅在 SQLite 复验，未复跑 Windows 和 Linux。
+
+隔离站 `18889` Chromium 新增成员并切至 390px 编辑中文用户名及带国际区号的手机号，邮箱及两个新标识均可登录，旧标识各 401；重复用户名 409，原记录不变。审计属性仅含状态码和目标编号。升级 `18888` 后用原账号确认表单，11 张业务表原记录均保留。下一项为准入状态、账号列表及筛选。
+
 ## 2026-12-18 02.01 管理员建号和姓名编辑
 
 从 `e6d61cdaa` 接续。标准宿主的内置管理员通过“管理员管理 → 新增”或 `POST /roles/members` 同时创建用户与分配普通准入角色。`PATCH /roles/members/{user}` 只更新成员姓名。禁止委派专员建号、授予内置角色、篡改邮箱及修改自己和内置管理员。授予角色失败时用户写入回滚。宿主接管凭据和资料更新流程时关闭直接维护。

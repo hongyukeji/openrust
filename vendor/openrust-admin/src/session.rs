@@ -68,7 +68,7 @@ pub(super) async fn allowed(request: &mut Request) -> Result<bool, HttpError> {
     Ok(Gate::allows(request, "admin.access", &[]).await? && !suspended(request).await?)
 }
 
-fn login_fields() -> Result<Vec<&'static str>, HttpError> {
+pub(super) fn login_fields() -> Result<Vec<&'static str>, HttpError> {
     let configured = Config::get("admin.login_fields")?.unwrap_or_default();
     let mut fields = vec!["email"];
     for field in ["username", "phone"] {

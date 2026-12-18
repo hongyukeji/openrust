@@ -27,6 +27,8 @@ cargo build --locked
 
 預設使用者資料表只有電子郵件可用於登入。若應用程式已有唯一的 `users.username` 和 `users.phone` 文字欄位，在 `config/mod.rs` 的 `admin` 設定中加入 `"login_fields": ["email", "username", "phone"]`，重新編譯並更新設定快取。只加入已存在且由應用程式管理的登入欄位。手機號碼按儲存格式比對，仍需密碼。可修改的顯示名稱 `name` 不用於登入。
 
+若要允許內建管理員維護登入識別資料，請在相同設定中明確加入 `"member_fields": ["username", "phone"]`。只可維護 `login_fields` 同時啟用的使用者名稱與手機號碼。若應用程式使用手機驗證或找回密碼，請由應用程式維護該欄位。`GET /roles/members` 的 `data.member_fields` 列出可寫欄位。新增或修改成員時隨 `name` 提交，省略保留原值。使用者名稱為 1～64 個字元，以字母（含漢字）或底線開頭，後續還可用數字、點和連字號；手機號碼為 7～15 位數字，可帶前導 `+`。與其他帳號的登入識別資料衝突時傳回 409。
+
 直接登入時，`GET /session` 的 `data.login_fields` 列出可用識別方式。向 `POST /login` 提交 `{"login":"admin","password":"…"}`，也可沿用 `email` 和 `password`。電子郵件始終可用。若同一輸入符合多個使用者，登入會回傳 401。同一帳號的三種登入方式共用密碼錯誤次數限制。
 
 ## 使用 Fortify 登入 {#fortify}
@@ -41,7 +43,7 @@ cargo build --locked
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 每頁最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
-使用標準 `users` 工作階段時，內建管理員可在「管理員管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 僅提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
+使用標準 `users` 工作階段時，內建管理員可在「管理員管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
 
 在「管理員管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。
 
