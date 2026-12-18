@@ -864,9 +864,54 @@ async fn workflow_worker_reschedules_an_early_wakeup() {
         })
         .await;
     Box::pin(verify_held_wakeup(&mut app, worker)).await;
+    Box::pin(verify_immediate_resume_after_expiry(&mut app, worker)).await;
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
+
+    async fn verify_immediate_resume_after_expiry(app: &mut TestApp, worker: [&str; 5]) {
+        let id = app
+            .app()
+            .scope(async { ReplayWorkflow.start().await.unwrap() })
+            .await;
+        app.app().scope(expose_one_job()).await;
+        app.artisan(worker).await.assert_successful();
+        app.app()
+            .scope(async {
+                let store = workflow::store().await.unwrap();
+                assert_eq!(
+                    store.find(id).await.unwrap().unwrap().status,
+                    Status::Waiting
+                );
+                let Claim::Claimed { lease, .. } = store.claim(id, Duration::ZERO).await.unwrap()
+                else {
+                    panic!("无法模拟恢复前刚失去租约的 Worker");
+                };
+                assert_eq!(
+                    store.wait(id, &lease, "replay-approval", 1).await.unwrap(),
+                    Waited::Waiting
+                );
+                assert_eq!(
+                    workflow::resume("replay-approval", 2u32).await.unwrap(),
+                    workflow::Resumed::Delivered
+                );
+                expose_one_job().await;
+            })
+            .await;
+        // 只消费恢复值派发的即时通知，不运行恢复扫描。
+        app.artisan(worker).await.assert_successful();
+        app.app()
+            .scope(async {
+                let store = workflow::store().await.unwrap();
+                let finished = store.find(id).await.unwrap().unwrap();
+                assert_eq!(finished.status, Status::Completed);
+                assert_eq!(finished.output.as_deref(), Some("42"));
+                assert_eq!(store.entries(id).await.unwrap().len(), 2);
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+                assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+            })
+            .await;
+    }
 
     async fn verify_held_wakeup(app: &mut TestApp, worker: [&str; 5]) {
         for cancel in [false, true] {

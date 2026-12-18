@@ -12,6 +12,8 @@ macOS、Rust 1.100.0。内存与 SQLite 的 `workflow_signed_resume_link` 两项
 
 完整数据库 Worker 消费者核对启动请求的公开及隐藏上下文、恢复请求字段隔离、事务提交与回滚、扫描后改期、真实租约过期后的两个独立 Worker 竞争、步骤重放及回滚迁移。SQLite 的该独立 Worker 用例已在同批基线的 `workflow_store` 全量中执行。
 
+`workflow_worker_reschedules_an_early_wakeup` 在三库各通过 1 项。覆盖提前送达的延迟启动与睡眠、旧排期重试晚到、改期和取消后不推进。新增场景在已有等待步骤的运行上发放零租期，恢复值派发即时通知；真实 Artisan `queue:work` 在无恢复扫描时接管运行，沿用既有日志步骤完成，未新增失败记录。SQLite 全量 `workflow_store` 共 26 项通过，2 项为独立夹具。
+
 ## 2026-12-18 零租期、续租和溢出
 
 `openrust-framework --test workflow_store workflow_lease_and_wakeup_boundaries` 在 macOS、Rust 1.100.0 下通过 SQLite 和内存两项；另在隔离 MySQL 8.4.13、PostgreSQL 18.7 各通过数据库一项。过长租期拒绝后运行仍待领取；零租期立即被恢复扫描发现，两个并发领取仅一方获胜。过期持有者无法续租，当前持有者的溢出续租不缩短现有租期。续租到零后可再次接管，旧令牌不能提交结果，新令牌可提交一次。数据库专项冻结应用时钟，租约仍按实际系统时间变化。未单独控制系统时钟到同秒相差一纳秒的租约边界。
