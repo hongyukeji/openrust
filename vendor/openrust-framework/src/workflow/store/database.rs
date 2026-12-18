@@ -284,7 +284,11 @@ impl DatabaseStore {
                 entry.finished_at.map_or(Value::Null, date),
             ),
         ]);
-        if existing.is_some() {
+        if let Some(existing) = existing {
+            if text(&existing, "name")? != entry.name {
+                tx.roll_back(None).await?;
+                return Err(fail("工作流步骤名称在当前数据库排序规则下发生冲突"));
+            }
             tx.table(self.settings.steps_table.as_str())
                 .r#where("run_id", "=", key.as_str())
                 .r#where("kind", "=", entry.kind.as_str())
@@ -639,6 +643,16 @@ impl DatabaseStore {
     }
 
     pub async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        self.cancel_matching(id, reason, now, Filter::new(1)).await
+    }
+
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
         let key = id.to_string();
         let mut tx = self.connection.begin_transaction().await?;
         tx.table(self.settings.runs_table.as_str())
@@ -659,6 +673,19 @@ impl DatabaseStore {
             tx.roll_back(None).await?;
             return Ok(false);
         };
+        // 与 set_attributes 共用运行行锁，确认期间状态或属性改变时不得误取消。
+        if !filter.attributes.is_empty() {
+            let attributes = tx
+                .table(self.settings.attributes_table.as_str())
+                .r#where("run_id", "=", key.as_str())
+                .get_rows()
+                .await?;
+            run.attributes = read_attributes(attributes)?;
+        }
+        if !filter.matches(&run) {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
         run.cancel(reason, now);
         self.save_outcome(&mut tx, run).await?;
         tx.commit().await?;
@@ -703,15 +730,19 @@ impl DatabaseStore {
             query = query.r#where("status", "=", status.as_str());
         }
         if let Some(workflow) = filter.workflow {
-            query = query.r#where("workflow", "=", workflow);
+            query = query
+                .r#where("workflow", "=", &workflow)
+                .where_exact_text("workflow", &workflow);
         }
         for (name, value) in filter.attributes {
             let mut attributes = self
                 .connection
                 .table(self.settings.attributes_table.as_str())
                 .select(["run_id"])
-                .r#where("name", "=", name)
-                .r#where("value", "=", value);
+                .r#where("name", "=", &name)
+                .r#where("value", "=", &value)
+                .where_exact_text("name", &name)
+                .where_exact_text("value", &value);
             query = query.where_in_sub("id", &mut attributes)?;
         }
         let rows = query
@@ -724,20 +755,24 @@ impl DatabaseStore {
 
     async fn select_runs(&self, rows: Vec<Row>) -> Result<Vec<RunRecord>> {
         let mut runs = rows.into_iter().map(decode).collect::<Result<Vec<_>>>()?;
-        let ids: Vec<_> = runs.iter().map(|run| run.id.to_string()).collect();
-        for ids in ids.chunks(200) {
+        for chunk in runs.chunks_mut(200) {
             let attributes = self
                 .connection
                 .table(self.settings.attributes_table.as_str())
                 .use_write_connection()
-                .where_in("run_id", ids.iter().map(Value::from).collect())
+                .where_in(
+                    "run_id",
+                    chunk
+                        .iter()
+                        .map(|run| Value::from(run.id.to_string()))
+                        .collect(),
+                )
                 .get_rows()
                 .await?;
-            let by_id = runs
+            let mut by_id = chunk
                 .iter_mut()
                 .map(|run| (run.id, run))
                 .collect::<BTreeMap<_, _>>();
-            let mut by_id = by_id;
             for attribute in attributes {
                 let id: RunId = text(&attribute, "run_id")?.parse()?;
                 if let Some(run) = by_id.get_mut(&id) {
@@ -752,36 +787,61 @@ impl DatabaseStore {
     }
 
     pub async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        self.overdue_page(now, None, usize::MAX).await
+    }
+
+    pub async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let runs = || {
-            self.connection
+            let mut query = self
+                .connection
                 .table(self.settings.runs_table.as_str())
                 .use_write_connection()
+                .order_by_column("id", "asc");
+            if let Some(id) = after {
+                query = query.r#where("id", ">", id.to_string());
+            }
+            if limit != usize::MAX {
+                query = query.limit(limit as u64);
+            }
+            query
         };
         let rows = runs()
-            .where_nested(|query| {
-                query
-                    .where_in(
-                        "status",
-                        vec![
-                            Status::Pending.as_str().into(),
-                            Status::Waiting.as_str().into(),
-                        ],
-                    )
-                    .where_nested(|due| {
-                        due.r#where("wake_at", "<", date(now))
-                            .or_where_nested(|same_second| {
-                                same_second.r#where("wake_at", "=", date(now)).r#where(
-                                    "wake_nanos",
-                                    "<=",
-                                    subsecond(now),
+            .where_nested(|eligible| {
+                eligible
+                    .where_nested(|query| {
+                        query
+                            .where_in(
+                                "status",
+                                vec![
+                                    Status::Pending.as_str().into(),
+                                    Status::Waiting.as_str().into(),
+                                ],
+                            )
+                            .where_nested(|due| {
+                                due.r#where("wake_at", "<", date(now)).or_where_nested(
+                                    |same_second| {
+                                        same_second.r#where("wake_at", "=", date(now)).r#where(
+                                            "wake_nanos",
+                                            "<=",
+                                            subsecond(now),
+                                        )
+                                    },
                                 )
                             })
                     })
-            })
-            .or_where_nested(|query| {
-                query
-                    .r#where("status", "=", Status::Running.as_str())
-                    .where_nested(|query| lease_available(query, Timestamp::now()))
+                    .or_where_nested(|query| {
+                        query
+                            .r#where("status", "=", Status::Running.as_str())
+                            .where_nested(|query| lease_available(query, Timestamp::now()))
+                    })
             })
             .get_rows()
             .await?;
@@ -801,7 +861,8 @@ impl DatabaseStore {
             let id: RunId = text(&row, "id")?.parse()?;
             unique.insert(id, row);
         }
-        self.select_runs(unique.into_values().collect()).await
+        self.select_runs(unique.into_values().take(limit).collect())
+            .await
     }
 
     pub async fn prune(&self, before: Timestamp) -> Result<u64> {
@@ -936,12 +997,31 @@ impl super::Store for DatabaseStore {
         DatabaseStore::cancel(self, id, reason, now).await
     }
 
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
+        DatabaseStore::cancel_matching(self, id, reason, now, filter).await
+    }
+
     async fn retry(&self, id: RunId, now: Timestamp) -> Result<bool> {
         DatabaseStore::retry(self, id, now).await
     }
 
     async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
         DatabaseStore::overdue(self, now).await
+    }
+
+    async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        DatabaseStore::overdue_page(self, now, after, limit).await
     }
 
     async fn prune(&self, before: Timestamp) -> Result<u64> {

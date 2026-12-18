@@ -579,7 +579,11 @@ Use `workflow::Manager::of(&container).store()?` to obtain a default store handl
 
 Match resume tokens exactly. If ownership changes between lookup and locking, the database store returns `Resumed::NotFound` instead of forwarding the value to the new run. Use a distinct token per run for delayed callbacks: a new delivery started after token reuse targets the current owner. Avoid tokens that differ only in case or trailing spaces when your database collation ignores those differences.
 
+Workflow names, attribute names and values match exactly, including case and trailing spaces. Conflicting values for the same attribute are rejected. The database and memory stores recheck filters under lock before cancellation. Use `openrust::workflow::cancel(id).matching(filter).await?` with an `openrust::workflow::store::Filter` to cancel one run conditionally. This ignores `limit`. Custom stores default to a read followed by cancellation. Override `Store::cancel_matching` to perform both operations under one lock or transaction.
+
 `workflow:recover` carries the scanned deadline for overdue pending and waiting runs. `workflow:retry` carries the time recorded for that retry. A worker skips the queued advance if its deadline has since changed. A received notification or expired lease can still wake a run immediately without waiting for a future timer.
+
+Run `./artisan workflow:recover --dry-run --limit=100 --json` to inspect `preview_ids`. Remove `--dry-run` to dispatch. `--limit` caps the number scanned (1 to 10000); the default scans all runs. Pass a non-null `next_cursor` from the dispatch result to `--after=<ID>` on the next invocation. A failed dispatch does not block later runs. The command exits with code 1 and lists failures in `failed_ids`. After repairing a connection, scan from the beginning to pick up failures and newly due runs before the cursor.
 
 Before retrying a busy lease or waking a run after notification, the worker skips runs it finds already ended. It also skips a timer retry if the deadline changed. The store still checks the deadline when claiming the lease.
 

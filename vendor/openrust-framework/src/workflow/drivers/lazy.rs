@@ -129,12 +129,36 @@ impl ErasedStore for LazyStore {
         Box::pin(async move { self.get().await?.cancel(id, reason, now).await })
     }
 
+    fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move {
+            self.get()
+                .await?
+                .cancel_matching(id, reason, now, filter)
+                .await
+        })
+    }
+
     fn retry(&self, id: RunId, now: Timestamp) -> BoxFuture<'_, Result<bool>> {
         Box::pin(async move { self.get().await?.retry(id, now).await })
     }
 
     fn overdue(&self, now: Timestamp) -> BoxFuture<'_, Result<Vec<RunRecord>>> {
         Box::pin(async move { self.get().await?.overdue(now).await })
+    }
+
+    fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> BoxFuture<'_, Result<Vec<RunRecord>>> {
+        Box::pin(async move { self.get().await?.overdue_page(now, after, limit).await })
     }
 
     fn prune(&self, before: Timestamp) -> BoxFuture<'_, Result<u64>> {

@@ -730,6 +730,120 @@ async fn workflow_span_subscriber_fixture() {
 }
 
 #[tokio::test]
+async fn workflow_recovery_pages_skip_broken_routes_and_preview_without_writes() {
+    use openrust::{
+        database::{Db, migrations::MigrationEntry},
+        workflow::StoreManager,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let store = app
+        .app()
+        .make::<StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    let now = Timestamp::now()
+        .checked_sub(Duration::from_secs(10))
+        .unwrap();
+    let [bad, good, expired, notified] = std::array::from_fn(|_| RunId::generate());
+    for id in [bad, good, expired, notified] {
+        let mut input = run(id, now);
+        input.input = "private-input".into();
+        if id == bad {
+            input.connection = "removed-connection".into();
+        }
+        store.create(input).await.unwrap();
+    }
+    assert!(matches!(
+        store.claim(expired, Duration::ZERO).await.unwrap(),
+        Claim::Claimed { .. }
+    ));
+    let Claim::Claimed { lease, .. } = store
+        .claim(notified, Duration::from_secs(60))
+        .await
+        .unwrap()
+    else {
+        panic!("等待运行应可领取")
+    };
+    store.wait(notified, &lease, "wake", 1).await.unwrap();
+    store
+        .release(
+            notified,
+            &lease,
+            Outcome::Waiting { wake_at: Some(now) },
+            now,
+        )
+        .await
+        .unwrap();
+    store.resume("wake", "1".into()).await.unwrap();
+    let db = app
+        .app()
+        .scope(async { Db::connection(None).unwrap() })
+        .await;
+    let preview = app
+        .artisan(["workflow:recover", "--dry-run", "--limit=2", "--json"])
+        .await;
+    preview.assert_successful();
+    assert!(!preview.stdout.contains("private-input"));
+    let row: serde_json::Value = serde_json::from_str(&preview.stdout).unwrap();
+    assert_eq!(row["preview_ids"], json!([bad, good]));
+    assert_eq!(row["next_cursor"], json!(good));
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    let first = app
+        .artisan(["workflow:recover", "--limit=2", "--json"])
+        .await;
+    first.assert_exit_code(1);
+    let row: serde_json::Value = serde_json::from_str(&first.stdout).unwrap();
+    assert_eq!(row["failed_ids"], json!([bad]));
+    assert_eq!(row["scheduled"], 1);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    let second = app
+        .artisan([
+            "workflow:recover",
+            &format!("--after={good}"),
+            "--limit=2",
+            "--json",
+        ])
+        .await;
+    second.assert_successful();
+    let row: serde_json::Value = serde_json::from_str(&second.stdout).unwrap();
+    assert_eq!(row["scheduled"], 2);
+    assert!(row["next_cursor"].is_null());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 3);
+    let tail = store
+        .overdue_page(Timestamp::now(), Some(expired), 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        tail.iter().map(|r| r.id).collect::<Vec<_>>(),
+        vec![notified]
+    );
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn workflow_worker_reschedules_an_early_wakeup() {
     use openrust::time::ToSpan;
     use openrust::{database::migrations::MigrationEntry, support::facades::Db, workflow};
@@ -2837,12 +2951,96 @@ async fn verify_unique_key_isolation(store: &impl Store) {
     );
 }
 
+async fn verify_literal_workflow_keys(store: &impl Store) {
+    let now = Timestamp::now();
+    let id = RunId::generate();
+    let mut input = run(id, now);
+    input.workflow = "Invoice".into();
+    input.attributes.insert("Tenant".into(), "Acme".into());
+    assert_eq!(store.create(input).await.unwrap(), Created::Saved);
+    let mut filter = Filter::new(1);
+    filter.workflow = Some("Invoice".into());
+    filter.attributes.insert("Tenant".into(), "Acme".into());
+    assert_eq!(store.list(filter.clone()).await.unwrap()[0].id, id);
+    for (workflow, name, value) in [
+        ("invoice", "Tenant", "Acme"),
+        ("Invoice", "tenant", "Acme"),
+        ("Invoice", "Tenant", "acme"),
+        ("Invoice", "Tenant", "Acme "),
+    ] {
+        filter.workflow = Some(workflow.into());
+        filter.attributes = [(name.into(), value.into())].into();
+        assert!(
+            store.list(filter.clone()).await.unwrap().is_empty(),
+            "{filter:?}"
+        );
+    }
+    let Claim::Claimed { lease, .. } = store.claim(id, Duration::from_secs(60)).await.unwrap()
+    else {
+        panic!("未领取")
+    };
+    let mut entry = Entry::pending(Kind::Step, "Charge", now);
+    entry.status = EntryStatus::Completed;
+    entry.output = Some("42".into());
+    assert!(store.record(id, &lease, entry.clone()).await.unwrap());
+    entry.name = "charge".into();
+    entry.output = Some("99".into());
+    let result = store.record(id, &lease, entry).await;
+    let entries = store.entries(id).await.unwrap();
+    assert_eq!(entries[0].output.as_deref(), Some("42"));
+    match result {
+        Ok(true) => assert_eq!(entries.len(), 2),
+        Err(error) => assert!(
+            error
+                .to_string()
+                .contains("步骤名称在当前数据库排序规则下发生冲突")
+        ),
+        Ok(false) => panic!("有效租约不能被当成过期"),
+    }
+    let mut selected = Filter::new(1);
+    selected.attributes.insert("Tenant".into(), "Acme".into());
+    assert_eq!(store.list(selected.clone()).await.unwrap()[0].id, id);
+    // 操作员确认前变更了归属，旧筛选结果不再有权取消。
+    assert!(
+        store
+            .set_attributes(id, &lease, [("Tenant".into(), "acme".into())].into())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .cancel_matching(id, None, now, selected.clone())
+            .await
+            .unwrap()
+    );
+    selected.attributes.insert("Tenant".into(), "acme".into());
+    selected.status = Some(Status::Pending);
+    assert!(
+        !store
+            .cancel_matching(id, None, now, selected.clone())
+            .await
+            .unwrap()
+    );
+    selected.status = Some(Status::Running);
+    assert!(
+        store
+            .cancel_matching(id, None, now, selected)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Cancelled
+    );
+}
+
 #[tokio::test]
 async fn memory_workflow_lease_and_wakeup_boundaries() {
     let store = MemoryStore::default();
     verify_lease_takeover(&store).await;
     verify_rescheduled_wakeup(&store).await;
     verify_unique_key_isolation(&store).await;
+    verify_literal_workflow_keys(&store).await;
 }
 
 #[tokio::test]
@@ -2873,6 +3071,7 @@ async fn database_workflow_lease_and_wakeup_boundaries() {
             verify_lease_takeover(&store).await;
             verify_rescheduled_wakeup(&store).await;
             verify_unique_key_isolation(&store).await;
+            verify_literal_workflow_keys(&store).await;
         })
         .await;
     app.artisan(["migrate:rollback", "--force"])
@@ -2985,6 +3184,22 @@ async fn artisan_workflow_commands_filter_show_cancel_and_prune() {
     app.artisan(["workflow:cancel"]).await.assert_exit_code(1);
     app.artisan([
         "workflow:cancel",
+        "--attribute=tenant=other",
+        "--attribute=tenant=alpha",
+        "--force",
+    ])
+    .await
+    .assert_exit_code(1);
+    let mut stale = Filter::new(1);
+    stale.attributes.insert("tenant".into(), "other".into());
+    assert!(
+        !app.app()
+            .scope(async { openrust::workflow::cancel(id).matching(stale).await })
+            .await
+            .unwrap()
+    );
+    app.artisan([
+        "workflow:cancel",
         "--name=sample",
         "--attribute=tenant=alpha",
         "--force",
@@ -3068,6 +3283,13 @@ async fn artisan_workflow_cancel_limits_unfinished_runs_across_statuses() {
             assert!(store.release(id, &lease, outcome, now).await.unwrap());
         }
     }
+    app.artisan(["workflow:cancel", "--name=Sample", "--force"])
+        .await
+        .assert_successful();
+    assert_eq!(
+        store.find(running).await.unwrap().unwrap().status,
+        Status::Running
+    );
     app.artisan(["workflow:cancel", "--name=sample", "--limit=2", "--force"])
         .await
         .assert_successful();

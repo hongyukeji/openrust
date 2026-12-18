@@ -45,27 +45,7 @@ impl Command for WorkflowCommand {
                 Action::Show => show(&*store, input, output).await,
                 Action::Cancel => cancel_runs(&*store, input, output).await,
                 Action::Retry => retry_runs(&*store, args, output).await,
-                Action::Recover => {
-                    let now = crate::time::clock_timestamp();
-                    let runs = store.overdue(now).await.map_err(error)?;
-                    for run in &runs {
-                        // 到期任务按扫描时的排期领取；通知和失联租约仍立即恢复。
-                        let deadline = run.wake_at.filter(|at| {
-                            matches!(run.status, Status::Pending | Status::Waiting) && *at <= now
-                        });
-                        super::advance::schedule(
-                            run.id,
-                            &run.workflow,
-                            &run.connection,
-                            &run.queue,
-                            deadline,
-                        )
-                        .await
-                        .map_err(error)?;
-                    }
-                    output.info(&format!("已唤醒 {} 个逾期工作流运行。", runs.len()));
-                    Ok(0)
-                }
+                Action::Recover => recover(&*store, args, output).await,
                 Action::Prune => {
                     let hours = *args.get_one::<u32>("hours").expect("默认保留时间");
                     let cutoff = crate::time::clock_timestamp()
@@ -78,6 +58,96 @@ impl Command for WorkflowCommand {
             }
         })
     }
+}
+
+async fn recover(
+    store: &dyn ErasedStore,
+    args: &ArgMatches,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let now = crate::time::clock_timestamp();
+    let dry_run = args.get_flag("dry-run");
+    let json = args.get_flag("json");
+    let limit = args
+        .get_one::<u32>("limit")
+        .map_or(usize::MAX, |n| *n as usize);
+    let mut cursor = args.get_one::<RunId>("after").copied();
+    let mut scanned = 0usize;
+    let mut scheduled = 0usize;
+    let mut failures = Vec::new();
+    let mut preview = Vec::new();
+    let next = loop {
+        let size = (limit - scanned).min(200);
+        let mut page = store
+            .overdue_page(now, cursor, size + 1)
+            .await
+            .map_err(error)?;
+        let more = page.len() > size;
+        page.truncate(size);
+        for run in page {
+            if cursor.is_some_and(|id| run.id <= id) {
+                return Err(ConsoleError::new("工作流恢复游标未向前推进。"));
+            }
+            cursor = Some(run.id);
+            scanned += 1;
+            if dry_run {
+                if json {
+                    preview.push(run.id);
+                } else {
+                    output.info(&format!("待唤醒 {}", run.id));
+                }
+                continue;
+            }
+            // 到期任务保留扫描时的排期；通知和失联租约仍立即恢复。
+            let deadline = run
+                .wake_at
+                .filter(|at| matches!(run.status, Status::Pending | Status::Waiting) && *at <= now);
+            match super::advance::schedule(
+                run.id,
+                &run.workflow,
+                &run.connection,
+                &run.queue,
+                deadline,
+            )
+            .await
+            {
+                Ok(()) => scheduled += 1,
+                Err(cause) => {
+                    tracing::error!(run_id = %run.id, error = %cause, "工作流恢复派发失败");
+                    if !json {
+                        output.error(&format!("工作流运行 {} 唤醒失败。", run.id));
+                    }
+                    failures.push(run.id);
+                }
+            }
+        }
+        if !more {
+            break None;
+        }
+        if scanned == limit {
+            break cursor;
+        }
+    };
+    if json {
+        output.stdout.push_str(
+            &serde_json::json!({
+                "dry_run": dry_run, "scanned": scanned, "scheduled": scheduled,
+                "failed_ids": failures, "preview_ids": preview, "next_cursor": next,
+            })
+            .to_string(),
+        );
+        output.stdout.push('\n');
+    } else {
+        if dry_run {
+            output.info(&format!("预演：{scanned} 个逾期工作流运行。"));
+        } else {
+            output.info(&format!("已唤醒 {scheduled} 个逾期工作流运行。"));
+        }
+        if let Some(id) = next {
+            output.info(&format!("继续扫描：--after={id}"));
+        }
+    }
+    Ok(i32::from(!failures.is_empty()))
 }
 
 async fn retry_runs(
@@ -120,14 +190,22 @@ fn error(error: impl std::fmt::Display) -> ConsoleError {
     ConsoleError::new(error.to_string())
 }
 
-fn filter(args: &ArgMatches) -> Filter {
+fn filter(args: &ArgMatches) -> Result<Filter, ConsoleError> {
     let mut filter = Filter::new(*args.get_one::<usize>("limit").expect("默认数量"));
     filter.status = args.get_one::<Status>("status").copied();
     filter.workflow = args.get_one::<String>("name").cloned();
     if let Some(attributes) = args.get_many::<(String, String)>("attribute") {
-        filter.attributes.extend(attributes.cloned());
+        for (name, value) in attributes {
+            if filter
+                .attributes
+                .insert(name.clone(), value.clone())
+                .is_some_and(|old| old != *value)
+            {
+                return Err(ConsoleError::new("同一工作流属性不能指定不同的筛选值。"));
+            }
+        }
     }
-    filter
+    Ok(filter)
 }
 
 fn has_filter(filter: &Filter) -> bool {
@@ -140,7 +218,7 @@ async fn list(
     output: &mut Output,
 ) -> Result<i32, ConsoleError> {
     let args = input.matches();
-    let runs = store.list(filter(args)).await.map_err(error)?;
+    let runs = store.list(filter(args)?).await.map_err(error)?;
     if args.get_flag("json") {
         let records: Vec<_> = runs
             .iter()
@@ -252,7 +330,7 @@ async fn cancel_runs(
     output: &mut Output,
 ) -> Result<i32, ConsoleError> {
     let args = input.matches();
-    let selection = filter(args);
+    let selection = filter(args)?;
     let selected = has_filter(&selection);
     let mut failed = false;
     let ids = if let Some(given) = args.get_many::<String>("ids") {
@@ -315,13 +393,18 @@ async fn cancel_runs(
     let reason = args.get_one::<String>("reason");
     for id in ids {
         let mut pending = cancel(id);
+        if selected {
+            pending = pending.matching(selection.clone());
+        }
         if let Some(reason) = reason {
             pending = pending.reason(reason);
         }
         if pending.await.map_err(error)? {
             output.info(&format!("已取消工作流运行 {id}。"));
         } else {
-            output.error(&format!("工作流运行 {id} 不存在或已结束。"));
+            output.error(&format!(
+                "工作流运行 {id} 不存在、已结束或不再符合筛选条件。"
+            ));
             failed = true;
         }
     }
@@ -403,7 +486,27 @@ pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             Action::Retry,
         ),
         (
-            Syntax::new("workflow:recover").about("唤醒逾期工作流运行"),
+            Syntax::new("workflow:recover")
+                .about("唤醒逾期工作流运行")
+                .arg(
+                    Arg::new("limit")
+                        .long("limit")
+                        .value_parser(value_parser!(u32).range(1..=10000))
+                        .help("本次最多扫描的运行数"),
+                )
+                .arg(
+                    Arg::new("after")
+                        .long("after")
+                        .value_parser(value_parser!(RunId))
+                        .help("从指定运行 ID 之后继续扫描"),
+                )
+                .arg(
+                    Arg::new("dry-run")
+                        .long("dry-run")
+                        .action(ArgAction::SetTrue)
+                        .help("只列出候选运行，不派发任务"),
+                )
+                .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
             Action::Recover,
         ),
     ] {

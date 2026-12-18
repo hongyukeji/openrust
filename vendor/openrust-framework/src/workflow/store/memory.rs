@@ -1,5 +1,5 @@
 // 上游来源及许可见 ../../../THIRD_PARTY_NOTICES.md。
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -325,11 +325,21 @@ impl Store for MemoryStore {
     }
 
     async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        self.cancel_matching(id, reason, now, Filter::new(1)).await
+    }
+
+    async fn cancel_matching(
+        &self,
+        id: RunId,
+        reason: Option<String>,
+        now: Timestamp,
+        filter: Filter,
+    ) -> Result<bool> {
         let mut state = self.state();
         let Some(kept) = state
             .runs
             .get_mut(&id)
-            .filter(|kept| !kept.run.status.has_ended())
+            .filter(|kept| !kept.run.status.has_ended() && filter.matches(&kept.run))
         else {
             return Ok(false);
         };
@@ -361,8 +371,18 @@ impl Store for MemoryStore {
     }
 
     async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        self.overdue_page(now, None, usize::MAX).await
+    }
+
+    async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        use std::ops::Bound::{Excluded, Unbounded};
         let state = self.state();
-        let resumed: Vec<RunId> = state
+        let resumed: HashSet<RunId> = state
             .owners
             .iter()
             .filter(|(token, (run, number))| {
@@ -373,7 +393,8 @@ impl Store for MemoryStore {
 
         Ok(state
             .runs
-            .values()
+            .range((after.map_or(Unbounded, Excluded), Unbounded))
+            .map(|(_, kept)| kept)
             .filter(|kept| match kept.run.status {
                 Status::Pending => kept.run.wake_at.is_some_and(|wake_at| wake_at <= now),
                 Status::Waiting => {
@@ -383,6 +404,7 @@ impl Store for MemoryStore {
                 Status::Running => !kept.is_leased(),
                 Status::Completed | Status::Failed | Status::Cancelled => false,
             })
+            .take(limit)
             .map(|kept| kept.run.clone())
             .collect())
     }
