@@ -423,7 +423,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 核对 queue:work 文本和 JSON 的主动释放、异常重试和取消批次跳过状态，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：验证损坏载荷不重试、临时查询错误可重试、必需模型缺失时链回调仅执行一次（同步、普通及隔离 Worker）。
 - [x] LR-04：验证冻结时钟下 SQLite Worker 的限流与锁冲突释放延迟，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：验证冻结时钟下普通延迟任务的到期领取，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04：验证冻结时钟下 SQLite 普通延迟任务的到期领取，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：实测冻结时钟下的派发、Worker 重试、限流和回拨，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [x] LR-04 核验 RunsJobs 记录与 Worker 实际派发隔离，覆盖释放、失败和成功，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [x] LR-04：独立自定义驱动验证枚举分页、取消、错误传播、递归与默认回退，见 [存储账本](audits/06-04/lr-04-storage.md)。

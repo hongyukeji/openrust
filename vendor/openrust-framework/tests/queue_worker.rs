@@ -4349,6 +4349,136 @@ async fn artisan_worker_database_retries_failures_and_hydrates_context() {
     exercise(None, None).await;
 }
 
+#[tokio::test]
+async fn artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock() {
+    use openrust::{
+        queue::Delay,
+        support::{Date, DateFactory, DateTimezone},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+    std::fs::write(root.path().join("queue-fixture.json"), json!({
+        "app":{"locale":"en"},
+        "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+        "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+        "queue":{"default":"database","connections":{"database":{"driver":"database","retry_after":30}},
+            "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}}
+    }).to_string()).unwrap();
+
+    let mut app = application(root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    prepare_worker_tables(&db).await;
+    let frozen = 2_000_000_000;
+    app.make::<DateFactory>()
+        .await
+        .unwrap()
+        .set_test_now(Some(Date::from_utc(
+            jiff::Timestamp::from_second(frozen).unwrap(),
+            DateTimezone::UTC,
+        )));
+
+    app.scope(async {
+        Context::add("trace", json!("control_default")).unwrap();
+        Context::add_hidden("protected", json!("hidden")).unwrap();
+        for (queue, delay) in [
+            ("relative", Delay::For(Duration::from_secs(600))),
+            (
+                "absolute",
+                Delay::Until(SystemTime::UNIX_EPOCH + Duration::from_secs(frozen as u64 + 10)),
+            ),
+        ] {
+            Queue::dispatch(
+                Payload::new("control_default", ()).unwrap(),
+                DispatchOptions {
+                    queue: Some(queue.into()),
+                    delay: Some(delay),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        }
+    })
+    .await;
+
+    assert_eq!(
+        db.scalar(
+            "SELECT available_at - created_at FROM jobs WHERE queue = 'relative'",
+            &[]
+        )
+        .await
+        .unwrap(),
+        Value::Integer(600)
+    );
+    assert_eq!(
+        db.scalar(
+            "SELECT available_at FROM jobs WHERE queue = 'absolute'",
+            &[]
+        )
+        .await
+        .unwrap(),
+        Value::Integer(frozen + 10)
+    );
+    let args = [
+        "queue:work",
+        "--queue=relative,absolute",
+        "--stop-when-empty",
+        "--json",
+    ];
+    // 即使 Worker 的应用时钟已越过绝对排期，数据库时钟尚未到期。
+    let early = run_command(
+        artisan(root.path(), &args).env("QUEUE_WORKER_FROZEN_RELEASE", "20"),
+        &args,
+    )
+    .await;
+    let receipts = || db.table("receipts").r#where("name", "=", "control_default");
+    assert_eq!(json_lines(&early).last().unwrap()["jobs_processed"], 0);
+    assert_eq!(
+        db.table("jobs")
+            .r#where("attempts", "=", 0)
+            .count()
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(receipts().count().await.unwrap(), 0);
+
+    // 用数据库当前秒模拟排期到达，不改变派发或 Worker 的应用时钟。
+    db.statement(
+        "UPDATE jobs SET available_at = cast(strftime('%s','now') as integer)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let due = run_command(
+        artisan(root.path(), &args).env("QUEUE_WORKER_FROZEN_RELEASE", "20"),
+        &args,
+    )
+    .await;
+    assert_eq!(
+        json_lines(&due)
+            .iter()
+            .filter(|job| job["status"] == "success")
+            .count(),
+        2,
+        "{due}"
+    );
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(
+        receipts().r#where("value", "=", 1).count().await.unwrap(),
+        2
+    );
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn artisan_worker_finishes_a_database_claim_during_shutdown() {

@@ -2,6 +2,8 @@
 
 ## 2026-12-18 独立 Worker、时钟与投递
 
+`openrust-framework --test queue_worker artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock` 在 macOS、Rust 1.100.0 和隔离 SQLite 通过。冻结派发应用时间后，普通相对延迟仍以数据库时间为基准（600 秒），绝对延迟按传入时间写入。独立 Worker 的应用时间推进至绝对排期之后时，两项任务仍未领取、尝试次数为零。将隔离记录的 `available_at` 设为数据库当前秒模拟到期，应用时间保持冻结，第二个 Worker 两项均首次成功，无剩余任务或失败记录。没有等待完整 600 秒。
+
 `4e6f7c4bf` 在 macOS 上运行 `openrust-framework --test queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。独立 SQLite Worker 在启动后冻结应用时钟，数据库仍按自身时间领取。核对限流释放延迟 2 秒、锁冲突释放延迟 3 秒，第二个限流 Worker 推进应用时钟 2 秒后成功执行。
 
 `c1e1a564c` 使用 MySQL 8.4.13、隔离 Redis、Mailpit 和回环对象服务，开启 `REQUIRE_DELIVERY_SERVICES=1`，配置 `TEST_DELIVERY_MYSQL_URL`、`TEST_REDIS_PORT`、`TEST_SMTP_PORT` 和 `TEST_SMTP_HTTP_PORT`。`openrust-framework --features redis,s3 --test mail_notifications` 分别筛选 `notification_envelope_and_attachment_sources`、`attachment_sources_resolve_over_http`、`artisan_worker_uses_real_smtp` 和 `artisan_worker_records_a_failed_smtp`，4 项通过。307 后目标下载次数为零。入队后移除定制器标记，缺文件和远端 503 分别触发退避，最终邮件保留定制头和正文，读取更新后的附件。HTTPS 地址校验后由测试中间件转至指定回环 HTTP 端口，未覆盖附件 TLS 握手。
