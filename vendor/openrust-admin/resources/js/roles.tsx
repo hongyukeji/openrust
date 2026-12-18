@@ -1,6 +1,6 @@
 import { directoryText as directoryLabels, language, loginLabel, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
-import { accountText } from './navigation'
+import { accountText, nav } from './navigation'
 import { inspectionLabels } from './inspection'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
@@ -267,7 +267,7 @@ export function MemberDirectory({request,download}:{request:Request;download:(id
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
         <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
             search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
-            headerTitle={sections.members}
+            headerTitle={nav.userManagement}
             rowSelection={canSuspend||canExport||checked.length?{
                 preserveSelectedRowKeys:true,selectedRowKeys:checked,
                 getCheckboxProps:row=>({disabled:saving||!(row.can_suspend||row.can_export)}),

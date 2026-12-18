@@ -673,7 +673,14 @@ function Media({abilities}:{abilities:string[]}) {
 
 
 function Inbox({refresh}:{refresh:()=>void}) {
-    const [unread,setUnread] = useState(false)
+    const [unread,setUnread] = useState(()=>new URLSearchParams(location.search).get('unread')==='1')
+    function filter(value:boolean){
+        const url=new URL(location.href)
+        if(value)url.searchParams.set('unread','1')
+        else url.searchParams.delete('unread')
+        history.replaceState(history.state,'',url)
+        setUnread(value)
+    }
     const [busy,setBusy] = useState(false)
     const table = useRef<ActionType>(null)
     const {message} = App.useApp()
@@ -691,7 +698,7 @@ function Inbox({refresh}:{refresh:()=>void}) {
         params={{unread:Number(unread)}} request={async ({current,unread}) => {
             const result = await request<Notice[]>(`notifications?page=${current ?? 1}&unread=${unread}`)
             return {data:result.data,total:result.meta?.total,success:true}
-        }} toolBarRender={() => [<Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={setUnread}/></Space>]}
+        }} toolBarRender={() => [<Space key="filter">{moduleText.unreadOnly}<Switch aria-label={moduleText.unreadOnly} checked={unread} onChange={filter}/></Space>]}
         columns={[
             {title:moduleText.status,render:(_,row) => row.unread ? <Tag color="blue">{moduleText.unread}</Tag> : moduleText.read},
             {title:moduleText.title,dataIndex:'title',width:200,ellipsis:true},
@@ -786,7 +793,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
     const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
     const [show,setShow] = useState(false)
     const [profile,setProfile]=useState<Account>()
-    const [inbox,setInbox]=useState<{items:Notice[];total:number}>({items:[],total:0})
+    const [inbox,setInbox]=useState<{items:Notice[];total:number;error?:string;loading?:boolean}>({items:[],total:0,loading:true})
+    const inboxRequest=useRef(0)
     function toggle(){
         if(!desktop){setShow(!show);return}
         setCompact(!compact)
@@ -796,9 +804,13 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         try{setProfile((await request<Account>('me/profile')).data)}catch{setProfile(undefined)}
     }
     async function refreshInbox(){
-        if(!menus?.some(m=>m.resource==='notifications'))return
-        try{const r=await request<Notice[]>('notifications?unread=1');setInbox({items:r.data,total:r.meta?.total??0})}
-        catch{setInbox({items:[],total:0})}
+        const id=++inboxRequest.current
+        if(!menus?.some(m=>m.resource==='notifications'))return setInbox({items:[],total:0})
+        setInbox(previous=>({...previous,loading:true,error:undefined}))
+        try{
+            const r=await request<Notice[]>('notifications?unread=1')
+            if(id===inboxRequest.current)setInbox({items:r.data,total:r.meta?.total??0})
+        }catch(e){if(id===inboxRequest.current)setInbox({items:[],total:0,error:(e as Error).message||text.retry})}
     }
     const [user, setUser] = useState<number>()
     const [menus, setMenus] = useState<MenuItem[]>()
@@ -831,13 +843,14 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         return ()=>window.removeEventListener('popstate',restore)
     }, [])
     const navigation=navigationFor(menus??[],abilities??[],passwordPath)
-    function navigate(key:string){
+    function navigate(key:string,target?:string){
         // 独立编辑页交给浏览器处理未保存内容的离开确认。
         if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
         setShow(false)
         if(key===resource)return
         remember()
-        history.pushState({adminPage:key},'',pages.current.get(key)?.url??pageUrl(key))
+        if(target)pages.current.delete(key)
+        history.pushState({adminPage:key},'',target??pages.current.get(key)?.url??pageUrl(key))
         setResource(key)
         window.scrollTo(0,0)
     }
@@ -911,7 +924,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user}/> :
-                menus && abilities ? <Overview favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
+                menus && abilities && user!==undefined ? <Overview scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
         </Layout.Content>
     </Layout>

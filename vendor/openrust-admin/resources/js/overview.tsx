@@ -1,43 +1,75 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Empty, Skeleton, Space, Tag } from 'antd'
-import { ArrowRightOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Card, Empty, Progress, Segmented, Select, Skeleton, Space, Tag } from 'antd'
+import { ArrowRightOutlined, BarChartOutlined, CheckOutlined, PieChartOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { usePreference } from './navigation'
 import { Icon, eventTitle, ui, type MenuItem, type Notice } from './workspace'
 import { language, moduleText, rowText, sections, text } from './languages'
 import type { Request } from './roles'
 
 type DashboardData = {counts:Record<string,number>;links:{name:string;url:string}[]}
 type Entry = {id:number;event:string;created_at:number;actor:string|null;status:number}
-type Distribution = {path:string;label:string;parts:{name:string;count:number;url:string}[]}
+type Part = {name:string;count:number;url:string}
 type Schema = {actions:string[];grid:string[];fields:{name:string;label:string;filterable:boolean;options?:[string,string][]}[]}
-type Props = {navigation:MenuItem[];name:string;request:Request;link:(path:string)=>string;unread:Notice[];total:number;reload:()=>void}
+type Props = {navigation:MenuItem[];name:string;request:Request;link:(path:string)=>string;inbox:{items:Notice[];total:number;error?:string;loading?:boolean};reload:()=>Promise<void>;scope:string;navigate:(key:string,url:string)=>void}
 const colors = ['#13ae91','#587bec','#f6ad46','#9b78e3','#ef7575','#44b4cd']
 const number = new Intl.NumberFormat(language)
-function Donut({chart}:{chart:Distribution}) {
-    const sum = chart.parts.reduce((n,p)=>n+p.count,0)
+const chartLabels:Record<typeof language,[string,string]>={
+    'zh-Hans':['环形图','条形图'],'zh-Hant':['環形圖','長條圖'],en:['Donut chart','Bar chart'],ja:['ドーナツグラフ','棒グラフ'],ko:['도넛 차트','막대 차트'],
+    fr:['Anneau','Barres'],de:['Ringdiagramm','Balkendiagramm'],es:['Anillo','Barras'],pt:['Anel','Barras'],it:['Anello','Barre'],ru:['Кольцевая диаграмма','Полосовая диаграмма'],
+    ar:['مخطط دائري مجوف','مخطط شريطي'],hi:['डोनट चार्ट','बार चार्ट'],id:['Diagram donat','Diagram batang'],vi:['Biểu đồ vành khuyên','Biểu đồ thanh'],th:['แผนภูมิโดนัท','แผนภูมิแท่ง'],tr:['Halka grafik','Çubuk grafik'],nl:['Ringdiagram','Staafdiagram'],
+}
+function drill(event:React.MouseEvent,navigate:Props['navigate'],key:string,url:string){
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return
+    event.preventDefault();navigate(key,url)
+}
+function Breakdown({parts,path,scope,navigate}:{parts:Part[];path:string}&Pick<Props,'scope'|'navigate'>) {
+    const [mode,setMode]=usePreference(`chart.${scope}`,'ring')
+    const sum = parts.reduce((n,p)=>n+p.count,0)
     let offset=0
-    const stops = chart.parts.map((p,i)=>{
+    const stops = parts.map((p,i)=>{
         const start=offset
         if(sum)offset+=100*p.count/sum
         return `${colors[i]} ${start}% ${offset}%`
     })
-    return <Card title={chart.label} className="distribution"><div className="distribution-body">
-        <div className="ring" style={{background:sum?`conic-gradient(${stops.join(',')})`:'var(--line)'}}>
+    return <><div className="chart-tools"><Segmented size="small" value={mode} onChange={setMode} options={[
+        {value:'ring',icon:<PieChartOutlined aria-label={chartLabels[language][0]}/>,title:chartLabels[language][0]},
+        {value:'bars',icon:<BarChartOutlined aria-label={chartLabels[language][1]}/>,title:chartLabels[language][1]},
+    ]}/></div><div className={`distribution-body ${mode}`}>
+        {mode!=='bars'&&<div className="ring" style={{background:sum?`conic-gradient(${stops.join(',')})`:'var(--line)'}}>
             <div><b>{number.format(sum)}</b><small>{rowText.records}</small></div>
-        </div>
-        <div className="legend">{chart.parts.map((p,i)=><a key={p.url} href={p.url}>
+        </div>}
+        <div className="legend">{parts.map((p,i)=><a key={p.url} href={p.url} onClick={event=>drill(event,navigate,path,p.url)}>
             <i style={{background:colors[i]}}/><span>{p.name}</span><strong>{number.format(p.count)}</strong><small>{sum?Math.round(100*p.count/sum):0}%</small>
+            {mode==='bars'&&<Progress percent={sum?100*p.count/sum:0} strokeColor={colors[i]} showInfo={false}/>}
         </a>)}</div>
-    </div></Card>
+    </div></>
 }
 
-export function Overview({navigation,name,request,link,unread,total,reload,statsOnly,favorites}:Props & {statsOnly:boolean;favorites:string[]}) {
+export function Overview({navigation,name,request,link,inbox,reload,scope,navigate,statsOnly,favorites}:Props & {statsOnly:boolean;favorites:string[]}) {
     const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
         ...navigation.filter(item=>!item.personal&&!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
     const [data,setData]=useState<DashboardData>()
-    const [chart,setChart]=useState<Distribution>()
+    const [selected,select]=usePreference(`metric.${scope}`,'')
+    const resources=navigation.filter(item=>data&&Object.hasOwn(data.counts,item.resource))
+    const metric=resources.find(item=>item.resource===selected)??resources[0]
+    const path=metric?.resource
+    const [schema,setSchema]=useState<Schema>()
+    const [fieldName,chooseField]=usePreference(`field.${scope}`,'')
+    const fields=schema?.fields.filter(f=>schema.grid.includes(f.name)&&f.filterable&&f.options?.length&&f.options.length<=colors.length)??[]
+    const field=fields.find(f=>`${path}.${f.name}`===fieldName)??fields[0]
+    const [parts,setParts]=useState<Part[]>()
+    const [chartError,setChartError]=useState('')
+    const [attempt,retry]=useState(0)
+    const [marking,setMarking]=useState('')
+    const {message}=App.useApp()
+    async function markRead(id:string){
+        setMarking(id)
+        try{await request(`notifications/${id}/read`,'PUT');await reload()}
+        catch(e){message.error((e as Error).message)}finally{setMarking('')}
+    }
     const [entries,setEntries]=useState<Entry[]>([])
     const [metrics,setMetrics]=useState<Record<string,number>>({})
-    const [create,setCreate]=useState<MenuItem>()
+    const create=schema?.actions.includes('create')?metric:undefined
     const [error,setError]=useState('')
     const [version,setVersion]=useState(0)
     const [loading,setLoading]=useState(true)
@@ -45,30 +77,34 @@ export function Overview({navigation,name,request,link,unread,total,reload,stats
     function refresh(){reload();setVersion(v=>v+1)}
     useEffect(()=>{
         let active=true
+        setSchema(undefined);setParts(undefined);setChartError('')
+        if(path)request<Schema>(`schemas/${path}`).then(r=>{if(active)setSchema(r.data)})
+            .catch(e=>{if(active)setChartError(e.message)})
+        return ()=>{active=false}
+    },[path,attempt])
+    useEffect(()=>{
+        if(!path||!field?.options)return
+        let active=true
+        setParts(undefined);setChartError('')
+        const filter=`filter[${field.name}]`
+        Promise.all(field.options.map(async ([key,name])=>{
+            const url=new URL(link(path),location.origin)
+            url.searchParams.set(filter,key)
+            const result=await request(`${path}?${new URLSearchParams({[filter]:key,per_page:'1'})}`)
+            if(!result.meta)throw new Error(text.retry)
+            return {name,url:url.href,count:result.meta.total}
+        })).then(rows=>{if(active)setParts(rows)}).catch(e=>{if(active)setChartError(e.message)})
+        return ()=>{active=false}
+    },[field])
+    useEffect(()=>{
+        let active=true
         async function load(){
-            setLoading(true);setError('');setChart(undefined);setCreate(undefined);setMetrics({});setEntries([]);setData(undefined)
+            setLoading(true);setError('');setMetrics({});setEntries([]);setData(undefined)
             const {data:dashboard}=await request<DashboardData>('dashboard')
             if(!active)return
             setData(dashboard)
-            const first=navigation.find(m=>Object.hasOwn(dashboard.counts,m.resource))
-            async function distribution(item:MenuItem){
-                const {data:schema}=await request<Schema>(`schemas/${item.resource}`)
-                if(!active)return
-                if(schema.actions.includes('create'))setCreate(item)
-                const field=schema.fields.find(f=>schema.grid.includes(f.name)&&f.filterable&&f.options&&f.options.length<=colors.length)
-                if(!field?.options?.length)return
-                const parts=await Promise.all(field.options.map(async ([key,name])=>{
-                    const filter=`filter[${field.name}]`
-                    const url=new URL(link(item.resource),location.origin)
-                    url.searchParams.set(filter,key)
-                    const result=await request(`${item.resource}?${new URLSearchParams({[filter]:key,per_page:'1'})}`)
-                    return {name,url:url.href,count:result.meta?.total??0}
-                }))
-                if(active)setChart({path:item.resource,label:`${item.label} · ${field.label}`,parts})
-            }
             const values:Record<string,number>={}
             const tasks:Promise<void>[]=[]
-            if(first)tasks.push(distribution(first))
             if(has('media'))tasks.push(request('media?page=1').then(r=>{values.media=r.meta?.total??0}))
             if(has('organization'))tasks.push(request('organization/users?page=1').then(r=>{values.organization=r.meta?.total??0}))
             if(!statsOnly&&has('audit'))tasks.push(request<{items:Entry[]}>('audit').then(r=>{if(active)setEntries(r.data.items.slice(0,6))}))
@@ -82,8 +118,13 @@ export function Overview({navigation,name,request,link,unread,total,reload,stats
         return ()=>{active=false}
     },[version])
     const stats:Record<string,number> = {...data?.counts,...metrics}
-    if(has('notifications'))stats.notifications=total
-    const cards=navigation.filter(item=>Object.hasOwn(stats,item.resource))
+    if(has('notifications')&&!inbox.error&&!inbox.loading)stats.notifications=inbox.total
+    const cards=navigation.filter(item=>Object.hasOwn(stats,item.resource)).map(item=>{
+        const target=item.resource==='organization'?'@assignments':item.resource
+        const url=new URL(link(target),location.origin)
+        if(target==='notifications')url.searchParams.set('unread','1')
+        return {...item,target,url:url.href}
+    })
     const more=(key:string)=><a className="more" href={link(key)}>{ui.all} <ArrowRightOutlined/></a>
     const newUrl=create?new URL(link(create.resource),location.origin):undefined
     newUrl?.searchParams.set('edit','new')
@@ -94,24 +135,35 @@ export function Overview({navigation,name,request,link,unread,total,reload,stats
         </div>
         {error&&<Alert type="error" title={error} action={<Button onClick={refresh}>{text.retry}</Button>}/>}
         {loading&&!data&&<Skeleton active/>}
-        {!!cards.length && <div className="metrics">{cards.map(({resource:key,label},i)=><a key={key} href={link(key)}>
+        {!!cards.length && <div className="metrics">{cards.map(({resource:key,label,target,url},i)=><a key={key} href={url} onClick={event=>drill(event,navigate,target,url)}>
             <div><small>{key==='notifications'?moduleText.unread:key==='organization'?sections.members:label}</small><b>{number.format(stats[key])}</b></div>
             <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>
         </a>)}</div>}
-        {!loading&&!error&&!cards.length&&!chart&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/></Card>}
+        {!loading&&!error&&!cards.length&&(statsOnly||!quick.length)&&!has('notifications')&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}><Button href={link(statsOnly?'':'@profile')}>{statsOnly?text.home:text.profile}</Button></Empty></Card>}
+        {statsOnly&&inbox.error&&<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>}
         <div className="overview-grid">
             {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
             </a>)}</div></Card>}
-            {chart && <Donut chart={chart}/>}
+            {metric&&<Card className="distribution" title={<Space wrap>
+                {resources.length>1?<Select aria-label={moduleText.resource} value={path} onChange={select} options={resources.map(m=>({value:m.resource,label:m.label}))}/>:metric.label}
+                {fields.length>1?<Select aria-label={text.overview} value={field.name} onChange={v=>chooseField(`${path}.${v}`)} options={fields.map(f=>({value:f.name,label:f.label}))}/>:field?.label}
+            </Space>}>
+                {chartError?<Alert type="error" title={chartError} action={<Button onClick={()=>retry(v=>v+1)}>{text.retry}</Button>}/>:
+                    schema&&!field?<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}>{more(metric.resource)}</Empty>:
+                    parts?<Breakdown parts={parts} path={metric.resource} scope={scope} navigate={navigate}/>:<Skeleton active/>}
+            </Card>}
             {!statsOnly&&has('audit')&&<Card title={ui.recent} extra={more('audit')}><div className="activity-list">
                 {entries.map(row=><div key={row.id}><span className="activity-dot"/><span>{eventTitle(row.event,navigation)}</span>
                     <Tag color={row.status<400?'success':'error'}>{row.status}</Tag><small>{new Date(row.created_at).toLocaleString(language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></div>)}
                 {!loading&&!entries.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
             </div></Card>}
             {!statsOnly&&has('notifications')&&<Card title={sections.notifications} extra={more('notifications')}>
-                {unread.slice(0,4).map(n=><a className="message-link" key={n.id} href={link('notifications')}><strong>{n.title}</strong><small>{n.body}</small></a>)}
-                {!unread.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={moduleText.read}/>}
+                {inbox.error?<Alert type="error" title={inbox.error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
+                    inbox.items.length?inbox.items.slice(0,4).map(n=><div className="message-row" key={n.id}>
+                        <a className="message-link" href={link('notifications')}><strong>{n.title}</strong><small>{n.body}</small></a>
+                        <Button icon={<CheckOutlined/>} type="text" title={moduleText.markRead} aria-label={`${moduleText.markRead} · ${n.title}`} disabled={!!marking||inbox.loading} loading={marking===n.id} onClick={()=>markRead(n.id)}/>
+                    </div>):inbox.loading?<Skeleton active/>:<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={moduleText.read}/>}
             </Card>}
         </div>
         {!!data?.links.length&&<Card title={text.monitoring}><Space wrap>{data.links.map(item=><Button href={item.url} key={item.name} target="_blank" rel="noopener noreferrer">{item.name}</Button>)}</Space></Card>}

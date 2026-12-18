@@ -40,6 +40,12 @@ pub struct Field {
 }
 
 impl Field {
+    pub(crate) fn allows_null(&self) -> bool {
+        self.write_rules.is_some_and(|rules| {
+            rules.split('|').any(|rule| rule == "nullable")
+                && !rules.split('|').any(|rule| rule == "required")
+        })
+    }
     pub const fn new(name: &'static str, label: &'static str) -> Self {
         Self {
             name,
@@ -856,7 +862,7 @@ async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values
             .into_iter()
             .filter(|(key, _)| !patch || fields.contains_key(*key)),
     )?;
-    for field in form {
+    for field in &form {
         if fields.contains_key(field.name) {
             rules = field.with_options(rules)?;
         }
@@ -868,6 +874,9 @@ async fn validate_values<R: Resource>(data: Value, patch: bool) -> Result<Values
     let mut values = Values::new();
     for (name, value) in input.as_object().ok_or_else(|| invalid("body"))? {
         values = match value {
+            Value::Null if form.iter().any(|f| f.name == name && f.allows_null()) => {
+                values.set(name, DbValue::Null)
+            }
             Value::String(s) => values.set(name, s.clone()),
             Value::Bool(b) => values.set(name, *b),
             Value::Number(n) => values.set(name, n.as_i64().ok_or_else(|| invalid(name))?),

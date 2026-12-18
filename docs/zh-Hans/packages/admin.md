@@ -39,7 +39,7 @@ cargo build --locked
 
 ## 角色与菜单 {#roles}
 
-在“管理员管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
+在“用户管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
@@ -49,9 +49,9 @@ cargo build --locked
 
 若 `users` 表有 `created_at` 列，成员目录返回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 按创建时间升序或降序排列。时间为空的账号排在末尾，同一时间按编号升序排列。`admin:user --create` 和后台新增成员时使用数据库当前时间填充已有的 `created_at` 和 `updated_at` 列。
 
-使用标准 `users` 会话时，内置管理员可在“管理员管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
+使用标准 `users` 会话时，内置管理员可在“用户管理”新增成员。先创建包含 `admin.access` 的普通角色。目录的 `data.manage_accounts` 表示是否允许维护账号，`data.initial_roles` 列出可选初始角色编号。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整数 `role_id`。密码至少 12 个字符、不超过 72 字节。建号和授权一起提交，成功返回 201 和 `data.id`，邮箱重复返回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成员姓名，成功返回 204。宿主接管登录、改密或资料更新时，通过宿主维护账号。
 
-在“管理员管理”中选择成员并点击“编辑”。`can_suspend` 为 `true` 时，可向 `/roles/members/{user}/suspension` 发送 `PUT` 禁用后台访问，发送 `DELETE` 恢复，成功均返回 204。只有具备成员管理权限的内置管理员可操作，不能禁用自己或其他内置管理员。`suspended` 为 `true` 时，新登录和旧会话访问后台均返回 403。角色和前台会话保留，恢复后仍须满足原有权限。
+在“用户管理”中选择成员并点击“编辑”。`can_suspend` 为 `true` 时，可向 `/roles/members/{user}/suspension` 发送 `PUT` 禁用后台访问，发送 `DELETE` 恢复，成功均返回 204。只有具备成员管理权限的内置管理员可操作，不能禁用自己或其他内置管理员。`suspended` 为 `true` 时，新登录和旧会话访问后台均返回 403。角色和前台会话保留，恢复后仍须满足原有权限。
 
 在成员目录中跨页勾选账号，确认编号后批量禁用或恢复后台访问。向 `/roles/members/suspensions` 发送 `PUT`（禁用）或 `DELETE`（恢复），JSON 请求体为 `{"ids":[7,9]}`。一次提交 1～100 个不重复的正整数。成功返回 204，重复操作结果相同。包含本人或其他内置管理员时返回 403，目标不存在返回 404，格式错误返回 422，失败时整批不生效。恢复只解除禁用，不授予角色。
 
@@ -63,7 +63,7 @@ cargo build --locked
 
 菜单设置可更改名称、顺序和一级分组。各用户只能看到具有查看权限的入口。未登记业务资源时，工作台只显示用户有权访问的内置入口。
 
-只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“管理员管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
+只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
 ## 页面导航和主题 {#navigation}
 
@@ -141,11 +141,21 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 工作台统计 {#dashboard}
 
+工作台和数据概览可以切换已启用统计的资源。选择列表中带有 1～6 个选项的可筛选字段，用环形图或条形图查看分布。浏览器按后台路径和账号记住资源、字段及图形偏好。每个选项通过一次列表请求取得总数。百分比按这些选项的计数之和计算，未归类的记录不计入分母。点击图例进入相应筛选结果，点击总数则打开没有筛选条件的列表。
+
+点击未读数进入仅显示未读消息的收件箱，或直接在工作台用勾选按钮标为已读。消息读取失败时可单独重试；图表请求失败不影响处理消息。
+
 系统监控和开发工具分别检查以下只读权限。`GET /dashboard/system` 需要 `admin.system.view`，返回版本、操作系统、架构、路由和包数量、配置及路由缓存状态。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路径模板。`GET /dashboard/packages` 需要 `admin.packages.view`，返回应用发现的包名及版本。独立前端从 `GET /me` 的 `abilities` 判断是否展示这些入口。
 
 同时启用后台和 `horizon`、`pulse` 或 `telescope` 时，`GET /dashboard` 的 `data.links` 提供工作台监控入口，每项含 `name` 和 `url`。后台检查命名路由及对应扩展的授权回调，检查失败时隐藏入口。打开链接时目标页面仍会执行自己的中间件。请配置同源监控路径，并让授权回调能在后台请求中判断当前用户。
 
 在资源的 `impl Resource` 中添加 `const DASHBOARD_COUNT: bool = true;`，工作台就会显示该资源的记录数。点击卡片进入列表。`GET /dashboard` 的 `data.counts` 以资源路径为键。每个启用统计且拥有 `view_any` 权限的资源执行一次计数查询，沿用 `Operation::Index` 的数据范围，不附加页面筛选条件。
+
+## 个人待办 {#personal-todos}
+
+在宿主迁移中准备 `todos` 表：自增主键 `id`、整数 `owner_id`、`title`（160 字符）、允许空值的长文本 `content` 和字符串 `priority`、`status`。已有仅含标题的待办表可追加允许空值的 `content` 列。使用整数用户编号，在应用模块顶层登记 `openrust_admin::register_resource!(openrust_admin::PersonalTodos);`，配置 `admin.personal_pages` 为 `["todos"]`，按需授予 `todo.view_any`、`todo.view`、`todo.create`、`todo.update`、`todo.delete`。已有同路径资源时，请在原资源中加字段，不要重复登记。
+
+从头像菜单进入待办，新增或编辑时可以写最多 20,000 字符的 Markdown 内容并预览。列表只显示摘要字段，查看详情可读正文。向 `POST /todos` 发送 `{"title":"复核选题","content":"- [ ] 确认日期","priority":"urgent","status":"pending"}`。优先级可选 `normal`、`urgent`，状态可选 `pending`、`done`。`PATCH /todos/1` 省略 `content` 会保留原文，传 `null` 可清空。归属由服务器设置，查询、统计和写入仅限本人。
 
 ## 消息中心 {#notifications}
 

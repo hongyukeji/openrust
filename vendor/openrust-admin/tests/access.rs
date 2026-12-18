@@ -165,6 +165,9 @@ impl ServiceProvider for Fixture {
                 Box::pin(async move { Ok(allowed.into()) })
             });
             for action in ["view_any", "view", "create", "update", "delete"] {
+                gate.define(format!("todo.{action}"), |_, _| {
+                    Box::pin(async { Ok(true.into()) })
+                });
                 gate.define(format!("article.{action}"), |_, _| {
                     Box::pin(async { Ok(true.into()) })
                 });
@@ -418,6 +421,83 @@ async fn identity_obeys_custom_api_prefix_and_admission() {
         .unwrap()
         .assert_ok()
         .assert_json_path("data.id", 7);
+}
+
+#[tokio::test]
+async fn personal_todos_keep_content_private_and_support_title_only_records() {
+    let mut app = resource_app::<openrust_admin::PersonalTodos, false>();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("CREATE TABLE todos(id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT NOT NULL, content TEXT, priority TEXT NOT NULL, status TEXT NOT NULL)", &[]).await.unwrap();
+    app.get("/service/admin/v1/schemas/todos?7")
+        .await
+        .unwrap()
+        .assert_json_path(
+            "data.form.properties.content.type",
+            json!(["string", "null"]),
+        )
+        .assert_json_path("data.form.properties.content.maxLength", 20000);
+    let write = |method: &str, path: &str, data: Value| {
+        http::Request::builder()
+            .method(method)
+            .uri(format!("/service/admin/v1/todos{path}"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    };
+    app.call(write(
+        "POST",
+        "?7",
+        json!({"title":"备忘","priority":"normal","status":"pending"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(201);
+    let body = "## 选题\n\n- [ ] 确认日期\n- [x] 准备材料";
+    app.call(write("PATCH", "/1?7", json!({"content":body})))
+        .await
+        .unwrap()
+        .assert_ok();
+    for data in [json!({"owner_id":9}), json!({"content":"长".repeat(20001)})] {
+        app.call(write("PATCH", "/1?7", data))
+            .await
+            .unwrap()
+            .assert_status(422);
+    }
+    app.get("/service/admin/v1/todos/1?9")
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.call(write("PATCH", "/1?9", json!({"content":"改写"})))
+        .await
+        .unwrap()
+        .assert_status(404);
+    app.get("/service/admin/v1/todos?9")
+        .await
+        .unwrap()
+        .assert_json_path("meta.total", 0);
+    app.get("/service/admin/v1/todos/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.content", body);
+    app.call(write("PATCH", "/1?7", json!({"content":""})))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.get("/service/admin/v1/todos/1?7")
+        .await
+        .unwrap()
+        .assert_json_path("data.content", Value::Null);
 }
 
 #[tokio::test]

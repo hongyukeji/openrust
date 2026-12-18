@@ -39,7 +39,7 @@ For a separate frontend, start with `GET /session`. If `login` is set, post the 
 
 ## Roles and menus {#roles}
 
-Open `/admin/roles?tab=members` in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.
+Open **User management** (`/admin/roles?tab=members`) in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.
 
 `GET /roles/members?search=10&page=1` requires `admin.users.manage`. `data.roles` lists assignable roles. `data.items` defaults to 20 users per page (`per_page` accepts 1–100, otherwise 422) with `id`, `name` and `role_ids`. Send `PUT` to `/roles/{role}/users/{user}` to grant a role or `DELETE` to revoke it. Each write checks authorization again and returns 204 on success. Once a user loses `admin.access`, even an open tab receives 403 on its next protected request.
 
@@ -63,7 +63,7 @@ Create a role in the dashboard. Select `admin.access` for users who need access 
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 
-For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open Administrators or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
+For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
 ## Navigation and theme {#navigation}
 
@@ -141,11 +141,21 @@ For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `
 
 ## Dashboard counts {#dashboard}
 
+On the dashboard or overview, select a resource with counts enabled and a filterable grid field with one to six options. Choose a donut or bar chart. The browser remembers the resource, field and chart type per account and admin path. Each option makes one list request for its total. Percentages use the sum of the option counts, excluding unclassified records. Select a legend item to see matching records or the total card to open the unfiltered list.
+
+Select the unread count to open an unread-only inbox, or use the check button to mark a message as read on the dashboard. Retry a failed inbox request independently. Messages remain usable if a chart request fails.
+
 Monitoring and developer tools use separate read permissions. `GET /dashboard/system` requires `admin.system.view` and returns versions, OS, architecture, route and package counts, and configuration and route cache status. `GET /dashboard/routes` requires `admin.routes.view` and lists only HTTP methods and URI templates. `GET /dashboard/packages` requires `admin.packages.view` and lists discovered package names and versions. A separate frontend can use `abilities` from `GET /me` to display these links.
 
 When you enable `horizon`, `pulse` or `telescope` alongside Admin, `GET /dashboard` returns monitoring links in `data.links`. Each entry has a `name` and a `url`. Admin checks the named route and the extension’s authorization callback, hiding links when checks fail. The destination still runs its own middleware. Configure same-origin dashboard paths and ensure your authorization callbacks can identify the user on an Admin request.
 
 Add `const DASHBOARD_COUNT: bool = true;` to a resource’s `impl Resource` to display a count on the dashboard. Select the card to open the list. `GET /dashboard` returns `data.counts` keyed by resource path. Each opted-in resource runs one count query if the user has `view_any` permission. Counts use the `Operation::Index` scope without page filters.
+
+## Personal tasks {#personal-todos}
+
+Create a `todos` table in a host migration with an auto-incrementing `id`, integer `owner_id`, `title` (160 characters), nullable long text `content`, and strings `priority` and `status`. Existing title-only tables can add the nullable `content` column. With integer user IDs, register `openrust_admin::register_resource!(openrust_admin::PersonalTodos);` at module scope, set `admin.personal_pages` to `["todos"]` and grant `todo.view_any`, `todo.view`, `todo.create`, `todo.update` and `todo.delete` as needed. If the path is already registered, extend that resource instead.
+
+Open tasks from the account menu. Create or edit a task with up to 20,000 characters of Markdown and preview it. The list omits the body; open details to read it. Send `{"title":"Review topics","content":"- [ ] Confirm dates","priority":"urgent","status":"pending"}` to `POST /todos`. Priorities are `normal` and `urgent`; statuses are `pending` and `done`. Omit `content` in `PATCH /todos/1` to keep it or send `null` to clear it. The server sets ownership and scopes reads, counts and writes to the current user.
 
 ## Inbox {#notifications}
 

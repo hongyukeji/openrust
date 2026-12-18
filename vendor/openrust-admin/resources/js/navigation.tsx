@@ -6,9 +6,9 @@ import { inspectors } from './inspection'
 import { shortcuts } from './shortcuts'
 
 const words:Record<typeof language,string[]> = {
-    'zh-Hans':['内容管理','用户与权限','系统管理','日志审计','界面偏好','跟随系统','主题色','浅色侧栏','固定标签','取消固定','关闭其他','控制台','管理员管理','权限管理','部门管理','岗位管理','基本资料','数据概览','菜单管理','系统设置','文件管理','消息通知','首页'],
-    'zh-Hant':['內容管理','使用者與權限','系統管理','稽核日誌','介面偏好','跟隨系統','主題色','淺色側欄','固定分頁','取消固定','關閉其他','控制台','管理員管理','權限管理','部門管理','職位管理','基本資料','資料概覽','選單管理','系統設定','檔案管理','訊息通知','首頁'],
-    en:['Content','Users & access','System','Audit','Preferences','System default','Accent color','Light sidebar','Pin tab','Unpin tab','Close others','Console','Administrators','Permissions','Departments','Positions','Profile','Overview','Menus','Settings','Media','Notifications','Home'],
+    'zh-Hans':['内容管理','用户与权限','系统管理','日志审计','界面偏好','跟随系统','主题色','浅色侧栏','固定标签','取消固定','关闭其他','控制台','用户管理','权限管理','部门管理','岗位管理','基本资料','数据概览','菜单管理','系统设置','文件管理','消息通知','首页'],
+    'zh-Hant':['內容管理','使用者與權限','系統管理','稽核日誌','介面偏好','跟隨系統','主題色','淺色側欄','固定分頁','取消固定','關閉其他','控制台','使用者管理','權限管理','部門管理','職位管理','基本資料','資料概覽','選單管理','系統設定','檔案管理','訊息通知','首頁'],
+    en:['Content','Users & access','System','Audit','Preferences','System default','Accent color','Light sidebar','Pin tab','Unpin tab','Close others','Console','User management','Permissions','Departments','Positions','Profile','Overview','Menus','Settings','Media','Notifications','Home'],
     ja:['コンテンツ','ユーザーと権限','システム','監査','表示設定','システムに従う','テーマ色','明るいサイドバー','固定','固定解除','他を閉じる'],
     ko:['콘텐츠','사용자 및 권한','시스템','감사','환경 설정','시스템 기본값','테마 색상','밝은 사이드바','고정','고정 해제','다른 탭 닫기'],
     fr:['Contenu','Utilisateurs et accès','Système','Audit','Préférences','Système','Couleur','Barre claire','Épingler','Désépingler','Fermer les autres'],
@@ -62,11 +62,11 @@ const layoutLabels:Record<typeof language,[string,string,string,string,string]>=
 }
 const [layout,side,top,mixed,reset]=layoutLabels[language]
 const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,closeOthers,
-    consoleLabel=text.home,admins=sections.members,permissions=directoryText.permissions,
+    consoleLabel=text.home,userManagement=sections.members,permissions=directoryText.permissions,
     departments=directoryText.department,positions=directoryText.position,profile=text.profile,
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
-export const nav={content,users,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
+export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
 export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
@@ -82,7 +82,7 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         if(item.personal||key==='notifications'){
             list.push({resource:key,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
         } else if(key==='roles'){
-            if(abilities.includes('admin.users.manage'))add('@members',admins)
+            if(abilities.includes('admin.users.manage'))add('@members',userManagement)
             if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}
         } else if(key==='organization'){
             add(key,label===sections.organization?departments:label)

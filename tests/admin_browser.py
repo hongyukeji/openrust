@@ -43,6 +43,26 @@ def check_navigation(page, mobile):
     assert page.evaluate("window.adminHeader === document.querySelector('.workspace > header') && !window.loginFlashed")
 
 
+def check_dashboard(page, base):
+    page.goto(base + '?locale=en')
+    legend = page.locator('.legend a').first
+    expect(legend).to_be_visible()
+    count = int(legend.locator('strong').inner_text())
+    page.locator('.chart-tools label').last.click()
+    expect(page.locator('.bars .ant-progress').first).to_be_visible()
+    page.evaluate('window.adminHeader = document.querySelector(".workspace > header")')
+    with page.expect_response('**/articles?*filter*') as filtered:
+        legend.click()
+    assert filtered.value.json()['meta']['total'] == count
+    expect(page.locator('.resource-grid')).to_be_visible()
+    assert page.evaluate('window.adminHeader.isConnected')
+    page.go_back()
+    expect(page.locator('.bars')).to_be_visible()
+    with page.expect_response('**/articles?*') as all_rows:
+        page.locator('.metrics a[href*="/articles"]').click()
+    assert 'filter' not in all_rows.value.url
+
+
 def check(browser, base, device):
     page = browser.new_page(**device)
     errors = []
@@ -86,6 +106,7 @@ def check(browser, base, device):
     expect(drawer.locator('.ant-form-item-explain-error').first).to_be_visible()
     page.keyboard.press('Escape')
     expect(drawer).to_be_hidden()
+    check_dashboard(page, base)
     for path, label in [('organization', 'التعيينات'), ('media', 'رفع ملف'), ('menus', 'المجموعة')]:
         with page.expect_response(f'**/service/admin/v1/{path}*') as response:
             page.goto(f'{base}/{path}?locale=ar')

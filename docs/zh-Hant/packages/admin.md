@@ -39,7 +39,7 @@ cargo build --locked
 
 ## 角色與選單 {#roles}
 
-在「管理員管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
+在「使用者管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 預設每頁 20 人（`per_page` 可設為 1～100，超出範圍傳回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
@@ -49,9 +49,9 @@ cargo build --locked
 
 若 `users` 資料表有 `created_at` 欄位，成員清單傳回 `data.has_created_at: true`，可用 `sort=created_at` 或 `sort=-created_at` 依建立時間遞增或遞減排序。時間為空的帳號排在末尾，相同時間依編號遞增排序。`admin:user --create` 和後台新增成員時以資料庫目前時間填入既有的 `created_at` 和 `updated_at` 欄位。
 
-使用標準 `users` 工作階段時，內建管理員可在「管理員管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
+使用標準 `users` 工作階段時，內建管理員可在「使用者管理」新增成員。先建立包含 `admin.access` 的一般角色。目錄的 `data.manage_accounts` 表示是否允許維護帳號，`data.initial_roles` 列出可選的初始角色編號。向 `POST /roles/members` 提交 `name`、`email`、`password`、`password_confirmation` 和整數 `role_id`。密碼至少 12 個字元、不超過 72 位元組。建帳與授權一起提交，成功傳回 201 和 `data.id`，電子郵件重複傳回 409。向 `PATCH /roles/members/{user}` 提交 `name` 修改成員姓名，成功傳回 204。應用程式接管登入、變更密碼或資料更新時，請透過應用程式維護帳號。
 
-在「管理員管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。
+在「使用者管理」中選擇成員並點選「編輯」。`can_suspend` 為 `true` 時，可向 `/roles/members/{user}/suspension` 傳送 `PUT` 停用後台存取，傳送 `DELETE` 恢復，成功均傳回 204。只有具備成員管理權限的內建管理員可操作，不能停用自己或其他內建管理員。`suspended` 為 `true` 時，新的後台登入和既有工作階段存取後台均傳回 403。角色和前台工作階段保留，恢復後仍須符合原有權限。
 
 在成員清單跨頁勾選帳號，確認編號後批次停用或恢復後台存取。向 `/roles/members/suspensions` 傳送 `PUT`（停用）或 `DELETE`（恢復），JSON 請求內容為 `{"ids":[7,9]}`。一次提交 1～100 個不重複的正整數。成功傳回 204，重複操作結果相同。包含本人或其他內建管理員時傳回 403，目標不存在傳回 404，格式錯誤傳回 422，失敗時整批不生效。恢復只解除停用，不授予角色。
 
@@ -63,7 +63,7 @@ cargo build --locked
 
 選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
 
-只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「管理員管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
+只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「使用者管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
 ## 頁面導覽與主題 {#navigation}
 
@@ -141,11 +141,21 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 工作台統計 {#dashboard}
 
+工作台和資料概覽可以切換已啟用統計的資源。選取清單中具有 1～6 個選項的可篩選欄位，用環形圖或長條圖查看分布。瀏覽器依後台路徑與帳號記住資源、欄位和圖形偏好。每個選項透過一次清單請求取得總數。百分比依各選項的計數總和計算，不含未分類的記錄。點選圖例進入對應篩選結果，點選總數則開啟未篩選的清單。
+
+點選未讀數進入只顯示未讀訊息的收件匣，或直接在工作台用勾選按鈕標為已讀。訊息讀取失敗時可單獨重試；圖表請求失敗不影響處理訊息。
+
 系統監控和開發工具分別檢查以下唯讀權限。`GET /dashboard/system` 需要 `admin.system.view`，傳回版本、作業系統、架構、路由與套件數量、設定及路由快取狀態。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路徑範本。`GET /dashboard/packages` 需要 `admin.packages.view`，傳回應用程式探索到的套件名稱及版本。獨立前端從 `GET /me` 的 `abilities` 判斷是否顯示這些入口。
 
 同時啟用後台和 `horizon`、`pulse` 或 `telescope` 時，`GET /dashboard` 的 `data.links` 提供工作台監控入口，每項含 `name` 和 `url`。後台檢查具名路由及對應擴充套件的授權回呼，檢查失敗時隱藏入口。開啟連結時目標頁面仍會執行自己的中介層。請設定同源監控路徑，並讓授權回呼能在後台請求中判斷目前使用者。
 
 在資源的 `impl Resource` 中加入 `const DASHBOARD_COUNT: bool = true;`，工作台就會顯示該資源的記錄數。點選卡片進入清單。`GET /dashboard` 的 `data.counts` 以資源路徑為鍵。每個啟用統計且擁有 `view_any` 權限的資源執行一次計數查詢，沿用 `Operation::Index` 的資料範圍，不附加頁面篩選條件。
+
+## 個人待辦 {#personal-todos}
+
+在宿主遷移中準備 `todos` 表：自增主鍵 `id`、整數 `owner_id`、`title`（160 字元）、允許空值的長文字 `content` 和字串 `priority`、`status`。已有僅含標題的待辦表可追加允許空值的 `content` 欄。使用整數使用者編號，在應用模組頂層登記 `openrust_admin::register_resource!(openrust_admin::PersonalTodos);`，設定 `admin.personal_pages` 為 `["todos"]`，按需授予 `todo.view_any`、`todo.view`、`todo.create`、`todo.update`、`todo.delete`。已有同路徑資源時，請在原資源新增欄位，不要重複登記。
+
+從頭像選單進入待辦，新增或編輯時可以寫最多 20,000 字元的 Markdown 內容並預覽。清單只顯示摘要欄位，查看詳情可讀正文。向 `POST /todos` 傳送 `{"title":"複核選題","content":"- [ ] 確認日期","priority":"urgent","status":"pending"}`。優先順序可選 `normal`、`urgent`，狀態可選 `pending`、`done`。`PATCH /todos/1` 省略 `content` 會保留原文，傳 `null` 可清空。歸屬由伺服器設定，查詢、統計和寫入僅限本人。
 
 ## 訊息中心 {#notifications}
 

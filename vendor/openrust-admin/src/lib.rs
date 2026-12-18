@@ -44,6 +44,8 @@ pub use settings::{SettingsPage, register_settings};
 #[cfg(feature = "ui")]
 mod ui;
 pub use resource::{Action, Field, FieldType, Operation, Resource, register};
+mod todos;
+pub use todos::PersonalTodos;
 
 #[doc(hidden)]
 pub use openrust::foundation::starter::__inventory;

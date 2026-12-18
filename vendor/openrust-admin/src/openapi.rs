@@ -73,6 +73,12 @@ pub(super) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
         }
         if R::BELONGS_TO.iter().any(|r| r.field == f.name) {
             schema["properties"][f.name]["type"] = json!(["string", "null"]);
+        } else if f.allows_null() {
+            let property = &mut schema["properties"][f.name];
+            property["type"] = json!([kind, "null"]);
+            if let Some(options) = property["enum"].as_array_mut() {
+                options.push(Value::Null);
+            }
         }
         if write
             && kind == "string"
