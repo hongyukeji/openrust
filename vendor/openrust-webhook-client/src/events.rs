@@ -1,4 +1,5 @@
 use crate::{WebhookConfig, WebhookRequest};
+use openrust::{contracts::events::Dispatcher, events::EventContext, support::facades::Log};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,6 +28,16 @@ pub struct WebhookReceiptObserved {
 
 impl WebhookReceiptObserved {
     pub const NAME: &'static str = "openrust_webhook_client::events::WebhookReceiptObserved";
+
+    pub(crate) async fn dispatch(self, events: &dyn Dispatcher) {
+        if events
+            .dispatch(Arc::new(self), &mut EventContext::new())
+            .await
+            .is_err()
+        {
+            let _ = Log::warning("Webhook 接收结果监听器失败", &Default::default());
+        }
+    }
 }
 
 impl openrust::contracts::events::Event for WebhookReceiptObserved {

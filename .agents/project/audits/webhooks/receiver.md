@@ -1,5 +1,9 @@
 # Webhook 手动接收与原文持久化批次
 
+## 2026-12-18 请求快照拒绝观测
+
+默认 `WebhookController` 在快照构造失败时派发一条脱敏 `WebhookReceiptObserved::Rejected`（已启用观测时），原 HTTP 状态保留；无需先构造验签、存储或派发适配器。回环 HTTP 用例验证嵌套挂载保留原始路径、查询大小写、重复参数和原始 POST，虽然路由通过覆盖头匹配 PUT。内核消费者覆盖 414、431、413、带流读取上限的 413 及有效请求，拒绝不验签、不存储、不派发；手动 Processor 的目标、请求方法及正文上限走相同分类。`openrust-webhook-client` 的 `contracts`、`factories`、`processor`、`provider` 合计 40 项通过（macOS，Rust 1.100.0）。
+
 ## 请求快照与读取失败
 
 2026-12-17 `cargo test --locked -p openrust-webhook-client --test contracts` 六项通过，签名向量核对克隆快照共享原始正文，原请求释放后仍能独立验签。工作区格式和严格 Clippy 通过。

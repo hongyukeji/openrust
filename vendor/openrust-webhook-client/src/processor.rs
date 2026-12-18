@@ -184,22 +184,12 @@ impl<'a> WebhookProcessor<'a> {
             )) => ReceiptOutcome::RateLimited,
             Err(_) => ReceiptOutcome::Failed,
         };
-        let event = WebhookReceiptObserved {
+        WebhookReceiptObserved {
             outcome,
             elapsed: started.elapsed(),
-        };
-        if self
-            .runtime
-            .events
-            .dispatch(Arc::new(event), &mut EventContext::new())
-            .await
-            .is_err()
-        {
-            let _ = openrust::support::facades::Log::warning(
-                "Webhook 接收结果监听器失败",
-                &Default::default(),
-            );
         }
+        .dispatch(self.runtime.events.as_ref())
+        .await;
         result
     }
 

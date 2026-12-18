@@ -686,6 +686,7 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
     use openrust::{foundation::configuration::Routing, http::Body, testing::TestApp};
     use openrust_webhook_client::{
         WebhookClientServiceProvider, WebhookRouteOptions, WebhookRoutes,
+        events::{ReceiptOutcome, WebhookReceiptObserved},
     };
 
     const MAX: usize = 3 * 1024 * 1024;
@@ -699,7 +700,7 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
                 ("webhook-client".into(), json!({"configs":[{
                     "name":"one","signing_secret":null,"signature_validator":"vendor",
                     "webhook_profile":"vendor","webhook_response":"vendor","webhook_model":"vendor",
-                    "process_webhook_job":"vendor","max_body_bytes":MAX,
+                    "process_webhook_job":"vendor","max_body_bytes":MAX,"observe_receipts":true,
                 }]})),
             ].into())
             })
@@ -716,6 +717,29 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
             }))
     })
     .unwrap();
+    let events = app
+        .fake_events(&[WebhookReceiptObserved::NAME])
+        .await
+        .unwrap();
+
+    for (uri, padding, status) in [
+        (
+            format!("/api/callback?pad={}", "a".repeat(8192)),
+            0,
+            StatusCode::URI_TOO_LONG,
+        ),
+        (
+            "/api/callback".to_owned(),
+            64 * 1024,
+            StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+        ),
+    ] {
+        let request = http::Request::post(uri)
+            .header("x-padding", "a".repeat(padding))
+            .body(Body::empty())
+            .unwrap();
+        app.call(request).await.unwrap().assert_status(status);
+    }
 
     for (size, expected) in [
         (MAX, StatusCode::ACCEPTED),
@@ -737,6 +761,26 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
         .await
         .unwrap()
         .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+    let observed = events.dispatched(WebhookReceiptObserved::NAME);
+    assert_eq!(
+        observed
+            .iter()
+            .map(|event| {
+                assert!(event.properties().is_none());
+                event
+                    .downcast_ref::<WebhookReceiptObserved>()
+                    .unwrap()
+                    .outcome
+            })
+            .collect::<Vec<_>>(),
+        [
+            ReceiptOutcome::Rejected,
+            ReceiptOutcome::Rejected,
+            ReceiptOutcome::Accepted,
+            ReceiptOutcome::Rejected,
+            ReceiptOutcome::Rejected,
+        ]
+    );
     let seen = trace.lock().unwrap();
     assert_eq!(seen.iter().filter(|entry| **entry == "validate").count(), 1);
     assert_eq!(seen.iter().filter(|entry| **entry == "store").count(), 1);
@@ -744,7 +788,7 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
 }
 
 #[tokio::test]
-async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation() {
+async fn nested_axum_callback_preserves_the_wire_method_path_and_query_for_validation() {
     use openrust::{
         contracts::http::Kernel as _, foundation::configuration::Routing, testing::TestApp,
     };
@@ -756,6 +800,7 @@ async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation()
     struct TargetValidator;
     impl SignatureValidator for TargetValidator {
         fn is_valid(&self, request: &WebhookRequest, _: &WebhookConfig) -> Result<bool> {
+            assert_eq!(request.method(), http::Method::POST);
             assert_eq!(
                 request.uri(),
                 "http://callback.test/edge/api/callback?x=%2f&x=%2B"
@@ -794,7 +839,7 @@ async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation()
             .with_route_files(Routing::default().api(|| {
                 openrust::support::facades::Route::webhooks(
                     "/callback",
-                    WebhookRouteOptions::default().name("one"),
+                    WebhookRouteOptions::default().name("one").methods(["put"]),
                 )
             }))
     })
@@ -815,7 +860,7 @@ async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation()
     let response = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
         socket
-            .write_all(b"POST /edge/api/callback?x=%2f&x=%2B HTTP/1.1\r\nHost: callback.test\r\nContent-Type: text/plain\r\nContent-Length: 3\r\nConnection: close\r\n\r\nraw")
+            .write_all(b"POST /edge/api/callback?x=%2f&x=%2B HTTP/1.1\r\nHost: callback.test\r\nX-HTTP-Method-Override: PUT\r\nContent-Type: text/plain\r\nContent-Length: 3\r\nConnection: close\r\n\r\nraw")
             .await
             .unwrap();
         let mut response = String::new();

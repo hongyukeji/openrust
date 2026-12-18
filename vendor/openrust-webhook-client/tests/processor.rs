@@ -380,6 +380,8 @@ fn header_selection_preserves_duplicate_and_opaque_values_with_explicit_wildcard
 }
 #[tokio::test]
 async fn processor_budget_applies_even_when_a_custom_validator_always_accepts() {
+    use openrust::http::HttpError;
+    use openrust_webhook_client::events::{ReceiptOutcome, WebhookReceiptObserved};
     let trace = Trace::default();
     let store = Arc::new(Store {
         trace: trace.clone(),
@@ -388,14 +390,13 @@ async fn processor_budget_applies_even_when_a_custom_validator_always_accepts() 
         fail_clear: false,
         fail_save: false,
     });
-    let runtime = WebhookRuntime::new(
-        store,
-        Arc::new(Job(trace.clone(), false)),
-        Arc::new(Dispatcher::new()),
-    )
-    .with_signature_validator(Arc::new(Validator(trace.clone(), Some(true))));
+    let dispatcher = Arc::new(Dispatcher::new());
+    let observed = dispatcher.fake(&[WebhookReceiptObserved::NAME]);
+    let runtime = WebhookRuntime::new(store, Arc::new(Job(trace.clone(), false)), dispatcher)
+        .with_signature_validator(Arc::new(Validator(trace.clone(), Some(true))));
     let config = WebhookConfig::new("supplier", "secret")
         .unwrap()
+        .with_receipt_observation()
         .with_max_body_bytes(1)
         .unwrap();
     assert!(matches!(
@@ -404,7 +405,34 @@ async fn processor_budget_applies_even_when_a_custom_validator_always_accepts() 
             .await,
         Err(Error::PayloadTooLarge)
     ));
+    let long_method = Method::from_bytes(&[b'X'; 33]).unwrap();
+    let method = WebhookRequest::new(long_method, HeaderMap::new(), Vec::new()).unwrap();
+    let target = WebhookRequest::new(Method::POST, HeaderMap::new(), Vec::new())
+        .unwrap()
+        .with_uri(
+            format!("/callback?pad={}", "a".repeat(8192))
+                .parse()
+                .unwrap(),
+        );
+    for (request, expected) in [
+        (method, StatusCode::BAD_REQUEST),
+        (target, StatusCode::URI_TOO_LONG),
+    ] {
+        assert!(
+            matches!(WebhookProcessor::new(&request, &config, &runtime).process().await,
+            Err(Error::Http(HttpError::Aborted { status, .. })) if status == expected)
+        );
+    }
     assert!(trace.lock().unwrap().is_empty());
+    let events = observed.dispatched(WebhookReceiptObserved::NAME);
+    assert_eq!(events.len(), 3);
+    assert!(events.iter().all(|event| {
+        event
+            .downcast_ref::<WebhookReceiptObserved>()
+            .unwrap()
+            .outcome
+            == ReceiptOutcome::Rejected
+    }));
 }
 
 #[tokio::test]
