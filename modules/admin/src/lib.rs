@@ -8,6 +8,7 @@ use openrust::{
 use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
+mod heartbeat;
 mod inspection;
 mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
@@ -39,6 +40,7 @@ pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
 impl ServiceProvider for AdminModuleProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            heartbeat::register(app).await?;
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.load_migrations_from(app, media_migration::ENTRIES)
                 .await?;

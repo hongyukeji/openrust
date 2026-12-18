@@ -227,6 +227,10 @@ Open the activity log or call `GET /audit`. The `data.items` array contains up t
 
 Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring `admin.queue.view` and `admin.schedule.view` respectively. POST to the same path with `/pause` or `/resume` appended requires the corresponding `.control` permission and a CSRF token. Queue controls affect the default queue on the default connection. Global pauses still apply. Synchronous connections have no separate worker. Scheduler controls affect all tasks except those using `even_when_paused()`.
 
+Queue `paused` reports the effective state. `global_paused` and `queue_paused` report the two flags separately. Resuming one queue leaves the global pause in effect. `sizes.oldest_pending_seconds` measures time since creation of the oldest pending job. It is null for an empty queue or an unsupported metric.
+
+Optional refresh updates visible pages every 15 seconds. `heartbeat` reports the last daemon worker poll (recent for 60 seconds) or the last `schedule:run` completion (recent for 150 seconds), including command exit code and duration. The exit code does not describe each task. Records expire after 24 hours in the default cache. Web, worker and scheduler processes must share the cache and namespace. `--once` does not emit a daemon poll. Long jobs or long polling can make activity stale. Recent activity does not prove a process is still running.
+
 `./artisan schedule:list --status-json` reports pause state and due times without command arguments. Processes must share the cache and namespace. Pause state is not a heartbeat. Deploy `queue:work` and `schedule:work` or invoke `schedule:run` periodically.
 
 ## Business modules {#business-modules}

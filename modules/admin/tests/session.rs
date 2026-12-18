@@ -149,6 +149,35 @@ async fn host_with_providers(
 }
 
 #[tokio::test]
+async fn scheduler_activity_distinguishes_stale_and_future_records_without_exposing_output() {
+    use openrust::contracts::cache::Repository as _;
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let cache = app
+        .app()
+        .make::<openrust::cache::CacheManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .unwrap();
+    let now = openrust::time::Timestamp::now().as_second();
+    for (at, status) in [(now - 3600, "stale"), (now + 3600, "clock_skew")] {
+        let record = json!({"at":at,"exit_code":1,"duration_ms":42,"output":"private-output"});
+        cache
+            .put("admin:heartbeat:schedule", &record.into(), None)
+            .await
+            .unwrap();
+        app.call(admin.request("GET", "dashboard/schedule", json!({})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("data.heartbeat.status", status)
+            .assert_json_path("data.heartbeat.exit_code", 1)
+            .assert_dont_see("private-output");
+    }
+}
+
+#[tokio::test]
 async fn inspection_matches_runtime_and_omits_handler_details() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;

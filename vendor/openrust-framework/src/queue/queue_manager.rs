@@ -661,6 +661,15 @@ impl QueueManager {
         Ok(control.all_paused().await? || control.queue_paused(connection, queue).await?)
     }
 
+    /// 分别读取全局与指定队列的暂停标记，便于管理界面说明恢复操作的实际范围。
+    pub async fn pause_flags(&self, connection: &str, queue: &str) -> QueueResult<(bool, bool)> {
+        let control = self.worker_control()?;
+        Ok((
+            control.all_paused().await?,
+            control.queue_paused(connection, queue).await?,
+        ))
+    }
+
     /// Returns the paused queues in the requested order.
     pub async fn get_paused_queues<'a>(
         &self,

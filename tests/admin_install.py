@@ -130,6 +130,8 @@ def run(root, args):
                INERTIA_HOME='true' if args.inertia_build else 'false')
     if args.inbox or args.database_queue:
         env['QUEUE_CONNECTION'] = 'database'
+    if args.database_queue:
+        env['APP_DISABLED_RUNNERS'] = 'queue,schedule'
     if args.inertia_build:
         shutil.copytree(args.inertia_build, root / 'public/build')
 
@@ -248,6 +250,43 @@ def run(root, args):
         if not args.api_only:
             html = request('/admin/settings').decode()
             assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
+        if args.database_queue:
+            def monitor(kind):
+                return json.loads(request(api + 'dashboard/' + kind))['data']
+
+            assert monitor('schedule')['heartbeat']['status'] == 'unknown'
+            artisan('schedule:run')
+            run = monitor('schedule')['heartbeat']
+            assert run['status'] == 'recent' and run['exit_code'] == 0 and run['duration_ms'] >= 0, run
+            assert set(run) == {'status', 'window_seconds', 'at', 'exit_code', 'duration_ms'}
+            artisan('queue:work', 'database', '--queue=other', '--stop-when-empty')
+            assert monitor('queue')['heartbeat']['status'] == 'unknown'
+            endpoint = api + 'dashboard/queue/'
+            request(endpoint + 'pause', 204, {}, login['csrf_token'])
+            artisan('queue:pause', '--all')
+            state = monitor('queue')
+            assert state['paused'] and state['global_paused'] and state['queue_paused']
+            request(endpoint + 'resume', 204, {}, login['csrf_token'])
+            state = monitor('queue')
+            assert state['paused'] and state['global_paused'] and not state['queue_paused']
+            request(endpoint + 'pause', 204, {}, login['csrf_token'])
+            artisan('queue:resume', '--all')
+            state = monitor('queue')
+            assert state['paused'] and not state['global_paused'] and state['queue_paused']
+            with closing(sqlite3.connect(db)) as connection, connection:
+                now = int(time.time()) - 90
+                connection.execute('INSERT INTO jobs(queue,payload,attempts,available_at,created_at) VALUES(?,?,0,?,?)',
+                                   (state['queue'], 'private-pending-fixture', now, now))
+            artisan('queue:work', 'database', '--queue=other,' + state['queue'], '--stop-when-empty')
+            state = monitor('queue')
+            assert state['heartbeat']['status'] == 'recent', state
+            assert state['sizes']['oldest_pending_seconds'] >= 90 and state['sizes']['pending'] == 1
+            assert 'private-pending-fixture' not in json.dumps(state)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                assert connection.execute('SELECT attempts,reserved_at FROM jobs').fetchall() == [(0, None)]
+                connection.execute('DELETE FROM jobs WHERE payload=?', ('private-pending-fixture',))
+            request(endpoint + 'resume', 204, {}, login['csrf_token'])
+            assert monitor('queue')['sizes']['oldest_pending_seconds'] is None
         if args.browser:
             from playwright.sync_api import expect, sync_playwright
             with sync_playwright() as driver:
@@ -258,8 +297,22 @@ def run(root, args):
                 page.locator('[autocomplete=current-password]').fill(credentials['password'])
                 page.locator('[autocomplete=current-password]').press('Enter')
                 expect(page.locator('.workspace')).to_be_visible()
+                if args.database_queue:
+                    page.clock.install()
                 for kind in ['schedule','queue']:
                     page.goto(base+'/admin?tab='+kind)
+                    if args.database_queue:
+                        expect(page.get_by_text('Recent activity', exact=True)).to_be_visible()
+                        page.get_by_role('switch', name='Refresh every 15 seconds').click()
+                        if kind == 'queue':
+                            artisan('queue:pause', '--all')
+                            with page.expect_response(lambda response: response.url.endswith('/dashboard/queue'), timeout=5000):
+                                page.clock.fast_forward(16000)
+                            expect(page.get_by_text('Globally paused', exact=True)).to_be_visible()
+                            expect(page.get_by_role('button', name='Pause', exact=True)).to_be_enabled()
+                            artisan('queue:resume', '--all')
+                            page.clock.fast_forward(16000)
+                            expect(page.get_by_text('Globally paused', exact=True)).to_be_hidden()
                     for label in ['Pause','Resume']:
                         page.get_by_role('button',name=label,exact=True).click(timeout=5000)
                         page.locator('.ant-popconfirm .ant-btn-primary').click(timeout=5000)

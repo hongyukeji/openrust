@@ -227,6 +227,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 系统监控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分别需要 `admin.queue.view` 和 `admin.schedule.view`。追加 `/pause` 或 `/resume` 发送 POST，另需同组 `.control` 权限及 CSRF 令牌。仅控制默认连接的默认队列，全局暂停仍有效；同步连接无独立 Worker。调度暂停影响除 `even_when_paused()` 外的所有任务。
 
+队列的 `paused` 表示实际暂停状态，`global_paused` 和 `queue_paused` 分别表示全局与本队列标记。恢复本队列不会解除全局暂停。`sizes.oldest_pending_seconds` 表示最早待领取任务自创建以来的秒数，没有任务或驱动不支持时为空。
+
+开启自动刷新后，可见页面每 15 秒更新。`heartbeat` 记录常驻 Worker 最近一次进入轮询的时间（60 秒内为近期）或 `schedule:run` 最近完成时间（150 秒内为近期）、退出码和耗时。退出码属于调度命令，不能代表每项任务的结果。记录在默认缓存保留 24 小时；Web、Worker 和调度进程需要共享缓存及命名空间。`--once` 不产生常驻轮询记录。长任务或长轮询可能让记录过期，近期活动也不能证明进程此刻在线。
+
 `./artisan schedule:list --status-json` 显示暂停状态和计划时间，省略命令参数。各进程须共享缓存及命名空间。暂停状态不代表进程在线，仍需部署 `queue:work` 和 `schedule:work` 或定时执行 `schedule:run`。
 
 ## 业务模块 {#business-modules}

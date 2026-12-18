@@ -1,3 +1,4 @@
+use crate::heartbeat;
 use openrust::{
     console::Output,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
@@ -70,16 +71,33 @@ async fn default_queue(change: Option<bool>) -> Result<Response, HttpError> {
             manager.resume(&name, queue).await
         }
         .map_err(unavailable)?;
-        if manager.is_paused(&name, queue).await.map_err(unavailable)? != pause {
+        let (_, local) = manager
+            .pause_flags(&name, queue)
+            .await
+            .map_err(unavailable)?;
+        if local != pause {
             return Err(openrust::abort(409).into());
         }
         return Ok(Response::no_content());
     }
     let mut data = json!({"connection":name,"queue":queue,"controllable":direct});
     if direct {
-        data["paused"] = json!(manager.is_paused(&name, queue).await.map_err(unavailable)?);
+        let (global, local) = manager
+            .pause_flags(&name, queue)
+            .await
+            .map_err(unavailable)?;
+        data["paused"] = json!(global || local);
+        data["global_paused"] = json!(global);
+        data["queue_paused"] = json!(local);
+        data["heartbeat"] = heartbeat::read(&heartbeat::worker(&name, queue), 60).await;
         if let Some(sizes) = manager.sizes(&name, queue).await.map_err(unavailable)? {
             data["sizes"] = json!({"pending":sizes.pending,"delayed":sizes.delayed,"reserved":sizes.reserved,"approximate":sizes.approximate});
+            data["sizes"]["oldest_pending_seconds"] = json!(sizes.oldest_pending.map(|at| {
+                openrust::time::Timestamp::now()
+                    .as_second()
+                    .saturating_sub(at.as_second())
+                    .max(0)
+            }));
         }
     }
     Response::json(StatusCode::OK, ApiResult::success(data))
@@ -99,7 +117,8 @@ fn schedule(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(openrust::abort(503).into());
         }
-        let data: Value = serde_json::from_str(&output.stdout).map_err(unavailable)?;
+        let mut data: Value = serde_json::from_str(&output.stdout).map_err(unavailable)?;
+        data["heartbeat"] = heartbeat::read(heartbeat::SCHEDULE, 150).await;
         Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }

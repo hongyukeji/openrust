@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 M02、M05 轮询、暂停范围及调度运行记录
+
+- `module-admin` 订阅 `Looping`、`CommandFinished`，按连接及队列记录最近轮询，按应用记录 `schedule:run` 最近完成时间、退出码、耗时。默认缓存保留一天；近期窗口分别为 60、150 秒，区分未采集、过期、时钟偏差和读取失败。无任务到期也记录调度完成。未公开命令输出、参数及任务载荷。
+- `QueueManager::pause_flags` 分开读取全局和局部标记，`paused` 仍为有效状态。恢复操作只复核局部标记。新增最早待领取任务年龄、15 秒可选自动刷新。对照 Horizon 的等待和运行指标，任务年龄不等于预估排队时长，近期轮询不保证进程在线。
+- macOS，经守卫运行 `tests/admin_install.py --binary <main> --database-queue`，分别加 `--api-only` 或 `--browser --module blog --module forum`。隔离 SQLite 和文件缓存，显式停用内置 Runner，独立启动其他队列和多队列 Worker、调度命令。实测其他队列不污染默认队列、双层暂停互不覆盖、暂停期间任务仍为 0 次尝试且未领取、积压年龄可见、空队列年龄为空。Chromium 推进页面时钟确认自动刷新读到外部全局暂停和恢复，控制按钮仍对应局部标记。两组通过。
+- `module-admin --all-features` 原 32 项通过、忽略 3；追加调度过期、未来时间、输出脱敏测试单独通过。工作区及产品全特性严格 Clippy、格式、前端生产构建和三语内容检查通过。尚缺吞吐曲线、失败重试、批次及逐任务历史。未更新 18888。
+
 ## 2026-12-18 Admin 产品与开发框架分层
 
 - 源码对照：Filament [HasPlugins](https://github.com/filamentphp/filament/blob/c2fdc72ffdc371ec3ae6439b515b3cf1be485129/packages/panels/src/Panel/Concerns/HasPlugins.php) 的面板注册与标识、Laravel Modules [创建命令](https://github.com/nWidart/laravel-modules/blob/f155eb3b326c93723b528e764bec7ce822a0263f/src/Commands/Make/ModuleMakeCommand.php)和[启用命令](https://github.com/nWidart/laravel-modules/blob/f155eb3b326c93723b528e764bec7ce822a0263f/src/Commands/Actions/EnableCommand.php)。OpenRust 沿用 `make:*`、Cargo 特性与 PackageManifest；清单选中和当前二进制编译状态分开显示。

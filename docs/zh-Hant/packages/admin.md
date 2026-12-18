@@ -227,6 +227,10 @@ openrust_admin::register_settings!(SiteSettings);
 
 系統監控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分別需要 `admin.queue.view` 和 `admin.schedule.view`。附加 `/pause` 或 `/resume` 傳送 POST，另需同組 `.control` 權限及 CSRF 權杖。僅控制預設連線的預設佇列，全域暫停仍有效；同步連線無獨立 Worker。排程暫停影響除 `even_when_paused()` 外的所有任務。
 
+佇列的 `paused` 表示實際暫停狀態，`global_paused` 和 `queue_paused` 分別表示全域與本佇列標記。恢復本佇列不會解除全域暫停。`sizes.oldest_pending_seconds` 是最早待領取任務自建立以來的秒數，沒有任務或驅動不支援時為空。
+
+開啟自動重新整理後，可見頁面每 15 秒更新。`heartbeat` 記錄常駐 Worker 最近一次進入輪詢的時間（60 秒內為近期）或 `schedule:run` 最近完成時間（150 秒內為近期）、結束碼和耗時。結束碼屬於排程命令，不能代表每項任務的結果。記錄在預設快取保留 24 小時；Web、Worker 和排程程序需要共用快取和命名空間。`--once` 不產生常駐輪詢記錄。長任務或長輪詢可能讓記錄過期，近期活動也不能證明程序此刻在線。
+
 `./artisan schedule:list --status-json` 顯示暫停狀態和排程時間，省略命令參數。各處理程序須共用快取及命名空間。暫停狀態不代表程序在線，仍需部署 `queue:work` 和 `schedule:work` 或定時執行 `schedule:run`。
 
 ## 業務模組 {#business-modules}
