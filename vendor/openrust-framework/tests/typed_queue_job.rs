@@ -6075,6 +6075,113 @@ impl RetriedRecord {
 }
 
 #[queue::middleware]
+async fn replace_before_handle(next: queue::Next) -> openrust::Result<()> {
+    WindowRecord { replace: false }.dispatch().await?;
+    next.run().await
+}
+
+#[derive(queue::Queueable)]
+struct WindowRecord {
+    replace: bool,
+}
+
+#[queue::job(name = "test.typed.window", queue = "people", debounce_for = 2.seconds(), max_wait = 500.milliseconds())]
+impl WindowRecord {
+    fn middleware(&self) -> impl queue::IntoMiddleware {
+        self.replace.then_some(replace_before_handle)
+    }
+
+    async fn handle(self) {}
+}
+
+#[tokio::test]
+async fn debounce_preserves_a_newer_window_and_honors_subsecond_deadlines() {
+    use openrust::{cache::Cache, database::migrations::MigrationEntry, time::Timestamp};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let name = "test.typed.window";
+    let since = format!("queue:debounce-wait:{}:{name}:", name.len());
+    app.app()
+        .travel_to(Timestamp::new(2_000_000_000, 750_000_000).unwrap());
+    app.app()
+        .scope(async {
+            WindowRecord { replace: true }
+                .dispatch()
+                .delay(std::time::Duration::ZERO)
+                .await
+                .unwrap();
+        })
+        .await;
+    // 旧任务通过 Worker 检查后，中间件又派发了同键的新任务。
+    let output = app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--force",
+            "--json",
+        ])
+        .await;
+    output.assert_successful();
+    assert!(
+        output.stdout.contains("\"status\":\"success\""),
+        "{}",
+        output.stdout
+    );
+    app.app()
+        .scope(async {
+            assert!(
+                Cache::get(&since).await.unwrap().is_some(),
+                "旧处理器清除了新任务的窗口"
+            );
+            app.app()
+                .travel_to(Timestamp::new(2_000_000_001, 249_999_999).unwrap());
+            WindowRecord { replace: false }.dispatch().await.unwrap();
+            assert!(
+                Cache::get(&since).await.unwrap().is_some(),
+                "截止前仍应等待"
+            );
+            app.app()
+                .travel_to(Timestamp::new(2_000_000_001, 250_000_000).unwrap());
+            WindowRecord { replace: false }.dispatch().await.unwrap();
+            assert!(
+                Cache::get(&since).await.unwrap().is_none(),
+                "到期应关闭窗口"
+            );
+            // 旧版本只写入秒数；回拨不能误判为到期，也不能重新起算窗口。
+            Cache::put(
+                &since,
+                &openrust::cache::Value::from(2_000_000_002_i64),
+                std::time::Duration::from_secs(60),
+            )
+            .await
+            .unwrap();
+            WindowRecord { replace: false }.dispatch().await.unwrap();
+            assert!(Cache::get(&since).await.unwrap().is_some());
+            app.app()
+                .travel_to(Timestamp::new(2_000_000_002, 500_000_000).unwrap());
+            WindowRecord { replace: false }.dispatch().await.unwrap();
+            assert!(Cache::get(&since).await.unwrap().is_none());
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[queue::middleware]
 async fn hold_debounced(attempt: &Attempt, _next: queue::Next) -> openrust::Result<()> {
     attempt.release(std::time::Duration::from_secs(60));
     Ok(())

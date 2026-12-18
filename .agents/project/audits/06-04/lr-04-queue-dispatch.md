@@ -1,5 +1,11 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 防抖窗口换代与失败清理
+
+对照 Laravel Rust `dc1a14e32` 的 `crates/queue/src/queue/debounce.rs`，修复本仓整秒截断和无条件清理。`typed_queue_job::debounce_preserves_a_newer_window_and_honors_subsecond_deadlines` 在修复前复现旧处理器清除等待窗口。窗口改用首次应用时间和当前 UUID，比较交换换代，条件删除关闭到期窗口；兼容已有整数秒记录。SQLite + 文件缓存覆盖中间件同键派发、500 毫秒截止前 1 纳秒、恰好截止、回拨与旧记录。`failed_dispatch_cannot_forget_the_replacement_written_during_cleanup` 通过数组缓存的 `ForgettingKey` 监听器在删除前写入另一 UUID，确认失败回滚不能误删。
+
+macOS arm64 经构建守卫运行 `cargo test --locked -p openrust-framework --test typed_queue_job --test cache_facade --lib`，126 项通过，4 个忽略入口。工作区严格 Clippy、格式、三语内容检查通过。自定义缓存须支持带零 TTL 的原子比较交换；本次未实测外部缓存服务。
+
 ## 2026-12-18 Worker 状态与 New Relic 导出
 
 macOS arm64、Rust 1.100.0，构建 `cargo test --locked -p openrust --features new-relic --test new_relic_app --no-run`，通过 `PYTHONPATH` 提供 `opentelemetry-proto==1.43.0`，执行 `python3 -B tests/new_relic_acceptance.py <binary>`。SQLite 专项通过 18 次独立 `queue:work --once --json`，逐次比对进程输出、文件警告、应用报告计数、消费 Span、隔离子 Span 和 `queue.job.duration` 直方图。自动重试仅记录一次含任务名、尝试编号、延迟的警告，主动释放无警告；持续故障的第二次尝试只报告一次。隔离子任务可记录 `failed`，父 Worker 成功安排退避时记录 `retrying`，两者同一追踪且只计一次消费耗时。

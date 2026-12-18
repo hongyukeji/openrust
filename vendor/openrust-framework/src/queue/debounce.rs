@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use crate::cache::{Cache, Value};
+use crate::{
+    cache::{Cache, CacheError, CacheResult, Value},
+    time::Timestamp,
+};
 
 use super::{DispatchOptions, DispatchResult, JobId, Payload, QueueFacade, QueueResult, backend};
 
@@ -48,7 +51,7 @@ pub(super) async fn dispatch(
 
 pub(super) struct Claim {
     latest: String,
-    id: JobId,
+    owner: Value,
 }
 
 async fn latest_id(key: &str) -> Option<JobId> {
@@ -70,11 +73,58 @@ async fn latest_id(key: &str) -> Option<JobId> {
 
 impl Claim {
     pub(super) async fn release(self) {
-        if latest_id(&self.latest).await == Some(self.id)
-            && let Err(error) = Cache::forget(&self.latest).await
-        {
+        if let Err(error) = remove(&self.latest, &self.owner).await {
             tracing::warn!(%error, "任务派发失败后清理防抖记录失败");
         }
+    }
+}
+
+async fn remove(key: &str, expected: &Value) -> CacheResult<bool> {
+    Cache::store(None)?.forget_if_unchanged(key, expected).await
+}
+
+fn window_start(value: &Value) -> Option<Timestamp> {
+    match value {
+        Value::Json(serde_json::Value::Object(fields)) => {
+            fields.get("start")?.as_str()?.parse().ok()
+        }
+        // 兼容升级前缓存的整秒时间戳。
+        _ => Timestamp::from_second(value.as_i64()?).ok(),
+    }
+}
+
+impl Claim {
+    async fn elapsed_window(&self, key: &str, limit: Duration, ttl: Duration) -> CacheResult<bool> {
+        let now = crate::time::clock_timestamp();
+        for _ in 0..16 {
+            let current = Cache::get(key).await?;
+            if Cache::get(&self.latest).await?.as_ref() != Some(&self.owner) {
+                return Ok(false);
+            }
+            let start = current.as_ref().and_then(window_start);
+            if let (Some(window), Some(start)) = (&current, start)
+                && Duration::try_from(now.duration_since(start))
+                    .is_ok_and(|elapsed| elapsed >= limit)
+            {
+                // 只有成功关闭本窗口的派发者可绕过防抖。
+                if remove(key, window).await? {
+                    return Ok(true);
+                }
+            } else {
+                // 保留首次派发时间，每次换代都更新持有者，避免旧处理器删除同一窗口的新记录。
+                let window = Value::Json(
+                    serde_json::json!({"start":start.unwrap_or(now), "owner":self.owner.as_str()}),
+                );
+                if Cache::get_store()?
+                    .compare_and_swap(key, current.as_ref(), &window, ttl)
+                    .await?
+                {
+                    return Ok(false);
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+        Err(CacheError::LimiterTimeout)
     }
 }
 
@@ -88,38 +138,19 @@ pub(super) async fn claim(
     };
     let max_wait = payload.options().max_wait;
     let ttl = retention(delay, max_wait);
-    let id = payload.uuid().parse::<JobId>().map_err(backend)?;
-    if !Cache::put(&latest, &Value::from(payload.uuid()), ttl)
-        .await
-        .map_err(backend)?
-    {
+    payload.uuid().parse::<JobId>().map_err(backend)?;
+    let owner = Value::from(payload.uuid());
+    if !Cache::put(&latest, &owner, ttl).await.map_err(backend)? {
         return Err(super::QueueError::InvalidConfiguration);
     }
-    let claim = Claim { latest, id };
-    let waited = async {
-        let Some(max_wait) = max_wait else {
-            return Ok(false);
-        };
-        let now = crate::time::clock_timestamp().as_second();
-        if Cache::add(&since, &Value::from(now), ttl)
+    let claim = Claim { latest, owner };
+    let waited = match max_wait {
+        Some(limit) => claim
+            .elapsed_window(&since, limit, ttl)
             .await
-            .map_err(backend)?
-        {
-            return Ok(false);
-        }
-        let waited = Cache::get(&since)
-            .await
-            .map_err(backend)?
-            .and_then(|value| value.as_i64())
-            .is_some_and(|first| {
-                now.saturating_sub(first) >= i64::try_from(max_wait.as_secs()).unwrap_or(i64::MAX)
-            });
-        if waited {
-            Cache::forget(&since).await.map_err(backend)?;
-        }
-        Ok(waited)
-    }
-    .await;
+            .map_err(backend),
+        None => Ok(false),
+    };
     let waited = match waited {
         Ok(waited) => waited,
         Err(error) => {
@@ -148,9 +179,27 @@ pub(super) async fn superseded(payload: &Payload) -> bool {
     })
 }
 
-pub(super) async fn running(name: &str, id: &str) {
-    let since = format!("queue:debounce-wait:{}:{name}:{id}", name.len());
-    if let Err(error) = Cache::forget(&since).await {
+pub(super) async fn running(name: &str, id: &str, job: JobId) {
+    let suffix = format!("{}:{name}:{id}", name.len());
+    if let Err(error) = reset_window(&suffix, job).await {
         tracing::warn!(%error, "任务防抖等待时间清理失败");
     }
+}
+
+async fn reset_window(suffix: &str, job: JobId) -> CacheResult<()> {
+    let key = format!("queue:debounce-wait:{suffix}");
+    let Some(window) = Cache::get(&key).await? else {
+        return Ok(());
+    };
+    let owner = match &window {
+        Value::Json(serde_json::Value::Object(fields)) => fields
+            .get("owner")
+            .and_then(|v| v.as_str())
+            .and_then(|id| id.parse().ok()),
+        _ => latest_id(&format!("queue:debounce:{suffix}")).await,
+    };
+    if owner == Some(job) {
+        remove(&key, &window).await?;
+    }
+    Ok(())
 }
