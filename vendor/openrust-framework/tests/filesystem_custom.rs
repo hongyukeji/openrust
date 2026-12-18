@@ -16,6 +16,156 @@ use std::{
 mod external;
 use external::External;
 
+mod paging {
+    use super::*;
+    use openrust::{
+        contracts::filesystem::{Cloud, FileStream, Filesystem},
+        filesystem::{FilesystemFuture, FilesystemResult, WriteOptions},
+        http::UploadedFile,
+        storage,
+        stream::{BoxStream, StreamExt, TryStreamExt},
+        support::facades::Storage,
+        testing::TestApp,
+    };
+
+    struct Paged {
+        disk: Arc<FilesystemAdapter>,
+        writes: Arc<AtomicUsize>,
+        pages: Arc<AtomicUsize>,
+    }
+
+    impl Cloud for Paged {
+        fn url(&self, path: &str) -> FilesystemResult<String> {
+            self.disk.url(path)
+        }
+    }
+
+    impl Filesystem for Paged {
+        external::external_operations!();
+
+        fn list_entries<'a>(
+            &'a self,
+            directory: &'a str,
+            recursive: bool,
+            directories: bool,
+        ) -> BoxStream<'a, FilesystemResult<String>> {
+            Box::pin(async_stream::try_stream! {
+                let name = if directories { "images" } else { "logo.png" };
+                self.pages.fetch_add(1, Ordering::SeqCst);
+                yield format!("{directory}/{name}");
+                yield format!("{directory}/old-{name}");
+                self.pages.fetch_add(1, Ordering::SeqCst);
+                if directory == "broken" {
+                    Err(FilesystemError::UnsupportedOperation)?;
+                }
+                if recursive {
+                    yield format!("{directory}/archive/{name}");
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn native_listing_pulls_pages_on_demand_and_preserves_legacy_drivers()
+    -> openrust::Result<()> {
+        let mut app = TestApp::create(|builder| {
+            builder.with_config(|_, _| {
+                Ok([(
+                    "filesystems".into(),
+                    json!({"default":"paged","disks":{
+                        "base":{"driver":"local","root":"base","throw":true},
+                        "paged":{"driver":"paged"},"legacy":{"driver":"legacy"}
+                    }}),
+                )]
+                .into())
+            })
+        })
+        .unwrap();
+        app.boot().await.unwrap();
+        app.app()
+            .scope(async {
+                let pages = Arc::new(AtomicUsize::new(0));
+                let counter = pages.clone();
+                Storage::extend("paged", move |manager, _| {
+                    Ok(Arc::new(FilesystemAdapter::custom(
+                        Arc::new(Paged {
+                            disk: manager.disk(Some("base"))?,
+                            writes: Arc::default(),
+                            pages: counter.clone(),
+                        }),
+                        true,
+                        false,
+                        None,
+                    )))
+                })?;
+                let disk = storage::default_disk()?;
+                let mut stream = disk.all_files("assets");
+                assert_eq!(pages.load(Ordering::SeqCst), 0);
+                assert_eq!(stream.try_next().await?.as_deref(), Some("assets/logo.png"));
+                drop(stream);
+                assert_eq!(pages.swap(0, Ordering::SeqCst), 1);
+                for (stream, name, recursive) in [
+                    (disk.files("assets"), "logo.png", false),
+                    (disk.all_files("assets//./"), "logo.png", true),
+                    (disk.directories("assets"), "images", false),
+                    (disk.all_directories("assets"), "images", true),
+                ] {
+                    let mut expected = vec![format!("assets/{name}"), format!("assets/old-{name}")];
+                    if recursive {
+                        expected.push(format!("assets/archive/{name}"));
+                    }
+                    assert_eq!(stream.try_collect::<Vec<_>>().await?, expected);
+                    assert_eq!(pages.swap(0, Ordering::SeqCst), 2);
+                }
+                let mut broken = disk.files("broken");
+                assert_eq!(broken.try_next().await?.as_deref(), Some("broken/logo.png"));
+                assert_eq!(
+                    broken.try_next().await?.as_deref(),
+                    Some("broken/old-logo.png")
+                );
+                assert_eq!(pages.load(Ordering::SeqCst), 1);
+                let error = broken.try_next().await.unwrap_err();
+                assert!(matches!(
+                    error.downcast_ref::<FilesystemError>(),
+                    Some(FilesystemError::UnsupportedOperation)
+                ));
+                assert!(broken.next().await.is_none());
+                assert_eq!(pages.load(Ordering::SeqCst), 2);
+
+                Storage::extend("legacy", |manager, _| {
+                    Ok(Arc::new(FilesystemAdapter::custom(
+                        Arc::new(External {
+                            disk: manager.disk(Some("base"))?,
+                            writes: Arc::default(),
+                        }),
+                        true,
+                        false,
+                        None,
+                    )))
+                })?;
+                let legacy = storage::disk("legacy")?;
+                Storage::disk(Some("base"))?
+                    .put("a/b/c/file", b"body")
+                    .await?;
+                assert!(legacy.files("a").try_next().await?.is_none());
+                assert_eq!(
+                    legacy.all_files("a").try_collect::<Vec<_>>().await?,
+                    ["a/b/c/file"]
+                );
+                assert_eq!(
+                    legacy.directories("a").try_collect::<Vec<_>>().await?,
+                    ["a/b"]
+                );
+                assert_eq!(
+                    legacy.all_directories("a").try_collect::<Vec<_>>().await?,
+                    ["a/b", "a/b/c"]
+                );
+                Ok(())
+            })
+            .await
+    }
+}
+
 fn manager(root: &std::path::Path) -> FilesystemManager {
     let repo = Repository::new(std::collections::BTreeMap::from([(
         "filesystems".into(),

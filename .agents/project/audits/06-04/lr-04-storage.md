@@ -4,6 +4,10 @@
 
 `be593279a` 在 macOS 运行 `openrust-framework --test urls private_`，显式 `mount` 和旧 `serve` 共 2 项通过。真实 HTTP 上传、下载与磁盘文件名一致，保留空格、加号、百分号、问号、与号、井号和字面量 `%2F`，并核对错误方法、过期、超限和中断。显式挂载返回 `sandbox; default-src 'none'` 和 `nosniff`，旧入口保留原有 CSP。Windows 文件名分支待实机复验。
 
+## 2026-12-18 自定义驱动枚举
+
+macOS 上 `openrust-framework --test filesystem_custom` 默认与 `--features redis,s3` 各 5 项通过。`native_listing_pulls_pages_on_demand_and_preserves_legacy_drivers` 经应用注册外部驱动，验证四个原生枚举入口、路径规范化、首次读取前零请求、提前丢弃只取第一页、第二页错误类型及流终止。未覆盖 `list_entries` 的旧驱动从真实本地目录返回文件和目录，区分递归与非递归。分页由测试驱动模拟。共享夹具另通过 `openrust --features sms --test driver_extensions_app` 严格 Clippy。
+
 ## 实现与历史待验项
 
 对照 7837d40d8 storage/disk.rs 的 EntryStream 和 storage/bucket.rs 的分页枚举。OpenRust 的自定义 Cloud 驱动仅提供 Vec 接口，新增 Filesystem::list_entries 默认方法保留现有实现，可选覆盖后按页返回目录项。原生 Disk 四个枚举入口接入，既有批量方法不变。待独立驱动分页、提前停止、递归与出错验收。
