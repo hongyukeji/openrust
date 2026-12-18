@@ -122,6 +122,12 @@ def run(root, binary, driver):
             assert directory['has_created_at'] and directory['items'][0]['id'] == member
             assert directory['items'][0]['created_at'] and directory['items'][1]['created_at'] is None
         client.call('roles/members?sort=password', expected=422)
+        page = client.call('roles/members?sort=-created_at&per_page=1&page=2')
+        assert [row['id'] for row in page['data']['items']] == [2]
+        assert [page['meta'][key] for key in ('page','per_page','total','total_pages')] == [2,1,2,2]
+        assert client.call('roles/members?status=granted&per_page=1')['meta']['total'] == 1
+        for invalid in ['0','101','abc','1&page=18446744073709551615']:
+            client.call('roles/members?per_page=' + invalid, expected=422)
         client.call('roles/members', 'POST', account, 409)
         created = Client(second, 'new', '/api')
         client.call(f'roles/members/{member}', 'PATCH', {'name':'改名后'}, 204)

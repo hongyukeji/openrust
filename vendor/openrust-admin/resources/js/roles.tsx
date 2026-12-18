@@ -135,14 +135,15 @@ const createdLabels:Record<typeof language,string>={
     'zh-Hans':'创建时间','zh-Hant':'建立時間',en:'Created at',ja:'作成日時',ko:'생성 일시',fr:'Créé le',de:'Erstellt am',es:'Fecha de creación',pt:'Criado em',
     it:'Data di creazione',ru:'Дата создания',ar:'تاريخ الإنشاء',hi:'बनाने का समय',id:'Dibuat pada',vi:'Ngày tạo',th:'วันที่สร้าง',tr:'Oluşturulma tarihi',nl:'Aangemaakt op',
 }
-type MemberQuery={page:number;search:string;role?:string;status?:string;sort?:string}
+type MemberQuery={page:number;size:number;search:string;role?:string;status?:string;sort?:string}
 const resetLabels:Record<typeof language,string>={
     'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
     it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
 }
 function memberQuery():MemberQuery {
     const params=new URLSearchParams(location.search)
-    return {page:Number(params.get('page'))||1,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
+    const size=Number(params.get('per_page'))
+    return {page:Number(params.get('page'))||1,size:Number.isInteger(size)&&size>0&&size<=100?size:20,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined,sort:params.get('sort')||undefined}
 }
 type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
@@ -163,12 +164,13 @@ export function MemberDirectory({request}:{request:Request}) {
         let active=true
         setResult(undefined);setError('')
         const params=new URLSearchParams({page:String(query.page)})
+        if(query.size!==20)params.set('per_page',String(query.size))
         if(query.search)params.set('search',query.search)
         if(query.role)params.set('role',query.role)
         if(query.status)params.set('status',query.status)
         if(query.sort)params.set('sort',query.sort)
         const url=new URL(location.href)
-        for(const key of ['search','role','status','page','sort']){
+        for(const key of ['search','role','status','page','per_page','sort']){
             const value=params.get(key)
             if(value&&!(key==='page'&&value==='1'))url.searchParams.set(key,value)
             else url.searchParams.delete(key)
@@ -176,7 +178,7 @@ export function MemberDirectory({request}:{request:Request}) {
         history.replaceState(history.state,'',url)
         request<Directory>(`roles/members?${params}`).then(({data,meta})=>{
             if(!active)return
-            if(!data.items.length&&query.page>1){setQuery({...query,page:1});return}
+            if(!data.items.length&&query.page>1){setQuery({...query,page:Math.max(1,Math.ceil((meta?.total??0)/query.size))});return}
             if(selected!==undefined&&!data.items.some(row=>row.id===selected))setSelected(undefined)
             setResult({...data,total:meta?.total??0})
         }).catch(e=>{if(active){setError(e.message);setSelected(undefined)}})
@@ -201,7 +203,7 @@ export function MemberDirectory({request}:{request:Request}) {
             }
             if(creating){
                 const {data}=await request<{id:number}>('roles/members','POST',payload)
-                setCreating(false);setSearch(String(data.id));setQuery({page:1,search:String(data.id)})
+                setCreating(false);setSearch(String(data.id));setQuery({page:1,size:query.size,search:String(data.id)})
             }else if(user){
                 await request(`roles/members/${user.id}`,'PATCH',payload)
                 setSelected(undefined);reload()
@@ -230,7 +232,7 @@ export function MemberDirectory({request}:{request:Request}) {
             <Input.Search allowClear value={search} onChange={e=>setSearch(e.target.value)} aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({...query,page:1,search:v.trim()})}/>
             <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
             <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
-            <Button onClick={()=>{setSearch('');setQuery({page:1,search:''})}}>{resetLabels[language]}</Button>
+            <Button onClick={()=>{setSearch('');setQuery({page:1,size:query.size,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
         </div>
@@ -243,7 +245,9 @@ export function MemberDirectory({request}:{request:Request}) {
                 const sort=sorter.order==='descend'?'-created_at':sorter.order==='ascend'?'created_at':undefined
                 setQuery({...query,sort,page:1})
             }}
-            pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
+            pagination={{current:query.page,pageSize:query.size,total:result?.total,showSizeChanger:true,responsive:true,
+                showTotal:(total,[start,end])=>`${start}–${end} / ${total}`,
+                onChange:(page,size)=>setQuery({...query,page:size===query.size?page:1,size})}}
             columns={[
                 {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
                 {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},

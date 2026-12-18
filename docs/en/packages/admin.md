@@ -41,7 +41,7 @@ For a separate frontend, start with `GET /session`. If `login` is set, post the 
 
 Open `/admin/roles?tab=members` in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.
 
-`GET /roles/members?search=10&page=1` requires `admin.users.manage`. `data.roles` lists assignable roles. `data.items` contains up to 20 users per page with `id`, `name` and `role_ids`. Send `PUT` to `/roles/{role}/users/{user}` to grant a role or `DELETE` to revoke it. Each write checks authorization again and returns 204 on success. Once a user loses `admin.access`, even an open tab receives 403 on its next protected request.
+`GET /roles/members?search=10&page=1` requires `admin.users.manage`. `data.roles` lists assignable roles. `data.items` defaults to 20 users per page (`per_page` accepts 1–100, otherwise 422) with `id`, `name` and `role_ids`. Send `PUT` to `/roles/{role}/users/{user}` to grant a role or `DELETE` to revoke it. Each write checks authorization again and returns 204 on success. Once a user loses `admin.access`, even an open tab receives 403 on its next protected request.
 
 Combine status and assignable role ID filters before pagination with `GET /roles/members?status=granted&role=2`. Each row includes `status`: `granted` when a role grants `admin.access`, `unassigned` when none does, or `suspended` when an access suspension overrides the roles. These values describe admin role grants. The host Gate still checks actual requests.
 
@@ -53,7 +53,7 @@ Choose **Edit** on a member. When `can_suspend` is `true`, send `PUT` to `/roles
 
 Create a role in the dashboard. Select `admin.access` for users who need access to the dashboard and add the relevant resource permissions. Open the members drawer, search by name or user ID, and check the ID before confirming. Removing a member takes effect on the next request. Remove all members before deleting a role. Manage the built-in administrator role through the command line.
 
-`GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with 20 users per page. Numeric input matches an exact ID. Other input searches names.
+`GET /roles/{role}/candidates` returns IDs and names, excluding yourself and current members. This endpoint and `GET /roles/{role}/users` are relative to the admin API prefix. Both require `admin.users.manage` and accept `page` and `search` with the same `per_page` range and default as the member directory and `GET /organization/users`. Numeric input matches an exact ID. Other input searches names.
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 

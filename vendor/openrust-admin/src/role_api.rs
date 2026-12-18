@@ -123,15 +123,9 @@ async fn page_users(
     mut query: openrust::database::query::Builder<'_>,
     timestamps: bool,
 ) -> Result<(Vec<MemberRow>, openrust::http::PageMeta), HttpError> {
-    let page = match request.query(Some("page"))? {
-        None => 1,
-        Some(value) => value
-            .as_str()
-            .and_then(|s| s.parse::<u32>().ok())
-            .filter(|v| *v > 0)
-            .ok_or_else(|| openrust::abort(422))?,
-    } as u64;
-    if let Some(value) = request.query(Some("search"))? {
+    let params = request.query(None)?.unwrap_or_default();
+    let (page, per_page, offset) = crate::resource::pagination(&params)?;
+    if let Some(value) = params.get("search") {
         let search = value
             .as_str()
             .map(str::trim)
@@ -150,8 +144,8 @@ async fn page_users(
     let rows = query
         .select(columns)
         .order_by_column("users.id", "asc")
-        .offset((page - 1) * 20)
-        .limit(20)
+        .offset(offset)
+        .limit(per_page)
         .get_rows()
         .await?;
     let mut users = Vec::new();
@@ -175,9 +169,9 @@ async fn page_users(
         users,
         openrust::http::PageMeta {
             page,
-            per_page: 20,
+            per_page,
             total,
-            total_pages: total.div_ceil(20),
+            total_pages: total.div_ceil(per_page),
         },
     ))
 }

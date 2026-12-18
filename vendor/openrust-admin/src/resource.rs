@@ -756,29 +756,34 @@ fn listing<R: Resource>(
     Ok(query)
 }
 
+pub(super) fn pagination(params: &Value) -> Result<(u64, u64, u64), HttpError> {
+    let number = |key: &str, default: u64| match params.get(key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(|| invalid(key)),
+    };
+    let page = number("page", 1)?;
+    let per_page = number("per_page", 20)?;
+    if per_page > 100 {
+        return Err(invalid("per_page"));
+    }
+    let offset = (page - 1)
+        .checked_mul(per_page)
+        .filter(|n| *n <= i64::MAX as u64)
+        .ok_or_else(|| invalid("page"))?;
+    Ok((page, per_page, offset))
+}
+
 fn index<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = actor(request).await?;
         let query = R::scope(&user, Operation::Index)?;
         let grid = R::grid();
         let params = request.query(None)?.unwrap_or_default();
-        let number = |key: &str, default: u64| match params.get(key) {
-            None => Ok(default),
-            Some(v) => v
-                .as_str()
-                .and_then(|s| s.parse::<u64>().ok())
-                .filter(|n| *n > 0)
-                .ok_or_else(|| invalid(key)),
-        };
-        let page = number("page", 1)?;
-        let per_page = number("per_page", 20)?;
-        if per_page > 100 {
-            return Err(invalid("per_page"));
-        }
-        let offset = (page - 1)
-            .checked_mul(per_page)
-            .filter(|n| *n <= i64::MAX as u64)
-            .ok_or_else(|| invalid("page"))?;
+        let (page, per_page, offset) = pagination(&params)?;
         let mut query = listing::<R>(query, &params, &grid)?;
         let total = query.clone_query().count_column("*").await?;
         let rows = query

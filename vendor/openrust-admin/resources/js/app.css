@@ -129,6 +129,10 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .member-tools .ant-input-search {flex:1 1 200px;min-width:0}
 .member-tools .ant-select {flex:0 1 150px;min-width:0}
 .member-compact-status {display:none}
+@media(max-width:600px){
+    .page-body .member-grid .ant-pagination {justify-content:center;row-gap:8px;width:100%}
+    .page-body .member-grid .ant-pagination .ant-pagination-options {display:flex;justify-content:center;flex-basis:100%;margin-inline:0}
+}
 @media(max-width:767px){.member-compact-status{display:block;margin-top:4px}.member-tools .ant-input-search{flex-basis:100%}.member-tools .ant-select{flex:1 1 calc(50% - 6px)}}
 .member-role {padding-block:14px;border-bottom:1px solid #8593a235}
 .member-name .ant-avatar {background:var(--tint);color:var(--accent);flex-shrink:0}

@@ -41,7 +41,7 @@ cargo build --locked
 
 在“管理员管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
 
-`GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 每页最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
+`GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
 成员列表支持组合筛选。`GET /roles/members?status=granted&role=2` 在分页前按状态和可分配角色编号筛选。`status` 的取值为 `granted`（角色授予 `admin.access`）、`unassigned`（角色未授予准入）或 `suspended`（已禁用，优先于角色）。每条记录返回同名字段。列表反映后台角色授权；实际请求仍由宿主 Gate 决定。
 
@@ -53,7 +53,7 @@ cargo build --locked
 
 在角色管理页创建角色，为需要登录后台的用户选择 `admin.access`，然后按需勾选资源权限。打开成员抽屉，在“添加成员”中按姓名或用户编号搜索，核对编号后确认添加。在“已有成员”中移除成员后，下次请求重新检查权限。移除全部成员后才能删除角色。内置管理员角色由命令管理。
 
-`GET /roles/{role}/candidates` 返回可添加用户的编号和姓名，排除自己和已有成员。该接口和 `GET /roles/{role}/users` 均相对于管理 API 前缀，要求 `admin.users.manage`，支持 `page` 和 `search`。每页 20 条，数字按编号精确匹配，其他输入按姓名搜索。
+`GET /roles/{role}/candidates` 返回可添加用户的编号和姓名，排除自己和已有成员。该接口和 `GET /roles/{role}/users` 均相对于管理 API 前缀，要求 `admin.users.manage`，支持 `page` 和 `search`。与成员目录和 `GET /organization/users` 共用 `per_page` 范围和默认值。数字按编号精确匹配，其他输入按姓名搜索。
 
 菜单设置可更改名称、顺序和一级分组。各用户只能看到具有查看权限的入口。未登记业务资源时，工作台只显示用户有权访问的内置入口。
 
