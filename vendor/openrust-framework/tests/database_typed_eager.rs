@@ -349,10 +349,85 @@ async fn exercise_generated_writes(
     Box::pin(exercise_declared_destroy(observer)).await?;
     Box::pin(exercise_declared_find_create(connection)).await?;
     Box::pin(exercise_declared_direct_update(observer)).await?;
+    Box::pin(exercise_upsert_segments(connection)).await?;
     connection
         .get_schema_builder()
         .drop("declared_writes")
         .await
+}
+
+async fn exercise_upsert_segments(connection: &Connection) -> DatabaseResult<()> {
+    let category = "初始";
+    DeclaredWrite::upsert(
+        row!([
+            DeclaredWrite {
+                title: "分段默认",
+                category
+            },
+            DeclaredWrite {
+                title: "分段显式",
+                category,
+                score: 18
+            },
+            DeclaredWrite {
+                title: "分段末尾",
+                category
+            }
+        ]),
+        [DeclaredWrite::title],
+        (DeclaredWrite::category, DeclaredWrite::score),
+    )
+    .await?;
+    let row = |title: &str| DeclaredWrite::query().filter(DeclaredWrite::title.eq(title));
+    assert_eq!(row("分段默认").first_or_fail().await?.score, 0);
+    assert_eq!(row("分段显式").first_or_fail().await?.score, 18);
+    assert_eq!(row("分段末尾").first_or_fail().await?.status, "draft");
+
+    // 模拟部署期间部分列尚未迁移，只有最后一段写入会引用缺失列。
+    connection
+        .get_schema_builder()
+        .table("declared_writes", |table| {
+            table.drop_column(&["description"]);
+        })
+        .await?;
+    let result = DeclaredWrite::upsert(
+        row!([
+            DeclaredWrite {
+                title: "分段默认",
+                category: "应回滚"
+            },
+            DeclaredWrite {
+                title: "新增应回滚",
+                category: "新增",
+                score: 3
+            },
+            DeclaredWrite {
+                title: "缺列",
+                category: "失败",
+                description: "未迁移"
+            }
+        ]),
+        [DeclaredWrite::title],
+        (DeclaredWrite::category,),
+    )
+    .await;
+    assert!(result.is_err());
+    assert!(
+        connection
+            .table("declared_writes")
+            .r#where("entry_title", "=", "分段默认")
+            .r#where("category", "=", "初始")
+            .exists()
+            .await?
+    );
+    assert!(
+        !connection
+            .table("declared_writes")
+            .r#where("entry_title", "=", "新增应回滚")
+            .exists()
+            .await?
+    );
+    Ok(())
 }
 
 async fn exercise_declared_direct_update(observer: &WriteObserver) -> DatabaseResult<()> {

@@ -320,7 +320,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：实测 Faker::seed 的应用隔离、实例 reseed 与默认种子优先级，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证 Faker 唯一文本编号、共享历史和有限重试，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 Faker 默认文本、唯一值、种子重放和命名格式，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证自定义 IntoRows 的插入、冲突更新、空批次和旧 Record 调用推断，核对模型时间戳，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验收带别名及前缀的插入、冲突更新和聚合表达式；核定 truncate 的别名限制，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：三库实测 insert_using 来源绑定及目标列限制、事务内复用 upsert、跨库与模型查询，见 [查询账本](audits/02-04/README.md)。

@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 2026-12-18 三库分段写入和事务故障
+
+macOS arm64、Rust 1.100.0、SQLite、MySQL 8.4.13、PostgreSQL 18.7。`database_typed_eager` 11 项通过。声明式 `Model::upsert` 连续写入三个列集不同的行，回读默认值和显式值；通过 Schema Builder 删除末段才引用的列，确认失败后前两段的更新和插入都已回滚。`eloquent_relationships` 的 `related_upsert_on` 三库通过，含关系转发与唯一 ID。三库分别运行 `eloquent_scopes` 的 `model_scopes_query_replacement`，核对 `upsert_values` 时间戳与更新列优先级。不同 `eloquent_scopes` 用例共用固定表名，外部数据库须隔离。
+
+`eloquent_write_variants` 对照 22 组结果，在三库复验事件、取消、回滚和冲突忽略。原断言只认通用 Driver 变体，现用 `is_unique_violation()` 核对实际唯一冲突，其他执行错误不算通过。
+
+`database_query_template` 的 `transaction_retries_stop` 和 `database_sql` 11 项通过：SQLite 手动事务、取消、保存点、重连与事件，MySQL 锁等待、嵌套死锁、取消后连接退役、在途事务读写连接替换及回调，PostgreSQL 未知提交结果传播至保存点观察者、断线后重连且不重放事务。使用 `tests/mysql_acceptance.py`、`tests/postgres_acceptance.py` 隔离实例，`TEST_POSTGRES_RECONNECT_URL` 指向本轮 PostgreSQL。
+
 LR-03 唯一生成迁移：按 7837d40d8 model/faker.rs:523-650 提供 unique() 和 model::Unique 的 12 个直接取值方法。原 unique(reset) 迁往 unique_with_reset(reset)，Result 和格式扩展能力不变，两套入口共用记录；不更改 JSON Schema 等同名 API。
 
 LR-03：eloquent_factories 的两次 SQLite 模型创建已使用 Faker::seed，seeding、locale_bcp47、naming_data_contracts 的实例调用迁至 reseed；三语 factories 示例同步。尚未运行。

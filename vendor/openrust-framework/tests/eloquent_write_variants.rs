@@ -187,7 +187,7 @@ async fn model_write_variants_preserve_transactions_cancellation_events_and_igno
     let compare = |name: &str, model: &Item, result: DatabaseResult<bool>, transaction: bool| {
         let result = match result {
             Ok(value) => json!({"ok":value}),
-            Err(DatabaseError::Driver { .. }) => json!({"error":"query"}),
+            Err(error) if error.is_unique_violation() => json!({"error":"query"}),
             Err(DatabaseError::InvalidQuery("已存在的模型不能使用 saveOrIgnore")) => {
                 json!({"error":"logic"})
             }
@@ -195,7 +195,7 @@ async fn model_write_variants_preserve_transactions_cancellation_events_and_igno
             {
                 json!({"error":"listener"})
             }
-            other => panic!("未覆盖的结果：{other:?}"),
+            other => panic!("{name} 未覆盖的结果：{other:?}"),
         };
         let recorded = take();
         assert!(recorded.iter().all(|(_, tx)| *tx == transaction));

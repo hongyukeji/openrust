@@ -9910,6 +9910,15 @@ async fn related_upsert_on_sqlite() {
 }
 
 #[tokio::test]
+async fn related_upsert_on_postgres() {
+    let Ok(url) = std::env::var("TEST_RELATION_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_RELATION_POSTGRES").is_none());
+        return;
+    };
+    verify_related_upsert(&connect(json!({"url": url, "max_connections": 1}))).await;
+}
+
+#[tokio::test]
 async fn related_upsert_on_mysql() {
     let url = std::env::var("TEST_RELATION_MYSQL_URL").ok();
     assert!(url.is_some() || std::env::var_os("REQUIRE_RELATION_MYSQL").is_none());
