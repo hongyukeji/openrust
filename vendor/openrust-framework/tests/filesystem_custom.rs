@@ -288,7 +288,21 @@ async fn invalid_external_stream_lengths_preserve_source_and_destination() {
 
             base.put("early", b"valid backup").await.unwrap();
             let optional = storage::build(ReadThroughDisk::new("reject", "base")).unwrap();
-            assert_eq!(optional.get("early").await.unwrap(), &b"valid backup"[..]);
+            std::fs::remove_dir(&temporary).unwrap();
+            let oversized = optional.get_with_limit("early", 4).await.unwrap_err();
+            assert_eq!(
+                oversized
+                    .downcast_ref::<storage::TooLarge>()
+                    .map(storage::TooLarge::limit),
+                Some(4)
+            );
+            assert!(!temporary.exists());
+            assert_eq!(writes.load(Ordering::SeqCst), 0);
+            assert_eq!(reports.load(Ordering::SeqCst), 0);
+            assert_eq!(
+                optional.get_with_limit("early", 12).await.unwrap(),
+                &b"valid backup"[..]
+            );
             assert_eq!(reports.load(Ordering::SeqCst), 1);
             let required =
                 storage::build(ReadThroughDisk::new("reject", "base").throw_on_promotion_failure())

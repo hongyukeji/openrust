@@ -534,21 +534,26 @@ impl Disk {
     }
 
     pub async fn read_stream(&self, path: &str) -> Result<ReadFile> {
-        self.read_range(path, None).await
+        self.read_range(path, None, None).await
     }
 
-    async fn read_range(&self, path: &str, range: Option<&str>) -> Result<ReadFile> {
+    async fn read_range(
+        &self,
+        path: &str,
+        range: Option<&str>,
+        limit: Option<u64>,
+    ) -> Result<ReadFile> {
         let path = normalize(path, false)?;
         if let Some(pair) = &self.1 {
-            match Box::pin(pair.primary.read_range(&path, range)).await {
+            match Box::pin(pair.primary.read_range(&path, range, limit)).await {
                 Err(error) if error.is::<NotFound>() => {}
                 result => return result,
             }
             if pair.promotion == Promotion::Disabled {
-                return Box::pin(pair.fallback.read_range(&path, range)).await;
+                return Box::pin(pair.fallback.read_range(&path, range, limit)).await;
             }
             // 分段请求也必须回填完整文件。暂存后复查主盘，优先返回并发写入的新内容。
-            let mut file = Box::pin(pair.fallback.read_range(&path, None)).await?;
+            let mut file = Box::pin(pair.fallback.read_range(&path, None, limit)).await?;
             let directory = pair.temporary_directory.clone();
             let temp = tokio::task::spawn_blocking(move || {
                 std::fs::create_dir_all(&directory)?;
@@ -560,7 +565,7 @@ impl Disk {
                 spool.write_all(&chunk?).await?;
             }
             spool.flush().await?;
-            match Box::pin(pair.primary.read_range(&path, range)).await {
+            match Box::pin(pair.primary.read_range(&path, range, limit)).await {
                 Err(error) if error.is::<NotFound>() => {}
                 result => return result,
             }
@@ -587,6 +592,11 @@ impl Disk {
             other => other?,
         };
         let size = file.length.ok_or(FilesystemError::UnsupportedOperation)?;
+        if let Some(limit) = limit
+            && size > limit
+        {
+            return Err(Error::new(500, TooLarge { limit }));
+        }
         let metadata = Metadata {
             size,
             content_type: file.content_type,
@@ -678,10 +688,7 @@ impl Disk {
 
     pub async fn get_with_limit(&self, path: &str, limit: u64) -> Result<Bytes> {
         if self.1.is_some() {
-            let mut file = self.read_stream(path).await?;
-            if file.metadata.size > limit {
-                return Err(Error::new(500, TooLarge { limit }));
-            }
+            let mut file = self.read_range(path, None, Some(limit)).await?;
             let mut bytes = Vec::new();
             while let Some(chunk) = file.stream.next().await {
                 let chunk = chunk?;

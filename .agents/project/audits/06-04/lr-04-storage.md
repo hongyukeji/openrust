@@ -12,7 +12,9 @@ macOS 上 `openrust-framework --test filesystem_custom` 默认与 `--features re
 
 macOS、Rust 1.100.0，`openrust-framework --test filesystem_custom --test filesystem_local --test urls` 共 26 项通过。自定义驱动给同一文件报告过长或过短的长度。`Disk::read_stream`、跨盘移动和读穿回填均返回对应的 `UnexpectedEof` 或 `InvalidData`；失败移动保留源和已有目标文件，错误回填不尝试发布，暂存目录为空。对有效备用文件，主盘拒写时默认回填报告错误并返回原内容，强制回填则透出后端错误；目标拒写的跨盘移动同样保留源文件。
 
-经应用 HTTP 内核发出 Range 请求：可满足的短范围正常返回 206 和正确字节，过短的后端流在 206 后传递正文错误。读穿范围请求只返回选中范围，主盘保存完整备用文件。读取上限独立验收仍待完成。
+经应用 HTTP 内核发出 Range 请求：可满足的短范围正常返回 206 和正确字节，过短的后端流在 206 后传递正文错误。读穿范围请求只返回选中范围，主盘保存完整备用文件。
+
+读穿盘的 `get_with_limit` 将上限传到实际打开文件的磁盘，在读取正文和创建暂存文件前核对长度。原实现虽然返回 `TooLarge`，却已创建暂存目录并尝试回填。回归验证超限返回带原上限的 `TooLarge`，不创建暂存目录、不尝试写主盘、不产生回填错误报告；恰好等于上限仍按既定规则回填。默认与 `redis,s3` 各 26 项存储和 URL 测试通过，工作区严格 Clippy 通过。
 
 ## 实现与历史待验项
 

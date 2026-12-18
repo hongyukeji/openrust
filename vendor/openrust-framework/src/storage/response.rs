@@ -102,7 +102,7 @@ impl FileResponse {
         } else {
             let file = self
                 .disk
-                .read_range(&self.path, range)
+                .read_range(&self.path, range, None)
                 .await
                 .map_err(missing)?;
             (file.metadata, Some(file.stream))
