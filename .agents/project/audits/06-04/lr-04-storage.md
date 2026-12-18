@@ -1,5 +1,11 @@
 # LR-04 文件存储
 
+## 2026-12-18 私有签名文件
+
+`be593279a` 在 macOS 运行 `openrust-framework --test urls private_`，显式 `mount` 和旧 `serve` 共 2 项通过。真实 HTTP 上传、下载与磁盘文件名一致，保留空格、加号、百分号、问号、与号、井号和字面量 `%2F`，并核对错误方法、过期、超限和中断。显式挂载返回 `sandbox; default-src 'none'` 和 `nosniff`，旧入口保留原有 CSP。Windows 文件名分支待实机复验。
+
+## 实现与历史待验项
+
 对照 7837d40d8 storage/disk.rs 的 EntryStream 和 storage/bucket.rs 的分页枚举。OpenRust 的自定义 Cloud 驱动仅提供 Vec 接口，新增 Filesystem::list_entries 默认方法保留现有实现，可选覆盖后按页返回目录项。原生 Disk 四个枚举入口接入，既有批量方法不变。待独立驱动分页、提前停止、递归与出错验收。
 
 对照 7837d40d8 storage/web.rs 的 signed_request。本地签名 URL 传入原始磁盘路径，避免适配器和 RouteUrlGenerator::substitute 重复编码。受影响的旧链接需重签。tests/urls.rs 在临时 PUT 后检查真实文件名和字面量 %2F 的编码。未编译，待 HTTP 验证显式挂载及旧 serve 路径。

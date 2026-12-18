@@ -2,6 +2,10 @@
 
 ## 2026-12-18 独立 Worker、时钟与投递
 
+`4e6f7c4bf` 在 macOS 上运行 `openrust-framework --test queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。独立 SQLite Worker 在启动后冻结应用时钟，数据库仍按自身时间领取。核对限流释放延迟 2 秒、锁冲突释放延迟 3 秒，第二个限流 Worker 推进应用时钟 2 秒后成功执行。
+
+`c1e1a564c` 使用 MySQL 8.4.13、隔离 Redis、Mailpit 和回环对象服务，开启 `REQUIRE_DELIVERY_SERVICES=1`，配置 `TEST_DELIVERY_MYSQL_URL`、`TEST_REDIS_PORT`、`TEST_SMTP_PORT` 和 `TEST_SMTP_HTTP_PORT`。`openrust-framework --features redis,s3 --test mail_notifications` 分别筛选 `notification_envelope_and_attachment_sources`、`attachment_sources_resolve_over_http`、`artisan_worker_uses_real_smtp` 和 `artisan_worker_records_a_failed_smtp`，4 项通过。307 后目标下载次数为零。入队后移除定制器标记，缺文件和远端 503 分别触发退避，最终邮件保留定制头和正文，读取更新后的附件。HTTPS 地址校验后由测试中间件转至指定回环 HTTP 端口，未覆盖附件 TLS 握手。
+
 `e7f1ed5e4` 的 SQLite `queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。主动释放输出 `RELEASED` 和 `released`，异常重试输出 `RETRYING` 和 `released_after_exception`，第二次均为 `DONE`。`typed_queue_job` 筛选 `typed_batch_tracks_skipped`、`worker_checks_the_dispatch_clock`、`queue_fake_uses_application_time`、`runs_jobs_` 共通过 7 项。取消批次的两次领取分别输出 `DELETED` 和 `deleted`，连同失败链的剩余成员，数据库有 4 项 `skipped`。冻结派发时间后回拨一秒和到期前一毫秒均成功，恰好到期写入一条失败记录。独立尝试覆盖释放、失败、成功、链和批次变更，与真实派发分开核对。
 
 `e8a1e702b` 在 SQLite 独立 Worker 中验证 Slack Webhook 403 只投递一次，429 和 307 各向原地址重试一次，跳转目标没有收到请求。MySQL 8.4.13 和隔离 Redis 通过 `TEST_DELIVERY_MYSQL_URL`、`TEST_REDIS_PORT`、`REQUIRE_DELIVERY_SERVICES=1` 运行 `openrust-framework --features redis --test mail_notifications slack -- --test-threads=1`，共 6 项通过。Bot 使用 `ratelimited`，Webhook 使用 429，先检查首次释放与退避，再推进隔离队列到期时间。供应商接口均为回环 HTTP。
