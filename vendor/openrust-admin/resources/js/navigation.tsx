@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import { Button, Card, ColorPicker, Form, Radio, Switch } from 'antd'
+import { directoryText, language, menuLabel, sections, text } from './languages'
+import { ui, type MenuItem } from './workspace'
+import { inspectors } from './inspection'
+
+const words:Record<typeof language,string[]> = {
+    'zh-Hans':['内容管理','用户与权限','系统管理','日志审计','界面偏好','跟随系统','主题色','浅色侧栏','固定标签','取消固定','关闭其他','控制台','管理员管理','权限管理','部门管理','岗位管理','基本资料','数据概览','菜单管理','系统设置','文件管理','消息通知','首页'],
+    'zh-Hant':['內容管理','使用者與權限','系統管理','稽核日誌','介面偏好','跟隨系統','主題色','淺色側欄','固定分頁','取消固定','關閉其他','控制台','管理員管理','權限管理','部門管理','職位管理','基本資料','資料概覽','選單管理','系統設定','檔案管理','訊息通知','首頁'],
+    en:['Content','Users & access','System','Audit','Preferences','System default','Accent color','Light sidebar','Pin tab','Unpin tab','Close others','Console','Administrators','Permissions','Departments','Positions','Profile','Overview','Menus','Settings','Media','Notifications','Home'],
+    ja:['コンテンツ','ユーザーと権限','システム','監査','表示設定','システムに従う','テーマ色','明るいサイドバー','固定','固定解除','他を閉じる'],
+    ko:['콘텐츠','사용자 및 권한','시스템','감사','환경 설정','시스템 기본값','테마 색상','밝은 사이드바','고정','고정 해제','다른 탭 닫기'],
+    fr:['Contenu','Utilisateurs et accès','Système','Audit','Préférences','Système','Couleur','Barre claire','Épingler','Désépingler','Fermer les autres'],
+    de:['Inhalte','Benutzer und Rechte','System','Protokolle','Einstellungen','Systemstandard','Akzentfarbe','Helle Seitenleiste','Anheften','Lösen','Andere schließen'],
+    es:['Contenido','Usuarios y permisos','Sistema','Auditoría','Preferencias','Sistema','Color','Barra clara','Fijar','Desfijar','Cerrar otras'],
+    pt:['Conteúdo','Utilizadores e acesso','Sistema','Auditoria','Preferências','Sistema','Cor','Barra clara','Fixar','Desafixar','Fechar outros'],
+    it:['Contenuti','Utenti e permessi','Sistema','Audit','Preferenze','Sistema','Colore','Barra chiara','Fissa','Sblocca','Chiudi altre'],
+    ru:['Содержимое','Пользователи и права','Система','Аудит','Настройки интерфейса','Как в системе','Цвет','Светлая панель','Закрепить','Открепить','Закрыть другие'],
+    ar:['المحتوى','المستخدمون والأذونات','النظام','التدقيق','التفضيلات','حسب النظام','اللون','شريط فاتح','تثبيت','إلغاء التثبيت','إغلاق الباقي'],
+    hi:['सामग्री','उपयोगकर्ता और अनुमतियाँ','सिस्टम','ऑडिट','प्राथमिकताएँ','सिस्टम','रंग','हल्का साइडबार','पिन करें','पिन हटाएँ','अन्य बंद करें'],
+    id:['Konten','Pengguna dan akses','Sistem','Audit','Preferensi','Sistem','Warna','Bilah terang','Sematkan','Lepas','Tutup lainnya'],
+    vi:['Nội dung','Người dùng và quyền','Hệ thống','Nhật ký','Tùy chọn','Theo hệ thống','Màu','Thanh bên sáng','Ghim','Bỏ ghim','Đóng các tab khác'],
+    th:['เนื้อหา','ผู้ใช้และสิทธิ์','ระบบ','บันทึก','การตั้งค่า','ตามระบบ','สี','แถบด้านข้างสว่าง','ปักหมุด','เลิกปักหมุด','ปิดแท็บอื่น'],
+    tr:['İçerik','Kullanıcılar ve izinler','Sistem','Denetim','Tercihler','Sistem','Renk','Açık kenar çubuğu','Sabitle','Kaldır','Diğerlerini kapat'],
+    nl:['Inhoud','Gebruikers en rechten','Systeem','Audit','Voorkeuren','Systeem','Kleur','Lichte zijbalk','Vastzetten','Losmaken','Andere sluiten'],
+}
+const layoutLabels:Record<typeof language,[string,string,string,string,string]>={
+    'zh-Hans':['布局','左侧菜单','顶部菜单','混合布局','恢复默认'],
+    'zh-Hant':['版面配置','側邊選單','頂部選單','混合配置','還原預設'],
+    en:['Layout','Sidebar','Top menu','Mixed','Restore defaults'],
+    ja:['レイアウト','サイド','上部','混合','初期設定に戻す'],ko:['레이아웃','왼쪽','상단','혼합','기본값 복원'],
+    fr:['Disposition','Latérale','En haut','Mixte','Réinitialiser'],de:['Layout','Seitlich','Oben','Gemischt','Zurücksetzen'],
+    es:['Diseño','Lateral','Superior','Mixto','Restablecer'],pt:['Layout','Lateral','Superior','Misto','Restaurar'],
+    it:['Layout','Laterale','In alto','Misto','Ripristina'],ru:['Макет','Сбоку','Сверху','Смешанный','Сбросить'],
+    ar:['التخطيط','جانبي','علوي','مختلط','استعادة الإعدادات'],hi:['लेआउट','बाएँ','ऊपर','मिश्रित','रीसेट'],
+    id:['Tata letak','Samping','Atas','Campuran','Atur ulang'],vi:['Bố cục','Bên','Trên','Kết hợp','Đặt lại'],
+    th:['เค้าโครง','ด้านข้าง','ด้านบน','ผสม','รีเซ็ต'],tr:['Yerleşim','Yan','Üst','Karma','Sıfırla'],
+    nl:['Indeling','Zijkant','Boven','Gemengd','Herstellen'],
+}
+const [layout,side,top,mixed,reset]=layoutLabels[language]
+const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,closeOthers,
+    consoleLabel=text.home,admins=sections.members,permissions=directoryText.permissions,
+    departments=directoryText.department,positions=directoryText.position,profile=text.profile,
+    overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
+    notifications=sections.notifications,home=text.home]=words[language]
+export const nav={content,users,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@members':'roles','@permissions':'roles','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@overview':''}
+
+const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
+export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
+export function navigationFor(items:MenuItem[],abilities:string[]) {
+    const list:MenuItem[]=[{resource:'@overview',label:overview,group:text.home}]
+    const names:Record<string,string>={organization:departments,menus,settings,media,notifications}
+    for(const item of items){
+        const key=item.resource
+        const group=groupOf(item)
+        const add=(resource:string,label:string)=>list.push({resource,label,group})
+        const label=menuLabel(key,item.label)
+        if(key==='roles'){
+            if(abilities.includes('admin.users.manage'))add('@members',admins)
+            if(abilities.includes('admin.roles.manage')){add(key,label);add('@permissions',permissions)}
+        } else if(key==='organization'){
+            add(key,label===sections.organization?departments:label)
+            add('@positions',positions);add('@assignments',directoryText.assignments)
+        } else {
+            if(key==='audit'){
+                list.push({resource:'@recent',label:ui.recent,group:text.home})
+                add('@logins',ui.logins)
+            }
+            const standard=key==='menus'?sections.menu:sections[key as keyof typeof sections]
+            add(key,names[key] && label===standard?names[key]:label)
+        }
+    }
+    list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
+    list.push({resource:'@profile',label:profile,group:text.profile},{resource:'@preferences',label:preferences,group:text.profile})
+    return list
+}
+
+export function usePreference(key:string, initial:string){
+    const storage=`openrust.admin.${key}`
+    const [value,set]=useState(()=>{try{return localStorage.getItem(storage)??initial}catch{return initial}})
+    return [value,(next:string)=>{set(next);try{localStorage.setItem(storage,next)}catch{/* 浏览器禁用持久化。 */}}] as const
+}
+export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;layout:string;setLayout:(v:string)=>void}
+export function Preferences({prefs,primary}:{prefs:PreferencesState;primary:string}) {
+    return <Card title={preferences}><Form layout="vertical">
+        <Form.Item label={preferences}><Radio.Group optionType="button" buttonStyle="solid" value={prefs.mode} onChange={e=>prefs.setMode(e.target.value)} options={[{value:'light',label:text.light},{value:'dark',label:text.dark},{value:'system',label:auto}]}/></Form.Item>
+        <Form.Item label={color}><ColorPicker disabledAlpha showText value={prefs.accent} onChangeComplete={v=>prefs.setAccent(v.toHexString())} presets={[{label:color,colors:['#1677ff','#00a870','#6c52df','#ee6b27','#c43e6e','#00796b']}]}/></Form.Item>
+        <Form.Item label={lightRail}><Switch checked={prefs.rail==='light'} onChange={v=>prefs.setRail(v?'light':'dark')}/></Form.Item>
+        <Form.Item label={layout}><Radio.Group optionType="button" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'side',label:side},{value:'top',label:top},{value:'mixed',label:mixed}]}/></Form.Item>
+        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('side')}}>{reset}</Button>
+    </Form></Card>
+}

@@ -21,6 +21,13 @@ def check(browser, base, device):
     password.fill('admin-session-fixture')
     page.keyboard.press('Enter')
     expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
+    if not device:
+        expect(page.locator('aside')).to_have_css('width', '220px')
+        expect(page.locator('.workspace > header')).to_have_css('height', '56px')
+        expect(page.locator('.page-tabs')).to_have_css('height', '40px')
+        page.locator('.crumbs button').click()
+        expect(page.locator('aside')).to_have_css('width', '64px')
+        page.locator('.crumbs button').click()
     page.get_by_role('button', name='Find a page').click()
     search = page.get_by_role('dialog').get_by_role('textbox')
     expect(search).to_be_focused()
@@ -61,6 +68,14 @@ def check(browser, base, device):
     with page.expect_response('**/service/admin/v1/articles?*') as listing:
         page.goto(base + '/articles?locale=en')
     assert listing.value.status == 200
+    if not device:
+        query = page.locator('.ant-pro-table-search').get_by_role('textbox')
+        query.fill('absent-wireframe-test')
+        query.press('Enter')
+        page.wait_for_url('**/*search=absent-wireframe-test*')
+        page.reload(wait_until='networkidle')
+        expect(query).to_have_value('absent-wireframe-test')
+        expect(page.locator('.ant-table-placeholder')).to_be_visible()
     button = page.get_by_role('button', name='Create', exact=True)
     if device:
         button.tap()
@@ -75,6 +90,7 @@ def check(browser, base, device):
     page.get_by_text('Write', exact=True).click()
     expect(body).to_have_value('## 编辑预览\n\n**内容**')
     assert 'edit=new' in page.url
+    page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Records', exact=True).click()
     expect(button).to_be_visible()
     assert 'edit=' not in page.url

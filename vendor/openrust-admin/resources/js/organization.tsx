@@ -10,7 +10,7 @@ type Directory = { departments: Item[]; positions: Item[]; assignments: Assignme
 const labels = { departments: directoryLabels.department, positions: directoryLabels.position }
 type Kind = keyof typeof labels
 
-export function Organization({ request }: { request: Request }) {
+export function Organization({ request, initial }: { request: Request; initial:string }) {
     const { message } = App.useApp()
     const [user, setUser] = useState<Item>()
     const [editing, setEditing] = useState<{ kind: Kind; item?: Item }>()
@@ -54,7 +54,12 @@ export function Organization({ request }: { request: Request }) {
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     if (error) return <Alert type="error" title={error} action={<Button onClick={() => refresh(v => v + 1)}>{text.retry}</Button>}/>
     return <Card>
-        <Tabs items={[
+        <Tabs activeKey={initial} onChange={key=>{
+            const url=new URL(location.href)
+            if(key==='departments')url.searchParams.delete('tab')
+            else url.searchParams.set('tab',key==='positions'?'positions':'assignments')
+            location.assign(url)
+        }} items={[
             {key:'departments',label:directoryLabels.department,children:catalog('departments')},
             {key:'positions',label:directoryLabels.position,children:catalog('positions')},
             {key:'users',label:directoryLabels.assignments,children:<ProTable<Item> rowKey="id" pagination={{pageSize:20,showSizeChanger:false}}

@@ -47,9 +47,11 @@ Create a role in the dashboard. Select `admin.access` for users who need access 
 
 Menu settings control labels, order, and one level of grouping. Each user sees only the entries they can view. Until the application registers business resources, the dashboard shows only the built-in entries available to that user.
 
-For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open the members page or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
+For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open Administrators or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
 ## Navigation and theme {#navigation}
+
+Drag groups or resources in the menu tree to reorder them. You can also select a resource and move it with the arrow buttons. Save after changing a label or group. Clear the group to restore the default grouping. Child pages such as Permissions and Positions follow their parent resource. Choose a sidebar, top menu or mixed layout in Preferences. The tab menu lets you pin the current page or close other unpinned tabs.
 
 Press `Ctrl+K` or `⌘K` to search authorized menus and Enter to open the first result. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 
@@ -120,6 +122,8 @@ For example, `POST /articles/export?filter[status]=draft&sort=-title` requires `
 `POST /articles/import` requires `article.create` and `article.import`. Submit a single-sheet XLSX in the `file` field of a `multipart/form-data` request. The limits are 2 MiB compressed and 8 MiB uncompressed. Start at A1 with consecutive `form()` field names such as `title` and `content`, followed by up to 100 rows. Omit formulas, read-only fields and blank rows. An empty form disables imports. Each row uses the create rules and `creating` hook. All inserts share a transaction. Success returns 201 with `data.ids`.
 
 ## Dashboard counts {#dashboard}
+
+Monitoring and developer tools use separate read permissions. `GET /dashboard/system` requires `admin.system.view` and returns versions, OS, architecture, route and package counts, and configuration and route cache status. `GET /dashboard/routes` requires `admin.routes.view` and lists only HTTP methods and URI templates. `GET /dashboard/packages` requires `admin.packages.view` and lists discovered package names and versions. A separate frontend can use `abilities` from `GET /me` to display these links.
 
 When you enable `horizon`, `pulse` or `telescope` alongside Admin, `GET /dashboard` returns monitoring links in `data.links`. Each entry has a `name` and a `url`. Admin checks the named route and the extension’s authorization callback, hiding links when checks fail. The destination still runs its own middleware. Configure same-origin dashboard paths and ensure your authorization callbacks can identify the user on an Admin request.
 

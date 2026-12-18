@@ -17,7 +17,7 @@ function Donut({chart}:{chart:Distribution}) {
     let offset=0
     const stops = chart.parts.map((p,i)=>{
         const start=offset
-        offset+=100*p.count/sum
+        if(sum)offset+=100*p.count/sum
         return `${colors[i]} ${start}% ${offset}%`
     })
     return <Card title={chart.label} className="distribution"><div className="distribution-body">
@@ -30,7 +30,7 @@ function Donut({chart}:{chart:Distribution}) {
     </div></Card>
 }
 
-export function Overview({navigation,name,request,link,unread,total,reload}:Props) {
+export function Overview({navigation,name,request,link,unread,total,reload,statsOnly}:Props & {statsOnly:boolean}) {
     const [data,setData]=useState<DashboardData>()
     const [chart,setChart]=useState<Distribution>()
     const [entries,setEntries]=useState<Entry[]>([])
@@ -69,7 +69,7 @@ export function Overview({navigation,name,request,link,unread,total,reload}:Prop
             if(first)tasks.push(distribution(first))
             if(has('media'))tasks.push(request('media?page=1').then(r=>{values.media=r.meta?.total??0}))
             if(has('organization'))tasks.push(request('organization/users?page=1').then(r=>{values.organization=r.meta?.total??0}))
-            if(has('audit'))tasks.push(request<{items:Entry[]}>('audit').then(r=>{if(active)setEntries(r.data.items.slice(0,6))}))
+            if(!statsOnly&&has('audit'))tasks.push(request<{items:Entry[]}>('audit').then(r=>{if(active)setEntries(r.data.items.slice(0,6))}))
             const results=await Promise.allSettled(tasks)
             if(!active)return
             setMetrics(values)
@@ -96,17 +96,18 @@ export function Overview({navigation,name,request,link,unread,total,reload}:Prop
             <div><small>{key==='notifications'?moduleText.unread:key==='organization'?sections.members:label}</small><b>{number.format(stats[key])}</b></div>
             <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>
         </a>)}</div>}
+        {!loading&&!error&&!cards.length&&!chart&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/></Card>}
         <div className="overview-grid">
-            <Card title={ui.quick}><div className="shortcuts">{navigation.map(({resource:key,label},i)=><a key={key} href={link(key)}>
+            {!statsOnly&&<Card title={ui.quick}><div className="shortcuts">{navigation.filter(item=>!item.resource.startsWith('@')||item.resource==='@members').map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
-            </a>)}</div></Card>
+            </a>)}</div></Card>}
             {chart && <Donut chart={chart}/>}
-            {has('audit')&&<Card title={ui.recent} extra={more('audit')}><div className="activity-list">
+            {!statsOnly&&has('audit')&&<Card title={ui.recent} extra={more('audit')}><div className="activity-list">
                 {entries.map(row=><div key={row.id}><span className="activity-dot"/><span>{eventTitle(row.event,navigation)}</span>
                     <Tag color={row.status<400?'success':'error'}>{row.status}</Tag><small>{new Date(row.created_at).toLocaleString(language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></div>)}
                 {!loading&&!entries.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
             </div></Card>}
-            {has('notifications')&&<Card title={sections.notifications} extra={more('notifications')}>
+            {!statsOnly&&has('notifications')&&<Card title={sections.notifications} extra={more('notifications')}>
                 {unread.slice(0,4).map(n=><a className="message-link" key={n.id} href={link('notifications')}><strong>{n.title}</strong><small>{n.body}</small></a>)}
                 {!unread.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={moduleText.read}/>}
             </Card>}

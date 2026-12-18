@@ -11,6 +11,7 @@ use serde_json::json;
 #[cfg(feature = "activitylog")]
 mod audit;
 mod generator;
+mod inspection;
 mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
@@ -118,6 +119,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     }
     router.group_with(api_group(), |router| {
         role_api::routes(router);
+        inspection::routes(router);
         media::routes(router);
         organization::routes(router);
         router

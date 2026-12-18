@@ -37,7 +37,7 @@ cargo build --locked
 
 ## 角色與選單 {#roles}
 
-在「成員管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
+在「管理員管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
 
 `GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 每頁最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
 
@@ -47,9 +47,11 @@ cargo build --locked
 
 選單設定可變更名稱、順序與一層群組。使用者只看得到具有檢視權限的項目。尚未註冊業務資源時，工作台只顯示使用者有權存取的內建項目。
 
-只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「成員管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
+只負責分配成員的使用者需要 `admin.access` 和 `admin.users.manage`。他們可以從「管理員管理」進入，或透過 `GET /assignable-roles` 取得可分配角色的編號和名稱。操作者必須擁有角色包含的全部權限。內建管理員角色不在清單中。建立、編輯和刪除角色另需 `admin.roles.manage`。
 
 ## 頁面導覽與主題 {#navigation}
+
+在選單管理的樹狀清單中拖曳群組或資源調整順序。選取資源後也可用上下箭頭排序，編輯名稱和群組後儲存。清空群組會恢復預設分類。權限管理、職位管理等子頁面跟隨對應資源。個人中心的介面偏好支援側邊、頂部和混合配置。分頁右側的選單可固定目前頁面或關閉其他未固定的分頁。
 
 按 `Ctrl+K` 或 `⌘K` 搜尋已授權的選單，按 Enter 開啟第一個結果。點選頭像查看個人中心或登出。`GET /me` 的 `permission_labels` 以目前帳號的權限名稱為鍵，提供已登記資源、頁面和設定群組的名稱及自訂操作標籤。
 
@@ -120,6 +122,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 `POST /articles/import` 需要 `article.create` 和 `article.import`。提交 `multipart/form-data` 的 `file` 欄位，使用不超過 2 MiB 的單工作表 XLSX，解壓縮後最多 8 MiB。首列從 A1 開始連續填寫 `form()` 的欄位名稱，例如 `title` 和 `content`，後續最多 100 筆。請勿包含公式、唯讀欄位或空白列。空表單不提供匯入。每筆沿用新增驗證和 `creating`，整批在同一交易內新增，成功傳回 201 和 `data.ids`。
 
 ## 工作台統計 {#dashboard}
+
+系統監控和開發工具分別檢查以下唯讀權限。`GET /dashboard/system` 需要 `admin.system.view`，傳回版本、作業系統、架構、路由與套件數量、設定及路由快取狀態。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路徑範本。`GET /dashboard/packages` 需要 `admin.packages.view`，傳回應用程式探索到的套件名稱及版本。獨立前端從 `GET /me` 的 `abilities` 判斷是否顯示這些入口。
 
 同時啟用後台和 `horizon`、`pulse` 或 `telescope` 時，`GET /dashboard` 的 `data.links` 提供工作台監控入口，每項含 `name` 和 `url`。後台檢查具名路由及對應擴充套件的授權回呼，檢查失敗時隱藏入口。開啟連結時目標頁面仍會執行自己的中介層。請設定同源監控路徑，並讓授權回呼能在後台請求中判斷目前使用者。
 

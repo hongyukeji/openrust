@@ -37,7 +37,7 @@ cargo build --locked
 
 ## 角色与菜单 {#roles}
 
-在“成员管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
+在“管理员管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 每页最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
 
@@ -47,9 +47,11 @@ cargo build --locked
 
 菜单设置可更改名称、顺序和一级分组。各用户只能看到具有查看权限的入口。未登记业务资源时，工作台只显示用户有权访问的内置入口。
 
-只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“成员管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
+只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“管理员管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
 ## 页面导航和主题 {#navigation}
+
+在菜单管理的树中拖动分组或资源调整顺序。选中资源后也可以用上下箭头排序，编辑名称和分组后点击保存。清空分组会恢复默认归类。权限管理、岗位管理等子页面跟随对应资源。个人中心的界面偏好支持左侧、顶部和混合布局。标签右侧的菜单可固定当前页或关闭其他未固定的标签。
 
 按 `Ctrl+K` 或 `⌘K` 搜索已授权的菜单，回车打开首个结果。点击头像查看个人中心或退出。`GET /me` 的 `permission_labels` 以当前账号的权限名为键，提供已登记资源、页面和设置组的名称及自定义操作标签。
 
@@ -120,6 +122,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 `POST /articles/import` 需要 `article.create` 和 `article.import`。提交 `multipart/form-data` 的 `file` 字段，使用不超过 2 MiB 的单工作表 XLSX，解压后最多 8 MiB。首行从 A1 开始连续填写 `form()` 的字段名，例如 `title` 和 `content`，后续最多 100 行。不要包含公式、只读列或空行。空表单不提供导入。每行沿用新增校验和 `creating`，整批在同一事务内新增，成功返回 201 和 `data.ids`。
 
 ## 工作台统计 {#dashboard}
+
+系统监控和开发工具分别检查以下只读权限。`GET /dashboard/system` 需要 `admin.system.view`，返回版本、操作系统、架构、路由和包数量、配置及路由缓存状态。`GET /dashboard/routes` 需要 `admin.routes.view`，只列出 HTTP 方法和路径模板。`GET /dashboard/packages` 需要 `admin.packages.view`，返回应用发现的包名及版本。独立前端从 `GET /me` 的 `abilities` 判断是否展示这些入口。
 
 同时启用后台和 `horizon`、`pulse` 或 `telescope` 时，`GET /dashboard` 的 `data.links` 提供工作台监控入口，每项含 `name` 和 `url`。后台检查命名路由及对应扩展的授权回调，检查失败时隐藏入口。打开链接时目标页面仍会执行自己的中间件。请配置同源监控路径，并让授权回调能在后台请求中判断当前用户。
 

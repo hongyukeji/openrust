@@ -4,6 +4,18 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 现场整改第三轮：恢复原稿、菜单树和运行信息
+
+从 `b82cbc955` 接续，恢复[原始功能树及线框](../plans/admin-design.md)。复用 Ant Design Tree、ProTable 和运行时 `Application::routes()`、`package_manifest()`。`dashboard/system`、`dashboard/routes`、`dashboard/packages` 独立检查 Gate。受限管理账号三项均返回 403，路由响应没有处理器和中间件。菜单树保存仍使用 `PUT /menus` 的一级分组契约，派生页面和检查工具由前端根据能力生成。
+
+macOS SQLite 隔离宿主：前端生产构建、`cargo fmt --all --check`、工作区及后台双组合严格 Clippy 通过。同步扩展源码、资产及测试后运行 `cargo test --locked -p openrust-admin --features excel,settings,activitylog` 通过 24 项、追加 `--no-default-features` 通过 23 项，各忽略三项手工预览。三语正文、`npm --prefix docs run build`、`check_browser.mjs` 和 `check_scope.mjs` 通过，浏览器模块来自 Python Playwright 的 `driver/package`。
+
+磁盘可用从 31,857,052 KiB 下降触及停线，守卫持锁释放 81,341,444,096 字节（约 75.76 GiB），清理后 113.24 GB（105.47 GiB）。原站与业务库保留。重新构建并复跑被中断的工作区检查和浏览器夹具。`ADMIN_PREVIEW_PORT=18765` 的 `browser_preview` 配合 `python3 -B tests/admin_browser.py --port 18765 --members` 通过 WebKit 26.6 模拟 iPhone 13、Chromium 153 模拟 Pixel 5 和 Firefox 155 桌面，覆盖撤权、RTL、Markdown 预览、离开编辑页、桌面尺寸与搜索刷新。浏览器验收后主动终止手工服务，Cargo 报 SIGTERM。
+
+在 `18889` 数据副本上验收待办、分类和标签增改删、作者越权 404、浅色侧栏、三种布局、双击详情、固定标签及关闭其他、工作台模拟空响应及 503 重试。菜单改名、箭头排序后刷新；发现拖到组标题上半区可能进入前一组，修正后以最终本地产物覆盖副本站静态资源，实测将分类拖到系统管理并保存，再拖回内容管理并保存，两次重新打开的面包屑均匹配。整组拖动验证了树中顺序。最后这项拖动修复仅复验 Chromium。
+
+`18888` 原站以 SQLite 备份逐表对比，用户、文章、角色及关系、任职、附件、设置、消息无旧记录丢失。管理员、作者、编辑分别可见 30、12、30 篇；文章、菜单、角色、分类、标签、待办在 1400 和 390 像素无整页横向溢出。待办、分类、标签仅由验收宿主注册，未随扩展默认安装。未复验最新跨平台、三库及安装升级矩阵。原稿未完项见[逐组清单](../plans/admin.md#现场验收整改)。
+
 ## 2026-12-18 现场整改第二轮：成员目录与旧页面撤权
 
 以 `2e1ca8542` 为起点，沿用计划中的 Ant Design 表格、抽屉和确认交互。`GET /roles/members` 复用成员候选分页和 `assignable-roles` 的权限范围，当前页一次批量读取角色关系。`/admin/roles?tab=members` 沿用角色菜单分组，不占用宿主的 `members` 资源路径。逐项分配与移除仍走原有角色锁和事务。回归覆盖本人排除、分页和无效页、无权访问、隐藏管理员和越权角色、旧抽屉的角色升级后授权与撤权均被拒绝，原有两项授权保持不变。

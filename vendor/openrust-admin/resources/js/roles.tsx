@@ -1,5 +1,6 @@
 import { directoryText as directoryLabels, language, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
+import { inspectionLabels } from './inspection'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Space, Table, Tag } from 'antd'
 import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
@@ -9,6 +10,7 @@ type Role = { id: number; name: string; abilities: string[] }
 type User = { id: number; name: string }
 export type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
 const labels: Record<string, string> = {
+    ...inspectionLabels,
     'admin.access': directoryLabels.access, 'admin.roles.manage': sections.roles,
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
@@ -43,7 +45,7 @@ function Permissions({abilities,metadata,value=[],onChange}:{abilities:string[];
     })}</div>
 }
 
-export function Roles({ abilities, request, metadata }: { abilities: string[]; request: Request; metadata:PermissionLabels }) {
+export function Roles({ abilities, request, metadata, matrix=false }: { abilities: string[]; request: Request; metadata:PermissionLabels; matrix?:boolean }) {
     const { message } = App.useApp()
     const table = useRef<ActionType>(undefined)
     const [editing, setEditing] = useState<Partial<Role>>()
@@ -51,7 +53,7 @@ export function Roles({ abilities, request, metadata }: { abilities: string[]; r
     const [saving, setSaving] = useState(false)
     const canEdit = abilities.includes('admin.roles.manage')
     const canAssign = abilities.includes('admin.users.manage')
-    if (!canEdit && !canAssign) return <Alert type="warning" title={directoryLabels.noAccess}/>
+    if (!canEdit && (!canAssign || matrix)) return <Alert type="warning" title={directoryLabels.noAccess}/>
     async function mutate(path: string, method: string, values?: unknown) {
         setSaving(true)
         try {
@@ -63,7 +65,17 @@ export function Roles({ abilities, request, metadata }: { abilities: string[]; r
         finally { setSaving(false) }
     }
     return <>
-        <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
+        {matrix ? <ProTable<Role> rowKey="id" actionRef={table} search={false} pagination={false}
+            headerTitle={directoryLabels.permissions} scroll={{x:'max-content'}}
+            request={async()=>({data:(await request<Role[]>('roles')).data,success:true})}
+            onRequestError={e=>message.error(e.message)}
+            columns={[
+                {title:directoryLabels.role,dataIndex:'name',fixed:'start',width:150,render:(_,row)=>row.name==='administrator'?directoryLabels.administrator:<Button type="link" onClick={()=>setEditing(row)}>{row.name}</Button>},
+                ...abilities.map(key=>{
+                    const {group,action}=permission(key,metadata)
+                    return {title:<span title={key}>{group||'OpenRust Admin'}<br/>{action}</span>,key,render:(_:unknown,row:Role)=><Checkbox disabled checked={row.abilities.includes(key)} aria-label={`${row.name} · ${action}`}/>}
+                }),
+            ]}/> : <ProTable<Role> rowKey="id" actionRef={table} search={false} scroll={{ x: 600 }}
             headerTitle={canEdit ? sections.roles : sections.members} toolBarRender={canEdit ? () => [<Button key="create" type="primary" onClick={() => setEditing({abilities:['admin.access']})}>{rowText.create} · {directoryLabels.role}</Button>] : false}
             request={async () => ({ data: (await request<Role[]>(canEdit ? 'roles' : 'assignable-roles')).data, success: true })}
             onRequestError={e => message.error(e.message)} pagination={false}
@@ -77,7 +89,7 @@ export function Roles({ abilities, request, metadata }: { abilities: string[]; r
                         <Button type="link" danger>{rowText.remove}</Button>
                     </Popconfirm>}
                 </Space>},
-            ]}/>
+            ]}/>}
         <Drawer size={580} open={!!editing} title={`${editing?.id ? rowText.edit : rowText.create} · ${directoryLabels.role}`} onClose={() => setEditing(undefined)} destroyOnHidden>
             {editing && <Form layout="vertical" initialValues={editing} onFinish={values => mutate(editing.id ? `roles/${editing.id}` : 'roles', editing.id ? 'PUT' : 'POST', values)}>
                 <Form.Item label={directoryLabels.role} name="name" rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>

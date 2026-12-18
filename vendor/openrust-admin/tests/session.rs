@@ -149,6 +149,44 @@ async fn host_with_providers(
 }
 
 #[tokio::test]
+async fn inspection_matches_runtime_and_omits_handler_details() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let system = app
+        .call(admin.request("GET", "dashboard/system", json!({})))
+        .await
+        .unwrap();
+    system
+        .assert_ok()
+        .assert_json_path("data.os", std::env::consts::OS);
+    let snapshot = app
+        .call(admin.request("GET", "dashboard/routes", json!({})))
+        .await
+        .unwrap();
+    snapshot.assert_ok();
+    let routes = snapshot.json();
+    let routes = routes["data"].as_array().unwrap();
+    assert_eq!(
+        routes.len() as u64,
+        system.json()["data"]["route_count"].as_u64().unwrap()
+    );
+    assert!(
+        routes
+            .iter()
+            .any(|r| r["uri"].as_str().unwrap().ends_with("/dashboard/routes"))
+    );
+    assert!(
+        routes
+            .iter()
+            .all(|r| r.get("handler").is_none() && r.get("middleware").is_none())
+    );
+    app.call(admin.request("GET", "dashboard/packages", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+}
+
+#[tokio::test]
 async fn empty_form_omits_create_and_update_from_schema_and_grants() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;
@@ -686,6 +724,12 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    for path in ["dashboard/system", "dashboard/routes", "dashboard/packages"] {
+        app.call(manager.request("GET", path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
     let directory = app
         .call(manager.request("GET", "roles/members", json!({})))
         .await

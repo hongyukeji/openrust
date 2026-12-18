@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Dropdown, Empty, Input, Modal, Tooltip, type InputRef } from 'antd'
-import { AppstoreOutlined, BellOutlined, DashboardOutlined, FileTextOutlined, FolderOpenOutlined, GlobalOutlined, MoonOutlined, NodeIndexOutlined, ProfileOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SunOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { CodeOutlined, MonitorOutlined, UserOutlined, HistoryOutlined, SafetyOutlined, TagsOutlined, CheckSquareOutlined, AppstoreOutlined, BellOutlined, DashboardOutlined, FileTextOutlined, FolderOpenOutlined, GlobalOutlined, MoonOutlined, NodeIndexOutlined, ProfileOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SunOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { directoryText, language, moduleText, rowText, sections, text } from './languages'
 
 const words:Record<typeof language,[string,string,string,string,string,string,string,string,string,string,string]> = {
@@ -37,13 +37,17 @@ export function LanguageMenu({parameter}:{parameter:string}) {
 
 export function Mark() {
     return <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true" fill="none">
-        <path fill="#4ae3c1" d="M20 1 38 11 20 21 2 11Z"/>
-        <path fill="#10af96" d="M2 15 18 24V39L2 30Z"/>
-        <path fill="#7bf3d2" d="m22 24 16-9v8l-16 9Z"/><path fill="#28c7ad" d="m22 35 16-9v4l-16 9Z"/>
+        <path fill="#69b1ff" d="M20 1 38 11 20 21 2 11Z"/>
+        <path fill="currentColor" d="M2 15 18 24V39L2 30Z"/>
+        <path fill="#91caff" d="m22 24 16-9v8l-16 9Z"/><path fill="#4096ff" d="m22 35 16-9v4l-16 9Z"/>
     </svg>
 }
 
-const icons:Record<string,typeof DashboardOutlined> = {'':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,'@members':SolutionOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
+const icons:Record<string,typeof DashboardOutlined> = {
+    '@system':MonitorOutlined,'@cache':MonitorOutlined,'@routes':CodeOutlined,'@packages':CodeOutlined,
+    '@profile':UserOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
+    todos:CheckSquareOutlined,categories:FolderOpenOutlined,tags:TagsOutlined,
+    '':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
 export function Icon({name}:{name:string}) {
     const Glyph = icons[name] ?? AppstoreOutlined
     return <Glyph/>

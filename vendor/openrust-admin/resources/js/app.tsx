@@ -1,11 +1,14 @@
-import { DownOutlined, ArrowUpOutlined, ArrowDownOutlined, UserOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { MenuEditor } from './menu-editor'
+import { nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
+import { inspectors, Inspector } from './inspection'
+import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
-import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
+import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
@@ -21,8 +24,8 @@ type Schema = {
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
-const resource = root.dataset.resource === 'roles' && new URLSearchParams(location.search).get('tab') === 'members'
-    ? '@members' : root.dataset.resource!
+const tab = '@'+new URLSearchParams(location.search).get('tab')
+const resource = panels[tab] === root.dataset.resource ? tab : root.dataset.resource!
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; challenge?: string }
 let csrf = ''
 
@@ -83,11 +86,15 @@ function ResourceTable({ schema }: { schema: Schema }) {
     const field = (name: string) => schema.fields.find(f => f.name === name)!
     const grid = schema.grid.map(field)
     const [initial] = useState(() => listState(schema,grid))
-    const [keyword,setKeyword] = useState(initial.keyword)
-    const [search,setSearch] = useState(initial.keyword)
     const sequence = useRef(0)
     const editor = new URLSearchParams(location.search).get('edit')
     const standalone = editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update')
+    const dirty=useRef(false)
+    useEffect(()=>{
+        function warn(e:BeforeUnloadEvent){if(dirty.current){e.preventDefault();e.returnValue=true}}
+        window.addEventListener('beforeunload',warn)
+        return ()=>window.removeEventListener('beforeunload',warn)
+    },[])
     const [loadError,setLoadError] = useState('')
     function close() {
         if (!standalone) return setPanel(undefined)
@@ -124,6 +131,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         setSaving(true)
         try {
             await request(path, method, values)
+            dirty.current=false
             if (standalone) return close()
             setSelection([])
             setPanel(undefined)
@@ -151,7 +159,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         } catch (error) { message.error((error as Error).message) }
         finally { setSaving(false) }
     }
-    const fields = panel && <Form form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
+    const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row}
         onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
         {schema.writable.map(field).map(f=>fieldInput(f,schema.form))}
         <Button type="primary" loading={saving} htmlType="submit">{rowText.save}</Button>
@@ -166,6 +174,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
         ...(f.options && {valueType:'select' as const,fieldProps:{options:f.options.map(([value,label]) => ({value,label}))}}),
         render: (_, row) => display(f, row),
     }))
+    if(schema.searchable)columns.unshift({title:grid.find(f=>f.name==='title')?.label??grid.find(f=>f.kind==='text'&&!f.options)?.label??rowText.records,dataIndex:'searchTerm',hideInTable:true,fieldProps:{allowClear:true}})
     columns.push({ title: rowText.actions, valueType: 'option', fixed: 'end', render: (_, row) => <Space>
         {can('view') && <Button type="link" onClick={() => open('view', row)}>{rowText.view}</Button>}
         {can('update') && can('view') && <Button type="link" onClick={() => open('edit', row)}>{rowText.edit}</Button>}
@@ -177,24 +186,22 @@ function ResourceTable({ schema }: { schema: Schema }) {
         </Popconfirm>}
     </Space> })
     return <>
-        <ProTable<Row> rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
+        <ProTable<Row> className="resource-grid" rowKey="id" actionRef={table} columns={columns} scroll={{ x: 'max-content' }}
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
             onChange={() => setSelection([])}
-            tableAlertOptionRender={() => <Space>{bulk.map(action => <Button key={action.name} disabled={saving || !selection.length}
-                onClick={() => modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
-                    content:rowText.rollback,
-                    onOk:() => mutate(`${resource}/bulk/${action.name}`, 'POST', {ids:selection}),
-                })}>{rowText.bulk} · {action.label}</Button>)}</Space>}
-            columnsState={{persistenceKey:`admin.columns.${adminHome}.${resource}`,persistenceType:"localStorage"}} headerTitle={rowText.records} pagination={{ defaultCurrent:initial.page,defaultPageSize:initial.size }} search={grid.some(f => f.filterable) ? {} : false}
-            form={{initialValues:initial.filters}} params={{searchTerm:search}}
-            onReset={() => {
-                if (Object.keys(initial.filters).length) return location.replace(pageUrl(resource))
-                setKeyword('')
-                setSearch('')
-            }}
-            toolBarRender={() => [
-                schema.searchable && <Input.Search aria-label={rowText.records} placeholder={locale.Table?.filterSearchPlaceholder ?? rowText.records} key="search" allowClear value={keyword} onChange={e => setKeyword(e.target.value)}
-                    onSearch={value => { table.current?.setPageInfo?.({current:1}); setSearch(value) }}/>,
+            onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
+            columnsState={{persistenceKey:`admin.columns.${adminHome}.${resource}`,persistenceType:"localStorage"}}
+            pagination={{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
+            search={schema.searchable||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
+            form={{initialValues:{...initial.filters,searchTerm:initial.keyword}}}
+            onReset={()=>{if(initial.keyword||Object.keys(initial.filters).length)location.replace(pageUrl(resource))}}
+            options={{fullScreen:true,density:true,reload:true,setting:true}}
+            toolBarRender={()=>[
+                can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
+                bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
+                    key:action.name,label:action.label,onClick:()=>modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
+                    content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection})}),
+                }))}}><Button>{rowText.bulk}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
                     const file = e.target.files?.[0]
@@ -208,7 +215,6 @@ function ResourceTable({ schema }: { schema: Schema }) {
                 can('import') && <Button icon={<UploadOutlined aria-hidden/>} key="import" disabled={saving} onClick={() => modal.info({title:sheetText.upload,
                     content:<>{sheetText.headers}<div dir="ltr">{schema.writable.join(', ')}</div>{sheetText.size}</>,
                     okText:sheetText.choose,onOk:() => importPicker.current?.click()})}>{sheetText.upload}</Button>,
-                can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={() => open('create')}>{rowText.create}</Button>,
             ]}
             request={async ({ current, pageSize, searchTerm, ...filters }, sort) => {
                 const serial = ++sequence.current
@@ -229,7 +235,11 @@ function ResourceTable({ schema }: { schema: Schema }) {
                 }
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
-        <Drawer open={!!panel} destroyOnHidden onClose={() => setPanel(undefined)}
+        <Drawer open={!!panel} destroyOnHidden onClose={() => {
+            const discard=()=>{dirty.current=false;setPanel(undefined)}
+            if(dirty.current)modal.confirm({title:rowText.confirm,onOk:discard})
+            else discard()
+        }}
             title={panel && rowText[panel.mode]}>
             {panel?.mode === 'view' ? <Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/> :
                 fields}
@@ -247,7 +257,7 @@ function SignOut() {
 
 type Account = { id: number; name: string; email: string; roles: string[]; editable: boolean }
 
-function Profile({user,refresh,metadata}:{user?:Account;refresh:()=>void;metadata:PermissionLabels}) {
+function Profile({user,refresh,metadata,inline=false}:{inline?:boolean;user?:Account;refresh:()=>void;metadata:PermissionLabels}) {
     const { message } = App.useApp()
     const [account, setAccount] = useState<Account>()
     const [abilities, setAbilities] = useState<string[]>([])
@@ -266,7 +276,8 @@ function Profile({user,refresh,metadata}:{user?:Account;refresh:()=>void;metadat
         setBusy(true)
         try {
             await request('me/profile', 'PATCH', {name})
-            setAccount(undefined)
+            if(inline) await open()
+            else setAccount(undefined)
             refresh()
             message.success(rowText.success)
         } catch (e) {
@@ -274,18 +285,9 @@ function Profile({user,refresh,metadata}:{user?:Account;refresh:()=>void;metadat
             else message.error((e as Error).message)
         } finally { setBusy(false) }
     }
-    return <>
-        <Dropdown trigger={['click']} menu={{items:[
-            {key:'profile',icon:<UserOutlined/>,label:text.profile,onClick:open},
-            {type:'divider'},
-            {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
-                try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
-            }},
-        ]}}><Button className="personal" type="text" loading={!account&&busy} aria-label={text.profile}>
-            <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
-        </Button></Dropdown>
-        <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
-            {account && <>
+    useEffect(()=>{if(inline)open()},[inline])
+    const content=account ? <>
+
                 <div className="account-header"><Avatar size={52}>{account.name[0]}</Avatar><div><strong>{account.name}</strong><small>{account.email}</small></div></div>
                 <Descriptions column={1} items={[
                     {key:'id' , label:'ID', children:account.id},
@@ -297,12 +299,25 @@ function Profile({user,refresh,metadata}:{user?:Account;refresh:()=>void;metadat
                     <Form.Item label={directoryLabels.name} name="name" rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
                     <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 </Form> : <Alert type="info" title={account.name} description={notice.profileSettings}/>}
-            </>}
+            </> : null
+    if(inline)return <Card loading={busy&&!account} title={nav.profile}>{content??<Button onClick={open}>{text.retry}</Button>}</Card>
+    return <>
+        <Dropdown trigger={['click']} menu={{items:[
+            {key:'profile',icon:<UserOutlined/>,label:text.profile,onClick:open},
+            {type:'divider'},
+            {key:'logout',icon:<LogoutOutlined/>,label:text.signOut,danger:true,onClick:async()=>{
+                try {await request('logout','POST',{}); location.reload()} catch(e){message.error((e as Error).message)}
+            }},
+        ]}}><Button className="personal" type="text" loading={!account&&busy} aria-label={text.profile}>
+            <Avatar size={30}>{user?.name.slice(0,1)??<UserOutlined/>}</Avatar><span>{user?.name??text.profile}</span><DownOutlined/>
+        </Button></Dropdown>
+        <Drawer title={text.profile} open={!!account} onClose={() => setAccount(undefined)} destroyOnHidden>
+            {content}
         </Drawer>
     </>
 }
 
-function Admin() {
+function Admin({prefs}:{prefs:PreferencesState}) {
     const [session, setSession] = useState<Session>()
     const [challenge, setChallenge] = useState(false)
     const [recovery, setRecovery] = useState(false)
@@ -314,7 +329,7 @@ function Admin() {
         setSession(data)
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
-    if (session?.allowed) return <Dashboard/>
+    if (session?.allowed) return <Dashboard prefs={prefs}/>
     const identifiers = session?.login_fields ?? ['email']
     const field = identifiers.length === 1 ? identifiers[0] : 'login'
     async function login(values: Record<string, string>) {
@@ -368,40 +383,17 @@ function Admin() {
     </section></div></main>
 }
 
-
-
-function MenuEditor({ menus, reload }: {menus: MenuItem[]; reload: () => Promise<void>}) {
-    const { message } = App.useApp()
-    const [saving, setSaving] = useState(false)
-    return <Card title={sections.menu}><Form className="menu-editor" initialValues={{items:menus}} layout="vertical" onFinish={async values => {
-        setSaving(true)
-        try {
-            await request('menus','PUT',values)
-            await reload()
-            message.success(rowText.success)
-        } catch(e) {message.error((e as Error).message)}
-        finally {setSaving(false)}
-    }}>
-        <Form.List name="items">{(fields, {move}) => fields.map(({key,name}) => <div className="menu-row" key={key}>
-            <span className="menu-ordinal">{name+1}</span>
-            <Form.Item name={[name,'resource']} label={moduleText.resource}><Input readOnly/></Form.Item>
-            <Form.Item name={[name,'label']} label={directoryLabels.name} rules={[{required:true,whitespace:true}]}><Input maxLength={100}/></Form.Item>
-            <Form.Item name={[name,'group']} label={moduleText.group}><Input maxLength={100} placeholder={moduleText.top} allowClear/></Form.Item>
-            <Space><Button title={moduleText.up} aria-label={moduleText.up} disabled={!name} onClick={() => move(name, name-1)} icon={<ArrowUpOutlined/>}/>
-            <Button disabled={name===fields.length-1} title={moduleText.down} aria-label={moduleText.down} onClick={() => move(name, name+1)} icon={<ArrowDownOutlined/>}/></Space>
-        </div>)}</Form.List>
-        <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
-    </Form></Card>
-}
-
 const currentPath = location.pathname.replace(/\/+$/u, '')
-const adminHome = resource ? currentPath.slice(0, currentPath.lastIndexOf('/')) : currentPath
+const adminHome = root.dataset.resource ? currentPath.slice(0, currentPath.lastIndexOf('/')) : currentPath
 const homeTab = '@home'
 const localeQuery = root.dataset.localeKey && root.dataset.locale
     ? '?' + new URLSearchParams([[root.dataset.localeKey,root.dataset.locale]]) : ''
-const pageUrl = (key: string) => key === '@members'
-    ? `${adminHome}/roles${localeQuery}${localeQuery?'&':'?'}tab=members`
-    : (key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome) + localeQuery
+function pageUrl(key:string):string {
+    const path=panels[key]??key
+    const query=new URLSearchParams(localeQuery)
+    if(key.startsWith('@'))query.set('tab',key.slice(1))
+    return adminHome+(path?`/${encodeURIComponent(path)}`:'')+(query.size?'?'+query:'')
+}
 
 function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
     const storage = `openrust.admin.tabs.${adminHome}.${user}`
@@ -412,14 +404,25 @@ function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
         } catch { /* 隐私模式下仍能访问当前页面。 */ }
         return []
     })
+    const [savedPins,setSavedPins]=usePreference(`pins.${adminHome}.${user}`,'')
     const labels = new Map(menus.map(item => [item.resource, item.label]))
-    const open = [...new Set([...keys, resource])].filter(key => labels.has(key))
+    const pinned=savedPins.split(',').filter(k=>labels.has(k))
+    const open = [...new Set([...pinned,...keys, resource])].filter(key => labels.has(key))
     function persist(next: string[]) {
         try { sessionStorage.setItem(storage, JSON.stringify(next)) } catch { /* 浏览器禁用存储。 */ }
     }
     useEffect(() => { persist(open) }, [menus])
-    return <Tabs type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(pageUrl(key === homeTab ? '' : key))}
-        items={[{key:homeTab,label:text.home,closable:false}, ...open.map(key => ({key,label:labels.get(key)}))]}
+    function closeOthers(){
+        const next=open.filter(k=>pinned.includes(k)||k===resource)
+        setKeys(next);persist(next)
+    }
+    const actions = <Dropdown trigger={['click']} menu={{items:[
+        {key:'refresh',label:text.refresh,icon:<ReloadOutlined/>,onClick:()=>location.reload()},
+        {key:'pin',label:pinned.includes(resource)?nav.unpin:nav.pin,icon:<PushpinOutlined/>,disabled:!resource,onClick:()=>setSavedPins((pinned.includes(resource)?pinned.filter(k=>k!==resource):[...pinned,resource]).join(','))},
+        {key:'others',label:nav.closeOthers,onClick:closeOthers},
+    ]}}><Button type="text" icon={<MoreOutlined/>} aria-label={rowText.actions}/></Dropdown>
+    return <Tabs tabBarExtraContent={actions} type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => location.assign(pageUrl(key === homeTab ? '' : key))}
+        items={[{key:homeTab,label:nav.home,closable:false}, ...open.map(key => ({key,label:labels.get(key),icon:pinned.includes(key)?<PushpinOutlined/>:undefined,closable:!pinned.includes(key)}))]}
         onEdit={(key, action) => {
             if (action !== 'remove' || typeof key !== 'string') return
             const next = open.filter(item => item !== key)
@@ -492,9 +495,9 @@ type AuditEntry = {
     action?: string; ids?: number[]; record?: number; role?: number; user?: number
 }
 
-function AuditLog({menus}:{menus:MenuItem[]}) {
-    const [event,setEvent]=useState('')
-    const [actor,setActor]=useState('')
+function AuditLog({menus,user}:{menus:MenuItem[];user:number}) {
+    const [event,setEvent]=useState(resource==='@logins'?'admin.api.login':'')
+    const [actor,setActor]=useState(resource==='@recent'?String(user):'')
     const [page, setPage] = useState<{ items: AuditEntry[]; next: number | null }>()
     const [history, setHistory] = useState<number[]>([])
     const [error, setError] = useState('')
@@ -519,7 +522,7 @@ function AuditLog({menus}:{menus:MenuItem[]}) {
     useEffect(() => { load([]) }, [event,actor])
     return <Card><Space wrap style={{marginBottom:18}}>
         <Segmented disabled={loading} options={[{value:'',label:sections.audit},{value:'admin.api.login',label:ui.logins},{value:'admin.api.logout',label:text.signOut}]} value={event} onChange={setEvent}/>
-        <Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>
+        {resource!=='@recent'&&<Input.Search disabled={loading} allowClear placeholder={moduleText.actor} style={{width:200}} onSearch={v=>setActor(v.trim())}/>}
     </Space>
         {error && <Alert type="error" title={error}/>}
         <Table<AuditEntry> rowKey="id" dataSource={page?.items ?? []} loading={loading} pagination={false}
@@ -658,7 +661,7 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-function Dashboard() {
+function Dashboard({prefs}:{prefs:PreferencesState}) {
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
     const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
@@ -690,42 +693,39 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities);setMetadata(data.permission_labels??{})}).catch(e => setError(e.message))
-        if (resource && !['roles','@members','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !resource.startsWith('@') && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation = (menus ?? []).flatMap(item => {
-        const link={...item,label:menuLabel(item.resource,item.label)}
-        if(item.resource!=='roles' || !abilities?.includes('admin.users.manage'))return [link]
-        const members={...link,resource:'@members',label:sections.members}
-        return abilities.includes('admin.roles.manage') ? [link,members] : [members]
-    })
-    const current = navigation.find(item => item.resource === resource)
-    const link = (item: MenuItem) => ({ key:item.resource,icon:<Icon name={item.resource}/>, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
-    const groups = new Map<string, ReturnType<typeof link>[]>()
-    const items: React.ComponentProps<typeof Menu>['items'] = [{key:'',icon:<Icon name=""/>, label:<a href={pageUrl('')}>{text.home}</a>}]
-    for (const item of navigation) {
-        if (!item.group) { items.push(link(item)); continue }
-        if (!groups.has(item.group)) {
-            const children: ReturnType<typeof link>[] = []
-            groups.set(item.group, children)
-            items.push({key:`group:${item.group}`,icon:<Icon name={item.resource}/>, label:item.group, children})
-        }
-        groups.get(item.group)!.push(link(item))
+    const navigation=navigationFor(menus??[],abilities??[])
+    const current=navigation.find(item=>item.resource===resource)
+    const inspector=inspectors.find(i=>i.resource===resource)
+    const activeGroup=current?.group??text.home
+    const groups=new Map<string,MenuItem[]>([[text.home,[{resource:'',label:nav.consoleLabel}]]])
+    for(const item of navigation){
+        const group=item.group??nav.content
+        if(!groups.has(group))groups.set(group,[])
+        groups.get(group)!.push(item)
     }
-    const sidebar = <>
-        <a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
-        <Menu key={current?.group??'-'} theme="dark" mode="inline" defaultOpenKeys={current?.group?[`group:${current.group}`]:[]} selectedKeys={[resource]} items={items}/>
+    const link=(item:MenuItem)=>({key:item.resource||homeTab,icon:<Icon name={item.resource}/>,label:<a href={pageUrl(item.resource)}>{item.label}</a>})
+    const items=Array.from(groups,([group,children])=>({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,children:children.map(link)}))
+    const mixed=desktop&&prefs.layout==='mixed'
+    const top=desktop&&prefs.layout==='top'
+    const light=prefs.rail==='light'
+    const brand=<a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
+    const sidebar=<>
+        {brand}
+        <Menu key={activeGroup} theme={light?'light':'dark'} mode="inline" defaultOpenKeys={[`group:${activeGroup}`]} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
-    return <Layout className="shell" style={{ minHeight: '100dvh' }}>
-        <Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?72:0} width={232}>
+    return <Layout className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>
+        {!top&&<Layout.Sider className="rail" collapsible trigger={null} collapsed={desktop?compact:true} collapsedWidth={desktop?64:0} width={220}>
             {desktop&&sidebar}
-        </Layout.Sider>
-        {!desktop&&<Drawer className="nav-drawer" open={show} onClose={()=>setShow(false)} placement={document.dir==='rtl'?'right':'left'} size={260} closable={false}>{sidebar}</Drawer>}
+        </Layout.Sider>}
+        {!desktop&&<Drawer className={`nav-drawer ${light?"light-rail":""}`} open={show} onClose={()=>setShow(false)} placement={document.dir==='rtl'?'right':'left'} size={260} closable={false}>{sidebar}</Drawer>}
         <Layout.Content className="workspace">
             <header><div className="crumbs">
-                <Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>
-                <Breadcrumb items={[{title:text.home,href:resource ? pageUrl('') : undefined},
-                ...(current?.group ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/></div>
+                {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
+                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
+                ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
                     <Toolbar navigation={navigation} link={pageUrl} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} localeKey={root.dataset.localeKey??''}/>
                     <Profile user={profile} refresh={fetchAccount} metadata={metadata}/>
@@ -733,36 +733,44 @@ function Dashboard() {
             </header>
             <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user}/>}</div>
             <main className="page-body">
-            {current&&<div className="page-heading"><h1>{current.label}</h1><Button aria-label={text.refresh} title={text.refresh} type="text" icon={<ReloadOutlined/>} onClick={()=>location.reload()}/></div>}
-            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : resource === 'audit' && abilities ?
-                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
-                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
-                resource === 'organization' && abilities ? <Organization request={request}/> :
+            {current && !inspector && !['@preferences','@profile','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
+            {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
+                !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus} reload={loadMenus}/> : <Spin/> :
+                ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request}/> :
+                inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
+                resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
+                resource === '@profile' ? <Profile inline user={profile} refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
-                schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
-                menus ? <Overview name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
+                schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource && resource!=='@overview' ? <Spin/> :
+                menus && abilities ? <Overview statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
         </Layout.Content>
     </Layout>
 }
 
+const primary=root.dataset.primary||'#1677ff'
 function Shell() {
-    const [dark, setDark] = useState(() => {
-        try {
-            const saved = localStorage.getItem('openrust.admin.theme')
-            if (saved) return saved === 'dark'
-        } catch { /* 使用系统主题。 */ }
-        return matchMedia('(prefers-color-scheme: dark)').matches
-    })
-    function toggle() {
-        setDark(!dark)
-        try { localStorage.setItem('openrust.admin.theme', dark ? 'light' : 'dark') } catch { /* 仅当前页面生效。 */ }
-    }
+    const [mode,setMode]=usePreference('theme','system')
+    const [accent,setAccent]=usePreference('accent',primary)
+    const [rail,setRail]=usePreference('rail','dark')
+    const [layout,setLayout]=usePreference('layout','side')
+    const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
+    useEffect(()=>{
+        const media=matchMedia('(prefers-color-scheme: dark)')
+        const apply=()=>setSystemDark(media.matches)
+        media.addEventListener('change',apply)
+        return ()=>media.removeEventListener('change',apply)
+    },[])
+    const dark=mode==='system'?systemDark:mode==='dark'
+    const toggle=()=>setMode(dark?'light':'dark')
+    const prefs={mode,setMode,accent,setAccent,rail,setRail,layout,setLayout}
     return <Appearance.Provider value={{dark, toggle}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token:{colorPrimary:root.dataset.primary||'#087e73',colorLink:root.dataset.primary||'#087e73',borderRadius:7,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
-        components:{Card:{headerHeight:55},Menu:{darkItemBg:'#111e31',darkSubMenuItemBg:'#0b1728',darkItemSelectedBg:root.dataset.primary||'#087e73',darkItemColor:'#bfccdd',itemHeight:44,itemMarginBlock:5}}}}>
-        <App style={{'--accent':root.dataset.primary||'#087e73'} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin/></App>
+        token:{colorPrimary:accent,colorLink:accent,borderRadius:6,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
+        components:{Card:{headerHeight:55},Menu:{darkItemBg:'#001529',darkSubMenuItemBg:'#000c17',darkItemSelectedBg:accent,darkItemColor:'#bfccdd',itemHeight:40,itemMarginBlock:3}}}}>
+        <App style={{'--accent':accent} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin prefs={prefs}/></App>
     </ConfigProvider></Appearance.Provider>
 }
 
