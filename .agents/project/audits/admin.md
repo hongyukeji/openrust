@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S05 后台 SMTP 发件人与试发
+
+`ui_mail` 使用 Settings 管理后台邮件启停、发件地址和名称，可按组或参数恢复。`module_admin::send_admin_mail` 与试发共用宿主命名 `smtp` 邮件器。主机和凭据由部署环境管理。试发要求查看和修改权限，仅接受已保存版本，收件人来自当前身份，复用框架限流及操作审计。未交付短信、模板、签名和多服务商配置，未验外部 SMTP、TLS 及实际收件箱送达。
+
+macOS SQLite：`admin,blog,forum` 配合 `tests/admin_install.py --database-queue --browser --module blog --module forum` 通过，回环 SMTP 收到一封邮件，核对发件地址、名称、主题和收件人；覆盖未保存草稿、禁止指定收件人、撤权、限流、恢复和审计。`admin-api --api-only` 验证禁用返回 409、SMTP 421 返回 502、无投递。module-admin 全特性 34 通过 3 忽略，严格 Clippy、格式、前端和三语检查通过。18889 副本 1440px 保存、390px 试发与恢复、作者 403。18888 备份后部署 `app-BaVbFd_0.js`，核对 34 表仅角色 3 新增邮件查看和更新两项权限。
+
 ## 2026-12-19 U06 自定义所有者策略与启用分组
 
 `Resource::OWNER_SCOPES` 声明 `OwnerScope` 的稳定标识、标签及用户编号子查询。仅接受该资源已登记的策略，保存或替换自定义策略必须提交原快照。已下线的规则不匹配任何人，不自动回退为继承。通过原 `permitted_owners` 查询复用多角色并集、资源范围交集及创建限制；操作日志增加资源和策略标识。博客与论坛显式登记 `custom:group`，共享启用分组不解除作者隔离。

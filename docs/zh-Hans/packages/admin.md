@@ -82,6 +82,10 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
 
+在“邮件与短信”启用后台 SMTP 并保存发件邮箱和名称。先在宿主配置 `mail.mailers.smtp`（`MAIL_HOST`、`MAIL_PORT`、`MAIL_SCHEME` 和凭据），按部署流程刷新配置缓存并重启。此渠道默认关闭，发件人默认取 `mail.from`，不改宿主默认邮件器。后台不接收或返回 SMTP 密码、连接串或主机。
+
+`GET /settings/ui_mail` 需要 `admin.settings.ui_mail.view`，保存、恢复和试发还需要 `admin.settings.ui_mail.update`。按设置协议提交 `values`，例如 `{"enabled":true,"from_address":"team@example.test","from_name":"Editorial"}`。试发时向 `POST /settings/ui_mail/send-test` 只传 `revision`，使用已保存配置和当前登录者的邮箱。每人每分钟最多 3 次请求。204 表示 SMTP 接受了邮件，不保证收件箱送达；409 表示未启用或版本过期，502 或 503 表示投递或配置失败，429 表示限流。业务模块依赖启用 `settings` 的 `module-admin` 后可调用 `module_admin::send_admin_mail(to, subject, body).await?` 发送纯文本邮件。
+
 密码规则用于后台创建用户、内置个人改密及 `admin:user` 新建账号。`GET /me` 返回 `password_min`，现有密码不失效。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。Fortify 或宿主登录、改密及前台注册由对应服务管理。
 
 `GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 默认每页 20 人（`per_page` 可设为 1～100，超出范围返回 422），包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。

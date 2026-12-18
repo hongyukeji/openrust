@@ -49,7 +49,7 @@
       {"id": "S02", "keys": ["settings"], "name": ["后台外观", "後台外觀", "Appearance"], "kind": "settings", "fields": ["后台名称", "Logo", "品牌色", "登录背景", "水印", "默认布局"], "filters": ["登录页", "工作区"], "actions": ["实时预览", "发布", "还原"]},
       {"id": "S03", "keys": ["@security","security-settings"], "name": ["注册与安全", "註冊與安全", "Registration & security"], "kind": "settings", "fields": ["注册开关", "登录标识", "验证码", "限流", "密码策略", "会话期限", "维护模式"], "filters": ["注册", "登录", "安全", "维护"], "actions": ["保存前显示影响"]},
       {"id": "S04", "keys": ["@uploads","storage-settings"], "name": ["上传与存储", "上傳與儲存", "Storage"], "kind": "settings", "fields": ["磁盘", "路径", "允许类型", "大小", "访问级别", "端点", "桶", "密钥"], "filters": ["本地", "S3 兼容"], "actions": ["测试读写", "保存"]},
-      {"id": "S05", "keys": ["message-settings"], "name": ["邮件与短信", "郵件與簡訊", "Mail & SMS"], "kind": "settings", "fields": ["渠道", "主机", "端口", "发件人", "签名", "模板", "凭据"], "filters": ["邮件", "短信", "服务商"], "actions": ["测试发送", "启停", "保存"]},
+      {"id": "S05", "keys": ["@mail","message-settings"], "name": ["邮件与短信", "郵件與簡訊", "Mail & SMS"], "kind": "settings", "fields": ["渠道", "主机", "端口", "发件人", "签名", "模板", "凭据"], "filters": ["邮件", "短信", "服务商"], "actions": ["测试发送", "启停", "保存"]},
       {"id": "S06", "keys": ["@parameters","parameters"], "name": ["参数配置", "參數設定", "Parameters"], "kind": "settings", "fields": ["键", "名称", "类型", "值", "默认值", "说明", "作用域"], "filters": ["分组", "关键词", "是否覆盖"], "actions": ["修改", "重置", "对比"]}
     ]},
     {"name": ["数据字典", "資料字典", "Dictionaries"], "pages": [

@@ -151,7 +151,7 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
         .unwrap()
         .assert_json_path(
             "data",
-            json!([{"group":"ui_brand","label":"后台外观","editable":true},{"group":"ui_security","label":"注册与安全","editable":true},{"group":"ui_uploads","label":"上传与存储","editable":true},{"group":"website","label":"网站设置","editable":true}]),
+            json!([{"group":"ui_brand","label":"后台外观","editable":true},{"group":"ui_mail","label":"邮件与短信","editable":true},{"group":"ui_security","label":"注册与安全","editable":true},{"group":"ui_uploads","label":"上传与存储","editable":true},{"group":"website","label":"网站设置","editable":true}]),
         );
     app.call(admin.request("GET", path, json!({})))
         .await

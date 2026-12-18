@@ -68,7 +68,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@mail':'settings','@parameters':'settings','@uploads':'settings','@security':'settings','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
@@ -83,11 +83,12 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         if(item.personal||key==='notifications'){
             list.push({...item,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
         } else if(key==='settings'){
+            if(abilities.includes('admin.settings.ui_mail.view'))add('@mail',language==='zh-Hans'?'邮件与短信':language==='zh-Hant'?'郵件與簡訊':'Mail & SMS')
             add('@parameters',language==='zh-Hans'?'参数配置':language==='zh-Hant'?'參數設定':'Parameters')
             if(abilities.includes('admin.settings.ui_uploads.view'))add('@uploads',language==='zh-Hans'?'上传与存储':language==='zh-Hant'?'上傳與儲存':'Storage')
             if(abilities.includes('admin.settings.ui_security.view'))add('@security',language==='zh-Hans'?'注册与安全':language==='zh-Hant'?'註冊與安全':'Registration & security')
             if(abilities.includes('admin.settings.website.view'))add('@website',language==='zh-Hans'?'网站设置':language==='zh-Hant'?'網站設定':'Website')
-            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&a!=='admin.settings.website.view'&&a!=='admin.settings.ui_security.view'&&a!=='admin.settings.ui_uploads.view'))add(key,label===sections.settings?settings:label)
+            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&a!=='admin.settings.website.view'&&a!=='admin.settings.ui_security.view'&&a!=='admin.settings.ui_uploads.view'&&a!=='admin.settings.ui_mail.view'))add(key,label===sections.settings?settings:label)
         } else if(key==='roles'){
             if(abilities.includes('admin.users.manage')){
                 add('@members',userManagement)

@@ -9,6 +9,10 @@ use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
 #[cfg(feature = "settings")]
+mod mail;
+#[cfg(feature = "settings")]
+pub use mail::send_admin_mail;
+#[cfg(feature = "settings")]
 mod website;
 #[cfg(feature = "settings")]
 pub use website::Website;

@@ -82,6 +82,7 @@ pub(super) async fn boot(
     if app.container().bound::<SettingsManager>() {
         SettingsServiceProvider::register_settings::<crate::uploads::Uploads>(app).await?;
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
+        SettingsServiceProvider::register_settings::<crate::mail::Channel>(app).await?;
         SettingsServiceProvider::register_settings::<openrust_admin::security::Security>(app)
             .await?;
         SettingsServiceProvider::register_settings::<crate::Website>(app).await?;
@@ -93,6 +94,11 @@ pub(super) fn register_brand(router: &mut Router) -> Result<(), RoutingError> {
     if App::get_container()?.bound::<Settings<Brand>>() {
         register_settings::<crate::uploads::Uploads>(router)?;
         register_settings::<Brand>(router)?;
+        register_settings::<crate::mail::Channel>(router)?;
+        router.group_with(openrust_admin::panel::api_group(), |router| {
+            crate::mail::routes(router);
+            Ok(())
+        })?;
         register_settings::<openrust_admin::security::Security>(router)?;
         register_settings::<crate::Website>(router)?;
     }

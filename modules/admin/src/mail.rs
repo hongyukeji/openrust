@@ -1,0 +1,137 @@
+//! 后台邮件复用宿主命名邮件器。凭据和网络目的地只由宿主配置。
+use openrust::{
+    auth::Auth,
+    database::Value,
+    http::{HttpError, HttpFuture, Request, Response},
+    mail::Message,
+    routing::Router,
+    support::facades::{App, Config, Mail},
+};
+use openrust_admin::{Field, FieldType, SettingsPage};
+use openrust_settings::{Settings, SettingsError, SettingsGroup, SettingsResult};
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct Channel {
+    enabled: bool,
+    from_address: String,
+    from_name: String,
+}
+
+impl SettingsGroup for Channel {
+    fn group() -> &'static str {
+        "ui_mail"
+    }
+    fn defaults(config: &dyn openrust::contracts::config::Repository) -> SettingsResult<Self> {
+        let sender = config.get("mail.from").unwrap_or_default();
+        Ok(Self {
+            enabled: false,
+            from_address: sender["address"].as_str().unwrap_or_default().into(),
+            from_name: sender["name"].as_str().unwrap_or_default().into(),
+        })
+    }
+    fn validate(&self) -> SettingsResult<()> {
+        if self.enabled
+            && (self.from_address.is_empty()
+                || self.from_name.trim().is_empty()
+                || self.from_name.chars().any(char::is_control)
+                || self.from_address.chars().any(char::is_control))
+        {
+            return Err(SettingsError::InvalidValue);
+        }
+        Ok(())
+    }
+}
+
+impl SettingsPage for Channel {
+    const LABEL: &'static str = "邮件与短信";
+    const PARAMETER_SCOPE: Option<&'static str> = Some("后台 SMTP 邮件，不改变宿主默认邮件器");
+    const RESETTABLE: bool = true;
+    const FIELDS: &'static [Field] = &[
+        Field::new("enabled", "启用后台邮件")
+            .kind(FieldType::Boolean)
+            .writable("required|boolean"),
+        Field::new("from_address", "发件邮箱").writable("required|string|email|max:254"),
+        Field::new("from_name", "发件人名称").writable("required|string|max:100"),
+    ];
+}
+
+pub(super) fn routes(router: &mut Router) {
+    router
+        .post("/settings/ui_mail/send-test", send_test)
+        .name("admin.api.settings.ui_mail.send_test")
+        .can("admin.settings.ui_mail.view", &[])
+        .can("admin.settings.ui_mail.update", &[])
+        .middleware_name("throttle:3,1,admin-mail-test");
+}
+
+impl Channel {
+    async fn send(&self, to: &str, subject: &str, body: &str) -> Result<(), HttpError> {
+        if !self.enabled {
+            return Err(openrust::abort_with(409, "请先启用后台邮件并保存").into());
+        }
+        let config = Config::get("mail.mailers.smtp")?.unwrap_or_default();
+        if config["transport"] != "smtp"
+            || config["url"].as_str().is_some_and(|url| {
+                !url.is_empty() && !url.starts_with("smtp://") && !url.starts_with("smtps://")
+            })
+        {
+            return Err(openrust::abort_with(503, "宿主未配置 SMTP 邮件器").into());
+        }
+        let mailer = Mail::mailer(Some("smtp"))
+            .map_err(|_| openrust::abort_with(503, "SMTP 邮件器配置不可用"))?;
+        let message = Message::new()
+            .from((self.from_address.clone(), self.from_name.clone()))
+            .to(to.to_owned())
+            .subject(subject)
+            .text(body.to_owned());
+        if !matches!(mailer.send_now(&message).await, Ok(Some(_))) {
+            return Err(
+                openrust::abort_with(502, "邮件未确认投递，请检查 SMTP 配置及收件地址").into(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// 使用已保存的后台发件人和启停策略，同步提交纯文本邮件至宿主 SMTP。
+pub async fn send_admin_mail(to: &str, subject: &str, body: &str) -> Result<(), HttpError> {
+    App::make::<Settings<Channel>>()
+        .await?
+        .get()
+        .await
+        .send(to, subject, body)
+        .await
+}
+
+fn send_test(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let input = request
+            .json_field(None)
+            .await?
+            .ok_or_else(|| openrust::abort(422))?;
+        if !input
+            .as_object()
+            .is_some_and(|m| m.len() == 1 && m.contains_key("revision"))
+        {
+            return Err(openrust::abort(422).into());
+        }
+        let settings = App::make::<Settings<Channel>>().await?;
+        if input["revision"] != serde_json::json!(settings.revision().await) {
+            return Err(openrust::abort_with(409, "邮件设置已变更，请刷新后重试").into());
+        }
+        let user = Auth::user(request).await?.ok_or(HttpError::NotFound)?;
+        let Some(Value::Text(email)) = user.get_auth_attribute("email")? else {
+            return Err(openrust::abort_with(422, "当前账号缺少收件邮箱").into());
+        };
+        settings
+            .get()
+            .await
+            .send(
+                &email,
+                "OpenRust Admin SMTP",
+                "这是一封后台邮件渠道测试邮件，无需回复。",
+            )
+            .await?;
+        Ok(Response::no_content())
+    })
+}

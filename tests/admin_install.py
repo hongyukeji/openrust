@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+from email import message_from_bytes, policy as email_policy
 from contextlib import closing
 import hashlib
 import http.cookiejar
@@ -14,6 +15,7 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -115,6 +117,14 @@ def create_admin(binary, root, env):
 
 
 def run(root, args):
+    from fortify_install import MailServer, Smtp
+    class Channel(Smtp):
+        def handle(self):
+            if args.api_only:
+                self.wfile.write(b'421 fixture unavailable\r\n')
+            else:
+                super().handle()
+
     binary = root / args.binary.name
     shutil.copy2(args.binary, binary)
     db = root / 'app.sqlite'
@@ -135,6 +145,13 @@ def run(root, args):
         env['APP_DISABLED_RUNNERS'] = 'queue,schedule'
     if args.inertia_build:
         shutil.copytree(args.inertia_build, root / 'public/build')
+
+    smtp=MailServer(('127.0.0.1',0),Channel)
+    smtp.messages=[]
+    env.update(MAIL_MAILER='log',MAIL_HOST='127.0.0.1',MAIL_PORT=str(smtp.server_address[1]),MAIL_SCHEME='smtp',
+               MAIL_FROM_ADDRESS='default@example.test',MAIL_FROM_NAME='Host')
+    for key in ('MAIL_URL','MAIL_USERNAME','MAIL_PASSWORD'):
+        env.pop(key,None)
 
     def artisan(*command):
         subprocess.run([binary, 'artisan', *command], cwd=root, env=env, check=True, timeout=30)
@@ -170,6 +187,7 @@ def run(root, args):
 
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
     server = subprocess.Popen([binary], cwd=root, env=env, creationflags=flags)
+    threading.Thread(target=smtp.serve_forever,daemon=True).start()
     try:
         for _ in range(100):
             try:
@@ -227,6 +245,7 @@ def run(root, args):
         assert pages['S01']['target']=='@website'
         assert pages['S03']['target']=='@security'
         assert pages['S04']['target']=='@uploads'
+        assert pages['S05']['target']=='@mail'
         assert pages['S06']['target']=='@parameters'
         assert [pages[k]['target'] for k in ('S07','S08')]==['@dictionary-types','@dictionary-items']
         dictionaries=api+'dashboard/dictionaries'
@@ -494,6 +513,29 @@ def run(root, args):
         if not args.api_only:
             assert '研发 &lt;后台&gt;' not in request('/admin').decode()
         security=api+'settings/ui_security'
+        mail=api+'settings/ui_mail'
+        send=mail+'/send-test'
+        mail_data=json.loads(request(mail))['data']
+        assert mail_data['values']==dict(enabled=False,from_address='default@example.test',from_name='Host')
+        if args.api_only:
+            request(send,409,dict(revision=mail_data['revision']),token)
+        else:
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_mail.update'")
+            request(send,403,dict(revision=mail_data['revision']),token)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,'admin.settings.ui_mail.update')",(admin_role,))
+        for invalid in [dict(from_address='invalid'),dict(password='not-allowed'),dict(host='not-allowed')]:
+            request(mail,422,dict(snapshot(mail_data),values=invalid),token,'PATCH')
+        sender=dict(enabled=True,from_name='Editorial',from_address='team@example.test')
+        request(mail,204,dict(snapshot(mail_data),values=sender),token,'PATCH')
+        saved_mail=json.loads(request(mail))['data']
+        assert saved_mail['values']==sender
+        test_message=dict(revision=saved_mail['revision'])
+        request(send,422,dict(test_message,to='reader@example.test'),token)
+        assert not smtp.messages
+        if not args.browser:
+            request(send,502 if args.api_only else 204,test_message,token)
         defaults=json.loads(request(security))['data']['values']
         assert defaults==dict(password_min=12,attempts=5,decay_seconds=60)
         first=json.loads(request(security))['data']
@@ -706,6 +748,16 @@ def run(root, args):
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
                 expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
+                page.goto(base+'/admin?tab=page-S05')
+                expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
+                page.locator('.mail-settings #from_name').fill('Draft')
+                expect(page.get_by_role('button',name='Send test email')).to_be_disabled()
+                page.get_by_role('button',name='Discard changes').click()
+                page.get_by_role('button',name='Send test email').click()
+                with page.expect_response(lambda r:r.url.endswith('/send-test')) as sent:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert sent.value.status==204,sent.value.text()
+                expect(page.locator('.ant-message-success')).to_contain_text('SMTP accepted')
                 page.goto(base+'/admin?tab=page-S06')
                 page.locator('.parameters .ant-select').first.click()
                 page.locator('.ant-select-item-option').filter(has_text='ui_security').click()
@@ -803,6 +855,21 @@ def run(root, args):
                 connection.execute('DELETE FROM admin_role_permissions WHERE ability=?',(f'admin.{kind}.control',))
             request(endpoint)
             request(endpoint + '/pause',403,{},login['csrf_token'])
+        request(send,429,test_message,token)
+        if args.api_only:
+            assert not smtp.messages
+        else:
+            assert len(smtp.messages)==1
+            letter=message_from_bytes(smtp.messages[0],policy=email_policy.default)
+            assert letter['To'].addresses[0].addr_spec=='admin@example.test'
+            assert letter['From'].addresses[0].addr_spec=='team@example.test'
+            assert letter['From'].addresses[0].display_name=='Editorial'
+            assert letter['Subject']=='OpenRust Admin SMTP'
+        sent_log=json.loads(request(api+'audit?event=admin.api.settings.ui_mail.send_test'))['data']['items']
+        assert any(r['status']==(502 if args.api_only else 204) for r in sent_log)
+        assert 'example.test' not in json.dumps(sent_log)
+        request(mail+'/reset',204,snapshot(saved_mail),token)
+        assert json.loads(request(mail))['data']['values']==mail_data['values']
         menus = {entry['resource'] for entry in json.loads(request(api+'menus'))['data']}
         for module, resource, extra in [('blog','blog-articles',{'summary':'简述'}),('forum','forum-topics',{'kind':'discussion'})]:
             path = api + resource
@@ -1003,6 +1070,8 @@ def run(root, args):
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.website.update'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_security.update'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_uploads.update'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_mail.update'")
+        request(mail,403,dict(snapshot(saved_mail),values=sender),token,'PATCH')
         request(uploads+'/test',403,draft,login['csrf_token'])
         request(uploads,403,draft,login['csrf_token'],'PATCH')
         current_policy=json.loads(request(security))['data']['values']
@@ -1023,6 +1092,8 @@ def run(root, args):
         request(api + 'logout', 204, {}, login['csrf_token'])
         request(api + 'me', 401)
     finally:
+        smtp.shutdown()
+        smtp.server_close()
         if server.poll() is None:
             server.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGINT)
             server.wait(timeout=15)

@@ -585,6 +585,10 @@ type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;pub
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
+const [testMail,mailHint,accepted,mailConfirm]=language==='zh-Hans'?
+    ['发送测试邮件','使用宿主 smtp 邮件器。主机、端口及凭据由部署环境管理。启用并保存后可向当前账号邮箱发送测试，每分钟最多 3 次。','SMTP 已接受邮件，请检查收件箱。','使用已保存的发件人向我的账号邮箱发送测试邮件？']:language==='zh-Hant'?
+    ['傳送測試郵件','使用宿主 smtp 郵件器。主機、連接埠和憑證由部署環境管理。啟用並儲存後可向目前帳號信箱傳送測試，每分鐘最多 3 次。','SMTP 已接受郵件，請檢查收件匣。','使用已儲存的寄件人向我的帳號信箱傳送測試郵件？']:
+    ['Send test email','Uses the host smtp mailer. Host, port and credentials are managed at deployment. Enable and save before testing with your account email. Up to 3 attempts per minute.','SMTP accepted the message. Check your inbox.','Send a test email to my account using the saved sender?']
 function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     const [form] = Form.useForm<SettingsValues>()
     const draft=Form.useWatch([],form) as SettingsValues|undefined
@@ -604,6 +608,12 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         finally { setBusy(false) }
     }
     useEffect(() => { load() }, [group])
+    async function sendMail(){
+        if(!editable||busy||!page)return
+        setBusy(true);setError('')
+        try{await request(`${path}/send-test`,'POST',{revision:page.revision});message.success(accepted)}
+        catch(e){setError((e as Error).message)}finally{setBusy(false)}
+    }
     async function save(values:SettingsValues,reset=false,test=false) {
         if (!page || !editable || busy) return
         const changes = Object.fromEntries(Object.entries(values).filter(([key,value]) => value !== page.values[key]))
@@ -627,6 +637,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
+            {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
             {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`local · admin/${draft?.directory??page.values.directory}/…`} description={storageText[2]}/>}
             {group==='ui_security'&&page&&<SecurityImpact values={draft??page.values}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
@@ -634,6 +645,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
             {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(f))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
+                {group==='ui_mail'&&<Popconfirm title={mailConfirm} onConfirm={sendMail}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{testMail}</Button></Popconfirm>}
                 <Button onClick={()=>form.setFieldsValue(page.values)}>{discard}</Button>
                 {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
             </Space>}
@@ -746,7 +758,7 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
     </>
 }
 
-function Settings({website=false,security=false,uploads=false,parameters=false,abilities}:{parameters?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
+function Settings({website=false,security=false,uploads=false,parameters=false,mail=false,abilities}:{mail?:boolean;parameters?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
@@ -759,7 +771,9 @@ function Settings({website=false,security=false,uploads=false,parameters=false,a
     if(security)return policy?<Card className="security-settings"><SettingsForm {...policy}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const storage=groups.find(g=>g.group==='ui_uploads')
     if(uploads)return storage?<Card className="upload-settings"><SettingsForm {...storage}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
-    const others=groups.filter(g=>g.group!=='website'&&g.group!=='ui_security'&&g.group!=='ui_uploads')
+    const channel=groups.find(g=>g.group==='ui_mail')
+    if(mail)return channel?<Card className="mail-settings"><SettingsForm {...channel}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    const others=groups.filter(g=>!['website','ui_security','ui_uploads','ui_mail'].includes(g.group))
     if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
     return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
@@ -1201,7 +1215,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@mail' ? <Settings mail/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
