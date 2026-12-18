@@ -933,6 +933,74 @@ async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
 }
 
 #[tokio::test]
+async fn native_replaced_clients_and_stray_allowlists_are_isolated_between_applications() {
+    use openrust::{foundation::Application, http::client};
+
+    let (origin, task) = serve(Router::new().route(
+        "/agent",
+        get(|headers: HeaderMap| async move { headers["user-agent"].to_str().unwrap().to_owned() }),
+    ))
+    .await;
+    let endpoint = format!("{origin}/agent");
+    let make_app = |agent: &'static str| {
+        let root = tempfile::tempdir().unwrap();
+        let app = Application::configure_at(root.path().to_owned())
+            .with_services(move |services| {
+                services.instance(client::Client::new().user_agent(agent));
+            })
+            .create();
+        (root, app)
+    };
+    let (_left_root, mut left) = make_app("left-agent");
+    let (_right_root, mut right) = make_app("right-agent");
+    left.boot().await.unwrap();
+    right.boot().await.unwrap();
+    let url = "https://fixture.test/state";
+    tokio::join!(
+        left.scope(async {
+            let fake = client::fake()
+                .with("fixture.test/*", 204)
+                .prevent_stray_requests()
+                .allow_stray_requests([endpoint.clone()]);
+            assert_eq!(
+                client::get(url).await.unwrap().status(),
+                StatusCode::NO_CONTENT
+            );
+            assert_eq!(
+                client::get(&endpoint)
+                    .header("user-agent", "request-agent")
+                    .await
+                    .unwrap()
+                    .body()
+                    .unwrap(),
+                "request-agent"
+            );
+            assert_eq!(
+                client::get(&endpoint).await.unwrap().body().unwrap(),
+                "left-agent"
+            );
+            fake.assert_sent(|request| {
+                request.url() == url && request.header("user-agent") == Some("left-agent")
+            });
+        }),
+        right.scope(async {
+            let fake = client::fake()
+                .with("fixture.test/*", 201)
+                .prevent_stray_requests();
+            assert_eq!(
+                client::get(url).await.unwrap().status(),
+                StatusCode::CREATED
+            );
+            assert!(client::get(&endpoint).await.unwrap_err().is_stray());
+            fake.assert_sent(|request| {
+                request.url() == url && request.header("user-agent") == Some("right-agent")
+            });
+        })
+    );
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_upload_fakes_read_relative_files_and_provider_redirects_stop_at_the_first_hop() {
     use openrust::{foundation::Application, http::client};
     let root = tempfile::tempdir().unwrap();

@@ -408,8 +408,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：运行 native_status_error_limits_the_preview_and_preserves_the_response，验证状态错误迁移及受影响扩展。
 - [ ] LR-04：运行 native_decode_errors_keep_status_and_source_without_exposing_secrets，核对翻译扩展和观测错误分类。
 - [x] LR-04 验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。[记录](audits/06-04/README.md)
-- [ ] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行、跨应用隔离和扩展中间件类型迁移。
-- [ ] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。
+- [x] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行和跨应用隔离。[记录](audits/06-04/README.md)
+- [ ] LR-04：验收 HTTP 扩展消费者的中间件类型迁移。
+- [x] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。[记录](audits/06-04/README.md)
 - [x] LR-04 实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。[记录](audits/06-04/README.md)
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
 - [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)
