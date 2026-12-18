@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Alert, App, Breadcrumb, Button, Card, ConfigProvider, Descriptions, Drawer, Form, Input, InputNumber, Layout, Menu, Popconfirm, Select, Space, Spin, Statistic, Switch, Table, Tabs, Tag, Typography, theme } from 'antd'
-import { notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
+import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
 import { Roles } from './roles'
@@ -17,7 +17,7 @@ type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: 
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 const resource = root.dataset.resource!
-type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; challenge?: string }
+type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; challenge?: string }
 let csrf = ''
 
 class RequestError extends Error {
@@ -296,6 +296,8 @@ function Admin() {
     }
     useEffect(() => { refresh().catch(e => setError(e.message)) }, [])
     if (session?.allowed) return <Dashboard/>
+    const identifiers = session?.login_fields ?? ['email']
+    const field = identifiers.length === 1 ? identifiers[0] : 'login'
     async function login(values: Record<string, string>) {
         setBusy(true)
         setError('')
@@ -326,7 +328,9 @@ function Admin() {
                         {recovery ? text.code : text.recovery}
                     </Button>
                 </> : <>
-                    <Form.Item name="email" label={text.email} rules={[{ required: true, type: 'email' }]}><Input dir="ltr" autoComplete="username"/></Form.Item>
+                    <Form.Item name={field} label={loginLabel(identifiers)} rules={[{ required: true, whitespace: true, type: field === 'email' ? 'email' : 'string' }]}>
+                        <Input dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username"/>
+                    </Form.Item>
                     <Form.Item name="password" label={text.password} rules={[{ required: true }]}><Input.Password autoComplete="current-password"/></Form.Item>
                 </>}
                 <Button block loading={busy} type="primary" htmlType="submit">{challenge ? text.verify : text.signIn}</Button>

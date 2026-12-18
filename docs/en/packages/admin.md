@@ -23,6 +23,12 @@ Run `./artisan admin:user` in a terminal to enter an existing user ID and confir
 
 Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.
 
+## Sign in with a username, phone number or email {#login-fields}
+
+The default users table supports email sign-in. If your application has unique `users.username` and `users.phone` text columns, add `"login_fields": ["email", "username", "phone"]` to the `admin` configuration in `config/mod.rs`, rebuild and refresh cached configuration. Enable only existing sign-in fields managed by your application. Use the phone number as stored, together with a password. The editable display name `name` is not a sign-in field.
+
+For direct sign-in, `GET /session` lists the available identifiers in `data.login_fields`. Send `{"login":"admin","password":"…"}` to `POST /login`, or keep sending `email` and `password`. Email remains available. An identifier matching multiple users returns 401. All identifiers for one account share the failed password attempt limit.
+
 ## Sign in with Fortify {#fortify}
 
 When Fortify is enabled, the dashboard uses the host application's login flow. If you have two-factor authentication enabled, enter your password and then use an authenticator code or a single-use recovery code.

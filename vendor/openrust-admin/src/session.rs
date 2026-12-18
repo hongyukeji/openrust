@@ -4,7 +4,7 @@ use openrust::{
     database::Value,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError},
-    support::facades::{Config, Facade, Gate, Url},
+    support::facades::{Config, Db, Facade, Gate, Url},
 };
 use serde_json::json;
 
@@ -23,12 +23,32 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
     })
 }
 
+fn login_fields() -> Result<Vec<&'static str>, HttpError> {
+    let configured = Config::get("admin.login_fields")?.unwrap_or_default();
+    let mut fields = vec!["email"];
+    for field in ["username", "phone"] {
+        if configured
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item == field))
+        {
+            fields.push(field);
+        }
+    }
+    Ok(fields)
+}
+
 fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let authenticated = Auth::user(request).await?.is_some();
         let allowed = authenticated && Gate::allows(request, "admin.access", &[]).await?;
+        let login = Url::route("login.store", &[], false).ok();
+        let fields = if login.is_some() {
+            vec![Config::string_or("fortify.username", "email")]
+        } else {
+            login_fields()?.into_iter().map(str::to_owned).collect()
+        };
         let data = json!({"authenticated":authenticated,"allowed":allowed,"csrf_token":request.session().map_err(AuthError::from)?.token(),
-            "login":Url::route("login.store",&[],false).ok(),
+            "login":login,"login_fields":fields,
             "challenge":Url::route("two-factor.login.store",&[],false).ok()});
         Ok(Response::json(StatusCode::OK, ApiResult::success(data))?
             .with_header("cache-control", "private, no-store"))
@@ -47,7 +67,9 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(openrust::abort(409).into());
         }
         let body = request.json_field(None).await?.unwrap_or_default();
-        let email = body["email"]
+        let identifier = body
+            .get("login")
+            .unwrap_or(&body["email"])
             .as_str()
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 254)
@@ -56,8 +78,23 @@ fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .ok_or_else(|| openrust::abort(422))?;
+        let fields = login_fields()?;
+        // 始终交给宿主 Guard 校验密码；同一账号的多个入口共享失败次数。
+        let email = if fields.len() > 1 {
+            let mut query = Db::table("users")?.r#where("email", "=", identifier.to_owned());
+            for field in &fields[1..] {
+                query = query.or_where(field, "=", identifier.to_owned());
+            }
+            let mut matches = query.limit(2).pluck::<String>("email").await?;
+            if matches.len() != 1 {
+                return Err(openrust::auth::unauthenticated().into());
+            }
+            matches.remove(0)
+        } else {
+            identifier.to_owned()
+        };
         let key = format!("admin:{}:{}", request.ip(), email.to_lowercase());
-        let credentials = Credentials::new([("email", Value::Text(email.into()))], password);
+        let credentials = Credentials::new([("email", Value::Text(email))], password);
         if !Auth::session_guard(request, None)?
             .attempt_throttled(&credentials, false, &key, 5, 60)
             .await?

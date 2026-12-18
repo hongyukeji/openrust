@@ -2,6 +2,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## ADMIN-01 多标识登录复验
+
+`cargo test -q --locked -p openrust-admin --test session --features excel,settings,activitylog` 与追加 `--no-default-features` 各通过 13 项，跳过 2 项手工预览。新增回归覆盖默认邮箱、配置白名单、错误密码、普通用户、三种标识映射到同一账号，以及一个账号的手机号与另一个账号的用户名冲突时返回 401。扩展组合严格 Clippy 通过。
+
+验收站宿主为 `users` 添加独立且唯一的 `username`、`phone` 文本列，设置 `admin.login_fields`。macOS SQLite 上运行完整后台，使用 Playwright Chromium 对同一管理员逐次以用户名、手机号、邮箱登录，另验作者用户名、编辑手机号，均返回 200 并显示退出入口。独立客户端按原 `email` 字段登录后退出，`me` 返回 401；无准入角色的用户名登录返回 403，再查 `me` 仍为 401。在独立文件缓存和临时数据库中轮换三种标识共输错五次密码，再用原邮箱字段及正确密码返回 429。未把可修改的显示名作为账号。三语正文、前端生产构建和工作区格式检查通过。
+
 ## ADMIN-10 首版验收结论
 
 2026-12-18 按专项计划的退出条件复核。ADMIN-00 的 11 项原型检查、ADMIN-01～02 的安装与准入、ADMIN-03～05 的生成资源与客户端、ADMIN-06～07 的可选模块与数据范围、ADMIN-08～09 的组织范围与应用定制均有下文实测。ADMIN-10 汇总三平台双模式、三库、升级、文档、性能与浏览器证据。Windows 和 Linux 验证 `7bd47413a`，后续列表和翻译的嵌入制品在 macOS 重编复验。没有发布远程版本。

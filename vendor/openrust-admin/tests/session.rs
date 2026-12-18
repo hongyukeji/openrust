@@ -547,6 +547,70 @@ async fn audit_is_scoped_paginated_and_does_not_change_write_results() {
 }
 
 #[tokio::test]
+async fn login_resolves_enabled_identifiers_and_rejects_ambiguous_accounts() {
+    let mut app = application().await;
+    let session = app.get("/api/admin/v1/session").await.unwrap();
+    session.assert_json_path("data.login_fields", json!(["email"]));
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for sql in [
+        "ALTER TABLE users ADD COLUMN username TEXT",
+        "ALTER TABLE users ADD COLUMN phone TEXT",
+        "UPDATE users SET username='root',phone='13800000001' WHERE id=1",
+        "INSERT INTO users(id,email,username,phone,password) SELECT 2,'reader@example.test','reader','13800000002',password FROM users WHERE id=1",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    app.app()
+        .make::<dyn openrust::contracts::config::Repository>()
+        .await
+        .unwrap()
+        .set("admin.login_fields", json!(["username", "phone", "name"]))
+        .unwrap();
+    for (login, password, status) in [
+        ("root", "wrong", 401),
+        ("用户", "session-fixture", 401),
+        ("reader", "session-fixture", 403),
+        (" root ", "session-fixture", 200),
+        ("13800000001", "session-fixture", 200),
+        ("admin@example.test", "session-fixture", 200),
+    ] {
+        let session = app.get("/api/admin/v1/session").await.unwrap();
+        session.assert_json_path("data.login_fields", json!(["email", "username", "phone"]));
+        let guest = Client::from(&session);
+        let result = app
+            .call(guest.request("POST", "login", json!({"login":login,"password":password})))
+            .await
+            .unwrap();
+        result.assert_status(status);
+        if status == 200 {
+            let user = Client::from(&result);
+            app.call(user.request("GET", "me", json!({})))
+                .await
+                .unwrap()
+                .assert_json_path("data.id", 1);
+        }
+    }
+    db.statement("UPDATE users SET username='13800000001' WHERE id=2", &[])
+        .await
+        .unwrap();
+    let guest = Client::from(&app.get("/api/admin/v1/session").await.unwrap());
+    app.call(guest.request(
+        "POST",
+        "login",
+        json!({"login":"13800000001","password":"session-fixture"}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(401);
+}
+
+#[tokio::test]
 async fn host_profile_management_disables_direct_updates() {
     let mut app = application().await;
     let admin = Client::login(&mut app, "admin@example.test").await;

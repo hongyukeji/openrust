@@ -49,6 +49,19 @@ const labels: Record<Language,Labels> = {
 const [email,password,signIn,signOut,verify,code,recovery,retry,denied,home,profile,dark,light,overview,refresh,monitoring] = labels[language]
 export const text = {email,password,signIn,signOut,verify,code,recovery,retry,denied,home,profile,dark,light,overview,refresh,monitoring}
 
+const identifiers: Record<Language, [username:string, phone:string]> = {
+    en:['Username','Phone number'], 'zh-Hans':['用户名','手机号'], 'zh-Hant':['使用者名稱','手機號碼'],
+    ja:['ユーザー名','電話番号'], ko:['사용자 이름','전화번호'], fr:['Nom d’utilisateur','Téléphone'],
+    de:['Benutzername','Telefonnummer'], es:['Usuario','Teléfono'], pt:['Utilizador','Telefone'],
+    it:['Nome utente','Telefono'], ru:['Имя пользователя','Телефон'], ar:['اسم المستخدم','رقم الهاتف'],
+    hi:['उपयोगकर्ता नाम','फ़ोन नंबर'], id:['Nama pengguna','Nomor telepon'], vi:['Tên đăng nhập','Số điện thoại'],
+    th:['ชื่อผู้ใช้','หมายเลขโทรศัพท์'], tr:['Kullanıcı adı','Telefon numarası'], nl:['Gebruikersnaam','Telefoonnummer'],
+}
+export function loginLabel(fields:string[]) {
+    const [username,phone] = identifiers[language]
+    return fields.map(field => field === 'email' ? email : field === 'username' ? username : field === 'phone' ? phone : field).join(' / ')
+}
+
 type MenuLabels = [roles:string,members:string,menus:string,media:string,organization:string,audit:string,notifications:string,settings:string]
 const menus: Record<Language,MenuLabels> = {
     en:['Roles','Members','Menus','Media','Departments and positions','Activity log','Notifications','Settings'],
