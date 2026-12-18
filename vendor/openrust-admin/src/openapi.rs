@@ -70,6 +70,9 @@ pub(super) fn fields<R: Resource>(selection: Vec<&Field>, write: bool, patch: bo
         schema["properties"][f.name] = json!({"type":kind,"title":f.label});
         if write {
             choices(f, &mut schema["properties"][f.name]);
+            if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == f.name) {
+                schema["properties"][f.name]["x-admin-dictionary"] = json!(code);
+            }
         }
         if R::BELONGS_TO.iter().any(|r| r.field == f.name) {
             schema["properties"][f.name]["type"] = json!(["string", "null"]);

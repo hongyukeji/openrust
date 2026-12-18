@@ -1,5 +1,6 @@
 import { MenuEditor } from './menu-editor'
 import { UserGroups } from './groups'
+import { Dictionaries } from './dictionaries'
 import { DataScopes } from './scopes'
 import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
 import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
@@ -23,7 +24,7 @@ import { treeText, categoryText } from './languages'
 import { TreeSelect } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
-type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
+type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type Schema = {
     category_tree?:boolean
     form?: {required?:string[];properties:Record<string,{maxLength?:number}>}
@@ -74,7 +75,7 @@ async function downloadSheet(path:string,name:string,body?:unknown){
 function fieldInput(f: Field, form?:Schema['form']) {
     const max = form?.properties[f.name]?.maxLength
     return <Form.Item key={f.name} name={f.name} label={f.label} required={form?.required?.includes(f.name)} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
-        {f.options ? <Select options={f.options.map(([value,label]) => ({value,label}))}/> :
+        {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
          f.kind === 'textarea' ? <Editor max={max}/> :
          f.kind === 'integer' ? <InputNumber precision={0}/> : f.kind === 'boolean' ? <Switch/> : <Input count={max?{max,show:true,strategy:value=>Array.from(value).length}:undefined}/>}
     </Form.Item>
@@ -172,7 +173,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         if (f.kind === 'boolean') return value ? rowText.yes : rowText.no
         if (f.kind === 'textarea') return <Preview value={String(value)}/>
         const option = f.options?.find(([key]) => key === value)
-        return option ? <Tag color={f.options?.indexOf(option) ? 'success' : 'processing'}>{option[1]}</Tag> : value
+        return option ? <Tag color={f.colors?.[option[0]]||(f.options?.indexOf(option) ? 'success' : 'processing')}>{option[1]}</Tag> : value
     }
     async function open(mode: 'view' | 'edit' | 'create', item?: Row) {
         if (!tree && mode !== 'view' && (schema.writable.some(name => field(name).kind === 'textarea') || matchMedia('(max-width: 767px)').matches)) {
@@ -211,7 +212,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         finally { setSaving(false) }
     }
     const fields = panel && <Form onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??(tree?{parent_id:panel.parent??0,status:'enabled'}:undefined)}
-        onFinish={values => mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', values)}>
+        onFinish={values => {
+            const changes={...values}
+            for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
+            return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', changes)
+        }}>
         {schema.writable.map(field).map(f=>tree&&f.name==='parent_id'?<Form.Item key={f.name} name={f.name} label={treeText.parentCategory} rules={[{required:true}]}>
             <TreeSelect treeDataSimpleMode treeDefaultExpandAll showSearch treeNodeFilterProp="title" treeData={parentOptions()}/>
         </Form.Item>:fieldInput(f,schema.form))}
@@ -1025,6 +1030,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector} abilities={abilities}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                (resource==='@dictionary-types'||resource==='@dictionary-items')&&abilities ? abilities.includes('admin.dictionaries.manage')?<Dictionaries entries={resource==='@dictionary-items'} request={request} link={pageUrl} navigate={navigate}/>:<Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :

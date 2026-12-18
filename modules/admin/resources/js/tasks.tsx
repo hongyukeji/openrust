@@ -20,10 +20,11 @@ const labels:Record<typeof language,[string,string,string,string,string,string]>
 }
 const [name,pending,done,priority,normal,urgent]=labels[language]
 export const taskText={name,pending,done,priority,normal,urgent}
-export function taskFields<T extends {name:string;label:string;options?:[string,string][]}>(fields:T[]):T[]{
+type TaskField={name:string;label:string;options?:[string,string][];disabled_options?:string[];colors?:Record<string,string>}
+export function taskFields<T extends TaskField>(fields:T[]):T[]{
     const names:Record<string,string>={title:moduleText.title,content:language==='zh-Hans'?'内容':moduleText.body,priority,status:moduleText.status}
     const choices:Record<string,string>={normal,urgent,pending,done}
-    return fields.map(f=>({...f,label:names[f.name]??f.label,options:f.options?.map(([key,value])=>[key,choices[key]??value] as [string,string])}))
+    return fields.map(f=>({...f,label:names[f.name]??f.label,options:f.disabled_options?f.options:f.options?.map(([key,value])=>[key,choices[key]??value] as [string,string])}))
 }
 type Task={id:number;title:string;content?:string|null;priority:'normal'|'urgent';status:'pending'|'done'}
 type Props={request:Request;abilities:string[];url:string;label:string;changed:()=>void}
@@ -31,6 +32,9 @@ type Props={request:Request;abilities:string[];url:string;label:string;changed:(
 export function TaskCard({request,abilities,url,label,changed}:Props){
     const [status,setStatus]=useState('pending')
     const [rows,setRows]=useState<Task[]>()
+    const [priorities,setPriorities]=useState<TaskField>()
+    const quick=priorities?.options?.find(([key])=>key==='normal'&&!priorities.disabled_options?.includes(key))
+    const badge=(key:string)=><Tag color={priorities?.colors?.[key]??(key==='urgent'?'red':undefined)}>{priorities?.options?.find(([v])=>v===key)?.[1]??taskText[key as Task['priority']]}</Tag>
     const [total,setTotal]=useState(0)
     const [title,setTitle]=useState('')
     const [busy,setBusy]=useState(false)
@@ -43,8 +47,8 @@ export function TaskCard({request,abilities,url,label,changed}:Props){
         let active=true
         setError('');setRows(undefined)
         const params=new URLSearchParams({'filter[status]':status,sort:'-id',per_page:'5'})
-        request<Task[]>(`todos?${params}`).then(r=>{
-            if(active){setRows(r.data);setTotal(r.meta?.total??r.data.length)}
+        Promise.all([request<Task[]>(`todos?${params}`),request<{fields:TaskField[]}>('schemas/todos')]).then(([r,s])=>{
+            if(active){setPriorities(taskFields(s.data.fields).find(f=>f.name==='priority'));setRows(r.data);setTotal(r.meta?.total??r.data.length)}
         }).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
     },[status,revision])
@@ -74,7 +78,8 @@ export function TaskCard({request,abilities,url,label,changed}:Props){
         <div className="task-filter"><Segmented disabled={busy} value={status} onChange={setStatus} options={[
             {value:'pending',label:pending},{value:'done',label:done},
         ]}/>{rows&&<strong>{total}</strong>}</div>
-        {can('create')&&<form className="task-create" onSubmit={e=>{e.preventDefault();if(title.trim())void write()}}>
+        {can('create')&&!quick&&priorities&&<Button href={editor('new')}>{rowText.create} · {label}</Button>}
+        {can('create')&&quick&&<form className="task-create" onSubmit={e=>{e.preventDefault();if(title.trim())void write()}}>
             <Input value={title} disabled={busy} maxLength={160} onChange={e=>setTitle(e.target.value)} aria-label={moduleText.title} placeholder={moduleText.title}/>
             <Button type="primary" htmlType="submit" disabled={busy||!title.trim()} icon={<PlusOutlined/>} aria-label={rowText.create}/>
             <Button href={editor('new')} disabled={busy}>{rowText.create} · {label}</Button>
@@ -84,10 +89,10 @@ export function TaskCard({request,abilities,url,label,changed}:Props){
             rows.map(task=><div className="task-row" key={task.id}>
                 {can('update')&&<Checkbox disabled={busy} checked={task.status==='done'} aria-label={`${task.status==='done'?pending:done} · ${task.title}`} onChange={()=>write(task)}/>}
                 {can('view')?<button type="button" disabled={busy} onClick={()=>view(task)}>{task.title}</button>:<span>{task.title}</span>}
-                {task.priority==='urgent'&&<Tag color="red">{urgent}</Tag>}
+                {(task.priority==='urgent'||priorities?.disabled_options)&&badge(task.priority)}
             </div>)}
         <Drawer open={!!detail} title={detail?.title} onClose={()=>setDetail(undefined)} extra={can('update')&&detail&&<Button href={editor(detail.id)}>{rowText.edit}</Button>}>
-            {detail&&<><Space><Tag>{taskText[detail.status]}</Tag><Tag>{taskText[detail.priority]}</Tag></Space><Preview value={detail.content??''}/></>}
+            {detail&&<><Space><Tag>{taskText[detail.status]}</Tag>{badge(detail.priority)}</Space><Preview value={detail.content??''}/></>}
         </Drawer>
     </Card>
 }

@@ -127,6 +127,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## 字段字典 {#options}
 
+升级后运行 `./artisan migrate`，用 `./artisan admin:user 42` 为指定管理员同步 `admin.dictionaries.manage`。在“系统管理 → 数据字典 → 字典类型”点击已登记的 `todo_priority`，填写名称并保存，进入项目调整标签、颜色、启停和顺序。重新打开待办表单或筛选即可查看变化。停用项仍能显示和筛选，不能作为新值提交；编辑旧记录时省略未变的停用字段。
+
+在 `impl Resource` 中声明 `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];`，绑定可写文本字段。若字段有固定 `options`，创建类型时自动载入全部键，后台不能增删业务键。无固定选项时请先建立类型和项目，否则没有可写选项。已绑定项目只能停用，不能删除。每次请求读取数据库，无须清缓存。
+
+`GET /dashboard/dictionaries` 返回 `items` 和字段引用 `bindings`。向同一路径 POST `{"code":"channels","label":"渠道","enabled":true,"entries":[{"value":"web","label":"网页","enabled":true}]}` 创建类型。对 `/{id}` 子路径 PUT 时提交去掉 `id` 的完整对象，包含 `revision` 和排好序的 `entries`（最多 500 项）；DELETE 传 `{"revision":1}`。旧版本、重名、删除非空或被引用类型返回 409。独立客户端从资源 Schema 的 `options`、`disabled_options`、`colors` 读取显示信息，从 `form.properties` 的 `enum` 读取可写值。静态 OpenAPI 标记 `x-admin-dictionary`。
+
 在 `FIELDS` 中用 `Field::new("kind", "分类").options(&[("news", "新闻"), ("guide", "指南")]).filterable().writable("required|string")` 声明固定选项。多个资源可引用同一个常量切片。仅普通文本列支持字典，键必须唯一，键和显示名都不能为空。改动后重新编译。
 
 列表和详情显示名称，遇到旧值时显示原值。表单、筛选和 Excel 导入使用存储键，例如 `news`。无效写入返回 422 和 `errors.kind`。独立客户端可读取 Schema 的 `fields[].options`，或从 OpenAPI 写入字段和筛选参数中读取 `enum` 与 `x-enum-labels`。

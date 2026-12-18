@@ -68,7 +68,7 @@ const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,clo
     overview=text.overview,menus=sections.menu,settings=sections.settings,media=sections.media,
     notifications=sections.notifications,home=text.home]=words[language]
 export const nav={content,users,userManagement,system,audit,preferences,pin,unpin,closeOthers,consoleLabel,home,permissions,profile,overview}
-export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
+export const panels:Record<string,string> = {...Object.fromEntries(inspectors.map(i=>[i.resource,''])),'@dictionary-types':'','@dictionary-items':'','@website':'settings','@scopes':'roles','@groups':'roles','@members':'roles','@permissions':'roles','@companies':'organization','@positions':'organization','@assignments':'organization','@logins':'audit','@recent':'audit','@preferences':'','@profile':'','@password':'','@overview':''}
 
 const groups:Record<string,string>={roles:users,organization:users,menus:users,settings:system,media:system,notifications:system,audit}
 export function groupOf(item:MenuItem){return item.group?.trim()||groups[item.resource]||content}
@@ -104,6 +104,10 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
             const standard=key==='menus'?sections.menu:sections[key as keyof typeof sections]
             add(key,names[key] && label===standard?names[key]:label)
         }
+    }
+    if(abilities.includes('admin.dictionaries.manage')){
+        list.push({resource:'@dictionary-types',label:language==='zh-Hans'?'字典类型':language==='zh-Hant'?'字典類型':'Dictionary types',group:system},
+            {resource:'@dictionary-items',label:language==='zh-Hans'?'字典项目':language==='zh-Hant'?'字典項目':'Dictionary entries',group:system})
     }
     list.push(...inspectors.filter(i=>abilities.includes(i.ability)))
     list.push({resource:'@profile',label:personalInfo,group:text.profile,personal:true})

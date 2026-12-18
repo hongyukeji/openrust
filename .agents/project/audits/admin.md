@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S07～S08 动态字典
+
+`admin.dictionaries.manage` 管理字典类型与有序项目，按修订号防止旧页面覆盖。`Resource::DICTIONARIES` 已接入默认待办优先级和论坛主题类型，保留固定枚举上限。Schema 按请求回读，停用键可显示、可筛选、不可新写；绑定保护按当前登记字段判断。单类型上限 500 项，管理页整组读取，尚未验证大规模字典、停用业务包后的引用、跨库与 Excel 专项。
+
+macOS SQLite：`tests/admin_install.py` 分别通过 `admin-api --api-only` 与 `admin,blog,forum --database-queue --browser --module blog --module forum` 制品验收，覆盖重复、引用保护、旧版本 409、禁用值写入 422、旧记录筛选与局部更新、审计、撤权和浏览器下拉禁选。三包全特性测试、严格 Clippy、前端构建和三语检查通过。18889 副本重复迁移与同步授权，1440px 创建、拖动、停用、390px 刷新、Schema 与普通账号 403 通过；18888 备份后部署 `app-B69SIsR-.js`，除迁移及权限表外原 30 张表逐行一致，仅管理员新增字典权限。
+
 ## 2026-12-19 S01 网站设置第一批
 
 `website` 与宿主 `site` 分组共存。站名、描述、公开图片路径、时区、语言、版权、联系方式、备案和关键词共 11 项，复用 Settings 保存、授权、审计与冲突检查；处理空字符串经输入中间件变为 null 的快照冲突。宿主读 `Settings<module_admin::Website>`，后台 HTML 应用站名和图标。当前按公开路径填图，尚待媒体选图、默认值恢复和业务站点消费；语言与时区为站点资料，不修改进程配置。

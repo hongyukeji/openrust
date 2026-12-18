@@ -25,6 +25,7 @@ impl<const BUILTIN: bool> Resource for PersonalTodos<BUILTIN> {
     const ABILITY: &'static str = "todo";
     const LABEL: &'static str = "待办事项";
     const DASHBOARD_COUNT: bool = true;
+    const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("priority", "todo_priority")];
     const SEARCH: Option<&'static str> = Some("title");
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),

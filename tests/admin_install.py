@@ -224,6 +224,42 @@ def run(root, args):
         assert json.loads(request(directory+'/U02'))['data']==pages['U02']
         assert pages['U06']['target']=='@scopes'
         assert pages['S01']['target']=='@website'
+        assert [pages[k]['target'] for k in ('S07','S08')]==['@dictionary-types','@dictionary-items']
+        dictionaries=api+'dashboard/dictionaries'
+        token=login['csrf_token']
+        labels=dict(code='channels',label='渠道',enabled=True,entries=[dict(value='web',label='网页',enabled=True)])
+        request(dictionaries,422,dict(labels,entries=labels['entries']*2),token)
+        dictionary=json.loads(request(dictionaries,201,labels,token))['data']
+        endpoint=dictionaries+'/'+str(dictionary['id'])
+        request(dictionaries,409,labels,token)
+        request(endpoint,409,{'revision':1},token,'DELETE')
+        request(endpoint,200,dict(labels,revision=1,entries=[]),token,'PUT')
+        request(endpoint,409,dict(labels,revision=1),token,'PUT')
+        request(endpoint,204,{'revision':2},token,'DELETE')
+        if 'forum' in args.module:
+            source=dict(code='forum_kind',label='主题类型',en='Topic kind',enabled=True)
+            dictionary=json.loads(request(dictionaries,201,source,token))['data']
+            endpoint=dictionaries+'/'+str(dictionary['id'])
+            data=json.loads(request(dictionaries))['data']
+            assert data['bindings']['forum_kind']['references']==['forum-topics.kind']
+            entries=data['items'][0]['entries']
+            assert [i['value'] for i in entries]==['question','discussion']
+            request(endpoint,422,dict(source,revision=1,entries=entries+[dict(value='other',label='Other',enabled=True)]),token,'PUT')
+            request(endpoint,409,{'revision':1},token,'DELETE')
+            topic=api+'forum-topics'
+            sample=dict(title='Original',content='Example',kind='question')
+            original=json.loads(request(topic,201,sample,token))['data']['id']
+            entries[0].update(enabled=False,label='问答',en='Questions',color='#006688')
+            request(endpoint,200,dict(source,revision=1,entries=entries[::-1]),token,'PUT')
+            schema=json.loads(request(api+'schemas/forum-topics'))['data']
+            field=next(f for f in schema['fields'] if f['name']=='kind')
+            assert field['disabled_options']==['question'] and field['colors']['question']=='#006688'
+            assert schema['form']['properties']['kind']['enum']==['discussion']
+            assert json.loads(request(topic+'?filter[kind]=question'))['meta']['total']==1
+            request(topic,422,sample,token)
+            request(topic+'/'+str(original),200,{'title':'Revised'},token,'PATCH')
+            request(topic+'/'+str(original),200,{},token,'DELETE')
+            assert any(r['record']==dictionary['id'] and r['status']==200 for r in json.loads(request(api+'audit?event=admin.api.dictionaries.update'))['data']['items'])
         website=api+'settings/website'
         initial=json.loads(request(website))['data']['values']
         for invalid in [{'icon':'//example.test/x.png'},{'logo':'/../x.png'},{'timezone':'Not/AZone'},{'password':'secret'}]:
@@ -423,7 +459,21 @@ def run(root, args):
                     page.get_by_role('button',name='Preview saved scope').click()
                     expect(page.locator('.data-scopes tbody')).to_contain_text('Reader')
                 page.goto(base+'/admin?tab=page-S07')
-                expect(page.locator('[data-frame="S07"] .frame-actions button').first).to_be_disabled()
+                expect(page.locator('.dictionary-page')).to_be_visible()
+                page.get_by_role('button',name='todo_priority',exact=True).click()
+                page.locator('#dictionary-form input#en').fill('Task priority')
+                page.locator('.ant-modal-footer .ant-btn-primary').click()
+                expect(page.locator('.dictionary-page tbody')).to_contain_text('Task priority')
+                if 'forum' in args.module:
+                    page.locator('.dictionary-page tbody button').first.click()
+                    expect(page.locator('.dictionary-page tbody')).to_contain_text('Questions')
+                    page.reload()
+                    expect(page.locator('.dictionary-page tbody tr.ant-table-row').first).to_contain_text('discussion')
+                    page.goto(base+'/admin/forum-topics?edit=new')
+                    page.locator('.ant-form-item:has(#kind) .ant-select').click()
+                    expect(page.locator('.ant-select-item-option-disabled')).to_contain_text('Questions')
+                page.goto(base+'/admin?tab=page-S10')
+                expect(page.locator('[data-frame="S10"] .frame-actions button').first).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S01')
                 expect(page.locator('.website-settings input#name')).to_have_value('Editorial <demo>')
                 page.goto(base+'/admin?tab=page-W02')
@@ -564,7 +614,9 @@ def run(root, args):
             except subprocess.TimeoutExpired:
                 pass
         with closing(sqlite3.connect(db)) as connection, connection:
-            connection.execute("DELETE FROM admin_role_permissions WHERE ability IN ('admin.queue.view','admin.users.manage')")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability IN ('admin.queue.view','admin.users.manage','admin.dictionaries.manage')")
+        request(dictionaries,403)
+        request(dictionaries,403,labels,login['csrf_token'])
         request(groups,403)
         request(groups,403,payload,csrf)
         assert not json.loads(request(directory+'/U02'))['data']['connected']

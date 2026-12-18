@@ -130,6 +130,8 @@ pub trait Resource: Send + Sync + 'static {
     const DASHBOARD_COUNT: bool = false;
     /// 启用角色数据范围。列为服务器维护的用户编号，新增记录固定归当前用户。
     const OWNER_COLUMN: Option<&'static str> = None;
+    /// 字段名与动态字典标识。固定 options 仍是业务允许值的上限。
+    const DICTIONARIES: &'static [(&'static str, &'static str)] = &[];
     const EXPORT: bool = false;
     const IMPORT: bool = false;
     const FIELDS: &'static [Field];
@@ -200,6 +202,8 @@ async fn creating<R: Resource>(actor: &Value, values: Values) -> Result<Values, 
 
 #[derive(Clone)]
 struct Entry {
+    dictionaries: &'static [(&'static str, &'static str)],
+    fields: &'static [Field],
     scoped: bool,
     personal_tasks: bool,
     describe: fn(&mut Value),
@@ -233,6 +237,26 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub fn dictionaries(&self) -> BTreeMap<&'static str, crate::dictionary::Binding> {
+        let mut bindings = BTreeMap::new();
+        for (path, entry) in self.entries() {
+            for &(name, code) in entry.dictionaries {
+                let binding = bindings
+                    .entry(code)
+                    .or_insert_with(crate::dictionary::Binding::default);
+                binding.references.push(format!("{path}.{name}"));
+                if let Some(options) = entry
+                    .fields
+                    .iter()
+                    .find(|f| f.name == name)
+                    .and_then(|f| f.options)
+                {
+                    binding.options = Some(options);
+                }
+            }
+        }
+        bindings
+    }
     pub fn scoped_resources(&self) -> BTreeMap<&'static str, &'static str> {
         self.entries()
             .into_iter()
@@ -436,6 +460,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
     };
     let mut names = std::collections::BTreeSet::new();
     let mut relations = std::collections::BTreeSet::new();
+    let mut dictionaries = std::collections::BTreeSet::new();
     let mut actions =
         std::collections::BTreeSet::from(["view_any", "view", "create", "update", "delete"]);
     let valid_selection = |fields: &[&Field]| {
@@ -451,6 +476,16 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         actions.insert("import");
     }
     if !valid_path(R::PATH)
+        || R::DICTIONARIES.iter().any(|&(name, code)| {
+            !dictionaries.insert(name)
+                || !crate::dictionary::valid_code(code)
+                || !R::FIELDS.iter().any(|field| {
+                    field.name == name
+                        && name != "id"
+                        && field.kind == FieldType::Text
+                        && field.write_rules.is_some()
+                })
+        })
         || R::OWNER_COLUMN.is_some_and(|key| {
             !valid(key)
                 || key == "id"
@@ -500,6 +535,21 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let registry = App::get_container()?.make::<Registry>()?;
+    let mut bindings = registry.dictionaries();
+    for &(name, code) in R::DICTIONARIES {
+        let options = R::FIELDS
+            .iter()
+            .find(|f| f.name == name)
+            .and_then(|f| f.options);
+        let binding = bindings.entry(code).or_default();
+        if !binding.references.is_empty() && binding.options != options {
+            return Err(RoutingError::ExtensionRegistration {
+                source: format!("字典 {code} 绑定的固定选项不一致").into(),
+            });
+        }
+        binding.references.push(name.into());
+        binding.options = options;
+    }
     if registry.has_resource(R::PATH)
         || registry
             .pages
@@ -512,6 +562,8 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
         });
     }
     let entry = Entry {
+        dictionaries: R::DICTIONARIES,
+        fields: R::FIELDS,
         scoped: R::OWNER_COLUMN.is_some(),
         personal_tasks: super::todos::is_personal::<R>(),
         describe: super::openapi::describe::<R>,
@@ -733,12 +785,15 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 }
             }
         }
+        let mut fields = json!(R::FIELDS);
+        let mut form = super::openapi::fields::<R>(R::form(), true, false);
+        crate::dictionary::project::<R>(&mut fields, &mut form).await?;
         Response::json(
             StatusCode::OK,
             ApiResult::success(json!({
-                "version":1,"resource":R::PATH,"fields":R::FIELDS,"actions":actions,
+                "version":1,"resource":R::PATH,"fields":fields,"actions":actions,
                 "category_tree":crate::categories::enabled::<R>(),
-                "form":super::openapi::fields::<R>(R::form(),true,false),
+                "form":form,
                 "grid":R::grid().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "detail":R::detail().iter().map(|f|f.name).collect::<Vec<_>>(),
                 "writable":writable,"searchable":R::SEARCH.is_some(),"custom":custom
@@ -957,6 +1012,16 @@ pub(crate) async fn validate_values<R: Resource>(
     for field in &form {
         if fields.contains_key(field.name) {
             rules = field.with_options(rules)?;
+            if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == field.name)
+                && !(field.allows_null() && fields[field.name].is_null())
+            {
+                let key = fields[field.name]
+                    .as_str()
+                    .ok_or_else(|| invalid(field.name))?;
+                if !crate::dictionary::accepts(code, key, field.options.is_some()).await? {
+                    return Err(invalid(field.name));
+                }
+            }
         }
     }
     let input = Validator::make(Data::new(data)?, rules)?

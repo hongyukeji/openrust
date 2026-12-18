@@ -127,6 +127,12 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 ## Field dictionaries {#options}
 
+After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.
+
+Inside `impl Resource`, declare `const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];` to bind a writable text field. Fixed `options` seed the dictionary and prevent adding or removing business keys. Without fixed options, create the type and entries before accepting writes. Disable bound entries instead of deleting them. Each request reads the database directly.
+
+`GET /dashboard/dictionaries` returns `items` and field `bindings`. POST `{"code":"channels","label":"Channels","enabled":true,"entries":[{"value":"web","label":"Web","enabled":true}]}` to the same path. PUT the complete object without `id` to its `/{id}` subpath, including `revision` and ordered `entries` (up to 500). DELETE takes `{"revision":1}`. Stale revisions, duplicate codes and attempts to delete bound or nonempty types return 409. Clients can read `options`, `disabled_options` and `colors` from the resource schema and writable keys from the field’s `enum` under `form.properties`. Static OpenAPI exposes `x-admin-dictionary`.
+
 Declare fixed choices in `FIELDS` with `Field::new("kind", "Category").options(&[("news", "News"), ("guide", "Guide")]).filterable().writable("required|string")`. Resources can share a constant slice. Dictionaries require a plain text column, unique keys and nonempty keys and labels. Rebuild after changing the choices.
 
 Lists and details show labels and fall back to the stored key for legacy values. Forms, filters and Excel imports use stored keys such as `news`. Invalid writes return 422 with `errors.kind`. Independent clients can read `fields[].options` from the UI schema or use `enum` and `x-enum-labels` on OpenAPI write properties and filter parameters.

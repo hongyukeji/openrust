@@ -31,6 +31,7 @@ pub(crate) const ABILITIES: &[&str] = &[
     #[cfg(feature = "excel")]
     "admin.users.export",
     "admin.menus.manage",
+    "admin.dictionaries.manage",
     "admin.media.view",
     "admin.media.upload",
     "admin.media.delete",

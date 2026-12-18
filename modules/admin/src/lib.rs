@@ -13,6 +13,9 @@ mod website;
 #[cfg(feature = "settings")]
 pub use website::Website;
 mod catalog;
+mod dictionaries;
+#[path = "../database/migrations/2026_12_19_000009_create_admin_dictionaries.rs"]
+mod dictionaries_migration;
 mod groups;
 #[path = "../database/migrations/2026_12_19_000007_create_admin_user_groups.rs"]
 mod groups_migration;
@@ -56,6 +59,8 @@ impl ServiceProvider for AdminModuleProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             heartbeat::register(app).await?;
+            self.load_migrations_from(app, dictionaries_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, scopes_migration::ENTRIES)
                 .await?;
             self.load_migrations_from(app, groups_migration::ENTRIES)
@@ -102,6 +107,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         scopes::routes(router);
         inspection::routes(router);
         catalog::routes(router);
+        dictionaries::routes(router);
         media::routes(router);
         organization::routes(router);
         router

@@ -15,6 +15,7 @@ impl Resource for Topics {
     const ABILITY: &'static str = "forum.topic";
     const SEARCH: Option<&'static str> = Some("title");
     const DASHBOARD_COUNT: bool = true;
+    const DICTIONARIES: &'static [(&'static str, &'static str)] = &[("kind", "forum_kind")];
     const FIELDS: &'static [Field] = &[
         Field::new("id", "ID").kind(FieldType::Integer).sortable(),
         Field::new("title", "标题")

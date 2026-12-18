@@ -11,6 +11,7 @@ use serde_json::json;
 #[cfg(feature = "activitylog")]
 mod audit;
 mod categories;
+pub mod dictionary;
 mod generator;
 pub use categories::Categories;
 #[cfg(any(feature = "pulse", feature = "horizon", feature = "telescope"))]

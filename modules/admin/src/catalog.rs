@@ -56,6 +56,10 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         for (ability, keys) in [
             ("admin.users.manage", &["@members", "@groups"][..]),
             ("admin.roles.manage", &["@permissions"]),
+            (
+                "admin.dictionaries.manage",
+                &["@dictionary-types", "@dictionary-items"],
+            ),
             ("admin.settings.website.view", &["@website"]),
             (
                 "admin.organization.manage",
