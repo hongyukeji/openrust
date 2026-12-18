@@ -17,6 +17,7 @@ use std::{
 pub struct External {
     pub disk: Arc<FilesystemAdapter>,
     pub writes: Arc<AtomicUsize>,
+    pub reported_size: Option<u64>,
 }
 impl Cloud for External {
     fn url(&self, path: &str) -> FilesystemResult<String> {
@@ -107,7 +108,10 @@ macro_rules! external_operations {
             Filesystem::set_visibility(self.disk.as_ref(), path, visibility)
         }
         fn size<'a>(&'a self, path: &'a str) -> FilesystemFuture<'a, FilesystemResult<u64>> {
-            Filesystem::size(self.disk.as_ref(), path)
+            Box::pin(async move {
+                let actual = Filesystem::size(self.disk.as_ref(), path).await?;
+                Ok(self.reported_size.unwrap_or(actual))
+            })
         }
         fn last_modified<'a>(
             &'a self,

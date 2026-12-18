@@ -50,6 +50,7 @@ impl ServiceProvider for StorageProvider {
                         Arc::new(storage::External {
                             disk: manager.disk(Some("backing"))?,
                             writes: Arc::new(AtomicUsize::new(0)),
+                            reported_size: None,
                         }),
                         true,
                         false,

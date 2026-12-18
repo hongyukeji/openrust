@@ -32,6 +32,7 @@ mod paging {
         disk: Arc<FilesystemAdapter>,
         writes: Arc<AtomicUsize>,
         pages: Arc<AtomicUsize>,
+        reported_size: Option<u64>,
     }
 
     impl Cloud for Paged {
@@ -92,6 +93,7 @@ mod paging {
                             disk: manager.disk(Some("base"))?,
                             writes: Arc::default(),
                             pages: counter.clone(),
+                            reported_size: None,
                         }),
                         true,
                         false,
@@ -137,6 +139,7 @@ mod paging {
                         Arc::new(External {
                             disk: manager.disk(Some("base"))?,
                             writes: Arc::default(),
+                            reported_size: None,
                         }),
                         true,
                         false,
@@ -187,12 +190,170 @@ fn register(manager: &FilesystemManager, writes: Arc<AtomicUsize>, builds: Arc<A
             Arc::new(External {
                 disk,
                 writes: writes.clone(),
+                reported_size: config["reported_size"].as_u64(),
             }),
             true,
             false,
             config["url"].as_str().map(str::to_owned),
         )))
     });
+}
+
+#[tokio::test]
+async fn invalid_external_stream_lengths_preserve_source_and_destination() {
+    use openrust::{
+        config::filesystems::ReadThroughDisk,
+        contracts::{container::Container as _, foundation::Application as _},
+        foundation::configuration::{ReportDecision, Routing},
+        http::{Body, StatusCode},
+        storage,
+        stream::TryStreamExt as _,
+        support::facades::Route,
+        testing::TestApp,
+    };
+    use std::io::{Error as IoError, ErrorKind};
+
+    let reports = Arc::new(AtomicUsize::new(0));
+    let reported = reports.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "filesystems".into(),
+                    json!({"default":"short","disks":{
+                        "base":{"driver":"local","root":"source","throw":true},
+                        "target":{"driver":"local","root":"destination","throw":true},
+                        "short":{"driver":"external","reported_size":8},
+                        "long":{"driver":"external","reported_size":3},
+                        "reject":{"driver":"external","backing":"target"}
+                    }}),
+                )]
+                .into())
+            })
+            .with_exceptions(move |exceptions| {
+                exceptions.report::<FilesystemError>(move |error| {
+                    assert!(matches!(error, FilesystemError::UnsupportedOperation));
+                    reported.fetch_add(1, Ordering::SeqCst);
+                    ReportDecision::Stop
+                });
+            })
+            .with_route_files(Routing::default().api(|| {
+                Route::get("/short", || async { storage::response("data") })?;
+                Route::get("/promote", || async {
+                    storage::build(ReadThroughDisk::new("target", "base"))?.response("data")
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let manager = app.app().container().make::<FilesystemManager>().unwrap();
+    let writes = Arc::new(AtomicUsize::new(0));
+    register(&manager, writes.clone(), Arc::default());
+    let temporary = app.app().base_path().join("target/tmp");
+
+    app.app()
+        .scope(async {
+            let base = storage::disk("base").unwrap();
+            let target = storage::disk("target").unwrap();
+            base.put("data", b"abcdef").await.unwrap();
+            target.put("existing", b"keep").await.unwrap();
+            for (name, kind) in [
+                ("short", ErrorKind::UnexpectedEof),
+                ("long", ErrorKind::InvalidData),
+            ] {
+                let source = storage::disk(name).unwrap();
+                let read = source.read_stream("data").await.unwrap();
+                let result = read.stream.try_collect::<Vec<_>>().await;
+                let moved = source.move_to_disk_as(&target, "data", "existing").await;
+                let migration = storage::build(ReadThroughDisk::new("reject", name)).unwrap();
+                let promoted = migration.get("data").await;
+                for error in [
+                    result.unwrap_err(),
+                    moved.unwrap_err(),
+                    promoted.unwrap_err(),
+                ] {
+                    assert_eq!(
+                        error.downcast_ref::<IoError>().map(IoError::kind),
+                        Some(kind),
+                        "{error:?}"
+                    );
+                }
+                assert_eq!(base.get("data").await.unwrap(), &b"abcdef"[..]);
+                assert_eq!(target.get("existing").await.unwrap(), &b"keep"[..]);
+                assert!(!target.exists("data").await.unwrap());
+                assert_eq!(writes.load(Ordering::SeqCst), 0);
+                assert_eq!(std::fs::read_dir(&temporary).unwrap().count(), 0);
+            }
+
+            base.put("early", b"valid backup").await.unwrap();
+            let optional = storage::build(ReadThroughDisk::new("reject", "base")).unwrap();
+            assert_eq!(optional.get("early").await.unwrap(), &b"valid backup"[..]);
+            assert_eq!(reports.load(Ordering::SeqCst), 1);
+            let required =
+                storage::build(ReadThroughDisk::new("reject", "base").throw_on_promotion_failure())
+                    .unwrap();
+            let error = required.get("early").await.unwrap_err();
+            assert!(matches!(
+                error.downcast_ref::<FilesystemError>(),
+                Some(FilesystemError::UnsupportedOperation)
+            ));
+            assert_eq!(writes.load(Ordering::SeqCst), 2);
+            assert_eq!(base.get("early").await.unwrap(), &b"valid backup"[..]);
+            assert!(!target.exists("early").await.unwrap());
+            let rejected = storage::disk("reject").unwrap();
+            let error = base
+                .move_to_disk_as(&rejected, "early", "early")
+                .await
+                .unwrap_err();
+            assert!(matches!(
+                error.downcast_ref::<FilesystemError>(),
+                Some(FilesystemError::UnsupportedOperation)
+            ));
+            assert_eq!(base.get("early").await.unwrap(), &b"valid backup"[..]);
+            assert!(!target.exists("early").await.unwrap());
+            assert_eq!(std::fs::read_dir(&temporary).unwrap().count(), 0);
+        })
+        .await;
+
+    let request = |range| {
+        http::Request::get("/api/short")
+            .header("range", range)
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(request("bytes=2-3"))
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PARTIAL_CONTENT)
+        .assert_header("content-range", "bytes 2-3/8")
+        .assert_content("cd");
+    app.with_body_failure_capture(true)
+        .call(request("bytes=2-7"))
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PARTIAL_CONTENT)
+        .assert_header("content-range", "bytes 2-7/8")
+        .assert_header("content-length", "6")
+        .assert_content("cdef")
+        .assert_body_failed();
+    let promotion = http::Request::get("/api/promote")
+        .header("range", "bytes=2-3")
+        .body(Body::empty())
+        .unwrap();
+    app.call(promotion)
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PARTIAL_CONTENT)
+        .assert_header("content-range", "bytes 2-3/6")
+        .assert_content("cd");
+    app.app()
+        .scope(async {
+            let target = storage::disk("target").unwrap();
+            assert_eq!(target.get("data").await.unwrap(), &b"abcdef"[..]);
+        })
+        .await;
+    assert_eq!(std::fs::read_dir(&temporary).unwrap().count(), 0);
 }
 #[tokio::test]
 async fn external_backend_streams_metadata_paths_and_operations_use_public_contracts() {
@@ -389,6 +550,7 @@ async fn external_stream_failure_early_return_and_error_policy_do_not_publish_pa
         Arc::new(External {
             disk: manager.disk(Some("base")).unwrap(),
             writes: Arc::default(),
+            reported_size: None,
         }),
         false,
         false,

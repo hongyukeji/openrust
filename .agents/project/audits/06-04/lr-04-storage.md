@@ -8,6 +8,12 @@
 
 macOS 上 `openrust-framework --test filesystem_custom` 默认与 `--features redis,s3` 各 5 项通过。`native_listing_pulls_pages_on_demand_and_preserves_legacy_drivers` 经应用注册外部驱动，验证四个原生枚举入口、路径规范化、首次读取前零请求、提前丢弃只取第一页、第二页错误类型及流终止。未覆盖 `list_entries` 的旧驱动从真实本地目录返回文件和目录，区分递归与非递归。分页由测试驱动模拟。共享夹具另通过 `openrust --features sms --test driver_extensions_app` 严格 Clippy。
 
+## 2026-12-18 自定义流、跨盘移动与回填
+
+macOS、Rust 1.100.0，`openrust-framework --test filesystem_custom --test filesystem_local --test urls` 共 26 项通过。自定义驱动给同一文件报告过长或过短的长度。`Disk::read_stream`、跨盘移动和读穿回填均返回对应的 `UnexpectedEof` 或 `InvalidData`；失败移动保留源和已有目标文件，错误回填不尝试发布，暂存目录为空。对有效备用文件，主盘拒写时默认回填报告错误并返回原内容，强制回填则透出后端错误；目标拒写的跨盘移动同样保留源文件。
+
+经应用 HTTP 内核发出 Range 请求：可满足的短范围正常返回 206 和正确字节，过短的后端流在 206 后传递正文错误。读穿范围请求只返回选中范围，主盘保存完整备用文件。读取上限独立验收仍待完成。
+
 ## 实现与历史待验项
 
 对照 7837d40d8 storage/disk.rs 的 EntryStream 和 storage/bucket.rs 的分页枚举。OpenRust 的自定义 Cloud 驱动仅提供 Vec 接口，新增 Filesystem::list_entries 默认方法保留现有实现，可选覆盖后按页返回目录项。原生 Disk 四个枚举入口接入，既有批量方法不变。待独立驱动分页、提前停止、递归与出错验收。
