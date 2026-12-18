@@ -430,9 +430,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：验证签名上传下载保留字面量 %2F、百分号、井号及平台支持的问号，覆盖 mount 和 serve，见 [存储账本](audits/06-04/lr-04-storage.md)。
 - [x] LR-04：实测自定义盘长短流、回填失败、跨盘移动保留源文件及 HTTP Range 短流，见 [存储账本](audits/06-04/lr-04-storage.md)。
 - [x] LR-04：实测恢复令牌换主竞争、排序规则冲突及等待编号 0，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
-- [ ] LR-04：实测 Manager 独立构造、Artisan 与 HTTP 共享存储、并发首次解析及失败重试，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+- [x] LR-04：实测 Manager 独立构造、Artisan 与 HTTP 共享存储、并发首次解析及失败重试，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [ ] LR-04：实测工作流同秒租约竞争、续租与恢复、零租期和溢出，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
-- [ ] LR-04：实测工作流驱动缺失、混合大小写覆盖、并发解析与运行时参数隔离，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+- [x] LR-04：实测工作流驱动缺失、混合大小写覆盖、并发解析与运行时参数隔离，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [ ] LR-04：实测工作流顶层数据库存储、签名恢复路由、冻结时钟及公开与隐藏上下文恢复，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [ ] LR-04：核对恢复扫描后改期、重试任务晚到、通知与过期租约即时恢复，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
 - [ ] LR-04：实测三库同秒改期相差 1 纳秒的领取与恢复边界、步骤重放及表结构，见 [工作流账本](audits/06-04/lr-04-workflows.md)。

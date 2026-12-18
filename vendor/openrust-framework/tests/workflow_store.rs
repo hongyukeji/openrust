@@ -2980,7 +2980,10 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
                             definition.settings::<Arc<AtomicUsize>>()?,
                             &calls
                         ));
-                        calls.fetch_add(1, Ordering::SeqCst);
+                        tokio::task::yield_now().await;
+                        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                            return Err(openrust::fail("测试工厂暂不可用"));
+                        }
                         Ok(MemoryStore::default())
                     }
                 });
@@ -3017,11 +3020,74 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
     .unwrap();
     app.boot().await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let manager = app.app().make::<StoreManager>().await.unwrap();
+    assert!(manager.store(None).await.is_err());
+    let (default, named) = tokio::join!(manager.store(None), manager.store(Some("external")));
+    assert!(Arc::ptr_eq(&default.unwrap(), &named.unwrap()));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
     app.get("/start-named").await.unwrap().assert_successful();
     app.get("/count-named")
         .await
         .unwrap()
         .assert_json_path("count", json!(1))
         .assert_json_path("other", json!(0));
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let listed = app.artisan(["workflow:list", "--json"]).await;
+    listed.assert_successful();
+    let rows: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["workflow"], "sample");
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn standalone_workflow_managers_isolate_runtime_settings_and_store_instances()
+-> openrust::Result<()> {
+    use openrust::{
+        config::workflow::{StoreConfig, Workflow},
+        container::Container,
+        workflow::{Drivers, Manager},
+    };
+    use std::sync::Arc;
+
+    let manager = |tag: &'static str| {
+        let mut config = Workflow {
+            default: "named".into(),
+            stores: Default::default(),
+        };
+        config.add_store(
+            "named",
+            StoreConfig::custom("MiXeD").settings(tag.to_owned()),
+        );
+        let error = Drivers::default().register(&config).unwrap_err();
+        assert!(error.contains("MiXeD"));
+        let mut drivers = Drivers::default();
+        drivers.extend("mixed", |_, _| async {
+            Err::<MemoryStore, _>(openrust::fail("工厂应已覆盖"))
+        });
+        drivers.extend("MIXED", move |_, definition| async move {
+            assert_eq!(definition.settings::<String>()?, tag);
+            let store = MemoryStore::default();
+            let mut first = run(RunId::generate(), Timestamp::now());
+            first.attributes.insert("owner".into(), tag.into());
+            store.create(first).await?;
+            Ok(store)
+        });
+        Manager::new(
+            &config,
+            drivers.register(&config).unwrap(),
+            Arc::new(Container::default()),
+        )
+    };
+    let first = manager("first");
+    let second = manager("second");
+    let store = first.store()?;
+    assert!(Arc::ptr_eq(&store, &first.store()?));
+    let other = second.store()?;
+    assert!(!Arc::ptr_eq(&store, &other));
+    for (store, owner) in [(store, "first"), (other, "second")] {
+        let runs = store.list(Filter::new(2)).await?;
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].attributes["owner"], owner);
+    }
+    Ok(())
 }

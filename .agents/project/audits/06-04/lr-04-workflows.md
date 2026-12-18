@@ -1,5 +1,9 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 管理器构造与驱动解析
+
+macOS、Rust 1.100.0，`openrust-framework --test workflow_store -- named_store_is_resolved standalone_workflow_managers` 两项通过。独立 `Manager::new` 无需应用引导，两个同名存储使用各自的运行时参数和实例；未注册驱动在验证配置时拒绝，驱动名忽略大小写，后登记的工厂覆盖同名工厂。应用启动不构造驱动；首次失败后重新解析，默认名称与显式名称并发请求共享唯一成功实例。HTTP 写入、另一个 HTTP 请求和 `workflow:list --json` 读取同一记录，另一具名存储保持为空。工作区严格 Clippy 通过。
+
 ## 2026-12-18 恢复令牌换主与排序规则
 
 macOS、Rust 1.100.0。`openrust-framework --test workflow_store database_resume_does_not_follow_a_reassigned_token` 在 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。查询监听器把旧投递停在首次读出令牌与开启事务之间，另一独立连接取消旧运行并将同名令牌分配给新运行。旧投递返回 `NotFound`，新收件箱仍在等第一个值，随后接收正确的新值。MySQL 夹具明确指定 `utf8mb4_unicode_ci`，数据库认为大小写和尾部空格变体相等，但工作流拒绝查找与投递，冲突声明回滚，不留下新运行。SQLite 与 PostgreSQL 一并验证拼写变体拒绝。
