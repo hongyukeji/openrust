@@ -124,6 +124,8 @@ Dispatcher 按监听器配置写入任务删除策略。queue_worker 通过 HTTP
 
 ## 2026-12-19 条件取消与日志隔离
 
+`workflow:recover` 增加只读预演、ID 游标、扫描上限和 JSON 汇总，单条派发失败继续扫描并返回非零。内建存储按页读取，数据库分别限制排期／失联与通知查询，合并去重后按 ID 取前一页。`workflow_store` 默认 29 项通过，2 个忽略的独立进程入口由父测试运行。MySQL 和 PostgreSQL 另各通过 `workflow_recovery_pages`、`lease_and_wakeup_boundaries`、`workflow_worker_reschedules` 筛选的 4 项，含移除连接后的部分失败、恢复续扫、旧游标排除和通知去重。
+
 MySQL 8.4.13 修复前 `invoice` 错误选中 `Invoice`。名称、属性名和值保留索引等值条件并追加精确匹配；步骤唯一索引冲突拒绝覆盖既有输出。内存和数据库在取消临界区复核选择条件，命令拒绝同一属性的冲突值。查询结果每 200 条分别建立属性映射，内存恢复改用集合判断已到达的通知。`workflow_store` 筛选 `lease_and_wakeup_boundaries artisan_workflow_cancel_limits artisan_workflow_commands_filter`，依次在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 下运行，各 4 项通过（包含内存对照）。
 
 ## 自定义存储参数迁移

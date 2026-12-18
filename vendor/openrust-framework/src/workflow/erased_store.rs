@@ -99,6 +99,20 @@ pub trait ErasedStore: Send + Sync + 'static {
     }
     fn retry(&self, id: RunId, now: Timestamp) -> BoxFuture<'_, Result<bool>>;
     fn overdue(&self, now: Timestamp) -> BoxFuture<'_, Result<Vec<RunRecord>>>;
+    fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> BoxFuture<'_, Result<Vec<RunRecord>>> {
+        Box::pin(async move {
+            Ok(super::store::recovery_page(
+                self.overdue(now).await?,
+                after,
+                limit,
+            ))
+        })
+    }
     fn prune(&self, before: Timestamp) -> BoxFuture<'_, Result<u64>>;
 }
 
@@ -221,6 +235,15 @@ impl<S: Store> ErasedStore for S {
 
     fn overdue(&self, now: Timestamp) -> BoxFuture<'_, Result<Vec<RunRecord>>> {
         Box::pin(Store::overdue(self, now))
+    }
+
+    fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> BoxFuture<'_, Result<Vec<RunRecord>>> {
+        Box::pin(Store::overdue_page(self, now, after, limit))
     }
 
     fn prune(&self, before: Timestamp) -> BoxFuture<'_, Result<u64>> {

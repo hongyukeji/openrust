@@ -787,36 +787,61 @@ impl DatabaseStore {
     }
 
     pub async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        self.overdue_page(now, None, usize::MAX).await
+    }
+
+    pub async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let runs = || {
-            self.connection
+            let mut query = self
+                .connection
                 .table(self.settings.runs_table.as_str())
                 .use_write_connection()
+                .order_by_column("id", "asc");
+            if let Some(id) = after {
+                query = query.r#where("id", ">", id.to_string());
+            }
+            if limit != usize::MAX {
+                query = query.limit(limit as u64);
+            }
+            query
         };
         let rows = runs()
-            .where_nested(|query| {
-                query
-                    .where_in(
-                        "status",
-                        vec![
-                            Status::Pending.as_str().into(),
-                            Status::Waiting.as_str().into(),
-                        ],
-                    )
-                    .where_nested(|due| {
-                        due.r#where("wake_at", "<", date(now))
-                            .or_where_nested(|same_second| {
-                                same_second.r#where("wake_at", "=", date(now)).r#where(
-                                    "wake_nanos",
-                                    "<=",
-                                    subsecond(now),
+            .where_nested(|eligible| {
+                eligible
+                    .where_nested(|query| {
+                        query
+                            .where_in(
+                                "status",
+                                vec![
+                                    Status::Pending.as_str().into(),
+                                    Status::Waiting.as_str().into(),
+                                ],
+                            )
+                            .where_nested(|due| {
+                                due.r#where("wake_at", "<", date(now)).or_where_nested(
+                                    |same_second| {
+                                        same_second.r#where("wake_at", "=", date(now)).r#where(
+                                            "wake_nanos",
+                                            "<=",
+                                            subsecond(now),
+                                        )
+                                    },
                                 )
                             })
                     })
-            })
-            .or_where_nested(|query| {
-                query
-                    .r#where("status", "=", Status::Running.as_str())
-                    .where_nested(|query| lease_available(query, Timestamp::now()))
+                    .or_where_nested(|query| {
+                        query
+                            .r#where("status", "=", Status::Running.as_str())
+                            .where_nested(|query| lease_available(query, Timestamp::now()))
+                    })
             })
             .get_rows()
             .await?;
@@ -836,7 +861,8 @@ impl DatabaseStore {
             let id: RunId = text(&row, "id")?.parse()?;
             unique.insert(id, row);
         }
-        self.select_runs(unique.into_values().collect()).await
+        self.select_runs(unique.into_values().take(limit).collect())
+            .await
     }
 
     pub async fn prune(&self, before: Timestamp) -> Result<u64> {
@@ -987,6 +1013,15 @@ impl super::Store for DatabaseStore {
 
     async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
         DatabaseStore::overdue(self, now).await
+    }
+
+    async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        DatabaseStore::overdue_page(self, now, after, limit).await
     }
 
     async fn prune(&self, before: Timestamp) -> Result<u64> {

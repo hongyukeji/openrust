@@ -341,6 +341,18 @@ impl Filter {
                 .all(|(name, value)| run.attributes.get(name) == Some(value))
     }
 }
+pub(super) fn recovery_page(
+    mut runs: Vec<RunRecord>,
+    after: Option<RunId>,
+    limit: usize,
+) -> Vec<RunRecord> {
+    runs.retain(|run| after.is_none_or(|id| run.id > id));
+    runs.sort_unstable_by_key(|run| run.id);
+    runs.dedup_by_key(|run| run.id);
+    runs.truncate(limit);
+    runs
+}
+
 /// 原子领取运行和 token，并通过每次领取的独立租约令牌隔离旧写入。
 /// Store 保存原始 JSON 文本，恢复值从 1 开始编号且可重复读取。
 pub trait Store: Send + Sync + 'static {
@@ -430,5 +442,14 @@ pub trait Store: Send + Sync + 'static {
     }
     fn retry(&self, id: RunId, now: Timestamp) -> impl Future<Output = Result<bool>> + Send;
     fn overdue(&self, now: Timestamp) -> impl Future<Output = Result<Vec<RunRecord>>> + Send;
+    /// 按 ID 升序读取游标之后的逾期运行；持久化驱动可将条件和上限下推到存储。
+    fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<RunRecord>>> + Send {
+        async move { Ok(recovery_page(self.overdue(now).await?, after, limit)) }
+    }
     fn prune(&self, before: Timestamp) -> impl Future<Output = Result<u64>> + Send;
 }

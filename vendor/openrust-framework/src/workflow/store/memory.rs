@@ -371,6 +371,16 @@ impl Store for MemoryStore {
     }
 
     async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        self.overdue_page(now, None, usize::MAX).await
+    }
+
+    async fn overdue_page(
+        &self,
+        now: Timestamp,
+        after: Option<RunId>,
+        limit: usize,
+    ) -> Result<Vec<RunRecord>> {
+        use std::ops::Bound::{Excluded, Unbounded};
         let state = self.state();
         let resumed: HashSet<RunId> = state
             .owners
@@ -383,7 +393,8 @@ impl Store for MemoryStore {
 
         Ok(state
             .runs
-            .values()
+            .range((after.map_or(Unbounded, Excluded), Unbounded))
+            .map(|(_, kept)| kept)
             .filter(|kept| match kept.run.status {
                 Status::Pending => kept.run.wake_at.is_some_and(|wake_at| wake_at <= now),
                 Status::Waiting => {
@@ -393,6 +404,7 @@ impl Store for MemoryStore {
                 Status::Running => !kept.is_leased(),
                 Status::Completed | Status::Failed | Status::Cancelled => false,
             })
+            .take(limit)
             .map(|kept| kept.run.clone())
             .collect())
     }

@@ -730,6 +730,120 @@ async fn workflow_span_subscriber_fixture() {
 }
 
 #[tokio::test]
+async fn workflow_recovery_pages_skip_broken_routes_and_preview_without_writes() {
+    use openrust::{
+        database::{Db, migrations::MigrationEntry},
+        workflow::StoreManager,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let store = app
+        .app()
+        .make::<StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    let now = Timestamp::now()
+        .checked_sub(Duration::from_secs(10))
+        .unwrap();
+    let [bad, good, expired, notified] = std::array::from_fn(|_| RunId::generate());
+    for id in [bad, good, expired, notified] {
+        let mut input = run(id, now);
+        input.input = "private-input".into();
+        if id == bad {
+            input.connection = "removed-connection".into();
+        }
+        store.create(input).await.unwrap();
+    }
+    assert!(matches!(
+        store.claim(expired, Duration::ZERO).await.unwrap(),
+        Claim::Claimed { .. }
+    ));
+    let Claim::Claimed { lease, .. } = store
+        .claim(notified, Duration::from_secs(60))
+        .await
+        .unwrap()
+    else {
+        panic!("等待运行应可领取")
+    };
+    store.wait(notified, &lease, "wake", 1).await.unwrap();
+    store
+        .release(
+            notified,
+            &lease,
+            Outcome::Waiting { wake_at: Some(now) },
+            now,
+        )
+        .await
+        .unwrap();
+    store.resume("wake", "1".into()).await.unwrap();
+    let db = app
+        .app()
+        .scope(async { Db::connection(None).unwrap() })
+        .await;
+    let preview = app
+        .artisan(["workflow:recover", "--dry-run", "--limit=2", "--json"])
+        .await;
+    preview.assert_successful();
+    assert!(!preview.stdout.contains("private-input"));
+    let row: serde_json::Value = serde_json::from_str(&preview.stdout).unwrap();
+    assert_eq!(row["preview_ids"], json!([bad, good]));
+    assert_eq!(row["next_cursor"], json!(good));
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    let first = app
+        .artisan(["workflow:recover", "--limit=2", "--json"])
+        .await;
+    first.assert_exit_code(1);
+    let row: serde_json::Value = serde_json::from_str(&first.stdout).unwrap();
+    assert_eq!(row["failed_ids"], json!([bad]));
+    assert_eq!(row["scheduled"], 1);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    let second = app
+        .artisan([
+            "workflow:recover",
+            &format!("--after={good}"),
+            "--limit=2",
+            "--json",
+        ])
+        .await;
+    second.assert_successful();
+    let row: serde_json::Value = serde_json::from_str(&second.stdout).unwrap();
+    assert_eq!(row["scheduled"], 2);
+    assert!(row["next_cursor"].is_null());
+    assert_eq!(db.table("jobs").count().await.unwrap(), 3);
+    let tail = store
+        .overdue_page(Timestamp::now(), Some(expired), 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        tail.iter().map(|r| r.id).collect::<Vec<_>>(),
+        vec![notified]
+    );
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn workflow_worker_reschedules_an_early_wakeup() {
     use openrust::time::ToSpan;
     use openrust::{database::migrations::MigrationEntry, support::facades::Db, workflow};
