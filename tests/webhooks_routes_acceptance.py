@@ -334,6 +334,35 @@ def check_processing_lease(binary, env, root, port, driver, sql):
             assert not (root / "hard-timeout-replacement-failure.json").exists()
             assert sql("SELECT COUNT(*) FROM jobs") == "0"
 
+            changed = dispatch(b"leased-stale")
+            gate = root / "case-gate"
+            ready = root / "case-ready"
+            old = subprocess.Popen(
+                work, env=worker("case-old", FIXTURE_OLD_ENTERED=str(ready), FIXTURE_OLD_GATE=str(gate)),
+                stdout=log, stderr=log,
+            )
+            try:
+                deadline = time.monotonic() + 7
+                while not ready.exists() and old.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.025)
+                assert ready.exists() and attempts(changed) == "1\trunning\t0"
+                write_database(driver, sql, "UPDATE webhook_calls SET processing_token=upper(processing_token) "
+                               f"WHERE id='{changed}'")
+                gate.touch()
+                assert old.wait(timeout=10) == 0
+                assert state(changed) == "1\t1\t0"
+                assert attempts(changed) == "1\trunning\t0"
+            finally:
+                if old.poll() is None:
+                    old.kill()
+                    old.wait(timeout=10)
+            write_database(driver, sql, f"UPDATE webhook_calls SET processing_until=0 WHERE id='{changed}'")
+            assert sql("SELECT COUNT(*) FROM jobs") == "1"
+            write_database(driver, sql, "UPDATE jobs SET available_at=0")
+            run("case-replacement")
+            assert attempts(changed) == "1\texpired\t1\n2\tcompleted\t1"
+            assert sql("SELECT COUNT(*) FROM jobs") == "0"
+
             stale = dispatch(b"leased-stale")
             write_database(driver, sql, duplicate)
             gate = root / "stale-gate"
@@ -371,7 +400,7 @@ def check_processing_lease(binary, env, root, port, driver, sql):
             raise
         finally:
             http_helpers["stop"](server)
-    print(f"{driver}: 接收处理租约 16 个真实 HTTP、21 个独立 Worker。"
+    print(f"{driver}: 接收处理租约 17 个真实 HTTP、23 个独立 Worker。"
           "主动释放、终态回调、脱敏分页、失配拒绝、强制终止与隔离超时后的接管、旧令牌隔离通过")
 
 

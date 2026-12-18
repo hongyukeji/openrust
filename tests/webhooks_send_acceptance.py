@@ -46,7 +46,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             if isinstance(self.connection, ssl.SSLSocket):
                 owner.client_certificates[key] = self.connection.getpeercert(binary_form=True)
             attempt = len(deliveries)
-        if (key in ("concurrent", "crash", "crash-expired", "stale", "timeout", "endpoint-inflight")
+        if (key in ("concurrent", "crash", "crash-expired", "stale", "owner-case", "timeout", "endpoint-inflight")
                 or key.startswith("slot-hold-")) and attempt == 1:
             owner.entered[key].set()
             if not owner.release[key].wait(timeout=12):
@@ -1942,6 +1942,28 @@ def exercise(binary, env, log, receiver, driver, sql):
         finally:
             connection.close()
 
+    # 只改变持有者大小写，保持租约有效。旧发送者不能提交成功或篡改尝试记录。
+    changed = submit("owner-case")
+    process = subprocess.Popen(
+        [str(binary), "artisan", "webhook-server:send", changed, "--scope", SCOPE],
+        env=env, stdout=log, stderr=log,
+    )
+    try:
+        assert receiver.entered["owner-case"].wait(timeout=10)
+        update(changed, "owner=upper(owner)")
+        receiver.release["owner-case"].set()
+        assert process.wait(timeout=10) != 0
+        assert read(changed) == "running\t1"
+        assert attempts(changed) == "1\trunning\t0"
+        update(changed, "lease_until=0")
+        assert '"succeeded"' in send(changed)
+        assert attempts(changed) == "1\tunknown\t0\n2\tsucceeded\t204"
+    finally:
+        receiver.release["owner-case"].set()
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+
     stale = submit("stale")
     process = subprocess.Popen(
         [str(binary), "artisan", "webhook-server:send", stale, "--scope", SCOPE],
@@ -2330,7 +2352,7 @@ def main():
     receiver.unexpected = []
     receiver.client_certificates = {}
     receiver.entered = {name: threading.Event() for name in (
-        "crash", "crash-expired", "concurrent", "stale", "timeout", "endpoint-inflight",
+        "crash", "crash-expired", "concurrent", "stale", "owner-case", "timeout", "endpoint-inflight",
         "slot-hold-one", "slot-hold-two", "slot-hold-race-one", "slot-hold-race-two",
     )}
     receiver.release = {name: threading.Event() for name in receiver.entered}

@@ -47,7 +47,7 @@ impl DatabaseWebhookStore {
     ) -> Result<Builder<'a>> {
         Ok(self
             .processing_row(builder, call)?
-            .r#where("processing_token", "=", token)
+            .where_exact_text("processing_token", token)
             .where_raw(&format!("processing_until > {}", self.clock()), vec![]))
     }
 

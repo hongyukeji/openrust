@@ -225,10 +225,10 @@ impl DatabaseWebhookStore {
         retry_after: Option<i64>,
         tracks_deadline: bool,
     ) -> Result<()> {
-        let builder =
-            self.dispatch_intents()
-                .r#where("call_id", "=", id)
-                .r#where("claim_token", "=", token);
+        let builder = self
+            .dispatch_intents()
+            .r#where("call_id", "=", id)
+            .where_exact_text("claim_token", token);
         if retry_after.is_none() && !tracks_deadline {
             builder.delete().await?;
             return Ok(());

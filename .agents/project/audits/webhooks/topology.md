@@ -1,5 +1,9 @@
 # Webhook 单机与双节点验收
 
+## 2026-12-19 租约持有者精确匹配
+
+SQLite、MySQL 8.4.13、PostgreSQL 18.7 分别通过 `webhooks_send_acceptance.py` 与 `webhooks_routes_acceptance.py`。在真实网络请求和接收 Worker 处理中只改变数据库持有者 UUID 的大小写，旧进程不能结算，租约到期后重新领取成功。接收首次尝试为 `expired`，发送首次尝试为 `unknown`，第二次分别为 `completed` 和 `succeeded`。同时对派发意图、附件清理和尝试记录使用精确令牌条件；未单独注入附件清理令牌变体。
+
 ## 2026-12-18 失联、扩缩容与积压预演
 
 补齐 PostgreSQL／database、MySQL／Redis 两组，两种数据库与两种队列的四个同机多进程组合均通过。MySQL／Redis 组另开 `TEST_WEBHOOK_TOPOLOGY_S3=1`，以固定摘要的 SeaweedFS 容器验证私有对象跨节点读取、失联与篡改拒绝、崩溃补偿和到期删除。两组另用独立新库运行 `receiver`、`send`、`worker`、`verified_rate`、`routes` 脚本，均通过。每库双入口 28 个真实 HTTP 和 6 个独立 Worker，公开路由组各 148 个 HTTP 和 89 个独立 Worker，覆盖去重、旧令牌、处理进程终止、恢复派发、入列后丢失、受控重放和附件回收。
