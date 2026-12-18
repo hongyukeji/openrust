@@ -8,6 +8,8 @@ Declare a typed job with `#[openrust::queue::job]` on an inherent implementation
 
 Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence. Synchronous jobs bypass debounce. The waiting window resets when the handler starts, so middleware that releases the job before entering the handler preserves the window.
 
+If enqueueing returns an error, the producer attempts to restore the previous job UUID and wait window while it still owns the debounce record. The cache and queue do not share a transaction. A connection can fail after a write succeeds, so handlers should deduplicate by business key.
+
 `max_wait` uses the application clock starting at the first dispatch and supports subsecond durations such as `500.milliseconds()`. The first dispatch at or after the deadline skips the debounce delay. An older job starting its handler or failing to dispatch cannot clear a newer job's record. Custom cache drivers must support `compare_and_swap` with a zero TTL for conditional deletion. Producers and Workers in separate processes must share a cache.
 
 The worker skips a debounced job only when the cache identifies a different job by a valid UUID. A cache read error logs a warning and lets a regular job run. Search synchronization propagates cache service errors for the queue to retry.
