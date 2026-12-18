@@ -685,7 +685,7 @@ impl DeliveryStore {
             let clock = self.clock();
             self.owned_row(tx.table(DELIVERIES), id)
                 .r#where("state", "=", "running")
-                .r#where("owner", "=", claim.token.as_str())
+                .where_exact_text("owner", &claim.token)
                 .where_raw(
                     &format!("lease_until > {clock} and deadline > {clock}"),
                     vec![],
@@ -733,6 +733,7 @@ impl DeliveryStore {
             let deleted = tx
                 .table(ATTEMPTS)
                 .r#where("id", "=", claim.token.as_str())
+                .where_exact_text("id", &claim.token)
                 .where_null("finished_at")
                 .delete()
                 .await?;
@@ -810,6 +811,7 @@ impl DeliveryStore {
             let written = tx
                 .table(ATTEMPTS)
                 .r#where("id", "=", claim.token.as_str())
+                .where_exact_text("id", &claim.token)
                 .where_null("finished_at")
                 .update_with(
                     [
@@ -925,7 +927,7 @@ impl DeliveryStore {
         let clock = self.clock();
         self.owned_row(builder, id)
             .r#where("state", "=", "running")
-            .r#where("owner", "=", claim.token.as_str())
+            .where_exact_text("owner", &claim.token)
             .where_raw(&format!("lease_until > {clock}"), vec![])
     }
 

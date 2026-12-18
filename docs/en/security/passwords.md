@@ -65,4 +65,6 @@ The repository reserves the token before the callback so concurrent requests can
 
 ## Token storage
 
+Database tokens match the exact address returned by `CanResetPassword::get_email_for_password_reset`. If your application treats addresses as case-insensitive, have the user provider return the canonical stored address. If the unique index considers two different addresses equal, the repository refuses to overwrite the existing token.
+
 Choose a broker with `Password::broker(Some("users"))` or configure `auth.defaults.passwords`. The default database table is `password_reset_tokens`. The broker uses `expire` in minutes and `throttle` in seconds. Select the `cache` driver and a shared store for cache-backed tokens across instances. Run `./artisan auth:clear-resets` to clear expired database tokens, optionally passing a broker name.

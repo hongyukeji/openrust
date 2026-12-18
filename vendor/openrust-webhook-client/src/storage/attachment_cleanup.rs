@@ -79,7 +79,7 @@ impl DatabaseWebhookStore {
             }
             let removed = self
                 .staging(self.connection.table("webhook_attachment_staging"), id)
-                .r#where("cleanup_token", "=", token)
+                .where_exact_text("cleanup_token", &token)
                 .delete()
                 .await?;
             report.removed += usize::from(removed == 1);

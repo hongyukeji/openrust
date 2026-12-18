@@ -328,6 +328,17 @@ async fn database_reset_tokens(configured: serde_json::Value) {
     assert!(hash.starts_with("$2"));
     assert!(store.exists(&user, &first).await.unwrap());
     assert!(!store.exists(&other, &first).await.unwrap());
+    let variant = ResetUser("One@example.test".into());
+    assert!(!store.exists(&variant, &first).await.unwrap());
+    assert!(store.claim(&variant, &first).await.unwrap().is_none());
+    assert!(!store.recently_created_token(&variant).await.unwrap());
+    match store.create(&variant).await {
+        Ok(token) => assert!(store.exists(&variant, &token).await.unwrap()),
+        Err(openrust::auth::AuthError::InvalidIdentity) => {}
+        Err(error) => panic!("{error:?}"),
+    }
+    store.delete(&variant).await.unwrap();
+    assert!(store.exists(&user, &first).await.unwrap());
     let second = store.create(&user).await.unwrap();
     assert!(!store.exists(&user, &first).await.unwrap());
     assert!(store.exists(&user, &second).await.unwrap());
@@ -372,6 +383,15 @@ async fn database_reset_tokens(configured: serde_json::Value) {
 #[tokio::test]
 async fn sqlite_reset_tokens_are_hashed_replaced_throttled_and_expired() {
     database_reset_tokens(json!({"driver":"sqlite","database":":memory:"})).await;
+}
+
+#[tokio::test]
+async fn postgres_reset_tokens_are_hashed_replaced_throttled_and_expired() {
+    if let Ok(url) = std::env::var("TEST_RESET_POSTGRES_URL") {
+        database_reset_tokens(json!({"url":url})).await;
+    } else {
+        assert!(std::env::var_os("REQUIRE_RESET_POSTGRES").is_none());
+    }
 }
 
 #[tokio::test]

@@ -65,4 +65,6 @@ fn customize_reset_mail() -> AuthResult<()> {
 
 ## 令牌存储
 
+数据库令牌按 `CanResetPassword::get_email_for_password_reset` 返回的邮箱原文匹配。若业务忽略邮箱大小写，请在用户提供器中统一返回持久化的规范地址。如果唯一索引把两个不同地址判为相同，仓库会拒绝覆盖已有令牌。
+
 用 `Password::broker(Some("users"))` 选择代理，或配置 `auth.defaults.passwords`。默认数据库表为 `password_reset_tokens`。`expire` 的单位为分钟，`throttle` 的单位为秒。多实例使用缓存令牌时，配置 `cache` 驱动和共享存储。可运行 `./artisan auth:clear-resets` 清理过期数据库令牌，命令接受可选代理名称。

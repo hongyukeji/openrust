@@ -17,7 +17,7 @@ pub(super) async fn begin(
         .select(["processing_generation"])
         .select_raw(&format!("{clock} as attempt_started_at"), vec![])
         .r#where("id", "=", call_id)
-        .r#where("processing_token", "=", token)
+        .where_exact_text("processing_token", token)
         .first_row()
         .await?
         .ok_or(Error::ProcessingLeaseLost)?;
@@ -70,6 +70,7 @@ pub(super) async fn finish(
         .table("webhook_processing_attempts")
         .r#where("call_id", "=", call_id)
         .r#where("id", "=", token)
+        .where_exact_text("id", token)
         .where_null("finished_at")
         .update_with(settlement(outcome, clock))
         .await?;
