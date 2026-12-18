@@ -8,6 +8,14 @@ use openrust::{
 use serde_json::{Value, json};
 
 pub(super) fn routes(router: &mut Router) {
+    crate::jobs::routes(router);
+    crate::history::routes(router);
+    router
+        .post("/dashboard/queue/restart", restart)
+        .name("admin.api.workers.restart")
+        .can("admin.queue.view", &[])
+        .can("admin.workers.restart", &[])
+        .middleware_name("throttle:2,1,admin-workers-restart");
     router
         .get("/dashboard/queue", queue)
         .name("admin.api.queue.show")
@@ -38,29 +46,87 @@ pub(super) fn routes(router: &mut Router) {
         .can("admin.schedule.control", &[]);
 }
 
-fn unavailable(_: impl std::fmt::Display) -> HttpError {
+pub(super) fn unavailable(_: impl std::fmt::Display) -> HttpError {
     openrust::abort(503).into()
 }
 
-fn queue(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { default_queue(None).await })
+fn restart(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        openrust::queue::manager()
+            .map_err(unavailable)?
+            .restart_workers()
+            .await
+            .map_err(unavailable)?;
+        Ok(Response::no_content())
+    })
 }
-fn pause_queue(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { default_queue(Some(true)).await })
+fn queue(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(selected_queue(request, None))
 }
-fn resume_queue(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async { default_queue(Some(false)).await })
+fn pause_queue(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(selected_queue(request, Some(true)))
+}
+fn resume_queue(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(selected_queue(request, Some(false)))
 }
 
-// 仅允许操作当前应用默认连接的默认队列，不信任客户端传入的连接名。
-async fn default_queue(change: Option<bool>) -> Result<Response, HttpError> {
+// 只从宿主登记的队列中选择，不能通过客户端参数创建新连接或访问任意队列。
+async fn selected_queue(
+    request: &mut Request,
+    change: Option<bool>,
+) -> Result<Response, HttpError> {
     let manager = openrust::queue::manager().map_err(unavailable)?;
-    let name = manager.default_connection();
+    let default = manager.default_connection();
+    let mut targets = vec![(
+        default.clone(),
+        manager
+            .connection(Some(&default))
+            .map_err(unavailable)?
+            .default_queue()
+            .to_owned(),
+    )];
+    if let Some(extra) = openrust::support::facades::Config::get("admin.queues")? {
+        for pair in serde_json::from_value::<Vec<(String, String)>>(extra).map_err(unavailable)? {
+            if !targets.contains(&pair) {
+                targets.push(pair);
+            }
+        }
+    }
+    let mut workers = heartbeat::workers().await;
+    let configured = manager.connection_names();
+    for worker in workers
+        .iter()
+        .flatten()
+        .filter(|w| configured.contains(&w.connection))
+    {
+        for queue in &worker.queues {
+            let pair = (worker.connection.clone(), queue.clone());
+            if !targets.contains(&pair) {
+                targets.push(pair);
+            }
+        }
+    }
+    let args = request.query(None)?.unwrap_or_default();
+    let (name, queue) = if args.get("connection").is_none() && args.get("queue").is_none() {
+        targets[0].clone()
+    } else {
+        targets
+            .iter()
+            .find(|(c, q)| {
+                args["connection"].as_str() == Some(c) && args["queue"].as_str() == Some(q)
+            })
+            .cloned()
+            .ok_or(HttpError::NotFound)?
+    };
+    let queue = queue.as_str();
+    let minutes = match args.get("minutes").map(Value::as_str) {
+        None | Some(Some("15")) => 15,
+        Some(Some("60")) => 60,
+        _ => return Err(openrust::abort(422).into()),
+    };
     let direct = manager
         .connection_is_direct_worker_queue(&name)
         .map_err(unavailable)?;
-    let connection = manager.connection(Some(&name)).map_err(unavailable)?;
-    let queue = connection.default_queue();
     if let Some(pause) = change {
         if !direct {
             return Err(openrust::abort(409).into());
@@ -80,7 +146,7 @@ async fn default_queue(change: Option<bool>) -> Result<Response, HttpError> {
         }
         return Ok(Response::no_content());
     }
-    let mut data = json!({"connection":name,"queue":queue,"controllable":direct});
+    let mut data = json!({"connection":name,"queue":queue,"controllable":direct,"targets":targets});
     if direct {
         let (global, local) = manager
             .pause_flags(&name, queue)
@@ -90,6 +156,11 @@ async fn default_queue(change: Option<bool>) -> Result<Response, HttpError> {
         data["global_paused"] = json!(global);
         data["queue_paused"] = json!(local);
         data["heartbeat"] = heartbeat::read(&heartbeat::worker(&name, queue), 60).await;
+        if let Some(rows) = workers.as_mut() {
+            rows.retain(|r| r.connection == name && r.queues.iter().any(|q| q == queue));
+        }
+        data["workers"] = json!(workers);
+        data["trend"] = heartbeat::trend(&name, queue, minutes).await;
         if let Some(sizes) = manager.sizes(&name, queue).await.map_err(unavailable)? {
             data["sizes"] = json!({"pending":sizes.pending,"delayed":sizes.delayed,"reserved":sizes.reserved,"approximate":sizes.approximate});
             data["sizes"]["oldest_pending_seconds"] = json!(sizes.oldest_pending.map(|at| {
@@ -119,6 +190,7 @@ fn schedule(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         }
         let mut data: Value = serde_json::from_str(&output.stdout).map_err(unavailable)?;
         data["heartbeat"] = heartbeat::read(heartbeat::SCHEDULE, 150).await;
+        crate::history::latest(&mut data).await?;
         Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }

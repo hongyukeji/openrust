@@ -261,6 +261,11 @@ def run(root, args):
             assert set(run) == {'status', 'window_seconds', 'at', 'exit_code', 'duration_ms'}
             artisan('queue:work', 'database', '--queue=other', '--stop-when-empty')
             assert monitor('queue')['heartbeat']['status'] == 'unknown'
+            other = monitor('queue?connection=database&queue=other&minutes=60')
+            assert other['workers'][0]['queues'] == ['other'] and len(other['trend']) == 60, other
+            request(api + 'dashboard/queue?connection=database&queue=unregistered', 404)
+            system = monitor('system')
+            assert system['metrics']['memory_total'] > 0 and all(p['status']=='ok' for p in system['health'].values()), system
             endpoint = api + 'dashboard/queue/'
             request(endpoint + 'pause', 204, {}, login['csrf_token'])
             artisan('queue:pause', '--all')
@@ -287,6 +292,53 @@ def run(root, args):
                 connection.execute('DELETE FROM jobs WHERE payload=?', ('private-pending-fixture',))
             request(endpoint + 'resume', 204, {}, login['csrf_token'])
             assert monitor('queue')['sizes']['oldest_pending_seconds'] is None
+            from uuid import uuid4
+            ids = [str(uuid4()) for _ in range(4)]
+            batch = str(uuid4())
+            with closing(sqlite3.connect(db)) as connection, connection:
+                for uid in ids:
+                    payload = dict(version=1, uuid=uid, name='fixture.missing', data={'private':'hidden-body'}, options={'backoff':[], 'max_tries':1})
+                    if uid == ids[-1]:
+                        payload['batch_id'] = batch
+                    connection.execute('INSERT INTO failed_jobs(uuid,connection,queue,payload,exception,failed_at) VALUES(?,?,?,?,?,?)',
+                                       (uid,'database','other',json.dumps(payload),'token=hidden-secret','2026-12-01 12:00:00'))
+                connection.execute('INSERT INTO job_batches(id,name,total_jobs,pending_jobs,failed_jobs,failed_job_ids,options,created_at) VALUES(?,?,?,?,?,?,?,?)',
+                                   (batch,'Fixture batch',3,2,1,json.dumps(ids[-1:]),'{"member_tracking":true}',now))
+                connection.execute('INSERT INTO job_batch_jobs(batch_id,job_id,status) VALUES(?,?,?)',(batch,str(uuid4()),'succeeded'))
+                connection.execute('INSERT INTO job_batch_jobs(batch_id,job_id,status) VALUES(?,?,?)',(batch,ids[-1],'failed'))
+            failures = monitor('failures')['items']
+            assert len(failures)==4 and 'hidden-' not in json.dumps(failures), failures
+            def action(name,body,status=200):
+                result=request(api+'dashboard/'+name,status,body,login['csrf_token'])
+                if status==200:
+                    return [item['status'] for item in json.loads(result)['data']['items']]
+            action('failures/retry',{'ids':ids[:1]*2},422)
+            assert action('failures/retry',{'ids':ids[:2]})==['queued','queued']
+            assert action('failures/retry',{'ids':ids[:1]})==['missing']
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(lambda _:action('failures/retry',{'ids':[ids[2]]})[0],range(2)))
+            assert results.count('queued')==1 and set(results)<={'queued','missing','busy'}, results
+            receipts=json.loads(request(api+'audit?event=admin.api.failures.retry'))['data']['items']
+            assert any(r['actor']=='1' and len(r.get('results',[]))==2 and all(x['status']=='queued' for x in r['results']) for r in receipts), receipts
+            row=monitor('batches')['items'][0]
+            assert row['progress']==33 and row['succeeded']==row['failed']==1, row
+            assert action(f'batches/{batch}/retry',{})==['queued']
+            action(f'batches/{batch}/cancel',{},204)
+            assert monitor('batches')['items'][0]['cancelled_at']
+            action(f'batches/{batch}/cancel',{},409)
+            assert not monitor('failures')['items']
+            artisan('queue:work','database','--queue=other','--stop-when-empty','--tries=1')
+            failed=monitor('failures')['items']
+            assert len(failed)==3 and all(row['attempts']==1 for row in failed), failed
+            trend=monitor('queue?connection=database&queue=other')['trend']
+            assert sum(p['failed'] or 0 for p in trend)==3, trend
+            assert action('failures/delete',{'ids':[failed[0]['id']]})==['deleted']
+            action('queue/restart',{},204)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                assert connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.failures.retry'").rowcount==1
+            action('failures/retry',{'ids':[failed[-1]['id']]},403)
+            assert monitor('failures')['items'][-1]['id']==failed[-1]['id']
         if args.browser:
             from playwright.sync_api import expect, sync_playwright
             with sync_playwright() as driver:
@@ -317,6 +369,10 @@ def run(root, args):
                         page.get_by_role('button',name=label,exact=True).click(timeout=5000)
                         page.locator('.ant-popconfirm .ant-btn-primary').click(timeout=5000)
                         expect(page.get_by_text('Paused' if label=='Pause' else 'Not paused',exact=True)).to_be_visible()
+                if args.database_queue:
+                    for tab,label in [('failures','fixture.missing'),('batches','Fixture batch'),('system','Service health')]:
+                        page.goto(base+'/admin?tab='+tab)
+                        expect(page.get_by_text(label,exact=True).first).to_be_visible()
                 for module in args.module:
                     resource = 'blog-articles' if module=='blog' else 'forum-topics'
                     page.goto(base+'/admin/'+resource)

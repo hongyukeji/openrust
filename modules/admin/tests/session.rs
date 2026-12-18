@@ -94,7 +94,11 @@ async fn host_with_providers(
     } else {
         providers
     };
-    let mut app=TestApp::create(move |b|b.with_config(|root,_|{
+    let mut app=TestApp::create(move |b|b.with_artisan_commands(|_|openrust::support::facades::Schedule::configure(|schedule|{
+        schedule.call_with_output(|_,out|Box::pin(async move {out.stdout.push_str("private-output");Ok(())})).name("manual fixture").allow_manual_run();
+        schedule.call_with_output(|_,_|Box::pin(async {Err(std::io::Error::other("private-exception").into())})).name("failure fixture").allow_manual_run();
+        Ok(())
+    })).with_config(|root,_|{
         std::fs::write(root.join("users.sqlite"),[]).unwrap();
         Ok([
             ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
@@ -146,6 +150,43 @@ async fn host_with_providers(
         app.artisan(["admin:user", "1"]).await.assert_successful();
     }
     app
+}
+
+#[tokio::test]
+async fn manual_tasks_report_results_without_leaking_output_or_faking_scheduler_heartbeat() {
+    let mut app = application().await;
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    let response = app
+        .call(admin.request("GET", "dashboard/schedule", json!({})))
+        .await
+        .unwrap();
+    response.assert_ok();
+    let data = response.json();
+    for task in data["data"]["tasks"].as_array().unwrap() {
+        let id = task["id"].as_str().unwrap();
+        let path = format!("dashboard/schedule/{id}");
+        let ok = task["name"] == "manual fixture";
+        app.call(admin.request("POST", &format!("{path}/run"), json!({"command":"migrate"})))
+            .await
+            .unwrap()
+            .assert_status(422);
+        app.call(admin.request("POST", &format!("{path}/run"), json!({})))
+            .await
+            .unwrap()
+            .assert_status(if ok { 204 } else { 500 });
+        app.call(admin.request("GET", &format!("{path}/history"), json!({})))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_json_path("data.0.source", "manual")
+            .assert_json_path("data.0.status", if ok { "succeeded" } else { "failed" })
+            .assert_dont_see("private-");
+    }
+    assert_eq!(data["data"]["tasks"].as_array().unwrap().len(), 2);
+    app.call(admin.request("GET", "dashboard/schedule", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.heartbeat.status", "unknown");
 }
 
 #[tokio::test]

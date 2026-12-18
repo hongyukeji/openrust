@@ -4,6 +4,7 @@ import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { language, rowText, text } from './languages'
 import type { Request } from './roles'
 import { Operations, operations } from './operations'
+import { Jobs, opsWords as w, dateTime } from './jobs'
 
 const words: Record<typeof language,[string,string,string,string,string,string,string,string]> = {
     'zh-Hans':['系统监控','系统信息','缓存状态','开发工具','路由查看','扩展查看','路由缓存','配置缓存'],
@@ -29,6 +30,8 @@ const [monitor,system,cache,tools,routes,packages,routeCache,configCache]=words[
 export const inspectionLabels:Record<string,string>={'admin.system.view':system,'admin.routes.view':routes,'admin.packages.view':packages,'admin.queue.view':operations.queue,'admin.schedule.view':operations.schedule,'admin.queue.control':operations.queue+' · '+operations.control,'admin.schedule.control':operations.schedule+' · '+operations.control}
 export const inspectors=[
     {resource:'@queue',label:operations.queue,group:monitor,endpoint:'queue'},
+    {resource:'@failures',label:w.failures,group:monitor,endpoint:'failures'},
+    {resource:'@batches',label:w.batches,group:monitor,endpoint:'batches'},
     {resource:'@schedule',label:operations.schedule,group:monitor,endpoint:'schedule'},
     {resource:'@system',label:system,group:monitor,endpoint:'system'},
     {resource:'@cache',label:cache,group:monitor,endpoint:'system'},
@@ -38,10 +41,22 @@ export const inspectors=[
 
 type Route={methods:string[];uri:string}
 type Package={name:string;version:string}
-type System={framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number}
+type System={framework:string;admin:string;os:string;arch:string;configuration_cached:boolean;routes_cached:boolean;route_count:number;package_count:number;checked_at:number;metrics?:Record<string,number|null>;health:Record<string,{status:string;ms:number}>}
+function Health({data}:{data:System}){
+    const m=data.metrics
+    const usage=(used?:number|null,total?:number|null)=>used==null||!total?w.unavailable:`${(100*used/total).toFixed(1)}% · ${(used/2**30).toFixed(2)} / ${(total/2**30).toFixed(2)} GiB`
+    return <Descriptions bordered column={{xs:1,md:2}} style={{marginBottom:16}} items={[
+        {label:'CPU',children:m?.cpu_percent==null?w.unavailable:`${m.cpu_percent.toFixed(1)}% · ${m.cores} cores`},
+        {label:w.memory,children:usage(m?.memory_used,m?.memory_total)},
+        {label:w.disk,children:usage(m?.disk_total&&m.disk_available!=null?m.disk_total-m.disk_available:null,m?.disk_total)},
+        {label:w.health,children:dateTime(data.checked_at)},
+        ...Object.entries(data.health).map(([label,v])=>({label,children:<Tag color={v.status==='ok'?'green':'red'}>{v.status} · {v.ms} ms</Tag>})),
+    ]}/>
+}
 type Props={item:typeof inspectors[number];request:Request}
 export function Inspector({item,request,abilities}:Props & {abilities:string[]}){
-    if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
+    if(item.endpoint==='failures'||item.endpoint==='batches')return <Jobs key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities}/>
+    if(item.endpoint==='queue'||item.endpoint==='schedule')return <Operations key={item.endpoint} kind={item.endpoint} request={request} abilities={abilities} control={abilities.includes(`admin.${item.endpoint}.control`)}/>
     return <InspectionTable item={item} request={request}/>
 }
 function InspectionTable({item,request}:Props){
@@ -60,6 +75,7 @@ function InspectionTable({item,request}:Props){
     return <Card loading={!data&&!error} extra={<Button icon={<ReloadOutlined/>} aria-label={text.refresh} onClick={()=>reload(v=>v+1)}/>}
         title={Array.isArray(data)?<Input allowClear prefix={<SearchOutlined/>} value={term} onChange={e=>setTerm(e.target.value)} placeholder={item.label} style={{maxWidth:320}}/>:item.label}>
         {error&&<Alert type="error" title={error}/>}
+        {data&&!Array.isArray(data)&&item.resource==='@system'&&<Health data={data}/>}
         {data&&!Array.isArray(data)&&<Descriptions bordered column={{xs:1,sm:1,md:2}} items={item.resource==='@cache'?[
             {label:configCache,children:status(data.configuration_cached)},{label:routeCache,children:status(data.routes_cached)},
         ]:[{label:'OpenRust',children:data.framework},{label:'OpenRust Admin',children:data.admin},{label:'OS',children:data.os},{label:'CPU',children:data.arch},

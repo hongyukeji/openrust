@@ -465,11 +465,6 @@ impl Command for ScheduleRunCommand {
                             return Ok(1);
                         }
                     }
-                    if matches!(self.operation, Operation::Run)
-                        && let Some(id) = input.matches().get_one::<String>("manual-id")
-                    {
-                        return self.manual(app, output, id).await;
-                    }
                     let (shutdown, signals) = if let Some(shutdown) = input.shutdown() {
                         (shutdown.clone(), None)
                     } else {
@@ -484,6 +479,10 @@ impl Command for ScheduleRunCommand {
                             output,
                             input.matches().get_flag("silent-when-idle"),
                             &shutdown,
+                            input
+                                .matches()
+                                .get_one::<String>("manual-id")
+                                .map(String::as_str),
                         )
                         .await
                     } else {
@@ -874,7 +873,7 @@ impl ScheduleRunCommand {
                 () = shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep(remaining_in_minute(time)) => {},
             }
-            self.run(app, output, true, shutdown).await?;
+            self.run(app, output, true, shutdown, None).await?;
             io::stdout()
                 .write_all(std::mem::take(&mut output.stdout).as_bytes())
                 .map_err(error)?;
@@ -884,69 +883,13 @@ impl ScheduleRunCommand {
         }
     }
 
-    async fn manual(
-        &self,
-        app: &Application,
-        output: &mut Output,
-        id: &str,
-    ) -> Result<i32, ConsoleError> {
-        let mut matches = self
-            .schedule
-            .event_handles()
-            .enumerate()
-            .filter(|(_, e)| e.schedule_id() == id);
-        let Some((index, event)) = matches.next() else {
-            return Ok(2);
-        };
-        if matches.next().is_some() || !event.manual || event.overlap.is_none() {
-            return Ok(2);
-        }
-        let EnvironmentResult::String(env) = app.environment(None).map_err(error)? else {
-            return Ok(2);
-        };
-        let time = self.schedule.current_time()?;
-        let (zone, record) = timezone(app)?;
-        let mut entry = Due {
-            index,
-            event,
-            recorded_timezone: event.zone.as_ref().or(record.then_some(&zone)),
-            election: None,
-            next_run: Instant::now(),
-            active: false,
-        };
-        let store = self.store()?;
-        let start = Instant::now();
-        let result = if !event.runs_in_environment(&env)
-            || (!event.runs_in_maintenance_mode()
-                && app.is_down_for_maintenance().await.map_err(error)?)
-            || (!event.runs_when_paused() && self.is_paused().await?)
-        {
-            dispatch_skipped(app, event).await
-        } else {
-            Box::pin(self.run_event(
-                app,
-                output,
-                &mut entry,
-                time,
-                Some(&CacheEventMutex::new(store.clone())),
-                Some(&CacheSchedulingMutex::new(store)),
-            ))
-            .await
-        };
-        report_attempt(event, true, start, &result).await;
-        Ok(match result? {
-            AttemptOutcome::Succeeded => 0,
-            AttemptOutcome::Failed(..) => 1,
-            AttemptOutcome::Skipped => 3,
-        })
-    }
-
     async fn run(
         &self,
         app: &Application,
         output: &mut Output,
         silent_when_idle: bool,
         shutdown: &CancellationToken,
+        manual_id: Option<&str>,
     ) -> Result<i32, ConsoleError> {
         let start = Instant::now();
         let time = self.schedule.current_time()?;
@@ -958,17 +901,29 @@ impl ScheduleRunCommand {
             ));
         };
         let mut due = Vec::new();
+        // 手动触发只改变选取时机和次数，仍走同一个调度循环、作用域、互斥和事件链。
+        let manual = manual_id.is_some();
+        let mut blocked = false;
         for (index, event) in self.schedule.event_handles().enumerate() {
-            if !event.runs_in_maintenance_mode()
-                && app.is_down_for_maintenance().await.map_err(error)?
-            {
-                continue;
+            if let Some(id) = manual_id {
+                if event.schedule_id() != id {
+                    continue;
+                }
+                if !due.is_empty() || !event.manual || event.overlap.is_none() {
+                    return Ok(2);
+                }
             }
-            if event.due(
-                Timestamp::try_from(time).map_err(error)?,
-                default_zone.clone(),
-            )? && event.runs_in_environment(&environment)
+            let eligible = event.runs_in_environment(&environment)
+                && (event.runs_in_maintenance_mode()
+                    || !app.is_down_for_maintenance().await.map_err(error)?);
+            if manual
+                || (eligible
+                    && event.due(
+                        Timestamp::try_from(time).map_err(error)?,
+                        default_zone.clone(),
+                    )?)
             {
+                blocked = !eligible;
                 due.push(Due {
                     index,
                     event,
@@ -982,7 +937,10 @@ impl ScheduleRunCommand {
                 });
             }
         }
-        let repeats = due.iter().any(|entry| entry.event.interval.is_some());
+        if manual && due.is_empty() {
+            return Ok(2);
+        }
+        let repeats = !manual && due.iter().any(|entry| entry.event.interval.is_some());
         let store = if repeats
             || due
                 .iter()
@@ -1097,7 +1055,7 @@ impl ScheduleRunCommand {
                     if !is_initial && entry.active {
                         continue;
                     }
-                    let paused_task = paused && !entry.event.runs_when_paused();
+                    let paused_task = blocked || (paused && !entry.event.runs_when_paused());
                     entry.active = true;
                     if entry.event.blocking {
                         blocking = Some(slot);
@@ -1121,7 +1079,7 @@ impl ScheduleRunCommand {
                         } else {
                             self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
                         };
-                        report_attempt(attempt.event,false,started,&result).await;
+                        report_attempt(attempt.event,manual,started,&result).await;
                         (slot, attempt.election, task_output, result)
                     })));
                 }
@@ -1130,6 +1088,9 @@ impl ScheduleRunCommand {
         }
         if let Some(error) = failure {
             return Err(error);
+        }
+        if !ran && manual {
+            return Ok(3);
         }
         if !ran && !silent_when_idle {
             output.info("No scheduled commands are ready to run.");

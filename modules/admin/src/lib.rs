@@ -9,7 +9,9 @@ use openrust_admin::panel;
 #[cfg(feature = "settings")]
 mod brand;
 mod heartbeat;
+mod history;
 mod inspection;
+mod jobs;
 mod media;
 #[path = "../database/migrations/2026_12_18_000001_create_admin_media.rs"]
 mod media_migration;
@@ -23,6 +25,8 @@ mod organization_migration;
 #[path = "../database/migrations/2026_12_18_000005_create_admin_organizations.rs"]
 mod organizations_migration;
 mod role_api;
+#[path = "../database/migrations/2026_12_18_000006_create_admin_schedule_runs.rs"]
+mod runs_migration;
 #[path = "../database/migrations/2026_12_18_000003_create_admin_suspensions.rs"]
 mod suspension_migration;
 #[path = "../database/migrations/2026_12_18_000004_create_admin_todos.rs"]
@@ -41,6 +45,8 @@ impl ServiceProvider for AdminModuleProvider {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             heartbeat::register(app).await?;
+            self.load_migrations_from(app, runs_migration::ENTRIES)
+                .await?;
             self.load_migrations_from(app, migration::ENTRIES).await?;
             self.load_migrations_from(app, media_migration::ENTRIES)
                 .await?;

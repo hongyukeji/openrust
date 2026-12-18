@@ -6366,9 +6366,11 @@ dependencies = [
  "openrust-pulse",
  "openrust-settings",
  "openrust-telescope",
+ "regex",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
+ "sysinfo",
  "tokio",
 ]
 

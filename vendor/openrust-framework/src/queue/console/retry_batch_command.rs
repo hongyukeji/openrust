@@ -1,7 +1,6 @@
 use std::{collections::HashSet, fmt::Write as _, time::Duration};
 
 use aws_lc_rs::digest::{SHA256, digest};
-use futures_util::StreamExt as _;
 
 use clap::{Arg, Command as Syntax, value_parser};
 
@@ -99,20 +98,19 @@ async fn retry(
         ));
         for job_id in batch.failed_job_ids {
             let mut retried = false;
-            if let Some(mut jobs) = failures.find_for_retry(&job_id).await.map_err(error)? {
-                while let Some(entry) = jobs.next().await {
-                    let (key, job) = entry.map_err(error)?;
-                    if job.payload.batch_id() == Some(id)
-                        && queue
-                            .retry_failed(failures.as_ref(), &key, &job)
-                            .await
-                            .map_err(error)?
-                    {
+            queue
+                .retry_selection(
+                    failures.as_ref(),
+                    &job_id,
+                    Some(id),
+                    |_| Ok(true),
+                    |key| {
                         output.info(&format!("Queued failed job {key}."));
                         retried = true;
-                    }
-                }
-            }
+                    },
+                )
+                .await
+                .map_err(error)?;
             if !retried {
                 let _ = writeln!(
                     output.stderr,

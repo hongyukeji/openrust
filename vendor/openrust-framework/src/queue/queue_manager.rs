@@ -1024,6 +1024,34 @@ impl QueueManager {
             .await
     }
 
+    /// 与 Artisan 共用失败存储的流式选择和批次归属校验。返回读取条数，
+    /// 仅在实际认领并投递后回调；部分驱动的一个标识会对应多个失败作业。
+    pub async fn retry_selection(
+        &self,
+        failures: &dyn FailedJobProviderInterface,
+        id: &str,
+        batch: Option<&str>,
+        mut accepts: impl FnMut(&FailedJob) -> QueueResult<bool>,
+        mut queued: impl FnMut(&str),
+    ) -> QueueResult<Option<usize>> {
+        use futures_util::StreamExt as _;
+        let Some(mut jobs) = failures.find_for_retry(id).await? else {
+            return Ok(None);
+        };
+        let mut count = 0;
+        while let Some(entry) = jobs.next().await {
+            let (key, job) = entry?;
+            count += 1;
+            if batch.is_none_or(|id| job.payload.batch_id() == Some(id))
+                && accepts(&job)?
+                && self.retry_failed(failures, &key, &job).await?
+            {
+                queued(&key);
+            }
+        }
+        Ok(Some(count))
+    }
+
     /// Retries a failure through the configured transport and reports whether it was claimed.
     pub async fn retry_failed(
         &self,

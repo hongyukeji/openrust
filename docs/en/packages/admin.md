@@ -225,7 +225,13 @@ Open the activity log or call `GET /audit`. The `data.items` array contains up t
 
 ## Queues and scheduling {#operations}
 
-Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring `admin.queue.view` and `admin.schedule.view` respectively. POST to the same path with `/pause` or `/resume` appended requires the corresponding `.control` permission and a CSRF token. Queue controls affect the default queue on the default connection. Global pauses still apply. Synchronous connections have no separate worker. Scheduler controls affect all tasks except those using `even_when_paused()`.
+Monitoring uses `GET /dashboard/queue` and `GET /dashboard/schedule`, requiring `admin.queue.view` and `admin.schedule.view` respectively. POST to the same path with `/pause` or `/resume` appended requires the corresponding `.control` permission and a CSRF token. Synchronous connections have no separate worker. Scheduler controls affect all tasks except those using `even_when_paused()`.
+
+Select a queue discovered through worker polling with `?connection=database&queue=mail&minutes=60`, or configure `admin.queues` as `[["database","mail"]]` in advance. Pass the same connection and queue when pausing or resuming. Trends cover 15 or 60 minutes. Null means no event was sampled. `POST /dashboard/queue/restart` requires view access and `admin.workers.restart`. Workers on all connections exit after their current job. A process manager must start them again.
+
+`GET /dashboard/failures?page=1` and `GET /dashboard/batches` return up to 50 rows. Pass the last batch ID as `before` for the next page. POST `{"ids":["job-id"]}` to `/dashboard/failures/retry` or `/delete` and inspect each result. `queued` means redelivered. POST to `/dashboard/batches/{id}/cancel` or `/retry` for batches. Grant `admin.failures.view` or `admin.batches.view` and the corresponding action permission. Cancellation does not undo completed jobs.
+
+Run migrations and opt in with `schedule.command("inspire").hourly().allow_manual_run();`. `POST /dashboard/schedule/{task}/run` takes an empty object and requires view access and `admin.schedule.run`. Environment, maintenance, pause, filters and overlap locks still apply. `GET /dashboard/schedule/{task}/history` shows 30 days of results, durations and sanitized failure reasons. With `admin.system.view`, `GET /dashboard/system` samples CPU, memory and the disk containing storage, and probes the database, cache and queue.
 
 Queue `paused` reports the effective state. `global_paused` and `queue_paused` report the two flags separately. Resuming one queue leaves the global pause in effect. `sizes.oldest_pending_seconds` measures time since creation of the oldest pending job. It is null for an empty queue or an unsupported metric.
 

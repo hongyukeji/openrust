@@ -10,6 +10,10 @@ pub(super) struct Audit;
 #[derive(Clone)]
 pub struct ActionInfo(pub &'static str, pub Vec<i64>);
 
+/// 非数字作业标识及每项操作的机器可读结果，不保存请求体或异常内容。
+#[derive(Clone)]
+pub struct OperationResults(pub Vec<(String, &'static str)>);
+
 async fn identity(request: &mut Request) -> Option<String> {
     match openrust::auth::user_id(request).await.ok()??.0 {
         Value::Number(id) => Some(id.to_string()),
@@ -42,6 +46,11 @@ impl Middleware for Audit {
                 actor = identity(request).await;
             }
             properties["status"] = json!(response.status().as_u16());
+            if let Some(OperationResults(results)) =
+                request.parts().extensions.get::<OperationResults>()
+            {
+                properties["results"] = json!(results);
+            }
             if let Some(ActionInfo(name, ids)) = request.parts().extensions.get::<ActionInfo>() {
                 properties["action"] = json!(name);
                 properties["ids"] = json!(ids);
@@ -143,6 +152,35 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
     }
     if let Some(name) = row.properties["action"].as_str() {
         item["action"] = json!(name);
+    }
+    if let Some(results) = row.properties["results"].as_array() {
+        let safe: Vec<_> = results
+            .iter()
+            .filter_map(|entry| {
+                let id = entry[0].as_str()?;
+                let status = entry[1].as_str()?;
+                (id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+                    && matches!(
+                        status,
+                        "busy"
+                            | "missing"
+                            | "mismatch"
+                            | "deleted"
+                            | "unsupported"
+                            | "queued"
+                            | "error"
+                            | "cancelled"
+                            | "succeeded"
+                            | "failed"
+                            | "skipped"
+                    ))
+                .then(|| json!({"id":id,"status":status}))
+            })
+            .collect();
+        item["results"] = json!(safe);
     }
     if let Some(ids) = row.properties["ids"].as_array() {
         let ids: Vec<_> = ids.iter().filter_map(Value::as_u64).take(100).collect();

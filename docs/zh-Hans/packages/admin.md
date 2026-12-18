@@ -225,7 +225,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 队列与调度 {#operations}
 
-系统监控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分别需要 `admin.queue.view` 和 `admin.schedule.view`。追加 `/pause` 或 `/resume` 发送 POST，另需同组 `.control` 权限及 CSRF 令牌。仅控制默认连接的默认队列，全局暂停仍有效；同步连接无独立 Worker。调度暂停影响除 `even_when_paused()` 外的所有任务。
+系统监控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分别需要 `admin.queue.view` 和 `admin.schedule.view`。追加 `/pause` 或 `/resume` 发送 POST，另需同组 `.control` 权限及 CSRF 令牌。同步连接无独立 Worker。调度暂停影响除 `even_when_paused()` 外的所有任务。
+
+队列默认选中默认连接的默认队列。使用 `?connection=database&queue=mail&minutes=60` 选择 Worker 轮询发现的队列，或在 `admin.queues` 预先登记 `[["database","mail"]]`。暂停与恢复传同一对参数。趋势显示最近 15 或 60 分钟的处理与失败事件，空值表示没有采到事件。`POST /dashboard/queue/restart` 需要 `admin.workers.restart` 和查看权，通知所有连接的 Worker 完成当前作业后退出，需由进程管理器重新拉起。
+
+`GET /dashboard/failures?page=1` 与 `GET /dashboard/batches` 每页最多 50 条，批次通过 `before` 传上一页末项 ID。失败任务向 `/dashboard/failures/retry` 或 `/delete` 发送 `{"ids":["作业标识"]}`，逐项核对响应；`queued` 仅表示重新投递。批次向 `/dashboard/batches/{id}/cancel` 或 `/retry` 发送 POST。分别授予 `admin.failures.view`、`admin.batches.view` 和同组操作权限。取消不回滚已执行的作业。
+
+需要人工触发的任务可写为 `schedule.command("inspire").hourly().allow_manual_run();`。先运行迁移。`POST /dashboard/schedule/{task}/run` 只接受空对象，需要查看权和 `admin.schedule.run`，仍检查环境、维护、暂停、过滤器及互斥锁。`GET /dashboard/schedule/{task}/history` 查看近 30 天的结果、耗时和脱敏失败原因。`GET /dashboard/system` 使用 `admin.system.view`，采样 CPU、内存、存储目录所在磁盘及数据库、缓存、队列的探测结果。
 
 队列的 `paused` 表示实际暂停状态，`global_paused` 和 `queue_paused` 分别表示全局与本队列标记。恢复本队列不会解除全局暂停。`sizes.oldest_pending_seconds` 表示最早待领取任务自创建以来的秒数，没有任务或驱动不支持时为空。
 

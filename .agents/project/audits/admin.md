@@ -4,6 +4,19 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 M02～M06 队列、失败作业、批次、调度历史和系统指标
+
+- 在 `3b44309b4` 上接续。队列从默认值、`admin.queues` 及共享缓存中最多 256 组最近轮询发现，按进程实例和监听范围展示；15/60 分钟曲线记录 `JobProcessed`、`JobFailed`，前者包含释放或丢弃的处理事件。Worker 重启沿用框架全连接退出信号，重新拉起依赖进程管理器。失败次数来自实际失败事件，缓存有效期 30 天；未采到时为空。批次仅对跟踪成员的记录提供精确成功数。
+- 手动执行要求 `allow_manual_run()`，复用调度执行链和防重叠锁，拒绝未知、重复和未授权标识。自动执行、手动执行及后台完成结果进入 `admin_schedule_runs`，保留 30 天，响应不含命令、参数、原始输出和原始调度异常。手动执行不更新常规定时轮询心跳。新增 Worker、失败、批次、调度的独立权限及逐项审计。系统页采样 CPU、内存、应用存储挂载盘，探测数据库、缓存和默认队列。
+- macOS，守卫工作流 `admin-core` 构建 `admin,blog,forum`，`admin-mweb` 运行 `python3 -B tests/admin_install.py --binary target/tmp/admin-core/cargo-target/debug/main --database-queue --browser --module blog --module forum` 通过。隔离 SQLite、文件缓存、独立 Worker：其它队列自动发现、未登记队列拒绝、双层暂停、多项重试与同一 ID 并发重试只入队一次、失败回写、次数和趋势、清理、撤权、审计结果、重试批次失败项并取消后跳过、重启信号、系统探测。Chromium 核对各页数据、暂停恢复、自动刷新及博客论坛创建。首次实测发现不同写操作共享限流计数，改用专属前缀后通过。
+- `cargo test -q --locked -p module-admin --all-features` 34 通过、3 忽略，包含手动成功和失败、拒绝命令输入、历史脱敏和心跳隔离。产品全特性全目标严格 Clippy、工作区格式、前端生产构建及三语内容检查通过。磁盘未触线，清理本轮闲置 Clippy 工作流的四个框架增量目录时取得三把 profile 锁，保留锁 inode；可用空间从 32,502,296 增至 37,271,228 KiB。
+- 边界：失败与批次搜索限当页；未验证外部驱动、跨主机 Worker 进程管理、重试后成功的完整业务副作用和各平台系统采样。原 18888 站只读复核 HTTP 200，未部署本批制品，用户现场验收仍待进行。
+
+- 框架提交 `40b604112` 后进一步归并：手动触发只改变 `schedule:run` 选取条件和重复次数，删除独立手动执行路径，复用原调度循环、作用域、信号、锁和生命周期。`queue:retry`、`queue:retry-batch` 及后台共用 `QueueManager::retry_selection`，按驱动的 `find_for_retry` 流惰性读取并用真实存储键重投。Horizon、Pulse、Telescope 沿用已有授权入口。
+- 归并后 `schedule_clock` 15 通过、1 忽略，`failed_job_collections` 1 通过、1 忽略，后台手动执行 HTTP 复验通过。`admin-module-upgrade` 构建 `admin-api`，`admin-mapi` 运行 `tests/admin_install.py --binary target/tmp/admin-module-upgrade/cargo-target/debug/main --database-queue --api-only` 通过。受磁盘压力影响，在该升级工作流闲置时持三把 profile 锁回收两份旧特性增量目录，32,490,716 → 35,786,132 KiB。
+
+- `typed_queue_job::typed_batch_retry_revives_members_and_prune_removes_them` 通过，验证修复失败条件后用共用重试路径恢复批次成员，Worker 执行至终态；归并后重新构建 `admin,blog,forum`，隔离 HTTP 和 Chromium 组合再次通过。
+
 ## 2026-12-18 M02、M05 轮询、暂停范围及调度运行记录
 
 - `module-admin` 订阅 `Looping`、`CommandFinished`，按连接及队列记录最近轮询，按应用记录 `schedule:run` 最近完成时间、退出码、耗时。默认缓存保留一天；近期窗口分别为 60、150 秒，区分未采集、过期、时钟偏差和读取失败。无任务到期也记录调度完成。未公开命令输出、参数及任务载荷。

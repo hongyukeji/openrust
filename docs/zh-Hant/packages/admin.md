@@ -225,7 +225,13 @@ openrust_admin::register_settings!(SiteSettings);
 
 ## 佇列與排程 {#operations}
 
-系統監控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分別需要 `admin.queue.view` 和 `admin.schedule.view`。附加 `/pause` 或 `/resume` 傳送 POST，另需同組 `.control` 權限及 CSRF 權杖。僅控制預設連線的預設佇列，全域暫停仍有效；同步連線無獨立 Worker。排程暫停影響除 `even_when_paused()` 外的所有任務。
+系統監控使用 `GET /dashboard/queue` 和 `GET /dashboard/schedule`，分別需要 `admin.queue.view` 和 `admin.schedule.view`。附加 `/pause` 或 `/resume` 傳送 POST，另需同組 `.control` 權限及 CSRF 權杖。同步連線無獨立 Worker。排程暫停影響除 `even_when_paused()` 外的所有任務。
+
+使用 `?connection=database&queue=mail&minutes=60` 選擇 Worker 輪詢發現的佇列，或在 `admin.queues` 預先登記 `[["database","mail"]]`。暫停與恢復傳同一對參數。趨勢顯示近 15 或 60 分鐘的處理及失敗事件，空值表示未收集到事件。`POST /dashboard/queue/restart` 需要 `admin.workers.restart` 和檢視權，通知所有連線的 Worker 完成目前作業後退出，需由程序管理器重新啟動。
+
+`GET /dashboard/failures?page=1` 與 `GET /dashboard/batches` 每頁最多 50 筆，批次用 `before` 傳上一頁末項 ID。向 `/dashboard/failures/retry` 或 `/delete` 傳送 `{"ids":["作業識別碼"]}`，逐項核對回應；`queued` 僅表示重新投遞。批次向 `/dashboard/batches/{id}/cancel` 或 `/retry` 傳送 POST。分別授予 `admin.failures.view`、`admin.batches.view` 和同組操作權限。取消不會復原已執行的作業。
+
+需要手動觸發的任務可寫成 `schedule.command("inspire").hourly().allow_manual_run();`。先執行遷移。`POST /dashboard/schedule/{task}/run` 僅接受空物件，需要檢視權和 `admin.schedule.run`，仍檢查環境、維護、暫停、篩選器及互斥鎖。`GET /dashboard/schedule/{task}/history` 檢視近 30 天的結果、耗時和去識別化失敗原因。`GET /dashboard/system` 使用 `admin.system.view`，取樣 CPU、記憶體、儲存目錄所在磁碟及資料庫、快取、佇列的探測結果。
 
 佇列的 `paused` 表示實際暫停狀態，`global_paused` 和 `queue_paused` 分別表示全域與本佇列標記。恢復本佇列不會解除全域暫停。`sizes.oldest_pending_seconds` 是最早待領取任務自建立以來的秒數，沒有任務或驅動不支援時為空。
 

@@ -21,6 +21,9 @@ pulse = ["openrust-admin/pulse"]
 telescope = ["openrust-admin/telescope"]
 
 [dependencies]
+sysinfo = { version = "=0.38.4", default-features = false, features = ["system", "disk"] }
+tokio = { version = "1.54.1", features = ["rt", "time"] }
+regex = "1"
 openrust = { package = "openrust-framework", path = "../../vendor/openrust-framework" }
 openrust-admin = { path = "../../vendor/openrust-admin", default-features = false }
 openrust-settings = { path = "../../vendor/openrust-settings", optional = true }
