@@ -459,7 +459,7 @@ impl JobHandler for Handler {
                 "manual_release" | "exception_budget" if context.attempts() == 1 => {
                     context.release(Duration::ZERO);
                 }
-                "flaky" if context.attempts() == 1 => {
+                "flaky" | "clock_retry" if context.attempts() == 1 => {
                     return Err(execution(std::io::Error::other("retryable")));
                 }
                 "terminal"
@@ -1323,6 +1323,7 @@ impl ServiceProvider for Providers {
             }
             for name in [
                 "flaky",
+                "clock_retry",
                 "manual_release",
                 "exception_budget",
                 "exception_timeout",
@@ -1549,6 +1550,13 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                         },
                     )),
                     fail_on_timeout: kind != "retry_timeout",
+                    ..Default::default()
+                });
+            }
+            if kind == "clock_retry" {
+                payload = payload.with_options(JobOptions {
+                    retry_for: Some(Duration::from_millis(1500)),
+                    backoff: vec![Duration::from_secs(2)],
                     ..Default::default()
                 });
             }
@@ -2250,18 +2258,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         )
         .await;
     }
-    let mut kernel = Kernel::new(app);
-    kernel.bootstrap().await.unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(
-            listener,
-            transport.with_state(Arc::new(kernel)).into_make_service(),
-        )
-        .await
-        .unwrap();
-    });
+    let (address, server) = serve_dispatch(app).await;
     if cluster {
         verify_job_rate_limits(&root.0, &db, &*queue, address, true).await;
         server.abort();
@@ -4349,13 +4346,27 @@ async fn artisan_worker_database_retries_failures_and_hydrates_context() {
     exercise(None, None).await;
 }
 
-#[tokio::test]
-async fn artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock() {
-    use openrust::{
-        queue::Delay,
-        support::{Date, DateFactory, DateTimezone},
-    };
+async fn serve_dispatch(app: Application) -> (SocketAddr, tokio::task::JoinHandle<()>) {
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    (address, server)
+}
 
+async fn clock_fixture() -> (
+    tempfile::TempDir,
+    Application,
+    openrust::database::Connection,
+) {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
     std::fs::write(root.path().join("queue-fixture.json"), json!({
@@ -4375,6 +4386,81 @@ async fn artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_applicat
         .connection(None)
         .unwrap();
     prepare_worker_tables(&db).await;
+    (root, app, db)
+}
+
+#[tokio::test]
+async fn http_dispatch_preserves_retry_deadline_across_worker_clock_rollback() {
+    use openrust::support::{Date, DateFactory, DateTimezone};
+    let (root, app, db) = clock_fixture().await;
+    let clock = app.make::<DateFactory>().await.unwrap();
+    let (address, server) = serve_dispatch(app).await;
+    let work = |offset: &'static str| {
+        let root = root.path();
+        async move {
+            let args = ["queue:work", "--once", "--json", "--tries=1"];
+            let output = run_command(
+                artisan(root, &args).env("QUEUE_WORKER_FROZEN_RELEASE", offset),
+                &args,
+            )
+            .await;
+            json_lines(&output).pop().unwrap()
+        }
+    };
+    // 派发后 1.5 秒截止。回拨后退避 2 秒仍可重试，重领时不能重新计算期限。
+    for (nanos, expected) in [(500_000_001, "success"), (500_000_000, "failed")] {
+        clock.set_test_now(Some(Date::from_utc(
+            jiff::Timestamp::new(2_000_000_000, nanos).unwrap(),
+            DateTimezone::UTC,
+        )));
+        request(address, "clock_retry").await;
+        let first = work("-1").await;
+        assert!(first["uuid"].as_str().is_some_and(|id| !id.is_empty()));
+        assert_eq!(first["attempts"], 1);
+        assert_eq!(first["retrying"], true, "{first}");
+        db.statement(
+            "UPDATE jobs SET available_at = cast(strftime('%s','now') as integer)",
+            &[],
+        )
+        .await
+        .unwrap();
+        let second = work("2").await;
+        assert_eq!(second["uuid"], first["uuid"]);
+        assert_eq!(second["attempts"], 2);
+        assert_eq!(second["status"], expected, "{second}");
+    }
+    // 此时退避恰好触及截止点，应立即失败，不再入列。
+    request(address, "clock_retry").await;
+    let terminal = work("0").await;
+    assert_eq!(terminal["status"], "failed", "{terminal}");
+    assert_eq!(
+        db.table("receipts")
+            .r#where("value", "=", 1)
+            .count()
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        db.table("receipts")
+            .r#where("value", "=", 2)
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 2);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    server.abort();
+}
+
+#[tokio::test]
+async fn artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock() {
+    use openrust::{
+        queue::Delay,
+        support::{Date, DateFactory, DateTimezone},
+    };
+    let (root, app, db) = clock_fixture().await;
     let frozen = 2_000_000_000;
     app.make::<DateFactory>()
         .await

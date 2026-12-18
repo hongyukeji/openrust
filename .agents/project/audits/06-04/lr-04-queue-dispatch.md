@@ -16,6 +16,10 @@ macOS arm64、Rust 1.100.0，`cargo test --locked -p openrust --features redis -
 
 ## 2026-12-18 独立 Worker、时钟与投递
 
+macOS arm64、SQLite，`queue_worker::http_dispatch_preserves_retry_deadline_across_worker_clock_rollback` 通过。冻结 HTTP 应用时钟，发起 3 次请求、启动 5 次独立 Artisan Worker。`retry_for=1.5s`、退避 2 秒，回拨后允许重试。仅把 SQLite 可领取时间改为数据库当前秒，重领时 UUID 不变、尝试次数递增，原期限前 1 纳秒执行，恰好到期拒绝；首次异常退避恰好到期也直接失败。核对首次执行 3 次、第二次执行 1 次、失败表 2 行、队列空。
+
+经构建守卫执行 `cargo test --locked -p openrust-framework --test queue_worker --test typed_queue_job --lib -- http_dispatch_preserves_retry artisan_worker_uses_database_time artisan_worker_database_retries worker_checks_the_dispatch_clock queue_fake_uses_application_time retry_deadline_includes_delay`，6 项通过，含冻结时钟限流、数据库排期与绝对延迟。工作区格式和严格 Clippy 通过。
+
 `openrust-framework --test queue_worker artisan_worker_uses_database_time_for_delayed_jobs_with_frozen_application_clock` 在 macOS、Rust 1.100.0 和隔离 SQLite 通过。冻结派发应用时间后，普通相对延迟仍以数据库时间为基准（600 秒），绝对延迟按传入时间写入。独立 Worker 的应用时间推进至绝对排期之后时，两项任务仍未领取、尝试次数为零。将隔离记录的 `available_at` 设为数据库当前秒模拟到期，应用时间保持冻结，第二个 Worker 两项均首次成功，无剩余任务或失败记录。没有等待完整 600 秒。
 
 `4e6f7c4bf` 在 macOS 上运行 `openrust-framework --test queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。独立 SQLite Worker 在启动后冻结应用时钟，数据库仍按自身时间领取。核对限流释放延迟 2 秒、锁冲突释放延迟 3 秒，第二个限流 Worker 推进应用时钟 2 秒后成功执行。
