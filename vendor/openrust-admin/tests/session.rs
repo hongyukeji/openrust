@@ -1129,7 +1129,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
         .assert_json_path(
             "data.items",
-            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"suspended":false,"can_suspend":true}]),
+            json!([{"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"status":"granted","suspended":false,"can_suspend":true}]),
         )
         .assert_json_path("meta.total", 1);
     app.call(admin.request("GET", "roles/members?page=2", json!({})))

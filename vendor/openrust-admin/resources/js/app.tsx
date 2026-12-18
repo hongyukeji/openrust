@@ -702,6 +702,7 @@ function PageContent({blocks}: CustomPage) {
 }
 
 function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:string}) {
+    const {token}=theme.useToken()
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
     const [compact,setCompact] = useState(()=>{try{return localStorage.getItem('openrust.admin.compact')==='1'}catch{return false}})
@@ -755,7 +756,9 @@ function Dashboard({prefs,passwordPath}:{prefs:PreferencesState;passwordPath?:st
     const brand=<a className="brand" href={pageUrl('')}><Mark/><span>{document.title}</span></a>
     const sidebar=<>
         {brand}
-        <Menu key={activeGroup} theme={light?'light':'dark'} mode="inline" defaultOpenKeys={[`group:${activeGroup}`]} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
+        <ConfigProvider theme={{components:{Menu:{iconSize:token.fontSizeLG,iconMarginInlineEnd:token.marginXS}}}}>
+            <Menu key={activeGroup} theme={light?'light':'dark'} mode="inline" inlineIndent={token.fontSizeLG+token.marginXS} defaultOpenKeys={[`group:${activeGroup}`]} selectedKeys={[resource||homeTab]} items={mixed?groups.get(activeGroup)?.map(link):items}/>
+        </ConfigProvider>
         <div className="side-footer"><span/> OpenRust Admin</div>
     </>
     return <Layout className={`shell ${light?"light-rail":""} ${top?"top-layout":""}`} style={{ minHeight: '100dvh' }}>

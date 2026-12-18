@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-18 01.03、02.01 官方菜单间距与管理员列表
+
+从 `f2c1f9ae0` 接续。核对 Ant Design Pro 6.0.3 仓库的 MIT 许可、`config/defaultSettings.ts` 和 `src/pages/table-list/index.tsx`。官方示例使用 Umi Max，当前 Vite 宿主直接用已锁定 Pro Components 3.0.0 的 ProTable；侧栏按该版本 `layout/components/SiderMenu/style/menu.js` 的 `token.marginXS` 配置 Ant Design Menu。尚未整体切换 ProLayout。
+
+Chromium 隔离站与 `18888` 复验简中和阿语，1400px 桌面及 390px 抽屉均实测 16px 图标、8px 间距，父子标题起点一致。管理员管理筛选已授权和作者，刷新恢复；隔离站禁用成员后移出结果、切换已禁用可见，列设置可打开。初测发现重置按钮无文字，改用 18 语标签后复测重置、未授权过滤、窄屏宽度 390/390。原站升级比对 11 张业务表旧记录均保留。
+
+macOS SQLite、MySQL、PostgreSQL `tests/admin_databases.py` 验证分页前组合过滤、禁用优先、恢复、无效状态与不可分配角色 422。角色授权状态不推断宿主 Gate。工作区格式与严格 Clippy、扩展完整和纯 API 严格 Clippy 及测试（27、26 项通过，各忽略 3 项）、前端构建、三语正文和文档构建、浏览器和章节检查通过。未复跑其他操作系统和实体手机。
+
 ## 2026-12-18 02.01 成员登录标识维护
 
 从 `be87077ac` 接续。`admin.member_fields` 和 `admin.login_fields` 同时启用的 `username`、`phone` 才可由内置管理员新增和更新。省略保留原值，邮箱不可改；委派专员目录不暴露标识。新增回归发现 PCRE2 默认按字节匹配导致中文用户名被拒绝，改为 Unicode 模式后通过。

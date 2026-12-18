@@ -120,7 +120,14 @@ def run(root, binary, driver):
         assert writer.call('me')['data']['id'] == 2
         client.call('roles/members/2/suspension', 'PUT', {}, 204)
         writer.call('me', expected=403)
+        filtered = client.call(f'roles/members?status=suspended&role={role}&search=Writer')
+        assert filtered['meta']['total'] == 1 and filtered['data']['items'][0]['status'] == 'suspended'
+        assert client.call('roles/members?status=granted')['meta']['total'] == 0
+        assert client.call('roles/members?status=unassigned')['meta']['total'] == 1
+        client.call('roles/members?status=unknown', expected=422)
+        client.call('roles/members?role=1', expected=422)
         client.call('roles/members/2/suspension', 'DELETE', {}, 204)
+        assert client.call(f'roles/members?status=granted&role={role}')['meta']['total'] == 1
         writer.call('media')
         writer.call('organization', expected=403)
         assert client.call('organization/users?search=Writer')['data'] == [{'id': 2, 'name': 'Writer'}]

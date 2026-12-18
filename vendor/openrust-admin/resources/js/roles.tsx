@@ -3,7 +3,7 @@ import { ui } from './workspace'
 import { accountText } from './navigation'
 import { inspectionLabels } from './inspection'
 import { useEffect, useState, useRef } from 'react'
-import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Table, Tag } from 'antd'
+import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
 import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
@@ -124,17 +124,32 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
     tr:['Askıya alındı','Panel erişimini askıya al','Panel erişimini geri yükle'],nl:['Geblokkeerd','Beheerderstoegang blokkeren','Beheerderstoegang herstellen'],
 }
 type Identifier = 'username'|'phone'
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;role_ids:number[];suspended:boolean;can_suspend:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;role_ids:number[];status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean}
+const accessLabels:Record<typeof language,[string,string]>={
+    'zh-Hans':['已授权','未授权'],'zh-Hant':['已授權','未授權'],en:['Granted','Not granted'],ja:['許可済み','未許可'],ko:['허용됨','미허용'],
+    fr:['Autorisé','Non autorisé'],de:['Erteilt','Nicht erteilt'],es:['Concedido','Sin conceder'],pt:['Concedido','Não concedido'],it:['Concesso','Non concesso'],
+    ru:['Разрешено','Нет доступа'],ar:['مصرح','غير مصرح'],hi:['अनुमति प्राप्त','अनुमति नहीं'],id:['Diizinkan','Belum diizinkan'],
+    vi:['Đã cấp','Chưa cấp'],th:['อนุญาตแล้ว','ยังไม่อนุญาต'],tr:['İzin verildi','İzin verilmedi'],nl:['Toegekend','Niet toegekend'],
+}
+type MemberQuery={page:number;search:string;role?:string;status?:string}
+const resetLabels:Record<typeof language,string>={
+    'zh-Hans':'重置','zh-Hant':'重設',en:'Reset',ja:'リセット',ko:'초기화',fr:'Réinitialiser',de:'Zurücksetzen',es:'Restablecer',pt:'Redefinir',
+    it:'Reimposta',ru:'Сбросить',ar:'إعادة ضبط',hi:'रीसेट',id:'Atur ulang',vi:'Đặt lại',th:'รีเซ็ต',tr:'Sıfırla',nl:'Herstellen',
+}
+function memberQuery():MemberQuery {
+    const params=new URLSearchParams(location.search)
+    return {page:Number(params.get('page'))||1,search:params.get('search')??'',role:params.get('role')||undefined,status:params.get('status')||undefined}
+}
 type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[]}
 
 export function MemberDirectory({request}:{request:Request}) {
     const {message}=App.useApp()
-    const [query,setQuery]=useState({page:1,search:''})
+    const [query,setQuery]=useState(memberQuery)
     const [result,setResult]=useState<Directory & {total:number}>()
     const [error,setError]=useState('')
     const [selected,setSelected]=useState<number>()
     const [creating,setCreating]=useState(false)
-    const [search,setSearch]=useState('')
+    const [search,setSearch]=useState(query.search)
     const [form]=Form.useForm()
     const [saving,setSaving]=useState(false)
     const loading=!result&&!error
@@ -145,8 +160,20 @@ export function MemberDirectory({request}:{request:Request}) {
         setResult(undefined);setError('')
         const params=new URLSearchParams({page:String(query.page)})
         if(query.search)params.set('search',query.search)
+        if(query.role)params.set('role',query.role)
+        if(query.status)params.set('status',query.status)
+        const url=new URL(location.href)
+        for(const key of ['search','role','status','page']){
+            const value=params.get(key)
+            if(value&&!(key==='page'&&value==='1'))url.searchParams.set(key,value)
+            else url.searchParams.delete(key)
+        }
+        history.replaceState(history.state,'',url)
         request<Directory>(`roles/members?${params}`).then(({data,meta})=>{
-            if(active)setResult({...data,total:meta?.total??0})
+            if(!active)return
+            if(!data.items.length&&query.page>1){setQuery({...query,page:1});return}
+            if(selected!==undefined&&!data.items.some(row=>row.id===selected))setSelected(undefined)
+            setResult({...data,total:meta?.total??0})
         }).catch(e=>{if(active){setError(e.message);setSelected(undefined)}})
         return ()=>{active=false}
     },[query,request])
@@ -182,6 +209,9 @@ export function MemberDirectory({request}:{request:Request}) {
         } finally {setSaving(false)}
     }
     const [suspended,suspend,resume]=suspensionLabels[language]
+    const [granted,unassigned]=accessLabels[language]
+    const statuses={granted,unassigned,suspended}
+    const badge=(row:Member)=><Tag color={row.suspended?'red':row.status==='granted'?'green':'default'}>{statuses[row.status]}</Tag>
     async function toggleAccess(member:Member){
         setSaving(true)
         try {
@@ -192,17 +222,23 @@ export function MemberDirectory({request}:{request:Request}) {
     }
     return <Card>
         <div className="member-tools">
-            <Input.Search allowClear value={search} onChange={e=>setSearch(e.target.value)} aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({page:1,search:v.trim()})}/>
+            <Input.Search allowClear value={search} onChange={e=>setSearch(e.target.value)} aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({...query,page:1,search:v.trim()})}/>
+            <Select allowClear aria-label={moduleText.status} placeholder={moduleText.status} value={query.status} options={Object.entries(statuses).map(([value,label])=>({value,label}))} onChange={status=>setQuery({...query,status,page:1})}/>
+            <Select allowClear aria-label={directoryLabels.role} placeholder={directoryLabels.role} value={query.role} options={result?.roles.map(r=>({value:String(r.id),label:r.name}))} onChange={role=>setQuery({...query,role,page:1})}/>
+            <Button onClick={()=>{setSearch('');setQuery({page:1,search:''})}}>{resetLabels[language]}</Button>
             {result?.manage_accounts&&<Button type="primary" onClick={()=>setCreating(true)}>{rowText.create}</Button>}
             <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
         </div>
         {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
-        <Table<Member> rowKey="id" dataSource={result?.items} loading={loading}
+        <ProTable<Member> className="member-grid" rowKey="id" dataSource={result?.items??[]} loading={loading}
+            search={false} cardBordered={false} cardProps={false} options={{reload:false,fullScreen:true,density:true,setting:true}}
+            headerTitle={sections.members}
             pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
             columns={[
-                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}{row.suspended&&<Tag color="red">{suspended}</Tag>}<small>ID {row.id}{row.email&&` · ${row.email}`}</small></div></div>},
-                {title,render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
-                {title:rowText.actions,width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
+                {title:directoryLabels.user,dataIndex:'name',render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}{row.username&&` · ${row.username}`}<small>ID {row.id}{row.email&&` · ${row.email}`}</small><div className="member-compact-status">{badge(row)}</div></div></div>},
+                {title,dataIndex:'role_ids',render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
+                {title:moduleText.status,dataIndex:'status',responsive:['md'],render:(_,row)=>badge(row)},
+                {title:rowText.actions,key:'actions',valueType:'option',width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
             ]}/>}
         <Drawer open={creating||selected!==undefined} title={creating?`${rowText.create} · ${directoryLabels.user}`:directoryLabels.user} onClose={()=>{if(!saving){setCreating(false);setSelected(undefined)}}} loading={loading} destroyOnHidden>
             {creating&&!initialRoles.length?<Alert type="info" title={`${rowText.create} · ${directoryLabels.role}`} description={<a href="roles">{sections.roles} → {directoryLabels.permissions} → {directoryLabels.access}</a>}/>:

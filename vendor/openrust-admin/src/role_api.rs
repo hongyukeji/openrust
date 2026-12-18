@@ -457,18 +457,55 @@ fn suspension(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
     })
 }
 
+// 目录只反映后台角色准入和禁用记录，不替宿主对其他用户执行 Gate。
+fn admitted_members() -> Result<openrust::database::query::Builder<'static>, HttpError> {
+    Ok(Db::table("admin_role_users")?
+        .join_columns(
+            "admin_roles",
+            "admin_roles.id",
+            "=",
+            "admin_role_users.role_id",
+        )
+        .join_columns(
+            "admin_role_permissions",
+            "admin_role_permissions.role_id",
+            "=",
+            "admin_roles.id",
+        )
+        .r#where("admin_role_permissions.ability", "=", "admin.access")
+        .select(["admin_role_users.user_id"]))
+}
+
 fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let actor = openrust::auth::user_id(request)
-            .await?
-            .and_then(|id| id.0.as_i64())
-            .ok_or_else(openrust::auth::unauthenticated)?;
+        let actor = actor_id(request).await?;
         let roles = assignable_roles(request).await?;
-        let (users, meta) = page_users(
-            request,
-            Db::table("users")?.r#where("users.id", "<>", actor),
-        )
-        .await?;
+        let mut query = Db::table("users")?.r#where("users.id", "<>", actor);
+        if let Some(value) = request.query(Some("role"))? {
+            let role = value
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| roles.contains_key(id))
+                .ok_or_else(|| openrust::abort(422))?;
+            let mut members = Db::table("admin_role_users")?
+                .select(["user_id"])
+                .r#where("role_id", "=", role);
+            query = query.where_in_sub("users.id", &mut members)?;
+        }
+        if let Some(value) = request.query(Some("status"))? {
+            let mut suspended = Db::table("admin_suspensions")?.select(["user_id"]);
+            query = match value.as_str() {
+                Some("suspended") => query.where_in_sub("users.id", &mut suspended)?,
+                Some("granted") => query
+                    .where_not_in_sub("users.id", &mut suspended)?
+                    .where_in_sub("users.id", &mut admitted_members()?)?,
+                Some("unassigned") => query
+                    .where_not_in_sub("users.id", &mut suspended)?
+                    .where_not_in_sub("users.id", &mut admitted_members()?)?,
+                _ => return Err(openrust::abort(422).into()),
+            };
+        }
+        let (users, meta) = page_users(request, query).await?;
         // 只批量读取当前页关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
         let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
         if !users.is_empty() && !roles.is_empty() {
@@ -503,6 +540,10 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             .r#where("admin_roles.name", "=", "administrator")
             .where_in("admin_role_users.user_id", ids.clone())
             .pluck::<i64>("user_id")
+            .await?;
+        let granted = admitted_members()?
+            .where_in("admin_role_users.user_id", ids.clone())
+            .pluck::<i64>("admin_role_users.user_id")
             .await?;
         let suspended = Db::table("admin_suspensions")?
             .where_in("user_id", ids)
@@ -549,7 +590,9 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             }
         }
         let items: Vec<_> = users.into_iter().map(|(id,name)|{
+            let status=if suspended.contains(&id){"suspended"}else if granted.contains(&id){"granted"}else{"unassigned"};
             let mut item=json!({
+                "status":status,
                 "id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default(),
                 "suspended":suspended.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
