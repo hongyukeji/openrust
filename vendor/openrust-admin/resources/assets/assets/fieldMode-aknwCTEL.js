@@ -1,0 +1,1 @@
+function e(e){return e===`read`}function t(e){return e===`edit`||e===`update`}function n(e){return e===`edit`}export{t as n,e as r,n as t};

@@ -30,7 +30,9 @@ function Donut({chart}:{chart:Distribution}) {
     </div></Card>
 }
 
-export function Overview({navigation,name,request,link,unread,total,reload,statsOnly}:Props & {statsOnly:boolean}) {
+export function Overview({navigation,name,request,link,unread,total,reload,statsOnly,favorites}:Props & {statsOnly:boolean;favorites:string[]}) {
+    const quick=[...favorites.flatMap(key=>navigation.filter(item=>item.resource===key)),
+        ...navigation.filter(item=>!favorites.includes(item.resource)&&(!item.resource.startsWith('@')||item.resource==='@members'))].slice(0,8)
     const [data,setData]=useState<DashboardData>()
     const [chart,setChart]=useState<Distribution>()
     const [entries,setEntries]=useState<Entry[]>([])
@@ -98,7 +100,7 @@ export function Overview({navigation,name,request,link,unread,total,reload,stats
         </a>)}</div>}
         {!loading&&!error&&!cards.length&&!chart&&<Card><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/></Card>}
         <div className="overview-grid">
-            {!statsOnly&&<Card title={ui.quick}><div className="shortcuts">{navigation.filter(item=>!item.resource.startsWith('@')||item.resource==='@members').map(({resource:key,label},i)=><a key={key} href={link(key)}>
+            {!statsOnly&&quick.length>0&&<Card title={ui.quick}><div className="shortcuts">{quick.map(({resource:key,label},i)=><a key={key} href={link(key)}>
                 <span className="tile-icon" style={{color:colors[i%colors.length]}}><Icon name={key}/></span>{label}
             </a>)}</div></Card>}
             {chart && <Donut chart={chart}/>}

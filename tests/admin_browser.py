@@ -26,6 +26,18 @@ def check_navigation(page, mobile):
     expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
     page.go_forward()
     expect(page.locator('.member-grid')).to_be_visible()
+    page.keyboard.press('Control+k')
+    dialog = page.get_by_role('dialog')
+    expect(dialog).to_have_count(1)
+    search = dialog.get_by_role('textbox')
+    expect(search).to_be_focused()
+    search.fill('roles')
+    search.press('ArrowDown')
+    search.press('Escape')
+    expect(dialog).to_be_hidden()
+    # 异步表单控件不能再次执行无版本参数的入口，导致重复的全局快捷键监听器。
+    assert page.evaluate('''performance.getEntriesByType('resource')
+        .filter(entry=>new URL(entry.name).pathname.endsWith('/admin/admin.js')).length''') == 1
     page.go_back()
     expect(page.get_by_text('Built-in administrator', exact=True)).to_be_visible()
     assert page.evaluate("window.adminHeader === document.querySelector('.workspace > header') && !window.loginFlashed")

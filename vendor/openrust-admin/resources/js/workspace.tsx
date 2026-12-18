@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { App, Badge, Button, Dropdown, Empty, Input, Modal, Tooltip, type InputRef } from 'antd'
+import { StarFilled, StarOutlined, FullscreenOutlined, FullscreenExitOutlined } from '@ant-design/icons'
+import { shortcuts as labels } from './shortcuts'
+import { App, Badge, Button, Dropdown, Empty, Input, Modal, Tooltip, theme, type InputRef } from 'antd'
 import { CodeOutlined, MonitorOutlined, UserOutlined, HistoryOutlined, SafetyOutlined, TagsOutlined, CheckSquareOutlined, AppstoreOutlined, BellOutlined, DashboardOutlined, FileTextOutlined, FolderOpenOutlined, GlobalOutlined, MoonOutlined, NodeIndexOutlined, ProfileOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SunOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons'
 import { directoryText, language, moduleText, rowText, sections, text } from './languages'
 
@@ -79,12 +81,53 @@ export function eventTitle(event:string, menus:MenuItem[]) {
     const labels: Record<string,string> = {login:text.signIn,logout:text.signOut,store:rowText.create,update:rowText.edit,destroy:rowText.remove,delete:rowText.remove,profile:text.profile,users:sections.members,read:moduleText.markRead,unread:moduleText.markUnread,upload:moduleText.uploadFile,bulk:rowText.bulk,action:rowText.actions,import:'Excel ↑',export:'Excel ↓',positions:directoryText.position,departments:directoryText.department}
     return parts.map(key=>menus.find(m=>m.resource===key)?.label ?? labels[key] ?? key).join(' · ')
 }
-type ToolbarProps = {navigation:MenuItem[]; link:(key:string)=>string; navigate:(key:string)=>void; unread:number; dark:boolean; switchTheme:()=>void;clearLocale:()=>Promise<unknown>}
-export function Toolbar({navigation,link,navigate,unread,dark,switchTheme,clearLocale}:ToolbarProps) {
+type ToolbarProps = {navigation:MenuItem[]; scope:string; current:string; onFavorites:(keys:string[])=>void; link:(key:string)=>string; navigate:(key:string)=>void; unread:number; dark:boolean; switchTheme:()=>void;clearLocale:()=>Promise<unknown>}
+
+// 仅保存菜单键，显示时重新取当前权限下的名称与链接。
+function useMenuKeys(scope:string,kind:string,navigation:MenuItem[]){
+    const storage=`openrust.admin.${kind}.${scope}`
+    const [keys,setKeys]=useState<string[]>(()=>{
+        try{return localStorage.getItem(storage)?.split(',').filter(Boolean)??[]}catch{return []}
+    })
+    const visible=keys.filter(key=>navigation.some(item=>item.resource===key))
+    function save(next:string[]){
+        setKeys(next)
+        try{localStorage.setItem(storage,next.join(','))}catch{/* 隐私模式下仅在当前页面保留。 */}
+    }
+    useEffect(()=>{if(visible.length!==keys.length)save(visible)},[navigation])
+    return [visible,save] as const
+}
+
+export function Toolbar({navigation,scope,current,onFavorites,link,navigate,unread,dark,switchTheme,clearLocale}:ToolbarProps) {
+    const {token}=theme.useToken()
     const [open,setOpen] = useState(false)
     const input=useRef<InputRef>(null)
     const [term,setTerm] = useState('')
-    const matches = [{resource:'',label:text.home},...navigation].filter(m=>`${m.group??''} ${m.label} ${m.resource}`.toLowerCase().includes(term.trim().toLowerCase()))
+    const [favorites,saveFavorites]=useMenuKeys(scope,'favorites',navigation)
+    useEffect(()=>onFavorites(favorites),[favorites.join(',')])
+    const [recent,saveRecent]=useMenuKeys(scope,'visits',navigation)
+    const [cursor,setCursor]=useState(0)
+    const [full,setFull]=useState(!!document.fullscreenElement)
+    const {message}=App.useApp()
+    useEffect(()=>{
+        const update=()=>setFull(!!document.fullscreenElement)
+        document.addEventListener('fullscreenchange',update)
+        return ()=>document.removeEventListener('fullscreenchange',update)
+    },[])
+    useEffect(()=>{
+        if(current&&navigation.some(item=>item.resource===current))saveRecent([current,...recent.filter(key=>key!==current)].slice(0,8))
+    },[current])
+    const all:MenuItem[]=[{resource:'',label:text.home},...navigation]
+    const lookup=(keys:string[])=>keys.flatMap(key=>navigation.filter(item=>item.resource===key))
+    const query=term.trim().toLowerCase()
+    const groups=query?[{title:'',items:all.filter(m=>`${m.group??''} ${m.label} ${m.resource}`.toLowerCase().includes(query))}]:[
+        {title:labels.favorites,items:lookup(favorites)},
+        {title:labels.recent,items:lookup(recent.filter(k=>!favorites.includes(k)))},
+        {title:ui.all,items:all.filter(m=>!favorites.includes(m.resource)&&!recent.includes(m.resource))},
+    ]
+    const matches=groups.flatMap(group=>group.items)
+    const active=matches[cursor]??matches[0]
+    useEffect(()=>{if(open)document.querySelector('.search-results .highlight')?.scrollIntoView({block:'nearest'})},[cursor,term,open])
     useEffect(()=>{
         const handle=(event:KeyboardEvent)=>{
             if ((event.metaKey||event.ctrlKey) && event.key.toLowerCase()==='k') {
@@ -97,17 +140,36 @@ export function Toolbar({navigation,link,navigate,unread,dark,switchTheme,clearL
     return <>
         <Button className="search-trigger" type="text" icon={<SearchOutlined/>} aria-label={search} onClick={()=>setOpen(true)}><span>{search}</span><kbd>⌘ K</kbd></Button>
         <LanguageMenu clearLocale={clearLocale}/>
+        {document.fullscreenEnabled&&<Tooltip title={labels.fullscreen}><Button className="screen-toggle" type="text" aria-label={labels.fullscreen} aria-pressed={full}
+            icon={full?<FullscreenExitOutlined/>:<FullscreenOutlined/>} onClick={()=>{
+                const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+                change.catch(e=>message.error(e.message))
+            }}/></Tooltip>}
         <Tooltip title={dark?text.light:text.dark}><Button type="text" aria-label={dark?text.light:text.dark} icon={dark?<SunOutlined/>:<MoonOutlined/>} onClick={switchTheme}/></Tooltip>
         {navigation.some(m=>m.resource==='notifications') && <Button type="text" href={link('notifications')} aria-label={sections.notifications} icon={<Badge count={unread} size="small"><BellOutlined/></Badge>}/>}
-        <Modal open={open} footer={null} title={search} onCancel={()=>setOpen(false)} destroyOnHidden afterClose={()=>setTerm('')}
+        <Modal open={open} footer={null} title={search} onCancel={()=>setOpen(false)} destroyOnHidden afterClose={()=>{setTerm('');setCursor(0)}}
             afterOpenChange={visible=>{if(visible)input.current?.focus()}}>
-            <Input ref={input} size="large" aria-label={search} prefix={<SearchOutlined/>} value={term} allowClear onChange={e=>setTerm(e.target.value)} onKeyDown={e=>{
+            <Input ref={input} size="large" aria-label={search} prefix={<SearchOutlined/>} value={term} allowClear onChange={e=>{setTerm(e.target.value);setCursor(0)}} onKeyDown={e=>{
                 if(e.nativeEvent.isComposing)return
                 if(e.key==='Escape')setOpen(false)
-                if(e.key==='Enter' && matches[0]){setOpen(false);navigate(matches[0].resource)}
+                if((e.key==='ArrowDown'||e.key==='ArrowUp')&&matches.length){e.preventDefault();setCursor((cursor+matches.length+(e.key==='ArrowDown'?1:-1))%matches.length)}
+                if(e.key==='Enter' && active){setOpen(false);navigate(active.resource)}
             }}/>
             {!matches.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE}/>}
-            <nav className="search-results" onClick={()=>setOpen(false)}>{matches.map(m=><a href={link(m.resource)} key={m.resource}><Icon name={m.resource}/>{m.label}<small>{m.group}</small></a>)}</nav>
+            <nav className="search-results" style={{'--accent':token.colorPrimary,'--tint':token.colorPrimaryBg,'--muted':token.colorTextSecondary} as React.CSSProperties}>{groups.map(({title,items})=>items.length>0&&<section key={title}>
+                {title&&<div className="search-group">{title}{title===labels.recent&&<Button size="small" type="link" onClick={()=>{saveRecent([]);setCursor(0)}}>{labels.clear}</Button>}</div>}
+                {items.map(m=>{
+                    const saved=favorites.includes(m.resource)
+                    const action=saved?labels.remove:labels.favorites
+                    return <div className={m===active?'highlight':''} key={m.resource}>
+                        <a href={link(m.resource)} onClick={()=>setOpen(false)}><Icon name={m.resource}/>{m.label}<small>{m.group}</small></a>
+                        {m.resource&&<Tooltip title={action}><Button type="text" aria-label={`${action} · ${m.label}`} aria-pressed={saved}
+                            icon={saved?<StarFilled style={{color:'#e8a317'}}/>:<StarOutlined/>} onClick={()=>{
+                                saveFavorites(saved?favorites.filter(k=>k!==m.resource):[m.resource,...favorites]);setCursor(0)
+                            }}/></Tooltip>}
+                    </div>
+                })}
+            </section>)}</nav>
         </Modal>
     </>
 }

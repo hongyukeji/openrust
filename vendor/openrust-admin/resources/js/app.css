@@ -60,8 +60,11 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .tools .search-trigger {background:var(--soft);color:var(--muted);font-size:13px;min-width:166px;justify-content:start;margin-inline-end:8px}
 .search-trigger kbd {margin-inline-start:auto;border:1px solid var(--line);border-radius:4px;background:var(--paper);font:11px system-ui;padding:1px 5px}
 .search-results {max-height:50vh;overflow:auto;margin-top:10px}
-.search-results a {display:flex;align-items:center;gap:12px;padding:11px;color:inherit;border-radius:6px}
-.search-results a:first-child,.search-results a:hover {background:rgba(20,167,145,.1)}
+.search-results section>div {display:flex;align-items:center;border-radius:6px;padding-inline-end:6px}
+.search-results .search-group {font-size:12px;color:var(--muted);justify-content:space-between;min-height:32px;padding-inline-start:10px;margin-top:6px}
+.search-results a {display:flex;flex:1;align-items:center;gap:12px;padding:11px;color:inherit;min-width:0;overflow-wrap:anywhere}
+.search-results .highlight,.search-results section>div:has(a:hover) {background:var(--tint);color:var(--accent)}
+@media(max-width:900px){.tools .screen-toggle{display:none}}
 .search-results small {margin-inline-start:auto;opacity:.6}
 .page-tabs {min-height:40px;background:var(--paper);padding-inline:22px;box-shadow:inset 0 -1px var(--line)}
 .page-tabs .ant-tabs-nav {margin:0;height:40px}

@@ -13,6 +13,7 @@ import { ModalForm, ProFormText, ProTable, type ActionType, type ProColumns } fr
 import './app.css'
 import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
+import { shortcuts } from './shortcuts'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][] }
@@ -87,7 +88,7 @@ function listState(schema:Schema, grid:Field[]) {
         sort:query.get('sort'),page:positive('page',1,Number.MAX_SAFE_INTEGER),size:positive('per_page',20,100)}
 }
 
-function ResourceTable({ schema }: { schema: Schema }) {
+function ResourceTable({ schema,user }: { schema: Schema;user:number }) {
     const resource = schema.resource
     const { message, modal } = App.useApp()
     const [selection, setSelection] = useState<React.Key[]>([])
@@ -198,7 +199,7 @@ function ResourceTable({ schema }: { schema: Schema }) {
             rowSelection={bulk.length ? {selectedRowKeys:selection, onChange:keys => setSelection(keys)} : false}
             onChange={() => setSelection([])}
             onRow={row=>({onDoubleClick:e=>{if(can('view')&&!(e.target as Element).closest('button,input,a,label'))open('view',row)}})}
-            columnsState={{persistenceKey:`admin.columns.${adminHome}.${resource}`,persistenceType:"localStorage"}}
+            columnsState={{persistenceKey:`admin.columns.${adminHome}.${user}.${resource}`,persistenceType:"localStorage"}}
             pagination={{defaultCurrent:initial.page,defaultPageSize:initial.size,showSizeChanger:true}}
             search={schema.searchable||grid.some(f=>f.filterable)?{labelWidth:'auto',defaultCollapsed:false}:false}
             form={{initialValues:{...initial.filters,searchTerm:initial.keyword}}}
@@ -468,7 +469,7 @@ function pageUrl(key:string):string {
     return adminHome+(path?`/${encodeURIComponent(path)}`:'')+(query.size?'?'+query:'')
 }
 
-function PageTabs({ menus, user, resource, navigate }: { menus: MenuItem[]; user: number; resource:string; navigate:(key:string)=>void }) {
+function PageTabs({ menus, user, resource, navigate, refresh, forget }: { menus: MenuItem[]; user: number; resource:string; navigate:(key:string)=>void; refresh:()=>void; forget:(key:string)=>void }) {
     const storage = `openrust.admin.tabs.${adminHome}.${user}`
     const [keys, setKeys] = useState<string[]>(() => {
         try {
@@ -488,23 +489,24 @@ function PageTabs({ menus, user, resource, navigate }: { menus: MenuItem[]; user
         persist(open)
         if(open.join(',')!==keys.join(','))setKeys(open)
     }, [menus,resource])
-    function closeOthers(){
-        const next=open.filter(k=>pinned.includes(k)||k===resource)
+    function keep(next:string[]){
+        open.filter(key=>!next.includes(key)).forEach(forget)
         setKeys(next);persist(next)
     }
+    const right=open.filter((key,index)=>pinned.includes(key)||index<=open.indexOf(resource))
     const actions = <Dropdown trigger={['click']} menu={{items:[
-        {key:'refresh',label:text.refresh,icon:<ReloadOutlined/>,onClick:()=>location.reload()},
+        {key:'refresh',label:text.refresh,icon:<ReloadOutlined/>,onClick:refresh},
         {key:'pin',label:pinned.includes(resource)?nav.unpin:nav.pin,icon:<PushpinOutlined/>,disabled:!resource,onClick:()=>setSavedPins((pinned.includes(resource)?pinned.filter(k=>k!==resource):[...pinned,resource]).join(','))},
-        {key:'others',label:nav.closeOthers,onClick:closeOthers},
+        {key:'others',label:nav.closeOthers,onClick:()=>keep(open.filter(k=>pinned.includes(k)||k===resource))},
+        {key:'right',label:shortcuts.closeRight,disabled:right.length===open.length,onClick:()=>keep(right)},
     ]}}><Button type="text" icon={<MoreOutlined/>} aria-label={rowText.actions}/></Dropdown>
     return <Tabs tabBarExtraContent={actions} type="editable-card" hideAdd activeKey={resource || homeTab} onChange={key => navigate(key === homeTab ? '' : key)}
         items={[{key:homeTab,label:nav.home,closable:false}, ...open.map(key => ({key,label:labels.get(key),icon:pinned.includes(key)?<PushpinOutlined/>:undefined,closable:!pinned.includes(key)}))]}
         onEdit={(key, action) => {
             if (action !== 'remove' || typeof key !== 'string') return
             const next = open.filter(item => item !== key)
-            persist(next)
-            setKeys(next)
-            if (key === resource) navigate(next.at(-1) ?? '')
+            if (key === resource) navigate(next[open.indexOf(key)]??next.at(-1)??'')
+            keep(next)
         }}/>
 }
 
@@ -737,7 +739,7 @@ function PageContent({blocks}: CustomPage) {
     </Space>
 }
 
-function ResourcePage({resource}:{resource:string}) {
+function ResourcePage({resource,user}:{resource:string;user:number}) {
     const [schema,setSchema]=useState<Schema|CustomPage>()
     const [error,setError]=useState('')
     useEffect(()=>{
@@ -747,11 +749,36 @@ function ResourcePage({resource}:{resource:string}) {
     },[resource])
     if(error)return <Alert type="error" title={error}/>
     if(!schema)return <Spin delay={200}/>
-    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={schema}/>
+    return 'blocks' in schema ? <PageContent {...schema}/> : <ResourceTable schema={schema} user={user}/>
 }
 
 function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;passwordPath?:string;refreshSession:()=>Promise<void>}) {
-    const [resource,setResource]=useState(initialResource)
+    const [resource,setResource]=useState<string>(()=>history.state?.adminPage??initialResource)
+    const [revision,setRevision]=useState(0)
+    const [favorites,setFavorites]=useState<string[]>([])
+    const pages=useRef(new Map<string,{url:string;scroll:number}>())
+    function remember(){
+        if(new URLSearchParams(location.search).has('edit'))return
+        pages.current.set(resource,{url:location.pathname+location.search,scroll:window.scrollY})
+    }
+    function refreshPage(){
+        if(new URLSearchParams(location.search).has('edit'))return location.reload()
+        remember();setRevision(v=>v+1)
+    }
+    React.useLayoutEffect(()=>{
+        const saved=pages.current.get(resource)
+        if(!saved?.scroll)return
+        // 异步表格撑开页面后再恢复位置；用户主动滚动时立即让出控制。
+        const observer=new ResizeObserver(()=>{
+            window.scrollTo(0,saved.scroll)
+            if(Math.abs(window.scrollY-saved.scroll)<2)stop()
+        })
+        const stop=()=>{observer.disconnect();window.removeEventListener('wheel',stop);window.removeEventListener('touchstart',stop);clearTimeout(timer)}
+        const timer=setTimeout(stop,3000)
+        window.addEventListener('wheel',stop);window.addEventListener('touchstart',stop)
+        observer.observe(document.body)
+        return stop
+    },[resource,revision])
     const {token}=theme.useToken()
     const appearance = React.useContext(Appearance)
     const desktop = Grid.useBreakpoint().lg
@@ -787,6 +814,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             .then(([list,{data}])=>{
                 if(!active)return
                 if(user!==undefined && user!==data.id)return location.reload()
+                const allowed=navigationFor(list.data,data.abilities,passwordPath)
+                for(const key of pages.current.keys())if(key&&!allowed.some(item=>item.resource===key))pages.current.delete(key)
                 setError('');setMenus(list.data);setUser(data.id);setAbilities(data.abilities);setMetadata(data.permission_labels??{})
             }).catch(e=>{
                 if(!active)return
@@ -794,7 +823,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 if(e.status===401||e.status===403)refreshSession().catch(err=>{if(active)setError(err.message)})
             })
         return ()=>{active=false}
-    },[resource])
+    },[resource,revision])
     useEffect(()=>{
         const restore=()=>{setShow(false);setResource(history.state?.adminPage??initialResource)}
         window.addEventListener('popstate',restore)
@@ -806,7 +835,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         if(new URLSearchParams(location.search).has('edit'))return location.assign(pageUrl(key))
         setShow(false)
         if(key===resource)return
-        history.pushState({adminPage:key},'',pageUrl(key))
+        remember()
+        history.pushState({adminPage:key},'',pages.current.get(key)?.url??pageUrl(key))
         setResource(key)
         window.scrollTo(0,0)
     }
@@ -858,20 +888,20 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         <Layout.Content className="workspace">
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
-                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
+                {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>({key:item.key,label:<a href={pageUrl(item.children[0].key===homeTab?'':item.children[0].key)}>{item.label}</a>})):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
                 ...(current?.group && current.group!==text.home ? [{title:current.group}] : []), ...(resource ? [{title:current?.label ?? resource}] : [])]}/>}</div>
                 <div className="tools">
-                    <Toolbar navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>
+                    {user!==undefined&&<Toolbar scope={`${adminHome}.${user}`} current={resource} onFavorites={setFavorites} navigation={navigation} link={pageUrl} navigate={navigate} unread={inbox.total} dark={appearance.dark} switchTheme={appearance.toggle} clearLocale={clearLocale}/>}
                     <AccountMenu user={profile} passwordPath={passwordPath}/>
                 </div>
             </header>
-            <div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate}/>}</div>
-            <main key={resource} className="page-body">
+            {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
+            <main key={`${resource}:${revision}`} className="page-body">
             {current && !inspector && !['@preferences','@profile','@password','menus'].includes(resource)&&<div className="page-heading"><h1>{current.label}</h1></div>}
             {error ? <Alert type="error" title={error}/> : resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === 'settings' ? <Settings/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus} reload={loadMenus}/> : <Spin/> :
-                ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request}/> :
+                ['organization','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :
                 inspector&&abilities ? abilities.includes(inspector.ability) ? <Inspector request={request} item={inspector}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
@@ -879,8 +909,8 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
-                resource && resource!=='@overview' ? resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource}/> :
-                menus && abilities ? <Overview statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
+                resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user}/> :
+                menus && abilities ? <Overview favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}
             </main>
         </Layout.Content>
     </Layout>
@@ -892,6 +922,8 @@ function Shell() {
     const [accent,setAccent]=usePreference('accent',primary)
     const [rail,setRail]=usePreference('rail','dark')
     const [layout,setLayout]=usePreference('layout','side')
+    const [tabs,setTabs]=usePreference('tabs','1')
+    const [crumbs,setCrumbs]=usePreference('crumbs','1')
     const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
     useEffect(()=>{
         const media=matchMedia('(prefers-color-scheme: dark)')
@@ -901,7 +933,7 @@ function Shell() {
     },[])
     const dark=mode==='system'?systemDark:mode==='dark'
     const toggle=()=>setMode(dark?'light':'dark')
-    const prefs={mode,setMode,accent,setAccent,rail,setRail,layout,setLayout}
+    const prefs={mode,setMode,accent,setAccent,rail,setRail,layout,setLayout,tabs,setTabs,crumbs,setCrumbs}
     return <Appearance.Provider value={{dark, toggle}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token:{colorPrimary:accent,colorLink:accent,borderRadius:6,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
         components:{Card:{headerHeight:55},Menu:{darkItemBg:'#001529',darkSubMenuItemBg:'#000c17',darkItemSelectedBg:accent,darkItemColor:'#bfccdd',itemHeight:40,itemMarginBlock:3}}}}>

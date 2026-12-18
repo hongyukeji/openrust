@@ -28,8 +28,8 @@ type Labels = [email:string,password:string,signIn:string,signOut:string,verify:
     retry:string,denied:string,home:string,profile:string,dark:string,light:string,overview:string,refresh:string,monitoring:string]
 const labels: Record<Language,Labels> = {
     en:['Email','Password','Sign in','Sign out','Verify','One-time code','Recovery code','Retry','This account cannot access the admin panel.','Dashboard','Profile','Dark mode','Light mode','Overview','Refresh','Monitoring'],
-    'zh-Hans':['邮箱','密码','登录','退出登录','验证','动态验证码','恢复码','重试','当前账号没有后台访问权限','工作台','个人中心','深色模式','浅色模式','数据概览','刷新统计','运行监控'],
-    'zh-Hant':['電子郵件','密碼','登入','登出','驗證','動態驗證碼','復原碼','重試','目前帳號沒有後台存取權限','工作台','個人資料','深色模式','淺色模式','資料概覽','重新整理統計','執行監控'],
+    'zh-Hans':['邮箱','密码','登录','退出登录','验证','动态验证码','恢复码','重试','当前账号没有后台访问权限','工作台','个人中心','深色模式','浅色模式','数据概览','刷新','运行监控'],
+    'zh-Hant':['電子郵件','密碼','登入','登出','驗證','動態驗證碼','復原碼','重試','目前帳號沒有後台存取權限','工作台','個人資料','深色模式','淺色模式','資料概覽','重新整理','執行監控'],
     ja:['メールアドレス','パスワード','ログイン','ログアウト','確認','ワンタイムコード','リカバリーコード','再試行','このアカウントには管理画面のアクセス権がありません。','ダッシュボード','プロフィール','ダークモード','ライトモード','概要','更新','監視'],
     ko:['이메일','비밀번호','로그인','로그아웃','확인','일회용 인증 코드','복구 코드','다시 시도','이 계정은 관리 화면에 접근할 수 없습니다.','대시보드','프로필','다크 모드','라이트 모드','개요','새로 고침','모니터링'],
     fr:['Adresse e-mail','Mot de passe','Se connecter','Se déconnecter','Vérifier','Code à usage unique','Code de récupération','Réessayer','Ce compte ne peut pas accéder à l’administration.','Tableau de bord','Profil','Mode sombre','Mode clair','Vue d’ensemble','Actualiser','Supervision'],

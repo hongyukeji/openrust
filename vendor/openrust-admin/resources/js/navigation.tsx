@@ -3,6 +3,7 @@ import { Button, Card, ColorPicker, Form, Radio, Switch } from 'antd'
 import { directoryText, language, menuLabel, sections, text } from './languages'
 import { ui, type MenuItem } from './workspace'
 import { inspectors } from './inspection'
+import { shortcuts } from './shortcuts'
 
 const words:Record<typeof language,string[]> = {
     'zh-Hans':['内容管理','用户与权限','系统管理','日志审计','界面偏好','跟随系统','主题色','浅色侧栏','固定标签','取消固定','关闭其他','控制台','管理员管理','权限管理','部门管理','岗位管理','基本资料','数据概览','菜单管理','系统设置','文件管理','消息通知','首页'],
@@ -105,13 +106,15 @@ export function usePreference(key:string, initial:string){
     const [value,set]=useState(()=>{try{return localStorage.getItem(storage)??initial}catch{return initial}})
     return [value,(next:string)=>{set(next);try{localStorage.setItem(storage,next)}catch{/* 浏览器禁用持久化。 */}}] as const
 }
-export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;layout:string;setLayout:(v:string)=>void}
+export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;layout:string;setLayout:(v:string)=>void;tabs:string;setTabs:(v:string)=>void;crumbs:string;setCrumbs:(v:string)=>void}
 export function Preferences({prefs,primary}:{prefs:PreferencesState;primary:string}) {
     return <Card title={preferences}><Form layout="vertical">
         <Form.Item label={preferences}><Radio.Group optionType="button" buttonStyle="solid" value={prefs.mode} onChange={e=>prefs.setMode(e.target.value)} options={[{value:'light',label:text.light},{value:'dark',label:text.dark},{value:'system',label:auto}]}/></Form.Item>
         <Form.Item label={color}><ColorPicker disabledAlpha showText value={prefs.accent} onChangeComplete={v=>prefs.setAccent(v.toHexString())} presets={[{label:color,colors:['#1677ff','#00a870','#6c52df','#ee6b27','#c43e6e','#00796b']}]}/></Form.Item>
         <Form.Item label={lightRail}><Switch checked={prefs.rail==='light'} onChange={v=>prefs.setRail(v?'light':'dark')}/></Form.Item>
         <Form.Item label={layout}><Radio.Group optionType="button" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'side',label:side},{value:'top',label:top},{value:'mixed',label:mixed}]}/></Form.Item>
-        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('side')}}>{reset}</Button>
+        <Form.Item label={shortcuts.tabs}><Switch aria-label={shortcuts.tabs} checked={prefs.tabs==='1'} onChange={v=>prefs.setTabs(v?'1':'0')}/></Form.Item>
+        <Form.Item label={shortcuts.crumbs}><Switch aria-label={shortcuts.crumbs} checked={prefs.crumbs==='1'} onChange={v=>prefs.setCrumbs(v?'1':'0')}/></Form.Item>
+        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('side');prefs.setTabs('1');prefs.setCrumbs('1')}}>{reset}</Button>
     </Form></Card>
 }

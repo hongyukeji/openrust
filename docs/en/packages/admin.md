@@ -69,7 +69,7 @@ For membership management alone, grant `admin.access` and `admin.users.manage`. 
 
 Drag groups or resources in the menu tree to reorder them. You can also select a resource and move it with the arrow buttons. Save after changing a label or group. Clear the group to restore the default grouping. Child pages such as Permissions and Positions follow their parent resource. Choose a sidebar, top menu or mixed layout in Preferences. The tab menu lets you pin the current page or close other unpinned tabs.
 
-Press `Ctrl+K` or `⌘K` to search authorized menus and Enter to open the first result. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
+Press `Ctrl+K` or `⌘K` to search authorized menus and use the arrow keys and Enter to select a page. Use the star to add or remove favorites. The browser stores only menu keys for favorites and up to eight recent pages per account and admin path. Click your avatar to view your profile or sign out. `GET /me` returns `permission_labels` keyed by the current account’s abilities, with registered resource, page and settings group names and custom action labels.
 
 Long text fields support Markdown editing and preview. Saving preserves the source. `data.form` from `GET /schemas/articles` reuses the OpenAPI create schema. Use `required` and `properties.title.maxLength` for field hints. The server enforces validation.
 
@@ -77,7 +77,7 @@ Resource lists keep the search term, filters, sort order, page and page size in 
 
 Forms with a text area and forms on narrow screens open on a separate page. Choose **Records** to discard unsaved changes. Saving returns you to the list with its query intact. Short desktop forms open in a drawer.
 
-The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Save forms before switching pages, as navigation reloads the page. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
+The breadcrumb shows the current group and page. Use the page tabs to revisit recent pages. Closing the active tab opens another page or the dashboard. The browser stores tabs per account within the current browser tab and removes inaccessible entries on reload. Use the tab menu to refresh the current view or close unpinned tabs to the right. Switching tabs retains list URLs and scroll positions in memory until you close them. Save drafts first. Exact account lookups are not retained. You can hide tabs and breadcrumbs in Preferences. The initial theme follows your system preference. The browser remembers your choice of light or dark mode on this device.
 
 ## Custom pages, components and themes {#pages}
 

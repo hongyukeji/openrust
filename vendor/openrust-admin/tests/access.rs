@@ -349,11 +349,6 @@ async fn page_and_embedded_assets_follow_the_ui_feature() {
     let page = app.get("/admin/articles?7").await.unwrap();
     #[cfg(feature = "ui")]
     let script = include_bytes!("../resources/assets/admin.js");
-    #[cfg(feature = "ui")]
-    app.with_response_capture(openrust::testing::ResponseCaptureOptions {
-        max_bytes: script.len(),
-        ..Default::default()
-    });
     let asset = app.get("/vendor/admin/admin.js").await.unwrap();
     if cfg!(feature = "ui") {
         page.assert_ok()
