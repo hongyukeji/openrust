@@ -1,5 +1,31 @@
 # LR-04 任务派发与超时错误
 
+## 2026-12-18 独立 Worker、时钟与投递
+
+`e7f1ed5e4` 的 SQLite `queue_worker artisan_worker_database_retries_failures_and_hydrates_context` 通过。主动释放输出 `RELEASED` 和 `released`，异常重试输出 `RETRYING` 和 `released_after_exception`，第二次均为 `DONE`。`typed_queue_job` 筛选 `typed_batch_tracks_skipped`、`worker_checks_the_dispatch_clock`、`queue_fake_uses_application_time`、`runs_jobs_` 共通过 7 项。取消批次的两次领取分别输出 `DELETED` 和 `deleted`，连同失败链的剩余成员，数据库有 4 项 `skipped`。冻结派发时间后回拨一秒和到期前一毫秒均成功，恰好到期写入一条失败记录。独立尝试覆盖释放、失败、成功、链和批次变更，与真实派发分开核对。
+
+`e8a1e702b` 在 SQLite 独立 Worker 中验证 Slack Webhook 403 只投递一次，429 和 307 各向原地址重试一次，跳转目标没有收到请求。MySQL 8.4.13 和隔离 Redis 通过 `TEST_DELIVERY_MYSQL_URL`、`TEST_REDIS_PORT`、`REQUIRE_DELIVERY_SERVICES=1` 运行 `openrust-framework --features redis --test mail_notifications slack -- --test-threads=1`，共 6 项通过。Bot 使用 `ratelimited`，Webhook 使用 429，先检查首次释放与退避，再推进隔离队列到期时间。供应商接口均为回环 HTTP。
+
+`delivery_placement_resolves_each_default_independently`、`artisan_worker_delivers_mail_and_notification_after_commit` 通过。`openrust-sms --test sms_manager native_sms` 通过 4 项，独立 Worker 夹具由父测试调用。覆盖默认与显式连接及队列、提交后投递、回滚、短信加密及应用隔离。
+
+## 2026-12-18 监听器生成与消费
+
+构建守卫内运行 `python3 -B tests/queued_listener_acceptance.py`。Artisan 生成事件和两种队列监听器，Rust 1.100.0 以 `-Dwarnings` 编译后执行 `ListenerRegistry` 注册。脚本按 Cargo 报告的框架编译配置选择 Serde，并从本次产物收集依赖搜索路径。
+
+Horizon 的 `runtime` 目标经 `redis_acceptance.py` 在 Redis 8.12.2 上运行 `redis_job_types_and_silencing_follow_native_producers_and_raw_retry` 通过。三库 `queue_worker` 的 `declared_model_updates_dispatch_through_http_and_independent_worker` 删除模型后，创建监听器返回 `missing_models`，更新监听器显式要求失败后返回 `failed`，只有后者增加失败记录。
+
+已通过的 `typed_queue_job` 套件中，`typed_queue_fake_records_http_dispatch_and_restores_nested_selection` 覆盖嵌套选择恢复、错误诊断和载荷隔离。`isolated_attempts_do_not_resolve_a_delivery_driver` 记录 `offline` 连接与 `notices` 队列，隔离执行不调用驱动工厂，显式解析后调用一次。`typed_job_dispatches_through_the_actual_http_queue` 核对 HTTP 派发后的 `sync` 连接和 `notices` 队列，`typed_event_queued_macro_discovers_and_runs_in_independent_worker` 覆盖独立 Worker 消费。
+
+## 2026-12-18 独立 Worker 与同步派发
+
+设置 `TEST_FAIL_EXCEPTION_ONLY=1`，分别以 `TEST_WORKER_BACKEND=sqlite`、`mysql` 和 `pgsql` 运行 `cargo test --locked -p openrust --features redis --test queue_hard_timeout`。外部库通过 `TEST_WORKER_MYSQL_URL` 和 `TEST_WORKER_POSTGRES_URL` 指向隔离 MySQL 8.4.13 和 PostgreSQL 18.7。三库均通过。父进程按 UUID 查 `failed_jobs`，确认子进程回传 `IsolatedJobRow` 和完整主键 `9223372036854775807`，旧式错误保留 `users` 表名。两种任务启用缺行删除时都返回 `missing_models`，不写失败表。
+
+macOS、Rust 1.100.0。`086e9c007` 修正 Cloud Agent 关停测试缺少 `sqs` 功能条件的问题。关闭时启动返回含连接名和驱动名的 `BootstrapError::Queue`。启用时使用 Unix 套接字模拟 Agent，验证等待和已领取两条关停路径。
+
+`5b80288d9`、`f2f9da7dd` 经隔离脚本在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上运行 `--test queue_worker declared_model_updates_dispatch_through_http_and_independent_worker` 和 `--test typed_queue_job typed_jobs_restore_models_in_an_independent_worker`。前者设置 `TEST_TYPED_MYSQL_URL` 与 `TEST_TYPED_POSTGRES_URL`，后者逐库设置 `TEST_TYPED_JOB_URL`。监听器模型标识损坏、类型化任务模型键损坏，允许三次尝试，首次即进入失败表。按 UUID 查询字段诊断。另验正常缺行默认删除、显式失败和 `Person` 主键 2 诊断。
+
+`3e944c7d0` 之前默认栈下 `workflow_queueable_restores_models_and_fake_snapshots` 和 `timed_workflow_recovers_sleep_timeout_and_ordered_inbox` 先后触发栈溢出。`QueueManager::dispatch` 将内部派发任务放到堆上，每次调用增加一次分配。通过守卫运行 `cargo test --locked -p openrust-framework --test workflow_store` 通过 21 项，`--test broadcasting --test queue_worker --test typed_queue_job` 分别通过 14、11、56 项。上述套件合计标记忽略 5 项。部分外部服务用例缺少环境变量时提前返回，计数不代表实测所有服务。启用 `sqs` 后两个溢出场景与 Cloud Agent 关停均通过。默认 `--lib` 筛选 `wakeups_respect_rescheduling_and_cancellation`、`malformed_advance_is_not_retried`、`replaced_error_is_dropped_after_unlocking_attempt` 通过 3 项。
+
 对照 7837d40d8 queue/delivery.rs、client/error.rs。delivery::refused 改接收框架 Error，标准错误入口迁为 refused_source，邮件、广播及通知同步调整。HTTP 客户端错误沿用 RequestFailed，新增 response、is_timeout、is_permanent 判定。待验拒绝与重试分流。
 
 对照 7837d40d8 queue/delivery.rs:15，公开 queue::Placement，用本仓 Container 解析连接及队列；通知沿用原路径，邮件和短信 PendingQueue 共用同一类型。短信模拟器按提交时刻换算绝对延迟。delivery_placement_resolves_each_default_independently 已补，未运行。

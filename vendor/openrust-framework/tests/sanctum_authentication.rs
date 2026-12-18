@@ -323,6 +323,17 @@ fn login<const KEY: u8>(request: &mut Request) -> HttpFuture<'_, Result<Response
         if request.headers().contains_key("x-test-missing-fingerprint") {
             request.session_mut()?.forget(&["password_hash_web"]);
         }
+        if request
+            .headers()
+            .contains_key("x-test-previous-fingerprint")
+        {
+            use aws_lc_rs::hmac;
+            let key = hmac::Key::new(hmac::HMAC_SHA256, &[b'b'; 32]);
+            let tag = hmac::sign(&key, b"old-hash");
+            request
+                .session_mut()?
+                .put("password_hash_web", json!(tag.as_ref()))?;
+        }
         Ok(Response::empty(StatusCode::NO_CONTENT))
     })
 }
@@ -1452,6 +1463,43 @@ async fn verify_with_fingerprints<const KEY: u8>(
         .unwrap();
     assert_eq!(login.status(), 204);
     if fingerprints {
+        // 仅替换会话内的旧签名，保持浏览器 Cookie 用当前密钥加密。
+        let previous_session = async || {
+            let fresh = get("/sanctum/csrf-cookie").send().await.unwrap();
+            let initial = cookie(&fresh, "sanctum_test");
+            let response = client
+                .post(format!("{base}/login"))
+                .header(header::COOKIE, format!("sanctum_test={}", value(&initial)))
+                .header("X-XSRF-TOKEN", xsrf_header(&cookie(&fresh, "XSRF-TOKEN")))
+                .header("X-TEST-PREVIOUS-FINGERPRINT", "1")
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 204);
+            cookie(&response, "sanctum_test")
+        };
+        let check = |session: &str| {
+            get("/api/user")
+                .header(header::ORIGIN, &base)
+                .header(header::COOKIE, format!("sanctum_test={}", value(session)))
+        };
+        let first = previous_session().await;
+        let untouched = previous_session().await;
+        config
+            .set("app.previous_keys", json!(["b".repeat(32)]))
+            .unwrap();
+        let migrated = check(&first).send().await.unwrap();
+        assert_eq!(migrated.status(), 200);
+        config.set("app.previous_keys", json!([])).unwrap();
+        assert_eq!(
+            check(&cookie(&migrated, "sanctum_test"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        assert_eq!(check(&untouched).send().await.unwrap().status(), 401);
         // 重用同一真实SPA夹具：验证登录后尚未访问API，以及没有指纹的旧会话。
         for missing in [true, false] {
             let fresh = get("/sanctum/csrf-cookie").send().await.unwrap();

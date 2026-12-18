@@ -933,6 +933,65 @@ async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
 }
 
 #[tokio::test]
+async fn native_upload_fakes_read_relative_files_and_provider_redirects_stop_at_the_first_hop() {
+    use openrust::{foundation::Application, http::client};
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("q3.pdf"), b"%PDF\0\xff").unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let received = hits.clone();
+    let (origin, task) = serve(
+        Router::new()
+            .route(
+                "/upload",
+                any(|| async {
+                    (
+                        StatusCode::TEMPORARY_REDIRECT,
+                        [(header::LOCATION, "/sink")],
+                    )
+                }),
+            )
+            .route(
+                "/sink",
+                any(move || async move {
+                    received.fetch_add(1, Ordering::Relaxed);
+                    StatusCode::OK
+                }),
+            ),
+    )
+    .await;
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let client = client::Client::for_provider();
+        let url = format!("{origin}/upload");
+        let raw = || client.post(&url).body_file("q3.pdf", "application/pdf");
+        {
+            let fake = client::fake();
+            client
+                .post(&url)
+                .attach("report", client::Attachment::from_path("q3.pdf"))
+                .form([("quarter", "3")])
+                .await
+                .unwrap();
+            raw().await.unwrap();
+            let sent = fake.sent();
+            assert_eq!(sent.len(), 2);
+            assert!(sent[0].has_file("report", "q3.pdf"));
+            assert_eq!(sent[0].files()[0].contents(), b"%PDF\0\xff");
+            assert_eq!(sent[0].files()[0].content_type(), "application/pdf");
+            assert_eq!(sent[0].data()["quarter"], "3");
+            assert_eq!(sent[1].body(), b"%PDF\0\xff");
+            assert!(sent[1].has_header("content-type", "application/pdf"));
+        }
+        let response = raw().await.unwrap();
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(response.url(), url);
+        assert_eq!(hits.load(Ordering::Relaxed), 0);
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_upload_replays_files_and_reuses_the_configured_transport() {
     use openrust::{foundation::Application, http::client};
     let attempts = Arc::new(AtomicUsize::new(0));
@@ -1064,6 +1123,53 @@ async fn native_invalid_requests_preserve_first_cause_and_classify_stray_request
 }
 
 #[tokio::test]
+async fn streamed_events_enforce_idle_time_and_cumulative_bytes_on_the_wire() {
+    use axum::body::Body;
+    use futures_util::StreamExt;
+    let (origin, task) = serve(Router::new().route(
+        "/events",
+        get(|| async {
+            Body::from_stream(async_stream::stream! {
+                yield Ok::<_, std::io::Error>("data: one\n\n");
+                yield Ok("data: two\n\n");
+                std::future::pending::<()>().await;
+            })
+        }),
+    ))
+    .await;
+    let factory = Factory::new().unwrap();
+    let url = format!("{origin}/events");
+    for limit in [11, 22] {
+        let mut events = factory
+            .pending_request()
+            .stream()
+            .max_response_bytes(limit)
+            .timeout(Duration::from_millis(500))
+            .get(&url)
+            .await
+            .unwrap()
+            .events();
+        assert_eq!(events.next().await.unwrap().unwrap().data(), "one");
+        if limit == 11 {
+            assert!(matches!(
+                events.next().await,
+                Some(Err(Error::BodyTooLarge))
+            ));
+        } else {
+            assert_eq!(events.next().await.unwrap().unwrap().data(), "two");
+            assert!(matches!(
+                tokio::time::timeout(Duration::from_secs(3), events.next())
+                    .await
+                    .unwrap(),
+                Some(Err(Error::Timeout))
+            ));
+        }
+        assert!(events.next().await.is_none());
+    }
+    task.abort();
+}
+
+#[tokio::test]
 async fn client_events_preserve_fields_across_chunks_and_stop_after_errors() {
     use futures_util::{StreamExt, stream};
     let chunks = stream::iter([
@@ -1087,6 +1193,46 @@ async fn client_events_preserve_fields_across_chunks_and_stop_after_errors() {
         Response::new_stream(StatusCode::OK, HeaderMap::new(), Box::pin(broken)).events();
     assert!(matches!(events.next().await, Some(Err(Error::Timeout))));
     assert!(events.next().await.is_none());
+}
+
+#[tokio::test]
+async fn retry_after_beyond_the_deadline_keeps_the_first_network_response() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = Router::new()
+        .route(
+            "/",
+            get(
+                |State(calls): State<Arc<AtomicUsize>>, headers: HeaderMap| async move {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(header::RETRY_AFTER, headers["x-delay"].clone())],
+                        "limited",
+                    )
+                },
+            ),
+        )
+        .with_state(calls.clone());
+    let (origin, task) = serve(service).await;
+    let factory = Factory::new().unwrap();
+    let future = httpdate::fmt_http_date(std::time::SystemTime::now() + Duration::from_secs(60));
+    for delay in ["60", &future] {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-delay", HeaderValue::from_str(delay).unwrap());
+        let error = factory
+            .pending_request()
+            .with_headers(headers)
+            .retry(2, Duration::ZERO)
+            .total_timeout(Duration::from_secs(2))
+            .get(&origin)
+            .await
+            .unwrap_err();
+        let response = error.response().unwrap();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.body().unwrap(), "limited");
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    task.abort();
 }
 
 #[tokio::test]

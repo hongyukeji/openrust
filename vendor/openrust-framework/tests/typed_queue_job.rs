@@ -384,6 +384,73 @@ async fn delivery_placement_resolves_each_default_independently() {
 }
 
 #[tokio::test]
+async fn worker_checks_the_dispatch_clock_at_the_retry_deadline_and_after_rollback() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+            .with_services(|services| {
+                services.instance(Recorded::default());
+            })
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let at = |time: &str| {
+        openrust::support::Date::from_utc(
+            time.parse().unwrap(),
+            openrust::support::DateTimezone::UTC,
+        )
+    };
+    app.travel_to(at("2033-05-18T12:00:00.500Z"));
+    app.app()
+        .scope(async {
+            for message in ["rollback", "before", "expired"] {
+                Notice {
+                    message: message.into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+            }
+        })
+        .await;
+    for (now, expected) in [
+        ("2033-05-18T11:59:59.500Z", "success"),
+        ("2033-05-18T12:01:00.499Z", "success"),
+        ("2033-05-18T12:01:00.500Z", "failed"),
+    ] {
+        app.travel_to(at(now));
+        let output = app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=notices",
+                "--once",
+                "--json",
+                "--force",
+            ])
+            .await;
+        output.assert_successful();
+        let row: serde_json::Value =
+            serde_json::from_str(output.stdout.lines().last().unwrap()).unwrap();
+        assert_eq!(row["status"], expected, "{now}: {row}");
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn queue_fake_uses_application_time_for_absolute_delays() {
     use openrust::time::{Timestamp, ToSpan};
     let mut app = TestApp::create(|builder| builder).unwrap();
@@ -2197,7 +2264,24 @@ impl CancellableUnique {
 
 #[tokio::test]
 async fn typed_unique_jobs_release_after_inline_cancellation() {
-    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    verify_inline_cancellation::<false>().await;
+    verify_inline_cancellation::<true>().await;
+}
+
+async fn verify_inline_cancellation<const MEMORY: bool>() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|root, env| {
+            let mut settings = database_config(root, env)?;
+            if MEMORY {
+                settings.insert(
+                    "cache".into(),
+                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                );
+            }
+            Ok(settings)
+        })
+    })
+    .unwrap();
     app.boot().await.unwrap();
     app.app()
         .scope(async {
@@ -2222,6 +2306,11 @@ async fn typed_unique_jobs_release_after_inline_cancellation() {
                 tokio::task::yield_now().await;
             }
         }).await.unwrap();
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE cancelled_records")
+                .await
+                .unwrap();
         })
         .await;
 }
@@ -4756,8 +4845,26 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
             (cancelled, allowed)
         })
         .await;
+    let text = app
+        .artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await;
+    text.assert_successful();
+    assert!(
+        text.stdout
+            .lines()
+            .any(|line| line.contains(ChainRecord::NAME) && line.ends_with("DELETED")),
+        "{}",
+        text.stdout
+    );
     let mut deleted = 0;
-    for _ in 0..4 {
+    for _ in 0..3 {
         let output = app
             .artisan([
                 "queue:work",
@@ -4778,7 +4885,7 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
             }
         }
     }
-    assert_eq!(deleted, 2);
+    assert_eq!(deleted, 1);
     app.app()
         .scope(async {
             let cancelled = queue::find_batch(cancelled).await.unwrap().unwrap();
@@ -5141,6 +5248,7 @@ impl EditChain {
                     name: "tail".into(),
                     before: 5,
                 });
+                attempt.fail(openrust::fail("后续删除应覆盖此次失败"));
                 attempt.delete();
             }
             "retry" if attempt.number() == 1 => {
@@ -5703,13 +5811,15 @@ async fn typed_chain_edits_join_only_successful_attempts() {
             run.stdout
                 .lines()
                 .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-                .any(|entry| entry["status"] == expected),
+                .any(|entry| entry["status"] == expected && entry["attempts"] == 1),
             "{}",
             run.stdout
         );
     }
     app.app()
         .scope(async {
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(
                 Db::table("typed_job_records")
                     .unwrap()
@@ -6414,6 +6524,9 @@ async fn typed_worker_fixture() {
     } else {
         args.push("--once".into());
     }
+    if let Ok(tries) = std::env::var("TYPED_WORKER_TRIES") {
+        args.push(format!("--tries={tries}").into());
+    }
     assert_eq!(app.handle_command(&args).await.unwrap(), 0);
 }
 
@@ -6612,10 +6725,14 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
         connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
     }).await;
-    for _ in 0..4 {
+    let run_once = async |tries: Option<u32>| {
+        let mut worker = tokio::process::Command::new(std::env::current_exe().unwrap());
+        if let Some(tries) = tries {
+            worker.env("TYPED_WORKER_TRIES", tries.to_string());
+        }
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(20),
-            tokio::process::Command::new(std::env::current_exe().unwrap())
+            worker
                 .args([
                     "--exact",
                     "typed_worker_fixture",
@@ -6635,11 +6752,46 @@ async fn typed_jobs_restore_models_in_an_independent_worker() {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+    };
+    for _ in 0..4 {
+        run_once(None).await;
     }
-    app.app()
+    let uuid = application
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 2);
+            let person = Person::find_or_fail(1).await.unwrap();
+            RequiredPerson { person }.dispatch().await.unwrap();
+            let encoded = Db::table("jobs")
+                .unwrap()
+                .value::<String>("payload")
+                .await
+                .unwrap()
+                .unwrap();
+            let mut payload: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(payload["data"]["person"], 1);
+            payload["data"]["person"] = json!([-1]);
+            Db::connection(None)
+                .unwrap()
+                .statement("UPDATE jobs SET payload = ?", &[payload.to_string().into()])
+                .await
+                .unwrap();
+            payload["uuid"].as_str().unwrap().to_owned()
+        })
+        .await;
+    run_once(Some(3)).await;
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 3);
+            let error = Db::table("failed_jobs")
+                .unwrap()
+                .r#where("uuid", "=", uuid)
+                .value::<String>("exception")
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(error.contains("person"), "{error}");
             assert_eq!(
                 Db::table("failed_jobs")
                     .unwrap()

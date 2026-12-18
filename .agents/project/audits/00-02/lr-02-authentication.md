@@ -1,5 +1,41 @@
 # LR-02 认证契约验收
 
+`8b97baae1` 的 `native_composite_identity` 通过。两个租户都使用编号 7，错误邮箱提交令牌返回 422，正确邮箱可使用一次，再次使用返回 `errors.email`。另一租户不能用新密码登录。登录后仅回传 Cookie 仍得到 `[1,7]`，未验证的邮箱访问受保护页面返回 403。结合 `native_user_provider` 的 `0007` 与 `7` 查找、失效账号、旧哈希写冲突和验证链接错误传递，覆盖原生提供器与包装用户。
+
+## 2026-12-18 密钥轮换与凭据撤销
+
+`openrust` 的 `typed_auth_configuration encrypted_sessions_and_recallers` 用三个应用共享 SQLite 加密会话。轮换期分别用旧会话和记住登录 Cookie 恢复用户 7，移除旧密钥后更新过的会话仍有效，原始 Cookie 返回 401。改密前保留未迁移设备，改密后立即查库只剩当前设备，旧设备再次访问返回 401。
+
+`openrust-framework --features sanctum` 的 `sanctum_authentication fingerprint_tracking` 用当前密钥加密 Cookie，仅替换会话内的旧签名。轮换期首次访问 API 返回 200，移除旧密钥后该会话仍返回 200，未访问的旧签名返回 401。`session_devices`、`encryption`、`native_user_provider`、`test_response_auth` 共通过 19 项。明文和加密存储均核对独立计算的 v1 签名，覆盖无效密钥、凭据版本变化及访客回跳。普通 `abort(401)` 无 Location，也不写入 `url.intended`。
+
+`openrust-fortify --features sanctum --test starter_credentials -- --include-ignored` 在隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过一项。覆盖无密码用户撤销、旧模型签发、令牌过期和清理。原夹具在命令消费应用后沿用其连接，三库均报连接失败。改由新节点读取同一数据库，确认清理已持久化。
+
+## 2026-12-18 模型提供器与重置令牌
+
+三库再以空 SQLite 库作为默认连接，仅在 `auth.providers.users.connection` 指定的 `fixture` 库建表，`mapped_provider` 均通过。重复页面标记见 `0ff67dda3`。`06765329c` 保留应用错误里的验证字段与表单错误袋，显式指定 409 时仍返回 409。Rust 1.99.0 下 `typed_form_errors`、`native_error`、`exception_rendering`、`password_reset` 和 `error_conversions` 共 55 项通过。`eadc0a933` 后补跑 `database_time_boundary`、`model_fields` 和新增显式状态断言的 `typed_form_errors`，共 11 项通过。
+
+`cargo test --locked -p openrust --test typed_auth_configuration` 在 SQLite 上通过 8 项。通过 `TEST_TYPED_AUTH_DATABASE_URL` 分别指定隔离 MySQL 8.4.13 与 PostgreSQL 18.7，筛选 `mapped_provider` 和 `password_updates_respect_model_hooks`，各通过 2 项。
+
+独立 `AuthConfig::finish` 报告缺少验证页面和重复守卫。应用发现验证路由后，从 `Registry` 解析 `Users<MappedAccount>`，拒绝错误用户类型。登录名、密码、邮箱、验证时间和记住登录令牌分别使用列别名。旧快照不能验证已变更的邮箱，写入令牌后新邮箱与密码保持原值。MySQL 修复前拒绝带 `Z` 后缀的时间戳，改用模型填充的 UTC 日期时间后验证成功。
+
+错误密码返回 `handle` 字段错误，会话与记住登录 Cookie 均能恢复身份。`Passwords::send_reset_link_with` 对旧邮箱不触发回调。新邮箱的令牌首次改密成功，再次使用由 500 修复为 422 且含 `errors.email`。旧密码无法登录，新密码登录成功。此处通过回调接收令牌，未投递外部邮件。
+
+最低版本运行 `cargo +1.99.0 test --locked -p openrust-framework --doc model_users -- --nocapture`，反例在 `.session::<Users<Member>>()` 处产生 E0271，指出认证 ID 为 `u64`，模型主键为 `String`。
+
+## 2026-12-18 记住登录与具名守卫
+
+`cargo test --locked -p openrust-fortify --features sanctum --test starter_ui browser_devices` 通过 8 项。默认功能下此模块不参与编译。共享会话测试改写 `user_id` 元数据后，仍能列出实际登录的设备，撤销 Web 身份后管理员 `99` 继续访问。结合 `session_authentication_on_mysql` 对登录、记住登录恢复及注销后的 `user_id` 断言和 `testing_request_identity` 的模拟身份隔离检查，覆盖数据库会话归属。
+
+`62669a7aa` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 上通过 `cargo test --locked -p openrust-framework --features redis --test native_user_provider`。登录并立即改密后，只带新签发的记住登录 Cookie 可恢复用户。请求先删除 Cookie 再改密时，响应保留删除指令。提供器改密期间轮换令牌后，响应没有补发旧令牌，旧凭据返回 401，新会话仍能访问账号。
+
+`0290c43e5` 在 SQLite 和独立 MySQL 8.4.13 各通过 `--test test_response_auth` 8 项，外部库指定 `TEST_ELOQUENT_MYSQL_URL`。Web 用户 `001` 和员工 `002` 分别保存在 `_auth.web.id` 与 `login_staff`。退出当前 Web 设备只删除 `remember_web`，用退出后的会话或单独的 `remember_staff` 均能通过 `auth:staff` 恢复员工身份。
+
+## 2026-12-18 包装用户与唯一性排除
+
+通过构建守卫运行 `cargo test --locked -p openrust-framework --features redis --test testing_request_identity --test native_request_guard --test validation_database_exclusion`。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 11 项。外部库分别只传 `TEST_MYSQL_URL` 或 `TEST_POSTGRES_URL`。增加混合守卫断言后在三库单跑 `unique_excludes_only_the_wrapped_members_configured_key` 通过。
+
+`member_key` 与 `id` 交叉指向不同记录。包装用户只排除自身 `member_key`，正文伪造的键无效。另一类型的请求守卫与会话测试身份并存时按令牌用户的 `id` 排除，提交会话用户邮箱返回 422 且错误落在 `email`。受保护表单对访客返回 401，嵌套会话身份触发提供器查询失败时返回 500。
+
 ## 请求守卫优先级与跨账号会话
 
 macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-framework`，按下列名称追加 `--test`。
@@ -11,7 +47,7 @@ macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-f
 
 7837d40d8 session/mod.rs、testing/response.rs：web 身份键由 login_web 迁为嵌套 _auth.web.id，公开 session::USER_ID_KEY 和 auth::USER_ID_KEY。原会话不迁移，具名守卫仍隔离。影响登录恢复、设备归属检查、密码变更清理、Fortify 和 TestResponse。
 
-对照 7837d40d8 auth/mod.rs Identify::user_key 和 __authenticated：派生验证和两种限流使用统一的类型与 JSON 标识；数字限流旧键不迁移。user_id 对包装用户先取原生类型再选主键列。仍依赖本仓可变请求，未实测。
+对照 `7837d40d8` 的 `auth/mod.rs`，派生验证和两种限流使用统一的类型与 JSON 标识，数字限流旧键不迁移。`user_id` 对包装用户先取原生类型再选主键列，仍依赖本仓可变请求。
 
 7837d40d8 src/model/users.rs 按模型列元数据查找登录字段。派生宏保留 LOGIN_FIELD 作为表单名，向动态用户契约增加有默认实现的 username_column，主键、密码、令牌和重置邮箱使用模型实际列。非模型的手写契约沿用默认字段名。
 
@@ -316,6 +352,8 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 - 实际 Artisan 运行由英文、简体及繁体授权教程提取的消费者 3 项通过。格式、全工作区严格 Clippy、三语站点、3 个锚点和 12 项浏览器检查通过。可选组合首次触及磁盘停线，守卫持锁清理释放 21,771,366,400 字节，冷恢复后完整通过。编译负例脚本首次断言的诊断措辞过窄，补入按值用户用例并分别核对接收者与用户类型拒绝。临时源码和文档构建产物已清理。证据保留于 `target/tmp/lr02-policy-attribute/`。
 
 ## Windows 认证页面与测试请求身份复验
+
+后续在相同 Windows x64、Rust 1.99.0、锁文件及 `inertia,sanctum` 组合下，按 `d2a67976f` 更新相关快照文件并核对 Git blob，经守卫运行 `native_file_response`、`native_request_guard`、`native_user_provider`、`session_authentication` 和 `testing_request_builder`。实际执行的 21 项通过，覆盖文件名编码与显式响应头、守卫默认及显式优先级、类型化提供器生命周期、SQLite 会话、失效会话清理和跨协议回跳。另有 1 项 MySQL 测试因缺少连接变量提前返回，本轮不计入 MySQL 实测。日志为 `target/tmp/rel-win-http-0078fbab0/consumer-d2a67976f.log`。
 
 原生 Windows x64 使用 Rust 1.99.0，基于 `0078fbab0` 隔离快照更新与 `4cbe8fb7d` 有关的两份框架生产源码及两份测试文件，核对 Git blob 与原锁文件。`Cargo.lock` 的 SHA-256 为 `d47dc4340acc95a9c40a3bf6ffe745338e7397045d32a93401a3f6b294fe4c8d`。
 

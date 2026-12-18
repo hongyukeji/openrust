@@ -199,18 +199,18 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-02：已验证[独立 Axum 中间件组](audits/00-02/lr-02-routing.md#2026-12-17-按值中间件和独立-axum)、Around 层、未命中与短路、正文重放、正文限制、超时及未解析别名。
 - [x] LR-02：`test_response_json_matches` 已覆盖空路径 first、each、对象空键和带点键名及未检查项的完整路径。
 - [x] LR-02：HTTP 响应已覆盖 JSON 嵌套缺字段、额外字段、数组长度、相似比较重复项和片段搜索的失败路径。
-- [ ] LR-02：验证 Web 身份嵌套路径、登录注销后的数据库归属、acting_as 隔离、Fortify 设备识别、具名守卫并存及 TestResponse 会话断言。
+- [x] LR-02 验证 Web 身份嵌套路径、登录注销后的数据库归属、acting_as 隔离、Fortify 设备识别、具名守卫并存及 TestResponse 会话断言。[记录](audits/00-02/lr-02-authentication.md)
 
 #### 身份、授权与验证
 
-- [ ] LR-02：集中验证不同用户类型同 ID 限流隔离、同类型请求与会话共用计数、包装用户唯一性排除、访客拒绝和提供器失败。
-- [ ] LR-02：用带列别名的模型验证登录、表单错误、邮箱重置与验证、会话恢复和令牌写入，验证主键类型不一致的编译失败。
-- [ ] LR-02：验收模型提供器 Registry 定义、独立 finish 与真实应用发现、重复标记、类型不匹配、模型更新钩子、并发改邮箱、只更新令牌及连接配置。
+- [x] LR-02 验证不同用户类型同 ID 限流隔离、同类型请求与会话共用计数、包装用户唯一性排除、访客拒绝和提供器失败。[记录](audits/00-02/lr-02-authentication.md)
+- [x] LR-02 用带列别名的模型验证登录、表单错误、邮箱重置与验证、会话恢复和令牌写入，验证主键类型不一致的编译失败。[记录](audits/00-02/lr-02-authentication.md)
+- [x] LR-02 验收模型提供器 Registry 定义、独立 finish 与真实应用发现、重复标记、类型不匹配、模型更新钩子、并发改邮箱、只更新令牌及连接配置。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：实测认证页面启动诊断、Pages 解析与重置和验证链接。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
-- [ ] LR-02：验收失效会话与其他账号 Cookie 并存、无效 Cookie 删除、同请求签发或删除后改密、改密时令牌已轮换、具名守卫隔离。
-- [ ] LR-02：集中验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。
+- [x] LR-02 验收失效会话与其他账号 Cookie 并存、无效 Cookie 删除、同请求签发或删除后改密、改密时令牌已轮换、具名守卫隔离。[记录](audits/00-02/lr-02-authentication.md)
+- [x] LR-02 验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：验证 Auth::of 匹配会话、无状态请求守卫、缺会话错误及非单例提供器复用、失败重试和跨请求隔离。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
-- [ ] LR-02：集中验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递；覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。
+- [x] LR-02 验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递，覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。[记录](audits/00-02/lr-02-authentication.md)
 - [x] LR-02：验证 testing_request_identity 与 validation_database_exclusion 的模型主键、自定义提供器和不同类型请求身份。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫与测试身份复验)。
 - [x] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。见[认证账本](audits/00-02/lr-02-authentication.md#请求守卫优先级与跨账号会话)。
@@ -230,13 +230,14 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 限流、请求解析与来源
 
-- [ ] Throttle 与连续限流：验证应用时钟、长周期额度、并发冲突、多周期回退、访客与用户分桶及响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] CacheHeaders：验证日历跨度、负时长、条件请求快照、普通及 Inertia 响应 304。[路由账本](audits/00-02/lr-02-routing.md)
-- [ ] 输入转换：验证 TrimStrings::except、追加例外、Unicode 空白与 NUL、默认密码字段和按需解析。[路由账本](audits/00-02/lr-02-routing.md)
-- [ ] 请求来源：验证 IPv6、主机字符、端口边界和可信代理处理。[路由账本](audits/00-02/lr-02-routing.md)
+- [x] Throttle 与连续限流的应用时钟、长周期额度、并发竞争、多周期回退、访客与用户分桶及响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 连续限流补验后端写入故障、持续比较交换冲突和嵌套限流响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] CacheHeaders：验证日历跨度、负时长、条件请求快照、普通及 Inertia 响应 304。[路由账本](audits/00-02/lr-02-routing.md)
+- [x] 输入转换：验证 TrimStrings::except、追加例外、Unicode 空白与 NUL、默认密码字段和按需解析。[路由账本](audits/00-02/lr-02-routing.md)
+- [x] 请求来源：验证 IPv6、主机字符、端口边界和可信代理处理。[路由账本](audits/00-02/lr-02-routing.md)
 - [ ] 认证请求提取：验证守卫、邮箱验证、密码重置的 AxumParts 入口及请求隔离。[认证账本](audits/00-02/lr-02-authentication.md)
 - [ ] 类型化密码重置：分别验证骨架 Eloquent 和自定义提供器下 Passwords<U> 路由注入、并发单次消费、回读哈希、旧指纹回收、新登录与多守卫保留和 ResetPasswordEmail 实际投递。[认证账本](audits/00-02/lr-02-authentication.md)
-- [ ] auth::user_id：待验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
+- [x] `auth::user_id` 已验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
 - [ ] 类型化邮箱验证：待验证 auth::id_string 的序列化、重复签名拒绝且无写入、签名链接及刷新后身份一致性。[认证账本](audits/00-02/lr-02-authentication.md)
 - [ ] 工作流恢复链接：待 HTTP 验证默认和自定义入口、表单编码、原点规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md)
 - [ ] 处理器签名重定向：待验证签名重复、到期时钟及相对地址。[测试响应账本](audits/00-02/lr-02-http-testing.md)
@@ -377,26 +378,27 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 工作流、队列与 Redis
 
-- [ ] LR-04：运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约竞争及通知期间取消和改期后的队列计数。
-- [ ] LR-04：运行 malformed_advance_is_not_retried，验证 Worker 损坏载荷失败表、重试次数与调度错误链。
-- [ ] LR-04：最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。
-- [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。
-- [ ] LR-04：运行 declared_model_updates_dispatch_through_http_and_independent_worker，并验证监听器损坏载荷不重试。
-- [ ] LR-04：执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。
-- [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。
-- [ ] LR-04：执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。
-- [ ] LR-04：运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。
-- [ ] LR-04：运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。
-- [ ] LR-04：运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。
-- [ ] LR-04：运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。
-- [ ] LR-04：运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。
-- [ ] LR-04：运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。
-- [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。
-- [ ] LR-04：验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。
-- [ ] LR-04：验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。
-- [ ] LR-04：验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。
-- [ ] LR-04：验证单机 Redis 空闲探活、READONLY 换主、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。
-- [ ] LR-04：回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。
+- [x] LR-04 运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约冲突后重试通知遇到取消和改期时的队列计数。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 验证工作流调度错误链、损坏载荷首次失败和三库恢复。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 验证租约冲突后重试入队前的状态竞争。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 运行 declared_model_updates_dispatch_through_http_and_independent_worker，验证监听器损坏载荷不重试。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 执行 typed_queue_job 的 RequiredPerson 缺行、默认删除及 Worker 失败回归。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 运行 replaced_error_is_dropped_after_unlocking_attempt、typed_queue_job，并用 Worker 验证先失败再删除。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job，核对嵌套批次名称、按类型读取及失败诊断。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。[记录](audits/06-04/lr-04-workflows.md)
+- [x] LR-04 运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。[记录](audits/06-04/lr-04-queue-dispatch.md)
+- [x] LR-04 验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。[记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。[记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。[记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证单机 Redis 空闲探活、READONLY 后重连可写节点、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。[记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。[记录](audits/06-04/lr-04-cache-native.md)
 
 #### HTTP 客户端与执行边界
 
@@ -405,24 +407,24 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：运行 native_connection_errors_keep_only_the_safe_address_and_timeout_flag，核对流式中断、Webhook 与搜索重试。
 - [ ] LR-04：运行 native_status_error_limits_the_preview_and_preserves_the_response，验证状态错误迁移及受影响扩展。
 - [ ] LR-04：运行 native_decode_errors_keep_status_and_source_without_exposing_secrets，核对翻译扩展和观测错误分类。
-- [ ] LR-04：验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。
+- [x] LR-04 验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。[记录](audits/06-04/README.md)
 - [ ] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行、跨应用隔离和扩展中间件类型迁移。
 - [ ] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。
-- [ ] LR-04：实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。
+- [x] LR-04 实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。[记录](audits/06-04/README.md)
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
-- [ ] LR-04：验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。
-- [ ] LR-04：实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。
-- [ ] LR-04：验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。
-- [ ] LR-04：验证未跟随的重定向、HTTP 拒绝分类及 Slack Worker 重试，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：验证 Placement 路由优先级及邮件、短信、通知提交和回滚行为，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)
+- [x] LR-04 实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。[记录](audits/06-04/README.md)
+- [x] LR-04 验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。[记录](audits/06-04/README.md)
+- [x] LR-04 验证未跟随的重定向、HTTP 拒绝分类及 Slack Worker 重试，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04 验证 Placement 路由优先级及邮件、短信、通知提交和回滚行为，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 
 #### Worker、调度与恢复
 
-- [ ] LR-04：核对 queue:work 文本和 JSON 的主动释放、异常重试和取消批次跳过状态，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04 核对 queue:work 文本和 JSON 的主动释放、异常重试和取消批次跳过状态，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：验证损坏载荷不重试、临时查询错误可重试、必需模型缺失时链回调仅执行一次（同步、普通及隔离 Worker）。
 - [ ] LR-04：验证冻结时钟下的队列延迟、限流与锁冲突释放，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：实测冻结时钟下的派发、Worker 重试、限流和回拨，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
-- [ ] LR-04：核验 RunsJobs 记录与 Worker 实际派发隔离，覆盖释放、失败和成功，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+- [x] LR-04 核验 RunsJobs 记录与 Worker 实际派发隔离，覆盖释放、失败和成功，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
 - [ ] LR-04：独立自定义驱动验证枚举分页、取消、错误传播、递归与默认回退，见 [存储账本](audits/06-04/lr-04-storage.md)。
 - [ ] LR-04：验证签名上传下载保留字面量 %2F、百分号、井号及平台支持的问号，覆盖 mount 和 serve，见 [存储账本](audits/06-04/lr-04-storage.md)。
 - [ ] LR-04：实测自定义盘长短流、回填失败、跨盘移动保留源文件及 HTTP Range 短流，见 [存储账本](audits/06-04/lr-04-storage.md)。
@@ -489,23 +491,24 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 缓存、日志及服务注册
 
-- [ ] 类型化 flexible：验证 memory、独立字符串驱动、array、三库和单机 Redis 原子刷新、memo 双键失效、并发改写、删除、过期、重建、事务回滚和回调失败。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] 字符串缓存：验证无效 JSON 不切换后端，覆盖批量读取、pull 和 remember 重建。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] 故障转移：验证成员运行期替换前后的读写、锁归属、重建链及循环保护。[缓存账本](audits/06-04/lr-04-cache-native.md)
-- [ ] 类型化缓存：验证具名 memo 句柄跨作用域隔离、写入失效和锁克隆的所有权、续租与释放。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 类型化 flexible：验证 memory、独立字符串驱动回退、array、三库和单机 Redis 刷新、memo 双键失效、并发改写、删除、过期、重建、事务回滚和回调失败。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 数据库缓存双键更新等待第二把行锁时，验证首行过期后跳过写入。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 字符串缓存：验证无效 JSON 不切换后端，覆盖批量读取、pull 和 remember 重建。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 故障转移：验证成员运行期替换前后的读写、锁归属、重建链及循环保护。[缓存账本](audits/06-04/lr-04-cache-native.md)
+- [x] 类型化缓存：验证具名 memo 句柄跨作用域隔离、写入失效和锁克隆的所有权、续租与释放。[缓存账本](audits/06-04/lr-04-cache-native.md)
 - [ ] 待实测客户端 DNS／TLS 与延迟解码、邮件短信拒绝和故障转移、三库 SQL 脱敏和错误码、HTTP 父链路、健康检查、客户端重试、缓存、Redis、命令与调度、同步队列、普通及隔离 Worker 重试、字段过滤、默认关闭、显式提供器、OTLP 自动导出、配置缓存、与 New Relic 组合和失败退出。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 待实测 HTTP／Artisan／Worker 默认通道切换、缓存重配、堆叠输出独立 span 过滤、分输出后台写入与退出排空、队列满和写入失败、log 门面、自定义层、宿主已有订阅器。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] Registrar 路由和中间件待实测多扩展顺序、HTTP 内核提前创建、API 前缀与健康路径覆盖、资源、冲突、route:list 和路由缓存。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] db::Migrations 与 Registrar::migrations 待三库实测扩展追加、重名失败、Artisan 状态与回滚、包覆盖规则及测试库构建标识。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] Registrar::events 和 with_events 待实测 Provider 启动事件、显式监听和自动发现顺序、重复发现、队列监听器和跨应用隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
-- [ ] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 验证故障链并发恢复、冷却和事件去重、值错误透传、最后成员失败及锁操作不切换。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 三库验证数据库缓存配置、亚秒清理间隔、禁用清理、事务内锁可见性、回滚后锁和值的差异及 SQLite 单写者行为。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 验证类型化普通写、批量、计数、清空和 flexible 刷新使同一作用域的 memo 命中与未命中失效，覆盖跨请求复用与并发读写。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
-- [ ] Registrar::cache 待实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证故障链并发恢复、冷却和事件去重、值错误透传、最后成员失败及锁操作不切换。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 三库验证数据库缓存配置、亚秒清理间隔、禁用清理、事务内锁可见性、回滚后锁和值的差异及 SQLite 单写者行为。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 验证类型化普通写、批量、计数、清空和 flexible 刷新使同一作用域的 memo 命中与未命中失效，覆盖跨作用域复用与并发读写。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [x] Registrar::cache 实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Registrar::sessions 与 MemoryStore 待实测 HTTP 跨请求复用、身份更新、加密、并发注销、工厂重试、时间推进和独立实例隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] console::commands 待实测程序名、嵌套与跨应用隔离、定义副本和 CommandResult 非零退出码及错误传播；覆盖手写 Command、结构体宏注入和动态 ArtisanCommand 生成模板。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)

@@ -69,6 +69,38 @@ async fn array_maintenance_is_application_local_even_with_the_same_root() {
 }
 
 #[tokio::test]
+async fn memory_maintenance_uses_the_selected_store_across_artisan_and_http() {
+    use openrust::{cache, testing::TestApp};
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok(BTreeMap::from([
+                ("app".into(), json!({"maintenance":{"driver":"cache","store":"control"}})),
+                ("cache".into(), json!({"default":"other","stores":{"control":{"driver":"memory"},"other":{"driver":"memory"}}})),
+            ]))
+        })
+    }).unwrap();
+    app.artisan(["down", "--retry=25"])
+        .await
+        .assert_successful();
+    assert_eq!(app.get("/missing").await.unwrap().status(), 503);
+    app.app()
+        .scope(async {
+            let key = "illuminate:foundation:down";
+            let control = cache::store("control").unwrap();
+            let payload = control
+                .get::<serde_json::Value>(key)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(payload["retry"], 25);
+            assert!(!cache::store("other").unwrap().has(key).await.unwrap());
+        })
+        .await;
+    app.artisan(["up"]).await.assert_successful();
+    assert_eq!(app.get("/missing").await.unwrap().status(), 404);
+}
+
+#[tokio::test]
 async fn artisan_dispatches_maintenance_events_and_http_exclusions_are_application_local() {
     use openrust::{foundation::configuration::Routing, testing::TestApp};
 

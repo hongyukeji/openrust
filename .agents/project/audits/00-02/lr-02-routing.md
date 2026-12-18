@@ -70,17 +70,19 @@ Web/API 组复用于 Route、RouteGroup 和独立 Router 时保留默认条目�
 
 对照 7837d40d8 的 http/middleware/pipeline.rs 和 http/mod.rs，新增 http::{Around, AroundLayer, AroundService, call_next} 及 MiddlewareGroup::apply_to_router。独立 Router 匹配前执行 Next 链，转发已解析输入和限制，拒绝未解析的独立别名。实际 HTTP 消费者与 Sanctum 组合未验收，本项保持开放。
 
-## CacheHeaders 时间与条件请求（开发中）
+## CacheHeaders 时间与条件请求
 
-对照 7837d40d8 的 crates/http/src/http/middleware/cache.rs 和 crates/core/src/clock.rs。迁移影响：max_age、s_maxage 参数从 Into<ExactDuration> 改为 Into<ZonedDateTimeArithmetic>，现有 ExactDuration、Duration、Span、SignedDuration 可直接传递；只实现旧转换的自定义类型须先显式转为 ExactDuration。普通与 Inertia 响应均应按进入中间件时的方法和 If-None-Match 判断，保留多行条件头。待实际 HTTP 验证日历跨度、负值、下游修改请求、304、显式 ETag 和 Inertia 延迟渲染。
+对照 `7837d40d8` 的 `crates/http/src/http/middleware/cache.rs` 和 `crates/core/src/clock.rs`。`max_age`、`s_maxage` 参数从 `Into<ExactDuration>` 改为 `Into<ZonedDateTimeArithmetic>`，现有 ExactDuration、Duration、Span、SignedDuration 可直接传递。只实现旧转换的自定义类型须先显式转为 ExactDuration。
 
-## 输入转换中间件（开发中）
+`4ca188a8e` 在 macOS、Rust 1.100.0 经构建守卫运行 `cargo test --locked -p openrust-framework --test request_input cache` 通过 7 项，启用 `--features inertia,sanctum --test inertia_http` 通过 10 项。闰年二月一个月折算 2505600 秒，负值归零。普通响应和延迟渲染均在下游删除条件头后仍识别第二行弱 ETag，返回 304。显式 ETag 保留处理器状态。
 
-迁移影响：固定 7837d40d8 的 crates/http/src/http/middleware/input.rs 使用 TrimStrings::except(fields) 构造实例；Rust 不允许同名固有方法并存，原 trim.except(fields) 改为 trim.extend_exceptions(fields)。仓内消费者为 foundation/configuration/middleware.rs、request_route_limits.rs 和三语 middleware.md。保留 MiddlewareConfig::trim_strings 的累加行为、通配符及 skip_when。HTTP 裁剪限定为 Unicode 空白和 NUL，不再随通用 Str::trim 移除其他不可见字符。待验证默认密码例外、嵌套路径、数组、跳过回调和按需正文解析。
+## 输入转换中间件
 
-## 请求来源主机与端口（开发中）
+固定 `7837d40d8` 的 `crates/http/src/http/middleware/input.rs` 使用 `TrimStrings::except(fields)` 构造实例。原 `trim.except(fields)` 改为 `trim.extend_exceptions(fields)`。`08410e2a5` 同平台默认功能 `request_input` 48 项和 `request_route_limits` 10 项通过。实测追加规则保留已有例外及跳过回调，顶层三个密码字段保留空白，嵌套数组按完整路径处理。裁剪 Unicode 空白和 NUL，保留 U+200B。借用处理器仅读查询时未轮询 JSON 正文，按值 Request 会预加载正文。204 和 304 按完整头名检查，避免误匹配 X-Content-Type-Options。
 
-对照 7837d40d8 的 crates/http/src/http/request.rs 中 is_valid_host 和 hosts_are_validated。Request::origin、host 与 TrustedProxies 共用 parse_authority，方括号内须为有效 IPv6，普通主机名限制 ASCII 字符，端口与 X-Forwarded-Port 共用一至五位十进制检查。保留本仓 u16 范围限制、转发端口非零及可信代理解析失败时拒绝请求的策略。尚未编译，待 HTTP 验证直连、可信及非可信代理、畸形主机和端口。
+## 请求来源主机与端口
+
+对照 `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `is_valid_host` 和 `hosts_are_validated`。`4285f56ba` 同平台默认功能 `cargo test --locked -p openrust --test trusted_proxies` 通过 13 项。实际 TCP 验证直连与可信代理接受 IPv6、下划线及端口 1 和 65535。非法方括号主机、用户信息、非十进制或超过五位及 u16 范围的端口返回 400，转发端口零也被拒绝。非可信转发头不改变来源。
 
 ## 工作流恢复链接（开发中）
 

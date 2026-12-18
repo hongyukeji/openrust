@@ -1,5 +1,15 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 租约冲突后重试前的排期变化
+
+`cargo test --locked -p openrust-framework --lib workflow::advance::unit_tests` 通过 3 项。内存仓储返回 `Advanced::Held` 后，将原排期延后 1 纳秒。旧通知不再入队，新排期和即时通知均尝试派发并返回预设的 `UnknownConnection`。取消后两类通知均停止，步骤记录为空。
+
+## 2026-12-18 批次计数与事件
+
+macOS arm64，Rust 1.100.0。`59fea53c8`、`c365f6d53` 使用 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 运行 `cargo test --locked -p openrust --test migrations --test job_batches -- artisan_migrations_use_a_real_ dispatches_and_tracks_batches_on_ --test-threads=1`，两组各通过 3 项。先跑批次再复用数据库跑迁移曾因残留 `job_batch_jobs` 失败，补全迁移夹具清表清单后按原顺序通过。总数和失败数到达 2,147,483,647 后再增加一项均被拒绝，回读整条记录一致。覆盖完成事件、重试失败回滚、重新派发、批次 JSON 和 UTC 时间戳。`typed_queue_job` 中 `runs_jobs_executes_single_attempt_and_callbacks_without_queue` 另验 `u64::MAX` 的模拟回调。
+
+`cargo test --locked -p openrust-telescope --test provider batch` 通过 5 项。`3b6e60367` 加强后单跑 `native_database_worker_and_batch_bulk` 通过，两个批次成员均完成，另一个独立任务失败，批次失败数仍为零，进度 100%，创建和完成时间可按 UTC 解析且顺序正确。
+
 Windows x64 MSVC 使用 `e91fb9f81` 的独立 Git 归档、Rust 1.99.0 和锁定依赖，在守卫 `rel-win-p0-04-e91fb9f81` 下运行 `cargo test -p openrust --locked --config profile.dev.debug=0 --test migrations` 的三条独立账本用例。SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。真实 Artisan 迁移后，三个数据库均验证批次计数的增量更新保留原有选项和失败 ID，以及清理 199、200、201 个批次后成员表无残留。SQLite 另以触发器验证禁止重写 JSON 字段，并在父批次删除失败时回滚成员清理。首次工具会话中断后复用原快照与 Cargo 缓存重跑，三条用例完整退出 0。日志见 `target/tmp/rel-win-p0-04-e91fb9f81/{sqlite-retry,mysql,postgres}.log`。
 
 ## 2026-12-17 搜索模型写入与队列同步
@@ -8,11 +18,19 @@ Windows x64 MSVC 使用 `e91fb9f81` 的独立 Git 归档、Rust 1.99.0 和锁定
 
 `cargo test --locked -p openrust-framework --test search_write_sync sqlite_model_write_sync` 通过。MySQL 8.4.13 和 PostgreSQL 18.7 经隔离脚本设置对应 `TEST_SEARCH_MYSQL_URL` 或 `TEST_SEARCH_POSTGRES_URL` 并启用 `REQUIRE_SEARCH_MYSQL` 或 `REQUIRE_SEARCH_POSTGRES`。三库均验证普通写入、计数器、静默增量、嵌套暂停同步、事务回滚、软删除移除索引、恢复重建索引、永久删除。使用记录型引擎核对文档内容。
 
-对照 7837d40d8 workflow/advance.rs 的 Held 路径，重读时跳过已结束或已改期运行，保留即时通知提前唤醒。入队前检查不替代 claim_for 领取校验。纳秒改期与取消用例未运行。前批 8b3f2dc77 已推送 master。
+## 2026-12-18 工作流唤醒与租约冲突
 
-对照 7837d40d8 workflow/advance.rs 和 queue/payload.rs，AdvanceJob 解码失败即终止，推进及调度错误复用类型化任务转换。新增处理器反例，未运行。前批 56de5a1b4 已推送 master。
+macOS arm64、Rust 1.100.0 默认线程栈。运行 `cargo test --locked -p openrust-framework --test workflow_store workflow_worker_reschedules_an_early_wakeup`。默认 SQLite，再用隔离脚本将 `TEST_WORKFLOW_WORKER_URL` 分别设为 MySQL 8.4.13 和 PostgreSQL 18.7，三库各通过一项。
 
-对照 7837d40d8 queue/models.rs 的 __RowIsGone，Deleted 的 Queueable 约束提示改用非队列监听器捕获字段值；已增加 E0277 反例，未运行。前批 58a4adf64 已推送 master。
+对照 `7837d40d8` 的 `workflow/advance.rs`。测试直接领取 60 秒租约，随后通过 `queue:work --once` 处理同一运行的通知。工作流仍在运行，步骤为空，队列只有一条重试。持有者改期 300 秒或取消后提前交付重试，旧通知被消费，步骤仍为空，队列归零，失败表未新增记录。`wakeups_respect_rescheduling_and_cancellation` 另验一纳秒改期。实测覆盖重试入队后改变状态的时序，未在读取租约与重试入队之间注入并发修改。
+
+租约冲突重新入队时曾在 SQLite 和 MySQL 上触发栈溢出。`Worker::process` 将 `process_attempt` 放到堆上，每次处理增加一次分配，避免观测层内嵌完整的尝试状态。
+
+`malformed_advance_is_not_retried` 通过。`f9e7272e6` 在上述三库将实际载荷的 `wake_at` 改成布尔值。Worker 一次处理后任务表为空，失败表按 UUID 命中一条，工作流仍待运行且没有步骤。`workflow:recover` 重新派发后经等待和唤醒完成，输出 `42`，失败表仍只有原记录。`8f67392d8` 运行 `--lib early_wakeup_preserves_retryable_scheduling_error` 通过，提前通知重排时从 `QueueError::Execution` 还原 `UnknownConnection` 及连接名，允许重试且运行保持待处理。
+
+`38c21b7b2` 的 `queue_worker`、`typed_queue_job`、`workflow_store` 默认套件分别通过 11、56、21 项，合计忽略 5 项。启用 `sqs` 后租约冲突与 Cloud Agent 关停各通过一项。`8f67392d8` 单独运行 `typed_chain_edits_join_only_successful_attempts` 通过，首项先请求失败再删除，实际 Worker 报 `deleted`，其余五项成功，每项只尝试一次，任务表和失败表均为空。`typed_queue_fake_records_batches_and_callback_snapshots` 验证模拟批次链总数为 3、取消前后快照、队列与连接继承、嵌套批次名称和类型读取，以及诊断显示 `batch` 并隐藏内部名称。
+
+运行 `cargo +1.99.0 test --locked -p openrust-framework --doc Deleted -- --nocapture`，一项反例通过。E0277 提示 Worker 执行时该行已删除，建议使用非队列监听器并把字段值交给单独的任务。编译器另行建议增加私有 `RowIsGone` 约束，应用无法按该建议实现。
 
 Dispatcher 按监听器配置写入任务删除策略。queue_worker 通过 HTTP 派发 Created 和 Updated 后删除同一行，断言两种结果及失败表计数；两份 Artisan 模板和三语示例已迁移，未运行。
 

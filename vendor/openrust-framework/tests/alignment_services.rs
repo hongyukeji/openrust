@@ -597,6 +597,225 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
 }
 
 #[cfg(feature = "redis")]
+#[test]
+fn redis_connector_cycle_across_threads_releases_waiters_and_allows_retry() {
+    use openrust::redis::{RedisError, RedisManager, connections::Connection};
+    use std::sync::{Barrier, mpsc};
+
+    let config = openrust::config::Repository::new(
+        [(
+            "database".into(),
+            json!({"redis": {
+                "client": "audit", "left": {"needs":"right"}, "right": {"needs":"left"}
+            }}),
+        )]
+        .into(),
+    );
+    let manager = Arc::new(RedisManager::from_repository(Arc::new(config)));
+    let weak = Arc::downgrade(&manager);
+    let ready = Barrier::new(2);
+    let calls = AtomicUsize::new(0);
+    manager.extend("audit", move |config, _| {
+        // 首轮分别持有两个名称，失败后重新解析依赖时无需再次同步。
+        if calls.fetch_add(1, Ordering::SeqCst) < 2 {
+            ready.wait();
+        }
+        if let Some(name) = config["needs"].as_str() {
+            weak.upgrade().unwrap().connection(name)?;
+        }
+        Ok(Connection::new(
+            redis::Client::open("redis://localhost").unwrap(),
+            Default::default(),
+            String::new(),
+        ))
+    });
+    let (done, results) = mpsc::channel();
+    let threads = ["left", "right"].map(|name| {
+        let manager = manager.clone();
+        let done = done.clone();
+        std::thread::spawn(move || {
+            done.send(manager.connection(name).map(|_| ())).unwrap();
+        })
+    });
+    drop(done);
+    for _ in 0..2 {
+        let result = results
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("循环依赖未解除等待");
+        assert!(matches!(result, Err(RedisError::InvalidConfiguration)));
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    manager.add_connection(
+        "right",
+        openrust::config::redis::ConnectionConfig::new("redis://localhost"),
+    );
+    assert_eq!(manager.connection("left").unwrap().name(), "left");
+}
+
+#[cfg(feature = "redis")]
+#[tokio::test]
+#[ignore = "需要隔离的只读副本和可写 Redis"]
+async fn redis_readonly_reconnects_once_and_keeps_the_writable_connection() {
+    use openrust::redis::{Value, connections::Connection};
+    use tokio::net::{TcpListener, TcpStream};
+
+    let port = |name| {
+        std::env::var(name)
+            .unwrap()
+            .strip_prefix("redis://127.0.0.1:")
+            .unwrap()
+            .parse::<u16>()
+            .unwrap()
+    };
+    let replica = port("TEST_REDIS_REPLICA_URL");
+    let primary = port("TEST_REDIS_RECOVERY_URL");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client =
+        redis::Client::open(format!("redis://{}", listener.local_addr().unwrap())).unwrap();
+    let shared = Connection::new(client, Default::default(), String::new());
+    let connections = Arc::new(AtomicUsize::new(0));
+    let counter = connections.clone();
+    let proxy = tokio::spawn(async move {
+        loop {
+            let (mut downstream, _) = listener.accept().await.unwrap();
+            let target = if counter.fetch_add(1, Ordering::SeqCst) == 0 {
+                replica
+            } else {
+                primary
+            };
+            tokio::spawn(async move {
+                let mut server = TcpStream::connect(("127.0.0.1", target)).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut downstream, &mut server).await;
+            });
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let role = async || {
+            let Value::Array(fields) = shared.command("ROLE", &[]).await.unwrap() else {
+                panic!("无效的 Redis ROLE 响应")
+            };
+            fields.into_iter().next().unwrap()
+        };
+        assert_eq!(role().await, Value::BulkString(b"slave".to_vec()));
+        let key = format!("openrust:readonly:{}", std::process::id());
+        assert_eq!(
+            shared.command("INCR", &[key.as_bytes()]).await.unwrap(),
+            Value::Int(1)
+        );
+        assert_eq!(role().await, Value::BulkString(b"master".to_vec()));
+        assert_eq!(shared.get(&key).await.unwrap().unwrap(), b"1");
+        assert_eq!(connections.load(Ordering::SeqCst), 2);
+    })
+    .await
+    .unwrap();
+    proxy.abort();
+}
+
+#[cfg(feature = "redis")]
+#[tokio::test]
+#[ignore = "需要独立 Redis 验证回执丢失后的实际写入次数"]
+async fn redis_lost_replies_retry_reads_but_never_replay_writes() {
+    use openrust::redis::connections::Connection;
+    use std::time::Duration;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+    };
+
+    let url = std::env::var("TEST_REDIS_RECOVERY_URL").unwrap();
+    let upstream = url
+        .strip_prefix("redis://127.0.0.1:")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    let direct = Connection::new(
+        redis::Client::open(url).unwrap(),
+        Default::default(),
+        String::new(),
+    );
+    for case in ["get", "incr", "pipeline", "transaction"] {
+        let key = format!("openrust:lost-reply:{case}:{}", std::process::id());
+        direct.set(&key, b"0").await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client =
+            redis::Client::open(format!("redis://{}", listener.local_addr().unwrap())).unwrap();
+        let shared = Connection::new(client, Default::default(), String::new());
+        let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let gate = armed.clone();
+        let (confirmed, dropped) = tokio::sync::oneshot::channel();
+        let proxy = tokio::spawn(async move {
+            let (mut downstream, _) = listener.accept().await.unwrap();
+            let mut server = TcpStream::connect(("127.0.0.1", upstream)).await.unwrap();
+            let (mut input, mut output) = downstream.split();
+            let (mut replies, mut requests) = server.split();
+            let mut buffer = [0; 4096];
+            // 先转发握手和探活，收到指定操作的完整回执后关闭连接。
+            let expected: &[u8] = match case {
+                "get" => b"$1\r\n0\r\n",
+                "incr" => b":1\r\n",
+                "pipeline" => b":1\r\n:2\r\n",
+                _ => b"+OK\r\n+QUEUED\r\n+QUEUED\r\n*2\r\n:1\r\n:2\r\n",
+            };
+            tokio::select! {
+                result = tokio::io::copy(&mut input, &mut requests) => panic!("回执截断前连接已结束 {result:?}"),
+                () = async {
+                    loop {
+                        let n = replies.read(&mut buffer).await.unwrap();
+                        assert_ne!(n, 0);
+                        if gate.load(Ordering::SeqCst) {
+                            replies.read_exact(&mut buffer[n..expected.len()]).await.unwrap();
+                            assert_eq!(&buffer[..expected.len()], expected);
+                            break;
+                        }
+                        output.write_all(&buffer[..n]).await.unwrap();
+                    }
+                } => {}
+            }
+            drop(downstream);
+            drop(server);
+            confirmed.send(()).unwrap();
+            // 后续连接正常转发，意外重放会改变真实计数。
+            loop {
+                let (mut downstream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut server = TcpStream::connect(("127.0.0.1", upstream)).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut downstream, &mut server).await;
+                });
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(10), async {
+            shared.command("PING", &[]).await.unwrap();
+            armed.store(true, Ordering::SeqCst);
+            match case {
+                "get" => assert_eq!(shared.get(&key).await.unwrap().unwrap(), b"0"),
+                "incr" => assert!(shared.command("INCR", &[key.as_bytes()]).await.is_err()),
+                _ => {
+                    let mut pipe = redis::pipe();
+                    if case == "transaction" {
+                        pipe.atomic();
+                    }
+                    pipe.incr(&key, 1).ignore().incr(&key, 1).ignore();
+                    assert!(shared.pipeline(&pipe).await.is_err());
+                }
+            }
+            dropped.await.expect("代理未确认截断回执");
+            let expected = match case {
+                "get" => b"0",
+                "incr" => b"1",
+                _ => b"2",
+            };
+            assert_eq!(shared.get(&key).await.unwrap().unwrap(), expected);
+            assert_eq!(direct.get(&key).await.unwrap().unwrap(), expected);
+        })
+        .await
+        .unwrap();
+        proxy.abort();
+    }
+}
+
+#[cfg(feature = "redis")]
 #[tokio::test]
 async fn redis_shared_connection_recovers_from_timeout_and_idle_disconnect() {
     use openrust::redis::{Value, connections::Connection};

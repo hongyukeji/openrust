@@ -251,6 +251,14 @@ async fn verify(encrypt: bool) {
         );
         let before = db.table(&table).get_rows().await.unwrap();
         let attributes = manager.read_database_session(&id).await.unwrap();
+        // 独立生成的 v1 向量，固定字段长度、主键 JSON、凭据版本与 web 守卫绑定。
+        assert_eq!(
+            attributes["password_hash_web"],
+            json!([
+                55, 205, 49, 139, 202, 117, 149, 68, 219, 127, 89, 218, 133, 37, 19, 181, 255, 14,
+                147, 177, 175, 2, 188, 177, 143, 26, 85, 167, 163, 255, 105, 162
+            ])
+        );
         assert!(
             SessionGuard::session_belongs_to_user(config.as_ref(), "web", &user, &attributes)
                 .unwrap()

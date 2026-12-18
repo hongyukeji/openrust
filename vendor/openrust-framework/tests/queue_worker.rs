@@ -1006,6 +1006,15 @@ impl LostConnectionDetector for FixtureLostConnectionDetector {
 
 struct LimitedHandler(&'static str);
 
+fn release_deadline(seconds: u64) -> SystemTime {
+    let start = if std::env::var_os("QUEUE_WORKER_FROZEN_RELEASE").is_some() {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(2_000_000_000)
+    } else {
+        SystemTime::now()
+    };
+    start + Duration::from_secs(seconds)
+}
+
 impl JobHandler for LimitedHandler {
     fn middleware(&self) -> Vec<Arc<dyn JobMiddleware>> {
         let limiter: Arc<dyn JobMiddleware> = match self.0 {
@@ -1018,7 +1027,8 @@ impl JobHandler for LimitedHandler {
                     .connection("default")
                     .dont_release(),
             ),
-            _ => Arc::new(RateLimited::new("job-budget").release_after(Duration::from_secs(1))),
+            // 数据库队列按整秒计时，保证再次领取时已跨过一秒限流窗口。
+            _ => Arc::new(RateLimited::new("job-budget").release_after(release_deadline(2))),
         };
         vec![limiter, Arc::new(Tag)]
     }
@@ -1143,9 +1153,7 @@ impl JobHandler for OverlapHandler {
         };
         let middleware = match self.name {
             "overlap_holder" | "overlap_after_error" | "overlap_error" => shared(),
-            "overlap_deferred" => {
-                shared().release_after(SystemTime::now() + Duration::from_secs(3))
-            }
+            "overlap_deferred" => shared().release_after(release_deadline(3)),
             "overlap_discard" => shared().dont_release(),
             "overlap_isolated" => base.with_prefix("fixture-overlap:"),
             "overlap_other_prefix" => base.shared().with_prefix("fixture-other:"),
@@ -1704,6 +1712,17 @@ async fn worker_artisan_fixture() {
         .ok()
         .map_or(0, |status| status.parse().unwrap());
     let mut app = application(&root);
+    if let Ok(offset) = std::env::var("QUEUE_WORKER_FROZEN_RELEASE") {
+        app.boot().await.unwrap();
+        app.make::<openrust::support::DateFactory>()
+            .await
+            .unwrap()
+            .set_test_now(Some(openrust::support::Date::from_utc(
+                jiff::Timestamp::from_second(2_000_000_000 + offset.parse::<i64>().unwrap())
+                    .unwrap(),
+                openrust::support::DateTimezone::UTC,
+            )));
+    }
     let fake = if std::env::var_os("QUEUE_WORKER_FAKE_POP").is_some() {
         app.boot().await.unwrap();
         Some(
@@ -1743,7 +1762,11 @@ fn artisan(root: &Path, args: &[&str]) -> Command {
 }
 
 async fn run(root: &Path, args: &[&str]) -> String {
-    let output = timeout(Duration::from_secs(12), artisan(root, args).output())
+    run_command(&mut artisan(root, args), args).await
+}
+
+async fn run_command(command: &mut Command, args: &[&str]) -> String {
+    let output = timeout(Duration::from_secs(12), command.output())
         .await
         .unwrap()
         .unwrap();
@@ -2292,6 +2315,27 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
     assert!(rows[1].get("exception").is_none());
     run(&root.0, &["queue:work", "--quiet", "--once", "--tries=2"]).await;
     assert_eq!(queue.size(None).await.unwrap(), 0);
+
+    for (job, status) in [("manual_release", "RELEASED"), ("flaky", "RETRYING")] {
+        request(address, job).await;
+        let args = ["queue:work", "--once", "--tries=2"];
+        let first = run(&root.0, &args).await;
+        assert!(
+            first
+                .lines()
+                .any(|line| line.contains(job) && line.ends_with(status)),
+            "{first}"
+        );
+        assert_eq!(queue.size(None).await.unwrap(), 1);
+        let second = run(&root.0, &args).await;
+        assert!(
+            second
+                .lines()
+                .any(|line| line.contains(job) && line.ends_with("DONE")),
+            "{second}"
+        );
+        assert_eq!(queue.size(None).await.unwrap(), 0);
+    }
 
     request(address, "rollback").await;
     assert_eq!(queue.size(None).await.unwrap(), 0);
@@ -3499,8 +3543,24 @@ async fn verify_job_rate_limits(
     ] {
         request(address, kind).await;
     }
-    let args = ["queue:work", "--json", "--stop-when-empty", "--tries=3"];
-    let output = run(root, &args).await;
+    let args = [
+        "queue:work",
+        "--json",
+        "--stop-when-empty",
+        "--max-jobs=6",
+        "--tries=3",
+    ];
+    let output = if !redis && db.get_driver_name() == "sqlite" {
+        let output = run_command(
+            artisan(root, &args).env("QUEUE_WORKER_FROZEN_RELEASE", "0"),
+            &args,
+        )
+        .await;
+        assert_eq!(db.scalar("SELECT available_at - created_at FROM jobs WHERE attempts = 1 AND reserved_at IS NULL AND queue = 'default'", &[]).await.unwrap(), Value::Integer(2));
+        output
+    } else {
+        run(root, &args).await
+    };
     let rows = json_lines(&output);
     assert!(
         rows.iter()
@@ -3512,18 +3572,27 @@ async fn verify_job_rate_limits(
     assert_eq!(count("rate_unlimited").await, 1);
     assert_eq!(count("rate_missing").await, 1);
     assert_eq!(queue.size(None).await.unwrap(), 1);
-    run(
-        root,
-        &[
-            "queue:work",
-            "--json",
-            "--stop-when-empty-for=5",
-            "--sleep=1",
-            "--max-jobs=1",
-            "--tries=3",
-        ],
-    )
-    .await;
+    let retry_args = [
+        "queue:work",
+        "--json",
+        "--stop-when-empty-for=5",
+        "--sleep=1",
+        "--max-jobs=1",
+        "--tries=3",
+    ];
+    let mut command = artisan(root, &retry_args);
+    if !redis && db.get_driver_name() == "sqlite" {
+        command.env("QUEUE_WORKER_FROZEN_RELEASE", "2");
+    }
+    let retry = run_command(&mut command, &retry_args).await;
+    assert!(
+        json_lines(&retry)
+            .iter()
+            .any(|row| row["job"] == "rate_alpha"
+                && row["attempts"] == 2
+                && row["status"] == "success"),
+        "{retry}"
+    );
     assert_eq!(count("rate_alpha").await, 2);
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
@@ -3839,7 +3908,20 @@ async fn verify_job_overlap(
         "overlap_other_prefix",
     ] {
         request(address, kind).await;
-        let output = run(root, &args).await;
+        let output = if kind == "overlap_deferred"
+            && db.get_driver_name() == "sqlite"
+            && queue.get_connection_name() == "database"
+        {
+            let output = run_command(
+                artisan(root, &args).env("QUEUE_WORKER_FROZEN_RELEASE", "0"),
+                &args,
+            )
+            .await;
+            assert_eq!(db.scalar("SELECT available_at - created_at FROM jobs WHERE attempts = 1 AND reserved_at IS NULL AND queue = 'overlap'", &[]).await.unwrap(), Value::Integer(3));
+            output
+        } else {
+            run(root, &args).await
+        };
         let rows = json_lines(&output);
         let outcome = rows.last().unwrap();
         let expected = if kind == "overlap_deferred" {
@@ -4485,7 +4567,26 @@ async fn verify_redis_notification_during_shutdown(
     job.delete().await.unwrap();
 }
 
-#[cfg(unix)]
+#[cfg(not(feature = "sqs"))]
+#[tokio::test]
+async fn cloud_queue_requires_sqs_support_at_boot() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("queue-fixture.json"),
+        json!({"queue":{"default":"remote","connections":{"remote":{"driver":"cloud"}}}})
+            .to_string(),
+    )
+    .unwrap();
+    let mut app = application(root.path());
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        matches!(&error, openrust::foundation::BootstrapError::Queue(message)
+        if message.contains("`remote`") && message.contains("`cloud`")),
+        "{error:?}"
+    );
+}
+
+#[cfg(all(unix, feature = "sqs"))]
 #[tokio::test]
 async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
     for claimed in [false, true] {
@@ -4558,7 +4659,7 @@ async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "sqs"))]
 async fn read_agent_request(stream: &mut tokio::net::UnixStream) -> (String, Json) {
     let mut stream = BufReader::new(stream);
     timeout(Duration::from_secs(5), async {
@@ -5174,6 +5275,42 @@ async fn verify_declared_updated_event(url: Option<&str>) {
         1
     );
 
+    // 损坏的模型标识应立即失败，不能当作缺行删除或再次投递。
+    request(address, "entry-create").await;
+    let Value::Text(encoded) = db.scalar("select payload from jobs", &[]).await.unwrap() else {
+        panic!("队列载荷应为文本");
+    };
+    let mut broken: Json = serde_json::from_str(&encoded).unwrap();
+    assert!(broken["data"]["model"].is_object());
+    broken["data"]["model"] = json!(false);
+    db.statement("update jobs set payload = ?", &[broken.to_string().into()])
+        .await
+        .unwrap();
+    let output = run(
+        &root.0,
+        &[
+            "queue:work",
+            "--queue=created-entry",
+            "--once",
+            "--tries=3",
+            "--json",
+        ],
+    )
+    .await;
+    let rows = json_lines(&output);
+    assert_eq!(rows[1]["status"], "failed", "{output}");
+    assert_eq!(rows[1]["attempts"], 1);
+    assert_eq!(rows[1]["uuid"], broken["uuid"]);
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(
+        db.table("failed_jobs")
+            .r#where("uuid", "=", broken["uuid"].as_str().unwrap())
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+
     db.statement(
         "update queue_updated_entries set label = ?, updated_at = ? where id = 1",
         &["初始值".into(), "2002-03-04 05:06:07".into()],
@@ -5191,7 +5328,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     )
     .await;
     assert_eq!(json_lines(&output)[1]["status"], "missing_models");
-    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 1);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "模型创建队列")
@@ -5203,7 +5340,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     let output = run(&root.0, &run_queue).await;
     assert_eq!(json_lines(&output)[1]["status"], "failed");
     assert_eq!(db.table("jobs").count().await.unwrap(), 0);
-    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 1);
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 2);
     assert_eq!(
         db.table("receipts")
             .r#where("name", "=", "模型更新队列")

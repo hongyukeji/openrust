@@ -885,8 +885,8 @@ impl QueueManager {
         options: DispatchOptions,
         transaction: Option<&mut Transaction>,
     ) -> QueueResult<DispatchResult> {
-        self.dispatch_inner(payload, options, transaction, false)
-            .await
+        // 同步任务可再次派发事件或工作流，避免每层调用都内嵌完整派发状态。
+        Box::pin(self.dispatch_inner(payload, options, transaction, false)).await
     }
 
     /// 仅允许当前事务所属的数据库队列连接，拒绝事务外派发及提交后回调。

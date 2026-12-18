@@ -759,22 +759,32 @@ async fn cache_span_subscriber_fixture() {
                 let mut failed = ::redis::pipe();
                 failed.cmd("GET").ignore();
                 assert!(connection.pipeline(&failed).await.is_err());
+                // 首次模拟拒写，第二次返回尝试次数，核对重试只产生一组观测记录。
+                let script = b"local n = redis.call('INCR', KEYS[1]); if n == 1 then return redis.error_reply('READONLY private-node') end; return n";
+                assert_eq!(
+                    connection.command("EVAL", &[script, b"1", b"private-retry-key"]).await.unwrap(),
+                    ::redis::Value::Int(2)
+                );
+                assert!(connection.command("EVAL", &[b"return redis.error_reply('private-code private-message')", b"0"]).await.is_err());
             })
             .await;
         let logs = spans.1.lock().unwrap();
         let records = &logs[log_start..];
-        assert_eq!(records.len(), 4);
-        for (record, (name, count, failed)) in records.iter().zip([
-            ("SET", "1", false),
-            ("INCR", "1", true),
-            ("PIPELINE", "2", false),
-            ("PIPELINE", "1", true),
-        ]) {
+        let expected = [
+            ("SET", "1", None),
+            ("INCR", "1", Some("ERR")),
+            ("PIPELINE", "2", None),
+            ("PIPELINE", "1", Some("ERR")),
+            ("EVAL", "1", None),
+            ("EVAL", "1", Some("_OTHER")),
+        ];
+        assert_eq!(records.len(), expected.len());
+        for (record, (name, count, code)) in records.iter().zip(expected) {
             let fields = &record.0;
             assert_eq!(fields["connection"], "default");
             assert_eq!(fields["command"], name);
             assert_eq!(fields["commands"], count);
-            assert_eq!(fields.contains_key("error"), failed);
+            assert_eq!(fields.get("error").map(String::as_str), code);
             assert!(fields.values().all(|value| !value.contains("private-")));
         }
         drop(logs);
@@ -788,18 +798,20 @@ async fn cache_span_subscriber_fixture() {
                     .is_some_and(|operation| operation == "db.redis")
             })
             .collect();
-        let expected = [
-            ("SET", None),
-            ("INCR", Some("ERROR")),
-            ("PIPELINE", None),
-            ("PIPELINE", Some("ERROR")),
-        ];
         assert_eq!(actual.len(), expected.len());
-        for (fields, (operation, error)) in actual.into_iter().zip(expected) {
+        for (fields, (operation, _, code)) in actual.into_iter().zip(expected) {
             assert_eq!(fields["sentry.name"], operation);
             assert_eq!(fields["db.operation.name"], operation);
             assert_eq!(fields["db.system.name"], "redis");
-            assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
+            assert_eq!(
+                fields.get("otel.status_code").map(String::as_str),
+                code.map(|_| "ERROR")
+            );
+            assert_eq!(
+                fields.get("db.response.status_code").map(String::as_str),
+                code
+            );
+            assert_eq!(fields.get("error.type").map(String::as_str), code);
             assert!(fields.values().all(|value| !value.contains("private-")));
         }
     }

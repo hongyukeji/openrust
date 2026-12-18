@@ -910,16 +910,34 @@ async fn signed_local_put_uses_the_configured_upload_limit() {
 
 #[tokio::test]
 async fn serves_private_local_files_only_with_the_matching_temporary_method() {
+    verify_private_local_links(false).await;
+}
+
+#[tokio::test]
+async fn mounted_private_files_preserve_literal_escapes_and_signed_methods() {
+    verify_private_local_links(true).await;
+}
+
+async fn verify_private_local_links(mounted: bool) {
     let root = std::env::temp_dir().join(format!("signed-files-{:016x}", fastrand::u64(..)));
     let root_guard = TestRoot(root.clone());
     std::fs::create_dir_all(root.join("public/storage")).unwrap();
     std::fs::write(root.join("public/storage/public.txt"), b"public data").unwrap();
+    if mounted {
+        std::fs::write(root.join("mounted"), []).unwrap();
+    }
     let app = Application::configure_at(root)
-        .with_config(|_, _| Ok([
+        .with_config(|root, _| {
+            let disk = if root.join("mounted").is_file() {
+                json!({"driver":"local","root":"private","mount":"/private-files"})
+            } else {
+                json!({"driver":"local","root":"private","serve":true})
+            };
+            Ok([
             ("app".into(), json!({"url":"https://example.test","key":"a".repeat(32),"locale":"en"})),
             ("session".into(), json!({"driver":"array"})),
-            ("filesystems".into(), json!({"default":"local","disks":{"local":{"driver":"local","root":"private","serve":true},"custom":{"driver":"local","root":"custom"}}})),
-        ].into()))
+            ("filesystems".into(), json!({"default":"local","disks":{"local":disk,"custom":{"driver":"local","root":"custom"}}})),
+        ].into())})
         .with_middleware(|middleware, _| {
             middleware.trust_hosts(&[r"^127\.0\.0\.1$"], false).unwrap();
         })
@@ -964,12 +982,18 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
         b"private data"
     );
     for link in [download, upload] {
+        assert_eq!(link.starts_with("/private-files/"), mounted, "{link}");
         assert!(link.contains("%23%252F.txt?"), "{link}");
     }
     let response = exchange(address, download, &host, 200).await;
-    assert!(response.contains(
-        "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
-    ));
+    if mounted {
+        assert!(response.contains("content-security-policy: sandbox; default-src 'none'"));
+        assert!(response.contains("x-content-type-options: nosniff"));
+    } else {
+        assert!(response.contains(
+            "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        ));
+    }
     assert!(response.ends_with("private data"));
     let large = "z".repeat(3 * 1024 * 1024);
     exchange_with(address, "PUT", upload, &host, &large, "", 204).await;

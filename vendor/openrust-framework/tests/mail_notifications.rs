@@ -824,6 +824,22 @@ impl ServiceProvider for FixtureMailProvider {
         Box::pin(async move {
             let container = app.container();
             let configuration = container.make::<dyn Repository>()?;
+            if let Some(port) = configuration.get("fixture.attachment_port") {
+                let port = u16::try_from(port.as_u64().unwrap()).unwrap();
+                // 附件校验使用 HTTPS 地址，只有夹具的本地端口转到回环 HTTP 服务。
+                container
+                    .make::<openrust::http::client::Factory>()?
+                    .global_request_middleware(move |request| {
+                        let url = request.url_mut();
+                        if url.host_str() == Some("127.0.0.1")
+                            && url.port() == Some(port)
+                            && url.path().starts_with("/reports/")
+                        {
+                            url.set_scheme("http").unwrap();
+                        }
+                        Ok(())
+                    });
+            }
             if configuration.has("fixture.locale_records") {
                 container
                     .make::<openrust::mail::MailManager>()?
@@ -4071,6 +4087,25 @@ async fn artisan_worker_uses_real_smtp_mysql_and_redis() {
     }
 }
 
+async fn advance_delivery_retry(db: &openrust::database::Connection, queue: &str, attempt: i64) {
+    let released =
+        "queue = ? AND attempts = ? AND reserved_at IS NULL AND available_at > created_at";
+    let args = [Value::Text(queue.into()), Value::Integer(attempt)];
+    assert_eq!(
+        db.select(&format!("SELECT id FROM jobs WHERE {released}"), &args)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    db.statement(
+        &format!("UPDATE jobs SET available_at = 0 WHERE {released}"),
+        &args,
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_plaintext() {
     use axum::response::IntoResponse as _;
@@ -4105,9 +4140,9 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
                         return axum::response::Redirect::temporary("/api/unexpected")
                             .into_response();
                     }
-                    let body = if text == "reject"
-                        || (text == "database" && fail_once.swap(false, Ordering::Relaxed))
-                    {
+                    let body = if text == "database" && fail_once.swap(false, Ordering::Relaxed) {
+                        json!({"ok":false,"error":"ratelimited"})
+                    } else if text == "reject" {
                         json!({"ok":false,"error":"fixture provider detail"})
                     } else if text == "malformed" {
                         json!({"unexpected":true})
@@ -4207,10 +4242,7 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
         ],
     )
     .await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        Value::Unsigned(1)
-    );
+    advance_delivery_retry(&db, "slack-test", 1).await;
     assert_eq!(records.lock().unwrap().len(), 7);
     for connection in ["database", "redis"] {
         artisan(
@@ -4424,6 +4456,108 @@ fn slack_block_kit_matches_text_and_identifier_boundaries() {
 }
 
 #[tokio::test]
+async fn slack_worker_retries_rate_limits_and_redirects_but_fails_forbidden_once() {
+    use axum::response::IntoResponse as _;
+    let records = Arc::new(Mutex::new(Vec::new()));
+    let attempts = records.clone();
+    let endpoint = axum::Router::new().route(
+        "/{mode}",
+        axum::routing::post(
+            move |axum::extract::Path(mode): axum::extract::Path<String>| {
+                let attempts = attempts.clone();
+                async move {
+                    let mut attempts = attempts.lock().unwrap();
+                    let first = !attempts.contains(&mode);
+                    attempts.push(mode.clone());
+                    match mode.as_str() {
+                        "forbidden" => {
+                            (http::StatusCode::FORBIDDEN, "private-provider-detail").into_response()
+                        }
+                        "limited" if first => http::StatusCode::TOO_MANY_REQUESTS.into_response(),
+                        "redirect" if first => {
+                            axum::response::Redirect::temporary("/unexpected").into_response()
+                        }
+                        _ => "ok".into_response(),
+                    }
+                }
+            },
+        ),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", socket.local_addr().unwrap());
+    let provider = tokio::spawn(async move { axum::serve(socket, endpoint).await });
+    let root = fixture(None, None, None);
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let db = setup(&application).await;
+    application
+        .call(
+            Callback::new(&[], move |_| {
+                let base = base.clone();
+                async move {
+                    for mode in ["forbidden", "limited", "redirect"] {
+                        let route = NotificationRoute::Slack(format!("{base}/{mode}").into());
+                        Notification::route("slack", route)
+                            .unwrap()
+                            .notify(&SlackNotice {
+                                mode: "webhook-blocks".into(),
+                                connection: Some("database"),
+                            })
+                            .await
+                            .unwrap();
+                    }
+                    Ok(())
+                }
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    for attempt in 0..5 {
+        db.statement(
+            "UPDATE jobs SET available_at = 0 WHERE reserved_at IS NULL",
+            &[],
+        )
+        .await
+        .unwrap();
+        artisan(
+            &root.0,
+            &[
+                "queue:work",
+                "database",
+                "--queue=slack-test",
+                "--once",
+                "--tries=2",
+            ],
+        )
+        .await;
+        assert_eq!(
+            db.table("failed_jobs").count_column("*").await.unwrap(),
+            1,
+            "第 {} 次领取",
+            attempt + 1
+        );
+    }
+    provider.abort();
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    let Value::Text(message) = db
+        .table("failed_jobs")
+        .value_untyped("exception")
+        .await
+        .unwrap()
+    else {
+        panic!("缺少拒绝诊断")
+    };
+    assert!(!message.contains("private-provider-detail"));
+    let mut requests = records.lock().unwrap().clone();
+    requests.sort();
+    assert_eq!(
+        requests,
+        ["forbidden", "limited", "limited", "redirect", "redirect"]
+    );
+}
+
+#[tokio::test]
 async fn slack_webhook_hides_the_delivery_path_from_http_events() {
     use openrust::http::client::events::{RequestSending, ResponseReceived};
 
@@ -4541,10 +4675,11 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
                         return axum::response::Redirect::temporary("/hook/unexpected")
                             .into_response();
                     }
-                    if text == "webhook-reject"
-                        || (text == "webhook-legacy-database"
-                            && fail_once.swap(false, Ordering::Relaxed))
+                    if text == "webhook-legacy-database" && fail_once.swap(false, Ordering::Relaxed)
                     {
+                        return http::StatusCode::TOO_MANY_REQUESTS.into_response();
+                    }
+                    if text == "webhook-reject" {
                         return (http::StatusCode::FORBIDDEN, "fixture provider detail")
                             .into_response();
                     }
@@ -4650,10 +4785,7 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
         ],
     )
     .await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        Value::Unsigned(1)
-    );
+    advance_delivery_retry(&db, "slack-test", 1).await;
     for connection in ["database", "redis"] {
         artisan(
             &root.0,
@@ -4765,10 +4897,7 @@ async fn notification_envelope_and_attachment_sources_survive_queue_delivery() {
         ],
     )
     .await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        Value::Unsigned(1)
-    );
+    advance_delivery_retry(&db, "notification-envelope", 1).await;
     std::fs::write(&source, b"late notice file").unwrap();
     for connection in ["database", "redis"] {
         artisan(
@@ -4886,6 +5015,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     let endpoint = format!("http://{}", object_store.local_addr().unwrap());
     let available = Arc::new(AtomicBool::new(true));
     let downloads = Arc::new(AtomicUsize::new(0));
+    let redirect = Arc::new(AtomicBool::new(true));
     let objects = axum::Router::new()
         .route(
             "/attachments/tenant/nested/object.bin",
@@ -4898,19 +5028,22 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         )
         .route(
             "/reports/{name}",
-            axum::routing::get(|| async { axum::response::Redirect::temporary("/download") }),
-        )
-        .route(
-            "/download",
             axum::routing::get({
                 let available = Arc::clone(&available);
                 let downloads = Arc::clone(&downloads);
+                let redirect = Arc::clone(&redirect);
                 move || {
                     let available = Arc::clone(&available);
                     let downloads = Arc::clone(&downloads);
+                    let redirect = Arc::clone(&redirect);
                     async move {
+                        use axum::response::IntoResponse as _;
+                        if redirect.swap(false, Ordering::Relaxed) {
+                            return Err(axum::response::Redirect::temporary("/reports/unexpected")
+                                .into_response());
+                        }
                         if !available.load(Ordering::Relaxed) {
-                            return Err(http::StatusCode::SERVICE_UNAVAILABLE);
+                            return Err(http::StatusCode::SERVICE_UNAVAILABLE.into_response());
                         }
                         downloads.fetch_add(1, Ordering::Relaxed);
                         Ok((
@@ -4929,8 +5062,10 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
     config["fixture"]["attachment_file"] = json!(path);
     config["fixture"]["mail_customizer_marker"] = json!(marker);
+    let port = reqwest::Url::parse(&endpoint).unwrap().port().unwrap();
+    config["fixture"]["attachment_port"] = json!(port);
     config["fixture"]["attachment_url"] = json!(format!(
-        "{endpoint}/reports/invoice%2042.bin?signature=fixture"
+        "https://127.0.0.1:{port}/reports/invoice%2042.bin?signature=fixture"
     ));
     config["filesystems"] = json!({
         "default":"local",
@@ -4995,6 +5130,12 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
             .error_for_status()
             .unwrap();
     }
+    assert_eq!(
+        reqwest::get(&url).await.unwrap().status(),
+        http::StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert!(!redirect.load(Ordering::Relaxed));
+    assert_eq!(downloads.load(Ordering::Relaxed), 0);
     reqwest::get(&url)
         .await
         .unwrap()
@@ -5019,7 +5160,6 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         http::StatusCode::INTERNAL_SERVER_ERROR
     );
     std::fs::remove_file(&path).unwrap();
-    std::fs::remove_file(&marker).unwrap();
     application
         .call(
             Callback::new(&[], |_| {
@@ -5094,6 +5234,21 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         .await
         .unwrap();
     assert_eq!(downloads.load(Ordering::Relaxed), 1);
+    // 定制器在入队时完成，Worker 只需重新读取附件来源。
+    std::fs::remove_file(&marker).unwrap();
+    artisan(
+        &root.0,
+        &[
+            "queue:work",
+            "database",
+            "--queue=attachment-sources",
+            "--once",
+            "--tries=3",
+        ],
+    )
+    .await;
+    advance_delivery_retry(&db, "attachment-sources", 1).await;
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     std::fs::write(&path, [0, 25, 255]).unwrap();
     std::fs::write(&disk_path, [0, 26, 255]).unwrap();
     artisan(
@@ -5107,27 +5262,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         ],
     )
     .await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        Value::Unsigned(1)
-    );
-    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
-    std::fs::write(&marker, b"enabled").unwrap();
-    artisan(
-        &root.0,
-        &[
-            "queue:work",
-            "database",
-            "--queue=attachment-sources",
-            "--once",
-            "--tries=3",
-        ],
-    )
-    .await;
-    assert_eq!(
-        db.table("jobs").value_untyped("attempts").await.unwrap(),
-        Value::Unsigned(2)
-    );
+    advance_delivery_retry(&db, "attachment-sources", 2).await;
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
     available.store(true, Ordering::Relaxed);
     for connection in ["database", "redis"] {
@@ -5347,30 +5482,8 @@ async fn artisan_worker_records_a_failed_smtp_delivery_after_retry() {
     // 投递任务自身的三次尝试优先于 Worker 默认值。只推进隔离库中已释放任务的到期时间。
     for attempt in 1..=2 {
         artisan(&root.0, &["queue:work", "database", "--once", "--tries=2"]).await;
-        assert_eq!(
-            db.table("jobs").value_untyped("attempts").await.unwrap(),
-            if mysql.is_some() {
-                Value::Unsigned(attempt as u64)
-            } else {
-                Value::Integer(attempt)
-            }
-        );
         assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
-        let args = [Value::Integer(attempt)];
-        let released = "attempts = ? AND reserved_at IS NULL AND available_at > created_at";
-        assert_eq!(
-            db.select(&format!("SELECT id FROM jobs WHERE {released}"), &args)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
-        db.statement(
-            &format!("UPDATE jobs SET available_at = 0 WHERE {released}"),
-            &args,
-        )
-        .await
-        .unwrap();
+        advance_delivery_retry(&db, "default", attempt).await;
     }
     artisan(
         &root.0,

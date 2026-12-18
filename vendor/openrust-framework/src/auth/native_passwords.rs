@@ -275,7 +275,7 @@ fn invalid() -> crate::Error {
         .ok()
         .filter(|value| value != "passwords.token")
         .unwrap_or_else(|| "密码重置链接无效或已过期。".into());
-    InvalidInput::new().with("email", message).into()
+    HttpError::from(InvalidInput::new().with("email", message)).into()
 }
 
 /// 密码重置邮件。链接和一次性令牌均不输出到调试日志。

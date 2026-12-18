@@ -465,6 +465,7 @@ async fn verify(mysql: Option<&str>) {
         "job_batches_additions",
         "job_batches_outbox",
         "job_batches_jobs",
+        "job_batch_jobs",
         "job_batches",
         "failed_jobs",
         "jobs",
@@ -745,6 +746,39 @@ async fn verify_batches(db: Connection) {
 }
 
 async fn verify_batch_storage(db: &Connection, repository: &DatabaseBatchRepository) {
+    let limit = repository.store("limit", Default::default()).await.unwrap();
+    let maximum = i32::MAX as u32;
+    let full = repository
+        .increment_total_jobs(&limit.id, maximum)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(full.total_jobs, u64::from(maximum));
+    assert_eq!(full.pending_jobs, full.total_jobs);
+    assert!(repository.increment_total_jobs(&limit.id, 1).await.is_err());
+    assert_eq!(repository.find(&limit.id).await.unwrap(), Some(full));
+    db.statement(
+        "update job_batches set failed_jobs = ? where id = ?",
+        &[(i32::MAX - 1).into(), limit.id.as_str().into()],
+    )
+    .await
+    .unwrap();
+    let failed = repository
+        .increment_failed_jobs(&limit.id, "last")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(failed.failed_jobs, u64::from(maximum));
+    assert_eq!(failed.failed_job_ids, ["last"]);
+    assert!(
+        repository
+            .increment_failed_jobs(&limit.id, "overflow")
+            .await
+            .is_err()
+    );
+    assert_eq!(repository.find(&limit.id).await.unwrap(), Some(failed));
+    assert!(repository.delete(&limit.id).await.unwrap());
+
     let options = serde_json::from_value(json!({"data": "x".repeat(70_000)})).unwrap();
     let batch = repository.store("large", options).await.unwrap();
     let ids: Vec<_> = (0..2000)

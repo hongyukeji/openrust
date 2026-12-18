@@ -470,11 +470,28 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
         .unwrap();
 
     let value = Value::from("redis fallback");
+    use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+    let start = Date::now(Some(DateTimezone::UTC))
+        .unwrap()
+        .as_date_time()
+        .timestamp();
+    let at = |seconds| {
+        Date::from_utc(
+            start.checked_add(Duration::from_secs(seconds)).unwrap(),
+            DateTimezone::UTC,
+        )
+    };
     assert!(
-        failover
-            .put("cached", &value, Some(Ttl::Seconds(30)))
+        app.scope(async {
+            Clock::with_test_now(
+                Some(at(0)),
+                failover.put("cached", &value, Some(Ttl::Seconds(30))),
+            )
             .await
             .unwrap()
+        })
+        .await
+        .unwrap()
     );
     assert_eq!(backup.get("cached").await.unwrap(), Some(value.clone()));
     assert_eq!(failover.get("cached").await.unwrap(), Some(value.clone()));
@@ -488,7 +505,17 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
     );
 
     db.statement("CREATE TABLE failover_probe (`key` VARCHAR(255) PRIMARY KEY, `value` LONGTEXT NOT NULL, expiration BIGINT NOT NULL)", &[]).await.unwrap();
-    assert_eq!(failover.get("cached").await.unwrap(), None);
+    for (seconds, expected) in [(9, Some(value.clone())), (10, None)] {
+        let result = app
+            .scope(async {
+                Clock::with_test_now(Some(at(seconds)), failover.get("cached"))
+                    .await
+                    .unwrap()
+            })
+            .await
+            .unwrap();
+        assert_eq!(result, expected);
+    }
     assert!(matches!(
         failover.increment("new-counter", 1).await,
         Err(CacheError::MissingCounter)
@@ -574,11 +601,20 @@ async fn failover_resolves_named_stores_lazily_and_keeps_the_last_error() {
         failover.get("value").await.unwrap(),
         Some(Value::from("saved"))
     );
-    let mut lock = failover
+    assert!(matches!(
+        failover.lock("lease", None, None),
+        Err(CacheError::UnknownStore { name }) if name == "unconfigured"
+    ));
+    assert!(matches!(
+        failover.restore_lock("lease", "owner"),
+        Err(CacheError::UnknownStore { name }) if name == "unconfigured"
+    ));
+    let locks = manager.store(Some("lock-failover")).unwrap();
+    let mut lock = locks
         .lock("lease", Some(Duration::from_secs(10)), Some("owner"))
         .unwrap();
     assert!(lock.get().await.unwrap());
-    let mut restored = failover.restore_lock("lease", "owner").unwrap();
+    let mut restored = locks.restore_lock("lease", "owner").unwrap();
     assert!(restored.release().await.unwrap());
     let isolated = manager.store(Some("isolated")).unwrap();
     assert!(
@@ -599,16 +635,9 @@ async fn failover_resolves_named_stores_lazily_and_keeps_the_last_error() {
     let mut second_lock = second.lock("batch", None, None).unwrap();
     assert!(first_lock.get().await.unwrap());
     assert!(second_lock.get().await.unwrap());
-    assert!(
-        manager
-            .store(Some("lock-failover"))
-            .unwrap()
-            .flush_locks()
-            .await
-            .unwrap()
-    );
-    assert!(first_lock.get().await.unwrap());
-    assert!(second_lock.get().await.unwrap());
+    assert!(locks.flush_locks().await.unwrap());
+    assert!(!first_lock.is_locked().await.unwrap());
+    assert!(second_lock.is_locked().await.unwrap());
     assert!(matches!(
         manager.store(Some("cycle-a")).unwrap().flush_locks().await,
         Err(CacheError::FailoverCycle)
@@ -2530,6 +2559,536 @@ async fn remember_reports_warmth_and_only_resolves_missing_non_null_values() {
         Err(CacheError::InvalidValue)
     ));
     assert!(cache.missing("error").await.unwrap());
+}
+
+async fn verify_shared_pruning(root: &Sandbox) {
+    use openrust::{
+        cache,
+        config::cache::DatabaseStore,
+        database,
+        support::{Date, DateTimezone, facades::Date as Clock},
+    };
+    let start = Date::now(Some(DateTimezone::UTC))
+        .unwrap()
+        .as_date_time()
+        .timestamp();
+    for (elapsed, enabled, expected) in [
+        (0, true, 0),
+        (249, true, 1),
+        (250, true, 0),
+        (500, false, 1),
+    ] {
+        let mut app = Application::configure_at(root.0.clone())
+            .with_config(config::load)
+            .create();
+        app.boot().await.unwrap();
+        let instant = Date::from_utc(
+            start.checked_add(Duration::from_millis(elapsed)).unwrap(),
+            DateTimezone::UTC,
+        );
+        app.scope(async {
+            Clock::set_test_now(Some(instant))?;
+            let manager = cache::manager()?;
+            let config = if enabled {
+                DatabaseStore::new().prune_every(Duration::from_millis(250))
+            } else {
+                DatabaseStore::new().without_pruning()
+            };
+            manager.define_store("probe", config);
+            let store = cache::store("probe")?;
+            let db = database::default_connection()?;
+            let table = format!("{}cache", db.get_table_prefix());
+            let expired = async || {
+                db.table("cache")
+                    .r#where("expiration", "=", 1_i64)
+                    .count()
+                    .await
+            };
+            if elapsed != 250 {
+                db.statement(
+                    &format!("INSERT INTO {table} VALUES ('expired', '1', 1)"),
+                    &[],
+                )
+                .await?;
+            }
+            assert_eq!(expired().await?, 1);
+            store.put("live", elapsed, Duration::from_secs(60)).await?;
+            app.finish_background().await;
+            assert_eq!(expired().await?, expected, "{elapsed} ms");
+            if !enabled {
+                assert!(store.prune().await?);
+                assert_eq!(expired().await?, 0);
+                let lease = store.lock("live-lease", Duration::from_secs(60));
+                assert!(lease.acquire().await?);
+                let rows = (0..1001)
+                    .map(|index| format!("('stale-{index}', '1', 1)"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                for name in ["cache", "cache_locks"] {
+                    let target = format!("{}{name}", db.get_table_prefix());
+                    db.statement(&format!("INSERT INTO {target} VALUES {rows}"), &[])
+                        .await?;
+                    assert_eq!(
+                        db.table(name)
+                            .r#where("expiration", "=", 1_i64)
+                            .count()
+                            .await?,
+                        1001
+                    );
+                }
+                root.success(&["cache:prune", "database"]);
+                for name in ["cache", "cache_locks"] {
+                    assert_eq!(
+                        db.table(name)
+                            .r#where("expiration", "=", 1_i64)
+                            .count()
+                            .await?,
+                        0
+                    );
+                }
+                assert!(lease.is_owned().await?);
+                assert!(lease.release().await?);
+            }
+            assert_eq!(store.get::<u64>("live").await?, Some(elapsed));
+            Ok::<_, openrust::Error>(())
+        })
+        .await
+        .unwrap();
+    }
+}
+
+async fn verify_cancelled_commit_locks(root: &Sandbox) {
+    use openrust::{cache, database};
+    use tokio::sync::oneshot;
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    let observer = root.cache(None).await;
+    app.scope(async {
+        let store = cache::manager()?.default_store()?;
+        let ttl = Duration::from_secs(60);
+        let outer = store.lock("outer", ttl);
+        let inner = store.lock("inner", ttl);
+        let mut left = observer.lock("outer", Some(ttl), None)?;
+        let mut right = observer.lock("inner", Some(ttl), None)?;
+        for fail in [false, true] {
+            let (started, waiting) = oneshot::channel();
+            let (release, resume) = oneshot::channel();
+            let (done, finished) = oneshot::channel();
+            {
+                let work = outer.get(|| async {
+                    inner
+                        .get(|| async {
+                            database::transaction(async move |tx| {
+                                tx.after_commit(move || async move {
+                                    started.send(()).unwrap();
+                                    resume.await.unwrap();
+                                    done.send(()).unwrap();
+                                    if fail {
+                                        return Err(database::DatabaseError::UnsupportedOperation(
+                                            "after-commit-probe",
+                                        ));
+                                    }
+                                    Ok(())
+                                })
+                                .await
+                            })
+                            .await?;
+                            Ok(())
+                        })
+                        .await
+                });
+                tokio::select! {
+                    result = work => panic!("提交回调提前结束 {result:?}"),
+                    result = waiting => result.unwrap(),
+                }
+            }
+            // 请求已取消，独立提交任务仍在等待。另一应用不能接管任一把锁。
+            tokio::task::yield_now().await;
+            assert!(!left.acquire_exclusive().await?);
+            assert!(!right.acquire_exclusive().await?);
+            release.send(()).unwrap();
+            finished.await.unwrap();
+            for lock in [&mut left, &mut right] {
+                lock.block(Duration::from_secs(3)).await?;
+                assert!(lock.release().await?);
+            }
+        }
+        use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+        let now = Date::now(Some(DateTimezone::UTC))?;
+        Clock::set_test_now(Some(now.clone()))?;
+        let (started, waiting) = oneshot::channel();
+        let (release, resume) = oneshot::channel();
+        let work = outer.get(|| async {
+            database::transaction(async move |tx| {
+                tx.after_commit(move || async move {
+                    started.send(()).unwrap();
+                    resume.await.unwrap();
+                    Ok(())
+                })
+                .await
+            })
+            .await?;
+            Ok(())
+        });
+        let takeover = async {
+            waiting.await.unwrap();
+            assert!(!left.acquire_exclusive().await?);
+            let later = now.as_date_time().timestamp().checked_add(ttl).unwrap();
+            Clock::set_test_now(Some(Date::from_utc(later, DateTimezone::UTC)))?;
+            assert!(left.acquire_exclusive().await?);
+            release.send(()).unwrap();
+            Ok::<_, openrust::Error>(())
+        };
+        let (result, ()) = tokio::try_join!(work, takeover)?;
+        assert_eq!(result, Some(()));
+        assert!(left.is_owned_by_current_process().await?);
+        assert!(left.release().await?);
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn verify_cache_rollback(root: &Sandbox, driver: &str) {
+    use openrust::{
+        cache,
+        database::{self, DatabaseError},
+    };
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    let observer = root.cache(None).await;
+    app.scope(async {
+        let store = cache::manager()?.default_store()?;
+        let ttl = Duration::from_secs(60);
+        let version = "illuminate:cache:flexible:created:invoice";
+        store
+            .flexible("invoice", ttl, ttl, || async { Ok(1) })
+            .await?;
+        let initial = store.get::<String>(version).await?.unwrap();
+        let lock = store.lock("invoice", ttl);
+        let mut external = observer.lock("invoice", Some(ttl), None)?;
+        let result = database::transaction(async |_| {
+            assert!(lock.acquire().await.unwrap());
+            store.forget("invoice").await.unwrap();
+            store
+                .flexible("invoice", ttl, ttl, || async { Ok(2) })
+                .await
+                .unwrap();
+            assert_eq!(store.get::<i64>("invoice").await.unwrap(), Some(2));
+            assert_ne!(
+                store.get::<String>(version).await.unwrap().unwrap(),
+                initial
+            );
+            assert_eq!(observer.get("invoice").await.unwrap(), Some(Value::from(1)));
+            assert_eq!(external.is_locked().await.unwrap(), driver != "sqlite");
+            Err::<(), _>(DatabaseError::UnsupportedOperation("rollback-probe"))
+        })
+        .await;
+        assert!(
+            matches!(
+                result,
+                Err(DatabaseError::UnsupportedOperation("rollback-probe"))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(store.get::<i64>("invoice").await?, Some(1));
+        assert_eq!(store.get::<String>(version).await?.as_ref(), Some(&initial));
+        assert_eq!(external.is_locked().await?, driver != "sqlite");
+        if driver != "sqlite" {
+            assert!(!external.acquire_exclusive().await?);
+            assert!(lock.release().await?);
+        }
+        assert!(external.acquire_exclusive().await?);
+        assert!(external.release().await?);
+
+        // 让第一行写入成功，第二行因重复值失败，再移除约束验证同一批写入。
+        let db = database::default_connection()?;
+        let table = format!("{}cache", db.get_table_prefix());
+        let index = format!("{table}_distinct_values");
+        let column = if driver == "mysql" {
+            "value(64)"
+        } else {
+            "value"
+        };
+        db.statement(
+            &format!("CREATE UNIQUE INDEX {index} ON {table} ({column})"),
+            &[],
+        )
+        .await?;
+        let changes = [
+            ("invoice".to_owned(), Value::from(7)),
+            (version.to_owned(), Value::from(7)),
+        ];
+        let before = [Value::from(1), Value::from(initial.as_str())];
+        let backend = observer.get_store();
+        let replace = || {
+            backend.replace_pair(
+                &changes,
+                [&before[0], &before[1]],
+                std::num::NonZeroU64::new(60_000),
+            )
+        };
+        let failed = replace().await;
+        let drop_index = if driver == "mysql" {
+            format!("DROP INDEX {index} ON {table}")
+        } else {
+            format!("DROP INDEX {index}")
+        };
+        db.statement(&drop_index, &[]).await?;
+        assert!(failed.is_err(), "{failed:?}");
+        assert_eq!(store.get::<i64>("invoice").await?, Some(1));
+        assert_eq!(store.get::<String>(version).await?, Some(initial));
+        assert_eq!(replace().await?, Some(true));
+        assert_eq!(
+            store.many::<i64>(["invoice", version]).await?,
+            [Some(7), Some(7)]
+        );
+        if driver != "sqlite" {
+            use openrust::support::{Date, DateTimezone, facades::Date as Clock};
+            let mut keys = db
+                .table("cache")
+                .r#where("value", "=", serde_json::to_string(&Value::from(7)).unwrap())
+                .pluck::<String>("key")
+                .await?;
+            keys.sort();
+            assert_eq!(keys.len(), 2);
+            let now = Date::now(Some(DateTimezone::UTC))?;
+            Clock::set_test_now(Some(now.clone()))?;
+            let second_expiry = now.as_date_time().timestamp().as_millisecond() + 120_000;
+            db.table("cache")
+                .r#where("key", "=", keys[1].as_str())
+                .update(std::collections::BTreeMap::from([("expiration".into(), second_expiry.into())]))
+                .await?;
+            let mut blocker = db.begin_transaction().await?;
+            let second = blocker.table("cache").r#where("key", "=", keys[1].as_str());
+            assert!(second.lock_for_update().first_row().await?.is_some());
+            let next = [("invoice".to_owned(), Value::from(8)), (version.to_owned(), Value::from(8))];
+            let mut update = backend.replace_pair(
+                &next,
+                [&changes[0].1, &changes[1].1],
+                std::num::NonZeroU64::new(60_000),
+            );
+            // 第三条连接跳过被锁定的行，确认更新已取得第一把锁。
+            let first_locked = async {
+                loop {
+                    let first = db.table("cache").r#where("key", "=", keys[0].as_str());
+                    if first.skip_locked().first_row().await?.is_none() {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+                Ok::<_, DatabaseError>(())
+            };
+            tokio::select! {
+                result = &mut update => panic!("第二行仍被锁定，更新提前结束 {result:?}"),
+                locked = tokio::time::timeout(Duration::from_secs(5),first_locked) => locked.unwrap()?,
+            }
+            let later = now.as_date_time().timestamp().checked_add(Duration::from_secs(61)).unwrap();
+            Clock::set_test_now(Some(Date::from_utc(later, DateTimezone::UTC)))?;
+            blocker.commit().await?;
+            assert_eq!(update.await?, Some(false));
+            Clock::set_test_now(None)?;
+            assert_eq!(store.many::<i64>(["invoice", version]).await?, [Some(7), Some(7)]);
+        }
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+// 仅提供基础字符串读写和锁，使用 Store 默认的非原子刷新路径。
+#[derive(Default)]
+struct BasicStore(openrust::cache::MemoryStore);
+
+impl openrust::cache::Store for BasicStore {
+    async fn get(&self, key: &str) -> openrust::Result<Option<String>> {
+        self.0.get(key).await
+    }
+    async fn put(&self, key: &str, value: String, ttl: Duration) -> openrust::Result<()> {
+        self.0.put(key, value, ttl).await
+    }
+    async fn add(&self, key: &str, value: String, ttl: Duration) -> openrust::Result<bool> {
+        self.0.add(key, value, ttl).await
+    }
+    async fn increment(&self, key: &str, by: i64) -> openrust::Result<Option<i64>> {
+        self.0.increment(key, by).await
+    }
+    async fn forget(&self, key: &str) -> openrust::Result<bool> {
+        self.0.forget(key).await
+    }
+    async fn flush(&self) -> openrust::Result<()> {
+        self.0.flush().await
+    }
+    async fn acquire_lock(&self, name: &str, owner: &str, ttl: Duration) -> openrust::Result<bool> {
+        self.0.acquire_lock(name, owner, ttl).await
+    }
+    async fn release_lock(&self, name: &str, owner: &str) -> openrust::Result<bool> {
+        self.0.release_lock(name, owner).await
+    }
+    async fn lock_owner(&self, name: &str) -> openrust::Result<Option<String>> {
+        self.0.lock_owner(name).await
+    }
+}
+
+async fn verify_typed_refresh(root: &Sandbox) {
+    use openrust::cache;
+    use tokio::sync::oneshot;
+
+    let mut app = Application::configure_at(root.0.clone())
+        .with_config(config::load)
+        .create();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let manager = cache::manager()?;
+        if manager.default_store_name()? == "basic" {
+            manager.add_store("basic", BasicStore::default());
+        }
+        let store = manager.default_store()?;
+        let memo = store.memo();
+        let ttl = Duration::from_secs(60);
+        let mut expected = Vec::new();
+        for key in [
+            "refresh", "write", "delete", "recreate", "failure", "expire", "elapsed",
+        ] {
+            let version = format!("illuminate:cache:flexible:created:{key}");
+            let original = memo
+                .flexible(key, Duration::ZERO, ttl, || async { Ok(1) })
+                .await?;
+            assert_eq!(original, 1);
+            let first = memo.get::<String>(&version).await?.unwrap();
+            let (started, waiting) = oneshot::channel();
+            let (release, resume) = oneshot::channel();
+            let stale = if key == "expire" { Duration::ZERO } else { ttl };
+            let returned = memo
+                .flexible(key, Duration::ZERO, stale, move || async move {
+                    started.send(()).unwrap();
+                    resume.await.unwrap();
+                    if key == "failure" {
+                        return Err(openrust::fail("刷新失败"));
+                    }
+                    Ok(2)
+                })
+                .await?;
+            assert_eq!(returned, 1);
+            tokio::time::timeout(Duration::from_secs(5), waiting)
+                .await
+                .expect("刷新回调未启动")
+                .unwrap();
+            let value = match key {
+                "write" => {
+                    store.put(key, 3, ttl).await?;
+                    Some(3)
+                }
+                "delete" => {
+                    store.forget(key).await?;
+                    None
+                }
+                "recreate" => {
+                    store.forget(key).await?;
+                    store
+                        .flexible(key, Duration::ZERO, ttl, || async { Ok(1) })
+                        .await?;
+                    Some(1)
+                }
+                "failure" => Some(1),
+                "elapsed" => {
+                    for name in [key, &version] {
+                        assert!(store.touch(name, Duration::from_millis(5)).await?);
+                    }
+                    tokio::time::timeout(Duration::from_secs(3), async {
+                        while store.has(key).await? || store.has(&version).await? {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
+                        Ok::<_, openrust::Error>(())
+                    })
+                    .await
+                    .expect("原值和版本应在刷新期间过期")?;
+                    None
+                }
+                "expire" => None,
+                _ => Some(2),
+            };
+            let current = store.get::<String>(&version).await?;
+            release.send(()).unwrap();
+            expected.push((key, value, version, first, current));
+        }
+        app.finish_background().await;
+        for (key, value, version, first, current) in expected {
+            assert_eq!(store.get::<i32>(key).await?, value, "{key}");
+            assert_eq!(memo.get::<i32>(key).await?, value, "{key}");
+            let updated = store.get::<String>(&version).await?;
+            assert_eq!(memo.get::<String>(&version).await?, updated, "{key}");
+            match key {
+                "refresh" => {
+                    assert!(updated.is_some());
+                    assert_ne!(updated, Some(first));
+                }
+                "expire" | "elapsed" => assert_eq!(updated, None),
+                _ => assert_eq!(updated, current, "{key}"),
+            }
+        }
+        Ok::<_, openrust::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn typed_refresh_preserves_intervening_writes_and_recreated_values() {
+    for driver in ["array", "memory", "basic"] {
+        let root = Sandbox::new(
+            &format!("refresh-{driver}"),
+            &format!("CACHE_STORE={driver}\n"),
+        );
+        verify_typed_refresh(&root).await;
+    }
+    for (driver, variable) in [
+        ("sqlite", None),
+        ("mysql", Some("TEST_CACHE_MYSQL_URL")),
+        ("pgsql", Some("TEST_CACHE_POSTGRES_URL")),
+    ] {
+        let mut env = format!(
+            "CACHE_STORE=database\nDB_CONNECTION={driver}\nDB_PREFIX=rf{}_\n",
+            std::process::id()
+        );
+        if let Some(variable) = variable {
+            let Ok(url) = std::env::var(variable) else {
+                assert!(
+                    std::env::var_os("REQUIRE_TYPED_REFRESH").is_none(),
+                    "{variable}"
+                );
+                continue;
+            };
+            env.push_str(&format!("DB_URL={url}\n"));
+        }
+        let root = Sandbox::new(&format!("refresh-{driver}"), &env);
+        if driver == "sqlite" {
+            fs::create_dir(root.0.join("database")).unwrap();
+            fs::File::create(root.0.join("database/database.sqlite")).unwrap();
+        }
+        root.success(&["migrate"]);
+        verify_shared_pruning(&root).await;
+        verify_cancelled_commit_locks(&root).await;
+        verify_cache_rollback(&root, driver).await;
+        verify_typed_refresh(&root).await;
+        root.success(&["migrate:reset"]);
+    }
+    if let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") {
+        let root = Sandbox::new(
+            "refresh-redis",
+            &format!(
+                "CACHE_STORE=redis\nCACHE_PREFIX=refresh-{}:\nREDIS_URL={url}\n",
+                std::process::id()
+            ),
+        );
+        verify_typed_refresh(&root).await;
+    } else {
+        assert!(std::env::var_os("REQUIRE_TYPED_REFRESH").is_none());
+    }
 }
 
 async fn verify_flexible(root: &Sandbox) {

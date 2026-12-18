@@ -129,6 +129,29 @@ fn login_staff(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
     login(request)
 }
 
+fn remember_guard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let guard = request.route("guard").unwrap().to_owned();
+        let id = AuthIdentifier::from(request.route("id").unwrap());
+        Auth::should_use(request, &guard)?;
+        Auth::session_guard(request, None)?
+            .login_using_id(&id, true)
+            .await?
+            .unwrap();
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
+}
+
+fn logout_web(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Auth::should_use(request, "web")?;
+        Auth::session_guard(request, None)?
+            .logout_current_device()
+            .await?;
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
+}
+
 fn logout(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         Auth::session_guard(request, None)?
@@ -183,6 +206,7 @@ fn app(marked_pages: bool) -> TestApp {
                 ("auth".into(), json!({
                     "defaults":{"guard":"dashboard"},
                     "guards":{
+                        "web":{"driver":"session","provider":"users"},
                         "dashboard":{"driver":"session","provider":"users"},
                         "staff":{"driver":"session","provider":"users"}
                     },
@@ -196,6 +220,9 @@ fn app(marked_pages: bool) -> TestApp {
                         Route::get("/account", || "account")?;
                         Route::post("/login/{id}", login)?;
                         Route::post("/staff/login/{id}", login_staff)?;
+                        Route::post("/remember/{guard}/{id}", remember_guard)?;
+                        Route::post("/web/logout", logout_web)?;
+                        Route::get("/staff/account", || "staff")?.middleware_name("auth:staff")?;
                         Route::post("/logout", logout)?;
                         Route::get("/profile/{section}", profile)?;
                         Route::post("/profile/preview", preview)?;
@@ -208,6 +235,9 @@ fn app(marked_pages: bool) -> TestApp {
                         if marked_pages {
                             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
                             Route::get("/dashboard", home_page)?.middleware_name("auth")?;
+                            Route::get("/ordinary-denial", || async {
+                                Err::<String, _>(openrust::abort(401))
+                            })?;
                             Route::get("/resume", resume)?;
                         Route::get("/typed-resume", typed_resume)?;
                             Route::get("/legacy-private", || "private")?.middleware(
@@ -308,12 +338,16 @@ async fn post_web(
 }
 
 fn session_cookie(response: &TestResponse) -> &str {
+    response_cookie(response, "auth_session=")
+}
+
+fn response_cookie<'a>(response: &'a TestResponse, prefix: &str) -> &'a str {
     response
         .headers()
         .get_all("set-cookie")
         .iter()
         .filter_map(|header| header.to_str().ok())
-        .find(|header| header.starts_with("auth_session="))
+        .find(|header| header.starts_with(prefix))
         .unwrap()
         .split(';')
         .next()
@@ -417,6 +451,48 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
 }
 
 #[tokio::test]
+async fn web_logout_preserves_the_named_guard_and_its_recaller() {
+    let (mut app, user, staff) = setup(false).await;
+    let web = post(&mut app, "/remember/web/001", None).await.unwrap();
+    web.assert_authenticated_as_legacy(user.as_ref())
+        .assert_cookie_present("remember_web");
+    assert_eq!(web.session("_auth.web.id"), Some(&json!("001")));
+    let both = post(&mut app, "/remember/staff/002", Some(session_cookie(&web)))
+        .await
+        .unwrap();
+    both.assert_authenticated_as_legacy(staff.as_ref())
+        .assert_cookie_present("remember_staff");
+    assert_eq!(both.session("_auth.web.id"), Some(&json!("001")));
+    assert_eq!(both.session("login_staff"), Some(&json!("002")));
+    let logout = post(&mut app, "/web/logout", Some(session_cookie(&both)))
+        .await
+        .unwrap();
+    logout
+        .assert_status(204)
+        .assert_guest()
+        .assert_session_missing("_auth.web.id")
+        .assert_cookie_expired("remember_web")
+        .assert_cookie_missing("remember_staff");
+    assert_eq!(logout.session("login_staff"), Some(&json!("002")));
+    for cookie in [
+        session_cookie(&logout),
+        response_cookie(&both, "remember_staff="),
+    ] {
+        app.call(
+            http::Request::get("/staff/account")
+                .header("cookie", cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_authenticated_as_legacy(staff.as_ref())
+        .assert_session_missing("_auth.web.id");
+    }
+}
+
+#[tokio::test]
 async fn status_accepts_the_http_type_and_numeric_values() {
     let mut app = app(false);
     let response = app.get("/api/public").await.unwrap();
@@ -517,6 +593,13 @@ async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
         .unwrap();
     json.assert_status(401);
     assert_eq!(json.session("url.intended"), None);
+
+    app.get("/ordinary-denial")
+        .await
+        .unwrap()
+        .assert_status(401)
+        .assert_header_missing("location")
+        .assert_session_missing("url.intended");
 
     let guest = app.get(protected).await.unwrap();
     guest
