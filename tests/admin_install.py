@@ -282,6 +282,12 @@ def run(root, args):
         newsroom=create_node('departments','Newsroom',organization_id=company)
         branch=create_node('departments','Local',organization_id=company,parent_id=newsroom)
         leaf=create_node('departments','Desk',organization_id=company,parent_id=branch)
+        editor_position=create_node('positions','Editor',department_id=newsroom)
+        reporter_position=create_node('positions','Reporter',department_id=leaf)
+        scopes=json.loads(request(api+'roles/scopes'))['data']
+        assert scopes['department_tree']
+        desk=next(d for d in scopes['departments'] if d['id']==leaf)
+        assert desk['parent_id']==branch and desk['organization_name']=='Publishing'
         parent_path=f'{org}/departments/{newsroom}'
         for invalid in (leaf,newsroom,999999,-1):
             request(parent_path,422,dict(name='Newsroom',parent_id=invalid),token,'PUT')
@@ -603,6 +609,48 @@ def run(root, args):
                 connection.execute('DELETE FROM admin_assignments WHERE department_id=?',(department,))
             request(item,404)
             assert json.loads(request(path+'?search=Allowed'))['meta']['total']==0
+            policy('read','department_tree',[newsroom],422)
+            policy('read','department_tree')
+            policy('write','department_tree')
+            stale=dict(operation='read',resource=resource,mode='all',departments=[],original=dict(mode='department',departments=[]))
+            request(scope_path,409,stale,login['csrf_token'],'PUT')
+            request(item,404)
+            request(path,403,payload,login['csrf_token'])
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute('INSERT INTO admin_assignments(user_id,department_id,position_id) VALUES (1,?,?)',(newsroom,editor_position))
+            assignment=org+f'/members/2/{leaf}/{reporter_position}'
+            request(assignment,204,{},login['csrf_token'],'PUT')
+            def owners():
+                return sorted(r['id'] for r in json.loads(request(preview))['data'])
+            assert owners()==[1,2]
+            request(item,200,{'title':'Tree'},login['csrf_token'],'PATCH')
+            policy('read','department')
+            assert owners()==[1]
+            policy('read','selected',[leaf])
+            stale['original']=dict(mode='selected',departments=[newsroom])
+            request(scope_path,409,stale,login['csrf_token'],'PUT')
+            assert owners()==[2]
+            policy('read','department_tree')
+            with closing(sqlite3.connect(db)) as connection, connection:
+                table=resource.replace('-','_')
+                connection.execute(f'UPDATE {table} SET author_id=2 WHERE id=?',(record,))
+            request(item,404)
+            request(item,404,{'title':'Blocked'},login['csrf_token'],'PATCH')
+            request(org+f'/departments/{branch}',200,dict(name='Local',parent_id=0),login['csrf_token'],'PUT')
+            assert owners()==[1]
+            policy('read','all')
+            assert 2 in owners()
+            request(item,404)
+            policy('read','department_tree')
+            request(org+f'/departments/{branch}',200,dict(name='Local',parent_id=newsroom),login['csrf_token'],'PUT')
+            assert owners()==[1,2]
+            request(assignment,204,{},login['csrf_token'],'DELETE')
+            assert owners()==[1]
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.execute(f'UPDATE {table} SET author_id=1 WHERE id=?',(record,))
+                connection.execute('DELETE FROM admin_assignments WHERE department_id=?',(newsroom,))
+            request(item,404)
+            assert any(r.get('action')=='read.department_tree' for r in json.loads(request(api+'audit?event=admin.api.scopes.save'))['data']['items'])
             policy('read','own')
             assert len(json.loads(request(preview))['data'])==1
             request(item)

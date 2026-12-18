@@ -48,6 +48,8 @@ pub fn permitted_owners(
         &Value::from(actor),
     )?
     .where_exists(&mut department)?;
+    let mut tree = rules.clone_query().r#where("mode", "=", "department_tree");
+    let mut descendants = department_tree(actor)?.where_exists(&mut tree)?;
     let mut selected = rules.clone_query().r#where("mode", "=", "selected");
     let mut departments = Db::table("admin_scope_departments")?
         .select(["department_id"])
@@ -58,12 +60,47 @@ pub fn permitted_owners(
         .select(["user_id"])
         .where_in_sub("department_id", &mut departments)?;
     // 多角色取显式范围并集；无策略时沿用业务资源原先的授权。
-    Ok(Db::table("users")?
+    let owners = Db::table("users")?
         .select(["id"])
-        .where_not_exists(&mut rules)?
+        .where_not_exists(&mut rules)?;
+    let mut all = rules.r#where("mode", "=", "all");
+    Ok(owners
+        .or_where_exists(&mut all)?
         .or_where_in_sub("id", &mut own_users)?
         .or_where_in_sub("id", &mut peers)?
+        .or_where_in_sub("id", &mut descendants)?
         .or_where_in_sub("id", &mut assigned)?)
+}
+
+/// SQL Server 不支持在 IN 子查询内声明递归公用表表达式。
+pub fn supports_department_tree() -> Result<bool, HttpError> {
+    Ok(Db::connection(None)?.driver() != openrust::database::Driver::SqlServer)
+}
+
+/// 在资源语句内按当前任职展开，不缓存用户或下级编号。多岗重叠时按部门去重。
+fn department_tree(actor: i64) -> Result<Builder<'static>, HttpError> {
+    let members = Db::table(ASSIGNMENTS)?.select(["user_id"]);
+    if !supports_department_tree()? {
+        return Ok(members.where_raw("1 = 0", vec![]));
+    }
+    let grammar = members.get_grammar()?;
+    let departments = grammar.table("admin_departments")?;
+    let assignments = grammar.table(ASSIGNMENTS)?;
+    Ok(members.where_raw(
+        &format!(
+            "department_id IN (
+            WITH RECURSIVE branch(id, organization_id) AS (
+                SELECT d.id, d.organization_id FROM {departments} d
+                JOIN {assignments} a ON a.department_id = d.id WHERE a.user_id = ?
+                UNION
+                SELECT d.id, d.organization_id FROM {departments} d
+                JOIN branch b ON d.parent_id = b.id AND d.organization_id = b.organization_id
+                WHERE b.organization_id > 0
+            ) SELECT id FROM branch
+        )"
+        ),
+        vec![actor.into()],
+    ))
 }
 /// 按数据所有者列过滤，只返回与当前用户至少同属一个部门的成员记录。
 pub fn same_department(

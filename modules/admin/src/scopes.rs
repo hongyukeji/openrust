@@ -6,7 +6,10 @@ use openrust::{
     routing::Router,
     support::facades::{App, Db},
 };
-use openrust_admin::{organization::permitted_owners, panel::Registry};
+use openrust_admin::{
+    organization::{permitted_owners, supports_department_tree},
+    panel::Registry,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,6 +57,10 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}),
             );
         }
+        let mut organizations = BTreeMap::new();
+        for row in tx.table("admin_organizations").get_rows().await? {
+            organizations.insert(row.try_get::<i64>("id")?, row.try_get::<String>("name")?);
+        }
         let mut departments = Vec::new();
         for row in tx
             .table("admin_departments")
@@ -61,7 +68,8 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .get_rows()
             .await?
         {
-            departments.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"organization":row.try_get::<i64>("organization_id")?}));
+            let organization = row.try_get::<i64>("organization_id")?;
+            departments.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?,"organization":organization,"organization_name":organizations.get(&organization),"parent_id":row.try_get::<i64>("parent_id")?}));
         }
         let mut links = BTreeMap::<_, Vec<i64>>::new();
         for row in tx
@@ -94,7 +102,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Response::json(
             StatusCode::OK,
             ApiResult::success(
-                json!({"roles":roles,"resources":resources,"departments":departments,"rules":rules}),
+                json!({"roles":roles,"resources":resources,"departments":departments,"rules":rules,"department_tree":supports_department_tree()?}),
             ),
         )
     })
@@ -107,6 +115,49 @@ struct Policy {
     operation: String,
     mode: String,
     departments: Vec<i64>,
+    original: Option<Snapshot>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    mode: String,
+    departments: BTreeSet<i64>,
+}
+
+// 角色行已锁定。使用当前读，避免可重复读事务拿到等待锁之前的快照。
+async fn check_original(tx: &mut Transaction, role: i64, policy: &Policy) -> Result<(), HttpError> {
+    let Some(original) = &policy.original else {
+        return Ok(());
+    };
+    let mode = tx
+        .table(RULES)
+        .r#where("role_id", "=", role)
+        .r#where("resource", "=", policy.resource.as_str())
+        .r#where("operation", "=", policy.operation.as_str())
+        .lock_for_update()
+        .first_row()
+        .await?
+        .map(|row| row.try_get::<String>("mode"))
+        .transpose()?;
+    let mut departments = BTreeSet::new();
+    for row in tx
+        .table(LINKS)
+        .r#where("role_id", "=", role)
+        .r#where("resource", "=", policy.resource.as_str())
+        .r#where("operation", "=", policy.operation.as_str())
+        .order_by_column("department_id", "asc")
+        .lock_for_update()
+        .get_rows()
+        .await?
+    {
+        departments.insert(row.try_get::<i64>("department_id")?);
+    }
+    if original.mode != mode.as_deref().unwrap_or("inherit") || original.departments != departments
+    {
+        return Err(openrust::abort_with(409, "数据范围已变更，请刷新后重试").into());
+    }
+    Ok(())
 }
 
 async fn validate(resource: &str, operation: &str) -> Result<(), HttpError> {
@@ -131,8 +182,9 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let ids: BTreeSet<_> = p.departments.iter().copied().collect();
         if !matches!(
             p.mode.as_str(),
-            "inherit" | "own" | "department" | "selected"
+            "inherit" | "all" | "own" | "department" | "department_tree" | "selected"
         ) || ids.len() > 100
+            || (p.mode == "department_tree" && !supports_department_tree()?)
             || ids.len() != p.departments.len()
             || (p.mode == "selected") == ids.is_empty()
             || ids.iter().any(|v| *v <= 0)
@@ -163,6 +215,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         {
             return Err(HttpError::NotFound);
         }
+        check_original(&mut tx, role, &p).await?;
         for table in [LINKS, RULES] {
             tx.table(table)
                 .r#where("role_id", "=", role)
@@ -203,10 +256,14 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .insert(openrust_admin::panel::ActionInfo(
                 match (p.operation.as_str(), p.mode.as_str()) {
                     ("read", "own") => "read.own",
+                    ("read", "all") => "read.all",
+                    ("read", "department_tree") => "read.department_tree",
                     ("read", "department") => "read.department",
                     ("read", "selected") => "read.selected",
                     ("read", _) => "read.inherit",
                     (_, "own") => "write.own",
+                    (_, "all") => "write.all",
+                    (_, "department_tree") => "write.department_tree",
                     (_, "department") => "write.department",
                     (_, "selected") => "write.selected",
                     _ => "write.inherit",
