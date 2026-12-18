@@ -110,6 +110,8 @@ settings.save().await?;
 
 `lock`／`unlock` 操作已持久化的属性，调用前须保存待提交编辑。修改锁定属性明确报错，不会静默成功。每组保留一条内部 `__settings_version` 记录，串行化写入并检测旧编辑，覆盖首次创建和恢复默认；这是对 Spatie 表结构的明确扩展。发生 `Conflict` 后须重新读取并处理冲突，不能盲目重试旧快照。旧版设置类型更新时保留新版增加的数据库属性。
 
+调用 `settings.default_value("title")?` 读取加载时的应用默认值，`settings.is_overridden("title").await?` 检查已加载快照是否有持久化覆盖。未保存的编辑不计入覆盖；即使写入值与默认值相同，保存后也算覆盖。`settings.revision().await` 返回仓储提供的可选组版本。
+
 先保存明确的覆盖值，再对该持久化属性加锁；可用 `is_locked` 检查状态，由可信应用代码显式解锁：
 
 ```rust,ignore

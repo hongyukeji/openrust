@@ -197,6 +197,33 @@ impl<T: SettingsGroup> Settings<T> {
         Ok(())
     }
 
+    /// 加载本组时的应用默认值，不受尚未保存的修改影响。
+    pub fn default_value(&self, name: &str) -> SettingsResult<&Value> {
+        self.defaults.get(name).ok_or(Error::UnknownProperty)
+    }
+
+    /// 判断已加载快照是否存在持久化覆盖，即使写入值恰好等于默认值。
+    pub async fn is_overridden(&self, name: &str) -> SettingsResult<bool> {
+        self.default_value(name)?;
+        Ok(self
+            .state
+            .lock()
+            .await
+            .snapshot
+            .properties
+            .contains_key(name))
+    }
+
+    /// 仓储提供的组版本，用于跨请求检测旧表单。
+    pub async fn revision(&self) -> Option<String> {
+        self.state
+            .lock()
+            .await
+            .snapshot
+            .version()
+            .map(str::to_owned)
+    }
+
     pub async fn is_locked(&self, name: &str) -> SettingsResult<bool> {
         if !self.defaults.contains_key(name) {
             return Err(Error::UnknownProperty);

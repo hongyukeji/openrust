@@ -35,6 +35,7 @@ impl SettingsGroup for Site {
 }
 
 impl SettingsPage for Site {
+    const PARAMETER_SCOPE: Option<&'static str> = Some("公开站点");
     const LABEL: &'static str = "网站设置";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "网站名称").writable("required|string|max:30"),
@@ -78,7 +79,19 @@ async fn site_settings_reject_stale_hidden_and_unauthorized_changes() {
         .call(admin.request("GET", path, json!({})))
         .await
         .unwrap();
-    first.assert_ok().assert_json_path("data.values", &original);
+    first
+        .assert_ok()
+        .assert_json_path("data.values", &original)
+        .assert_json_path("data.parameters.title.default", "网站")
+        .assert_json_path("data.parameters.registration_enabled.overridden", false);
+    app.call(admin.request(
+        "POST",
+        "settings/site/reset/title",
+        json!({"original":original,"revision":null}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(404);
     for hidden in ["secret", "credential", "internal", "private"] {
         assert!(!first.json().to_string().contains(hidden));
     }

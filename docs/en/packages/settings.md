@@ -110,6 +110,8 @@ On a fresh group, `current.title` uses `app.name` (or `My Site` if absent). Savi
 
 `lock`/`unlock` apply to persisted properties after pending edits are saved. Attempts to change a locked property fail, rather than silently succeeding. Every group uses one reserved `__settings_version` row to serialize writes and detect stale editors, including first creation and reset. This is an intentional extension of Spatie's table layout. `Conflict` means refresh and resolve the edit before retrying; do not retry a stale snapshot blindly. Older schemas preserve unknown stored properties.
 
+Use `settings.default_value("title")?` for the application default at load time and `settings.is_overridden("title").await?` for persisted overrides in the loaded snapshot. Pending edits do not count. Explicitly saving the default counts as an override. `settings.revision().await` returns the optional group version supplied by the repository.
+
 Lock an explicitly persisted override after saving edits; inspect its lock state with `is_locked`, then unlock only through trusted application code:
 
 ```rust,ignore

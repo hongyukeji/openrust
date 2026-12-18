@@ -98,6 +98,7 @@ mod settings {
     impl SettingsPage for Uploads {
         const LABEL: &'static str = "上传与存储";
         const RESETTABLE: bool = true;
+        const PARAMETER_SCOPE: Option<&'static str> = Some("私有媒体库的新上传文件");
         const PREFLIGHT: bool = true;
         const FIELDS: &'static [Field] = &[
             Field::new("directory", "私有目录")

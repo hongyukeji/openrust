@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S06 参数配置
+
+设置组沿用原查看与更新权限，按组、键名、标签和覆盖状态筛选。通过 `SettingsPage::PARAMETER_SCOPE` 显式公开登记字段的默认值、范围、覆盖与锁定状态。Settings 直接读取加载时的默认值、持久化快照及版本，不按值是否相等猜测覆盖。单项恢复同时要求 `RESETTABLE`，复用原设置校验、存储预检、媒体引用事务和审计。未启用元数据的宿主组可查看和编辑原登记字段，不展开默认值。无版本的自定义仓储无法识别同值回写。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。覆盖同值覆盖、版本冲突 409、未登记键 404、缺版本 422、撤权 403、单独解除 Logo 引用、审计、浏览器搜索和编辑、实际密码下限 12→18→12。三个包全特性 68 通过 4 忽略，追加宿主字段保密及未启用恢复端点回归通过；严格 Clippy、格式、前端构建与三语检查通过。18889 隔离副本 1440px 修改、390px 单项恢复、作者 403 通过。18888 备份部署 `app-CvZaUYlT.js`，34 张表逐行一致。
+
 ## 2026-12-19 U02 按成员筛选与批量迁移
 
 分组列表支持按成员编号筛选；成员抽屉可迁移到其他启用组。`POST /roles/groups/{record}/transfer/{destination}` 沿用 `admin.users.manage` 与批量编号校验，按编号顺序锁定两组，在事务内更新成员关系。停用组可迁出，成员缺失或重复时整批回滚。审计投影增加目标编号。

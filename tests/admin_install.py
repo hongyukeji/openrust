@@ -227,6 +227,7 @@ def run(root, args):
         assert pages['S01']['target']=='@website'
         assert pages['S03']['target']=='@security'
         assert pages['S04']['target']=='@uploads'
+        assert pages['S06']['target']=='@parameters'
         assert [pages[k]['target'] for k in ('S07','S08')]==['@dictionary-types','@dictionary-items']
         dictionaries=api+'dashboard/dictionaries'
         token=login['csrf_token']
@@ -458,6 +459,23 @@ def run(root, args):
             assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
             assert f'data-logo="{public}"' in html and f'data-background="{public}"' in html and f'rel="icon" href="{public}"' in html
         assert json.loads(request(path))['data']['resettable']
+        def snapshot(data):
+            return dict(original=data['values'],revision=data['revision'])
+        brand=json.loads(request(path))['data']
+        assert brand['parameters']['logo']==dict(default='',overridden=True,locked=False)
+        request(path+'/reset/hidden',404,snapshot(brand),token)
+        request(path+'/reset/logo',422,dict(original=brand['values']),token)
+        request(path+'/reset/logo',204,snapshot(brand),token)
+        updated=json.loads(request(path))['data']
+        assert updated['values']==dict(change['values'],logo='')
+        assert not updated['parameters']['logo']['overridden']
+        assert sorted(json.loads(request(api+'media?type=image'))['data'][0]['references'])==['ui_brand.background','website.icon']
+        assert request(public)==png
+        request(path,204,dict(snapshot(updated),values={'logo':image}),token,'PATCH')
+        request(path+'/reset/logo',409,snapshot(brand),token)
+        request(path,409,dict(snapshot(brand),values={'title':'stale'}),token,'PATCH')
+        events=json.loads(request(api+'audit?event=admin.api.settings.ui_brand.reset_parameter'))['data']['items']
+        assert any(r['status']==204 and r['action']=='logo' for r in events)
         request(path+'/reset',422,change,login['csrf_token'])
         request(path+'/reset',409,{'original':original},login['csrf_token'])
         request(path+'/reset',204,{'original':change['values']},login['csrf_token'])
@@ -476,6 +494,13 @@ def run(root, args):
         security=api+'settings/ui_security'
         defaults=json.loads(request(security))['data']['values']
         assert defaults==dict(password_min=12,attempts=5,decay_seconds=60)
+        first=json.loads(request(security))['data']
+        assert first['parameters']['attempts']==dict(default=5,overridden=False,locked=False)
+        request(security,204,dict(snapshot(first),values={'attempts':5}),token,'PATCH')
+        same=json.loads(request(security))['data']
+        assert same['values']==defaults and same['parameters']['attempts']['overridden']
+        request(security+'/reset/attempts',409,snapshot(first),token)
+        request(security+'/reset/attempts',204,snapshot(same),token)
         for invalid in [dict(password_min=11),dict(attempts=0),dict(decay_seconds=901)]:
             request(security,422,dict(original=defaults,values=invalid),token,'PATCH')
         strict=dict(password_min=20,attempts=2,decay_seconds=120)
@@ -668,6 +693,22 @@ def run(root, args):
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
                 expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
+                page.goto(base+'/admin?tab=page-S06')
+                page.locator('.parameters .ant-select').first.click()
+                page.locator('.ant-select-item-option').filter(has_text='ui_security').click()
+                page.get_by_placeholder('Search name or key').fill('password_min')
+                param=page.locator('.parameters tbody tr').filter(has_text='ui_security.password_min')
+                param.get_by_role('button').first.click()
+                page.locator('.ant-drawer #password_min').fill('18')
+                with page.expect_response(lambda r:r.url.endswith('/settings/ui_security') and r.request.method=='PATCH') as changed:
+                    page.locator('.ant-drawer button[type=submit]').click()
+                assert changed.value.status==204 and json.loads(request(api+'me'))['data']['password_min']==18
+                page.locator('.parameters .ant-segmented').get_by_text('Overridden').click()
+                param.get_by_role('button',name='Reset field').click()
+                with page.expect_response(lambda r:r.url.endswith('/reset/password_min')) as restored:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert restored.value.status==204 and json.loads(request(api+'me'))['data']['password_min']==12
+                expect(param).to_have_count(0)
                 page.goto(base+'/admin?tab=page-S04')
                 page.locator('.upload-settings #directory').fill('reports')
                 page.get_by_role('button',name='Test storage').click()
@@ -884,6 +925,7 @@ def run(root, args):
         request(uploads+'/test',403,draft,login['csrf_token'])
         request(uploads,403,draft,login['csrf_token'],'PATCH')
         current_policy=json.loads(request(security))['data']['values']
+        request(security+'/reset/attempts',403,snapshot(same),login['csrf_token'])
         request(security+'/reset',403,dict(original=current_policy),login['csrf_token'])
         current_site=json.loads(request(website))['data']['values']
         request(website+'/reset',403,{'original':current_site},login['csrf_token'])

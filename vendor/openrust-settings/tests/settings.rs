@@ -16,6 +16,12 @@ async fn defaults_false_zero_null_empty_and_reset_are_distinct() {
     let f = Fixture::new().await;
     let s = f.site().await;
     assert_eq!(s.get().await.name, "Default");
+    assert_eq!(s.default_value("name").unwrap(), "Default");
+    assert!(!s.is_overridden("name").await.unwrap());
+    assert_eq!(
+        s.is_overridden("unknown").await,
+        Err(Error::UnknownProperty)
+    );
     assert_eq!(
         f.connection
             .table(&f.table)
@@ -24,6 +30,11 @@ async fn defaults_false_zero_null_empty_and_reset_are_distinct() {
             .unwrap(),
         0
     );
+    s.fill(json!({"name":"Default"})).await.unwrap();
+    assert!(!s.is_overridden("name").await.unwrap());
+    s.save().await.unwrap();
+    let revision = s.revision().await;
+    assert!(s.is_overridden("name").await.unwrap());
     s.fill(json!({"name":"","enabled":false,"count":0,"description":null}))
         .await
         .unwrap();
@@ -35,6 +46,8 @@ async fn defaults_false_zero_null_empty_and_reset_are_distinct() {
     assert!(r.description.is_none());
     s.reset("name").await.unwrap();
     s.save().await.unwrap();
+    assert!(!s.is_overridden("name").await.unwrap());
+    assert_ne!(revision, s.revision().await);
     assert_eq!(f.site().await.get().await.name, "Default");
     assert!(
         !f.repository

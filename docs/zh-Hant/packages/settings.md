@@ -110,6 +110,8 @@ settings.save().await?;
 
 `lock`／`unlock` 操作已持久化的屬性，呼叫前須儲存待提交編輯。修改鎖定屬性明確報錯，不會無聲成功。每組保留一筆內部 `__settings_version` 記錄，序列化寫入並偵測過期編輯，涵蓋首次建立與還原預設值；這是對 Spatie 資料表結構的明確擴充。發生 `Conflict` 後須重新讀取並處理衝突，不可盲目重試舊快照。舊版設定型別更新時保留新版新增的資料庫屬性。
 
+呼叫 `settings.default_value("title")?` 讀取載入時的應用程式預設值，`settings.is_overridden("title").await?` 檢查已載入快照是否有持久化覆寫。未儲存的編輯不計入覆寫；即使寫入值與預設值相同，儲存後也算覆寫。`settings.revision().await` 回傳儲存庫提供的可選群組版本。
+
 先儲存明確的覆寫值，再對該持久化屬性加鎖；可用 `is_locked` 檢查狀態，由受信任應用程式碼明確解除鎖定：
 
 ```rust,ignore

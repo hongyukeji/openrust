@@ -59,6 +59,10 @@ cargo build --locked
 
 网站设置与后台外观均支持恢复应用默认值。“撤销更改”仅丢弃表单草稿；“恢复默认值”确认后清除当前页面字段的持久化覆盖，刷新页面即可看到默认品牌和图标。读取 `GET /settings/{group}` 的 `data.resettable`，为真且具有该组查看与更新权限时，向 `POST /settings/{group}/reset` 仅提交 `original`（完整 `data.values`）。字段已锁定或快照过期返回 409。自定义 `SettingsPage` 默认关闭此功能，可声明 `const RESETTABLE: bool = true;`，仅 `FIELDS` 列出的字段会恢复。
 
+“参数配置”按原组权限展示已登记字段，支持切换分组、按名称或键搜索及按覆盖状态筛选。要公开默认值，在 `SettingsPage` 中声明 `const PARAMETER_SCOPE: Option<&'static str> = Some("站点公开资料");`，说明参数影响范围。只对允许查看默认值的字段启用，不要登记凭据。`GET /settings/{group}` 返回 `scope`、`revision` 和 `parameters`，每个参数包含 `default`、`overridden`、`locked`。显式保存默认值仍算覆盖。
+
+将响应的 `values` 作为完整 `original`，一并回传原 `revision`（包括 `null`）。修改时 `PATCH /settings/{group}` 另带 `values`，例如 `{"attempts":3}`。组同时开启 `RESETTABLE` 后，向 `POST /settings/ui_security/reset/attempts` 仅发送 `original` 和 `revision` 即可单独恢复该项。写入仍需查看及更新权限；锁定或版本过期返回 409，重新载入后再编辑。
+
 在“注册与安全”管理后台内置登录的失败次数与限流窗口，以及新密码的最小长度。升级后按上文同步管理员权限。`GET /settings/ui_security` 需要 `admin.settings.ui_security.view`，修改和恢复还需 `admin.settings.ui_security.update`。PATCH 时提交完整 `original` 和 `values`，例如 `{"password_min":16,"attempts":3,"decay_seconds":120}`。长度允许 12～32 个字符（仍有 72 字节上限），失败次数 2～5 次，窗口 60～900 秒。默认值为 12、5、60。
 
 密码规则用于后台创建用户、内置个人改密及 `admin:user` 新建账号。`GET /me` 返回 `password_min`，现有密码不失效。内置 Guard 按账号和 IP 限流，达到上限继续登录返回 429；原路由限流仍生效。Fortify 或宿主登录、改密及前台注册由对应服务管理。

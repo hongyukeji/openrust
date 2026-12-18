@@ -82,6 +82,9 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if !grants.iter().any(|g| g == "admin.roles.manage") {
             allowed.remove("roles");
         }
+        if allowed.contains("settings") {
+            allowed.insert("@parameters".into());
+        }
         if !grants.iter().any(|g| g == "admin.settings.ui_brand.view") {
             allowed.remove("settings");
         }

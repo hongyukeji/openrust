@@ -65,6 +65,7 @@ impl SettingsGroup for Brand {
 impl SettingsPage for Brand {
     const PUBLIC_IMAGES: &'static [&'static str] = &["logo", "background"];
     const RESETTABLE: bool = true;
+    const PARAMETER_SCOPE: Option<&'static str> = Some("后台登录页与工作区");
     const LABEL: &'static str = "后台外观";
     const FIELDS: &'static [Field] = &[
         Field::new("title", "后台名称").writable("required|string|max:60"),

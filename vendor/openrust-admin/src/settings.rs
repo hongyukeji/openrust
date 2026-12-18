@@ -16,6 +16,8 @@ pub trait SettingsPage: SettingsGroup {
     const LABEL: &'static str;
     /// 仅恢复页面声明的可写字段，宿主分组须显式开启。
     const RESETTABLE: bool = false;
+    /// 显式允许参数页展示已登记字段的默认值，并说明其生效范围。
+    const PARAMETER_SCOPE: Option<&'static str> = None;
     /// 允许显式发布媒体库图片的文本字段，保存时维护引用并校验附件访问权。
     const PUBLIC_IMAGES: &'static [&'static str] = &[];
     /// 启用独立测试端点，并在保存和恢复前执行相同的外部资源检查。
@@ -94,6 +96,16 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
                 .can(&update, &[]);
         }
         if T::RESETTABLE {
+            if T::PARAMETER_SCOPE.is_some() {
+                router
+                    .post(
+                        &format!("{path}/reset/{{parameter}}"),
+                        save::<T, true, false>,
+                    )
+                    .name(&format!("admin.api.settings.{group}.reset_parameter"))
+                    .can(&view, &[])
+                    .can(&update, &[]);
+            }
             router
                 .post(&format!("{path}/reset"), save::<T, true, false>)
                 .name(&format!("admin.api.settings.{group}.reset"))
@@ -150,13 +162,22 @@ fn project<T: SettingsPage>(settings: T) -> Result<Value, HttpError> {
 
 fn show<T: SettingsPage>(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let values = project(App::make::<Settings<T>>().await?.get().await)?;
-        Response::json(
-            StatusCode::OK,
-            ApiResult::success(
-                json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE,"public_images":T::PUBLIC_IMAGES}),
-            ),
-        )
+        let settings = App::make::<Settings<T>>().await?;
+        let values = project(settings.get().await)?;
+        let mut data = json!({"fields":T::FIELDS,"values":values,"resettable":T::RESETTABLE,"public_images":T::PUBLIC_IMAGES});
+        if let Some(scope) = T::PARAMETER_SCOPE {
+            data["scope"] = json!(scope);
+            data["revision"] = json!(settings.revision().await);
+            for field in T::FIELDS {
+                let key = field.name;
+                data["parameters"][key] = json!({
+                    "default":settings.default_value(key).map_err(failure)?,
+                    "overridden":settings.is_overridden(key).await.map_err(failure)?,
+                    "locked":settings.is_locked(key).await.map_err(failure)?,
+                });
+            }
+        }
+        Response::json(StatusCode::OK, ApiResult::success(data))
     })
 }
 
@@ -276,18 +297,42 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
                 }
             }
         }
-        if body.as_object().map(|o| o.len()) != Some(if RESET { 1 } else { 2 })
+        let revision = body.get("revision");
+        let parameter = request.route("parameter");
+        if body.as_object().map(|o| o.len())
+            != Some(1 + usize::from(!RESET) + usize::from(revision.is_some()))
+            || (parameter.is_some() && revision.is_none())
+            || revision
+                .is_some_and(|v| T::PARAMETER_SCOPE.is_none() || !(v.is_null() || v.is_string()))
             || !body["original"].is_object()
         {
             return Err(openrust::abort(422).into());
         }
         let settings = App::make::<Settings<T>>().await?;
+        if let Some(revision) = revision
+            && *revision != json!(settings.revision().await)
+        {
+            return Err(failure(SettingsError::Conflict));
+        }
         if RESET {
             if project(settings.get().await)? != body["original"] {
                 return Err(failure(SettingsError::Conflict));
             }
-            for field in T::FIELDS {
+            if let Some(key) = parameter {
+                let field = T::FIELDS
+                    .iter()
+                    .find(|f| f.name == key)
+                    .ok_or(HttpError::NotFound)?;
                 settings.reset(field.name).await.map_err(failure)?;
+                #[cfg(feature = "activitylog")]
+                request
+                    .parts_mut()
+                    .extensions
+                    .insert(super::audit::ActionInfo(field.name, Vec::new()));
+            } else {
+                for field in T::FIELDS {
+                    settings.reset(field.name).await.map_err(failure)?;
+                }
             }
             if T::PREFLIGHT {
                 settings.get().await.preflight().await?;
@@ -321,6 +366,16 @@ fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
             .await?
             .into_value();
         settings.fill(input).await.map_err(failure)?;
+        #[cfg(feature = "activitylog")]
+        if !TEST
+            && changes.len() == 1
+            && let Some(field) = T::FIELDS.iter().find(|f| changes.contains_key(f.name))
+        {
+            request
+                .parts_mut()
+                .extensions
+                .insert(super::audit::ActionInfo(field.name, Vec::new()));
+        }
         if T::PREFLIGHT {
             settings.get().await.preflight().await?;
         }

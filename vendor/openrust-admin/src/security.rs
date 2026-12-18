@@ -43,6 +43,7 @@ impl openrust_settings::SettingsGroup for Security {
 impl crate::SettingsPage for Security {
     const LABEL: &'static str = "注册与安全";
     const RESETTABLE: bool = true;
+    const PARAMETER_SCOPE: Option<&'static str> = Some("后台新密码与内置登录，宿主认证除外");
     const FIELDS: &'static [crate::Field] = &[
         crate::Field::new("password_min", "密码最少字符数（12–32）")
             .kind(crate::FieldType::Integer)

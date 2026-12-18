@@ -581,7 +581,7 @@ const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
 type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
-type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[]}
+type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
 const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
@@ -669,12 +669,90 @@ function WebsitePreview({values}:{values:SettingsValues}){
     </Card>
 }
 
-function Settings({website=false,security=false,uploads=false,abilities}:{uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
+const [paramKey,paramGroup,paramSearch,paramAll,paramCustom,paramDefault,paramValue,paramLocked,paramRestore,paramScope,paramMissing]=language==='zh-Hans'?
+    ['参数','设置组','搜索参数名或键','全部','已覆盖','默认值','当前值','已锁定','恢复此项','生效范围','未公开']:language==='zh-Hant'?
+    ['參數','設定群組','搜尋參數名稱或鍵','全部','已覆寫','預設值','目前值','已鎖定','還原此項','生效範圍','未公開']:
+    ['Parameter','Settings group','Search name or key','All','Overridden','Default','Current','Locked','Reset field','Applies to','Not exposed']
+
+function Parameters({groups,abilities}:{groups:SettingsGroup[];abilities:string[]}){
+    const [group,setGroup]=useState(groups[0]?.group)
+    const selected=groups.find(g=>g.group===group)
+    return <Card className="parameters">
+        <Select aria-label={paramGroup} value={group} onChange={setGroup} style={{width:'100%',maxWidth:360,marginBottom:16}}
+            options={groups.map(g=>({value:g.group,label:`${g.label} · ${g.group}`}))}/>
+        {selected?<ParameterList key={group} {...selected} abilities={abilities}/>:<Alert type="warning" title={directoryLabels.noAccess}/>}
+    </Card>
+}
+
+function ParameterList({group,editable,abilities=[]}:SettingsGroup){
+    const [page,setPage]=useState<SettingsData>()
+    const [keyword,search]=useState('')
+    const [filter,setFilter]=useState(paramAll)
+    const [editing,edit]=useState<Field>()
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const [refresh,reload]=useState(0)
+    const {message}=App.useApp()
+    const path=`settings/${group}`
+    useEffect(()=>{
+        let active=true
+        setError('');setPage(undefined)
+        request<SettingsData>(path).then(r=>{if(active)setPage(r.data)}).catch(e=>{if(active)setError(e.message)})
+        return ()=>{active=false}
+    },[refresh,path])
+    async function change(field:Field,values?:SettingsValues){
+        if(!page||!editable||busy)return
+        setBusy(true);setError('')
+        try{
+            const snapshot={original:page.values,revision:page.revision}
+            if(values)await request(path,'PATCH',{...snapshot,values:{[field.name]:values[field.name]}})
+            else await request(`${path}/reset/${field.name}`,'POST',snapshot)
+            message.success(rowText.success);edit(undefined);reload(n=>n+1)
+        }catch(e){setError(e instanceof RequestError?e.fields?.[field.name]?.[0]??e.message:(e as Error).message)}finally{setBusy(false)}
+    }
+    const rows=page?.fields.filter(f=>{
+        const meta=page.parameters?.[f.name]
+        return `${group}.${f.name} ${f.label}`.toLowerCase().includes(keyword.trim().toLowerCase())&&
+            (filter===paramAll||meta?.overridden===(filter===paramCustom))
+    })
+    const display=(value?:SettingsValues[string])=><bdi style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{value===undefined?paramMissing:value===''?'""':String(value)}</bdi>
+    return <>
+        {page?.scope&&<p>{paramScope} · {page.scope}</p>}
+        <Space wrap style={{marginBottom:16}}>
+            <Input allowClear placeholder={paramSearch} onChange={e=>search(e.target.value)}/>
+            {page?.parameters&&<Segmented options={[paramAll,paramCustom,paramDefault]} value={filter} onChange={setFilter}/>}
+            <Button disabled={busy} onClick={()=>reload(n=>n+1)}>{text.refresh}</Button>
+        </Space>
+        {error&&!editing&&<Alert type="error" title={error}/>}
+        <Table<Field> rowKey="name" loading={!page&&!error} scroll={{x:850}} dataSource={rows} columns={[
+            {title:paramKey,width:240,render:(_,f)=><><strong>{f.label}</strong><br/><code>{group}.{f.name}</code><br/><Tag>{f.kind}</Tag>
+                {page?.parameters?.[f.name]?.overridden&&<Tag color="blue">{paramCustom}</Tag>}{page?.parameters?.[f.name]?.locked&&<Tag>{paramLocked}</Tag>}</>},
+            {title:paramValue,width:190,render:(_,f)=>display(page?.values[f.name])},
+            {title:paramDefault,width:190,render:(_,f)=>display(page?.parameters?.[f.name]?.default)},
+            {title:rowText.actions,render:(_,f)=>editable&&!page?.parameters?.[f.name]?.locked&&<Space wrap>
+                <Button disabled={busy} onClick={()=>{setError('');edit(f)}}>{rowText.edit}</Button>
+                {page?.resettable&&page.parameters?.[f.name]?.overridden&&<Popconfirm title={`${paramRestore} · ${f.label}`} description={display(page.parameters[f.name].default)} onConfirm={()=>change(f)}>
+                    <Button disabled={busy}>{paramRestore}</Button></Popconfirm>}
+            </Space>},
+        ]}/>
+        {page&&editing&&<Drawer open title={`${group}.${editing.name}`} onClose={()=>{if(!busy)edit(undefined)}}>
+            {error&&<Alert type="error" title={error}/>}
+            <Form layout="vertical" disabled={busy} initialValues={{[editing.name]:page.values[editing.name]}} onFinish={values=>change(editing,values)}>
+                {page.public_images.includes(editing.name)?<Form.Item name={editing.name} label={editing.label} extra={publishNote}><PublicImage abilities={abilities} editable={!busy}/></Form.Item>:fieldInput(editing)}
+                <p>{paramDefault} · {display(page.parameters?.[editing.name]?.default)}</p>
+                <Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+            </Form>
+        </Drawer>}
+    </>
+}
+
+function Settings({website=false,security=false,uploads=false,parameters=false,abilities}:{parameters?:boolean;uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
     if (error) return <Alert type="error" title={error}/>
     if (!groups) return <Spin/>
+    if(parameters)return <Parameters groups={groups} abilities={abilities??[]}/>
     const site=groups.find(g=>g.group==='website')
     if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const policy=groups.find(g=>g.group==='ui_security')
@@ -1123,7 +1201,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@parameters' ? <Settings parameters abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

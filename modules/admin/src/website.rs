@@ -75,6 +75,7 @@ impl SettingsGroup for Website {
 impl SettingsPage for Website {
     const PUBLIC_IMAGES: &'static [&'static str] = &["logo", "icon"];
     const RESETTABLE: bool = true;
+    const PARAMETER_SCOPE: Option<&'static str> = Some("网站公开资料与站点标识");
     const LABEL: &'static str = "网站设置";
     const FIELDS: &'static [Field] = &[
         Field::new("name", "站点名称").writable("required|string|max:100"),
