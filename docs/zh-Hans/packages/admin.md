@@ -211,7 +211,11 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 升级后运行 `./artisan migrate` 创建 `admin_media`，使用 `./artisan admin:user 1` 同步内置管理员权限，将 `1` 换成实际管理员编号。附件写入 `local` 磁盘，默认位于 `storage/app/private/admin/media`。请保持此目录私有，多副本部署需共享该目录。
 
-授予 `admin.media.view` 后，可用 `GET /media?page=1` 每页列出 20 条附件，用 `GET /media/{id}` 下载。`admin.media.upload` 允许向 `POST /media` 提交 `multipart/form-data` 的 `file` 字段，支持不超过 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功返回 201 和 `data.id`。`admin.media.delete` 允许调用 `DELETE /media/{id}`，成功返回 204。默认只能操作自己的附件，另授予 `admin.media.manage_all` 可跨账号操作。
+授予 `admin.media.view` 后，可用 `GET /media?page=1` 每页列出 20 条附件，用 `GET /media/{id}` 下载。`admin.media.upload` 允许向 `POST /media` 提交 `multipart/form-data` 的 `file` 字段，默认支持不超过 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功返回 201 和 `data.id`。`admin.media.delete` 允许调用 `DELETE /media/{id}`，成功返回 204。默认只能操作自己的附件，另授予 `admin.media.manage_all` 可跨账号操作。
+
+“上传与存储”仅管理 `local` 私有盘的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。测试、保存和恢复还需 `admin.settings.ui_uploads.update`。以完整 `original` 和 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）调用 `POST /settings/ui_uploads/test`。测试写入、回读并删除临时文件，成功返回 204，不保存草稿。以相同请求体 `PATCH /settings/ui_uploads` 保存；保存和恢复时都会重新测试，失败返回 503 并保留旧设置。
+
+目录名限 1～48 位英文字母、数字、短横线或下划线。文件写入 `admin/{directory}/{user}`，不移动历史文件。上限为 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少启用一种。具有上传权限的客户端用 `GET /media/policy` 获取 `extensions` 和 `max_kib`。
 
 ## 应用设置 {#settings}
 

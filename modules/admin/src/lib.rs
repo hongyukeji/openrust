@@ -51,6 +51,7 @@ mod suspension_migration;
 mod todos_migration;
 #[cfg(feature = "ui")]
 mod ui;
+mod uploads;
 pub struct AdminModuleProvider;
 
 pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {

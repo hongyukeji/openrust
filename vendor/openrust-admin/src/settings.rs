@@ -18,6 +18,11 @@ pub trait SettingsPage: SettingsGroup {
     const RESETTABLE: bool = false;
     /// 允许显式发布媒体库图片的文本字段，保存时维护引用并校验附件访问权。
     const PUBLIC_IMAGES: &'static [&'static str] = &[];
+    /// 启用独立测试端点，并在保存和恢复前执行相同的外部资源检查。
+    const PREFLIGHT: bool = false;
+    fn preflight(&self) -> HttpFuture<'_, Result<(), HttpError>> {
+        Box::pin(async { Ok(()) })
+    }
     const FIELDS: &'static [Field];
 }
 
@@ -77,13 +82,20 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
             .name(&format!("admin.api.settings.{group}.show"))
             .can(&view, &[]);
         router
-            .patch(&path, save::<T, false>)
+            .patch(&path, save::<T, false, false>)
             .name(&format!("admin.api.settings.{group}.update"))
             .can(&view, &[])
             .can(&update, &[]);
+        if T::PREFLIGHT {
+            router
+                .post(&format!("{path}/test"), save::<T, false, true>)
+                .name(&format!("admin.api.settings.{group}.test"))
+                .can(&view, &[])
+                .can(&update, &[]);
+        }
         if T::RESETTABLE {
             router
-                .post(&format!("{path}/reset"), save::<T, true>)
+                .post(&format!("{path}/reset"), save::<T, true, false>)
                 .name(&format!("admin.api.settings.{group}.reset"))
                 .can(&view, &[])
                 .can(&update, &[]);
@@ -243,7 +255,7 @@ async fn persist<T: SettingsPage>(
     Ok(Response::no_content())
 }
 
-fn save<T: SettingsPage, const RESET: bool>(
+fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
@@ -277,6 +289,9 @@ fn save<T: SettingsPage, const RESET: bool>(
             for field in T::FIELDS {
                 settings.reset(field.name).await.map_err(failure)?;
             }
+            if T::PREFLIGHT {
+                settings.get().await.preflight().await?;
+            }
             return persist(request, &settings, &body["original"]).await;
         }
         let changes = body["values"]
@@ -306,6 +321,12 @@ fn save<T: SettingsPage, const RESET: bool>(
             .await?
             .into_value();
         settings.fill(input).await.map_err(failure)?;
+        if T::PREFLIGHT {
+            settings.get().await.preflight().await?;
+        }
+        if TEST {
+            return Ok(Response::no_content());
+        }
         persist(request, &settings, &body["original"]).await
     })
 }

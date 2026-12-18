@@ -211,7 +211,11 @@ Return the `database` channel from `via`. In `to_database`, set `title` and `bod
 
 After upgrading, run `./artisan migrate` to create `admin_media`. Run `./artisan admin:user 1` with an actual administrator ID to synchronize the built-in role. Attachments use the `local` disk under `storage/app/private/admin/media` by default. Keep this directory private and share it across application replicas.
 
-Grant `admin.media.view` to list 20 attachments per page with `GET /media?page=1` and download with `GET /media/{id}`. Grant `admin.media.upload` to submit a `multipart/form-data` field named `file` to `POST /media`. JPEG, PNG, WebP, and PDF files up to 5 MiB are accepted. Success returns 201 with `data.id`. Grant `admin.media.delete` to call `DELETE /media/{id}`, which returns 204 on success. Each user can access only their own attachments unless also granted `admin.media.manage_all`.
+Grant `admin.media.view` to list 20 attachments per page with `GET /media?page=1` and download with `GET /media/{id}`. Grant `admin.media.upload` to submit a `multipart/form-data` field named `file` to `POST /media`. By default, JPEG, PNG, WebP, and PDF files up to 5 MiB are accepted. Success returns 201 with `data.id`. Grant `admin.media.delete` to call `DELETE /media/{id}`, which returns 204 on success. Each user can access only their own attachments unless also granted `admin.media.manage_all`.
+
+Storage settings apply to new files on the private `local` disk. `GET /settings/ui_uploads` requires `admin.settings.ui_uploads.view`. Testing, saving and resetting also require `admin.settings.ui_uploads.update`. Send the complete `original` snapshot and `values` such as `{"directory":"news","max_kib":1024,"pdf":false}` to `POST /settings/ui_uploads/test`. It writes, reads and deletes a temporary file and returns 204 without saving the draft. Send the same body to `PATCH /settings/ui_uploads` to save. Saving and resetting repeat the check. Failure returns 503 and preserves the previous settings.
+
+Use 1–48 ASCII letters, digits, hyphens or underscores for the directory. New files go to `admin/{directory}/{user}`. Existing files stay in place. Set a limit of 1–5120 KiB and enable at least one of `jpeg`, `png`, `webp` or `pdf`. Clients with upload permission can fetch `extensions` and `max_kib` from `GET /media/policy`.
 
 ## Application settings {#settings}
 

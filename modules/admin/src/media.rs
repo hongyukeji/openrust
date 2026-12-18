@@ -13,6 +13,10 @@ use serde_json::json;
 
 pub fn routes(router: &mut Router) {
     router
+        .get("/media/policy", crate::uploads::policy)
+        .name("admin.api.media.policy")
+        .can("admin.media.upload", &[]);
+    router
         .get("/media", index)
         .name("admin.api.media.index")
         .can("admin.media.view", &[]);
@@ -122,10 +126,13 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = owner(request).await?;
-        let rules = RuleSet::parse([(
-            "file",
-            "required|file|max:5120|mimes:jpg,jpeg,png,webp,pdf|extensions:jpg,jpeg,png,webp,pdf",
-        )])?;
+        let policy = crate::uploads::current().await?;
+        let types = policy.extensions().join(",");
+        let rule = format!(
+            "required|file|max:{}|mimes:{types}|extensions:{types}",
+            policy.max_kib
+        );
+        let rules = RuleSet::parse([("file", rule.as_str())])?;
         let input = Validator::make(Data::from_request(request).await?, rules)?
             .validate()
             .await?;
@@ -147,7 +154,9 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         }
         let disk = Storage::disk(Some("local"))?;
         let query = Db::table("admin_media")?;
-        let path = disk.put_file(&format!("admin/media/{user}"), file).await?;
+        let path = disk
+            .put_file(&format!("admin/{}/{user}", policy.directory), file)
+            .await?;
         let values = Values::new()
             .set("user_id", user)
             .set("name", name)

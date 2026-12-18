@@ -1,1 +1,1 @@
-import"./assets/app-DNmn_rMv.js";
+import"./assets/app-C-UyDXv1.js";

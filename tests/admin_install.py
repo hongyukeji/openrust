@@ -226,6 +226,7 @@ def run(root, args):
         assert pages['U06']['target']=='@scopes'
         assert pages['S01']['target']=='@website'
         assert pages['S03']['target']=='@security'
+        assert pages['S04']['target']=='@uploads'
         assert [pages[k]['target'] for k in ('S07','S08')]==['@dictionary-types','@dictionary-items']
         dictionaries=api+'dashboard/dictionaries'
         token=login['csrf_token']
@@ -362,12 +363,44 @@ def run(root, args):
         path = api + 'settings/ui_brand'
         original = json.loads(request(path))['data']['values']
         png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
-        def upload_image():
-            body=b'--image-test\r\nContent-Disposition: form-data; name="file"; filename="brand-test.png"\r\nContent-Type: image/png\r\n\r\n'+png+b'\r\n--image-test--\r\n'
+        def upload_image(content=png,status=201):
+            body=b'--image-test\r\nContent-Disposition: form-data; name="file"; filename="brand-test.png"\r\nContent-Type: image/png\r\n\r\n'+content+b'\r\n--image-test--\r\n'
             req=urllib.request.Request(base+api+'media',body,{'Content-Type':'multipart/form-data; boundary=image-test','X-CSRF-TOKEN':login['csrf_token'],'Accept':'application/json'})
-            with client.open(req,timeout=5) as result:
+            try:
+                result=client.open(req,timeout=5)
+            except urllib.error.HTTPError as error:
+                assert error.code==status and 'file' in json.load(error)['errors']
+                return
+            with result:
+                assert result.status==status
                 return json.load(result)['data']['id']
+        uploads=api+'settings/ui_uploads'
+        baseline=json.loads(request(uploads))['data']['values']
+        for invalid in [dict(directory='../public'),dict(max_kib=5121),dict(jpeg=False,png=False,webp=False,pdf=False)]:
+            request(uploads,422,dict(original=baseline,values=invalid),token,'PATCH')
+        target=root/'storage/app/private/admin'
+        target.mkdir(parents=True,exist_ok=True)
+        (target/'blocked').write_bytes(b'file')
+        bad=dict(original=baseline,values=dict(directory='blocked'))
+        request(uploads+'/test',503,bad,token)
+        request(uploads,503,bad,token,'PATCH')
+        draft=dict(original=baseline,values=dict(directory='news',max_kib=1,png=False))
+        request(uploads+'/test',204,draft,token)
+        assert not list((target/'news').iterdir())
+        assert json.loads(request(uploads))['data']['values']==baseline
+        request(uploads,204,draft,token,'PATCH')
+        request(uploads,409,draft,token,'PATCH')
+        policy=json.loads(request(api+'media/policy'))['data']
+        assert policy==dict(max_kib=1,extensions=['jpg','jpeg','webp','pdf'])
+        upload_image(status=422)
+        current=dict(baseline,**draft['values'])
+        request(uploads,204,dict(original=current,values={'png':True}),token,'PATCH')
+        upload_image(png+b'x'*1024,422)
         image_id=upload_image()
+        assert len(list((target/'news/1').iterdir()))==1
+        request(uploads+'/reset',204,dict(original=dict(current,png=True)),token)
+        assert request(api+f'media/{image_id}')==png
+        assert any(r['status']==204 for r in json.loads(request(api+'audit?event=admin.api.settings.ui_uploads.test'))['data']['items'])
         image=f'media:{image_id}'
         public=api+f'branding/{image_id}'
         private=api+f'media/{image_id}'
@@ -602,6 +635,16 @@ def run(root, args):
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
                 expect(page.get_by_text('Desk',exact=True).first).to_be_visible()
+                page.goto(base+'/admin?tab=page-S04')
+                page.locator('.upload-settings #directory').fill('reports')
+                page.get_by_role('button',name='Test storage').click()
+                expect(page.locator('.ant-message-success')).to_contain_text('Draft not saved')
+                assert json.loads(request(uploads))['data']['values']==baseline
+                with page.expect_response(lambda r:r.url.endswith('/settings/ui_uploads') and r.request.method=='PATCH') as updated:
+                    page.locator('.upload-settings button[type=submit]').click()
+                assert updated.value.status==204
+                page.reload()
+                expect(page.locator('.upload-settings #directory')).to_have_value('reports')
                 page.goto(base+'/admin?tab=page-S03')
                 page.locator('.security-settings #password_min').fill('16')
                 expect(page.locator('.security-settings .ant-alert')).to_contain_text('16 characters')
@@ -803,6 +846,9 @@ def run(root, args):
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.menus.manage'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.website.update'")
             connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_security.update'")
+            connection.execute("DELETE FROM admin_role_permissions WHERE ability='admin.settings.ui_uploads.update'")
+        request(uploads+'/test',403,draft,login['csrf_token'])
+        request(uploads,403,draft,login['csrf_token'],'PATCH')
         current_policy=json.loads(request(security))['data']['values']
         request(security+'/reset',403,dict(original=current_policy),login['csrf_token'])
         current_site=json.loads(request(website))['data']['values']

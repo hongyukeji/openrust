@@ -584,6 +584,7 @@ type SettingsValues = Record<string,string | number | boolean>
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[]}
 const [resetDefaults,resetNotice,discard]=language==='zh-Hans'?['恢复默认值','将清除本页已保存的覆盖值并重新使用当前应用默认配置。','撤销更改']:language==='zh-Hant'?['還原預設值','將清除此頁已儲存的覆寫值，重新使用目前應用程式的預設設定。','撤銷變更']:['Restore defaults','Remove saved overrides on this page and use current application defaults.','Discard changes']
 
+const storageText=language==='zh-Hans'?['测试读写','写入、回读和清理成功，草稿尚未保存。','仅影响新上传。目录限 1–48 位英文字母、数字、短横线和下划线。至少保留一种格式。保存前自动测试私有盘。']:language==='zh-Hant'?['測試讀寫','寫入、讀取與清理成功，草稿尚未儲存。','只影響新上傳。目錄限 1–48 位英文字母、數字、短橫線和底線。至少保留一種格式。儲存前自動測試私有磁碟。']:['Test storage','Write, read and cleanup succeeded. Draft not saved.','New uploads only. Use 1–48 letters (A–Z, a–z), digits, hyphens or underscores. Keep at least one format. Saving automatically tests the private disk.']
 function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     const [form] = Form.useForm<SettingsValues>()
     const draft=Form.useWatch([],form) as SettingsValues|undefined
@@ -603,13 +604,17 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         finally { setBusy(false) }
     }
     useEffect(() => { load() }, [group])
-    async function save(values:SettingsValues,reset=false) {
+    async function save(values:SettingsValues,reset=false,test=false) {
         if (!page || !editable || busy) return
         const changes = Object.fromEntries(Object.entries(values).filter(([key,value]) => value !== page.values[key]))
-        if (!reset&&!Object.keys(changes).length) { message.info(moduleText.unchanged); return }
+        if (!test&&!reset&&!Object.keys(changes).length) { message.info(moduleText.unchanged); return }
         setBusy(true)
         setError('')
         try {
+            if(test){
+                await request(`${path}/test`,'POST',{original:page.values,values})
+                message.success(storageText[1]);return
+            }
             if(reset)await request(`${path}/reset`,'POST',{original:page.values})
             else await request(path,'PATCH',{original:page.values,values:changes})
             message.success(rowText.success)
@@ -622,11 +627,13 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
     return <>
         {error && <Alert type="error" title={error}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
+            {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`local · admin/${draft?.directory??page.values.directory}/…`} description={storageText[2]}/>}
             {group==='ui_security'&&page&&<SecurityImpact values={draft??page.values}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
             {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(f))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
+                {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
                 <Button onClick={()=>form.setFieldsValue(page.values)}>{discard}</Button>
                 {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
             </Space>}
@@ -662,7 +669,7 @@ function WebsitePreview({values}:{values:SettingsValues}){
     </Card>
 }
 
-function Settings({website=false,security=false,abilities}:{website?:boolean;security?:boolean;abilities?:string[]}) {
+function Settings({website=false,security=false,uploads=false,abilities}:{uploads?:boolean;website?:boolean;security?:boolean;abilities?:string[]}) {
     const [groups,setGroups] = useState<SettingsGroup[]>()
     const [error,setError] = useState('')
     useEffect(() => { request<SettingsGroup[]>('settings').then(r => setGroups(r.data)).catch(e => setError(e.message)) }, [])
@@ -672,7 +679,9 @@ function Settings({website=false,security=false,abilities}:{website?:boolean;sec
     if(website)return site?<Card className="website-settings"><SettingsForm {...site} abilities={abilities}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const policy=groups.find(g=>g.group==='ui_security')
     if(security)return policy?<Card className="security-settings"><SettingsForm {...policy}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
-    const others=groups.filter(g=>g.group!=='website'&&g.group!=='ui_security')
+    const storage=groups.find(g=>g.group==='ui_uploads')
+    if(uploads)return storage?<Card className="upload-settings"><SettingsForm {...storage}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
+    const others=groups.filter(g=>g.group!=='website'&&g.group!=='ui_security'&&g.group!=='ui_uploads')
     if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
     return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
@@ -732,6 +741,18 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
 type Attachment = { id:number; name:string; bytes:number; mime:string; user_id:number; references:string[] }
 const [pickImage,publishNote,references]=language==='zh-Hans'?['选择图片','保存后图片将公开展示，解除所有引用后停止公开。','引用位置']:language==='zh-Hant'?['選擇圖片','儲存後圖片將公開顯示，解除所有引用後停止公開。','引用位置']:['Choose image','Saving publishes the image until the last reference is removed.','Used by']
 
+function useUploadPolicy(enabled:boolean,images=false){
+    const [policy,setPolicy]=useState<{extensions:string[];max_kib:number}>()
+    useEffect(()=>{
+        if(!enabled)return
+        let active=true
+        request<{extensions:string[];max_kib:number}>('media/policy').then(({data})=>{if(active)setPolicy(data)}).catch(()=>{if(active)setPolicy(undefined)})
+        return ()=>{active=false}
+    },[enabled])
+    const accept=policy?.extensions.filter(e=>!images||e!=='pdf').map(e=>'.'+e).join(',')
+    const hint=policy?`${accept} · ≤ ${policy.max_kib} KiB`:''
+    return {accept,hint,check:(file:File)=>{if(policy&&file.size>policy.max_kib*1024)throw new Error(hint)}}
+}
 function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;onChange?:(v:string)=>void;abilities:string[];editable:boolean;id?:string}){
     const [open,setOpen]=useState(false)
     const [search,setSearch]=useState('')
@@ -740,6 +761,7 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     const [error,setError]=useState('')
     const [busy,setBusy]=useState(false)
     const input=useRef<HTMLInputElement>(null)
+    const uploadPolicy=useUploadPolicy(open&&abilities.includes('admin.media.upload'),true)
     const canView=abilities.includes('admin.media.view')
     const key=/^media:([1-9]\d*)$/.exec(value)?.[1]
     useEffect(()=>{
@@ -755,7 +777,7 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     async function upload(file:File){
         setBusy(true);setError('')
         try{
-            if(file.size>5*1024*1024)throw new Error(notice.limit)
+            uploadPolicy.check(file)
             const data=new FormData();data.append('file',file)
             choose((await request<{id:number}>('media','POST',data)).data.id)
         }catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -767,7 +789,7 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
     </Space>
     <Drawer open={open} title={pickImage} onClose={()=>setOpen(false)} closable={!busy}>
         <Space wrap><Input.Search allowClear placeholder={moduleText.file} onSearch={s=>{setPage(1);setSearch(s)}}/>
-            {abilities.includes('admin.media.upload')&&<><input hidden type="file" ref={input} accept=".png,.webp,.jpg,.jpeg" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void upload(f)}}/><Button loading={busy} onClick={()=>input.current?.click()}>{moduleText.uploadFile}</Button></>}
+            {abilities.includes('admin.media.upload')&&<><input hidden type="file" ref={input} accept={uploadPolicy.accept} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void upload(f)}}/><Button disabled={!uploadPolicy.accept} loading={busy} onClick={()=>input.current?.click()}>{moduleText.uploadFile}</Button><small>{uploadPolicy.hint}</small></>}
         </Space>
         {error&&<Alert type="error" title={error}/>}
         <Table<Attachment> rowKey="id" showHeader={false} loading={!result&&!error} dataSource={result?.data} pagination={{current:page,total:result?.meta?.total,pageSize:20,showSizeChanger:false,onChange:setPage,simple:true}} columns={[
@@ -777,6 +799,7 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
 }
 
 function Media({abilities}:{abilities:string[]}) {
+    const uploadPolicy=useUploadPolicy(abilities.includes('admin.media.upload'))
     const table = useRef<ActionType>(null)
     const picker = useRef<HTMLInputElement>(null)
     const [busy,setBusy] = useState(false)
@@ -788,7 +811,7 @@ function Media({abilities}:{abilities:string[]}) {
                 await request(`media/${file}`, 'DELETE')
                 message.success(rowText.success)
             } else {
-                if (file.size > 5 * 1024 * 1024) throw new Error(notice.limit)
+                uploadPolicy.check(file)
                 const data = new FormData()
                 data.append('file',file)
                 await request('media','POST',data)
@@ -806,12 +829,13 @@ function Media({abilities}:{abilities:string[]}) {
             const result = await request<Attachment[]>(`media?page=${current ?? 1}`)
             return {data:result.data,total:result.meta?.total,success:true}
         }} toolBarRender={() => abilities.includes('admin.media.upload') ? [
-            <input hidden key="file" type="file" ref={picker} accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={e => {
+            <input hidden key="file" type="file" ref={picker} accept={uploadPolicy.accept} onChange={e => {
                 const file = e.target.files?.[0]
                 e.target.value = ''
                 if (file) mutate(file)
             }}/>,
-            <Button key="upload" type="primary" loading={busy} onClick={() => picker.current?.click()}>{moduleText.uploadFile}</Button>
+            <small key="policy">{uploadPolicy.hint}</small>,
+            <Button key="upload" disabled={!uploadPolicy.accept} type="primary" loading={busy} onClick={() => picker.current?.click()}>{moduleText.uploadFile}</Button>
         ] : []} columns={[
             {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
             {title:moduleText.type,dataIndex:'mime'}, {title:moduleText.bytes,dataIndex:'bytes'}, {title:moduleText.uploader,dataIndex:'user_id'},
@@ -1099,7 +1123,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
             {prefs.tabs==='1'&&<div className="page-tabs">{menus && user !== undefined && <PageTabs menus={navigation} user={user} resource={resource} navigate={navigate} refresh={refreshPage} forget={key=>pages.current.delete(key)}/>}</div>}
             <main key={`${resource}:${revision}`} className="page-body" aria-label={current?.label??text.home}>
             {error ? <Alert type="error" title={error}/> : resource.startsWith('@page-') ? !abilities||target!==undefined ? <Skeleton active/> : slot ? <PageFrame page={slot} link={pageUrl}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
-                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
+                resource === 'notifications' ? <Inbox refresh={refreshInbox}/> : resource === 'media' && abilities ? <Media abilities={abilities}/> : resource === '@uploads' ? <Settings uploads/> : resource === '@security' ? <Settings security/> : resource === '@website' ? <Settings website abilities={abilities}/> : resource === 'settings' ? <Settings abilities={abilities}/> : ['audit','@logins','@recent'].includes(resource) && user!==undefined && abilities ?
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation} user={user} resource={resource}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor key={JSON.stringify(menus)} request={request} menus={menus.filter(item=>!item.personal)} reload={loadMenus}/> : <Spin/> :
                 ['organization','@companies','@positions','@assignments'].includes(resource) && abilities ? <Organization initial={resource==='@companies'?'companies':resource==='@positions'?'positions':resource==='@assignments'?'users':'departments'} request={request} navigate={navigate}/> :

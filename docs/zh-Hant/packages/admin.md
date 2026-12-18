@@ -211,7 +211,11 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 升級後執行 `./artisan migrate` 建立 `admin_media`，使用 `./artisan admin:user 1` 同步內建管理員權限，將 `1` 換成實際管理員編號。附件寫入 `local` 磁碟，預設位於 `storage/app/private/admin/media`。請保持此目錄私有，多副本部署需共用此目錄。
 
-授予 `admin.media.view` 後，可用 `GET /media?page=1` 每頁列出 20 筆附件，用 `GET /media/{id}` 下載。`admin.media.upload` 允許向 `POST /media` 提交 `multipart/form-data` 的 `file` 欄位，支援不超過 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功傳回 201 和 `data.id`。`admin.media.delete` 允許呼叫 `DELETE /media/{id}`，成功傳回 204。預設只能操作自己的附件，另授予 `admin.media.manage_all` 可跨帳號操作。
+授予 `admin.media.view` 後，可用 `GET /media?page=1` 每頁列出 20 筆附件，用 `GET /media/{id}` 下載。`admin.media.upload` 允許向 `POST /media` 提交 `multipart/form-data` 的 `file` 欄位，預設支援不超過 5 MiB 的 JPEG、PNG、WebP 和 PDF，成功傳回 201 和 `data.id`。`admin.media.delete` 允許呼叫 `DELETE /media/{id}`，成功傳回 204。預設只能操作自己的附件，另授予 `admin.media.manage_all` 可跨帳號操作。
+
+「上傳與儲存」只管理 `local` 私有磁碟的新附件。`GET /settings/ui_uploads` 需要 `admin.settings.ui_uploads.view`。測試、儲存和還原還需 `admin.settings.ui_uploads.update`。以完整 `original` 與 `values`（例如 `{"directory":"news","max_kib":1024,"pdf":false}`）呼叫 `POST /settings/ui_uploads/test`。測試寫入、讀取並刪除暫存檔，成功回傳 204，不儲存草稿。以相同請求內容 `PATCH /settings/ui_uploads` 儲存；儲存及還原時都會重新測試，失敗回傳 503 並保留舊設定。
+
+目錄名稱限 1～48 位英文字母、數字、短橫線或底線。檔案寫入 `admin/{directory}/{user}`，不移動歷史檔案。上限為 1～5120 KiB，`jpeg`、`png`、`webp`、`pdf` 至少啟用一種。具有上傳權限的用戶端用 `GET /media/policy` 取得 `extensions` 與 `max_kib`。
 
 ## 應用程式設定 {#settings}
 

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S04 私有盘上传策略
+
+`ui_uploads` 管理 `local` 私有目录、1～5120 KiB 上限和 JPEG、PNG、WebP、PDF 开关。设置页可显式测试，保存及恢复前复用同一写入、内容回读和删除检查。媒体库与选图器使用 `GET /media/policy`，上传仍由服务端验证内容和扩展名。历史附件沿用已存路径。未覆盖 S3、多磁盘切换、凭据管理及外部驱动故障。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 和 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。覆盖非法目录、无可用格式、目录被文件占用时测试和保存 503 且原配置不变、探针清理、旧快照 409、停用 PNG 和超限 422、新目录实际写入、恢复后下载、审计、撤权 403。两包全特性 34 通过 3 忽略，严格 Clippy、格式、前端构建和三语内容检查通过。18889 独立数据库与私有盘 1440px 测试及保存、390px 恢复、作者 403 通过。18888 备份部署 `app-BT27StHK.js`，33 张表逐行一致，权限表只为管理员增加两项 `ui_uploads` 权限。
+
 ## 2026-12-19 S03 后台密码与内置登录限流
 
 `ui_security` 独立查看、更新授权，保存前展示影响，支持原值冲突检查、重置和审计。密码最少 12～32 字符，上限仍为 72 字节；用于后台创建成员、个人内置改密和 Artisan 新建管理员，不修改现有密码。内置 Guard 按账号和 IP 限制 60～900 秒内 2～5 次失败，保留原路由限流和宿主接管。尚未覆盖前台注册、验证码、登录标识动态变更、会话期限、维护模式和跨主机限流。
