@@ -4,6 +4,8 @@
 
 ## 重新评审草案
 
+**本轮评审入口：[Admin 产品规格与交付计划](admin-product.md)。** 已将下方 20 个模块整理为七项书面设计：[安装范围](admin-product.md#scope)、[三级菜单](admin-product.md#menu)、[整体界面](admin-product.md#ui)、[逐页规格](admin-product.md#pages)、[开发者框架](admin-product.md#framework)、[技术与接口](admin-product.md#api)、[阶段与验收](admin-product.md#acceptance)。按页号讨论，按原 ADMIN 编号追踪承诺。以下分析与历史计划供对照；新方案待评审，未恢复开发。
+
 ### 产品差距分析（2026-12-18）
 
 **用户反馈**：当前 Admin 与预先沟通的产品差距过大，需要重新梳理开发计划。以下五点是对偏差原因的分析，后面的 20 个模块和 7 个评审步骤是讨论建议，尚未定稿。记录分析不代表恢复开发或定时任务。
