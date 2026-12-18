@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 恢复令牌换主与排序规则
+
+macOS、Rust 1.100.0。`openrust-framework --test workflow_store database_resume_does_not_follow_a_reassigned_token` 在 SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项。查询监听器把旧投递停在首次读出令牌与开启事务之间，另一独立连接取消旧运行并将同名令牌分配给新运行。旧投递返回 `NotFound`，新收件箱仍在等第一个值，随后接收正确的新值。MySQL 夹具明确指定 `utf8mb4_unicode_ci`，数据库认为大小写和尾部空格变体相等，但工作流拒绝查找与投递，冲突声明回滚，不留下新运行。SQLite 与 PostgreSQL 一并验证拼写变体拒绝。
+
+内存和三库均验证等待编号 0 被拒绝且不改变等待状态。默认 SQLite 完整 `workflow_store` 目标 22 项通过、2 项独立进程夹具忽略（由相应父测试启动）。
+
 ## 2026-12-18 租约冲突后重试前的排期变化
 
 `cargo test --locked -p openrust-framework --lib workflow::advance::unit_tests` 通过 3 项。内存仓储返回 `Advanced::Held` 后，将原排期延后 1 纳秒。旧通知不再入队，新排期和即时通知均尝试派发并返回预设的 `UnknownConnection`。取消后两类通知均停止，步骤记录为空。

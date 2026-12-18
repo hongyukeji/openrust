@@ -2698,6 +2698,8 @@ async fn memory_store_preserves_workflow_journal_and_token_ownership() {
         other => panic!("unexpected claim: {other:?}"),
     };
     assert!(held);
+    assert!(store.wait(id, &lease, "token", 0).await.is_err());
+    assert_eq!(store.waiting("token").await.unwrap(), None);
     let mut entry = Entry::pending(Kind::Step, "step", now);
     entry.status = EntryStatus::Completed;
     entry.tries = 1;
@@ -2762,6 +2764,152 @@ async fn memory_store_preserves_workflow_journal_and_token_ownership() {
         store.list(Filter::new(1)).await.unwrap()[0].status,
         Status::Completed
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn database_resume_does_not_follow_a_reassigned_token() {
+    use openrust::{
+        config::workflow::DatabaseStore as Settings,
+        database::{Db, migrations::MigrationEntry},
+        workflow::store::DatabaseStore,
+    };
+    use std::sync::{Mutex, mpsc};
+
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut config = workflow_worker_config(root, env)?;
+                let connections = &mut config.get_mut("database").unwrap()["connections"];
+                connections["successor"] = connections["test"].clone();
+                Ok(config)
+            })
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let original_connection = Db::connection(None).unwrap();
+            let successor_connection = Db::connection(Some("successor")).unwrap();
+            let folded_tokens = original_connection.get_driver_name() == "mysql";
+            if folded_tokens {
+                original_connection
+                    .unprepared(
+                        "ALTER TABLE workflow_worker_workflow_waits MODIFY token VARCHAR(255) \
+                         CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL",
+                    )
+                    .await
+                    .unwrap();
+            }
+            let original =
+                DatabaseStore::new(original_connection.clone(), Settings::new()).unwrap();
+            let successor = DatabaseStore::new(successor_connection, Settings::new()).unwrap();
+            let now = Timestamp::now();
+            let old_id = RunId::generate();
+            let new_id = RunId::generate();
+            let token = "Handoff";
+            let mut old = run(old_id, now);
+            old.tokens.push(token.into());
+            assert_eq!(original.create(old).await.unwrap(), Created::Saved);
+            let Claim::Claimed { lease, .. } = original
+                .claim(old_id, Duration::from_secs(30))
+                .await
+                .unwrap()
+            else {
+                panic!("旧运行未领取");
+            };
+            assert!(original.wait(old_id, &lease, token, 0).await.is_err());
+            assert_eq!(original.waiting(token).await.unwrap(), None);
+            assert_eq!(
+                original.wait(old_id, &lease, token, 1).await.unwrap(),
+                Waited::Waiting
+            );
+            for variant in ["handoff", "Handoff "] {
+                if folded_tokens {
+                    assert!(
+                        original_connection
+                            .table("workflow_waits")
+                            .r#where("token", "=", variant)
+                            .exists()
+                            .await
+                            .unwrap()
+                    );
+                    let mut collision = run(new_id, now);
+                    collision.tokens.push(variant.into());
+                    assert!(original.create(collision).await.is_err());
+                    assert!(original.find(new_id).await.unwrap().is_none());
+                }
+                assert_eq!(original.waiting(variant).await.unwrap(), None);
+                assert_eq!(
+                    original.resume(variant, "false".into()).await.unwrap(),
+                    Delivery::NotFound
+                );
+            }
+
+            let (selected, selection) = tokio::sync::oneshot::channel();
+            let selected = Mutex::new(Some(selected));
+            let (proceed, paused) = mpsc::channel();
+            let paused = Mutex::new(paused);
+            original_connection.listen(move |query| {
+                if query.sql.starts_with("select")
+                    && query.sql.contains("workflow_waits")
+                    && let Some(selected) = selected.lock().unwrap().take()
+                {
+                    selected.send(()).unwrap();
+                    paused
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(10))
+                        .unwrap();
+                }
+            });
+            let delivery =
+                tokio::spawn(async move { original.resume(token, "false".into()).await });
+            tokio::time::timeout(Duration::from_secs(10), selection)
+                .await
+                .unwrap()
+                .unwrap();
+
+            assert!(successor.cancel(old_id, None, now).await.unwrap());
+            let mut next = run(new_id, now);
+            next.tokens.push(token.into());
+            assert_eq!(successor.create(next).await.unwrap(), Created::Saved);
+            let Claim::Claimed { lease, .. } = successor
+                .claim(new_id, Duration::from_secs(30))
+                .await
+                .unwrap()
+            else {
+                panic!("新运行未领取");
+            };
+            assert_eq!(
+                successor.wait(new_id, &lease, token, 1).await.unwrap(),
+                Waited::Waiting
+            );
+            proceed.send(()).unwrap();
+            assert_eq!(delivery.await.unwrap().unwrap(), Delivery::NotFound);
+            assert_eq!(
+                successor.wait(new_id, &lease, token, 1).await.unwrap(),
+                Waited::Waiting
+            );
+            assert_eq!(
+                successor.resume(token, "true".into()).await.unwrap(),
+                Delivery::Due(new_id)
+            );
+            assert_eq!(
+                successor.wait(new_id, &lease, token, 1).await.unwrap(),
+                Waited::Value("true".into())
+            );
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]
