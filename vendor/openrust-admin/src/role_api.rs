@@ -12,6 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn routes(router: &mut Router) {
     router
+        .get("/roles/members", directory)
+        .name("admin.api.roles.directory")
+        .can("admin.users.manage", &[]);
+    router
         .get("/assignable-roles", assignable)
         .name("admin.api.roles.assignable")
         .can("admin.users.manage", &[]);
@@ -81,8 +85,20 @@ fn members<const CANDIDATES: bool>(
 
 pub(super) async fn user_page(
     request: &mut Request,
-    mut query: openrust::database::query::Builder<'_>,
+    query: openrust::database::query::Builder<'_>,
 ) -> Result<Response, HttpError> {
+    let (users, meta) = page_users(request, query).await?;
+    let items: Vec<_> = users
+        .into_iter()
+        .map(|(id, name)| json!({"id":id,"name":name}))
+        .collect();
+    Response::json(StatusCode::OK, ApiResult::success(items).with_meta(meta))
+}
+
+async fn page_users(
+    request: &mut Request,
+    mut query: openrust::database::query::Builder<'_>,
+) -> Result<(Vec<(i64, String)>, openrust::http::PageMeta), HttpError> {
     let page = match request.query(Some("page"))? {
         None => 1,
         Some(value) => value
@@ -112,17 +128,17 @@ pub(super) async fn user_page(
         .await?;
     let mut users = Vec::new();
     for row in rows {
-        users.push(json!({"id":row.try_get::<i64>("id")?,"name":row.try_get::<String>("name")?}));
+        users.push((row.try_get::<i64>("id")?, row.try_get::<String>("name")?));
     }
-    Response::json(
-        StatusCode::OK,
-        ApiResult::success(users).with_meta(openrust::http::PageMeta {
+    Ok((
+        users,
+        openrust::http::PageMeta {
             page,
             per_page: 20,
             total,
             total_pages: total.div_ceil(20),
-        }),
-    )
+        },
+    ))
 }
 
 pub(super) fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
@@ -135,31 +151,85 @@ pub(super) fn id(request: &Request, key: &str) -> Result<i64, HttpError> {
 
 fn assignable(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let allowed = abilities(request).await?;
-        let mut excluded = BTreeSet::new();
-        for row in Db::table("admin_role_permissions")?
-            .select(["role_id", "ability"])
-            .get_rows()
+        let roles = assignable_roles(request).await?;
+        Response::json(StatusCode::OK, ApiResult::success(role_items(&roles)))
+    })
+}
+
+fn role_items(roles: &BTreeMap<i64, String>) -> Vec<serde_json::Value> {
+    roles
+        .iter()
+        .map(|(id, name)| json!({"id":id,"name":name}))
+        .collect()
+}
+
+async fn assignable_roles(request: &mut Request) -> Result<BTreeMap<i64, String>, HttpError> {
+    let allowed = abilities(request).await?;
+    let mut excluded = BTreeSet::new();
+    for row in Db::table("admin_role_permissions")?
+        .select(["role_id", "ability"])
+        .get_rows()
+        .await?
+    {
+        if !allowed.contains(&row.try_get::<String>("ability")?) {
+            excluded.insert(row.try_get::<i64>("role_id")?);
+        }
+    }
+    let mut roles = BTreeMap::new();
+    for row in Db::table("admin_roles")?
+        .select(["id", "name"])
+        .order_by_column("id", "asc")
+        .get_rows()
+        .await?
+    {
+        let id = row.try_get::<i64>("id")?;
+        let name = row.try_get::<String>("name")?;
+        if name != "administrator" && !excluded.contains(&id) {
+            roles.insert(id, name);
+        }
+    }
+    Ok(roles)
+}
+
+fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let actor = openrust::auth::user_id(request)
             .await?
-        {
-            if !allowed.contains(&row.try_get::<String>("ability")?) {
-                excluded.insert(row.try_get::<i64>("role_id")?);
+            .and_then(|id| id.0.as_i64())
+            .ok_or_else(openrust::auth::unauthenticated)?;
+        let roles = assignable_roles(request).await?;
+        let (users, meta) = page_users(
+            request,
+            Db::table("users")?.r#where("users.id", "<>", actor),
+        )
+        .await?;
+        // 只批量读取当前页关系，隐藏无权分配的角色，写入时仍由 assign 在事务内复核。
+        let mut grants: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+        if !users.is_empty() && !roles.is_empty() {
+            for row in Db::table("admin_role_users")?
+                .select(["user_id", "role_id"])
+                .where_in(
+                    "user_id",
+                    users.iter().map(|(id, _)| (*id).into()).collect(),
+                )
+                .order_by_column("role_id", "asc")
+                .get_rows()
+                .await?
+            {
+                let role = row.try_get::<i64>("role_id")?;
+                if roles.contains_key(&role) {
+                    grants
+                        .entry(row.try_get::<i64>("user_id")?)
+                        .or_default()
+                        .push(role);
+                }
             }
         }
-        let mut roles = Vec::new();
-        for row in Db::table("admin_roles")?
-            .select(["id", "name"])
-            .order_by_column("id", "asc")
-            .get_rows()
-            .await?
-        {
-            let id = row.try_get::<i64>("id")?;
-            let name = row.try_get::<String>("name")?;
-            if name != "administrator" && !excluded.contains(&id) {
-                roles.push(json!({"id":id,"name":name}));
-            }
-        }
-        Response::json(StatusCode::OK, ApiResult::success(roles))
+        let items: Vec<_> = users.into_iter().map(|(id,name)|json!({"id":id,"name":name,"role_ids":grants.remove(&id).unwrap_or_default()})).collect();
+        Response::json(
+            StatusCode::OK,
+            ApiResult::success(json!({"items":items,"roles":role_items(&roles)})).with_meta(meta),
+        )
     })
 }
 

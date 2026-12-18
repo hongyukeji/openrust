@@ -657,6 +657,69 @@ async fn host_profile_management_disables_direct_updates() {
 }
 
 #[tokio::test]
+async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
+    let mut app = application().await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement("INSERT INTO users(id,email,password) SELECT 2,'manager@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    db.statement("INSERT INTO users(id,email,password) SELECT 3,'member@example.test',password FROM users WHERE id=1",&[]).await.unwrap();
+    let admin = Client::login(&mut app, "admin@example.test").await;
+    for (name, abilities) in [
+        ("成员专员", json!(["admin.access", "admin.users.manage"])),
+        ("准入", json!(["admin.access"])),
+        ("报表", json!(["report.view_any"])),
+    ] {
+        app.call(admin.request("POST", "roles", json!({"name":name,"abilities":abilities})))
+            .await
+            .unwrap()
+            .assert_status(201);
+    }
+    for path in ["roles/2/users/2", "roles/3/users/3", "roles/4/users/3"] {
+        app.call(admin.request("PUT", path, json!({})))
+            .await
+            .unwrap()
+            .assert_status(204);
+    }
+    let manager = Client::login(&mut app, "manager@example.test").await;
+    let directory = app
+        .call(manager.request("GET", "roles/members", json!({})))
+        .await
+        .unwrap();
+    directory
+        .assert_ok()
+        .assert_json_path(
+            "data.roles",
+            json!([{"id":2,"name":"成员专员"},{"id":3,"name":"准入"}]),
+        )
+        .assert_json_path("data.items.0.role_ids", json!([]))
+        .assert_json_path("data.items.1.id", 3)
+        .assert_json_path("data.items.1.role_ids", json!([3]));
+    app.call(admin.request(
+        "PUT",
+        "roles/3",
+        json!({"name":"准入","abilities":["admin.access","report.view_any"]}),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    for method in ["PUT", "DELETE"] {
+        app.call(manager.request(method, "roles/3/users/3", json!({})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
+    app.call(admin.request("GET", "roles/members?search=3", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items.0.role_ids", json!([3, 4]));
+}
+
+#[tokio::test]
 async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
     let mut app = application().await;
     let db = app
@@ -726,6 +789,26 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .assert_status(409);
     let reader = Client::login(&mut app, "reader@example.test").await;
     let profile = "me/profile";
+    app.call(reader.request("GET", "roles/members", json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    app.call(admin.request("GET", "roles/members?search=2", json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.roles", json!([{"id":2,"name":"读者"}]))
+        .assert_json_path("data.items", json!([{"id":2,"name":"用户","role_ids":[2]}]))
+        .assert_json_path("meta.total", 1);
+    app.call(admin.request("GET", "roles/members?page=2", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items", json!([]))
+        .assert_json_path("meta.total", 1);
+    app.call(admin.request("GET", "roles/members?page=0", json!({})))
+        .await
+        .unwrap()
+        .assert_status(422);
     app.call(reader.request("GET",profile,json!({}))).await.unwrap().assert_ok().assert_json_path("data",json!({"id":2,"name":"用户","email":"reader@example.test","roles":["读者"],"editable":true}));
     for body in [
         json!({"id":1,"name":"冒名"}),
@@ -867,6 +950,10 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .await
         .unwrap()
         .assert_status(204);
+    app.call(admin.request("GET", "roles/members", json!({})))
+        .await
+        .unwrap()
+        .assert_json_path("data.items.0.role_ids", json!([]));
     app.call(reader.request("GET", "me", json!({})))
         .await
         .unwrap()

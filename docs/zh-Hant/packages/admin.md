@@ -37,6 +37,10 @@ cargo build --locked
 
 ## 角色與選單 {#roles}
 
+在「成員管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。
+
+`GET /roles/members?search=10&page=1` 需要 `admin.users.manage`。`data.roles` 是可指派角色，`data.items` 每頁最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 傳送 `PUT` 新增角色，傳送 `DELETE` 移除角色。每次操作重新檢查授權，成功回傳 204。移除使用者最後一個授予 `admin.access` 的角色後，舊頁面再次請求受保護的介面也會收到 403。
+
 在角色管理頁建立角色，為需要登入後台的使用者選取 `admin.access`，再勾選需要的資源權限。開啟成員抽屜，依姓名或使用者編號搜尋，核對編號後確認加入。移除成員後，下次請求會重新檢查權限。移除所有成員後才能刪除角色。內建管理員角色由命令管理。
 
 `GET /roles/{role}/candidates` 傳回可加入的使用者編號和姓名，排除自己與現有成員。此介面和 `GET /roles/{role}/users` 皆相對於管理 API 前綴，需要 `admin.users.manage`，支援 `page` 和 `search`。每頁 20 筆，數字精確比對編號，其他輸入依姓名搜尋。

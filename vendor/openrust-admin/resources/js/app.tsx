@@ -8,7 +8,7 @@ import { Skeleton, Avatar, Dropdown, Grid, Image, Segmented, Alert, App, Breadcr
 import { loginLabel, notice, moduleText, directoryText as directoryLabels, sections, language, locale, menuLabel, rowText, sheetText, text } from './languages'
 import { ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components'
 import './app.css'
-import { Grants, Roles, type PermissionLabels } from './roles'
+import { Grants, MemberDirectory, Roles, type PermissionLabels } from './roles'
 import { Organization } from './organization'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
@@ -21,7 +21,8 @@ type Schema = {
 type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
-const resource = root.dataset.resource!
+const resource = root.dataset.resource === 'roles' && new URLSearchParams(location.search).get('tab') === 'members'
+    ? '@members' : root.dataset.resource!
 type Session = { allowed: boolean; authenticated: boolean; csrf_token: string; login?: string; login_fields?: string[]; challenge?: string }
 let csrf = ''
 
@@ -398,7 +399,9 @@ const adminHome = resource ? currentPath.slice(0, currentPath.lastIndexOf('/')) 
 const homeTab = '@home'
 const localeQuery = root.dataset.localeKey && root.dataset.locale
     ? '?' + new URLSearchParams([[root.dataset.localeKey,root.dataset.locale]]) : ''
-const pageUrl = (key: string) => (key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome) + localeQuery
+const pageUrl = (key: string) => key === '@members'
+    ? `${adminHome}/roles${localeQuery}${localeQuery?'&':'?'}tab=members`
+    : (key ? `${adminHome}/${encodeURIComponent(key)}` : adminHome) + localeQuery
 
 function PageTabs({ menus, user }: { menus: MenuItem[]; user: number }) {
     const storage = `openrust.admin.tabs.${adminHome}.${user}`
@@ -687,9 +690,14 @@ function Dashboard() {
     useEffect(() => {
         loadMenus().catch(e => setError(e.message))
         request<{id:number; abilities:string[];permission_labels:PermissionLabels}>('me').then(({data}) => {setUser(data.id); setAbilities(data.abilities);setMetadata(data.permission_labels??{})}).catch(e => setError(e.message))
-        if (resource && !['roles','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
+        if (resource && !['roles','@members','menus','audit','settings','media','notifications','organization'].includes(resource)) request<Schema | CustomPage>(`schemas/${resource}`).then(r => setSchema(r.data)).catch(e => setError(e.message))
     }, [])
-    const navigation = (menus ?? []).map(item => ({...item,label:menuLabel(item.resource,item.label)}))
+    const navigation = (menus ?? []).flatMap(item => {
+        const link={...item,label:menuLabel(item.resource,item.label)}
+        if(item.resource!=='roles' || !abilities?.includes('admin.users.manage'))return [link]
+        const members={...link,resource:'@members',label:sections.members}
+        return abilities.includes('admin.roles.manage') ? [link,members] : [members]
+    })
     const current = navigation.find(item => item.resource === resource)
     const link = (item: MenuItem) => ({ key:item.resource,icon:<Icon name={item.resource}/>, label:<a href={pageUrl(item.resource)}>{item.label}</a> })
     const groups = new Map<string, ReturnType<typeof link>[]>()
@@ -730,6 +738,7 @@ function Dashboard() {
                 abilities.includes('admin.audit.view') ? <AuditLog menus={navigation}/> : <Alert type="warning" title={directoryLabels.noAccess}/> : resource === 'menus' && abilities ?
                 !abilities.includes('admin.menus.manage') ? <Alert type="warning" title={directoryLabels.noAccess}/> : menus?.length ? <MenuEditor menus={menus} reload={loadMenus}/> : <Spin/> :
                 resource === 'organization' && abilities ? <Organization request={request}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 schema && 'blocks' in schema ? <PageContent {...schema}/> : schema ? <ResourceTable schema={schema}/> : resource ? <Spin/> :
                 menus ? <Overview name={profile?.name??''} request={request} link={pageUrl} navigation={navigation} unread={inbox.items} total={inbox.total} reload={refreshInbox}/> : <Skeleton active/>}

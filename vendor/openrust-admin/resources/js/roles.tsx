@@ -1,7 +1,8 @@
-import { directoryText as directoryLabels, moduleText, rowText, sections, sheetText } from './languages'
+import { directoryText as directoryLabels, language, moduleText, rowText, sections, sheetText, text } from './languages'
 import { ui } from './workspace'
-import { useRef, useState } from 'react'
-import { Alert, App, Button, Checkbox, Drawer, Form, Input, Popconfirm, Segmented, Space, Tag } from 'antd'
+import { useEffect, useState, useRef } from 'react'
+import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Space, Table, Tag } from 'antd'
+import { ReloadOutlined, UserOutlined } from '@ant-design/icons'
 import { ProTable, type ActionType } from '@ant-design/pro-components'
 
 type Role = { id: number; name: string; abilities: string[] }
@@ -90,6 +91,74 @@ export function Roles({ abilities, request, metadata }: { abilities: string[]; r
             {members && <Members role={members} request={request}/>}
         </Drawer>
     </>
+}
+
+const assignableLabels:Record<typeof language,string> = {
+    'zh-Hans':'可分配角色','zh-Hant':'可指派角色',en:'Assignable roles',ja:'割り当て可能なロール',ko:'할당 가능한 역할',
+    fr:'Rôles attribuables',de:'Zuweisbare Rollen',es:'Roles asignables',pt:'Funções atribuíveis',it:'Ruoli assegnabili',
+    ru:'Доступные для назначения роли',ar:'الأدوار القابلة للتعيين',hi:'असाइन करने योग्य भूमिकाएँ',id:'Peran yang dapat ditetapkan',
+    vi:'Vai trò có thể gán',th:'บทบาทที่กำหนดได้',tr:'Atanabilir roller',nl:'Toewijsbare rollen',
+}
+type Member = User & {role_ids:number[]}
+type Directory = {items:Member[]; roles:Pick<Role,'id'|'name'>[]}
+
+export function MemberDirectory({request}:{request:Request}) {
+    const {message}=App.useApp()
+    const [query,setQuery]=useState({page:1,search:''})
+    const [result,setResult]=useState<Directory & {total:number}>()
+    const [error,setError]=useState('')
+    const [selected,setSelected]=useState<number>()
+    const [saving,setSaving]=useState(false)
+    const loading=!result&&!error
+    const user=result?.items.find(item=>item.id===selected)
+    const reload=()=>setQuery(q=>({...q}))
+    useEffect(()=>{
+        let active=true
+        setResult(undefined);setError('')
+        const params=new URLSearchParams({page:String(query.page)})
+        if(query.search)params.set('search',query.search)
+        request<Directory>(`roles/members?${params}`).then(({data,meta})=>{
+            if(active)setResult({...data,total:meta?.total??0})
+        }).catch(e=>{if(active){setError(e.message);setSelected(undefined)}})
+        return ()=>{active=false}
+    },[query,request])
+    async function change(id:number,role:number,remove:boolean){
+        setSaving(true)
+        try {
+            await request(`roles/${role}/users/${id}`,remove?'DELETE':'PUT',{})
+            message.success(rowText.success)
+        } catch(e){message.error((e as Error).message)}
+        finally {setSaving(false);reload()}
+    }
+    const title=assignableLabels[language]
+    return <Card>
+        <div className="member-tools">
+            <Input.Search allowClear aria-label={directoryLabels.lookup} placeholder={directoryLabels.lookup} onSearch={v=>setQuery({page:1,search:v.trim()})}/>
+            <Button aria-label={text.refresh} icon={<ReloadOutlined/>} onClick={reload} loading={loading}/>
+        </div>
+        {error?<Alert type="error" title={error} action={<Button onClick={reload}>{text.retry}</Button>}/>:
+        <Table<Member> rowKey="id" dataSource={result?.items} loading={loading}
+            pagination={{current:query.page,pageSize:20,total:result?.total,showSizeChanger:false,hideOnSinglePage:true,onChange:page=>setQuery({...query,page})}}
+            columns={[
+                {title:directoryLabels.user,render:(_,row)=><div className="member-name"><Avatar icon={<UserOutlined/>}/><div>{row.name}<small>ID {row.id}</small></div></div>},
+                {title,render:(_,row)=>row.role_ids.length ? <Space wrap size={[2,4]}>{result?.roles.filter(r=>row.role_ids.includes(r.id)).map(r=><Tag color="processing" key={r.id}>{r.name}</Tag>)}</Space>:'—'},
+                {title:rowText.actions,width:80,render:(_,row)=><Button type="link" onClick={()=>setSelected(row.id)}>{rowText.edit}</Button>},
+            ]}/>}
+        <Drawer open={selected!==undefined} title={title} onClose={()=>setSelected(undefined)} loading={loading} destroyOnHidden>
+            {user&&<><div className="account-header"><Avatar size={46} icon={<UserOutlined/>}/><div><strong>{user.name}</strong><small>ID {user.id}</small></div></div>
+            {!result?.roles.length&&<Empty/>}
+            {result?.roles.map(role=>{
+                const assigned=user.role_ids.includes(role.id)
+                const action=assigned?directoryLabels.detach:directoryLabels.add
+                return <div className="member-role" key={role.id}>
+                    <span>{role.name}</span>
+                    <Popconfirm title={`${action} · ${role.name}`} description={`${user.name} · ID ${user.id}`} okButtonProps={{danger:assigned}} onConfirm={()=>change(user.id,role.id,assigned)}>
+                        <Button disabled={saving} type={assigned?'default':'primary'} danger={assigned}>{action}</Button>
+                    </Popconfirm>
+                </div>
+            })}</>}
+        </Drawer>
+    </Card>
 }
 
 function Members({ role, request }: { role: Role; request: Request }) {

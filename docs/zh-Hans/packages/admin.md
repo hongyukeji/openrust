@@ -37,6 +37,10 @@ cargo build --locked
 
 ## 角色与菜单 {#roles}
 
+在“成员管理”中按姓名或用户编号查找账号，点击“编辑”逐项添加或移除角色。入口沿用角色菜单的分组，直达地址是 `/admin/roles?tab=members`。列表显示除自己外的宿主用户，包括还没有后台角色的用户。只显示你有权分配的角色，空白不代表对方没有其他权限。
+
+`GET /roles/members?search=10&page=1` 要求 `admin.users.manage`。`data.roles` 是可分配角色，`data.items` 每页最多 20 人，包含 `id`、`name` 和 `role_ids`。向 `/roles/{role}/users/{user}` 发送 `PUT` 添加角色，发送 `DELETE` 移除角色。每次操作重新检查授权，成功返回 204。移除用户最后一个授予 `admin.access` 的角色后，旧页面再次请求受保护接口也会收到 403。
+
 在角色管理页创建角色，为需要登录后台的用户选择 `admin.access`，然后按需勾选资源权限。打开成员抽屉，在“添加成员”中按姓名或用户编号搜索，核对编号后确认添加。在“已有成员”中移除成员后，下次请求重新检查权限。移除全部成员后才能删除角色。内置管理员角色由命令管理。
 
 `GET /roles/{role}/candidates` 返回可添加用户的编号和姓名，排除自己和已有成员。该接口和 `GET /roles/{role}/users` 均相对于管理 API 前缀，要求 `admin.users.manage`，支持 `page` 和 `search`。每页 20 条，数字按编号精确匹配，其他输入按姓名搜索。

@@ -43,7 +43,7 @@ export function Mark() {
     </svg>
 }
 
-const icons:Record<string,typeof DashboardOutlined> = {'':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
+const icons:Record<string,typeof DashboardOutlined> = {'':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,'@members':SolutionOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
 export function Icon({name}:{name:string}) {
     const Glyph = icons[name] ?? AppstoreOutlined
     return <Glyph/>

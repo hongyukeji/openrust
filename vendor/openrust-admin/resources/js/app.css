@@ -96,6 +96,12 @@ body {margin:0;background:#f3f6fa;font-family:Inter,-apple-system,BlinkMacSystem
 .message-link {display:grid;gap:6px;padding:12px 4px;color:var(--ink)}
 .message-link small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .account-header {margin-bottom:24px}.account-header strong,.account-header small {display:block}
+.member-tools,.member-name,.member-role {display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.member-tools,.member-role {justify-content:space-between}
+.member-tools {margin-bottom:18px}.member-name small {display:block;font-size:12px}
+.member-role {padding-block:14px;border-bottom:1px solid #8593a235}
+.member-name .ant-avatar {background:var(--tint);color:var(--accent);flex-shrink:0}
+@media(max-width:600px){.member-name .ant-avatar{display:none}.page-body .member-tools+.ant-table-wrapper .ant-table-cell{padding:12px 6px;white-space:normal}}
 .menu-row {display:grid;grid-template-columns:28px 1fr 1.3fr 1.5fr auto;gap:16px;align-items:start;padding:16px 0;border-bottom:1px solid var(--line)}
 .menu-row .ant-form-item {margin:0;min-width:0}
 .menu-row+.menu-row .ant-form-item-label {display:none}

@@ -1,6 +1,7 @@
 """在启用 Excel 的 browser_preview 上用 Playwright 验证后台语言、键盘与触屏布局。"""
 
 import argparse
+from admin_articles import Client
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -68,6 +69,7 @@ def check(browser, base, device):
     body = page.get_by_role('textbox', name='正文')
     expect(body).to_be_visible()
     body.fill('## 编辑预览\n\n**内容**')
+    expect(body).to_have_value('## 编辑预览\n\n**内容**')
     page.get_by_text('Preview', exact=True).click()
     expect(page.get_by_role('heading', name='编辑预览')).to_be_visible()
     page.get_by_text('Write', exact=True).click()
@@ -80,13 +82,74 @@ def check(browser, base, device):
     page.close()
 
 
+def check_members(browser, port):
+    """在全新 browser_preview 中用独立会话验证按人授权和旧页面撤权。"""
+    api = Client(port, 'admin')
+    role = api.call('roles', 'POST', {'name': '发布复验', 'abilities': [
+        'admin.access', 'article.view_any', 'article.view', 'article.publish',
+    ]}, 201)['data']['id']
+    path = f'roles/{role}/users/10'
+    base = f'http://localhost:{port}/admin'
+
+    def login(name, target):
+        page = browser.new_page(viewport={'width': 390, 'height': 844})
+        page.set_default_timeout(8000)
+        page.goto(f'{base}/{target}', wait_until='networkidle')
+        page.locator('[autocomplete=username]').fill(f'{name}@example.test')
+        page.locator('[autocomplete=current-password]').fill('admin-session-fixture')
+        page.keyboard.press('Enter')
+        return page
+
+    try:
+        admin = login('admin', 'roles?locale=en&tab=members')
+        search = admin.get_by_role('searchbox')
+        search.fill('no-such-account')
+        search.press('Enter')
+        expect(admin.locator('.ant-empty')).to_be_visible()
+        search.fill('10')
+        search.press('Enter')
+        expect(admin.locator('tbody tr')).to_have_count(1)
+        expect(admin.locator('tbody')).to_contain_text('editor')
+        assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        admin.get_by_role('button', name='Edit', exact=True).click()
+        grant = admin.get_by_role('dialog').locator('.member-role').filter(has_text='发布复验')
+
+        def change(action):
+            grant.get_by_role('button', name=action, exact=True).click()
+            with admin.expect_response(f'**/admin/v1/{path}') as response:
+                admin.locator('.ant-popconfirm .ant-btn-primary').click()
+            assert response.value.status == 204
+
+        change('Add')
+        editor = login('editor', 'articles?locale=en')
+        publish = editor.get_by_role('button', name='发布', exact=True).first
+        expect(publish).to_be_visible()
+        change('Remove')
+        expect(grant.get_by_role('button', name='Add', exact=True)).to_be_visible()
+        publish.click()
+        with editor.expect_response('**/articles/1/actions/publish') as response:
+            editor.locator('.ant-popconfirm .ant-btn-primary').click()
+        assert response.value.status == 403
+        # 夹具中管理员也受作者范围限制，恢复编辑角色后从有权访问的账号核对原文。
+        change('Add')
+        assert Client(port, 'editor').call('articles/1')['data']['status'] == 'draft'
+        editor.close()
+        admin.close()
+    finally:
+        api.call(path, 'DELETE', {}, 204)
+        api.call(f'roles/{role}', 'DELETE', expected=204)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, required=True)
+    parser.add_argument('--members', action='store_true', help='在全新文章预览夹具中复验按用户撤权')
     args = parser.parse_args()
     with sync_playwright() as playwright:
         for engine, model in [(playwright.webkit, 'iPhone 13'), (playwright.chromium, 'Pixel 5'),
                               (playwright.firefox, None)]:
             with engine.launch() as browser:
                 check(browser, f'http://localhost:{args.port}/admin', playwright.devices[model] if model else {})
+                if args.members and engine.name == 'chromium':
+                    check_members(browser, args.port)
                 print(engine.name, browser.version, model or 'desktop', 'PASS', flush=True)
