@@ -2386,6 +2386,112 @@ fn run(id: RunId, at: Timestamp) -> NewRun {
     )
 }
 
+async fn verify_lease_takeover(store: &impl Store) {
+    let now = Timestamp::now();
+    let id = RunId::generate();
+    assert_eq!(store.create(run(id, now)).await.unwrap(), Created::Saved);
+    assert!(store.claim(id, Duration::MAX).await.is_err());
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+
+    let Claim::Claimed { lease: expired, .. } = store.claim(id, Duration::ZERO).await.unwrap()
+    else {
+        panic!("零租期任务未领取");
+    };
+    assert!(
+        store
+            .overdue(now)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == id)
+    );
+    let duration = Duration::from_secs(30);
+    let (left, right) = tokio::join!(store.claim(id, duration), store.claim(id, duration));
+    let lease = match (left.unwrap(), right.unwrap()) {
+        (Claim::Claimed { lease, .. }, Claim::Held)
+        | (Claim::Held, Claim::Claimed { lease, .. }) => lease,
+        other => panic!("应仅有一个竞争者领取：{other:?}"),
+    };
+    assert_ne!(lease, expired);
+    assert!(!store.renew(id, &expired, duration).await.unwrap());
+    assert!(store.renew(id, &lease, Duration::MAX).await.is_err());
+    assert!(matches!(
+        store.claim(id, duration).await.unwrap(),
+        Claim::Held
+    ));
+    assert!(
+        !store
+            .overdue(now)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == id)
+    );
+
+    assert!(store.renew(id, &lease, Duration::ZERO).await.unwrap());
+    assert!(
+        store
+            .overdue(now)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == id)
+    );
+    let Claim::Claimed { lease: next, .. } = store.claim(id, duration).await.unwrap() else {
+        panic!("续租后到期的任务未重新领取");
+    };
+    let completed = || Outcome::Completed {
+        output: "null".into(),
+    };
+    assert!(!store.release(id, &lease, completed(), now).await.unwrap());
+    assert!(store.release(id, &next, completed(), now).await.unwrap());
+    assert!(matches!(
+        store.claim(id, duration).await.unwrap(),
+        Claim::Ended
+    ));
+}
+
+#[tokio::test]
+async fn memory_workflow_zero_lease_takeover_and_overflow() {
+    verify_lease_takeover(&MemoryStore::default()).await;
+}
+
+#[tokio::test]
+async fn database_workflow_zero_lease_takeover_and_overflow() {
+    use openrust::{
+        config::workflow::DatabaseStore as Settings,
+        database::{Db, migrations::MigrationEntry},
+        workflow::store::DatabaseStore,
+    };
+
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.freeze_time().await.unwrap();
+    app.app()
+        .scope(async {
+            let store = DatabaseStore::new(Db::connection(None).unwrap(), Settings::new()).unwrap();
+            verify_lease_takeover(&store).await;
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 async fn artisan_workflow_commands_filter_show_cancel_and_prune() {
     let mut app = TestApp::create(|builder| {

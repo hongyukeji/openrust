@@ -1,5 +1,9 @@
 # LR-04 持久化工作流契约
 
+## 2026-12-18 零租期、续租和溢出
+
+`openrust-framework --test workflow_store zero_lease_takeover` 在 macOS、Rust 1.100.0 下通过 SQLite 和内存两项；另在隔离 MySQL 8.4.13、PostgreSQL 18.7 各通过数据库一项。过长租期拒绝后运行仍待领取；零租期立即被恢复扫描发现，两个并发领取仅一方获胜。过期持有者无法续租，当前持有者的溢出续租不缩短现有租期。续租到零后可再次接管，旧令牌不能提交结果，新令牌可提交一次。数据库专项冻结应用时钟，租约仍按实际系统时间变化。未单独控制系统时钟到同秒相差一纳秒的边界。
+
 ## 2026-12-18 管理器构造与驱动解析
 
 macOS、Rust 1.100.0，`openrust-framework --test workflow_store -- named_store_is_resolved standalone_workflow_managers` 两项通过。独立 `Manager::new` 无需应用引导，两个同名存储使用各自的运行时参数和实例；未注册驱动在验证配置时拒绝，驱动名忽略大小写，后登记的工厂覆盖同名工厂。应用启动不构造驱动；首次失败后重新解析，默认名称与显式名称并发请求共享唯一成功实例。HTTP 写入、另一个 HTTP 请求和 `workflow:list --json` 读取同一记录，另一具名存储保持为空。工作区严格 Clippy 通过。
