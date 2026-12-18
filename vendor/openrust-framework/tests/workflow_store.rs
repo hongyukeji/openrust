@@ -2455,12 +2455,14 @@ async fn verify_lease_takeover(store: &impl Store) {
 }
 
 #[tokio::test]
-async fn memory_workflow_zero_lease_takeover_and_overflow() {
-    verify_lease_takeover(&MemoryStore::default()).await;
+async fn memory_workflow_lease_and_wakeup_boundaries() {
+    let store = MemoryStore::default();
+    verify_lease_takeover(&store).await;
+    verify_rescheduled_wakeup(&store).await;
 }
 
 #[tokio::test]
-async fn database_workflow_zero_lease_takeover_and_overflow() {
+async fn database_workflow_lease_and_wakeup_boundaries() {
     use openrust::{
         config::workflow::DatabaseStore as Settings,
         database::{Db, migrations::MigrationEntry},
@@ -2485,11 +2487,70 @@ async fn database_workflow_zero_lease_takeover_and_overflow() {
         .scope(async {
             let store = DatabaseStore::new(Db::connection(None).unwrap(), Settings::new()).unwrap();
             verify_lease_takeover(&store).await;
+            verify_rescheduled_wakeup(&store).await;
         })
         .await;
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
+}
+
+async fn verify_rescheduled_wakeup(store: &impl Store) {
+    let old = Timestamp::new(1_800_000_000, 250_000_001).unwrap();
+    let new = old.checked_add(Duration::from_nanos(1)).unwrap();
+    let id = RunId::generate();
+    let mut start = run(id, old);
+    start.wake_at = old;
+    assert_eq!(store.create(start).await.unwrap(), Created::Saved);
+    assert_eq!(store.overdue(old).await.unwrap()[0].id, id);
+
+    let duration = Duration::from_secs(60);
+    let Claim::Claimed { lease, .. } = store.claim_for(id, duration, Some(old)).await.unwrap()
+    else {
+        panic!("旧排期未领取");
+    };
+    let mut sleep = Entry::pending(Kind::Sleep, "pause", old);
+    sleep.wake_at = Some(new);
+    assert!(store.record(id, &lease, sleep).await.unwrap());
+    assert!(
+        store
+            .release(id, &lease, Outcome::Waiting { wake_at: Some(new) }, old)
+            .await
+            .unwrap()
+    );
+    assert_eq!(store.find(id).await.unwrap().unwrap().wake_at, Some(new));
+    assert!(store.overdue(old).await.unwrap().is_empty());
+    assert_eq!(store.overdue(new).await.unwrap()[0].id, id);
+    assert!(matches!(
+        store.claim_for(id, duration, Some(old)).await.unwrap(),
+        Claim::Superseded
+    ));
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+
+    let Claim::Claimed { entries, lease, .. } =
+        store.claim_for(id, duration, Some(new)).await.unwrap()
+    else {
+        panic!("新排期未领取");
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].wake_at, Some(new));
+    assert!(
+        store
+            .release(
+                id,
+                &lease,
+                Outcome::Completed {
+                    output: "null".into()
+                },
+                new
+            )
+            .await
+            .unwrap()
+    );
+    assert!(store.overdue(new).await.unwrap().is_empty());
 }
 
 #[tokio::test]
