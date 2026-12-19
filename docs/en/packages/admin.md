@@ -43,6 +43,8 @@ Enable [Fortify Passkeys](fortify.md#passkeys), run its migrations and configure
 
 For independent clients, `GET /session` exposes `host_methods.passkey` to guests and `host_methods.register` to admitted users when the corresponding routes exist. Pass `options` and `submit` to the official Passkeys client. Confirm the password at `confirm` before enrollment. Send `X-OpenRust-Admin: 1` on host authentication requests for Admin activity logging. For Socialite, use `host_methods.providers` links. They require `user.socialite.providers` and the host's named `user.providers.redirect` route. The host controls callbacks, challenges and the final redirect.
 
+Use the provider URL as returned, including `from_admin=1`. This marks the initiating session for auditing only. With Activitylog, a successful callback with Admin access records `admin.api.login` with action `socialite` and the redirect status. A provider identity alone grants no Admin access. For an Admin-only host, set `fortify.redirects.login` to `/admin`; this changes the destination for all host sign-ins.
+
 ## Roles and menus {#roles}
 
 Open **User management** (`/admin/roles?tab=members`) in the role menu group. Search by name or user ID and select **Edit** to add or remove individual roles. The directory lists application users other than yourself, including users without admin roles. It shows only roles you can assign. An empty role list does not rule out other permissions.

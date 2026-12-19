@@ -136,7 +136,10 @@ fn host_methods(authenticated: bool, allowed: bool) -> Result<serde_json::Value,
                 })
                 && let Some(url) = path(
                     "user.providers.redirect",
-                    &[openrust::routing::RouteParameter::named("provider", name)],
+                    &[
+                        openrust::routing::RouteParameter::named("provider", name),
+                        openrust::routing::RouteParameter::named("from_admin", "1"),
+                    ],
                 )
             {
                 links.push(json!({"name":name,"url":url}));

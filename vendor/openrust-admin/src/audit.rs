@@ -10,6 +10,41 @@ pub(super) struct Audit;
 /// 标头只区分后台客户端；身份及结果以宿主处理后的会话和准入检查为准。
 pub(super) struct HostAudit;
 
+// OAuth 跳转无法附加客户端标头。仅关联同一会话发起的登录，绑定账号的回调不计登录。
+async fn provider_login(request: &mut Request, next: BorrowedNext<'_>) -> Response {
+    use openrust::contracts::session::Session as _;
+    const KEY: &str = "admin.social_login";
+    let provider = request.route("provider").unwrap_or_default().to_owned();
+    if request.route_name() == Some("user.providers.redirect") {
+        let admin = request.query(Some("from_admin")).ok().flatten() == Some(json!("1"));
+        if let Ok(session) = request.session_mut() {
+            session.pull(KEY);
+            if admin {
+                let _ = session.put(KEY, json!(provider));
+            }
+        }
+        return next.run(request).await;
+    }
+    let started = request.session_mut().ok().and_then(|s| s.pull(KEY));
+    if started != Some(json!(provider)) || identity(request).await.is_some() {
+        return next.run(request).await;
+    }
+    let response = next.run(request).await;
+    if response.status().is_redirection()
+        && let Some(actor) = identity(request).await
+        && super::session::allowed(request).await.unwrap_or(false)
+    {
+        let properties = json!({"action":"socialite", "ip":request.get_client_ip(), "status":response.status().as_u16()});
+        if record("admin.api.login", Some(actor), properties)
+            .await
+            .is_err()
+        {
+            openrust::report(std::io::Error::other("后台第三方登录审计写入失败"));
+        }
+    }
+    response
+}
+
 impl Middleware for HostAudit {
     fn handle<'a>(
         &'a self,
@@ -17,6 +52,14 @@ impl Middleware for HostAudit {
         next: BorrowedNext<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
+            if request.method() == openrust::http::Method::GET
+                && matches!(
+                    request.route_name(),
+                    Some("user.providers.redirect" | "user.providers.callback")
+                )
+            {
+                return Ok(provider_login(request, next).await);
+            }
             if request.method() != openrust::http::Method::POST
                 || request.header("x-openrust-admin") != Some("1")
             {
@@ -269,7 +312,9 @@ pub async fn latest_logins(
     };
     for row in rows {
         if let Some(id) = row.causer.as_ref().and_then(|c| c.id.parse::<i64>().ok())
-            && matches!(row.properties["status"].as_u64(), Some(200..=299))
+            && (matches!(row.properties["status"].as_u64(), Some(200..=299))
+                || (row.properties["action"] == "socialite"
+                    && matches!(row.properties["status"].as_u64(), Some(300..=399))))
         {
             logins.insert(id, json!({"created_at":row.created_at,"ip":login_ip(&row)}));
         }

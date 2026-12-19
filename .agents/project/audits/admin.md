@@ -4,6 +4,10 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 L01 Socialite 浏览器回调与准入审计
+
+`python3 -B tests/admin_socialite.py` 在隔离归档中装入后台模块与 Activitylog，复用 Fortify 用户套件的 SQLite 迁移、Google 协议模拟端点和 Socialite PKCE。390px Chromium 从后台点击 Google，完成授权、回调和会话轮换；首次无准入时 `/me` 403 且无成功登录审计，授予 `admin.access` 后全新浏览器再次通过同一身份登录，`/me` 200、账号 ID 1，数据库保持一条绑定及一条成功审计，未写入授权码或 state。GitHub 仅验链接，未连接公网。回跳服从宿主配置。`module-admin --all-features` 38 通过、3 忽略，双包严格 Clippy、格式与三语检查通过。18889 回归密码和模拟短信登录后同步 18888，`before-sociallogin.sqlite` 36 表核对一致；开发站未启用第三方提供方。
+
 ## 2026-12-19 L01 宿主通行密钥注册、登录与认证审计
 
 隔离源码运行 `fortify:install`，关闭宿主视图，开启 `email-verification`，重编译 `admin,fortify`，执行 `tests/admin_install.py --binary <制品> --fortify --passkey`。macOS SQLite、localhost、Chromium CTAP2 虚拟认证器通过：错误密码拒绝，头像菜单密码页确认后注册，退出后使用可发现凭据登录，会话令牌轮换，核对密码、注册和通行密钥登录审计；停用后同一凭据仅能登录宿主，后台返回 403 且不展示注册入口。原 Fortify 双因素挑战和恢复码重放拒绝通过。修正宿主接管时可写入无效备用登录标识的缺口。宿主审计标头只用于区分客户端，不作为授权依据。

@@ -43,6 +43,8 @@ cargo build --locked
 
 獨立用戶端讀取 `GET /session`：宿主路由齊全時，訪客使用 `host_methods.passkey`，獲准使用者使用 `host_methods.register`。將 `options` 與 `submit` 傳給官方 Passkeys 用戶端，註冊前先向 `confirm` 提交目前密碼。宿主認證請求攜帶 `X-OpenRust-Admin: 1` 以記錄後台操作稽核。第三方登入使用 `host_methods.providers` 中的連結，須設定 `user.socialite.providers` 並註冊宿主命名路由 `user.providers.redirect`。回呼、二次驗證與最終跳轉由宿主管理。
 
+請完整使用回傳的第三方登入連結，保留 `from_admin=1`。它僅用於關聯發起登入的工作階段。啟用 Activitylog 後，回呼成功且具備後台權限時記錄 `admin.api.login`，操作為 `socialite`，狀態為實際重新導向狀態碼。第三方身分本身不授予後台權限。專用後台可將 `fortify.redirects.login` 設為 `/admin`，這會影響宿主所有登入的重新導向目標。
+
 ## 角色與選單 {#roles}
 
 在「使用者管理」中依姓名或使用者編號查找帳號，點選「編輯」逐項新增或移除角色。入口沿用角色選單的群組，直接網址是 `/admin/roles?tab=members`。清單顯示除自己外的應用程式使用者，包括尚未具有後台角色的使用者。只顯示你有權指派的角色，空白不代表對方沒有其他權限。

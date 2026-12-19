@@ -726,7 +726,7 @@ async fn host_login_exposes_only_registered_provider_routes() {
         .assert_json_path("data.login", "/account/sign-in")
         .assert_json_path(
             "data.host_methods",
-            json!({"providers":[{"name":"github","url":"/account/oauth/github"}]}),
+            json!({"providers":[{"name":"github","url":"/account/oauth/github?from_admin=1"}]}),
         );
 }
 
