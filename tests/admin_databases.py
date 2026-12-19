@@ -249,6 +249,31 @@ def check_selects(client,peer,sql):
     hidden,=sql("SELECT id FROM blog_categories WHERE name='Private'")
     assert peer.call(options+'category_id?search=Books')['data']==[dict(id=category,label='Books')]
     assert peer.call(options+'category_id?search=Private')['data']==[]
+    branches=options+'category_id?parent='
+    def level(key):
+        return peer.call(branches+str(key))['data']
+    root_row=dict(id=parent,label='Guides',has_children=True)
+    assert root_row in level(0)
+    assert level(parent)==[dict(id=category,label='Books',has_children=False)]
+    assert level(category)==[]
+    peer.call(branches+str(hidden),expected=404)
+    peer.call(branches+'9223372036854775807',expected=404)
+    for invalid in ('-1','01','false','9223372036854775808'):
+        peer.call(branches+invalid,expected=422)
+    peer.call(options+'category_id?parent[]=1',expected=422)
+    peer.call(options+'tag_ids?parent=0',expected=422)
+    other_branch=create(categories,name='Archive',parent_id=parent)
+    leaf=create(categories,name='Inside',parent_id=other_branch)
+    assert level(other_branch)==[dict(id=leaf,label='Inside',has_children=False)]
+    assert peer.call(branches+str(parent)+'&page=2&per_page=1')['data']==[dict(id=category,label='Books',has_children=False)]
+    assert peer.call(branches+str(parent)+'&search=Inside')['data']==[]
+    assert peer.call(options+'category_id?search=Inside')['data']==[dict(id=leaf,label='Inside')]
+    sql(f'UPDATE blog_categories SET author_id=2 WHERE id={leaf}')
+    assert not any(i['has_children'] for i in level(parent))
+    assert level(other_branch)==[]
+    sql(f'UPDATE blog_categories SET author_id=1 WHERE id={leaf}')
+    drop(categories,leaf)
+    drop(categories,other_branch)
     assert peer.call(options+'tag_ids?search=')['meta']['total']==3
     peer.call(options+'tag_ids?search[]=bad',expected=422)
     page=peer.call(options+'tag_ids?search=Lookup&page=2&per_page=1')

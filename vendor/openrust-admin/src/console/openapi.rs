@@ -282,10 +282,14 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
     let option = json!({"type":"object","required":["id","label"],"properties":{"id":{"type":"integer","minimum":1},"label":{"type":"string"}}});
     let mut labels = json!({"type":"object","additionalProperties":false,"properties":{}});
     for field in R::SELECTS {
+        let mut choice = option.clone();
+        if field.hierarchical() {
+            choice["properties"]["has_children"] = json!({"type":"boolean"});
+        }
         let mut list = operation(
             &ability("view_any"),
             "200",
-            json!({"type":"array","items":option}),
+            json!({"type":"array","items":choice}),
             true,
         );
         list["parameters"] = json!([
@@ -296,6 +300,11 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
             ),
             query("search", json!({"type":"string"}))
         ]);
+        if field.hierarchical()
+            && let Some(params) = list["parameters"].as_array_mut()
+        {
+            params.push(query("parent", json!({"type":"integer","minimum":0})));
+        }
         list["x-related-ability"] = json!(format!("{}.view_any", field.permission));
         paths[format!("{path}/options/{}", field.name)]["get"] = list;
         labels["properties"][field.name] = json!({"type":"array","items":option});

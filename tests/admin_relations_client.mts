@@ -21,6 +21,8 @@ const client = createClient<paths>({baseUrl, headers: {
 }})
 const tag=await client.POST('/blog-tags',{params:{header},body:{name:'Manuals'}})
 const topic=await client.POST('/blog-categories',{params:{header},body:{name:'Reviews'}})
+const roots=await client.GET('/blog-articles/options/category_id',{params:{query:{parent:0}}})
+if(roots.data?.data.find(row=>row.id===topic.data?.data.id)?.has_children!==false) throw Error('分类层级不一致')
 const tags=await client.GET('/blog-articles/options/tag_ids',{params:{query:{search:'Manuals'}}})
 const choice=tags.data?.data[0]
 if(!topic.data||!tag.data||!choice||choice.id!==tag.data.data.id) throw Error('候选列表不一致')

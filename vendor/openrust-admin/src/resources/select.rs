@@ -32,6 +32,7 @@ pub struct RelationSelect {
     pub label: &'static str,
     pub link: Link,
     display: &'static str,
+    tree: Option<super::Tree>,
     pub(crate) permission: &'static str,
     scope: fn(&Value) -> Result<Builder<'static>, HttpError>,
     valid: fn(&str) -> bool,
@@ -49,17 +50,24 @@ impl RelationSelect {
             label,
             link,
             display,
+            tree: T::TREE,
             permission: T::ABILITY,
             scope: |user| scoped::<T>(user, Operation::Index),
             valid: |field| {
                 T::grid()
                     .iter()
                     .any(|f| f.name == field && f.kind == super::FieldType::Text)
+                    && T::TREE
+                        .is_none_or(|tree| tree.valid::<T>(&T::grid(), &T::form(), &T::detail()))
                     && !T::PROTECTED_FIELDS.contains(&field)
                     && !T::BELONGS_TO.iter().any(|r| r.field == field)
             },
         }
     }
+    pub(crate) fn hierarchical(&self) -> bool {
+        self.tree.is_some()
+    }
+
     fn max(&self) -> usize {
         match self.link {
             Link::BelongsTo => 1,
@@ -228,7 +236,34 @@ pub(super) fn options<R: Resource>(
         let user = actor(request).await?;
         let params = request.query(None)?.unwrap_or_else(|| json!({}));
         let (page, per_page, offset) = pagination(&params)?;
-        let mut q = (s.scope)(&user)?.group_predicates();
+        let mut scope = (s.scope)(&user)?.group_predicates();
+        let branch = if let Some(value) = params.get("parent") {
+            let tree = s.tree.ok_or_else(|| error("parent"))?;
+            let parent = value
+                .as_str()
+                .and_then(|raw| {
+                    raw.parse::<i64>()
+                        .ok()
+                        .filter(|n| *n >= 0 && n.to_string() == raw)
+                })
+                .ok_or_else(|| error("parent"))?;
+            if parent > 0
+                && !scope
+                    .clone_query()
+                    .r#where("id", "=", parent)
+                    .exists()
+                    .await?
+            {
+                return Err(bad_record());
+            }
+            Some((tree.parent, parent))
+        } else {
+            None
+        };
+        let mut q = scope.clone_query();
+        if let Some((key, parent)) = branch {
+            q = q.r#where(key, "=", parent);
+        }
         if let Some(value) = params.get("search").filter(|v| !v.is_null()) {
             let term = value
                 .as_str()
@@ -237,20 +272,44 @@ pub(super) fn options<R: Resource>(
             q = q.where_like(s.display, &format!("%{term}%"), false);
         }
         let total = q.clone_query().count_column("*").await?;
-        let mut data = Vec::new();
-        for row in q
+        let rows = q
             .select(["id", s.display])
             .order_by(s.display)
             .order_by("id")
             .offset(offset)
             .limit(per_page)
             .get_rows()
-            .await?
-        {
-            data.push(
-                json!({"id":row.try_get::<i64>("id")?,"label":row.try_get::<String>(s.display)?}),
-            );
+            .await?;
+        let mut choices = Vec::with_capacity(rows.len());
+        for row in rows {
+            choices.push((row.try_get::<i64>("id")?, row.try_get::<String>(s.display)?));
         }
+        // 每页只查一次可见子项。不能用未授权的子项推断分支。
+        let mut branches = BTreeSet::new();
+        if let Some((key, _)) = branch
+            && !choices.is_empty()
+        {
+            for row in scope
+                .reorder()
+                .select([key])
+                .distinct()
+                .where_in(key, choices.iter().map(|(id, _)| (*id).into()).collect())
+                .get_rows()
+                .await?
+            {
+                branches.insert(row.try_get::<i64>(key)?);
+            }
+        }
+        let data = choices
+            .into_iter()
+            .map(|(id, label)| {
+                let mut item = json!({"id":id,"label":label});
+                if branch.is_some() {
+                    item["has_children"] = json!(branches.contains(&id));
+                }
+                item
+            })
+            .collect::<Vec<_>>();
         Response::json(
             StatusCode::OK,
             ApiResult::success(data).with_meta(PageMeta {
@@ -421,7 +480,7 @@ pub(super) fn metadata<R: Resource>(access: &FieldAccess) -> Result<Vec<Value>, 
             Some(prefix) => translated(&format!("{prefix}.fields.{}", s.name), s.label)?,
             None => s.label.to_owned(),
         };
-        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"max":s.max(),"writable":!access.readonly.contains(s.name)}));
+        fields.push(json!({"name":s.name,"label":label,"many":s.many(),"tree":s.hierarchical(),"max":s.max(),"writable":!access.readonly.contains(s.name)}));
     }
     Ok(fields)
 }

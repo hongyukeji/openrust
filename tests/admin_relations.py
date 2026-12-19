@@ -19,7 +19,11 @@ def editor(page, port, api, out, linked_summary):
     catalog={entry['id']:entry for entry in api.call('dashboard/pages')['data']}
     for key,resource in [('B04','blog-categories'),('B05','blog-tags')]:
         assert catalog[key]['target']==resource and catalog[key]['connected'],catalog[key]
-    category=api.call('blog-categories','POST',dict(name='Reading'),201)['data']['id']
+    def section(label,parent=0):
+        return api.call('blog-categories','POST',dict(name=label,parent_id=parent),201)['data']['id']
+    root=section('Library')
+    middle=section('Guides',root)
+    category=section('Reading',middle)
     tags=[api.call('blog-tags','POST',dict(name=f'Label {i:02}'),201)['data']['id'] for i in range(21)]
     page.goto(base + '/blog-articles?locale=en&edit=new')
     if linked_summary:
@@ -43,7 +47,20 @@ def editor(page, port, api, out, linked_summary):
     expect(page.locator('.workspace>header')).to_be_visible()
     expect(page.locator('input#title')).to_have_value('Research draft')
     page.locator('textarea:visible').first.fill('Example body')
-    page.locator('#category_id').click()
+    category_input=page.locator('#category_id')
+    category_input.click()
+    def expand(label):
+        page.get_by_role('button',name=label+' ›',exact=True).click()
+    expand('Library')
+    expand('Guides')
+    trail=page.locator('.relation-trail:visible')
+    expect(trail).to_contain_text('Guides')
+    trail.get_by_role('button',name='Library').click()
+    expect(page.get_by_role('button',name='Guides ›',exact=True)).to_be_visible()
+    category_input.fill('Reading')
+    expect(page.locator('.ant-select-item-option:visible').filter(has_text='Reading')).to_be_visible()
+    category_input.fill('')
+    expand('Guides')
     page.locator('.ant-select-item-option:visible').filter(has_text='Reading').click()
     page.locator('#tag_ids').click()
     page.get_by_role('button', name='Load more').click()

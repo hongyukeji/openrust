@@ -658,6 +658,14 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 ];
 ```
 
+When the target resource declares a `Tree`, the category picker loads one level at a time.
+`GET /blog-articles/options/category_id?parent=0` returns the roots. Pass the ID of a visible
+category to load its children. Select the name to assign a category, the arrow to browse its
+children, or a breadcrumb to go back. `has_children` counts only visible children. Typing a
+search term searches across levels. API clients can omit `parent` for a flat paginated list
+or combine it with `search` to filter just one level. Missing and inaccessible parents both
+return 404. Tags reject `parent` with 422.
+
 Fetch `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` to get `id` and `label` in `data` and pagination in `meta`. Options require article list access plus create or update access. Article details include selected labels in `related`. When the target list or any selected item is inaccessible, the entire group of IDs and labels is omitted. Leave those fields out of edits.
 
 Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-articles/7`. Omission preserves a link. Use `null` to clear the category and `[]` to detach all tags. Tags form a set. Duplicate, excessive or inaccessible IDs return 422. Missing grants return 403. Detach references before deleting a category or tag. Restoring a text revision keeps current links.

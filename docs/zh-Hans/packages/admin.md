@@ -658,6 +658,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 ];
 ```
 
+对于声明了 `Tree` 的目标资源，分类选择器按层级加载。`GET /blog-articles/options/category_id?parent=0` 取根节点，将 `parent` 换成已授权分类的编号可取下一层。点击名称选择当前分类，点右侧箭头展开下级，通过路径返回上级。`has_children` 只计可见子项。输入关键词可跨层搜索。独立客户端省略 `parent` 时仍是平铺分页，带上它时 `search` 只过滤当前层。父项不存在或不可见返回 404，向普通标签传入 `parent` 返回 422。
+
 独立客户端可用 `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` 获取 `data` 中的 `id`、`label` 及 `meta` 分页。选项要求文章列表和新增或更新权限。详情的 `related` 给出已选项名称。没有目标列表权限或已选项超出可见范围时，详情省略整组编号和名称，编辑时不要补空值。
 
 向 `PATCH /blog-articles/7` 提交 `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}`。省略保持原值，`null` 解除分类，`[]` 清空标签。标签按集合保存，重复、越界或不可见的编号返回 422，缺少权限返回 403。先解除引用才能删除分类或标签。恢复正文版本保留当前关联。

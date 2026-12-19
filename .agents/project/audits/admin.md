@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 多级分类关联选择 {#tree-lookup}
+
+在 `c3068a54a` 后的隔离源码复核 [Ant Design 级联加载](https://ant.design/components/cascader/)和[树选择的搜索行为](https://ant.design/components/tree-select/)。保留原有异步搜索、分页、撤权及事务写入。由目标资源的 `Tree` 提供父键，`options` 对指定父级先查当前范围，再按页批量查询可见分支。隐藏子项不产生展开标识。搜索不指定父级时跨层，传入父级则限于该层。没有新增表、前端包或硬编码业务父键。
+
+- 构建守卫 `admin-relations`，`cargo build --locked --features admin,blog,forum`。`tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules` 双进程验证根、三级目录、单层分页与跨层搜索、作者范围、仅有不可见子项的分支、父项不存在与越权均 404、非树字段和非法参数 422。原有多选撤权及事务回滚通过。
+- `npm run build` 和 `tests/admin_relations.py` 通过。Chromium 从 Library 进入 Guides，经路径退回再搜索 Reading，清空关键词恢复层级，再进入、选择、保存并经 HTTP 核对关联主键。四宽度回归覆盖已选标签和子表，未对每一宽度独立遍历全部层级。`artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit`、`node relations.mts` 验证无 UI Schema 的分类根节点和叶子标识。
+- Admin 全特性 53、无默认特性 41 项通过，另有 3、2 项手动预览忽略。`--final-checks`、三语内容、构建、浏览器、两基址各 6909 链接通过。命令退出 0，见 `target/tmp/admin-relations/{ui31,combined31,db31-*,browser31,ts31,b31-*,docs31}.log`。跨业务包关联、多层嵌套写入不在本项覆盖内。
+
 ## 2026-12-20 整数区间和组合筛选 {#integer-ranges}
 
 基于 `9afaa6798` 隔离源码，对照[组合过滤](https://filamentphp.com/docs/4.x/tables/filters/custom)。声明 `Resource::RANGE_FILTERS` 后，复用现有授权、`listing`、Query 和 ProTable。只接受列表可读、明确声明的整数列，不向树表和受限字段开放。博客文章开放 `id`，上下限都包含边界。前端全程用十进制文本，大小比较使用 `BigInt`，OpenAPI 标为 int64。其他客户端若需要超过安全整数范围应发送完整十进制文本，生成的 TS 客户端以普通编号验证。

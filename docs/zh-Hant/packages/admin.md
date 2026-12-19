@@ -658,6 +658,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 ];
 ```
 
+目標資源宣告 `Tree` 後，分類選擇器會逐層載入。`GET /blog-articles/options/category_id?parent=0` 取得根節點，將 `parent` 換成有權查看的分類編號即可取得下一層。點名稱選取分類，點右側箭頭展開下層，透過路徑返回上層。`has_children` 僅計可見子項。輸入關鍵字可跨層搜尋。獨立用戶端省略 `parent` 時仍是平面分頁，指定時 `search` 只篩選當層。父項不存在或不可見回傳 404，向一般標籤傳入 `parent` 回傳 422。
+
 獨立用戶端可用 `GET /blog-articles/options/tag_ids?search=Rust&page=1&per_page=20` 讀取 `data` 的 `id`、`label` 和 `meta` 分頁。選項需要文章清單及新增或更新權限。詳細資料的 `related` 會列出已選名稱。若缺少目標清單權限或已選項超出可見範圍，會省略整組編號與名稱，編輯時不要補空值。
 
 向 `PATCH /blog-articles/7` 送出 `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}`。省略保留原值，`null` 解除分類，`[]` 清空標籤。標籤以集合儲存，重複、超出上限或不可見的編號回傳 422，缺少權限回傳 403。刪除分類或標籤前須先解除關聯。還原內文版本會保留目前關聯。
