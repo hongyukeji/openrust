@@ -35,7 +35,7 @@ type Schema = {
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
     custom: { name: string; label: string; bulk?: boolean; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
-type Result<T> = { data: T; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
+type Result<T> = { data: T; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
 const api = root.dataset.api!
 function BrandMark(){
@@ -148,7 +148,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const table = useRef<ActionType>(undefined)
     const importPicker = useRef<HTMLInputElement>(null)
     const [exportQuery,setExportQuery] = useState<string>()
-    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number }>()
+    const [panel, setPanel] = useState<{ mode: 'view' | 'edit' | 'create'; row?: Row; parent?:number; blocks?:PageBlock[] }>()
     const [categories,setCategories]=useState<Row[]>([])
     const [expanded,setExpanded]=useState<React.Key[]>([])
     const tree=schema.tree
@@ -205,8 +205,8 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             return
         }
         try {
-            const row = item && (await request<Row>(`${resource}/${item.id}`)).data
-            setPanel({ mode, row })
+            const result = item && await request<Row>(`${resource}/${item.id}${mode==='view'?'?blocks=1':''}`)
+            setPanel({mode,row:result?.data,blocks:result?.blocks})
         } catch (error) { message.error((error as Error).message) }
     }
     async function mutate(path: string, method: string, values?: unknown) {
@@ -359,7 +359,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             else discard()
         }}
             title={panel && rowText[panel.mode]}>
-            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{slot('detail')}</> :
+            {panel?.mode === 'view' ? <><Descriptions column={1} items={schema.detail.map(field).map(f => ({key:f.name, label:f.label, children:display(f,panel.row)}))}/>{slot('detail')}
+                {!!panel.blocks?.length&&<section data-slot="record" className="resource-slot">
+                    <WidgetBoundary label={title}><PageContent blocks={panel.blocks}/></WidgetBoundary>
+                </section>}</> :
                 fields}
         </Drawer>
     </>

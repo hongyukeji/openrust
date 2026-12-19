@@ -201,6 +201,13 @@ pub trait Resource: Send + Sync + 'static {
     fn blocks(_slot: ResourceSlot, _actor: &Value) -> Vec<crate::Block> {
         Vec::new()
     }
+    /// 仅在详情显式请求区块时执行。record 已经过行范围、关联和可读字段投影。
+    fn record_blocks(
+        _actor: &Value,
+        _record: &Value,
+    ) -> impl Future<Output = Result<Vec<crate::Block>, HttpError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
     fn grid() -> Vec<&'static Field> {
         Self::FIELDS.iter().collect()
     }
@@ -1298,10 +1305,20 @@ fn show<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             .await?
             .ok_or_else(bad_record)?;
         let mut data = crate::relation::project::<R>(&user, vec![row], &detail).await?;
-        Response::json(
-            StatusCode::OK,
-            ApiResult::success(data.pop().ok_or_else(bad_record)?),
-        )
+        let record = data.pop().ok_or_else(bad_record)?;
+        let response = if request
+            .query(None)?
+            .as_ref()
+            .and_then(|args| args.get("blocks"))
+            .and_then(Value::as_str)
+            == Some("1")
+        {
+            let blocks = R::record_blocks(&user, &record).await?;
+            ApiResult::success(record).with_field("blocks", json!(blocks))
+        } else {
+            ApiResult::success(record)
+        };
+        Response::json(StatusCode::OK, response)
     })
 }
 

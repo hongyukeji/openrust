@@ -337,6 +337,8 @@ fn blocks(
 }
 ```
 
+For record-specific content, implement `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`. The detail view adds `?blocks=1`. After checking row access and projecting readable fields and relations, the server calls the hook and returns `blocks` alongside `data`. The default is an empty array. Without this parameter, the hook does not run and the response omits `blocks`. Check permissions separately for any additional queries made by your hook.
+
 ## Field dictionaries {#options}
 
 After upgrading, run `./artisan migrate` and sync `admin.dictionaries.manage` for your chosen administrator with `./artisan admin:user 42`. Under Dictionaries → Dictionary types, select `todo_priority`, name it and save. Edit the labels, colors, availability and order in Dictionary entries. Reopen the task form or filters to see the changes. Disabled keys remain visible and filterable. Omit unchanged disabled fields when patching existing records.

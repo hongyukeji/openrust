@@ -100,7 +100,7 @@ modules/blog/                modules/forum/ 和 make:module 采用相同约定
 | 验证、写入与删除 | 规范化已声明输入、追加校验、写前否决、事务内关联写和版本核对，覆盖创建、更新、删除、恢复。只允许服务端写入作者、审批人等受保护值 | 子表一项非法整笔回滚，旧版本提交冲突，保留编辑内容。禁止借钩子改主键、扩大字段授权 |
 | 行、批量、工具栏、表单和详情动作 | 扩展现有 `Action` 的参数表单、可用条件、确认、授权、事务和任务回执，区分原子批量与分批导入 | 拒审原因必填，批量发布一条越权全部拒绝，停用用户后后台任务再次校验权限 |
 | 提交后事件 | 由框架事件、通知、队列和缓存完成索引、通知、失效及重试。记录可恢复的业务意图和幂等键，避免只靠易失缓存 | 定时发布遇到改期、撤稿、进程中断和重复投递，旧任务不得发布或重复提醒 |
-| 页面和主题 | 页头、工具栏、详情区、表单尾、工作台、个人菜单开放有作用域的插入位置。复用[资源区块](../audits/admin.md#resource-slots)、`Page::blocks`、`Block::Component` 与预构建组件，按权限输出有限 Schema | 不改 `app.tsx` 注册商品卡及文章版本区块，组件异常只影响本区。API-only 不加载 UI 资产 |
+| 页面和主题 | 页头、工具栏、详情区、表单尾、工作台、个人菜单开放有作用域的插入位置。复用[资源区块](../audits/admin.md#resource-slots)、[记录级详情区块](../audits/admin.md#record-blocks)、`Page::blocks`、`Block::Component` 与预构建组件，按权限输出有限 Schema | 不改 `app.tsx` 注册商品卡及文章版本区块，组件异常只影响本区。API-only 不加载 UI 资产 |
 | 基础服务和开发工具 | 通过现有容器绑定、策略、设置组、生成模板和包资源覆盖更换实现。禁止数据库脚本、任意远端组件和通用命令执行 | 宿主替换邮件投递与字段显示，生成后修改模板并重跑，定制仍在，旧权限无法绕过 |
 
 **建议的最小公开接口。** 在 `openrust_admin` 现有导出上扩展，先保留 `Resource::scope`、`grid`、`form`、`detail`、`creating`、`Page::blocks` 和 `Action` 的职责。现有 `FieldType` 仅文本、多行、整数和布尔四类，三种视图默认返回字段引用，动作现接收限定范围的查询和 [ActionInput](../audits/admin.md#action-input)。先补类型化字段与布局、关系和动作输入，[可选版本检查](../audits/admin.md#record-version)已接入保存、删除与动作，恢复仍待接入。通用 CRUD 只需要模型、可见范围与字段，不要求手写空回调。生成模板已改为未选择范围时拒绝读写，全局范围须显式指定。已验证[写入钩子](../audits/admin.md#resource-hooks)、[工作台](../audits/admin.md#dashboard-extensions)和[树形资源](../audits/admin.md#resource-tree)的消费者，后续仍需完成具体业务应用。

@@ -211,6 +211,18 @@ pub(crate) fn describe<R: Resource>(paths: &mut Value) {
         fields::<R>(R::detail(), false, false),
         false,
     );
+    let show = &mut paths[&item]["get"];
+    show["parameters"] = json!([query("blocks", json!({"type":"integer","enum":[1]}))]);
+    show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"] = json!({
+        "type":"array","description":"仅在 blocks=1 时返回当前记录获准显示的区块",
+        "items":{"type":"object","required":["type","title"],"properties":{
+            "type":{"type":"string","enum":["text","statistic","details","component"]},
+            "title":{"type":"string"},"body":{"type":"string"},"value":{"type":"string"},
+            "name":{"type":"string"},"data":{},"items":{"type":"array","items":{
+                "type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}
+            }}
+        }}
+    });
     let csrf =
         json!([{"in":"header","name":"X-CSRF-TOKEN","required":true,"schema":{"type":"string"}}]);
     #[cfg(feature = "excel")]

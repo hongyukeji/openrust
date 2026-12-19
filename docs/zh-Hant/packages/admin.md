@@ -337,6 +337,8 @@ fn blocks(
 }
 ```
 
+要為單筆記錄補充內容，可實作 `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`。詳細資料頁會附加 `?blocks=1`。伺服器核對記錄歸屬、篩選可讀欄位與關聯後才呼叫鉤子，在 `data` 同層傳回 `blocks`，預設為空陣列。未傳參數時略過鉤子並省略 `blocks`。鉤子中額外查詢的資料仍需個別授權。
+
 ## 欄位字典 {#options}
 
 升級後執行 `./artisan migrate`，用 `./artisan admin:user 42` 為指定管理員同步 `admin.dictionaries.manage`。在「系統管理 → 資料字典 → 字典類型」點選已登記的 `todo_priority`，填寫名稱並儲存，進入項目調整標籤、顏色、啟停與順序。重新開啟待辦表單或篩選即可查看變更。停用項目仍可顯示及篩選，不能作為新值提交；編輯舊紀錄時省略未變的停用欄位。

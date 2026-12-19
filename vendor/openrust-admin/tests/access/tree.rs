@@ -33,6 +33,16 @@ impl Resource for Shelves {
             .kind(FieldType::Integer)
             .writable("sometimes|integer|min:0"),
     ];
+    async fn record_blocks(_: &Value, record: &Value) -> Result<Vec<Block>, HttpError> {
+        Ok(vec![Block::Text {
+            title: "当前目录".into(),
+            body: format!(
+                "{} · 版本 {}",
+                record["title"].as_str().unwrap(),
+                record["revision"]
+            ),
+        }])
+    }
     fn blocks(slot: ResourceSlot, actor: &Value) -> Vec<Block> {
         match slot {
             ResourceSlot::Header => vec![Block::Component {
@@ -285,6 +295,12 @@ async fn tree_uses_declared_columns_and_preserves_visibility_and_hooks() {
     export.assert_successful();
     let spec: Value = serde_json::from_str(export.output()).unwrap();
     let paths = &spec["paths"];
+    let show = &paths["/shelves/{record}"]["get"];
+    assert_eq!(show["parameters"][0]["name"], "blocks");
+    assert_eq!(
+        show["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["blocks"]["type"],
+        "array"
+    );
     for method in ["patch", "delete"] {
         let op = &paths["/shelves/{record}"][method];
         assert!(op["responses"]["409"].is_object());

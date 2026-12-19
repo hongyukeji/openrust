@@ -247,6 +247,16 @@ impl Resource for PrivateArticles {
     const BELONGS_TO: &'static [openrust_admin::BelongsTo] = Articles::BELONGS_TO;
     const SEARCH: Option<&'static str> = Articles::SEARCH;
     const PROTECTED_FIELDS: &'static [&'static str] = &["title", "author", "status"];
+    async fn record_blocks(
+        _: &Value,
+        record: &Value,
+    ) -> Result<Vec<openrust_admin::Block>, HttpError> {
+        Ok(vec![openrust_admin::Block::Component {
+            title: "当前记录".into(),
+            name: "admin-editor",
+            data: record.clone(),
+        }])
+    }
     const EXPORT: bool = true;
     const IMPORT: bool = true;
     fn scope(actor: &Value, op: Operation) -> Result<Builder<'static>, HttpError> {
@@ -333,6 +343,15 @@ async fn field_permissions_restrict_projection_search_and_writes() {
         .await
         .unwrap()
         .assert_json_path("data", json!({"id":1,"content":"公开正文"}));
+    assert!(app.get(item).await.unwrap().json().get("blocks").is_none());
+    app.get(&format!("{item}&blocks=1"))
+        .await
+        .unwrap()
+        .assert_json_path("blocks.0.data", json!({"id":1,"content":"公开正文"}));
+    app.get("/service/admin/v1/articles/999?7&blocks=1")
+        .await
+        .unwrap()
+        .assert_status(404);
     for query in ["search=hidden", "filter[status]=draft", "sort=title"] {
         app.get(&format!("{list}&{query}"))
             .await

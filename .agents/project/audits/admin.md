@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 记录级详情区块 {#record-blocks}
+
+基线 `fa4cab885`，macOS，隔离源码与临时 SQLite。以下检查均经构建守卫，最终退出 0。
+
+- `admin-lifecycle` 运行 `--package openrust-admin --all-features` 和 `--package openrust-admin --no-default-features`，分别 51 项和 39 项通过，另有 3 项和 2 项手动入口未随套件运行。`--final-checks` 通过全仓格式和严格 Clippy。`PrivateArticles` 限制字段后，详情与组件同样只得到编号和可见正文。未传参数时没有 `blocks`，不存在的记录返回 404。
+- `admin-modules-ui` 运行 `npm run build --prefix vendor/openrust-admin/resources/js`。启动 `cargo test --locked -p openrust-admin --all-features --test access -- --ignored --exact browser_preview --nocapture`，`tests/admin_browser.py` 在 WebKit iPhone 13、Chromium Pixel 5 与 Firefox 桌面验证目录详情中的名称、版本和原有静态区块。`tests/admin_articles.py` 通过。用 `openapi-typescript` 从预览契约生成独立客户端，`tests/admin_client.mts` 修正重复插入的断言后，`tsc --strict --noEmit` 与 Node 实际请求均通过，普通详情没有区块，显式请求未实现钩子的资源返回空数组。
+- `admin-modules-docs` 运行三语 VitePress 构建、`check_browser.mjs` 和 `check_scope.mjs`，两种基址各通过 6885 条章节锚点。详见 `target/tmp/admin-lifecycle/{action17,min17,strict17,record-web,record-client}.log`、`target/tmp/admin-modules-main/ui17.log` 与 `target/tmp/admin-resource-hooks/docs17.log`。本轮验证区块契约，额外查询须由模块独立授权，尚未覆盖文章版本恢复。
+
 ## 2026-12-19 同机查询和页面基线 {#page-baseline}
 
 基线 `1cd578d55`，macOS，本地 dev 构建，Chromium 153.0.8010.12，1440 × 900，临时 SQLite 与文件会话。`admin-page-profile` 守卫运行 `python3 -B tests/admin_profile.py --binary <普通制品> --probe <计数制品>` 退出 0，日志 `target/tmp/admin-lifecycle/profile.log`。两个制品均用隔离源码 `cargo build --locked --features admin,blog,forum`。普通制品与[首登验收](#first-site)相同。仅测试副本在 `app/http/middleware/mod.rs` 的 `default_middleware` 内使用下列代码生成计数制品，计数器只用于串行请求。测完恢复隔离源码并完成 `--final-checks`，退出 0。应用和交付制品不带探针。

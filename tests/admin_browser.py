@@ -129,6 +129,7 @@ def check(browser, base, device):
     detail = page.locator('[data-slot="detail"]')
     expect(detail).to_contain_text('<em>只读</em>')
     expect(detail.locator('em')).to_have_count(0)
+    expect(page.locator('[data-slot="record"]')).to_contain_text("展示柜 · 版本 1")
     page.keyboard.press('Escape')
     expect(detail).to_be_hidden()
     shelf.get_by_role('button', name='Add subcategory').click()

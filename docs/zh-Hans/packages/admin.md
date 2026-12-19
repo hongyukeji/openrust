@@ -337,6 +337,8 @@ fn blocks(
 }
 ```
 
+要为单条记录补充内容，可实现 `async fn record_blocks(actor: &Value, record: &Value) -> Result<Vec<Block>, HttpError>`。详情页会附加 `?blocks=1`。服务端核对记录归属、筛选可读字段和关联后才调用钩子，在 `data` 同级返回 `blocks`，默认是空数组。未传参数时跳过钩子并省略 `blocks`。钩子中额外查询的数据仍需单独授权。
+
 ## 字段字典 {#options}
 
 升级后运行 `./artisan migrate`，用 `./artisan admin:user 42` 为指定管理员同步 `admin.dictionaries.manage`。在“系统管理 → 数据字典 → 字典类型”点击已登记的 `todo_priority`，填写名称并保存，进入项目调整标签、颜色、启停和顺序。重新打开待办表单或筛选即可查看变化。停用项仍能显示和筛选，不能作为新值提交；编辑旧记录时省略未变的停用字段。
