@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-19 工作流租约修复 `e4e67dbb3` 已推送至 `origin/main`。Windows x64 已验证启动、搜索跨进程测试与 Webhook 拓扑开关，历史验收命令请仅使用 `TEST_WEBHOOK_TOPOLOGY_*`，多余前缀会报错。见[验收变量记录](audits/branding-windows-database.md#启动搜索与-webhook-验收变量)。
+
 2026-12-19 已恢复首发冲刺。P0-04／LR-04 在 `86f9d8640` 上复现并修复内存工作流清理后复用编号时接受旧租约的问题。Windows x64 以 Rust 1.99.0 通过三库独立 Worker 强制终止及并发接管，跨主机和最终制品仍待验。[工作流账本](audits/06-04/lr-04-workflows.md#清理后复用运行编号的租约隔离)
 
 2026-12-19：MySQL、PostgreSQL 配合 Redis 实例已通过单节点网络分区、手动提升副本、缓存与队列中断及迟到消息隔离。分机脚本已通过同机独立进程；仍需两台获授权物理机与可销毁的托管私有测试桶，按[分机及托管存储复验](audits/webhooks/topology.md#分机及托管存储复验)接续。

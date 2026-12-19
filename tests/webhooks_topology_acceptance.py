@@ -973,11 +973,14 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
 
 def topology_flag(name):
     key = f"TEST_WEBHOOK_TOPOLOGY_{name}"
-    # 历史验收命令带 OPENRUST_ 前缀，不能静默跳过指定的故障场景。
-    values = {os.environ[k] for k in (key, "OPENRUST_" + key) if k in os.environ}
-    if len(values) > 1 or not values <= {"0", "1"}:
-        raise SystemExit(f"{key} 与 OPENRUST_{key} 仅接受 0 或 1，且取值须一致")
-    return "1" in values
+    # 显式拒绝带前缀的旧命令，避免静默跳过故障场景。
+    for variable in os.environ:
+        if variable.endswith("_" + key):
+            raise SystemExit(f"请将 {variable} 改为 {key}")
+    value = os.environ.get(key, "0")
+    if value not in {"0", "1"}:
+        raise SystemExit(f"{key} 仅接受 0 或 1")
+    return value == "1"
 
 
 if __name__ == "__main__":

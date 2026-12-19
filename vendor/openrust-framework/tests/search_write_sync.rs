@@ -1172,7 +1172,7 @@ async fn inline_search_waits_for_commit_and_skips_rollback() {
 
 #[tokio::test]
 async fn search_worker_reloads_claims_across_processes() {
-    const ROOT: &str = "OPENRUST_SEARCH_WORKER_FIXTURE";
+    const ROOT: &str = "TEST_SEARCH_WORKER_FIXTURE";
     if let Some(root) = std::env::var_os(ROOT) {
         let root = std::path::Path::new(&root);
         let (mut app, recording) = queued_app(Some(root), false).await;
