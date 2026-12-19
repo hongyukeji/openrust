@@ -465,6 +465,32 @@ async fn exercise_declared_direct_update(observer: &WriteObserver) -> DatabaseRe
     assert_eq!(DeclaredWrite::find_or_fail(second.id).await?.score, 15);
     first.update_values(Values::new()).await?;
     assert_eq!(first.score, 15);
+    let mut stale = DeclaredWrite::find_or_fail(second.id).await?;
+    assert!(
+        first
+            .update_if_version("score", 15, openrust::database::values! {category:"已更新"})
+            .await?
+    );
+    assert_eq!(first.score, 16);
+    assert!(
+        !stale
+            .update_if_version(
+                "score",
+                15,
+                openrust::database::values! {category:"过期写入"}
+            )
+            .await?
+    );
+    assert_eq!(stale.score, 15);
+    assert!(
+        first
+            .update_if_version("score", 16, openrust::database::values! {score:0})
+            .await
+            .is_err()
+    );
+    let saved = DeclaredWrite::find_or_fail(second.id).await?;
+    assert_eq!((saved.score, saved.category.as_str()), (16, "已更新"));
+    assert_eq!(observer.0.load(Ordering::Relaxed), events);
     Ok(())
 }
 

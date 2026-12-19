@@ -970,6 +970,8 @@ pub async fn save_readings() -> DatabaseResult<(u64, u64)> {
 
 ### 更新模型值与 JSON 路径 {#updating-model-values}
 
+并发编辑时，给表增加非空整数版本列，例如初始值为 `0` 的 `lock_version`。在声明式模型上调用 `post.update_if_version("lock_version", expected, values! { title: "新标题" }).await?`。当前主键和预期版本同时匹配时，数据库在一条语句中更新并递增版本，然后回读实例。返回 `false` 表示未命中，实例保留原状，请重新查询并处理冲突。所有写入方须遵守同一版本规则。该入口与 `update_values` 一样跳过模型钩子，赋值只接受简单列名，不能指定主键或版本列。回读出错不代表写入已回滚。
+
 使用 `update_values` 和 `values!` 让数据库计算赋值或更新 JSON 路径。查询的 `scalar_subquery()` 可作为单值表达式参与赋值。用箭头分隔嵌套对象的键，用 `[n]` 指定数组元素。SQLite、MySQL 和 PostgreSQL 支持这些 JSON 路径赋值。
 
 ```rust
