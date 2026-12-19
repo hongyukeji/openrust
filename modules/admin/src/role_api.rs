@@ -601,7 +601,7 @@ fn admitted_members() -> Result<openrust::database::query::Builder<'static>, Htt
         .select(["admin_role_users.user_id"]))
 }
 
-fn administrators() -> Result<openrust::database::query::Builder<'static>, HttpError> {
+pub(super) fn administrators() -> Result<openrust::database::query::Builder<'static>, HttpError> {
     Ok(Db::table("admin_role_users")?
         .join_columns(
             "admin_roles",
@@ -909,6 +909,9 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .allows("admin.users.export", &[])
                 .await?;
         let manage_accounts = admins.contains(&actor) && local_accounts()?;
+        let view_devices = crate::profile::password_path()?.as_deref() == Some("me/password")
+            && openrust::support::facades::Gate::allows(request, "admin.sessions.view", &[])
+                .await?;
         let mut initial_roles = Vec::new();
         if manage_accounts && !roles.is_empty() {
             initial_roles = Db::table("admin_role_permissions")?
@@ -957,6 +960,7 @@ fn directory(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 "suspended":access.suspended.contains(&id),"can_export":export && !admins.contains(&id),"can_suspend":admins.contains(&actor) && !admins.contains(&id)
             });
             if timestamps {item["created_at"]=json!(created_at);}
+            if view_devices && id != actor && !admins.contains(&id) {item["can_view_devices"]=json!(true);}
             #[cfg(feature="activitylog")]
             if let Some(logins)=&logins {item["last_login"]=json!(logins.get(&id));}
             if organization.is_some(){item["assignments"]=json!(assignments.remove(&id).unwrap_or_default());}

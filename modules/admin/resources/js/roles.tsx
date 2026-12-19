@@ -12,12 +12,14 @@ import { ProTable, type ActionType } from '@ant-design/pro-components'
 
 type Role = { id: number; name: string; abilities: string[] }
 type User = { id: number; name: string }
+const [teamDevices,revokeDevices]=language==='zh-Hans'?['成员登录设备','强退成员设备']:language==='zh-Hant'?['成員登入裝置','強制登出成員裝置']:['Member devices','Revoke member sessions']
 export type Request = <T>(path: string, method?: string, body?: unknown) => Promise<{ data: T; meta?: { total: number } }>
 const labels: Record<string, string> = {
     ...inspectionLabels,
     'admin.access': directoryLabels.access, 'admin.roles.manage': sections.roles,
     'admin.users.manage': sections.members, 'admin.menus.manage': sections.menu,
     'admin.users.export': `${sections.members} · ${sheetText.download}`,
+    'admin.sessions.view':teamDevices,'admin.sessions.revoke':revokeDevices,
     'admin.organization.manage': sections.organization, 'admin.audit.view':sections.audit,
 }
 export type PermissionLabels = Record<string,{group:string;action?:string}>
@@ -129,7 +131,7 @@ const suspensionLabels:Record<typeof language,[string,string,string]>={
 }
 type Identifier = 'username'|'phone'
 type LoginRecord={created_at:number;ip:string|null}
-type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];last_login?:LoginRecord|null;status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean}
+type Member = User & Partial<Record<Identifier,string|null>> & {email?:string;created_at?:string|null;role_ids:number[];group_ids:number[];assignments?:Assignment[];last_login?:LoginRecord|null;status:'granted'|'unassigned'|'suspended';suspended:boolean;can_suspend:boolean;can_export:boolean;can_view_devices?:boolean}
 const lastLogin=language==='zh-Hans'?'最近后台登录':language==='zh-Hant'?'最近後台登入':'Last Admin sign-in'
 const loginLine=(item:LoginRecord)=><div style={{overflowWrap:'anywhere'}}>{new Date(item.created_at).toLocaleString(language)}<br/><bdi>{item.ip??'—'}</bdi></div>
 function MemberLogins({id,request}:{id:number;request:Request}){
@@ -184,7 +186,7 @@ function memberQuery():MemberQuery {
 }
 type Directory = {items:Member[];organization:Catalog|null;groups:MemberGroup[];roles:Pick<Role,'id'|'name'>[];manage_accounts:boolean;initial_roles:number[];member_fields:Identifier[];has_created_at:boolean}
 
-export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>}) {
+export function MemberDirectory({request,download,policy,devices}:{policy:PasswordPolicy;request:Request;download:(ids:number[])=>Promise<void>;devices:(user:User)=>React.ReactNode}) {
     const {message}=App.useApp()
     const [query,setQuery]=useState(memberQuery)
     const [result,setResult]=useState<Directory & {total:number}>()
@@ -383,6 +385,7 @@ export function MemberDirectory({request,download,policy}:{policy:PasswordPolicy
                 </Popconfirm>
             </div>}
             {user.last_login!==undefined&&<Collapse key={`logins-${user.id}`} destroyOnHidden className="member-login-history" items={[{key:'logins',label:ui.logins,children:<MemberLogins id={user.id} request={request}/>}]} />}
+            {user.can_view_devices&&<Collapse key={`devices-${user.id}`} destroyOnHidden className="member-devices" items={[{key:'devices',label:teamDevices,children:devices(user)}]}/>}
             {org&&user.assignments&&<Collapse key={user.id} className="member-assignments" items={[{key:'jobs',label:`${directoryLabels.assignments} (${user.assignments.length})`,children:<AssignmentEditor user={user} directory={{...org,assignments:user.assignments}} saving={saving} save={saveAssignment}/>}]} />}
             {!!result?.groups.length&&<section className="member-groups">
                 <h4>{groupLabel}</h4>

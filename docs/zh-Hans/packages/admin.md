@@ -152,6 +152,14 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 只负责分配成员的用户需要 `admin.access` 和 `admin.users.manage`。他们可以从“用户管理”进入，或通过 `GET /assignable-roles` 获取可分配角色的编号和名称。角色所含的全部权限都必须由操作者持有。内置管理员角色不在列表中。创建、编辑和删除角色另需 `admin.roles.manage`。
 
+### 查看和强退成员设备 {#member-devices}
+
+使用内置改密入口和 `SESSION_DRIVER=database` 时，在“用户管理”编辑成员并展开“成员登录设备”。查看需要 `admin.users.manage` 和 `admin.sessions.view`，强退另需 `admin.sessions.revoke`。升级后用 `./artisan admin:user 1` 为已有内置管理员同步能力（替换为实际管理员编号）。本人请用[个人中心](#profile)，不能在此管理其他内置管理员。
+
+`GET /roles/members/7/devices` 按最近活动时间返回网站会话，含 IP、浏览器标识和 Unix 秒数。非数据库驱动返回 `listed=false` 和空列表。只读用户和多 Guard 共用的会话没有 `device` 操作标识。向同一路径发送 `DELETE`，附 CSRF 令牌和 `{"devices":["列表返回的标识"],"current_password":"操作者本人的密码"}`。每次提交 1–100 个不同标识，须使用读取列表的同一会话。逐台核验并删除，`revoked` 是成功数，`changed` 是执行时已变化的数量。目标失效或标识不匹配返回 404 时请刷新列表。密码或格式错误返回 422。此操作与本人改密共用密码复核限流。
+
+强退会结束所选设备的前后台网站会话，保留列表加载后新登录的设备、独立 API 令牌及记住登录凭据。按 `admin.api.members.devices.destroy` 查看操作者、目标用户和结果。要阻止重新进入后台，请禁用该成员的后台访问。
+
 ### 密码与免密登录 {#login-methods}
 
 多进程部署时，管理页读取及提交前、内置登录校验、密码写入与后台邮件投递会通过[设置扩展](settings.md)的 `refresh()` 读取已保存的策略。各进程应连接同一设置库。提交成功后，新请求无需等待定期对账；策略刷新失败时请求失败，不能按旧策略放行。已在执行的请求不会被追溯取消。

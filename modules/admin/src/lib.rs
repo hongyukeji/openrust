@@ -294,8 +294,20 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
         router
             .get("/me/devices", panel::devices)
             .name("admin.api.devices");
-        // 三个入口均校验本人密码，共享限额，避免切换入口绕过限制。
+        // 所有复核操作者密码的入口共享限额，避免切换入口绕过限制。
         let proof_limit = "throttle:5,1,admin-password-proof";
+        router
+            .get("/roles/members/{user}/devices", profile::member_devices)
+            .name("admin.api.members.devices")
+            .can("admin.users.manage", &[]);
+        router
+            .delete(
+                "/roles/members/{user}/devices",
+                profile::revoke_member_devices,
+            )
+            .name("admin.api.members.devices.destroy")
+            .can("admin.users.manage", &[])
+            .middleware_name(proof_limit);
         router
             .delete("/me/devices", profile::logout_device)
             .name("admin.api.devices.destroy")

@@ -237,6 +237,66 @@ def revoke_one_device(executable, root, env, sql):
         assert all(secret not in json.dumps(events) for secret in proof.values())
 
 
+def revoke_team_devices(executable, root, env, sql):
+    sessions = dict(env, SESSION_DRIVER='database', SESSION_ENCRYPT='true', CACHE_STORE='array')
+    path = 'roles/members/2/devices'
+    with replica(executable, root, sessions) as port, replica(executable, root, sessions) as second:
+        manager = Client(port, 'admin', '/api')
+        peer = Client(second, 'admin', '/api')
+        target = Client(second, 'writer', '/api')
+        target.call(path, expected=403)
+        manager.call('roles/members/1/devices', expected=403)
+        manager.call('roles/members/99999/devices', expected=404)
+        row, = manager.call(path)['data']['items']
+        assert not row['current'] and row['last_activity'] and len(row['device'])==64
+        assert row['device'] not in sql('SELECT id FROM sessions')
+        proof = dict(devices=[row['device']],current_password='admin-session-fixture')
+        peer.call(path,'DELETE',proof,404)
+        manager.call(path,'DELETE',dict(proof,current_password='wrong'),422)
+        admin,=sql("SELECT id FROM admin_roles WHERE name='administrator'")
+        def ability(name, enable):
+            if enable:
+                sql(f"INSERT INTO admin_role_permissions(role_id,ability) VALUES ({admin},'admin.sessions.{name}')")
+            else:
+                sql(f"DELETE FROM admin_role_permissions WHERE role_id={admin} AND ability='admin.sessions.{name}'")
+        ability('revoke',False)
+        assert 'device' not in peer.call(path)['data']['items'][0]
+        manager.call(path,'DELETE',proof,403)
+        ability('revoke',True)
+        ability('view',False)
+        manager.call(path,expected=403)
+        peer.call(path,'DELETE',proof,403)
+        ability('view',True)
+        sql(f'INSERT INTO admin_role_users(role_id,user_id) VALUES({admin},2)')
+        peer.call(path,expected=403)
+        manager.call(path,'DELETE',proof,403)
+        sql(f'DELETE FROM admin_role_users WHERE role_id={admin} AND user_id=2')
+        target.call('me')
+        survivor = Client(port, 'writer', '/api')
+        remote = copy(manager)
+        remote.base = peer.base
+        race_updates(manager,remote,path,[proof,proof],200,'DELETE',404)
+        target.call('me',expected=401)
+        survivor.call('me')
+        another = Client(second, 'writer', '/api')
+        handles = [r['device'] for r in peer.call(path)['data']['items']]
+        assert len(set(handles))==2
+        later = Client(port, 'writer', '/api')
+        result = peer.call(path,'DELETE',dict(proof,devices=handles))
+        assert result['data']=={'revoked':2,'changed':0}
+        survivor.call('me',expected=401)
+        another.call('me',expected=401)
+        later.call('me')
+        assert len(manager.call(path)['data']['items'])==1
+        manager.call(path,'DELETE',dict(proof,devices=handles*2),422)
+        manager.call('me/other-sessions','DELETE',{'current_password':proof['current_password']},429)
+        events = manager.call('audit?event=admin.api.members.devices.destroy')['data']['items']
+        assert {e.get('action') for e in events if e['status']==200}=={'revoke_device','revoke_devices'}
+        assert sorted((e['revoked'],e['changed']) for e in events if e['status']==200)==[(1,0),(2,0)]
+        assert all(e['actor']=='1' and e['user']==2 for e in events)
+        assert all(s not in json.dumps(events) for s in [*handles,row['device'],proof['current_password']])
+
+
 def run(root, binary, driver, require_modules=False):
     params, sql, tables = database(driver, root)
     executable = root / binary.name
@@ -351,6 +411,8 @@ def run(root, binary, driver, require_modules=False):
         writer = Client(port, 'writer', '/api')
         writer.base = f'http://localhost:{second}/api/admin/v1/'
         assert writer.call('me')['data']['id'] == 2
+        assert client.call('roles/members/2/devices')['data']==dict(listed=False,items=[])
+        revoke_team_devices(executable, root, env, sql)
         client.call('roles/members/2/suspension', 'PUT', {}, 204)
         writer.call('me', expected=403)
         filtered = client.call(f'roles/members?status=suspended&role={role}&search=Writer')

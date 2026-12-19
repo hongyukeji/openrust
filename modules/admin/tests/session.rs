@@ -1003,6 +1003,45 @@ async fn member_directory_limits_role_disclosure_and_rechecks_stale_grants() {
             .assert_status(204);
     }
     let manager = Client::login(&mut app, "manager@example.test").await;
+    let devices = "roles/members/3/devices";
+    for method in ["GET", "DELETE"] {
+        app.call(manager.request(method, devices, json!({})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
+    db.statement(
+        "INSERT INTO admin_role_permissions(role_id,ability) VALUES(2,'admin.sessions.view')",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(manager.request("GET", devices, json!({})))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("data.listed", json!(false))
+        .assert_json_path("data.items", json!([]));
+    app.call(manager.request("DELETE", devices, json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
+    for target in [1, 2] {
+        app.call(manager.request("GET", &format!("roles/members/{target}/devices"), json!({})))
+            .await
+            .unwrap()
+            .assert_status(403);
+    }
+    db.statement(
+        "DELETE FROM admin_role_permissions WHERE role_id=2 AND ability='admin.sessions.view'",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.call(manager.request("GET", devices, json!({})))
+        .await
+        .unwrap()
+        .assert_status(403);
     #[cfg(feature = "excel")]
     {
         use calamine::{Reader, Xlsx};
@@ -1521,7 +1560,7 @@ async fn role_changes_apply_to_live_sessions_and_protect_administrators() {
         .call(admin.request("GET", "roles/members?search=2", json!({})))
         .await
         .unwrap();
-    let mut expected = json!({"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_export":cfg!(feature="excel")});
+    let mut expected = json!({"id":2,"name":"用户","email":"reader@example.test","role_ids":[2],"group_ids":[],"assignments":[],"status":"granted","suspended":false,"can_suspend":true,"can_view_devices":true,"can_export":cfg!(feature="excel")});
     if cfg!(feature = "activitylog") {
         let history = app
             .call(admin.request("GET", "audit?actor=2&event=admin.api.login", json!({})))

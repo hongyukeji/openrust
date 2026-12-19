@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U01 成员设备查询与逐台、批量强退
+
+基线 `b230ad7ca`。复用本页 [P03 调研](#2026-12-19-p03-逐台退出本人登录设备)、框架 SessionManager、默认 Guard Provider、凭据指纹、条件删除和密码复核限流。[成员设备](../../../docs/zh-Hans/packages/admin.md#member-devices) 除用户管理外分开授权 `admin.sessions.view` 和 `admin.sessions.revoke`，禁止本人及内置管理员目标。管理人员确认自己的密码，只删除本次提交的有效会话，单批至多 100 个。审计仅附目标和结果计数。针对原生数据库驱动和内置认证；M01 全局在线用户查询另验。
+
+macOS、`admin,blog,forum`：[三库双进程](../../../tests/admin_databases.py) `--require-modules` 验证加密会话、只读无句柄、撤权和目标提权后 403、错误密码 422、跨会话拒绝、并发一次 200 一次 404、另一进程旧 Cookie 401、批量退出两端但保留后登录设备、重复标识拒绝、与本人入口共用 429、成功数及审计脱敏。[完整安装](../../../tests/admin_install.py) 数据库会话及队列 Chromium 从用户管理强退 Reader 成功。文件会话 Chromium 首轮发现同步队列误要求暂停按钮，按驱动验证无按钮且直接控制返回 409 后通过。数据库队列仍验暂停、恢复。纯 API、模块全特性 42 通过 3 忽略、工作区格式与严格 Clippy、前端、三语正文、站点桌面手机和两个挂载点各 6834 个锚点通过。
+
+18889 副本发现直接执行 `admin:user 1` 还会补齐 12 个运维权限，因此开发站仅为角色 3 追加两项会话能力，副本重验本人保护、文件驱动提示、定制资源和登录通过。18888 同步 `app-D8inxT8b.js`，80 表原数据保留，仅两项新增授权，5 个账号、4 条任职未变。回滚备份 `before-team-devices.sqlite`、`demo-before-team-devices`。
+
 ## 2026-12-19 U02／U06 分组与主职交叉核验
 
 基线 `cab7fb6ef`。沿用 [U06 所有者预览](../../../docs/zh-Hans/packages/admin.md#organization)、U02 启用分组查询、U10 任职和 [Laravel Rust v0.3.0 查询指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/queries.md)。`group_id` 要求 `admin.users.manage`，`primary=1` 与组织和直属部门在同一条任职上求交。筛选只影响预览名单，不改变实际数据权限和记录统计。列表响应禁止缓存。

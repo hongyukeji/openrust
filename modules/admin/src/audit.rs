@@ -100,6 +100,13 @@ impl Middleware for HostAudit {
 #[derive(Clone)]
 pub struct ActionInfo(pub &'static str, pub Vec<i64>);
 
+/// 只存设备操作计数，不保存会话标识、密码或选择句柄。
+#[derive(Clone)]
+pub(super) struct DeviceResults {
+    pub revoked: usize,
+    pub changed: usize,
+}
+
 /// 只记录经过登记校验的资源与策略标识，不记录业务查询内容。
 #[derive(Clone)]
 pub struct ScopeInfo(pub String, pub String);
@@ -150,6 +157,15 @@ impl Middleware for Audit {
                 actor = identity(request).await;
             }
             properties["status"] = json!(response.status().as_u16());
+            if let Some(counts) = request.parts().extensions.get::<DeviceResults>() {
+                properties["revoked"] = json!(counts.revoked);
+                properties["changed"] = json!(counts.changed);
+                properties["action"] = json!(if counts.revoked + counts.changed == 1 {
+                    "revoke_device"
+                } else {
+                    "revoke_devices"
+                });
+            }
             if let Some(ScopeInfo(resource, mode)) = request.parts().extensions.get::<ScopeInfo>() {
                 properties["resource"] = json!(resource);
                 properties["mode"] = json!(mode);
@@ -335,6 +351,8 @@ fn summary(row: openrust_activitylog::ActivityRecord) -> Value {
     }
     for name in [
         "status",
+        "revoked",
+        "changed",
         "role",
         "user",
         "record",

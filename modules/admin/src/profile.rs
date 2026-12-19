@@ -1,14 +1,15 @@
 use aws_lc_rs::hmac;
 use openrust::{
-    auth::SessionGuard,
-    contracts::session::Session as _,
+    auth::{Auth, AuthIdentifier, SessionGuard},
     contracts::validation::Validator as _,
+    contracts::{auth::Authenticatable, session::Session as _},
     database::query::Values,
     http::{ApiResult, HttpError, HttpFuture, Request, Response, StatusCode},
-    support::facades::{App, Config, Db, Facade, Hash, Url, Validator},
+    support::facades::{App, Config, Db, Facade, Gate, Hash, Url, Validator},
     validation::{Data, RuleSet},
 };
 use serde_json::json;
+use std::{collections::BTreeSet, sync::Arc};
 
 fn standard_provider() -> bool {
     let guard = Config::string_or("auth.defaults.guard", "web");
@@ -64,112 +65,252 @@ async fn device_key() -> Result<hmac::Key, HttpError> {
     Ok(hmac::Key::new(hmac::HMAC_SHA256, encrypter.get_key()))
 }
 
+struct DeviceOwner {
+    id: i64,
+    user: Arc<dyn Authenticatable>,
+    can_revoke: bool,
+}
+
+async fn member_id(request: &mut Request) -> Result<i64, HttpError> {
+    Gate::authorize(request, "admin.sessions.view", &[]).await?;
+    if password_path()?.as_deref() != Some("me/password") {
+        return Err(HttpError::NotFound);
+    }
+    let id = crate::role_api::id(request, "user")?;
+    if account(request).await? == id
+        || crate::role_api::administrators()?
+            .r#where("admin_role_users.user_id", "=", id)
+            .exists()
+            .await?
+    {
+        return Err(openrust::abort(403).into());
+    }
+    Ok(id)
+}
+
+async fn member_owner(request: &mut Request) -> Result<DeviceOwner, HttpError> {
+    let id = member_id(request).await?;
+    let user = Auth::session_guard(request, None)?
+        .get_provider()
+        .retrieve_by_id(&AuthIdentifier::Integer(id))
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    if json!(user.get_auth_identifier()).as_i64() != Some(id) {
+        return Err(HttpError::NotFound);
+    }
+    Ok(DeviceOwner {
+        id,
+        user: user.into(),
+        can_revoke: Gate::allows(request, "admin.sessions.revoke", &[]).await?,
+    })
+}
+
+pub fn member_devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let owner = member_owner(request).await?;
+        device_list(request, owner, false).await
+    })
+}
+
 pub fn devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         if password_path()?.as_deref() != Some("me/password") {
             return Err(HttpError::NotFound);
         }
         let id = account(request).await?;
-        let mut items = vec![json!({"current":true,"ip":request.get_client_ip(),
-            "agent":request.user_agent(),"last_activity":null})];
-        let listed = Config::string_or("session.driver", "") == "database";
-        if listed {
-            let user = openrust::auth::Auth::user(request)
-                .await?
-                .ok_or(HttpError::NotFound)?;
-            let manager = App::make::<openrust::session::SessionManager>().await?;
-            let key = device_key().await?;
-            let guard = Config::string_or("auth.defaults.guard", "web");
-            let config = Config::get_facade_root()?;
-            let current = request.session()?.get_id();
-            for row in manager.database_handler()?.sessions_for(id.into()).await? {
-                if row.id == current {
-                    continue;
-                }
-                // 索引只用于定位候选，还须核对守卫身份与当前凭据指纹。
-                let attributes = manager.read_database_session(&row.id).await?;
-                if SessionGuard::session_belongs_to_user(
-                    config.as_ref(),
-                    &guard,
-                    user.as_ref(),
-                    &attributes,
-                )? {
-                    let mut item = json!({"current":false,"ip":row.ip_address,"agent":row.user_agent,
+        let user = Auth::user(request).await?.ok_or(HttpError::NotFound)?;
+        device_list(
+            request,
+            DeviceOwner {
+                id,
+                user,
+                can_revoke: true,
+            },
+            true,
+        )
+        .await
+    })
+}
+
+async fn device_list(
+    request: &mut Request,
+    owner: DeviceOwner,
+    personal: bool,
+) -> Result<Response, HttpError> {
+    let DeviceOwner {
+        id,
+        user,
+        can_revoke,
+    } = owner;
+    let mut items = Vec::new();
+    if personal {
+        items.push(json!({"current":true,"ip":request.get_client_ip(),
+                "agent":request.user_agent(),"last_activity":null}));
+    }
+    let listed = Config::string_or("session.driver", "") == "database";
+    if listed {
+        let manager = App::make::<openrust::session::SessionManager>().await?;
+        let key = device_key().await?;
+        let guard = Config::string_or("auth.defaults.guard", "web");
+        let config = Config::get_facade_root()?;
+        let current = request.session()?.get_id();
+        for row in manager.database_handler()?.sessions_for(id.into()).await? {
+            if row.id == current {
+                continue;
+            }
+            // 索引只用于定位候选，还须核对守卫身份与当前凭据指纹。
+            let attributes = manager.read_database_session(&row.id).await?;
+            if SessionGuard::session_belongs_to_user(
+                config.as_ref(),
+                &guard,
+                user.as_ref(),
+                &attributes,
+            )? {
+                let mut item = json!({"current":false,"ip":row.ip_address,"agent":row.user_agent,
                         "last_activity":row.last_activity});
-                    if !SessionGuard::session_has_other_guard(&guard, &attributes) {
-                        item["device"] = json!(device_handle(&key, id, current, &row.id));
-                    }
-                    items.push(item);
+                if can_revoke && !SessionGuard::session_has_other_guard(&guard, &attributes) {
+                    item["device"] = json!(device_handle(&key, id, current, &row.id));
                 }
+                items.push(item);
             }
         }
-        Ok(Response::json(
+    }
+    Ok(Response::json(
+        StatusCode::OK,
+        ApiResult::success(json!({"listed":listed,"items":items})),
+    )?
+    .with_header("cache-control", "private, no-store"))
+}
+
+pub fn revoke_member_devices(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Gate::authorize(request, "admin.sessions.revoke", &[]).await?;
+        member_id(request).await?;
+        let handles = device_proof(request, true).await?;
+        // 密码复核后重新读取目标身份和权限，旧页面不能撤销新任管理员的设备。
+        let owner = member_owner(request).await?;
+        if !owner.can_revoke {
+            return Err(openrust::abort(403).into());
+        }
+        let revoked = remove_devices(request, &owner, &handles).await?;
+        let changed = handles.len() - revoked;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(crate::audit::DeviceResults { revoked, changed });
+        Response::json(
             StatusCode::OK,
-            ApiResult::success(json!({"listed":listed,"items":items})),
-        )?
-        .with_header("cache-control", "private, no-store"))
+            ApiResult::success(json!({"revoked":revoked,"changed":changed})),
+        )
     })
 }
 
 pub fn logout_device(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        if password_path()?.as_deref() != Some("me/password")
-            || Config::string_or("session.driver", "") != "database"
-        {
+        if password_path()?.as_deref() != Some("me/password") {
             return Err(HttpError::NotFound);
         }
         let id = account(request).await?;
-        let body = request.json_field(None).await?.unwrap_or_default();
-        let device = body["device"]
+        let handles = device_proof(request, false).await?;
+        let user = Auth::user(request).await?.ok_or(HttpError::NotFound)?;
+        remove_devices(
+            request,
+            &DeviceOwner {
+                id,
+                user,
+                can_revoke: true,
+            },
+            &handles,
+        )
+        .await?;
+        Ok(Response::no_content())
+    })
+}
+
+async fn device_proof(request: &mut Request, team: bool) -> Result<BTreeSet<String>, HttpError> {
+    if Config::string_or("session.driver", "") != "database" {
+        return Err(HttpError::NotFound);
+    }
+    let body = request.json_field(None).await?.unwrap_or_default();
+    let values = if team {
+        body["devices"]
+            .as_array()
+            .filter(|v| !v.is_empty() && v.len() <= 100)
+            .ok_or_else(|| openrust::abort(422))?
+            .as_slice()
+    } else {
+        std::slice::from_ref(&body["device"])
+    };
+    let mut handles = BTreeSet::new();
+    for value in values {
+        let handle = value
             .as_str()
             .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-            .ok_or_else(|| openrust::abort(422))?
-            .to_owned();
-        if body.as_object().is_none_or(|fields| fields.len() != 2)
-            || body["current_password"]
-                .as_str()
-                .is_none_or(|s| s.is_empty() || s.len() > 4096)
-        {
+            .ok_or_else(|| openrust::abort(422))?;
+        if !handles.insert(handle.to_owned()) {
             return Err(openrust::abort(422).into());
         }
-        Validator::make(
-            Data::new(body)?,
-            RuleSet::parse([("current_password", "required|string|current_password")])?,
-        )?
-        .validate_request(request)
-        .await?;
-        let user = openrust::auth::Auth::user(request)
-            .await?
-            .ok_or(HttpError::NotFound)?;
-        let current = request.session()?.get_id();
-        let manager = App::make::<openrust::session::SessionManager>().await?;
-        let key = device_key().await?;
-        let target = manager
-            .database_handler()?
-            .sessions_for(id.into())
-            .await?
-            .into_iter()
-            .find(|row| row.id != current && device_handle(&key, id, current, &row.id) == device)
-            .ok_or(HttpError::NotFound)?;
-        let guard = Config::string_or("auth.defaults.guard", "web");
-        let config = Config::get_facade_root()?;
+    }
+    if body.as_object().is_none_or(|fields| fields.len() != 2)
+        || body["current_password"]
+            .as_str()
+            .is_none_or(|s| s.is_empty() || s.len() > 4096)
+    {
+        return Err(openrust::abort(422).into());
+    }
+    Validator::make(
+        Data::new(body)?,
+        RuleSet::parse([("current_password", "required|string|current_password")])?,
+    )?
+    .validate_request(request)
+    .await?;
+    Ok(handles)
+}
+
+async fn remove_devices(
+    request: &mut Request,
+    owner: &DeviceOwner,
+    handles: &BTreeSet<String>,
+) -> Result<usize, HttpError> {
+    let id = owner.id;
+    let current = request.session()?.get_id();
+    let manager = App::make::<openrust::session::SessionManager>().await?;
+    let key = device_key().await?;
+    let targets: Vec<_> = manager
+        .database_handler()?
+        .sessions_for(id.into())
+        .await?
+        .into_iter()
+        .filter(|row| {
+            row.id != current && handles.contains(&device_handle(&key, id, current, &row.id))
+        })
+        .collect();
+    if targets.len() != handles.len() {
+        return Err(HttpError::NotFound);
+    }
+    let guard = Config::string_or("auth.defaults.guard", "web");
+    let config = Config::get_facade_root()?;
+    let mut revoked = 0;
+    for target in targets {
         let deleted = manager
             .destroy_database_session_if(&target.id, id.into(), |attributes| {
                 !SessionGuard::session_has_other_guard(&guard, attributes)
                     && SessionGuard::session_belongs_to_user(
                         config.as_ref(),
                         &guard,
-                        user.as_ref(),
+                        owner.user.as_ref(),
                         attributes,
                     )
                     .unwrap_or(false)
             })
             .await?;
-        if !deleted {
-            return Err(HttpError::NotFound);
-        }
-        Ok(Response::no_content())
-    })
+        revoked += usize::from(deleted);
+    }
+    if revoked == 0 {
+        return Err(HttpError::NotFound);
+    }
+    Ok(revoked)
 }
 
 pub fn logout_others(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

@@ -387,34 +387,47 @@ const logoutOthers:Record<typeof language,string>={
     id:'Keluar dari perangkat lain',vi:'Đăng xuất khỏi thiết bị khác',th:'ออกจากระบบในอุปกรณ์อื่น',tr:'Diğer cihazlardan çıkış yap',nl:'Andere apparaten afmelden',
 }
 
-function OtherSessions({refresh,device}:{refresh?:()=>void;device?:string}){
+type DeviceMember={id:number;name:string}
+const [revokeOne,revokeListed,teamLimit,teamEmpty,teamConfirm,changedDevices]=language==='zh-Hans'?
+    ['强退此设备','批量强退','仅数据库会话支持查看成员设备。','没有有效登录设备','请输入你自己的密码。操作会结束所选设备上的网站会话。','部分设备状态已变化，请核对列表。']:language==='zh-Hant'?
+    ['強制登出此裝置','批次強制登出','僅資料庫工作階段支援檢視成員裝置。','沒有有效登入裝置','請輸入你自己的密碼。操作會結束所選裝置上的網站工作階段。','部分裝置狀態已變更，請核對清單。']:
+    ['Revoke this session','Revoke listed sessions','Member devices require database sessions.','No active sessions','Enter your own password. This ends the website sessions on the selected devices.','Some sessions changed. Review the updated list.']
+const devicePath=(member?:DeviceMember)=>member?`roles/members/${member.id}/devices`:'me/devices'
+function OtherSessions({refresh,device,member,devices}:{refresh?:()=>void;device?:string;member?:DeviceMember;devices?:string[]}){
     const {message}=App.useApp()
-    const title=device?(language==='zh-Hans'?'退出此设备':language==='zh-Hant'?'登出此裝置':'Sign out this device'):logoutOthers[language]
-    return <ModalForm<{current_password:string}> title={title} width={440}
+    const title=member?(device?revokeOne:`${revokeListed} (${devices?.length})`):device?(language==='zh-Hans'?'退出此设备':language==='zh-Hant'?'登出此裝置':'Sign out this device'):logoutOthers[language]
+    return <ModalForm<{current_password:string}> title={member?`${title} · ${member.name} #${member.id}`:title} width={440}
         trigger={<Button icon={<LogoutOutlined/>}>{title}</Button>}
         modalProps={{destroyOnHidden:true,okText:title}}
         onFinish={async values=>{
             try{
-                if(device)await request('me/devices','DELETE',{...values,device})
+                if(member){
+                    const {data}=await request<{revoked:number;changed:number}>(devicePath(member),'DELETE',{...values,devices:device?[device]:devices})
+                    refresh?.()
+                    if(data.changed)message.warning(changedDevices)
+                    else message.success(`${rowText.success} (${data.revoked})`)
+                    return true
+                }else if(device)await request('me/devices','DELETE',{...values,device})
                 else await request('me/other-sessions','DELETE',values)
                 refresh?.()
                 message.success(rowText.success)
                 return true
             }catch(e){
-                if(device&&e instanceof RequestError&&e.status===404){
+                if((member||device)&&e instanceof RequestError&&e.status===404){
                     message.warning(language==='zh-Hans'?'设备状态已变化，请重新核对。':language==='zh-Hant'?'裝置狀態已變更，請重新確認。':'The device changed. Review the updated list.')
                     refresh?.();return true
                 }
                 message.error((e as Error).message);return false
             }
         }}>
+        {member&&<Alert showIcon type="warning" title={teamConfirm} style={{marginBottom:16}}/>}
         <ProFormText.Password name="current_password" label={accountText.currentPassword}
             fieldProps={{autoComplete:'current-password'}} rules={[{required:true}]}/>
     </ModalForm>
 }
 
 type Devices={listed:boolean;items:{current:boolean;agent:string|null;ip:string|null;last_activity:number|null;device?:string}[]}
-function MyDevices(){
+function DeviceList({member}:{member?:DeviceMember}){
     const [data,setData]=useState<Devices>()
     const [error,setError]=useState('')
     const [version,setVersion]=useState(0)
@@ -423,17 +436,21 @@ function MyDevices(){
     useEffect(()=>{
         let active=true
         setError('');setData(undefined)
-        request<Devices>('me/devices').then(r=>{if(active)setData(r.data)}).catch(e=>{if(active)setError(e.message)})
+        request<Devices>(devicePath(member)).then(r=>{if(active)setData(r.data)}).catch(e=>{if(active)setError(e.message)})
         return ()=>{active=false}
-    },[version])
-    return <div className="my-devices">
-        <Space wrap style={{marginBottom:16}}><Button loading={!data&&!error} onClick={refresh}>{text.refresh}</Button><OtherSessions refresh={refresh}/></Space>
+    },[version,member?.id])
+    const handles=data?.items.flatMap(i=>i.device?[i.device]:[]).slice(0,100)??[]
+    return <div className={member?'team-devices':'my-devices'}>
+        <Space wrap style={{marginBottom:16}}><Button loading={!data&&!error} onClick={refresh}>{text.refresh}</Button>
+            {member?handles.length>1&&<OtherSessions member={member} devices={handles} refresh={refresh}/>:<OtherSessions refresh={refresh}/>}
+        </Space>
         {error&&<Alert type="error" title={error}/>}
-        {data&&!data.listed&&<Alert type="info" showIcon title={limited}/>}
+        {data&&!data.listed&&<Alert type="info" showIcon title={member?teamLimit:limited}/>}
+        {member&&data?.listed&&!data.items.length&&<Alert type="info" title={teamEmpty}/>}
         {data?.items.map((item,index)=><Card key={item.device??index} size="small" style={{marginTop:12,overflowWrap:'anywhere'}}>
             <Space wrap>{item.current?<Tag color="green">{current}</Tag>:<span>{last}: {item.last_activity?new Date(item.last_activity*1000).toLocaleString(language):'—'}</span>}<bdi>{item.ip??'—'}</bdi></Space>
             <div><bdi>{item.agent??'—'}</bdi></div>
-            {!item.current&&item.device&&<OtherSessions device={item.device} refresh={refresh}/>}
+            {!item.current&&item.device&&<OtherSessions member={member} device={item.device} refresh={refresh}/>}
         </Card>)}
     </div>
 }
@@ -969,6 +986,7 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
 }
 
 type AuditEntry = {
+    revoked?:number; changed?:number
     id: number; event: string; actor: string | null; created_at: number; status?: number; ip?:string|null
     action?: string; ids?: number[]; record?: number; role?: number; user?: number; resource?:string; mode?:string
 }
@@ -1020,7 +1038,9 @@ function AuditLog({menus,user,resource}:{menus:MenuItem[];user:number;resource:s
                 {title:moduleText.time, dataIndex:'created_at', render: time => new Date(time).toLocaleString(language)},
                 {title:moduleText.actor, dataIndex:'actor', render: actor => actor ?? moduleText.anonymous},
                 {title:'IP',dataIndex:'ip',hidden:event!=='admin.api.login',render:ip=>ip?<bdi>{ip}</bdi>:'—'},
-                {title:rowText.actions, dataIndex:'event', render: (event, row) => <span title={event}>{[eventTitle(event,menus),row.resource,row.action,row.mode?.startsWith('custom:')?row.mode:undefined].filter(Boolean).join(' · ')}</span>},
+                {title:rowText.actions, dataIndex:'event', render: (event, row) => <span title={event}>{event==='admin.api.members.devices.destroy'?
+                    [revokeListed,row.revoked!==undefined&&`${row.revoked}/${row.revoked+(row.changed??0)}`].filter(Boolean).join(' · '):
+                    [eventTitle(event,menus),row.resource,row.action,row.mode?.startsWith('custom:')?row.mode:undefined].filter(Boolean).join(' · ')}</span>},
                 {title:moduleText.target, render: (_, row) => [row.role && `${directoryLabels.role} ${row.role}`, row.user && `${directoryLabels.user} ${row.user}`,
                     row.ids?.join(', ') ?? row.record].filter(Boolean).join(' · ') || '—', width:240, ellipsis:true},
                 {title:moduleText.status, dataIndex:'status', render: status => status ? <Tag color={status < 400 ? 'green' : 'red'}>{status}</Tag> : '—'},
@@ -1637,10 +1657,10 @@ function Dashboard({prefs,passwordPath,refreshSession,register}:{prefs:Preferenc
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
                 resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
-                resource === '@devices' && passwordPath==='me/password' ? <MyDevices/> :
+                resource === '@devices' && passwordPath==='me/password' ? <DeviceList/> :
                 resource === '@password' ? passwordPath ? <ChangePassword policy={policy} path={passwordPath} register={register}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
-                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
+                resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory devices={member=><DeviceList member={member}/>} policy={policy} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === 'roles' && abilities ? <Roles abilities={abilities} request={request} metadata={metadata}/> :
                 resource && resource!=='@overview' ? user===undefined||resource.startsWith('@')||['roles','menus','audit','media','organization'].includes(resource) ? <Spin delay={200}/> : <ResourcePage resource={resource} user={user} item={current}/> :
                 menus && abilities && user!==undefined ? <Overview user={user} abilities={abilities} scope={`${adminHome}.${user}`} navigate={navigate} favorites={favorites} statsOnly={resource==='@overview'} name={profile?.name??''} request={request} link={pageUrl} navigation={live} inbox={inbox} reload={refreshInbox}/> : <Skeleton active/>}

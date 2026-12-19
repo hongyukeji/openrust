@@ -313,6 +313,7 @@ def run(root, args):
         api = '/api/admin/v1/'
         request(api + 'me', 401)
         request(api + 'me/devices', 401)
+        request(api + 'roles/members/2/devices',401)
         actors=api+'roles/scopes/users'
         request(actors,401)
         session = json.loads(request(api + 'session'))['data']
@@ -1267,6 +1268,35 @@ def run(root, args):
                     grid.locator('tbody tr').filter(has_text='Reader').get_by_role('button').last.click()
                     page.locator('.member-login-history .ant-collapse-header').click()
                     expect(page.locator('.member-logins')).to_contain_text('127.0.0.1')
+                    if args.database_sessions:
+                        previous_client=client
+                        with closing(sqlite3.connect(db)) as connection, connection:
+                            connection.execute("INSERT INTO admin_role_permissions(role_id,ability) VALUES (?, 'admin.access')",(role,))
+                            connection.execute('INSERT INTO admin_role_users(role_id,user_id) VALUES (?,2)',(role,))
+                        try:
+                            client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                            client.addheaders=[('User-Agent','Reader browser')]
+                            guest=json.loads(request(api+'session'))['data']
+                            request(api+'login',200,dict(credentials,email='reader@example.test'),guest['csrf_token'])
+                            page.locator('.member-devices .ant-collapse-header').click()
+                            card=page.locator('.team-devices .ant-card').filter(has_text='Reader browser')
+                            card.get_by_role('button',name='Revoke this session').click()
+                            dialog=page.locator('.ant-modal')
+                            expect(dialog).to_contain_text('Reader #2')
+                            dialog.locator('input[type=password]').fill(credentials['password'])
+                            with page.expect_response(lambda r:r.url.endswith('/roles/members/2/devices') and r.request.method=='DELETE') as removed:
+                                dialog.locator('button.ant-btn-primary').click()
+                            assert removed.value.json()['data']==dict(revoked=1,changed=0)
+                            expect(page.locator('.team-devices')).to_contain_text('No active sessions')
+                            request(api+'me',401)
+                        finally:
+                            client=previous_client
+                            with closing(sqlite3.connect(db)) as connection, connection:
+                                connection.execute('DELETE FROM admin_role_users WHERE role_id=? AND user_id=2',(role,))
+                                connection.execute("DELETE FROM admin_role_permissions WHERE role_id=? AND ability='admin.access'",(role,))
+                    else:
+                        page.locator('.member-devices .ant-collapse-header').click()
+                        expect(page.locator('.team-devices')).to_contain_text('Member devices require database sessions.')
                     page.locator('.ant-drawer-close').click()
                 page.locator('.member-group-filter').click()
                 page.locator('.ant-select-item-option').filter(has_text='Review team').click()
@@ -1769,6 +1799,12 @@ def run(root, args):
                     page.clock.install()
                 for kind in ['schedule','queue']:
                     page.goto(base+'/admin?tab='+kind)
+                    if kind=='queue' and env['QUEUE_CONNECTION']=='sync':
+                        expect(page.get_by_text('No individual worker controls on this connection',exact=True)).to_be_visible()
+                        for label in ['Pause','Resume']:
+                            expect(page.get_by_role('button',name=label,exact=True)).to_have_count(0)
+                            request(api+'dashboard/queue/'+label.lower(),409,{},csrf)
+                        continue
                     if args.database_queue:
                         expect(page.get_by_text('Recent activity', exact=True)).to_be_visible()
                         page.get_by_role('switch', name='Refresh every 15 seconds').click()

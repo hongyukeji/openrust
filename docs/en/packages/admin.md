@@ -152,6 +152,14 @@ Menu settings control labels, order, and one level of grouping. Each user sees o
 
 For membership management alone, grant `admin.access` and `admin.users.manage`. Managers can open User management or call `GET /assignable-roles` for role IDs and names. They must hold every permission in a role to assign it. The built-in administrator role is excluded. Creating, editing, and deleting roles also requires `admin.roles.manage`.
 
+### View and revoke member sessions {#member-devices}
+
+With the built-in password form and `SESSION_DRIVER=database`, edit a user in **User management** and expand **Member devices**. Viewing requires `admin.users.manage` and `admin.sessions.view`. Revocation also requires `admin.sessions.revoke`. After upgrading, run `./artisan admin:user 1` with an existing built-in administrator's ID to sync abilities. Use [your profile](#profile) for your own devices. Other built-in administrators are protected.
+
+`GET /roles/members/7/devices` lists website sessions by last activity, with IP, browser string and Unix timestamp in seconds. Other drivers return `listed=false` and an empty list. Read-only viewers and sessions shared by multiple Guards get no `device` handle. Send `DELETE` to the same path with a CSRF token and `{"devices":["returned handle"],"current_password":"your own password"}`. Supply 1–100 distinct handles from your current session. Each device is checked separately. `revoked` counts successful deletions and `changed` counts sessions that changed during execution. Refresh after a 404 for stale or mismatched handles. Invalid input or password returns 422. Password checks share a rate limit with personal password changes.
+
+Revocation ends the selected website sessions, including access outside Admin. New sessions opened after the list loaded, separate API tokens and remember credentials survive. Filter the audit log by `admin.api.members.devices.destroy` for the operator, target user and result. To prevent renewed Admin access, suspend the member.
+
 ### Password and passwordless sign-in {#login-methods}
 
 In a multi-process deployment, point every process at the same settings database. Admin uses `refresh()` from the [settings package](settings.md) when opening or submitting settings, checking built-in sign-in, writing passwords, or sending Admin mail. New requests after a successful save need not wait for periodic reconciliation. Requests fail if the policy cannot be refreshed. Requests already in progress are not cancelled.
