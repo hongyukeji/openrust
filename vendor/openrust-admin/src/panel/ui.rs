@@ -1,8 +1,9 @@
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},
     routing::{RouteGroup, Router, RoutingError},
-    support::facades::{App, Auth, Config, Url},
+    support::facades::{App, Auth, Config, Facade, Url, View},
     url::vendor_asset,
+    view::IntoViewData,
 };
 
 pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
@@ -14,14 +15,6 @@ pub fn routes(router: &mut Router) -> Result<(), RoutingError> {
         router.get("/{resource}", page).name("admin.resource");
         Ok(())
     })
-}
-
-fn attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -38,9 +31,9 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             return Err(HttpError::NotFound);
         }
         let me = Url::route("admin.api.me", &[], false)?;
-        let api = attribute(me.trim_end_matches("/me"));
-        let css = attribute(&vendor_asset("admin", "app.css"));
-        let js = attribute(&vendor_asset("admin", "admin.js"));
+        let api = me.trim_end_matches("/me");
+        let css = vendor_asset("admin", "app.css");
+        let js = vendor_asset("admin", "admin.js");
         let config = Config::get("admin")?.unwrap_or_default();
         #[cfg(feature = "settings")]
         let config = {
@@ -56,23 +49,18 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .get::<openrust::http::middleware::LocaleSelection>();
         let query_key = selection
             .and_then(|s| s.query_parameter.as_deref())
-            .map(attribute)
             .unwrap_or_default();
         let preference = selection.is_some_and(|s| s.preference.is_some());
         let can_clear = preference && selection.is_some_and(|s| s.can_store);
         let parameter = selection
             .filter(|selection| selection.from_query)
             .and_then(|selection| selection.query_parameter.as_deref())
-            .map(attribute)
             .unwrap_or_default();
-        let current = attribute(&current);
         let direction = if language == "ar" { "rtl" } else { "ltr" };
-        let title = attribute(
-            config["title"]
-                .as_str()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or("OpenRust Admin"),
-        );
+        let title = config["title"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("OpenRust Admin");
         let primary = config["primary"]
             .as_str()
             .filter(|s| {
@@ -90,7 +78,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     })
             })
             .unwrap_or_default();
-        let site = attribute(config["website_name"].as_str().unwrap_or_default());
+        let site = config["website_name"].as_str().unwrap_or_default();
         let image = |key: &str| {
             let path = config[key].as_str().unwrap_or_default();
             if let Some(id) = path
@@ -99,7 +87,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             {
                 format!("{api}/branding/{id}")
             } else if path.starts_with('/') && !path.starts_with("//") {
-                attribute(path)
+                path.to_owned()
             } else {
                 String::new()
             }
@@ -113,18 +101,31 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         let watermark = config["brand_watermark"].as_bool().unwrap_or(false);
         let icon = image("website_icon");
-        let icon = if icon.is_empty() {
-            String::new()
-        } else {
-            format!(r#"<link rel="icon" href="{icon}">"#)
-        };
-        let html = format!(
-            r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
-<meta name="application-name" content="{site}">{icon}
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-logo="{logo}" data-background="{background}" data-layout="{layout}" data-watermark="{watermark}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
-<script type="module" src="{js}"></script></body></html>"#
-        );
+        let data = serde_json::json!({
+            "language":language,
+            "direction":direction,
+            "title":title,
+            "site":site,
+            "icon":icon,
+            "css":css,
+            "api":api,
+            "logo":logo,
+            "background":background,
+            "layout":layout,
+            "watermark":watermark.to_string(),
+            "resource":resource,
+            "primary":primary,
+            "module":module,
+            "parameter":parameter,
+            "current":current,
+            "query_key":query_key,
+            "preference":preference.to_string(),
+            "can_clear":can_clear.to_string(),
+            "js":js
+        })
+        .into_view_data()?;
+        let factory = View::get_facade_root()?;
+        let html = factory.render("admin::app", &data)?;
         Ok(Response::new(html)
             .with_header("content-type", "text/html; charset=utf-8")
             .with_header("cache-control", "private, no-store"))

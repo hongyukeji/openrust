@@ -29,7 +29,8 @@ impl Embedded {
         Some(self.files[index].1)
     }
 
-    pub(crate) fn files(&self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    /// 枚举已编译的相对路径和字节，供扩展发布与内置服务相同的资源。
+    pub fn files(&self) -> impl Iterator<Item = (&'static str, &'static [u8])> {
         self.files.iter().copied()
     }
 

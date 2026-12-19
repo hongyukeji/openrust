@@ -35,6 +35,14 @@ Cargo 套件名為 `openrust-admin`，Rust 中使用 `openrust_admin`。從 `mod
 
 使用宿主驗證（例如 Fortify）、自訂密碼重設服務或外部身分來源的網站請走對應的復原流程。此指令不處理外部權杖。
 
+### 發布自訂檔案 {#publish-overrides}
+
+安裝後可直接使用內建介面。需要自訂時才發布對應檔案。執行 `./artisan vendor:publish --tag=admin-config` 產生 `config/admin.rs`。在 `config/mod.rs` 宣告 `mod admin;`，回傳設定對照表前加入 `values.insert("admin".into(), admin::load(env)?);`。已有 `admin` 設定時手動合併，避免覆寫自訂內容。重新建置並更新設定快取。
+
+`./artisan vendor:publish --tag=admin-lang` 將伺服器端分類譯文發布到應用程式語言目錄下的 `vendor/admin`。語言目錄須位於應用程式內。瀏覽器介面用語隨前端檔案提供。
+
+介面模式下，`admin-views` 標籤發布 `resources/views/vendor/admin/app.blade.html`。自訂 Blade 外殼時保留變數跳脫、掛載節點、資料屬性和指令碼。`admin-assets` 將已編譯的介面發布到公開目錄下的 `vendor/admin`，同名檔案優先於內建資源。重複發布會保留已有檔案，升級後請比對自訂內容並整組更新資源。純 API 模式不發布外殼和前端資源。從介面模式切換時，先核對自訂內容，再從部署目錄移除不再需要的公開檔案。
+
 ## 介面語言 {#language}
 
 內建管理頁面會跟隨框架選定的請求語言，包括角色、任職、設定、附件、訊息和操作日誌，支援 18 種內建語言。使用預設語言協商設定時，開啟 `/admin?locale=ar` 可預覽從右至左的版面。後台內部導覽會保留明確選取的語言。應用程式定義的資源、欄位、動作和自訂選單名稱依原文顯示。應用程式資料和伺服器傳回的訊息可能使用其他語言。

@@ -4,6 +4,13 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 后台配置、翻译、视图与静态文件发布 {#admin-publish}
+
+- 起点 `721eec011`。原本 `vendor:publish` 四个标签均退出 0 但没有可发布文件，见 `publish51before.log`。参照[包文件分组](https://laravel.com/docs/12.x/packages#publishing-file-groups)，复用框架 `ServiceProvider::publishes`、`services.views().namespace`、`services.routing().assets` 及命名空间翻译，嵌入的名称、字节通过 `Embedded::files()` 复用。应用 Blade 覆盖优先，后台外壳由框架进行转义。宿主的布局和水印作为未保存设置时的初值。
+- 项目守卫下分别 `cargo build --locked --features admin,blog,forum` 和 `--features admin-api,blog,forum` 后跑 `python3 -B tests/admin_publish.py <制品>`，纯 API 追加 `--api-only`。SQLite 空宿主实测 `admin-config` 和 `admin-lang` 配置及 18 份译文。界面模式另有 `admin-views` 模板和 `admin-assets` 的 98 个文件，逐字节匹配，在 `APP_PUBLIC_PATH=frontend/dist` 修改标题栏模板、分类翻译及样式，重复发布保留定制，实际 HTTP 命中。纯 API 的会话可用、界面和样式返回 404。
+- 隔离宿主按三语说明装配发布的配置，标题改为 `QA <Admin> & Team`、顶部布局和水印开启，重编后跑 `--customized`。修正夹具先缓存默认端口后申请随机端口导致的探活超时，现用随机端口生成配置缓存，验证 HTML 转义、布局及水印。未写入真实项目配置。应用外语言路径未发布，不替换浏览器内的语言包。升级仍需核对手工发布的静态文件与当前版本。
+- `cargo test --locked -p openrust-framework --test package_assets` 包资源 10 项通过，管理包两种模式 58 和 46 项通过、另 3 和 2 项手动入口未跑。`tests/admin_install.py --binary <制品> --module blog --module forum --browser --create-admin --database-sessions --database-queue`、`tests/admin_relations.py <制品>`、`--final-checks`、三语文档构建和两个基址各 6924 个锚点通过。最终退出 0，见 `target/tmp/admin-relations/{combined51,build-api51,publish51,publish51api,configured51,custom51,install51,browser51,pkg51,b51-*,docs51}.log`。
+
 ## 2026-12-20 布尔和整数联动及子项必填 {#typed-conditions}
 
 - 基线 `7c882a7b5`。复用框架验证和表单投影，OpenAPI 的 `const`、`enum`、`anyOf` 保留布尔和整数。拒绝非严格类型、歧义条件及超出浏览器安全范围的触发值。SQLite、MySQL 上声明为布尔的字段现在和 PostgreSQL 一起读成 JSON 布尔值。修复移动端勾选必填子项仍被当作字符串校验的问题。

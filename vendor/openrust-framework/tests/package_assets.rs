@@ -974,6 +974,11 @@ async fn start(root: &Path, routing: Routing) -> (reqwest::Client, String, JoinH
 async fn embedded_package_assets_follow_the_live_router_and_template_contract() {
     assert_eq!(BASE.get("css/site.css"), Some(CSS.as_bytes()));
     assert!(BASE.get(".hidden").is_none());
+    let files: Vec<_> = BASE.files().map(|(name, _)| name).collect();
+    assert_eq!(files, ["css/site.css", "legacy.txt"]);
+    for (name, bytes) in BASE.files() {
+        assert_eq!(Some(bytes), BASE.get(name));
+    }
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("public/vendor/override/css")).unwrap();
     fs::write(

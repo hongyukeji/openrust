@@ -73,7 +73,7 @@
 
 | 编号 | 核查结果与验收条件 |
 | --- | --- |
-| 01.01 | 已有 `install:admin`、`--api-only`、`admin:user`、迁移、包发现及资产。复验子路径、冲突预检、无通用密码、重装保留修改、配置和资源发布、停用与卸载。核实 `admin-config/assets/views/lang` 标签，未提供的登记差异。 |
+| 01.01 | 已有 `install:admin`、`--api-only`、`admin:user`、迁移、包发现及资产。复验子路径、冲突预检、无通用密码、重装保留修改、配置和资源发布、停用与卸载。[四个发布标签、应用覆盖及纯 API 边界](../audits/admin.md#admin-publish)已验。 |
 | 01.02 | 部分。多标识登录、失败限流、宿主 Fortify 挑战、退出和普通用户 403 有证据。补安全设置、会话管理、按需验证码；校验宿主登录无旁路。 |
 | 01.03 | 部分。原稿的 220/64、56、40、16～24、6～8、蓝色、三种布局、菜单搜索、面包屑、主题、RTL 已有。新增标签栏与面包屑开关、全屏、收藏、最近访问、关闭右侧、局部刷新、会话页面内切换恢复查询位置。[整页刷新后恢复其他资源标签](../audits/admin.md#tab-restoration)已验。继续复核可选水印、品牌 Logo 与版权；移动端验证登录、查询、审批和抽屉。 |
 | 02.01 | 部分。`MemberDirectory` 已支持标准宿主邮箱建号及初始角色、姓名、授权可见标识、分组、授撤角色、禁用恢复、创建日期及组合筛选、分页、精确账号查询、跨页启禁与独立授权的勾选导出。`admin.member_fields` 可选维护用户名和手机号。重置密码、私有头像、部门岗位、最近登录时间/IP、数据库会话设备和强退见[验收记录](../audits/admin.md)。继续验证多标识建号及普通前台身份管理；禁止自锁和越级管理。 |
@@ -86,7 +86,7 @@
 | 04.02 | 部分。[BelongsTo、BelongsToMany 授权选择及事务写入](../audits/admin.md#relation-selects)、[HasMany 嵌套编辑、关联类型隔离及逐行联动](../audits/admin.md#child-rows)已验。[子表类型精确匹配、列表和导出搜索范围](../audits/admin.md#column-search)已验，[多级分类浏览和跨层检索](../audits/admin.md#tree-lookup)已验。[整单并发和跨进程消费者](../audits/admin.md#two-clients)已验。[子项拖动与键盘排序](../audits/admin.md#child-drag)、[超限与唯一位置换位](../audits/admin.md#child-limits)已验。[写历史失败的整单回滚及拒绝未声明嵌套项](../audits/admin.md#choice-controls)已验，[Shop 复用博客标签和反向引用冲突](../audits/admin.md#cross-module-select)已验。[表格选择、重试和跨页勾选](../audits/admin.md#relation-picker)已验，继续核对作者关联。 |
 | 04.03 | 部分。[动作状态、详情与批量](../audits/admin.md#action-states)已验，包含重复发布和非法批次回滚。继续补顶部、表单动作，图标、确认文案及异步任务反馈。 |
 | 05.01 | 部分。`make:admin-resource Article --generate` 已验[模型生成、字段排除、预览与定制保护](../audits/admin.md#generator-preview)。关联、软删、模型范围及非默认连接应显式声明，继续核对生成边界。早期 `make:admin-controller` 由资源方案替代。 |
-| 05.02 | 部分。[页面、区块与动作生成](../audits/admin.md#component-generators)已验。[内置管理员密码恢复](../audits/admin.md#admin-recovery)已验。`uninstall:admin`、发布标签和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |
+| 05.02 | 部分。[页面、区块与动作生成](../audits/admin.md#component-generators)已验。[内置管理员密码恢复](../audits/admin.md#admin-recovery)已验。`uninstall:admin`和在线生成需给出实际对应入口并验收；建号以定稿 `admin:user` 为准。 |
 
 ### 第三里程碑：通用管理和可选集成
 

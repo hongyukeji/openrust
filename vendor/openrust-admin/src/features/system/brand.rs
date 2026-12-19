@@ -45,8 +45,12 @@ impl SettingsGroup for Brand {
         Ok(Self {
             logo: String::new(),
             background: String::new(),
-            watermark: false,
-            layout: default_layout(),
+            watermark: admin["brand_watermark"].as_bool().unwrap_or(false),
+            layout: admin["brand_layout"]
+                .as_str()
+                .filter(|value| matches!(*value, "side" | "top" | "mixed"))
+                .map(str::to_owned)
+                .unwrap_or_else(default_layout),
             title: admin["title"]
                 .as_str()
                 .filter(|s| !s.trim().is_empty())

@@ -57,13 +57,16 @@ def database(driver, root):
 
 
 @contextmanager
-def replica(executable, root, env):
+def replica(executable, root, env, *, cache_config=False):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
     base = f'http://localhost:{port}'
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
-    server = subprocess.Popen([executable], cwd=root, env=dict(env, APP_URL=base, APP_PORT=str(port)),
+    env = dict(env, APP_URL=base, APP_PORT=str(port))
+    if cache_config:
+        subprocess.run([executable, 'artisan', 'config:cache'], check=True, cwd=root, env=env)
+    server = subprocess.Popen([executable], cwd=root, env=env,
                               creationflags=flags)
     try:
         for _ in range(100):

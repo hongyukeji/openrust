@@ -35,6 +35,14 @@ Sign in again after a reset. Existing local sessions fail on their next request.
 
 Sites using host authentication such as Fortify, a custom password broker or an external identity provider should use that provider’s recovery process. This command does not revoke external tokens.
 
+### Publish overrides {#publish-overrides}
+
+The package includes a working UI. Publish only what you want to change. Run `./artisan vendor:publish --tag=admin-config` to create `config/admin.rs`. In `config/mod.rs` declare `mod admin;` and insert `values.insert("admin".into(), admin::load(env)?);` before returning the map. Merge an existing `admin` entry instead of replacing it. Rebuild and refresh the configuration cache.
+
+`./artisan vendor:publish --tag=admin-lang` publishes the server-side category translations under `vendor/admin` inside the application language directory. Keep the directory under the project root. The browser's own interface translations are part of the frontend bundle.
+
+In UI mode `admin-views` publishes the Blade shell at `resources/views/vendor/admin/app.blade.html`. Preserve its escaped variables, root element, data attributes and script. `admin-assets` copies the compiled UI to `vendor/admin` under your public directory. Files there take precedence over embedded assets. Repeating the commands preserves existing files. After an upgrade compare local changes and update the entire asset set together. API-only mode does not publish the shell or assets. If you switch to API-only mode, remove previously published public files from the deployment after checking for customizations.
+
 ## Interface language {#language}
 
 Built-in admin screens, including roles, assignments, settings, media, notifications and the activity log, use the request language selected by the framework. These controls support all 18 bundled languages. With default language negotiation, open `/admin?locale=ar` to preview the right-to-left layout. Internal navigation preserves your explicit language choice. Admin displays resource, field, action and custom menu labels as supplied by your application. Application data and messages returned by the server may use a different language.

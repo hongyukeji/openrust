@@ -35,6 +35,14 @@ Cargo 包名为 `openrust-admin`，Rust 中使用 `openrust_admin`。从 `module
 
 使用宿主认证（例如 Fortify）、自定义密码重置服务或外部身份源的站点请走对应的恢复流程。此命令不处理外部令牌。
 
+### 发布定制文件 {#publish-overrides}
+
+安装后可直接使用内置界面。需要定制时才发布对应文件。执行 `./artisan vendor:publish --tag=admin-config` 生成 `config/admin.rs`。在 `config/mod.rs` 声明 `mod admin;`，返回配置映射前加入 `values.insert("admin".into(), admin::load(env)?);`。已有 `admin` 配置时手动合并，避免覆盖定制。重新构建并刷新配置缓存。
+
+`./artisan vendor:publish --tag=admin-lang` 将服务端分类译文发布到应用语言目录下的 `vendor/admin`。语言目录需位于应用内。浏览器界面用语随前端制品交付。
+
+界面模式下，`admin-views` 标签发布 `resources/views/vendor/admin/app.blade.html`。定制 Blade 外壳时保留变量转义、挂载节点、数据属性和脚本。`admin-assets` 将编译好的界面发布到公共目录下的 `vendor/admin`，这里的同名文件优先于内置资源。重复发布保留已有文件，升级后请对比定制并整组更新资源。纯 API 模式不发布外壳和前端资源。从界面模式切换时，先核对定制，再从部署目录移除不再需要的公开文件。
+
 ## 界面语言 {#language}
 
 内置管理页面跟随框架选定的请求语言，包括角色、任职、设置、附件、消息和操作日志，支持 18 种内置语言。使用默认语言协商配置时，打开 `/admin?locale=ar` 可以预览从右到左的布局。后台内部导航会保留显式选择的语言。应用定义的资源、字段、动作和自定义菜单名称按原文显示。应用数据和服务器返回的消息可能使用其他语言。

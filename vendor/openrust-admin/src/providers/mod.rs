@@ -7,6 +7,7 @@ use crate::{
     heartbeat, resources, roles, routes, session,
 };
 use openrust::{
+    contracts::foundation::Application as _,
     database::migrations::Migrator,
     foundation::Application,
     http::HttpFuture,
@@ -19,8 +20,106 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "vendo
 
 pub struct AdminServiceProvider;
 
+#[cfg(feature = "ui")]
+const VIEWS: openrust::embed::Embedded = openrust::embed!("resources/views");
+#[cfg(feature = "ui")]
+const ASSETS: openrust::embed::Embedded = openrust::embed!("resources/assets");
+const TRANSLATIONS: &[(&str, &str)] = &[
+    (
+        "ar/categories.json",
+        include_str!("../../lang/ar/categories.json"),
+    ),
+    (
+        "de/categories.json",
+        include_str!("../../lang/de/categories.json"),
+    ),
+    (
+        "en/categories.json",
+        include_str!("../../lang/en/categories.json"),
+    ),
+    (
+        "es/categories.json",
+        include_str!("../../lang/es/categories.json"),
+    ),
+    (
+        "fr/categories.json",
+        include_str!("../../lang/fr/categories.json"),
+    ),
+    (
+        "hi/categories.json",
+        include_str!("../../lang/hi/categories.json"),
+    ),
+    (
+        "id/categories.json",
+        include_str!("../../lang/id/categories.json"),
+    ),
+    (
+        "it/categories.json",
+        include_str!("../../lang/it/categories.json"),
+    ),
+    (
+        "ja/categories.json",
+        include_str!("../../lang/ja/categories.json"),
+    ),
+    (
+        "ko/categories.json",
+        include_str!("../../lang/ko/categories.json"),
+    ),
+    (
+        "nl/categories.json",
+        include_str!("../../lang/nl/categories.json"),
+    ),
+    (
+        "pt/categories.json",
+        include_str!("../../lang/pt/categories.json"),
+    ),
+    (
+        "ru/categories.json",
+        include_str!("../../lang/ru/categories.json"),
+    ),
+    (
+        "th/categories.json",
+        include_str!("../../lang/th/categories.json"),
+    ),
+    (
+        "tr/categories.json",
+        include_str!("../../lang/tr/categories.json"),
+    ),
+    (
+        "vi/categories.json",
+        include_str!("../../lang/vi/categories.json"),
+    ),
+    (
+        "zh-Hans/categories.json",
+        include_str!("../../lang/zh-Hans/categories.json"),
+    ),
+    (
+        "zh-Hant/categories.json",
+        include_str!("../../lang/zh-Hant/categories.json"),
+    ),
+];
+
 pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
     vec![Box::new(AdminServiceProvider)]
+}
+
+impl AdminServiceProvider {
+    fn publish_group(
+        &self,
+        app: &Application,
+        tag: &str,
+        prefix: &str,
+        files: impl Iterator<Item = (&'static str, &'static [u8])>,
+    ) -> ProviderResult {
+        let files: Vec<_> = files
+            .map(|(name, bytes)| (format!("{prefix}/{name}"), bytes))
+            .collect();
+        let entries: Vec<_> = files
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), *bytes))
+            .collect();
+        self.publishes(app, &entries, tag)
+    }
 }
 
 impl ServiceProvider for AdminServiceProvider {
@@ -40,85 +139,35 @@ impl ServiceProvider for AdminServiceProvider {
 
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
-            self.load_bundled_translations_from(
+            self.load_bundled_translations_from(app, TRANSLATIONS, "admin")
+                .await?;
+            self.publishes(
                 app,
-                &[
-                    (
-                        "ar/categories.json",
-                        include_str!("../../lang/ar/categories.json"),
-                    ),
-                    (
-                        "de/categories.json",
-                        include_str!("../../lang/de/categories.json"),
-                    ),
-                    (
-                        "en/categories.json",
-                        include_str!("../../lang/en/categories.json"),
-                    ),
-                    (
-                        "es/categories.json",
-                        include_str!("../../lang/es/categories.json"),
-                    ),
-                    (
-                        "fr/categories.json",
-                        include_str!("../../lang/fr/categories.json"),
-                    ),
-                    (
-                        "hi/categories.json",
-                        include_str!("../../lang/hi/categories.json"),
-                    ),
-                    (
-                        "id/categories.json",
-                        include_str!("../../lang/id/categories.json"),
-                    ),
-                    (
-                        "it/categories.json",
-                        include_str!("../../lang/it/categories.json"),
-                    ),
-                    (
-                        "ja/categories.json",
-                        include_str!("../../lang/ja/categories.json"),
-                    ),
-                    (
-                        "ko/categories.json",
-                        include_str!("../../lang/ko/categories.json"),
-                    ),
-                    (
-                        "nl/categories.json",
-                        include_str!("../../lang/nl/categories.json"),
-                    ),
-                    (
-                        "pt/categories.json",
-                        include_str!("../../lang/pt/categories.json"),
-                    ),
-                    (
-                        "ru/categories.json",
-                        include_str!("../../lang/ru/categories.json"),
-                    ),
-                    (
-                        "th/categories.json",
-                        include_str!("../../lang/th/categories.json"),
-                    ),
-                    (
-                        "tr/categories.json",
-                        include_str!("../../lang/tr/categories.json"),
-                    ),
-                    (
-                        "vi/categories.json",
-                        include_str!("../../lang/vi/categories.json"),
-                    ),
-                    (
-                        "zh-Hans/categories.json",
-                        include_str!("../../lang/zh-Hans/categories.json"),
-                    ),
-                    (
-                        "zh-Hant/categories.json",
-                        include_str!("../../lang/zh-Hant/categories.json"),
-                    ),
-                ],
-                "admin",
-            )
-            .await?;
+                &[("config/admin.rs", include_bytes!("../../config/admin.rs"))],
+                "admin-config",
+            )?;
+            if let Ok(lang) = app.lang_path("vendor/admin").strip_prefix(app.base_path())
+                && let Some(prefix) = lang.to_str()
+            {
+                self.publish_group(
+                    app,
+                    "admin-lang",
+                    prefix,
+                    TRANSLATIONS
+                        .iter()
+                        .map(|&(name, text)| (name, text.as_bytes())),
+                )?;
+            }
+            #[cfg(feature = "ui")]
+            {
+                self.publish_group(
+                    app,
+                    "admin-views",
+                    "resources/views/vendor/admin",
+                    VIEWS.files(),
+                )?;
+                self.publish_group(app, "admin-assets", "public/vendor/admin", ASSETS.files())?;
+            }
             self.commands(app, roles::commands);
             self.commands(app, openapi::commands);
             self.commands(app, generator::commands);
@@ -150,10 +199,10 @@ impl ServiceProvider for AdminServiceProvider {
                 services.instance(resources::Registry::default());
                 services.routing().api(session::routes).api(routes::api);
                 #[cfg(feature = "ui")]
-                services
-                    .routing()
-                    .assets("admin", openrust::embed!("resources/assets"))
-                    .web(ui::routes);
+                {
+                    services.views().namespace("admin", VIEWS);
+                    services.routing().assets("admin", ASSETS).web(ui::routes);
+                }
             })
             .await
         })
