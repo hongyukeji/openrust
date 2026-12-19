@@ -212,6 +212,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 在“部门岗位”中新增部门和岗位，再到“成员任职”按姓名或编号查找用户。一个人可以跨部门兼任多个岗位。`GET /organization?user=7` 返回目录和该用户的任职。向 `/organization/members/7/2/3` 发送 `PUT` 或 `DELETE`，可以添加或解除用户 7 在部门 2 的岗位 3。不能给自己分配或解除任职，删除仍有人任职的部门或岗位会返回 409。
 
+在部门管理按组织和名称筛选，搜索子部门会显示完整路径。在岗位管理还可限定所属部门。点击“直属成员”人数查看名单。`GET /organization` 的部门和岗位包含 `members`，仅统计直接任职的不同用户，不含下级部门。同一用户在该部门兼任多岗只计一次。`GET /organization/departments/2/members` 和 `GET /organization/positions/3/members` 需要 `admin.organization.manage`，支持 `search`（姓名或用户编号）、`page` 和 `per_page`。只读名单包括本人，仅返回编号和姓名。
+
 在 `Resource::scope` 中使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查询所有者与当前用户至少共有一个部门的报表。没有任职时结果为空。岗位不授予操作权限，新增时仍需在 `creating` 中设置可信的所有者并校验任职资格。
 
 ## Excel 导入导出 {#excel}

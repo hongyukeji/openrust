@@ -212,6 +212,8 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 新增部門和職位，再依姓名或編號尋找成員。一人可以跨部門兼任多個職位。`GET /organization?user=7` 傳回目錄和該使用者的任職。向 `/organization/members/7/2/3` 傳送 `PUT` 或 `DELETE`，即可新增或解除使用者 7 在部門 2 的職位 3。無法自行指派或解除任職，刪除仍有人任職的部門或職位會傳回 409。
 
+在部門管理依組織和名稱篩選，搜尋子部門會顯示完整路徑。在職位管理還可限定所屬部門。點選「直屬成員」人數查看名單。`GET /organization` 的部門和職位包含 `members`，僅統計直接任職的不同使用者，不含下級部門。同一使用者在該部門兼任多職只計一次。`GET /organization/departments/2/members` 和 `GET /organization/positions/3/members` 需要 `admin.organization.manage`，支援 `search`（姓名或使用者編號）、`page` 和 `per_page`。唯讀名單包括本人，僅傳回編號和姓名。
+
 在 `Resource::scope` 使用 `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)`，只查詢擁有者與目前使用者至少共有一個部門的報表。未任職時結果為空。職位不授予操作權限，新增時仍須在 `creating` 設定可信任的擁有者並驗證任職資格。
 
 ## Excel 匯入匯出 {#excel}

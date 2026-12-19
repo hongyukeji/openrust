@@ -397,6 +397,22 @@ def run(root, args):
         assert not matching['data']['items'][0]['role_ids']
         jobs=org+f'/members/2/{leaf}/{reporter_position}'
         request(jobs,204,{},csrf,'PUT')
+        second_position=create_node('positions','Proofreader',department_id=leaf)
+        extra_job=org+f'/members/2/{leaf}/{second_position}'
+        request(extra_job,204,{},csrf,'PUT')
+        roster=org+f'/departments/{leaf}/members'
+        nodes=json.loads(request(org))['data']
+        for kind,node,count in [('departments',leaf,1),('departments',branch,0),('positions',reporter_position,1),('positions',second_position,1)]:
+            assert next(i['members'] for i in nodes[kind] if i['id']==node)==count
+            listed=json.loads(request(f'{org}/{kind}/{node}/members?per_page=1'))
+            assert listed['meta']['total']==count and listed['data']==([{'id':2,'name':'Reader'}] if count else [])
+        assert not json.loads(request(roster+'?search=1'))['data']
+        assert json.loads(request(roster+'?search=Reader'))['meta']['total']==1
+        request(roster+'?page=0',422)
+        request(org+'/positions/999999/members',404)
+        request(org+f'/companies/{company}/members',404)
+        request(extra_job,204,{},csrf,'DELETE')
+        request(org+f'/positions/{second_position}',204,{},csrf,'DELETE')
         request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'PUT')
         assigned=directory_path+str(dest)+'&assignment='
         for filt in (f'companies:{company}',f'departments:{newsroom}',f'departments:{branch}',f'positions:{reporter_position}'):
@@ -406,6 +422,7 @@ def run(root, args):
         for bad in ('positions:999999','departments:0','users:1','1'):
             request(assigned+bad,422)
         request(jobs,204,{},csrf,'DELETE')
+        assert not json.loads(request(roster))['data']
         assert json.loads(request(assigned+f'departments:{branch}'))['meta']['total']==0
         request(org+f'/members/2/{newsroom}/{editor_position}',204,{},csrf,'DELETE')
         request(move,409,{'ids':[1,2]},csrf)
@@ -988,6 +1005,16 @@ def run(root, args):
                 expect(page.locator('.member-org-filter')).to_contain_text('Publishing')
                 page.reload()
                 expect(grid.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                page.goto(base+'/admin?tab=page-U08')
+                page.locator('.org-filters input.ant-input').first.fill('desk')
+                expect(page.locator('tbody')).to_contain_text('Publishing / Newsroom / Local / Desk')
+                expect(page.locator('.org-roster-count')).to_have_text('1')
+                page.locator('.org-roster-count').click()
+                expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
+                page.locator('.ant-drawer-close').click()
+                page.goto(base+'/admin?tab=page-U09')
+                page.locator('tr.ant-table-row').filter(has_text='Reporter').locator('.org-roster-count').click()
+                expect(page.locator('.org-roster tbody')).to_contain_text('Reader')
                 request(jobs,204,{},csrf,'DELETE')
                 assert any(e['status']==204 for e in json.loads(request(api+'audit?event=admin.api.organization.assign'))['data']['items'])
                 page.goto(base+'/admin?tab=page-U06')
@@ -1550,6 +1577,7 @@ def run(root, args):
             connection.execute('DELETE FROM admin_role_users')
         request(api + 'me', 403)
         request(api + 'me/devices', 403)
+        request(roster,403)
         request(api + 'todos', 403)
         request(api + 'audit', 403)
         request(api + 'settings/ui_brand', 403)

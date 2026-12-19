@@ -16,6 +16,10 @@ const ASSIGNMENTS: &str = "admin_assignments";
 
 pub(super) fn routes(router: &mut Router) {
     router
+        .get("/organization/{kind}/{record}/members", roster)
+        .name("admin.api.organization.roster")
+        .can(MANAGE, &[]);
+    router
         .get("/organization/users", users)
         .name("admin.api.organization.users")
         .can(MANAGE, &[]);
@@ -175,9 +179,59 @@ pub(super) async fn assignments(ids: Vec<i64>) -> Result<BTreeMap<i64, Vec<Value
     Ok(result)
 }
 
+fn roster(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let (table, column) = table(request)?;
+        let record = id(request, "record")?;
+        if table == "admin_organizations"
+            || !Db::table(table)?
+                .r#where("id", "=", record)
+                .exists()
+                .await?
+        {
+            return Err(HttpError::NotFound);
+        }
+        // 只读名册包含操作人本人，用子查询避免同部门多岗重复。
+        let mut jobs = Db::table(ASSIGNMENTS)?
+            .select(["user_id"])
+            .r#where(column, "=", record);
+        let members = Db::table("users")?.where_in_sub("id", &mut jobs)?;
+        crate::role_api::user_page(request, members).await
+    })
+}
+
+async fn member_counts(data: &mut Value, kind: &str, column: &str) -> Result<(), HttpError> {
+    let mut counts = BTreeMap::new();
+    let mut users = Db::table("users")?.select(["id"]);
+    for row in Db::table(ASSIGNMENTS)?
+        .where_in_sub("user_id", &mut users)?
+        .select([column])
+        .select_raw("COUNT(DISTINCT user_id) AS members", vec![])
+        .group_by([column])
+        .get_rows()
+        .await?
+    {
+        counts.insert(row.try_get::<i64>(column)?, row.try_get::<i64>("members")?);
+    }
+    if let Some(items) = data[kind].as_array_mut() {
+        for item in items {
+            item["members"] = json!(
+                item["id"]
+                    .as_i64()
+                    .and_then(|id| counts.get(&id))
+                    .copied()
+                    .unwrap_or_default()
+            );
+        }
+    }
+    Ok(())
+}
+
 fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut data = catalog().await?;
+        member_counts(&mut data, "departments", "department_id").await?;
+        member_counts(&mut data, "positions", "position_id").await?;
         data["assignments"] = json!([]);
         if let Some(value) = request.query(Some("user"))? {
             let user = value

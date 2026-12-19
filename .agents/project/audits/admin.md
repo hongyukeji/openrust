@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 U07～U09 目录筛选和直属任职名册
+
+组织、部门和岗位支持名称检索，部门和岗位可限定组织，岗位可再按部门筛选；匹配的子部门展示完整路径。`GET /organization` 按部门、岗位聚合实际任职用户，点击人数通过 `/organization/{kind}/{record}/members` 查询只读名册，沿用 `admin.organization.manage`、姓名或编号查找和用户分页。直属部门不累计下级，多岗按人去重；任职增减沿用原接口与审计。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 及 `admin,blog,forum --database-sessions --database-queue --browser --module blog --module forum` 通过，含一人多岗、上级零直属、撤销任职、未知节点、拒绝访问、部门路径和两类名册。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端及三语检查通过。18889 副本 1440px／390px 验证两岗一人、部门岗位筛选、名单和受限账号 403。18888 备份部署 `app-DuPYexd0.js`，36 表逐行一致。未验跨库聚合与大树性能；负责人、排序和启停另验。
+
 ## 2026-12-19 U02 分组组合查询、分页与编辑冲突
 
 `roles/groups` 在数据库按名称或标识、启停、成员组合筛选，复用资源分页参数并仅汇总当前页人数；未传分页参数保留原列表契约。表单提交四字段 `original`，沿用分组事务行锁比对，拒绝覆盖其他人的修改。实测发现宿主将空说明转为 null，已统一还原为空字符串。

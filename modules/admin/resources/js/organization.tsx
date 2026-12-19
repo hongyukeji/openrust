@@ -4,7 +4,8 @@ import { Alert, App, Button, Card, Drawer, Form, Input, Popconfirm, Select, Spac
 import { ProTable } from '@ant-design/pro-components'
 import type { Request } from './roles'
 
-type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number }
+type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number; members?:number }
+const rosterLabel=language==='zh-Hans'?'直属成员':language==='zh-Hant'?'直屬成員':'Direct members'
 const superior=language==='zh-Hans'?'上级部门':language==='zh-Hant'?'上級部門':'Parent department'
 const topLevel=language==='zh-Hans'?'顶级部门':language==='zh-Hant'?'頂層部門':'Top level'
 const addChild=language==='zh-Hans'?'添加子部门':language==='zh-Hant'?'新增子部門':'Add subdepartment'
@@ -58,6 +59,10 @@ export function AssignmentEditor({user,directory,saving,save}:{user:Item;directo
 export function Organization({ request, initial, navigate }: { request: Request; initial:string; navigate:(key:string)=>void }) {
     const { message } = App.useApp()
     const [user, setUser] = useState<Item>()
+    const [roster,setRoster]=useState<{kind:Kind;item:Item}>()
+    const [company,setCompany]=useState<number>()
+    const [keyword,setKeyword]=useState('')
+    const [department,setDepartment]=useState<number>()
     const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number; superior?:number }>()
     const [directory, setDirectory] = useState<Directory>()
     const [error, setError] = useState('')
@@ -85,16 +90,25 @@ export function Organization({ request, initial, navigate }: { request: Request;
         finally { setSaving(false) }
     }
     function catalog(kind: Kind, parent?:number, manager=0):ReactElement {
-        const rows=directory?.[kind].filter(i=>kind==='departments'?(!parent||i.organization_id===parent)&&(i.parent_id??0)===manager:!parent||i.department_id===parent)
+        const term=keyword.trim().toLowerCase()
+        const flat=kind==='departments'&&!parent&&!manager&&!!term
+        const rows=directory?.[kind].filter(i=>{
+            if(parent||manager)return kind==='departments'?i.organization_id===parent&&i.parent_id===manager:i.department_id===parent
+            if(!i.name.toLowerCase().includes(term))return false
+            if(kind==='departments')return (!company||i.organization_id===company)&&(flat||!i.parent_id)
+            if(kind==='positions')return (!department||i.department_id===department)&&(!company||chain(i.department_id)[0]?.organization_id===company)
+            return true
+        })
         return <Table<Item> size={parent?'small':'middle'} scroll={{x:'max-content'}} rowKey="id" loading={!directory} dataSource={rows}
-            expandable={kind==='positions'?undefined:{expandedRowRender:item=>kind==='companies'?catalog('departments',item.id):<>
+            expandable={kind==='positions'||flat?undefined:{expandedRowRender:item=>kind==='companies'?catalog('departments',item.id):<>
                 {directory?.departments.some(d=>d.parent_id===item.id)&&catalog('departments',item.organization_id,item.id)}
                 {catalog('positions',item.id)}
             </>}}
             title={manager?undefined:() => <Button type={parent?'default':'primary'} onClick={() => setEditing({kind,parent})}>{rowText.create} · {labels[kind]}</Button>}
             columns={[
                 {title:labels[kind],dataIndex:'name'},
-                ...(parent||kind==='companies'?[]:[{title:kind==='departments'?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>kind==='departments'?companyName(item.organization_id):departmentPath(item.department_id)}]),
+                ...(parent||kind==='companies'?[]:[{title:kind==='departments'&&!flat?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>flat?departmentPath(item.id):kind==='departments'?companyName(item.organization_id):departmentPath(item.department_id)}]),
+                ...(kind==='companies'?[]:[{title:rosterLabel,render:(_:unknown,item:Item)=><Button type="link" className="org-roster-count" onClick={()=>setRoster({kind,item})}>{item.members??0}</Button>}]),
                 {title:rowText.actions,render:(_, item) => <Space>
                     {kind==='departments'&&item.organization_id&&<Button type="link" onClick={()=>setEditing({kind,parent:item.organization_id,superior:item.id})}>{addChild}</Button>}
                     <Button type="link" onClick={() => setEditing({kind,item})}>{rowText.edit}</Button>
@@ -106,7 +120,12 @@ export function Organization({ request, initial, navigate }: { request: Request;
     }
     if (error) return <Alert type="error" title={error} action={<Button onClick={() => refresh(v => v + 1)}>{text.retry}</Button>}/>
     return <Card>
-        <Tabs activeKey={initial} onChange={key=>navigate(key==='departments'?'organization':key==='users'?'@assignments':`@${key}`)} items={[
+        {initial!=='users'&&<Space wrap className="org-filters">
+            <Input allowClear placeholder={directoryLabels.name} value={keyword} onChange={e=>setKeyword(e.target.value)}/>
+            {initial!=='companies'&&<Select allowClear showSearch optionFilterProp="label" style={{width:190}} placeholder={labels.companies} value={company} options={options(directory?.companies??[])} onChange={v=>{setCompany(v);setDepartment(undefined)}}/>}
+            {initial==='positions'&&<Select allowClear showSearch optionFilterProp="label" style={{width:240}} placeholder={labels.departments} value={department} options={directory?.departments.filter(d=>!company||d.organization_id===company).map(d=>({value:d.id,label:departmentPath(d.id)}))} onChange={setDepartment}/>}
+        </Space>}
+        <Tabs activeKey={initial} onChange={key=>{setKeyword('');setCompany(undefined);setDepartment(undefined);navigate(key==='departments'?'organization':key==='users'?'@assignments':`@${key}`)}} items={[
             {key:'companies',label:treeText.company,children:catalog('companies')},
             {key:'departments',label:directoryLabels.department,children:catalog('departments')},
             {key:'positions',label:directoryLabels.position,children:catalog('positions')},
@@ -133,6 +152,15 @@ export function Organization({ request, initial, navigate }: { request: Request;
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}
         </Drawer>
+        {roster&&<Drawer open title={`${roster.item.name} · ${rosterLabel}`} onClose={()=>setRoster(undefined)}>
+            <ProTable<Item> className="org-roster" rowKey="id" pagination={{pageSize:20,showSizeChanger:false}} options={false} search={{labelWidth:'auto',span:24}}
+                request={async ({current,name})=>{
+                    const params=new URLSearchParams({page:String(current??1)})
+                    if(typeof name==='string'&&name.trim())params.set('search',name.trim())
+                    const result=await request<Item[]>(`organization/${roster.kind}/${roster.item.id}/members?${params}`)
+                    return {data:result.data,total:result.meta?.total,success:true}
+                }} onRequestError={e=>message.error(e.message)} columns={[{title:'ID',dataIndex:'id',search:false},{title:directoryLabels.lookup,dataIndex:'name'}]}/>
+        </Drawer>}
         <Drawer open={!!user} title={`${user?.name} · ${directoryLabels.assignments}`} onClose={() => setUser(undefined)} destroyOnHidden loading={!directory}>
             {directory && user && <>
                 <AssignmentEditor user={user} directory={directory} saving={saving} save={save}/>

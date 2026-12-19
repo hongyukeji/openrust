@@ -212,6 +212,8 @@ After upgrading, run `./artisan migrate` to create `admin_departments`, `admin_p
 
 Create a department and a position, then search for members by name or ID. Users can hold multiple positions across departments. `GET /organization?user=7` returns the directory and that user’s assignments. Send `PUT` or `DELETE` to `/organization/members/7/2/3` to assign or remove position 3 in department 2 for user 7. You cannot change your own assignments. Deleting a department or position in use returns 409.
 
+Filter departments by organization and name. Matching subdepartments show their full path. Positions also support a department filter. Click the Direct members count to open a roster. `GET /organization` includes `members` on departments and positions. Counts cover distinct users assigned directly, excluding subdepartments. Multiple positions in one department count once. `GET /organization/departments/2/members` and `GET /organization/positions/3/members` require `admin.organization.manage` and support `search` (name or user ID), `page` and `per_page`. Read-only rosters include yourself if assigned and return only IDs and names.
+
 In `Resource::scope`, return `openrust_admin::organization::same_department(Db::table("reports")?, "owner_id", actor)` to include only reports whose owner shares at least one department with the current user. Users without assignments see no rows. Positions grant no action permissions. On creation, check eligibility and set a trusted owner in `creating`.
 
 ## Excel imports and exports {#excel}
