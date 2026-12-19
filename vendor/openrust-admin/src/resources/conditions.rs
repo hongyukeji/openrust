@@ -17,6 +17,15 @@ impl Field {
             })
     }
 
+    pub(super) fn inactive_rule(&self) -> Option<(String, Rule)> {
+        if !self.only_when_required {
+            return None;
+        }
+        let (source, value) = self.conditions().pop()?;
+        let rule = Rule::prohibited_unless_value(source.clone(), value);
+        Some((source, rule))
+    }
+
     pub(crate) fn conditions(&self) -> Vec<(String, String)> {
         let mut conditions = Vec::new();
         for rule in self.conditional_rules() {
@@ -30,13 +39,38 @@ impl Field {
 
 pub(super) fn valid(fields: &[&Field], protected: &[&str]) -> bool {
     fields.iter().all(|field| {
-        field.conditions().iter().all(|(other, _)| {
-            other != field.name
-                && !protected.contains(&field.name)
-                && !protected.contains(&other.as_str())
-                && fields
-                    .iter()
-                    .any(|f| f.name == other && f.write_rules.is_some())
+        let conditions = field.conditions();
+        if field.only_when_required
+            && (!field.allows_null() || conditions.len() != 1 || field.initial.is_some())
+        {
+            return false;
+        }
+        conditions.iter().all(|(other, value)| {
+            let Some(source) = fields
+                .iter()
+                .find(|f| f.name == other && f.write_rules.is_some())
+            else {
+                return false;
+            };
+            if other == field.name
+                || protected.contains(&field.name)
+                || protected.contains(&source.name)
+            {
+                return false;
+            }
+            if !field.only_when_required {
+                return true;
+            }
+            source.kind == super::FieldType::Text
+                && !source.only_when_required
+                && !value.is_empty()
+                && !matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "null" | "true" | "false"
+                )
+                && source
+                    .options
+                    .is_none_or(|options| options.iter().any(|(key, _)| key == value))
         })
     })
 }
@@ -73,6 +107,9 @@ impl PartialForm {
                 rules.push(rule);
             }
             if !rules.is_empty() {
+                if let Some((_, rule)) = target.inactive_rule() {
+                    rules.push(rule);
+                }
                 result.rules.push((target.name, rules));
             }
         }

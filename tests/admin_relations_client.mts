@@ -59,6 +59,10 @@ if(process.argv.length>2) {
     if(!changed.response.ok)throw Error('论坛主题更新失败')
     console.log('UI records edited over independent API and stale write rejected PASS')
 }
+const hidden=await client.POST('/blog-articles',{params:{header},body:{
+    title:'Invalid',content:'Body',references:[{title:'Book',kind:'book',url:'https://example.test/'}],
+}})
+if(hidden.response.status!==422)throw Error('非网页来源不应保留网址')
 const result = await client.POST('/blog-articles', {params:{header}, body:{
     category_id:topic.data.data.id,tag_ids:[choice.id],title:'Typed client', content:'Draft', references:[{title:'Guide',kind:'book'}],
 }})

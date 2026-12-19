@@ -751,11 +751,16 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
             .options(&[("web", "Web"), ("book", "Book")]),
         openrust_admin::Field::new("url", "URL")
             .kind(openrust_admin::FieldType::Url)
+            .only_when_required()
             .copyable()
             .writable("nullable|required_if:kind,web|max:1024"),
     ],
 }];
 ```
+
+部落格參考資料以 `.only_when_required()` 將顯示條件綁定到既有的 `required_if:kind,web`。選擇網頁才顯示網址。暫時切換到書籍再切回，未儲存的網址仍在。以書籍儲存時內建表單提交 `url: null`。獨立用戶端切換類型也應明確清空舊值，直接提交不適用的網址會收到 422。主表只提交一項時，後端會鎖定同一筆記錄並補讀另一項來驗證，不會自動清除舊值。單獨使用 `required_if` 仍允許在其他情況下選填。
+
+用於主表、子表和動作表單。目標欄位須允許空值且沒有初始值，條件僅支援一個可寫文字欄位的單一比對值。隱藏條件不能取代讀寫授權。
 
 表單和子表可以用 `FieldType::Email` 或 `FieldType::Url` 指定輸入類型。`.writable("required|max:254")` 仍負責必填和長度，類型會自動追加伺服器端字串及格式驗證。網址只允許 HTTP 和 HTTPS 的絕對位址。選用 `.copyable()` 讓清單和詳情提供複製按鈕，例如 `Field::new("title", "標題").copyable()`。只複製有權查看的顯示值，未宣告網址類型的一般文字不會自動變成連結。
 

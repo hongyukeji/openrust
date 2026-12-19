@@ -75,6 +75,7 @@ pub fn register_settings<T: SettingsPage>(router: &mut Router) -> Result<(), Rou
         })
         || T::FIELDS.iter().any(|f| {
             !valid(f.name)
+                || f.only_when_required
                 || !f.valid_options()
                 || !keys.insert(f.name)
                 || T::encrypted().contains(&f.name)
@@ -419,7 +420,7 @@ fn apply<T: SettingsPage, const RESET: bool, const TEST: bool>(
                 .map(|f| (f.name, f.write_rules.expect("已验证设置字段"))),
         )?;
         for field in T::FIELDS.iter().filter(|f| changes.contains_key(f.name)) {
-            rules = field.with_constraints(rules)?;
+            rules = field.with_constraints(rules, None)?;
         }
         let input = Validator::make(Data::new(body["values"].clone())?, rules)?
             .validate()

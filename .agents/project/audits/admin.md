@@ -12,6 +12,14 @@
 - 在项目 `target/tmp/` 下准备独立的 `ADMIN_CLIENT_DIR`，安装 `openapi-fetch`、`openapi-typescript`、`typescript`。`tests/admin_relations.py <界面制品> --api-binary <纯 API 制品> --driver sqlite|mysql|pgsql`。用浏览器新建并编辑博客文章、创建论坛主题。另起仅 API 进程验证管理页面及静态包均 404，再执行 `artisan admin:openapi`、`openapi-typescript`、`tsc --strict --noEmit` 和 `node relations.mts <文章编号> <主题编号>`。独立客户端不读取 UI Schema，修改关联、保留子项键、拒绝过时的清空操作、修改主题类型及正文。原浏览器重新打开详情和编辑器，读回新分类、标签、唯一子项和新主题。
 - 六次验收退出 0。见 `target/tmp/admin-relations/{db33-*,cross33-*}.log`。上一批 Admin 双预设、严格检查及文档记录见[字段格式](#field-formats)。本项未覆盖跨域、Bearer、生产并发量或移动端原生客户端。
 
+## 2026-12-20 可选联动显示与隐藏值处理 {#conditional-display}
+
+`f1a710a4a` 后隔离源码。`Field::only_when_required()` 在 `required_if` 的基础上显式选择条件显示，限制为单个可写文本条件、可空目标和无初值。复用已有条件解析、`Rule::prohibited_unless_value`、版本锁和字段授权。未选用此选项的字段照常选填。OpenAPI 提供新增与完整子项的条件分支，主表 PATCH 由锁内合并后的值裁决。此功能不用于敏感字段授权，也不对网站设置开放。
+
+- 在守卫中执行 `npm run build`、`cargo build --locked --features admin,blog,forum` 和 `--features blog,forum`。`tests/admin_relations.py` 浏览器实测新增两行参考资料，切换网页与书籍、恢复草稿、排序、保存、重新加载。只有适用行保留原链接，书籍网址为空。纯 API 与含界面的两个制品导出 `artisan admin:openapi`，生成客户端、严格 TS 和真实 HTTP 均拒绝伪造书籍网址，`tests/admin_databases.py --binary <制品> --driver sqlite|mysql|pgsql --require-modules` 返回 422 且错误位于 `references.0.url`，父项计数不变。`--api-binary` 同库双进程操作再验 SQLite。
+- 另在隔离博客将 `summary` 改为 `.only_when_required().writable("nullable|required_if:title,Special|string|max:500")`，重编后还原快照。`tests/admin_relations.py <制品> --driver sqlite|mysql|pgsql --conditional-summary` 三库验证仅修改标题或摘要、隐藏时拒绝写值、显式清空、拒绝后版本不变、切换条件复现临时输入且只提交空值。没有把该规则加入普通博客。动作参数走同一配置，未新增真实条件动作消费者。
+- Admin 全特性 53、无默认特性 41 项通过，另有 3、2 项手动预览忽略。`--final-checks`、三语内容、VitePress、浏览器、两基址各 6909 链接通过。最终命令退出 0，见 `target/tmp/admin-relations/{ui34,combined34,build-api34,db34-*,browser34,linked34*,cross34-sqlite,ts34,ts-api34,b34-*,docs34}.log`。不覆盖循环依赖、组合条件或任意脚本。
+
 ## 2026-12-20 邮箱、网址、详情链接与字段复制 {#field-formats}
 
 基于 `0419799b8` 的隔离源码。复用 `Rule::email`、`Rule::url_schemes`、`RuleSet::append_field` 和 [Typography 的复制选项](https://ant.design/components/typography/)，应用、子表、动作和设置页共用字段约束。新类型 `FieldType::Email`、`FieldType::Url` 增加字符串和格式校验，保留开发者配置的必填、可空、长度和联动条件。`Field::copyable()` 显式启用复制。普通字符串不生成链接；网页链接只允许 HTTP、HTTPS，在新窗口打开并隔离来源。

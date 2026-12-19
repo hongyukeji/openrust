@@ -17,6 +17,7 @@ type Column = ValueField & {
     initial?: string
     required: boolean
     required_if?: Conditions
+    only_when_required?:boolean
     options?: [string,string][]
 }
 export type ChildTable = { name: string; label: string; fields: Column[]; writable: boolean; max: number }
@@ -25,13 +26,24 @@ function Cell({ table, index, column }: { table: string; index: number; column: 
     const form = Form.useFormInstance()
     const linked = Form.useWatch(values => isRequired(column.required_if, values[table]?.[index]), form)
     const required = column.required || linked
-    return <Form.Item label={column.label} name={[index,column.name]} required={required}
+    return <Form.Item hidden={column.only_when_required&&!linked} label={column.label} name={[index,column.name]} required={required}
         rules={required ? [{required: true, whitespace: column.kind==='text'}] : []}
         valuePropName={column.kind==='boolean'?'checked':'value'}>
         {column.options ? <Select options={column.options.map(([value,label])=>({value,label}))}/> :
             column.kind==='boolean' ? <Switch/> : column.kind==='integer' ? <InputNumber precision={0}/> :
             column.kind==='textarea' ? <Input.TextArea autoSize={{minRows:2,maxRows:6}}/> : <Input type={inputType(column)}/>}
     </Form.Item>
+}
+
+// 保留未保存的输入供用户切回，生成提交载荷时才清空不适用的列。
+export function childPayload(table:ChildTable, rows:Record<string,unknown>[]) {
+    return rows.map(row=>{
+        const result={...row}
+        for(const field of table.fields) {
+            if(field.only_when_required&&!isRequired(field.required_if,row))result[field.name]=null
+        }
+        return result
+    })
 }
 
 export function Children({ table }: { table: ChildTable }) {

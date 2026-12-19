@@ -83,10 +83,14 @@ pub(crate) fn field_schema<R: Resource>(
                     _ => Some(json!(value)),
                 };
                 if let Some(expected) = expected {
-                    cases.push(json!({
+                    let mut case = json!({
                         "if":{"properties":{(other):{"const":expected}},"required":[other]},
                         "then":{"required":[f.name],"properties":{(f.name):{"not":{"type":"null"}}}}
-                    }));
+                    });
+                    if f.only_when_required {
+                        case["else"] = json!({"properties":{(f.name):{"type":"null"}}});
+                    }
+                    cases.push(case);
                 }
             }
         }
@@ -116,6 +120,9 @@ pub(crate) fn field_schema<R: Resource>(
             choices(f, &mut schema["properties"][f.name]);
             if !conditions.is_empty() {
                 schema["properties"][f.name]["x-admin-required-if"] = json!(conditions);
+                if f.only_when_required {
+                    schema["properties"][f.name]["x-admin-only-when-required"] = json!(true);
+                }
             }
             if !patch && let Some(initial) = f.initial {
                 schema["properties"][f.name]["x-admin-initial"] = json!(initial);

@@ -121,7 +121,7 @@ impl HasMany {
                     .filter_map(|f| f.write_rules.map(|s| (f.name, s))),
             )?;
             for f in self.fields {
-                rules = f.with_constraints(rules)?;
+                rules = f.with_constraints(rules, None)?;
             }
             match Validator::make(Data::new(row.clone())?, rules)?
                 .validate()

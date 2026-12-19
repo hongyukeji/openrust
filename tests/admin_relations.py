@@ -33,7 +33,43 @@ def exchange(binary,root,env,client,article,topic):
             subprocess.run(cmd,cwd=out,check=True,timeout=90)
 
 
-def editor(page, port, api, out, linked_summary, external):
+def conditional_summary(page,api):
+    # 隔离应用声明摘要只在标题为 Special 时出现，其他博客不附加这条业务约束。
+    resource='blog-articles'
+    item=api.call(resource,'POST',dict(title='Normal',content='Original'),201)['data']
+    key=str(item['id'])
+    path=resource+'/'+key
+    def patch(version,status=200,**values):
+        return api.call(path,'PATCH',dict(versions={key:version},**values),status)
+    assert 'summary' in patch(1,422,summary='Hidden')['errors']
+    assert 'summary' in patch(1,422,title='Special')['errors']
+    patch(1,title='Special',summary='First')
+    patch(2,summary='Second')
+    assert 'summary' in patch(3,422,title='Ordinary')['errors']
+    assert api.call(path)['data']['summary']=='Second'
+    patch(3,title='Ordinary',summary=None)
+    assert api.call(path)['data']['summary'] is None
+    title=page.locator('#title')
+    summary=page.locator('#summary')
+    title.fill('Ordinary')
+    expect(summary).not_to_be_visible()
+    title.fill('Special')
+    summary.fill('Draft')
+    title.fill('Ordinary')
+    expect(summary).not_to_be_visible()
+    title.fill('Special')
+    expect(summary).to_have_value('Draft')
+    title.fill('Ordinary')
+    page.locator('textarea:visible').first.fill('Saved')
+    with page.expect_response('**/blog-articles') as created:
+        page.locator('.editor-actions button[type=submit]').click()
+    assert created.value.status==201
+    assert created.value.request.post_data_json['summary'] is None
+    assert all(a['summary'] is None for a in api.call(resource+'?search=Ordinary')['data'])
+    print('Conditional PATCH, locked values, temporary draft and explicit clear PASS',flush=True)
+
+
+def editor(page, port, api, out, linked_summary, external, conditional):
     base = f'http://localhost:{port}/admin'
     page.set_default_timeout(8000)
     page.goto(base + '?locale=en')
@@ -51,6 +87,9 @@ def editor(page, port, api, out, linked_summary, external):
     category=section('Reading',middle)
     tags=[api.call('blog-tags','POST',dict(name=f'Label {i:02}'),201)['data']['id'] for i in range(21)]
     page.goto(base + '/blog-articles?locale=en&edit=new')
+    if conditional:
+        conditional_summary(page,api)
+        return
     if linked_summary:
         page.locator('input#title').fill('Special')
         page.locator('textarea:visible').first.fill('Example body')
@@ -120,10 +159,22 @@ def editor(page, port, api, out, linked_summary, external):
     url.fill('https://example.test/')
     add.click()
     page.locator('#references_1_title').fill('Handbook')
+    extra=page.locator('#references_1_url')
+    extra.fill('https://example.test/unsaved')
+    def switch_kind(label):
+        refs.locator('.ant-select').last.click()
+        page.locator('.ant-select-item-option:visible').filter(has_text=label).click()
+    switch_kind('Book')
+    expect(extra).not_to_be_visible()
+    expect(url).to_be_visible()
+    switch_kind('Web')
+    expect(extra).to_have_value('https://example.test/unsaved')
     refs.locator('.ant-select').last.click()
     page.locator('.ant-select-item-option:visible').filter(has_text='Book').click()
     refs.get_by_role('button',name='Move up').last.click()
     expect(page.locator('#references_0_title')).to_have_value('Handbook')
+    expect(url).not_to_be_visible()
+    expect(extra).to_have_value('https://example.test/')
     for width in [1440,1024,768,390]:
         page.set_viewport_size(dict(width=width,height=900))
         refs.scroll_into_view_if_needed()
@@ -139,6 +190,7 @@ def editor(page, port, api, out, linked_summary, external):
     created=api.call(path)['data']
     assert created['category_id']==category and created['tag_ids']==[tags[2],tags[20]], created
     first=created['references']
+    assert first[0]['url'] is None and first[1]['url']=='https://example.test/'
     assert [r['title'] for r in first]==['Handbook','Research']
     page.wait_for_url(lambda url: '/blog-articles' in url and 'edit=' not in url)
     page.goto(base+'/blog-articles?locale=en&search=Research')
@@ -379,7 +431,7 @@ def editor(page, port, api, out, linked_summary, external):
     print('Remote selects, nested errors, create, reorder, stable IDs, four widths and detail PASS',flush=True)
 
 
-def run(binary, linked_summary=False, api_binary=None, driver='sqlite'):
+def run(binary, linked_summary=False, api_binary=None, driver='sqlite', conditional=False):
     out=Path.cwd()/'target/tmp/admin-relations'
     out.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
@@ -395,7 +447,7 @@ def run(binary, linked_summary=False, api_binary=None, driver='sqlite'):
             browser=playwright.chromium.launch()
             page=browser.new_page(locale='en-US')
             try:
-                editor(page,port,Client(port,'admin','/api'),out,linked_summary,external)
+                editor(page,port,Client(port,'admin','/api'),out,linked_summary,external,conditional)
             except Exception:
                 page.screenshot(path=out/'failure.png',animations='disabled')
                 raise
@@ -406,8 +458,10 @@ def run(binary, linked_summary=False, api_binary=None, driver='sqlite'):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary',type=Path)
-    parser.add_argument('--linked-summary',action='store_true')
+    variant=parser.add_mutually_exclusive_group()
+    variant.add_argument('--linked-summary',action='store_true')
+    variant.add_argument('--conditional-summary',action='store_true')
     parser.add_argument('--api-binary',type=Path)
     parser.add_argument('--driver',choices=['sqlite','mysql','pgsql'],default='sqlite')
     args=parser.parse_args()
-    run(args.binary.resolve(),args.linked_summary,args.api_binary.resolve() if args.api_binary else None,args.driver)
+    run(args.binary.resolve(),args.linked_summary,args.api_binary.resolve() if args.api_binary else None,args.driver,args.conditional_summary)

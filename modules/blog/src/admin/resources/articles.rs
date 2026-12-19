@@ -63,6 +63,7 @@ impl Resource for Articles {
                 .initial_option("web"),
             Field::new("url", "网址")
                 .kind(FieldType::Url)
+                .only_when_required()
                 .copyable()
                 .writable("nullable|required_if:kind,web|max:1024"),
         ],

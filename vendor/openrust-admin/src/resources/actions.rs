@@ -43,7 +43,7 @@ async fn parameters(action: &Action, data: Value) -> Result<Value, HttpError> {
     )?;
     for field in action.fields {
         if fields.contains_key(field.name) {
-            rules = field.with_constraints(rules)?;
+            rules = field.with_constraints(rules, None)?;
         }
     }
     Ok(Validator::make(Data::new(data)?, rules)?

@@ -42,6 +42,8 @@ pub struct Field {
     pub sortable: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub copyable: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_when_required: bool,
     pub filterable: bool,
     pub kind: FieldType,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,6 +67,7 @@ impl Field {
             label,
             sortable: false,
             copyable: false,
+            only_when_required: false,
             filterable: false,
             kind: FieldType::Text,
             initial: None,
@@ -75,6 +78,12 @@ impl Field {
     /// 在列表和详情中复制当前已授权字段的展示值。
     pub const fn copyable(mut self) -> Self {
         self.copyable = true;
+        self
+    }
+
+    /// 仅在单个文本条件 required_if 成立时显示。条件不成立时字段必须为空。
+    pub const fn only_when_required(mut self) -> Self {
+        self.only_when_required = true;
         self
     }
 
@@ -107,7 +116,16 @@ impl Field {
                 !value.trim().is_empty() && !label.trim().is_empty() && keys.insert(value)
             })
     }
-    pub(crate) fn with_constraints(&self, rules: RuleSet) -> Result<RuleSet, HttpError> {
+    pub(crate) fn with_constraints(
+        &self,
+        mut rules: RuleSet,
+        partial: Option<&serde_json::Map<String, Value>>,
+    ) -> Result<RuleSet, HttpError> {
+        if let Some((source, rule)) = self.inactive_rule()
+            && partial.is_none_or(|fields| fields.contains_key(&source))
+        {
+            rules = rules.append_field(self.name, [rule])?;
+        }
         let format = match self.kind {
             FieldType::Email => Some(Rule::email()),
             FieldType::Url => Some(Rule::url_schemes(["http", "https"])),
@@ -882,6 +900,9 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 || R::HAS_MANY.iter().any(|s| s.name == key)
         })
         || !layout::valid::<R>(&form, valid)
+        || R::FIELDS
+            .iter()
+            .any(|f| f.only_when_required && !form.contains(&f))
         || !conditions::valid(&form, R::PROTECTED_FIELDS)
         || !children::valid::<R>(valid)
         || !select::valid::<R>(valid)
@@ -1702,7 +1723,7 @@ async fn prepare<R: Resource>(
     )?;
     for field in &form {
         if fields.contains_key(field.name) {
-            rules = field.with_constraints(rules)?;
+            rules = field.with_constraints(rules, patch.then_some(&*fields))?;
             if let Some((_, code)) = R::DICTIONARIES.iter().find(|(name, _)| *name == field.name)
                 && !(field.allows_null() && fields[field.name].is_null())
             {

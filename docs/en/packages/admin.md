@@ -757,11 +757,21 @@ const HAS_MANY: &'static [openrust_admin::HasMany] = &[openrust_admin::HasMany {
             .options(&[("web", "Web"), ("book", "Book")]),
         openrust_admin::Field::new("url", "URL")
             .kind(openrust_admin::FieldType::Url)
+            .only_when_required()
             .copyable()
             .writable("nullable|required_if:kind,web|max:1024"),
     ],
 }];
 ```
+
+Blog references use `.only_when_required()` with `required_if:kind,web` to show the URL only
+for web sources. Switching to a book and back preserves unsaved input. Saving a book sends
+`url: null`. Independent clients should also clear the value when switching types. An
+inapplicable URL returns 422. When a PATCH includes only one side of a parent form condition,
+the server validates against the other value on the locked row without clearing it.
+Using `required_if` alone keeps the field optional in other cases.
+
+Use this on a nullable field with no initial value in a parent, child or action form. The condition must match a single value of one writable text field. Visibility does not grant or revoke access.
 
 Set `FieldType::Email` or `FieldType::Url` on a form or child field. The type adds server-side
 string and format validation. Use `.writable("required|max:254")` for presence and length.

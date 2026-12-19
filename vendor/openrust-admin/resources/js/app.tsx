@@ -11,7 +11,7 @@ import { FullscreenOutlined, FullscreenExitOutlined, PushpinOutlined, MoreOutlin
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
 import { Overview } from './overview'
 import { Relations, type Relation, type Related } from './relations'
-import { Children, ChildDetails, isRequired, type Conditions, type ChildTable } from './children'
+import { Children, ChildDetails, childPayload, isRequired, type Conditions, type ChildTable } from './children'
 import { Editor, Preview } from './editor'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -30,7 +30,7 @@ import { treeText, editorText, trashText } from './languages'
 import { Modal, TreeSelect, Watermark, type MenuProps } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
-type Field = ValueField & { name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
+type Field = ValueField & { only_when_required?:boolean; name: string; initial?:string; label: string; sortable: boolean; filterable: boolean; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
 type SlotName = 'header'|'toolbar'|'create'|'edit'|'detail'
 const PendingForms=React.createContext(new Set<React.RefObject<boolean>>())
 type Schema = {
@@ -98,11 +98,21 @@ async function downloadSheet(path:string,name:string,body?:unknown){
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 
+function formPayload(values:Record<string,unknown>,fields?:Field[],form?:Schema['form']) {
+    const changes={...values}
+    for(const f of fields??[]) {
+        if(!f.only_when_required||!(f.name in changes))continue
+        const conditions=form?.properties[f.name]?.['x-admin-required-if']
+        if(conditions?.length&&!isRequired(conditions,values))changes[f.name]=null
+    }
+    return changes
+}
+
 function fieldInput(f: Field, form?:Schema['form'], step=false) {
     const property = form?.properties[f.name]
     const max = property?.maxLength
     const conditions = property?.['x-admin-required-if']
-    const item = (linked:boolean) => <Form.Item key={f.name} name={f.name} label={f.label}
+    const item = (linked:boolean) => <Form.Item key={f.name} hidden={f.only_when_required&&!linked} name={f.name} label={f.label}
         required={linked || form?.required?.includes(f.name)} rules={linked||(step&&form?.required?.includes(f.name))?[{required:true,whitespace:f.kind==='text'}]:undefined} valuePropName={f.kind === 'boolean' ? 'checked' : 'value'}>
         {f.options ? <Select options={f.options.map(([value,label]) => ({value,label,disabled:f.disabled_options?.includes(value)}))}/> :
          f.kind === 'textarea' ? <Editor max={max}/> :
@@ -424,9 +434,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         onFinish={values => {
             const next=submitTo.current
             submitTo.current='return'
-            const changes={...values}
+            const changes=formPayload(values,schema.fields,schema.form)
             for (const table of schema.children??[]) {
-                if (!table.writable || changes[table.name]===undefined) delete changes[table.name]
+                const rows=changes[table.name]
+                if(!table.writable || rows===undefined)delete changes[table.name]
+                else if(Array.isArray(rows))changes[table.name]=childPayload(table,rows)
             }
             for(const f of schema.fields)if(panel.row&&changes[f.name]===panel.row[f.name]&&f.disabled_options?.includes(String(changes[f.name])))delete changes[f.name]
             return mutate(panel.row ? `${resource}/${panel.row.id}` : resource, panel.row ? 'PATCH' : 'POST', panel.row ? {...changes,...versions([panel.row])} : changes,next)
@@ -592,7 +604,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
             }} onRequestError={error => message.error(error.message)} />
         <Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
             {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy
-                onFinish={values=>mutate(command.path,'POST',{...values,...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
+                onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
                 {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
                 {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
