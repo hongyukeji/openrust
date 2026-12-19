@@ -2454,6 +2454,88 @@ async fn verify_workflow_unique_start_automatic_tokens_and_purge<const DATABASE:
 }
 
 #[tokio::test]
+async fn workflow_compensation_survives_retries_without_repeating_forward_effects() {
+    use openrust::{
+        database::migrations::MigrationEntry, testing::RunsWorkflows, time::ToSpan, workflow,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static FORWARD: AtomicUsize = AtomicUsize::new(0);
+    static UNDO: AtomicUsize = AtomicUsize::new(0);
+    #[derive(openrust::queue::Queueable)]
+    struct Purchase;
+    #[openrust::workflow::workflow(name = "test.workflow.compensate")]
+    impl Purchase {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<()> {
+            run.definition_version(1, 1).await?;
+            run.compensate_on_failure(
+                async {
+                    run.step("charge", async { Ok(123u32) }).await?;
+                    run.step("ship", async {
+                        FORWARD.fetch_add(1, SeqCst);
+                        Err(openrust::fail("shipping failed"))
+                    })
+                    .tries(1)
+                    .await
+                },
+                async {
+                    assert_eq!(run.completed_step::<u32>("charge")?, Some(123));
+                    assert_eq!(run.completed_step::<()>("ship")?, None);
+                    if UNDO.fetch_add(1, SeqCst) == 0 {
+                        return Err(openrust::fail("refund unavailable"));
+                    }
+                    Ok(())
+                },
+            )
+            .await
+        }
+    }
+    static TABLES: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(TABLES)
+    })
+    .unwrap();
+    fixture
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let app = fixture.app();
+    app.freeze_time();
+    let purchase = app.workflow(Purchase).await;
+    purchase.assert_retrying("__openrust_compensation_v1");
+    app.travel(10.seconds());
+    purchase
+        .advance()
+        .await
+        .assert_failed_with("shipping failed");
+    app.scope(async {
+        assert!(
+            workflow::store()
+                .await
+                .unwrap()
+                .retry(purchase.id(), workflow::now())
+                .await
+                .unwrap()
+        );
+    })
+    .await;
+    purchase
+        .advance()
+        .await
+        .assert_failed_with("shipping failed");
+    assert_eq!(FORWARD.load(SeqCst), 1);
+    assert_eq!(UNDO.load(SeqCst), 2);
+    fixture
+        .artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn workflow_pins_the_definition_before_side_effects_and_rejects_incompatible_replay() {
     use openrust::{testing::RunsWorkflows, time::ToSpan, workflow};
     use std::sync::atomic::{AtomicU32, Ordering::SeqCst};

@@ -24,6 +24,8 @@ const TRIES: u32 = 3;
 const BACKOFF: [Duration; 2] = [Duration::from_secs(10), Duration::from_secs(60)];
 const INBOX_READS: u32 = 1000;
 const VERSION_MARKER: &str = "__openrust_definition_version_v1";
+const COMPENSATION_MARKER: &str = "__openrust_compensating_v1";
+const COMPENSATION_STEP: &str = "__openrust_compensation_v1";
 /// 持久化工作流的一次推进。
 pub struct Run {
     id: RunId,
@@ -39,6 +41,7 @@ pub struct Run {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) version_pending: bool,
+    pub(super) compensation_pending: bool,
     journal: HashMap<(Kind, String), Entry>,
     reached: HashSet<(Kind, String)>,
     sleeps: u32,
@@ -75,6 +78,9 @@ impl Run {
         let version_pending = entries
             .iter()
             .any(|entry| entry.kind == Kind::Step && entry.name == VERSION_MARKER);
+        let compensation_pending = entries
+            .iter()
+            .any(|entry| entry.kind == Kind::Step && entry.name == COMPENSATION_MARKER);
         let journal = entries
             .into_iter()
             .map(|entry| ((entry.kind, entry.name.clone()), entry))
@@ -89,6 +95,7 @@ impl Run {
             replacements,
             state: Mutex::new(State {
                 version_pending,
+                compensation_pending,
                 journal,
                 ..State::default()
             }),
@@ -161,8 +168,96 @@ impl Run {
         Ok(version)
     }
 
+    /// 读取已完成步骤的输出，供补偿操作核对实际完成的业务动作。
+    pub fn completed_step<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
+        let output = self
+            .state()
+            .journal
+            .get(&(Kind::Step, name.to_owned()))
+            .filter(|entry| entry.status == EntryStatus::Completed)
+            .and_then(|entry| entry.output.clone());
+        output.map(|value| decode(self, name, &value)).transpose()
+    }
+
+    /// 正向步骤最终失败后，先持久化方向，再将补偿作为一个可重试步骤执行。
+    /// 补偿成功仍返回原步骤错误；人工重试不会重新进入正向流程。
+    pub async fn compensate_on_failure<T, F, U>(&self, forward: F, undo: U) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + Send,
+        U: Future<Output = Result<()>> + Send,
+    {
+        let key = (Kind::Step, COMPENSATION_MARKER.to_owned());
+        let marker = {
+            let mut state = self.state();
+            if state.version_pending
+                || state
+                    .reached
+                    .iter()
+                    .any(|(kind, name)| *kind != Kind::Step || name != VERSION_MARKER)
+                || self.replacements.contains_key(COMPENSATION_MARKER)
+                || self.replacements.contains_key(COMPENSATION_STEP)
+            {
+                return Err(state.break_with(crate::error::fail(
+                    "补偿流程必须在版本确认后、业务步骤前声明一次，不能替换",
+                )));
+            }
+            state.reached.insert(key.clone());
+            state.journal.get(&key).cloned()
+        };
+        let failure = if let Some(marker) = marker {
+            if marker.status != EntryStatus::Completed || marker.tries != 0 {
+                return Err(self
+                    .state()
+                    .break_with(crate::error::fail("工作流补偿标记无效")));
+            }
+            let (name, message): (String, String) = decode(
+                self,
+                COMPENSATION_MARKER,
+                marker.output.as_deref().unwrap_or_default(),
+            )?;
+            StepFailed::new(&name, message)
+        } else {
+            let error = match forward.await {
+                Ok(value) => return Ok(value),
+                Err(error) => error,
+            };
+            let Some(failure) = error.downcast_ref::<StepFailed>().cloned() else {
+                return Err(error);
+            };
+            {
+                let state = self.state();
+                if state.ending.is_some()
+                    || state.is_busy()
+                    || state.suspended
+                    || state
+                        .journal
+                        .get(&(Kind::Step, failure.step.clone()))
+                        .is_none_or(|e| e.status != EntryStatus::Failed)
+                {
+                    return Err(error);
+                }
+            }
+            let mut marker = entry(
+                Kind::Step,
+                COMPENSATION_MARKER,
+                EntryStatus::Completed,
+                now(),
+            );
+            marker.output = Some(serde_json::to_string(&(failure.step(), failure.error()))?);
+            marker.finished_at = Some(now());
+            self.activate().record(marker).await;
+            failure
+        };
+        self.state().compensation_pending = false;
+        let mut step = self.step(COMPENSATION_STEP, undo);
+        step.compensation = true;
+        step.await?;
+        Err(failure.into())
+    }
+
     pub fn step<W>(&self, name: impl Into<String>, work: W) -> Step<'_, W> {
         Step {
+            compensation: false,
             run: self,
             name: name.into(),
             work,
@@ -249,7 +344,12 @@ impl Run {
         if let Some(Ending::Broken(error)) = &state.ending {
             return Err(error.clone());
         }
-        if state.version_pending || (kind == Kind::Step && name == VERSION_MARKER) {
+        if state.compensation_pending {
+            return Err(state.break_with(crate::error::fail("工作流必须继续已记录的补偿流程")));
+        }
+        if state.version_pending
+            || (kind == Kind::Step && matches!(name, VERSION_MARKER | COMPENSATION_MARKER))
+        {
             return Err(state.break_with(crate::error::fail("工作流必须先确认已记录的定义版本")));
         }
         let overlaps = if unnamed_sleep {
@@ -433,6 +533,7 @@ fn entry(kind: Kind, name: &str, status: EntryStatus, started_at: Timestamp) -> 
 }
 #[must_use = "a step does nothing unless awaited"]
 pub struct Step<'r, W> {
+    compensation: bool,
     run: &'r Run,
     name: String,
     work: W,
@@ -490,6 +591,7 @@ where
 {
     async fn run(self) -> Result<T> {
         let Self {
+            compensation,
             run,
             name,
             work,
@@ -497,6 +599,11 @@ where
             backoff,
             timeout,
         } = self;
+        if !compensation && name == COMPENSATION_STEP {
+            return Err(run
+                .state()
+                .break_with(crate::error::fail("不能使用工作流补偿保留步骤名")));
+        }
         let recorded = run.reach(Kind::Step, &name, false).await?;
         let mut tried = 0;
         if let Some(recorded) = &recorded {

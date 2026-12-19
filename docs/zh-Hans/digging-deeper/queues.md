@@ -721,6 +721,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 ## 编排后台任务 {#workflow-orchestration}
 
+串行流程可在可选的版本确认后，从 `handle` 返回 `run.compensate_on_failure(forward, undo).await`，传入两个异步块。具名步骤用尽重试并向上传递 `StepFailed` 时，先记录补偿决定，再将 `undo` 作为一个可重试步骤执行。例如用 `run.completed_step::<u64>("charge")?` 读取已记录的扣款回执，没有回执时跳过退款。外部操作仍须使用幂等键。补偿成功后运行仍报告原始失败；人工重试只恢复补偿，不再进入正向流程。取消、丢失租约及步骤外的一般错误不会触发补偿。
+
 用 `./artisan workflow:retry <id> <id> --dry-run --json` 预演批量重试。每个 ID 只检查一次，不删除失败步骤，也不派发。移除 `--dry-run` 后执行重试。`accepted_ids` 在预演时列出符合条件的运行，执行时列出派发成功的运行。`pending_ids` 表示已恢复为待执行但派发失败，请修复路由后使用 `workflow:recover`。出现待补派、被拒绝或无效的 ID 时退出码为 1。
 
 升级工作流时，在 `handle` 的第一项操作调用 `let version = run.definition_version(1, 2).await?;`，按返回版本选择业务分支。参数分别是最低支持版本和当前版本。空日志首次推进固定为 2，已有日志但尚未固定版本的运行按 1 处理。版本写入步骤日志，重放时不会随部署改变。超出支持范围、遗漏确认或替换保留步骤 `__openrust_definition_version_v1` 会使运行失败。先升级全部 Worker，再启用新版本；旧版本运行结束前保留相应分支。输入反序列化发生在版本选择之前，仍须兼容旧输入。

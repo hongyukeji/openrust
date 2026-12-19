@@ -325,6 +325,11 @@ async fn advance_claimed(
         return Ok(Advanced::Lost);
     };
     let mut ending = run.state().ending.take();
+    if ending.is_none() && run.state().compensation_pending {
+        ending = Some(Ending::Broken(crate::error::fail(
+            "工作流未继续已记录的补偿流程",
+        )));
+    }
     if ending.is_none() && run.state().version_pending {
         ending = Some(Ending::Broken(crate::error::fail(
             "工作流未确认已记录的定义版本",
