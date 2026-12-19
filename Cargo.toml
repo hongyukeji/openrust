@@ -67,7 +67,7 @@ path = "main.rs"
 doc = false
 
 [features]
-sms = ["dep:openrust-sms"]
+sms = ["dep:openrust-sms", "module-admin?/sms"]
 search = ["openrust/search"]
 redis = ["openrust/redis", "openrust-telescope?/redis", "openrust-reverb?/redis"]
 s3 = ["openrust/s3"]

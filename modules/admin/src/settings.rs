@@ -305,6 +305,34 @@ async fn persist<T: SettingsPage>(
 fn save<T: SettingsPage, const RESET: bool, const TEST: bool>(
     request: &mut Request,
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
+    if !matches!(T::group(), "ui_security" | "ui_mail" | "ui_sms") {
+        return apply::<T, RESET, TEST>(request);
+    }
+    // 登录检查与通道启停跨设置组，单组快照无法排除另一节点同时关闭通道。
+    Box::pin(async move {
+        let mut lock = openrust::cache::Cache::lock(
+            "admin:settings:login-channels",
+            Some(std::time::Duration::from_secs(30)),
+        )
+        .map_err(|_| openrust::abort(503))?;
+        if !lock
+            .acquire_exclusive()
+            .await
+            .map_err(|_| openrust::abort(503))?
+        {
+            return Err(failure(SettingsError::Conflict));
+        }
+        let result = apply::<T, RESET, TEST>(request).await;
+        if lock.release().await.is_err() {
+            openrust::report(std::io::Error::other("释放登录设置锁失败"));
+        }
+        result
+    })
+}
+
+fn apply<T: SettingsPage, const RESET: bool, const TEST: bool>(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mut body = request
             .json_field(None)

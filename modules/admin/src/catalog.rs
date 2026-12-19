@@ -63,6 +63,7 @@ fn index(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             ("admin.settings.website.view", &["@website"]),
             ("admin.settings.ui_uploads.view", &["@uploads"]),
             ("admin.settings.ui_mail.view", &["@mail"]),
+            ("admin.settings.ui_sms.view", &["@mail"]),
             ("admin.settings.ui_security.view", &["@security"]),
             (
                 "admin.organization.manage",

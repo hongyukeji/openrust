@@ -238,11 +238,19 @@ When saving a code-only policy, Admin checks that at least one enabled destinati
 
 In Registration & security, enable `password_login`, `sms_code` and `email_code` independently. Only passwords are enabled by default. `login_mode` limits password identifiers only. The UI hides tabs for a single method. Bind unique, trusted destinations and test delivery before disabling passwords. A code is a standalone credential, not a second factor. Host-managed sign-in continues to use the host pipeline.
 
-Enable and test Admin SMTP in Mail & SMS before enabling email codes. Disable email codes before disabling or resetting SMTP. For the included [SMS extension](../digging-deeper/sms.md), select a non-`log` driver, include `phone` in `admin.login_fields`, and store international numbers starting with `+` and a country code. Use text delivery or set `admin.sms_template` to an approved template ID accepting a named `code` parameter.
+Enable and test Admin SMTP in Mail & SMS before enabling email codes. Disable email codes before disabling or resetting SMTP. For SMS sign-in, include `phone` in `admin.login_fields` and store unique international numbers starting with `+` and a country code. [Configure and test SMS](#sms-channel) before enabling sign-in codes.
 
 Read `login_methods` from `GET /session`. Keep the session cookie and CSRF token. Send `{"method":"email_code","login":"admin@example.test"}` to `POST /login/code`. A 204 acknowledges processing without confirming account existence. Repeat the fields with a six-digit string `code` at `POST /login`. Preserve leading zeros. For SMS use `sms_code` and the phone number. Refresh the session token on success. Verification requires the original session and rechecks account binding, Admin access and suspensions.
 
 `code_ttl` defaults to 300 seconds (60–600), `code_interval` to 60 seconds (30 through the lifetime), `code_daily` to 10 per destination per 24 hours (1–20), and `code_attempts` to 5 per code (1–5). Share sessions and cache across instances. Rate limits return 429. Failed delivery does not issue a valid code.
+
+### Configure and test SMS {#sms-channel}
+
+Configure the [SMS extension](../digging-deeper/sms.md) on the host. Use the same named profiles and a shared cache on every node. After upgrading, grant `admin.settings.ui_sms.view` to the role responsible for SMS. Changes, resets and tests also require `admin.settings.ui_sms.update`. In **Mail & SMS → SMS**, select a profile, enable it and save. Admin inherits a non-`log` host default and `admin.sms_template`; a logging default leaves SMS disabled. Before changing or resetting the channel, keep another sign-in method active and turn off SMS sign-in.
+
+`GET /settings/ui_sms` lists profile and driver names in `data.context.profiles`. PATCH the same path with `original` (the returned `data.values`), `revision` and `values`, for example `{"enabled":true,"profile":"telnyx","sender":"","template":""}`. Leave `template` blank for text. Named templates receive `code`; Tencent Cloud receives one positional argument. Only set `sender` for drivers supporting per-message overrides. Configure Alibaba Cloud and Tencent Cloud signatures, endpoints and credentials on the host.
+
+POST only the latest `revision` to `/settings/ui_sms/send-test`, up to three requests per minute. Tests use saved settings and the current account's unique `users.phone`. Test codes cannot sign you in. A 204 confirms provider acceptance only. A 409 indicates stale settings or a disabled channel, 422 invalid input or phone, 429 rate limiting, and 502 or 503 unconfirmed submission or unavailable configuration. Saving does not verify delivery. Test a number in your target market before enabling sign-in.
 
 ## Navigation and theme {#navigation}
 

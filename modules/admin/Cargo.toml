@@ -18,6 +18,7 @@ default = ["ui", "settings", "activitylog", "excel"]
 ui = []
 activitylog = ["dep:openrust-activitylog"]
 settings = ["dep:openrust-settings"]
+sms = ["dep:openrust-sms"]
 horizon = ["dep:openrust-horizon"]
 pulse = ["dep:openrust-pulse"]
 telescope = ["dep:openrust-telescope"]
@@ -39,6 +40,7 @@ openrust-horizon = { path = "../../vendor/openrust-horizon", optional = true }
 openrust-pulse = { path = "../../vendor/openrust-pulse", optional = true }
 openrust-telescope = { path = "../../vendor/openrust-telescope", optional = true }
 openrust-settings = { path = "../../vendor/openrust-settings", optional = true }
+openrust-sms = { path = "../../vendor/openrust-sms", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

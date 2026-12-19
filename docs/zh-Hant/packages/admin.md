@@ -238,11 +238,19 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 「註冊與安全」的 `password_login`、`sms_code` 與 `email_code` 分別控制密碼、簡訊驗證碼與郵件驗證碼登入。預設僅啟用密碼，`login_mode` 只限制密碼識別欄位。可複選，單一方式隱藏切換頁籤。請先為管理員綁定唯一且可信的收件地址並實測收碼，再關閉密碼登入。驗證碼是獨立登入憑證，不是密碼後的第二因素。宿主接管時沿用宿主認證流程。
 
-請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊使用隨後台編譯的[簡訊擴充套件](../digging-deeper/sms.md)，設定非 `log` 驅動，`admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的完整號碼。文字通道直接傳送；具名範本可在 `admin.sms_template` 設定範本 ID，參數為 `code`。
+請先在「郵件與簡訊」啟用並測試後台 SMTP。停用或還原郵件設定前先關閉郵件驗證碼登入。簡訊登入要求 `admin.login_fields` 包含 `phone`，帳號儲存帶 `+` 與國碼的唯一完整號碼。先[設定並測試簡訊](#sms-channel)，再啟用簡訊驗證碼登入。
 
 獨立用戶端讀取 `GET /session` 的 `login_methods`。攜帶相同工作階段與 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 僅表示請求已處理，不透露帳號是否存在。向 `POST /login` 提交相同欄位及六位字串 `code`，保留前導零。簡訊改用 `sms_code` 與手機號碼。成功後更新工作階段權杖。驗證碼限定原工作階段，驗證時重新檢查綁定、後台權限與停用狀態。
 
 `code_ttl` 預設 300 秒（60–600），`code_interval` 預設 60 秒（30 至有效期），`code_daily` 預設每個地址 24 小時 10 次（1–20），`code_attempts` 預設單碼 5 次（1–5）。多執行個體須共用快取與工作階段。限流回傳 429，傳送失敗不會核發有效驗證碼。
+
+### 設定並測試簡訊 {#sms-channel}
+
+在主機設定[簡訊擴充套件](../digging-deeper/sms.md)，各節點使用相同的具名設定及共用快取。升級後授予負責簡訊的角色 `admin.settings.ui_sms.view`，修改、還原及測試還需要 `admin.settings.ui_sms.update`。進入「郵件與簡訊 → SMS」，選擇服務商設定並啟用、儲存。預設沿用非 `log` 的主機通道及 `admin.sms_template`，主機預設使用日誌時後台簡訊關閉。修改或還原前，先保留其他登入方式並關閉簡訊登入。
+
+`GET /settings/ui_sms` 的 `data.context.profiles` 只列出設定名稱和驅動名稱。向相同路徑 PATCH `original`（即 `data.values`）、`revision` 及 `values`，例如 `{"enabled":true,"profile":"telnyx","sender":"","template":""}`。文字通道留空 `template`；具名範本傳入 `code`，騰訊雲傳入一個位置參數。僅在驅動支援逐則指定傳送方時填寫 `sender`，阿里雲、騰訊雲等簽名由主機設定。端點和金鑰僅設定在主機。
+
+向 `POST /settings/ui_sms/send-test` 僅提交最新 `revision`，每分鐘最多請求 3 次。使用已儲存的設定和目前帳號唯一綁定的 `users.phone`，測試碼不能用於登入。204 僅代表服務商已受理；409 表示版本衝突或通道關閉，422 表示輸入或綁定號碼無效，429 表示限流，502 或 503 表示未確認受理或設定不可用。儲存不驗證實際投遞，請在啟用登入前測試目標地區的號碼。
 
 ## 頁面導覽與主題 {#navigation}
 

@@ -984,6 +984,10 @@ def run(root, args):
             assert '研发 &lt;后台&gt;' not in request('/admin').decode()
         security=api+'settings/ui_security'
         mail=api+'settings/ui_mail'
+        sms=api+'settings/ui_sms'
+        sms_data=json.loads(request(sms))['data']
+        assert 'profiles' in sms_data['context'] and not any(driver=='log' for _,driver in sms_data['context']['profiles'])
+        request(sms,422,dict(snapshot(sms_data),values=dict(enabled=True,profile='log')),token,'PATCH')
         send=mail+'/send-test'
         mail_data=json.loads(request(mail))['data']
         assert mail_data['values']==dict(enabled=False,from_address='default@example.test',from_name='Host')
@@ -1906,6 +1910,7 @@ def run(root, args):
                     expect(row.locator('.default-company')).to_be_visible()
                     expect(row.locator('.org-status')).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S05')
+                expect(page.get_by_role('tab',name='SMS',exact=True)).to_be_visible()
                 expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
                 page.locator('.mail-settings #from_name').fill('Draft')
                 expect(page.get_by_role('button',name='Send test email')).to_be_disabled()

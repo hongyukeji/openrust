@@ -30,6 +30,10 @@ pub(super) async fn ready(method: &str) -> Result<bool, HttpError> {
             App::make::<dyn LoginMailer>().await?.ready().await
         }
         "sms_code" if super::session::login_fields()?.contains(&"phone") => {
+            #[cfg(all(feature = "sms", feature = "settings"))]
+            if let Some(channel) = super::sms::current().await? {
+                return Ok(channel.ready());
+            }
             let sms = Config::get("sms")?.unwrap_or_default();
             let profile = sms["default"].as_str().unwrap_or_default();
             let driver = sms["drivers"][profile]["driver"]
@@ -77,6 +81,10 @@ async fn deliver(method: &str, address: &str, code: &str) -> Result<(), HttpErro
             .send(address, code)
             .await;
     }
+    #[cfg(all(feature = "sms", feature = "settings"))]
+    if let Some(channel) = super::sms::current().await? {
+        return channel.send(address, code).await;
+    }
     let target = AnonymousNotifiable::default()
         .route("sms", NotificationRoute::Sms(address.to_owned()))
         .map_err(unavailable)?;
@@ -105,7 +113,7 @@ struct Input {
     code: Option<String>,
 }
 
-fn valid_destination(method: &str, address: &str) -> bool {
+pub(super) fn valid_destination(method: &str, address: &str) -> bool {
     !address.is_empty()
         && address.len() <= 254
         && !address.chars().any(char::is_whitespace)
@@ -203,7 +211,7 @@ impl Target {
         })
     }
 }
-async fn account(
+pub(super) async fn account(
     request: &mut Request,
     method: &str,
     address: &str,
@@ -271,7 +279,7 @@ async fn reserve(key: &str, max: u64, seconds: u64) -> Result<(), HttpError> {
     Ok(())
 }
 
-fn digits() -> Result<String, HttpError> {
+pub(super) fn digits() -> Result<String, HttpError> {
     let mut code = String::new();
     while code.len() < 6 {
         let mut bytes = [0_u8; 12];

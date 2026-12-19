@@ -89,6 +89,8 @@ macro_rules! register_resource {
 mod brand;
 #[cfg(feature = "settings")]
 mod mail;
+#[cfg(all(feature = "sms", feature = "settings"))]
+mod sms;
 #[cfg(feature = "settings")]
 pub use mail::send_admin_mail;
 #[cfg(feature = "settings")]

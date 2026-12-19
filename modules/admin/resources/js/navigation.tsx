@@ -86,12 +86,12 @@ export function navigationFor(items:MenuItem[],abilities:string[],passwordPath?:
         if(item.personal||key==='notifications'){
             list.push({...item,label:key==='notifications'&&label===sections.notifications?notifications:label,group:text.profile,personal:true})
         } else if(key==='settings'){
-            if(abilities.includes('admin.settings.ui_mail.view'))add('@mail',language==='zh-Hans'?'邮件与短信':language==='zh-Hant'?'郵件與簡訊':'Mail & SMS')
+            if(abilities.includes('admin.settings.ui_mail.view')||abilities.includes('admin.settings.ui_sms.view'))add('@mail',language==='zh-Hans'?'邮件与短信':language==='zh-Hant'?'郵件與簡訊':'Mail & SMS')
             add('@parameters',language==='zh-Hans'?'参数配置':language==='zh-Hant'?'參數設定':'Parameters')
             if(abilities.includes('admin.settings.ui_uploads.view'))add('@uploads',language==='zh-Hans'?'上传与存储':language==='zh-Hant'?'上傳與儲存':'Storage')
             if(abilities.includes('admin.settings.ui_security.view'))add('@security',language==='zh-Hans'?'注册与安全':language==='zh-Hant'?'註冊與安全':'Registration & security')
             if(abilities.includes('admin.settings.website.view'))add('@website',language==='zh-Hans'?'网站设置':language==='zh-Hant'?'網站設定':'Website')
-            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&a!=='admin.settings.website.view'&&a!=='admin.settings.ui_security.view'&&a!=='admin.settings.ui_uploads.view'&&a!=='admin.settings.ui_mail.view'))add(key,label===sections.settings?settings:label)
+            if(abilities.some(a=>a.startsWith('admin.settings.')&&a.endsWith('.view')&&!['website','ui_security','ui_uploads','ui_mail','ui_sms'].includes(a.split('.')[2])))add(key,label===sections.settings?settings:label)
         } else if(key==='roles'){
             if(abilities.includes('admin.users.manage')){
                 add('@members',userManagement)

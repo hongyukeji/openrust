@@ -6367,6 +6367,7 @@ dependencies = [
  "openrust-horizon",
  "openrust-pulse",
  "openrust-settings",
+ "openrust-sms",
  "openrust-telescope",
  "regex",
  "rust_xlsxwriter",

@@ -108,6 +108,10 @@ pub(super) async fn boot(
         SettingsServiceProvider::register_settings::<crate::uploads::Uploads>(app).await?;
         SettingsServiceProvider::register_settings::<Brand>(app).await?;
         SettingsServiceProvider::register_settings::<crate::mail::Channel>(app).await?;
+        #[cfg(feature = "sms")]
+        if app.container().bound::<openrust_sms::SmsManager>() {
+            SettingsServiceProvider::register_settings::<crate::sms::Channel>(app).await?;
+        }
         SettingsServiceProvider::register_settings::<crate::security::Security>(app).await?;
         let gates = app.make::<openrust::auth::access::GateRegistry>().await?;
         if !gates.for_user(None).has("fortify.registration") {
@@ -125,6 +129,14 @@ pub(super) fn register_brand(router: &mut Router) -> Result<(), RoutingError> {
         register_settings::<crate::uploads::Uploads>(router)?;
         register_settings::<Brand>(router)?;
         register_settings::<crate::mail::Channel>(router)?;
+        #[cfg(feature = "sms")]
+        if App::get_container()?.bound::<Settings<crate::sms::Channel>>() {
+            register_settings::<crate::sms::Channel>(router)?;
+            router.group_with(crate::panel::api_group(), |router| {
+                crate::sms::routes(router);
+                Ok(())
+            })?;
+        }
         router.group_with(crate::panel::api_group(), |router| {
             crate::mail::routes(router);
             Ok(())

@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S05 后台短信配置、本人试发与登录通道互斥
+
+基线 `d66002ad4`。沿用固定上游短信及通知契约和本仓 `openrust-sms` 的 `Sms::driver`、`SmsSender::submit`、`SmsTemplate` 与 `tests/sms_manager.rs`。仅在设置服务和短信扩展均装配时注册 `ui_sms`，现有宿主非日志默认配置可继续使用。配置、登录和试发复用同一套持久化设置及投递路径。维护中的邮件、短信与登录策略共享写锁，跨主机部署须使用共享缓存。[应用说明](../../../docs/zh-Hans/packages/admin.md#sms-channel)。
+
+macOS `cargo tree --locked -p openrust -e normal` 在默认、仅 `sms`、`admin-api` 和 `admin` 下分别验证两者均无、仅短信、二者均有。`module-admin --no-default-features --features settings,sms` 检查通过。`tests/admin_sms.py --binary … --redis-cache` 本地 Telnyx 协议服务验证原默认通道、缺密钥、拒绝日志与任意收件人、无手机号列、旧修订、跨进程限流和撤权、受理与拒收、恢复默认及审计脱敏。首次撤权限流窗口已用完，改用独立缓存窗口验证 403，另保留跨进程 429。双进程并发关闭邮件与启用邮件验证码在 file、SQLite database 和隔离 Redis 8 三种缓存下均只允许一个成功。SQLite、MySQL、PostgreSQL 双进程回归通过。格式、TypeScript、嵌入构建、三语正文与双挂载点各 6876 个章节锚点通过。未做外部付费短信投递。
+
+模块全特性 49 通过、3 忽略；纯 API、数据库会话＋队列、文件会话两套 Chromium、工作区严格 Clippy 通过。补验重复绑定手机号拒绝试发。18889／18890 定制宿主副本在 390px 验证 S05 保存、草稿禁试发、受理与 502 拒收提示、S06 参数页、跨节点验证码登录、仅短信登录时禁止停用和恢复、并发关闭通道与开启登录仅一次成功。18888 已切换 `app-DY-Pi5p-.js`，备份 `before-sms5s.sqlite` 和 `demo-before-sms5s`。80 张表原数据逐表比对一致，仅为用户 1 独占的管理员角色 3 新增两项短信设置权限，原 94 项保留，仍使用密码登录。两次触及停线，守卫持锁清理约 28.56 GB、25.02 GB 后分别重跑测试和 Clippy；核对闲置旧定制二进制与回滚副本逐字节一致后移除 8 份重复文件，实测释放 4.38 GB、余 60.23 GB。
+
 ## 2026-12-19 W01 欢迎栏仅保留刷新
 
 基线 `351eeb6a9`。`overview.tsx` 移除跟随统计资源变化的新增入口。TypeScript 和嵌入构建通过。定制宿主副本 Chromium 在 1280px 和 390px 等待文章统计加载完成，确认欢迎栏仅有刷新按钮，点击后 `/dashboard` 返回 200 且未出现新增链接。文章管理列表点击新增后 `edit=new` 正文编辑器可用。18888 备份 `before-greet.sqlite`、`demo-before-greet`，核对 80 张表数据及入口 `app-DJWXsN_E.js`。

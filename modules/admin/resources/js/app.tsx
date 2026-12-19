@@ -755,9 +755,16 @@ const Appearance = React.createContext({ dark: false, toggle: () => {} })
 
 type SettingsGroup = {group:string; label:string; editable:boolean;abilities?:string[]}
 type SettingsValues = Record<string,string | number | boolean>
-type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[]}
+type LoginContext={host_login:boolean;configured_fields:string[];registration_routes?:string[];profiles?:[string,string][]}
 type SettingsData = {fields:Field[];values:SettingsValues;resettable:boolean;public_images:string[];revision?:string|null;scope?:string;context?:LoginContext;parameters?:Record<string,{default:SettingsValues[string];overridden:boolean;locked:boolean}>}
-function settingsField(group:string,field:Field):Field{
+const smsLabels:Record<string,string>=language==='zh-Hans'?{}:language==='zh-Hant'?
+    {enabled:'啟用後台簡訊',profile:'服務商設定',sender:'傳送方（選填）',template:'範本 ID（選填）'}:
+    {enabled:'Enable SMS',profile:'Provider profile',sender:'Sender (optional)',template:'Template ID (optional)'}
+function settingsField(group:string,field:Field,context?:LoginContext):Field{
+    if(group==='ui_sms'){
+        const options:[string,string][]|undefined=field.name==='profile'?context?.profiles?.map(([name,driver])=>[name,name===driver?name:`${name} · ${driver}`]):undefined
+        return {...field,label:smsLabels[field.name]??field.label,options}
+    }
     if(group==='ui_security'&&field.name==='password_min')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'密碼最少字元數（6–32）':'Minimum password length (6–32)'}
     if(group==='ui_uploads'&&field.name==='disk')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'私有磁碟':'Private disk',options:field.options?.map(([key,label])=>[key,language==='zh-Hans'?label:language==='zh-Hant'?(key==='s3'?'S3 相容私有儲存桶':'本機私有磁碟'):(key==='s3'?'Private S3-compatible bucket':'Private local disk')])}
     if(group==='ui_security'&&field.name==='allow_registration')return {...field,label:language==='zh-Hans'?field.label:language==='zh-Hant'?'允許宿主開放註冊':'Allow public registration on the host'}
@@ -772,7 +779,12 @@ const [testMail,mailHint,accepted,mailConfirm]=language==='zh-Hans'?
     ['发送测试邮件','使用宿主 smtp 邮件器。主机、端口及凭据由部署环境管理。启用并保存后可向当前账号邮箱发送测试，每分钟最多 3 次。','SMTP 已接受邮件，请检查收件箱。','使用已保存的发件人向我的账号邮箱发送测试邮件？']:language==='zh-Hant'?
     ['傳送測試郵件','使用宿主 smtp 郵件器。主機、連接埠和憑證由部署環境管理。啟用並儲存後可向目前帳號信箱傳送測試，每分鐘最多 3 次。','SMTP 已接受郵件，請檢查收件匣。','使用已儲存的寄件人向我的帳號信箱傳送測試郵件？']:
     ['Send test email','Uses the host smtp mailer. Host, port and credentials are managed at deployment. Enable and save before testing with your account email. Up to 3 attempts per minute.','SMTP accepted the message. Check your inbox.','Send a test email to my account using the saved sender?']
+const [testSms,smsHint,smsAccepted,smsConfirm]=language==='zh-Hans'?
+    ['发送测试短信','请选择宿主已配置的服务商。文本通道留空模板 ID；具名模板使用 code，腾讯云使用第一个参数。签名由服务商配置时留空发送方。修改前先关闭短信登录。每分钟最多试发 3 次。','服务商已受理，请检查手机。','用已保存的配置向我的绑定手机发一条测试短信？测试码不能登录。']:language==='zh-Hant'?
+    ['傳送測試簡訊','請選擇主機已設定的服務商。文字通道留空範本 ID；具名範本使用 code，騰訊雲使用第一個參數。簽名由服務商設定時留空傳送方。修改前先關閉簡訊登入。每分鐘最多測試 3 次。','服務商已受理，請檢查手機。','使用已儲存的設定傳送測試簡訊至我的綁定手機？測試碼不能登入。']:
+    ['Send test SMS','Select a profile configured on the host. Leave the template ID blank for text. Templates use code, or the first parameter on Tencent Cloud. Leave the sender blank for provider signatures. Turn off SMS sign-in before editing. Up to 3 tests per minute.','The provider accepted the SMS. Check your phone.','Send a test to my linked phone using saved settings? The test code cannot sign you in.']
 function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
+    const sms=group==='ui_sms'
     const [form] = Form.useForm<SettingsValues>()
     const draft=Form.useWatch([],form) as SettingsValues|undefined
     const [page, setPage] = useState<SettingsData>()
@@ -791,10 +803,10 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         finally { setBusy(false) }
     }
     useEffect(() => { load() }, [group])
-    async function sendMail(){
+    async function sendTest(){
         if(!editable||busy||!page)return
         setBusy(true);setError('')
-        try{await request(`${path}/send-test`,'POST',{revision:page.revision});message.success(accepted)}
+        try{await request(`${path}/send-test`,'POST',{revision:page.revision});message.success(sms?smsAccepted:accepted)}
         catch(e){setError((e as Error).message)}finally{setBusy(false)}
     }
     async function save(values:SettingsValues,reset=false,test=false) {
@@ -822,14 +834,15 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
         {error && <Alert type="error" title={error} action={<Button disabled={busy} onClick={load}>{text.retry}</Button>}/>}
         <Form form={form} layout="vertical" onFinish={values=>save(values)} disabled={!editable || busy} style={{maxWidth:640}}>
             {group==='ui_mail'&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMTP" description={mailHint}/>}
+            {sms&&page&&<Alert type="info" showIcon style={{marginBottom:18}} title="SMS" description={smsHint}/>}
             {group==='ui_uploads'&&page&&<Alert showIcon type="info" style={{marginBottom:18,overflowWrap:'anywhere'}} title={`${draft?.disk??page.values.disk} · admin/${draft?.directory??page.values.directory}/…`} description={<>{storageText[2]}{(draft?.disk??page.values.disk)==='s3'&&<p>{language==='zh-Hans'?'请在各节点配置同一私有 S3 桶。历史附件仍从原磁盘读取，请保留原配置。':language==='zh-Hant'?'請在各節點設定相同的私有 S3 儲存桶。舊附件仍從原磁碟讀取，請保留原設定。':'Configure the same private S3 bucket on every node. Keep previous disks available for existing files.'}</p>}</>}/>}
             {group==='ui_security'&&page&&<SecurityImpact values={{...page.values,...draft}} context={page.context}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
-            {page?.fields.map(f=>group==='ui_security'&&f.name==='login_mode'?loginModeInput(f,page.context,!editable||busy):page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):settingsField(group,f)))}
+            {page?.fields.map(f=>group==='ui_security'&&f.name==='login_mode'?loginModeInput(f,page.context,!editable||busy):page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):settingsField(group,f,page.context)))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
-                {group==='ui_mail'&&<Popconfirm title={mailConfirm} onConfirm={sendMail}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{testMail}</Button></Popconfirm>}
+                {(group==='ui_mail'||sms)&&<Popconfirm title={sms?smsConfirm:mailConfirm} onConfirm={sendTest}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{sms?testSms:testMail}</Button></Popconfirm>}
                 <Button onClick={()=>form.setFieldsValue(page.values)}>{discard}</Button>
                 {page.resettable&&<Popconfirm title={resetDefaults} description={resetNotice} onConfirm={()=>save({},true)}><Button danger>{resetDefaults}</Button></Popconfirm>}
             </Space>}
@@ -992,7 +1005,7 @@ function ParameterList({group,editable,abilities=[]}:SettingsGroup){
             message.success(rowText.success);edit(undefined);reload(n=>n+1)
         }catch(e){setError(e instanceof RequestError?e.fields?.[field.name]?.[0]??e.message:(e as Error).message)}finally{setBusy(false)}
     }
-    const rows=page?.fields.map(f=>settingsField(group,f)).filter(f=>{
+    const rows=page?.fields.map(f=>settingsField(group,f,page.context)).filter(f=>{
         const meta=page.parameters?.[f.name]
         return `${group}.${f.name} ${f.label}`.toLowerCase().includes(keyword.trim().toLowerCase())&&
             (filter===paramAll||meta?.overridden===(filter===paramCustom))
@@ -1095,9 +1108,12 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
     if(security)return policy?<><Maintenance/><Card className="security-settings"><SettingsForm {...policy}/></Card></>:<Alert type="warning" title={directoryLabels.noAccess}/>
     const storage=groups.find(g=>g.group==='ui_uploads')
     if(uploads)return storage?<Card className="upload-settings"><SettingsForm {...storage}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
-    const channel=groups.find(g=>g.group==='ui_mail')
-    if(mail)return channel?<Card className="mail-settings"><SettingsForm {...channel}/></Card>:<Alert type="warning" title={directoryLabels.noAccess}/>
-    const others=groups.filter(g=>!['website','ui_security','ui_uploads','ui_mail'].includes(g.group))
+    if(mail){
+        const channels=groups.filter(g=>g.group==='ui_mail'||g.group==='ui_sms').map(g=>({key:g.group,label:g.group==='ui_sms'?'SMS':'SMTP',children:<Card className={g.group==='ui_sms'?'sms-settings':'mail-settings'}><SettingsForm {...g}/></Card>}))
+        if(!channels.length)return <Alert type="warning" title={directoryLabels.noAccess}/>
+        return channels.length===1?channels[0].children:<Tabs items={channels}/>
+    }
+    const others=groups.filter(g=>!['website','ui_security','ui_uploads','ui_mail','ui_sms'].includes(g.group))
     if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
     return <Tabs defaultActiveKey={others.find(g=>g.group==='ui_brand')?.group??others[0]?.group} items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>

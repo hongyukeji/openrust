@@ -238,11 +238,19 @@ const OWNER_SCOPES: &'static [openrust_admin::organization::OwnerScope] =
 
 “注册与安全”的 `password_login`、`sms_code` 和 `email_code` 分别控制密码、短信验证码和邮件验证码登录。默认仅启用密码，`login_mode` 只限制密码登录标识。可同时启用多种方式；只启用一种时隐藏切换标签。先为管理员绑定唯一且可信的收件地址并实测收码，再关闭密码登录。验证码是独立登录凭据，不是密码后的第二因素。宿主接管登录时仍走宿主认证流程。
 
-邮件需先在“邮件与短信”启用并测试后台 SMTP。关闭或恢复邮件设置前先关闭邮件验证码登录。短信使用随后台编译的[短信扩展](../digging-deeper/sms.md)，配置非 `log` 驱动，`admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的完整号码。文本通道直接发送；具名模板可在 `admin.sms_template` 配置模板 ID，参数为 `code`。不使用日志驱动接收验证码。
+邮件需先在“邮件与短信”启用并测试后台 SMTP。关闭或恢复邮件设置前先关闭邮件验证码登录。短信登录要求 `admin.login_fields` 包含 `phone`，账号保存带 `+` 和国家代码的唯一完整号码。先[配置并试发短信](#sms-channel)，再启用短信验证码登录。
 
 独立客户端读取 `GET /session` 的 `login_methods`。携带同一会话和 CSRF，向 `POST /login/code` 提交 `{"method":"email_code","login":"admin@example.test"}`。204 仅表示请求已处理，不披露账号是否存在。向 `POST /login` 提交相同字段及字符串 `code`（六位，保留前导零）。短信改用 `sms_code` 和手机号。成功后更新会话令牌。验证码限定原会话，核验时重新检查绑定、后台准入和停用状态。
 
 `code_ttl` 默认 300 秒（60–600），`code_interval` 默认 60 秒（30 至有效期），`code_daily` 默认每个地址 24 小时 10 次（1–20），`code_attempts` 默认单码 5 次（1–5）。多实例须共享缓存和会话。限流返回 429；发送失败不会签发有效验证码。
+
+### 配置并试发短信 {#sms-channel}
+
+在宿主配置[短信扩展](../digging-deeper/sms.md)，各节点使用相同的具名配置和共享缓存。升级后为负责短信的角色授予 `admin.settings.ui_sms.view`，修改、恢复和试发还需要 `admin.settings.ui_sms.update`。进入“邮件与短信 → SMS”，选择服务商配置并启用、保存。默认沿用非 `log` 的宿主通道及 `admin.sms_template`，宿主默认使用日志时后台短信关闭。修改或恢复前，先保留其他登录方式并关闭短信登录。
+
+`GET /settings/ui_sms` 的 `data.context.profiles` 只列出配置名和驱动名。向同一路径 PATCH 返回的 `original`（即 `data.values`）、`revision` 和 `values`，例如 `{"enabled":true,"profile":"telnyx","sender":"","template":""}`。文本通道留空 `template`；具名模板传入 `code`，腾讯云传入一个位置参数。仅在驱动支持逐条设置发送方时填写 `sender`，阿里云、腾讯云等签名由宿主配置。端点和密钥仅配置在宿主。
+
+向 `POST /settings/ui_sms/send-test` 仅提交最新 `revision`，每分钟最多请求 3 次。使用已保存的设置和当前账号唯一绑定的 `users.phone`，测试码不能用于登录。204 仅表示服务商已受理；409 表示版本冲突或通道关闭，422 表示输入或绑定号码无效，429 表示限流，502 或 503 表示未确认受理或配置不可用。保存不验证真实投递，请在启用登录前测试目标地区的号码。
 
 ## 页面导航和主题 {#navigation}
 
