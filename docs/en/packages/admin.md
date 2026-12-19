@@ -700,6 +700,8 @@ Send `{"versions":{"7":3},"category_id":2,"tag_ids":[5,9]}` to `PATCH /blog-arti
 
 Declare a version column on the parent and use an unprotected text column from the target grid. The foreign key must be nullable. A pivot holds two positive integer keys with a unique pair and a reverse index. Writes share one connection and apply only the differences. Use [ordered child rows](#child-rows) for line items carrying prices or other attributes.
 
+Use **Choose from table** next to a selector to compare names and IDs. Search across levels or select across pages. The dialog shows the selection count and limit. Cancel discards the selection changes. Confirm updates only the form. Save the record to persist the links. If loading fails, retry in place.
+
 ### Use a resource from another module {#cross-module-select}
 
 To reuse Blog tags in Shop, add `module-blog = { path = "../blog" }` to `[dependencies]` in `modules/shop/Cargo.toml`. Include `"blog"` in the root `shop` feature alongside `"admin-api"` and `"dep:module-shop"`. Keep the dependency in that direction. In the product resource, use `RelationSelect::new::<module_blog::TagResource>` with `tag_ids`, the display column `name` and `Link::BelongsToMany`. The selector uses the Blog owner scope and `blog.tag.view_any`. Register the resource only once in Blog.

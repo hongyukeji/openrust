@@ -694,6 +694,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 二开时为父资源声明版本列，为目标资源选择未受保护的文本列表列。外键允许为空。中间表仅含两列正整数键，需要组合唯一约束和反向索引。写入要求同一数据库连接，只同步差集。带价格等业务字段的明细使用[有序子表](#child-rows)。
 
+点击选择框旁的**从表格选择**，可以对照名称和编号，跨层搜索或跨页选择。弹窗显示已选数量和上限。取消会放弃本次选择，确认后只回填表单，保存记录才会写入关联。加载失败可在原处重试。
+
 ### 在其他模块复用资源 {#cross-module-select}
 
 要在 Shop 复用博客标签，在 `modules/shop/Cargo.toml` 的 `[dependencies]` 中添加 `module-blog = { path = "../blog" }`。根清单的 `shop` 功能保留 `"admin-api"` 和 `"dep:module-shop"`，追加 `"blog"`。博客无需依赖商城。在商品资源中使用 `RelationSelect::new::<module_blog::TagResource>`，字段名为 `tag_ids`，显示列为 `name`，关联类型为 `Link::BelongsToMany`。选择器复用博客的作者范围和 `blog.tag.view_any` 权限，标签资源只由博客注册一次。

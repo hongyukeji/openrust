@@ -288,7 +288,13 @@ const editorLabels:Record<Language,[string,string,string,string,string]>={
     nl:['Opslaan en verder bewerken','Opslaan en nog een toevoegen','Rij toevoegen','Geen gegevens','Meer laden'],
 }
 const [keepEditing,addNext,addRow,noRows,loadMore]=editorLabels[language]
-export const editorText={keepEditing,addNext,addRow,noRows,loadMore}
+const tablePicker:Record<Language,string>={
+    en:'Choose from table','zh-Hans':'从表格选择','zh-Hant':'從表格選取',ja:'表から選択',ko:'표에서 선택',
+    fr:'Choisir dans le tableau',de:'Aus Tabelle auswählen',es:'Elegir de la tabla',pt:'Escolher na tabela',
+    it:'Scegli dalla tabella',ru:'Выбрать из таблицы',ar:'اختيار من الجدول',hi:'तालिका से चुनें',
+    id:'Pilih dari tabel',vi:'Chọn từ bảng',th:'เลือกจากตาราง',tr:'Tablodan seç',nl:'Kies uit tabel'
+}
+export const editorText={tablePicker:tablePicker[language],keepEditing,addNext,addRow,noRows,loadMore}
 
 const trashLabels:Record<Language,[string,string,string,string,string]>={
     'zh-Hans':['回收站','移入回收站','恢复记录','永久删除','永久删除后，记录和明细无法恢复。'],

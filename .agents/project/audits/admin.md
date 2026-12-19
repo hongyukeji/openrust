@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 关联表格选择器 {#relation-picker}
+
+- 基线 `a9ff8721e`。参照 [Filament 关联表格](https://filamentphp.com/docs/4.x/forms/select) 和 [Ant Design 表格的跨页选择](https://ant.design/components/table/)，沿用已安装的 Modal、Table 与现有候选 API。单选和多选共享下拉选择器的授权、搜索和分页，树形资源的表格按全层级检索。表格有独立草稿，确认才同步，未提交主表不会写数据库。18 种界面语言有入口说明。
+- 通过守卫 `npm run build`、`cargo build --locked --features admin,blog,forum`、`python3 -B tests/admin_relations.py <制品>`。真实 Chromium 登录，21 个候选跨三页，模拟首次 503 后重试，选满 12 项禁用第 13 项、取消恢复，重复查询、跨页确认、单选切换取消、390 宽度、再用下拉移除一项并提交。数据库回读的标签与分类、子项标识和顺序均符合预期。
+- 工作区 `--final-checks`、三语文档构建与链接检查通过。最终退出 0，`target/tmp/admin-relations/{ui49,combined49,browser49,b49-strict,docs49}.log`。前端主分块从 1478813 增至 1481699 字节，构建仍有体积与组件库指令警告。使用 SQLite 实测选择交互，未验其他浏览器、真机输入或三库并行浏览器操作。表格仅展示与候选接口一致的名称和编号。
+
 ## 2026-12-20 跨模块选择和外键保护 {#cross-module-select}
 
 - 基线 `03c99b414`，隔离源码树 `7777afc4b7b6de296ae26d91557e9a8e7e35d70a`（源码及测试），macOS。参照 [Laravel Modules](https://github.com/nWidart/laravel-modules) 模块边界和 [Filament 的多选关联](https://filamentphp.com/docs/4.x/forms/select)，仅公开博客的 `module_blog::TagResource`。Shop 显式依赖 Blog，复用 `RelationSelect` 及目标权限和范围，保留各自的注册、迁移和数据。

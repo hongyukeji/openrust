@@ -302,6 +302,11 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .drawer-actions,.editor-actions {flex-wrap:wrap}
 .drawer-actions .ant-btn,.editor-actions .ant-btn {max-width:100%;height:auto;min-height:32px;white-space:normal}
 
+.relation-lookup {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.relation-picker .ant-modal-body {max-height:65dvh;overflow:auto}
+.relation-picker .ant-table-cell {overflow-wrap:anywhere}
+.relation-picked {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0;font-variant-numeric:tabular-nums}
+.relation-picked .ant-tag {max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .relation-branch {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .relation-branch>span {overflow:hidden;text-overflow:ellipsis}
 .relation-trail {padding:4px 8px;overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert, Breadcrumb, Button, Descriptions, Form, Select, Tag } from 'antd'
-import { RightOutlined } from '@ant-design/icons'
+import { Alert, Breadcrumb, Button, Descriptions, Form, Input, Modal, Select, Table, Tag, Tooltip } from 'antd'
+import { RightOutlined, TableOutlined } from '@ant-design/icons'
 import { editorText, text, treeText } from './languages'
 
 type Choice = {id:number; label:string; has_children?:boolean}
@@ -14,9 +14,12 @@ function Lookup({field, path, request, initial, value, onChange, id}:{
     value?:number|number[]|null; onChange?:(value:number|number[]|null)=>void; id?:string
 }) {
     const [open,setOpen]=useState(false)
+    // 表格复用相同的候选接口，暂存跨页选择，确认后才回填表单。
+    const [draft,setDraft]=useState<Choice[]>()
+    const table=draft!==undefined
     const [trail,setTrail]=useState<Choice[]>([])
     const [term,setTerm]=useState('')
-    const parent=field.tree&&!term.trim()?(trail.at(-1)?.id??0):undefined
+    const parent=!table&&field.tree&&!term.trim()?(trail.at(-1)?.id??0):undefined
     const [page,setPage]=useState(1)
     const [attempt,setAttempt]=useState(0)
     const [rows,setRows]=useState<Choice[]>([])
@@ -35,58 +38,113 @@ function Lookup({field, path, request, initial, value, onChange, id}:{
         search('')
     }
     useEffect(()=>{
-        if (!open) return
+        if (!open && !table) {
+            setLoading(false)
+            setError('')
+            return
+        }
         let active=true
         setLoading(true)
         setError('')
         const timer=setTimeout(async()=>{
             try {
-                const params=new URLSearchParams({page:String(page),per_page:'20'})
+                const params=new URLSearchParams({page:String(page),per_page:table?'10':'20'})
                 if(parent!==undefined)params.set('parent',String(parent))
                 if(term.trim())params.set('search',term.trim())
                 const result=await request(path+'?'+params)
                 if (!active) return
-                setRows(previous=>page===1?result.data:previous.concat(result.data))
+                if(table && page>1 && !result.data.length){
+                    setPage(Math.max(1,Math.ceil((result.meta?.total??0)/10)))
+                    return
+                }
+                setRows(previous=>table||page===1?result.data:previous.concat(result.data))
                 setTotal(result.meta?.total??0)
             } catch(e) {
-                if(active)setError((e as Error).message)
+                if(active){
+                    setError((e as Error).message)
+                    if(table)setRows([])
+                }
             } finally {
                 if(active)setLoading(false)
             }
         },term&&page===1?250:0)
         return ()=>{active=false;clearTimeout(timer)}
-    },[open,term,page,path,request,attempt,parent])
-    return <Select id={id} allowClear value={value??undefined} open={open}
-        mode={field.many?'multiple':undefined} maxCount={field.many?field.max:undefined}
-        onOpenChange={next=>{setOpen(next);if(!next)browse([])}}
-        showSearch={{filterOption:false,onSearch:search,autoClearSearchValue:false}}
-        onChange={next=>{
-            const selected=Array.isArray(next)?next:[next]
-            const choices=new Map([...labels,...rows].map(row=>[row.id,row]))
-            setLabels([...choices.values()].filter(c=>selected.includes(c.id)))
-            onChange?.(next??(field.many?[]:null))
-        }}
-        options={rows.map(row=>({value:row.id,label:row.label,row}))}
-        optionRender={option=>{
-            const row:Choice=option.data.row
-            return row.has_children?<div className="relation-branch">
-                <span>{row.label}</span>
-                <Button size="small" type="text" aria-label={row.label+' ›'} icon={<RightOutlined/>}
-                    onClick={event=>{event.stopPropagation();browse([...trail,row])}}/>
-            </div>:option.label
-        }}
-        labelRender={v=>labels.find(c=>c.id===v.value)?.label??v.label}
-        loading={loading}
-        popupRender={menu=><div onMouseDown={e=>e.preventDefault()}>
-            {parent!==undefined&&trail.length>0&&<Breadcrumb className="relation-trail" items={[
-                {title:<Button type="link" size="small" onClick={()=>browse([])}>{treeText.rootCategory}</Button>},
-                ...trail.map((row,i)=>({title:i===trail.length-1?row.label:
-                    <Button type="link" size="small" onClick={()=>browse(trail.slice(0,i+1))}>{row.label}</Button>}))
-            ]}/>}
-            {menu}
-            {error?<Alert type="error" title={error} action={<Button onClick={()=>setAttempt(n=>n+1)}>{text.retry}</Button>}/>:
-                rows.length<total&&<Button block type="link" loading={loading} onClick={()=>setPage(n=>n+1)}>{editorText.loadMore}</Button>}
-        </div>}/>
+    },[open,table,term,page,path,request,attempt,parent])
+    const pickerLabel=editorText.tablePicker+' · '+field.label
+    const failure=error&&<Alert type="error" title={error} action={<Button onClick={()=>setAttempt(n=>n+1)}>{text.retry}</Button>}/>
+    function closeTable(){
+        setDraft(undefined)
+        browse([])
+    }
+    return <div className="relation-lookup">
+        <Select id={id} allowClear value={value??undefined} open={open}
+            mode={field.many?'multiple':undefined} maxCount={field.many?field.max:undefined}
+            onOpenChange={next=>{setOpen(next);if(!next)browse([])}}
+            showSearch={{filterOption:false,onSearch:search,autoClearSearchValue:false}}
+            onChange={next=>{
+                const selected=Array.isArray(next)?next:[next]
+                const choices=new Map([...labels,...rows].map(row=>[row.id,row]))
+                setLabels([...choices.values()].filter(c=>selected.includes(c.id)))
+                onChange?.(next??(field.many?[]:null))
+            }}
+            options={rows.map(row=>({value:row.id,label:row.label,row}))}
+            optionRender={option=>{
+                const row:Choice=option.data.row
+                return row.has_children?<div className="relation-branch">
+                    <span>{row.label}</span>
+                    <Button size="small" type="text" aria-label={row.label+' ›'} icon={<RightOutlined/>}
+                        onClick={event=>{event.stopPropagation();browse([...trail,row])}}/>
+                </div>:option.label
+            }}
+            labelRender={v=>labels.find(c=>c.id===v.value)?.label??v.label}
+            loading={loading}
+            popupRender={menu=><div onMouseDown={e=>e.preventDefault()}>
+                {parent!==undefined&&trail.length>0&&<Breadcrumb className="relation-trail" items={[
+                    {title:<Button type="link" size="small" onClick={()=>browse([])}>{treeText.rootCategory}</Button>},
+                    ...trail.map((row,i)=>({title:i===trail.length-1?row.label:
+                        <Button type="link" size="small" onClick={()=>browse(trail.slice(0,i+1))}>{row.label}</Button>}))
+                ]}/>}
+                {menu}
+                {failure||
+                    rows.length<total&&<Button block type="link" loading={loading} onClick={()=>setPage(n=>n+1)}>{editorText.loadMore}</Button>}
+            </div>}/>
+        <Tooltip title={editorText.tablePicker}>
+            <Button icon={<TableOutlined/>} aria-label={pickerLabel} onClick={()=>{
+                setOpen(false)
+                browse([])
+                setDraft(labels)
+            }}/>
+        </Tooltip>
+        {draft&&<Modal open className="relation-picker" title={pickerLabel} onCancel={closeTable}
+            okButtonProps={{disabled:loading||!!error}} onOk={()=>{
+                setLabels(draft)
+                onChange?.(field.many?draft.map(row=>row.id):draft[0]?.id??null)
+                closeTable()
+            }}>
+            <Input.Search allowClear value={term} aria-label={field.label} placeholder={field.label}
+                onSearch={()=>setAttempt(n=>n+1)} onChange={event=>search(event.target.value)}/>
+            <div className="relation-picked">
+                <span>{draft.length} / {field.max}</span>
+                {draft.map(item=><Tag key={item.id} closable onClose={()=>setDraft(draft.filter(v=>v.id!==item.id))}>
+                    {item.label} · {item.id}
+                </Tag>)}
+            </div>
+            {failure||<Table<Choice> size="small" rowKey="id" dataSource={rows} loading={loading}
+                columns={[{title:'ID',dataIndex:'id',width:94},{title:field.label,dataIndex:'label'}]}
+                pagination={{current:page,pageSize:10,total,showSizeChanger:false,simple:true,hideOnSinglePage:true,
+                    onChange:n=>{setRows([]);setPage(n)}}}
+                rowSelection={{type:field.many?'checkbox':'radio',hideSelectAll:true,preserveSelectedRowKeys:true,
+                    selectedRowKeys:draft.map(row=>row.id),
+                    getCheckboxProps:item=>({'aria-label':item.label+' · '+item.id,
+                        disabled:field.many&&draft.length>=field.max&&!draft.some(v=>v.id===item.id)}),
+                    onChange:keys=>{
+                        if(keys.length>field.max)return
+                        const choices=new Map([...draft,...rows].map(item=>[item.id,item]))
+                        setDraft(keys.flatMap(key=>choices.get(Number(key))??[]))
+                    }
+                }}/>}
+        </Modal>}
+    </div>
 }
 
 export function Relations({fields,related,resource,request,mode}:{

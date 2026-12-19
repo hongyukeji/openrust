@@ -694,6 +694,8 @@ const SELECTS: &'static [openrust_admin::RelationSelect] = &[
 
 擴充時為父資源宣告版本欄位，目標資源使用未受保護的文字清單欄位。外鍵允許空值。中介表僅含兩個正整數鍵，需組合唯一約束與反向索引。寫入須共用資料庫連線，只同步差集。包含價格等欄位的明細請用[有序子表](#child-rows)。
 
+點選選擇框旁的**從表格選取**，可以對照名稱和編號，跨層搜尋或跨頁選取。對話框顯示已選數量與上限。取消會捨棄本次選擇，確認後只回填表單，儲存記錄才會寫入關聯。載入失敗可在原處重試。
+
 ### 在其他模組重用資源 {#cross-module-select}
 
 要在 Shop 重用部落格標籤，在 `modules/shop/Cargo.toml` 的 `[dependencies]` 中加入 `module-blog = { path = "../blog" }`。根清單的 `shop` 功能保留 `"admin-api"` 和 `"dep:module-shop"`，加入 `"blog"`。部落格無須依賴商城。在商品資源中使用 `RelationSelect::new::<module_blog::TagResource>`，欄位名稱為 `tag_ids`，顯示欄為 `name`，關聯類型為 `Link::BelongsToMany`。選擇器沿用部落格的作者範圍與 `blog.tag.view_any` 權限，標籤資源只由部落格註冊一次。
