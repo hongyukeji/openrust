@@ -447,6 +447,27 @@ def run(root, args):
         image=f'media:{image_id}'
         public=api+f'branding/{image_id}'
         private=api+f'media/{image_id}'
+        import struct,zlib
+        def chunk(tag,data):
+            return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
+        wide=png[:8]+chunk(b'IHDR',struct.pack('>IIBBBBB',384,128,8,2,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+b'\xff\0\0'*192+b'\0\xff\0'*192)*128))+chunk(b'IEND',b'')
+        source_id=upload_image(wide)
+        source_path=api+f'media/{source_id}'
+        def dimensions(content):
+            assert content[:8]==png[:8]
+            return struct.unpack('>II',content[16:24])
+        assert dimensions(request(source_path+'/thumbnail'))==(192,64)
+        region=dict(x=192,y=0,width=192,height=128)
+        for bad in [dict(region,x=193),dict(region,width=0),dict(region,y=-1),dict(region,user_id=2)]:
+            request(source_path+'/crop',422,bad,token)
+        copy_id=json.loads(request(source_path+'/crop',201,region,token))['data']['id']
+        assert dimensions(request(api+f'media/{copy_id}'))==(192,128) and request(source_path)==wide
+        assert any(e.get('ids')==[copy_id] for e in json.loads(request(api+'audit?event=admin.api.media.crop'))['data']['items'])
+        request(api+'media',204,dict(ids=[source_id,copy_id]),token,'DELETE')
+        request(source_path+'/thumbnail',404)
+        request(uploads,204,dict(original=baseline,values=dict(png=False)),token,'PATCH')
+        request(private+'/crop',422,dict(x=0,y=0,width=1,height=1),token)
+        request(uploads+'/reset',204,dict(original=dict(baseline,png=False)),token)
         for invalid in [dict(minutes=0),dict(minutes=61),dict(minutes=5,public=True)]:
             request(private+'/link',422,invalid,token)
         deadline=int(time.time())+900
@@ -488,6 +509,8 @@ def run(root, args):
         assert library('user_id=2&usage=unused')==0
         assert library(f'uploaded_from={stamp}')==0
         request(signed,404)
+        request(private+'/thumbnail',404)
+        request(private+'/crop',404,region,token)
         request(private+'/link',404,dict(minutes=1),token)
         request(path,404,bind,login['csrf_token'],'PATCH')
         with closing(sqlite3.connect(db)) as connection, connection:
@@ -496,6 +519,8 @@ def run(root, args):
         request(path,403,bind,login['csrf_token'],'PATCH')
         request(api+'media?usage=used',403)
         request(signed,403)
+        request(private+'/thumbnail',403)
+        request(private+'/crop',403,region,token)
         request(private+'/link',403,dict(minutes=1),token)
         with closing(sqlite3.connect(db)) as connection, connection:
             connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(admin_role,'admin.media.manage_all'),(admin_role,'admin.media.view')])
@@ -898,7 +923,7 @@ def run(root, args):
                 assert page.request.get(pdf_link).body().startswith(b'%PDF')
                 page.locator('.media-link .ant-modal-close').click()
                 page.route('**/api/admin/v1/media',lambda r:r.fulfill(status=503,json={'message':'Retry fixture'}),times=1)
-                files.locator('input[type=file]').set_input_files([dict(name=f'batch-{i}.png',mimeType='image/png',buffer=png) for i in (1,2)])
+                files.locator('input[type=file]').set_input_files([dict(name=f'batch-{i}.png',mimeType='image/png',buffer=wide if i==1 else png) for i in (1,2)])
                 report=page.locator('.upload-report')
                 expect(report).to_contain_text('Retry fixture')
                 expect(report).to_contain_text('Uploaded #')
@@ -919,8 +944,17 @@ def run(root, args):
                     filters.locator('button.ant-btn-primary').click()
                 assert filtered.value.json()['meta']['total']==3
                 expect(files.locator('tbody tr.ant-table-row')).to_have_count(3)
+                row=files.locator('tbody tr').filter(has_text='batch-1.png')
+                expect(row.locator('img').first).to_have_js_property('naturalWidth',192)
+                row.get_by_role('button',name='Crop',exact=True).click()
+                modal=page.locator('.media-crop')
+                expect(modal.get_by_label('Width',exact=True)).to_have_value('384')
+                modal.get_by_label('Width',exact=True).fill('192')
+                modal.get_by_label('X',exact=True).fill('192')
+                modal.get_by_role('button',name='Save PNG copy').click()
+                expect(files.locator('tbody')).to_contain_text('192 × 128 px')
                 files.locator('thead input[type=checkbox]').first.check()
-                page.get_by_role('button',name='Delete selected (3)').click()
+                page.get_by_role('button',name='Delete selected (4)').click()
                 expect(page.locator('.delete-media')).to_contain_text('library-check.pdf')
                 with page.expect_response(lambda r:r.url.endswith('/media') and r.request.method=='DELETE') as deleted:
                     page.locator('.delete-media .ant-modal-footer .ant-btn-primary').click()

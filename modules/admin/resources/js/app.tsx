@@ -939,7 +939,7 @@ function PublicImage({value='',onChange,abilities,editable,id}:{value?:string;on
         </Space>
         {error&&<Alert type="error" title={error}/>}
         <Table<Attachment> rowKey="id" showHeader={false} loading={!result&&!error} dataSource={result?.data} pagination={{current:page,total:result?.meta?.total,pageSize:20,showSizeChanger:false,onChange:setPage,simple:true}} columns={[
-            {render:(_,row)=><Button type="text" style={{height:'auto',maxWidth:'100%'}} disabled={busy} onClick={()=>choose(row.id)}><img width={60} height={46} style={{objectFit:'contain'}} alt="" src={`${api}/media/${row.id}`}/><span style={{whiteSpace:'normal',overflowWrap:'anywhere'}}>{row.name}</span></Button>},
+            {render:(_,row)=><Button type="text" style={{height:'auto',maxWidth:'100%'}} disabled={busy} onClick={()=>choose(row.id)}><img width={60} height={46} style={{objectFit:'contain'}} alt="" src={`${api}/media/${row.id}/thumbnail`}/><span style={{whiteSpace:'normal',overflowWrap:'anywhere'}}>{row.name}</span></Button>},
         ]}/>
     </Drawer></div>
 }
@@ -950,6 +950,42 @@ const [images,used,unused,dropFile,fileLimit,deleteFiles,blockedFiles,cleanupLab
     ['Images','In use','Unused','Click or drop files to upload','Select 1–20 files at a time','Delete selected','Deselect files still in use first','Retry cleanup','Removed from the library; disk cleanup pending','Upload results','Retry failed files','Uploaded','Waiting','Permanently delete these files?']
 type UploadItem={file:File;id?:number;error?:string}
 type MediaFolder=Pick<Attachment,'id'|'name'|'user_id'>
+const [cropLabel,cropNote,saveCopy,widthLabel,heightLabel,cropError]=language==='zh-Hans'?
+    ['裁剪','拖动选区或输入像素坐标。副本保存到你的未归档文件。','另存为 PNG','宽度','高度','无法处理图片，请检查选区、图片尺寸及 PNG 上传限制。']:language==='zh-Hant'?
+    ['裁剪','拖曳選區或輸入像素座標。副本儲存至你的未歸檔檔案。','另存為 PNG','寬度','高度','無法處理圖片，請檢查選區、圖片尺寸及 PNG 上傳限制。']:
+    ['Crop','Drag to select or enter pixel coordinates. The copy goes to your unfiled files.','Save PNG copy','Width','Height','Check the selection, image dimensions and PNG upload limits.']
+function MediaCrop({file,close}:{file:Attachment;close:(id?:number)=>void}){
+    const [size,resize]=useState({width:0,height:0})
+    const [box,select]=useState({x:0,y:0,width:0,height:0})
+    const [busy,setBusy]=useState(false)
+    const [error,setError]=useState('')
+    const anchor=useRef<{x:number;y:number}|null>(null)
+    function draw(e:React.PointerEvent<HTMLDivElement>){
+        if(!size.width||busy)return
+        const rect=e.currentTarget.getBoundingClientRect()
+        const x=Math.max(0,Math.min(size.width,Math.round((e.clientX-rect.left)*size.width/rect.width)))
+        const y=Math.max(0,Math.min(size.height,Math.round((e.clientY-rect.top)*size.height/rect.height)))
+        if(e.type==='pointerdown'){e.currentTarget.setPointerCapture(e.pointerId);anchor.current={x,y};return}
+        const p=anchor.current
+        if(p&&p.x!==x&&p.y!==y)select({x:Math.min(x,p.x),y:Math.min(y,p.y),width:Math.abs(x-p.x),height:Math.abs(y-p.y)})
+    }
+    const valid=box.width>0&&box.height>0&&box.x>=0&&box.y>=0&&box.x+box.width<=size.width&&box.y+box.height<=size.height
+    async function save(){
+        if(!valid||busy)return
+        setBusy(true);setError('')
+        try{close((await request<{id:number}>(`media/${file.id}/crop`,'POST',box)).data.id)}
+        catch(e){setError(e instanceof RequestError&&e.status===422?cropError:(e as Error).message)}finally{setBusy(false)}
+    }
+    return <Modal open className="media-crop" title={cropLabel} onCancel={()=>{if(!busy)close()}} onOk={save} okText={saveCopy} confirmLoading={busy} okButtonProps={{disabled:!valid}}>
+        <p>{cropNote}</p>
+        <div style={{position:'relative',width:'fit-content',maxWidth:'100%',overflow:'hidden',touchAction:'none',cursor:'crosshair',margin:'12px auto'}} onPointerDown={draw} onPointerMove={draw} onLostPointerCapture={()=>anchor.current=null}>
+            <img draggable={false} alt={file.name} src={`${api}/media/${file.id}`} style={{display:'block',maxWidth:'100%',maxHeight:'42vh'}} onError={()=>setError(cropError)} onLoad={({currentTarget:t})=>{const s={width:t.naturalWidth,height:t.naturalHeight};resize(s);select({...s,x:0,y:0})}}/>
+            {valid&&<div style={{position:'absolute',pointerEvents:'none',left:`${100*box.x/size.width}%`,top:`${100*box.y/size.height}%`,width:`${100*box.width/size.width}%`,height:`${100*box.height/size.height}%`,boxShadow:'0 0 0 9999px #0009,inset 0 0 0 1px white'}}/>}
+        </div>
+        <Space wrap>{(['x','y','width','height'] as const).map((key,i)=>{const label=['X','Y',widthLabel,heightLabel][i];return <label key={key}>{label}<br/><InputNumber aria-label={label} disabled={busy} min={i<2?0:1} precision={0} value={box[key]} onChange={n=>select({...box,[key]:n??0})}/></label>})}</Space>
+        {error&&<Alert type="error" title={error}/>}
+    </Modal>
+}
 const [linkLabel,linkNote,minutesLabel,expiresLabel,generateLink]=language==='zh-Hans'?
     ['临时链接','仅已登录且有权下载此文件的用户可用。','有效期（分钟）','到期时间','生成链接']:language==='zh-Hant'?
     ['臨時連結','僅已登入且有權下載此檔案的使用者可用。','有效期（分鐘）','到期時間','產生連結']:
@@ -987,6 +1023,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
     const [deleting,setDeleting]=useState<Attachment[]>([])
     const [folders,setFolders]=useState<MediaFolder[]>([])
     const [sharing,share]=useState<Attachment>()
+    const [cropping,crop]=useState<Attachment>()
     const [folder,setFolder]=useState(-1)
     const [editing,edit]=useState<MediaFolder|null>()
     const [name,setName]=useState('')
@@ -1076,6 +1113,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
         {canDelete&&selected.some(f=>f.references.length>0)&&<small>{blockedFiles}</small>}
     </Space>
     {sharing&&<MediaLink file={sharing} close={()=>share(undefined)}/>}
+    {cropping&&<MediaCrop file={cropping} close={id=>{crop(undefined);if(id){message.success(`${uploaded} #${id}`);table.current?.reload(true)}}}/>}
     <Modal open={editing!==undefined} title={editing?renameFolder:newFolder} confirmLoading={busy} okButtonProps={{disabled:!name.trim()}} onCancel={()=>edit(undefined)} onOk={()=>organizeFiles('save')}>
         <Input aria-label={folderLabel} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/>
     </Modal>
@@ -1112,7 +1150,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
                     upload(Array.from(e.dataTransfer.files))
                 }}>{dropFile}</Button>
         ] : []} columns={[
-            {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}`}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
+            {title:moduleText.file,dataIndex:'name',width:300,render:(name,row)=><Space>{row.mime.startsWith('image/')?<Image width={52} height={38} style={{objectFit:'cover',borderRadius:5}} alt={row.name} src={`${api}/media/${row.id}/thumbnail`} preview={{src:`${api}/media/${row.id}`}}/>:<Icon name="articles"/>}<bdi>{name}</bdi></Space>},
             {title:moduleText.type,dataIndex:'type',hideInTable:true,valueType:'select',valueEnum:{image:images,pdf:'PDF'}},
             {title:folderLabel,dataIndex:'folder_id',search:false,render:(_,row)=>row.folder_id?folders.find(f=>f.id===row.folder_id)?.name??`#${row.folder_id}`:rootFolder},
             {title:moduleText.type,dataIndex:'mime',search:false}, {title:moduleText.bytes,dataIndex:'bytes',search:false},
@@ -1126,6 +1164,7 @@ function Media({abilities,user}:{abilities:string[];user?:number}) {
             {title:rowText.actions,valueType:'option',render:(_,row) => <Space>
                 <a href={`${api}/media/${row.id}`} download>{moduleText.downloadFile}</a>
                 <Button type="link" onClick={()=>share(row)}>{linkLabel}</Button>
+                {organize&&uploadPolicy.accept?.includes('.png')&&row.mime.startsWith('image/')&&<Button type="link" onClick={()=>crop(row)}>{cropLabel}</Button>}
                 {canDelete && <Popconfirm title={rowText.deletePrompt} onConfirm={() => removeFiles([row.id],'single')}>
                     <Button type="link" disabled={busy||!!row.references?.length} danger>{rowText.remove}</Button>
                 </Popconfirm>}

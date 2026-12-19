@@ -5,6 +5,7 @@ use openrust::{
         query::{Builder, Values},
     },
     http::{ApiResult, HeaderMap, HttpError, HttpFuture, PageMeta, Request, Response, StatusCode},
+    image::{Format, Limits},
     routing::{RouteParameter, Router, SignatureMode},
     support::facades::{Db, Gate, Storage, Url, Validator},
     validation::{Data, RuleSet},
@@ -16,6 +17,15 @@ use std::{
 };
 
 pub fn routes(router: &mut Router) {
+    router
+        .get("/media/{record}/thumbnail", thumbnail)
+        .name("admin.api.media.thumbnail")
+        .can("admin.media.view", &[]);
+    router
+        .post("/media/{record}/crop", crop)
+        .name("admin.api.media.crop")
+        .can("admin.media.view", &[])
+        .can("admin.media.upload", &[]);
     router
         .delete("/media", destroy)
         .name("admin.api.media.bulk_delete")
@@ -238,74 +248,173 @@ fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .validate()
             .await?;
         let file = input.file("file").ok_or_else(|| openrust::abort(422))?;
-        let name = file.get_client_original_name();
-        let mime = file.content_type().ok_or_else(|| openrust::abort(422))?;
-        let ext = file.extension().ok_or_else(|| openrust::abort(422))?;
-        let supplied = file
-            .client_extension()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if name.chars().count() > 255
-            || name.chars().any(char::is_control)
-            || name.contains(['/', '\\'])
-            || (supplied != ext
-                && !(mime == "image/jpeg" && matches!(supplied.as_str(), "jpg" | "jpeg")))
+        store(request, user, folder, &policy.directory, file, "upload").await
+    })
+}
+
+async fn store(
+    request: &mut Request,
+    user: i64,
+    folder: i64,
+    directory: &str,
+    file: &openrust::http::UploadedFile,
+    action: &'static str,
+) -> Result<Response, HttpError> {
+    #[cfg(not(feature = "activitylog"))]
+    let _ = (request, action);
+    let name = file.get_client_original_name();
+    let mime = file.content_type().ok_or_else(|| openrust::abort(422))?;
+    let ext = file.extension().ok_or_else(|| openrust::abort(422))?;
+    let supplied = file
+        .client_extension()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if name.chars().count() > 255
+        || name.chars().any(char::is_control)
+        || name.contains(['/', '\\'])
+        || (supplied != ext
+            && !(mime == "image/jpeg" && matches!(supplied.as_str(), "jpg" | "jpeg")))
+    {
+        return Err(openrust::abort(422).into());
+    }
+    let dimensions = if mime.starts_with("image/") {
+        openrust::image::encoded_dimensions(&file.get())
+    } else {
+        None
+    };
+    let disk = Storage::disk(Some("local"))?;
+    let mut tx = Db::begin_transaction().await?;
+    if folder != 0 {
+        crate::media_folders::lock(&mut tx, folder, Some(user)).await?;
+    }
+    let path = disk
+        .put_file(&format!("admin/{directory}/{user}"), file)
+        .await?;
+    let mut values = Values::new()
+        .set(
+            "uploaded_at",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
+        )
+        .set("user_id", user)
+        .set("folder_id", folder)
+        .set("name", name)
+        .set("path", path.clone())
+        .set("mime", mime)
+        .set("bytes", file.size());
+    if let Some((width, height)) = dimensions {
+        values = values
+            .set("width", i64::from(width))
+            .set("height", i64::from(height));
+    }
+    let inserted = async {
+        let id = tx.table("admin_media").insert_get_id(values, "id").await?;
+        tx.commit().await?;
+        Ok::<_, openrust::database::DatabaseError>(id)
+    }
+    .await;
+    let id = match inserted {
+        Ok(id) => id,
+        Err(error) => {
+            if !disk.delete(&path).await.unwrap_or(false) {
+                openrust::report(std::io::Error::other("后台上传失败后附件清理失败"));
+            }
+            return Err(error.into());
+        }
+    };
+    #[cfg(feature = "activitylog")]
+    request
+        .parts_mut()
+        .extensions
+        .insert(openrust_admin::panel::ActionInfo(action, vec![id]));
+    Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
+}
+
+async fn source(request: &mut Request) -> Result<openrust::image::Image, HttpError> {
+    let (_, row) = find(request).await?;
+    if !matches!(
+        row.try_get::<String>("mime")?.as_str(),
+        "image/jpeg" | "image/png" | "image/webp"
+    ) {
+        return Err(openrust::abort(422).into());
+    }
+    let bytes = Storage::disk(Some("local"))?
+        .get(&row.try_get::<String>("path")?)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok(openrust::support::facades::Image::from_bytes(bytes)
+        .map_err(|_| openrust::abort(500))?
+        .with_limits(Limits {
+            max_input_bytes: 5 * 1024 * 1024,
+            max_dimension: 8192,
+            max_pixels: 16_000_000,
+        })
+        .orient()
+        .encode(Format::Png))
+}
+
+fn thumbnail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let bytes = source(request)
+            .await?
+            .scale(Some(192), Some(192))
+            .map_err(|_| openrust::abort(422))?
+            .to_bytes()
+            .await
+            .map_err(|_| openrust::abort(422))?;
+        Ok(Response::new(bytes)
+            .with_header("content-type", "image/png")
+            .with_header("cache-control", "private, no-store")
+            .with_header("x-content-type-options", "nosniff"))
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Crop {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+}
+
+fn crop(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let Crop {
+            x,
+            y,
+            width,
+            height,
+        } = serde_json::from_value(request.json_field(None).await?.unwrap_or_default())
+            .map_err(|_| openrust::abort(422))?;
+        let policy = crate::uploads::current().await?;
+        if !policy.extensions().contains(&"png")
+            || width == 0
+            || height == 0
+            || x.saturating_add(width) > 8192
+            || y.saturating_add(height) > 8192
         {
             return Err(openrust::abort(422).into());
         }
-        let dimensions = if mime.starts_with("image/") {
-            openrust::image::encoded_dimensions(&file.get())
-        } else {
-            None
-        };
-        let disk = Storage::disk(Some("local"))?;
-        let mut tx = Db::begin_transaction().await?;
-        if folder != 0 {
-            crate::media_folders::lock(&mut tx, folder, Some(user)).await?;
+        let user = owner(request).await?;
+        let id = crate::role_api::id(request, "record")?;
+        let bytes = source(request)
+            .await?
+            .crop(width, height, x, y)
+            .to_bytes()
+            .await
+            .map_err(|_| openrust::abort(422))?;
+        let file = openrust::http::UploadedFile::from_bytes(
+            format!("crop-{id}.png"),
+            Some("image/png".into()),
+            bytes,
+        );
+        if file.size() > policy.max_kib * 1024 || file.content_type() != Some("image/png") {
+            return Err(openrust::abort(422).into());
         }
-        let path = disk
-            .put_file(&format!("admin/{}/{user}", policy.directory), file)
-            .await?;
-        let mut values = Values::new()
-            .set(
-                "uploaded_at",
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs() as i64,
-            )
-            .set("user_id", user)
-            .set("folder_id", folder)
-            .set("name", name)
-            .set("path", path.clone())
-            .set("mime", mime)
-            .set("bytes", file.size());
-        if let Some((width, height)) = dimensions {
-            values = values
-                .set("width", i64::from(width))
-                .set("height", i64::from(height));
-        }
-        let inserted = async {
-            let id = tx.table("admin_media").insert_get_id(values, "id").await?;
-            tx.commit().await?;
-            Ok::<_, openrust::database::DatabaseError>(id)
-        }
-        .await;
-        let id = match inserted {
-            Ok(id) => id,
-            Err(error) => {
-                if !disk.delete(&path).await.unwrap_or(false) {
-                    openrust::report(std::io::Error::other("后台上传失败后附件清理失败"));
-                }
-                return Err(error.into());
-            }
-        };
-        #[cfg(feature = "activitylog")]
-        request
-            .parts_mut()
-            .extensions
-            .insert(openrust_admin::panel::ActionInfo("upload", vec![id]));
-        Response::json(StatusCode::CREATED, ApiResult::success(json!({"id":id})))
+        store(request, user, 0, &policy.directory, &file, "crop").await
     })
 }
 

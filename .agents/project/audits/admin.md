@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S09 受限缩略图和裁剪副本
+
+`module-admin` 启用框架 `image`，`cargo tree --locked -p openrust -e normal` 默认不含 `image`，启用 `admin-api` 后包含。`GET /media/{record}/thumbnail` 经原附件授权后按需生成 192 像素以内等比 PNG；列表和共享选择器使用小图。`POST /media/{record}/crop` 另查上传权限和 PNG 策略，按摆正后的像素选区生成当前用户私有副本，沿用上传持久化、失败清理和审计。
+
+macOS SQLite：`tests/admin_install.py` 的 `admin-api --api-only` 及 `admin,blog,forum --database-queue --browser --module blog --module forum` 通过。384×128 输入生成 192×64 小图，192×128 裁剪不改变原件，含非法选区、禁用 PNG、范围外、撤权、删除后访问、审计编号及 Chromium 操作。module-admin 全特性 34 通过 3 忽略，包严格 Clippy、格式、前端与三语检查通过。定制宿主构建触及 32 GB 停线，守卫持锁清理后重建成功。18889 副本 1440px 拖选、390px 数字输入，下载 100 像素宽副本检查首像素为右侧绿色，受限作者无法读取缩略图。18888 备份部署 `app-d0w4ekMd.js`，36 表逐行一致。未验大图并发、动态 WebP、EXIF 样本、自定义驱动、外部盘或全工作区 Clippy。
+
 ## 2026-12-19 S09 上传时间、日期筛选及图片尺寸
 
 迁移 `2026_12_19_000014_add_admin_media_metadata` 保存新上传时间和像素尺寸。复用 `openrust::image::encoded_dimensions` 读取文件头，不解码像素。旧附件未知值保留 NULL。列表按浏览器本地起止日换算 Unix 秒，后端在授权范围内应用 `uploaded_from`（含）、`uploaded_before`（不含）后统计和分页。移动目录保留上传时间，沿用上传审计。

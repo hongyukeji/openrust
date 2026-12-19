@@ -156,6 +156,14 @@ async fn private_media_checks_content_ownership_and_revocation() {
     )
     .await
     .unwrap();
+    app.call(writer.request(
+        "POST",
+        "media/2/crop",
+        json!({"x":0,"y":0,"width":1,"height":1}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(403);
     app.call(writer.request("POST", "media/folders/0/move", json!({"ids":[2]})))
         .await
         .unwrap()

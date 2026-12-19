@@ -244,6 +244,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 执行 `./artisan migrate` 后，新上传附件保存 `uploaded_at`（Unix 秒）。图片的 `width` 和 `height` 是文件头记录的像素尺寸，不按 EXIF 方向旋转。旧记录缺失的元数据、PDF 及无法识别的图片尺寸返回 `null`。媒体库按浏览器本地日期筛选，包含所选起止日。API 可单独或组合传入 `uploaded_from`（含）和 `uploaded_before`（不含），单位为 Unix 秒。例如 `GET /media?uploaded_from=1767225600&uploaded_before=1767312000` 查询 UTC 2026 年 1 月 1 日的上传记录。带日期条件时排除未知时间，区间为空或倒置返回 422。
 
+媒体库和图片选择器通过 `GET /media/{id}/thumbnail` 按需生成最长边 192 像素的 PNG，保持比例且不放大。需要 `admin.media.view` 和原文件访问权。点击缩略图查看原图。
+
+点击“裁剪”，拖动选区或输入像素坐标，再点击“另存为 PNG”。独立客户端向 `POST /media/{id}/crop` 发送 `{"x":10,"y":20,"width":160,"height":90}`。原点是按 EXIF 方向摆正后的原图左上角。另需 `admin.media.upload`，并须允许 PNG 且输出不超过上传上限。成功返回 201 和 `data.id`，副本归当前用户，位于未归档目录，不继承原图引用。两种操作均使用框架 `image` 驱动，输入上限为 5 MiB、单边 8192 像素、总计 1600 万像素，宿主可进一步收紧。无法解码、超限、非图片或选区越界返回 422。
+
 执行 `./artisan migrate` 后，可勾选文件批量删除。`DELETE /media` 接收 `{"ids":[1,2]}`，要求 1～100 个不重复的正整数。批删和清理均需要 `admin.media.view` 与 `admin.media.delete`。范围外或缺失的文件返回 404，仍有后台引用时返回 409，整批保留。
 
 单删与批删先在事务内移除附件并登记磁盘清理，再删除实际文件。204 表示清理完成；202 的 `data.pending` 列出尚未清理的编号，此时附件已不可下载。修复存储问题后在媒体库点击“重试清理”，或用 `GET /media/cleanup` 获取当前可处理的前 100 个编号，向 `POST /media/cleanup` 提交 `{"ids":[2]}`。重试不接受存储路径。

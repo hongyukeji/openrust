@@ -244,6 +244,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 執行 `./artisan migrate` 後，新上傳附件儲存 `uploaded_at`（Unix 秒）。圖片的 `width` 和 `height` 是檔頭記錄的像素尺寸，不依 EXIF 方向旋轉。舊記錄缺少的中繼資料、PDF 及無法辨識的圖片尺寸回傳 `null`。媒體庫依瀏覽器本地日期篩選，包含選取的起迄日。API 可單獨或組合傳入 `uploaded_from`（含）與 `uploaded_before`（不含），單位為 Unix 秒。例如 `GET /media?uploaded_from=1767225600&uploaded_before=1767312000` 查詢 UTC 2026 年 1 月 1 日的上傳記錄。有日期條件時排除未知時間，區間為空或倒置回傳 422。
 
+媒體庫和圖片選擇器透過 `GET /media/{id}/thumbnail` 按需產生最長邊 192 像素的 PNG，保持比例且不放大。需要 `admin.media.view` 和原檔案存取權。按縮圖檢視原圖。
+
+按「裁剪」，拖曳選區或輸入像素座標，再按「另存為 PNG」。獨立用戶端向 `POST /media/{id}/crop` 傳送 `{"x":10,"y":20,"width":160,"height":90}`。原點是依 EXIF 方向擺正後的原圖左上角。另需 `admin.media.upload`，且須允許 PNG 並符合上傳大小限制。成功回傳 201 和 `data.id`，副本歸目前使用者，位於未歸檔目錄，不繼承原圖引用。兩種操作均使用框架 `image` 驅動，輸入上限為 5 MiB、單邊 8192 像素、總計 1600 萬像素，宿主可進一步收緊。無法解碼、超限、非圖片或選區越界回傳 422。
+
 執行 `./artisan migrate` 後，可勾選檔案批次刪除。`DELETE /media` 接受 `{"ids":[1,2]}`，要求 1～100 個不重複的正整數。批次刪除與清理均需要 `admin.media.view` 和 `admin.media.delete`。範圍外或缺少的檔案回傳 404，仍有後台引用時回傳 409，整批保留。
 
 單筆與批次刪除先在交易內移除附件並登記磁碟清理，再刪除實際檔案。204 表示清理完成；202 的 `data.pending` 列出尚未清理的編號，此時附件已不可下載。修復儲存問題後在媒體庫按「重試清理」，或用 `GET /media/cleanup` 取得目前可處理的前 100 個編號，向 `POST /media/cleanup` 提交 `{"ids":[2]}`。重試不接受儲存路徑。
