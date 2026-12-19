@@ -1,10 +1,14 @@
 import { directoryText as directoryLabels, language, rowText, text, treeText } from './languages'
 import { useEffect, useState, type ReactElement } from 'react'
-import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs } from 'antd'
+import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag } from 'antd'
 import { ProTable } from '@ant-design/pro-components'
 import type { Request } from './roles'
 
-type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number; members?:number; sort_order?:number; leader_id?:number; leader_name?:string|null; enabled?:boolean }
+type Item = { id: number; name: string; organization_id?:number; department_id?:number; parent_id?:number; members?:number; sort_order?:number; leader_id?:number; leader_name?:string|null; enabled?:boolean; is_default?:boolean; code?:string; shared_organization_id?:number }
+const [defaultLabel,makeDefault,defaultNote,defaultConflict,sharedPosition,codeLabel]=language==='zh-Hans'?
+    ['默认','设为默认','仅改变新增时的预选组织，现有部门、任职和权限保持不变。','默认组织或目标状态已变化，请核对后重试。','组织共享岗位','组织编码']:language==='zh-Hant'?
+    ['預設','設為預設','僅變更新增時的預選組織，現有部門、任職和權限保持不變。','預設組織或目標狀態已變更，請核對後重試。','組織共用職位','組織編碼']:
+    ['Default','Make default','Only the initial selection changes. Existing departments, assignments and permissions stay in place.','The default or target status changed. Review and retry.','Shared position','Organization code']
 const [statusLabel,enabledLabel,disabledLabel,enable,disable,disableHint]=language==='zh-Hans'?
     ['部门状态','已启用','已停用','启用','停用','请先移走下级部门、解除负责人和任职，并移除指定部门权限引用。岗位定义会保留。']:language==='zh-Hant'?
     ['部門狀態','已啟用','已停用','啟用','停用','請先移走下級部門、解除負責人和任職，並移除指定部門權限引用。職位定義會保留。']:
@@ -29,8 +33,15 @@ const [companyStatus,positionStatus,companyHint,positionHint]=language==='zh-Han
 const statusLabels={companies:companyStatus,departments:statusLabel,positions:positionStatus}
 const disableHints={companies:companyHint,departments:disableHint,positions:positionHint}
 
+export function companyLabel(item:Item){
+    return item.code==='default'&&item.name==='默认组织'?treeText.unassigned:item.name
+}
+const options=(items:Item[])=>items.map(i=>({value:i.id,label:companyLabel(i)}))
 export function organizationPaths(directory?:Catalog){
-    const companyName=(id?:number)=>directory?.companies.find(i=>i.id===id)?.name??treeText.unassigned
+    const companyName=(id?:number)=>{
+        const item=directory?.companies.find(i=>i.id===id)
+        return item?companyLabel(item):id?`#${id}`:'—'
+    }
     const byId=new Map(directory?.departments.map(d=>[d.id,d]))
     const chain=(id?:number)=>{
         const result:Item[]=[]
@@ -51,16 +62,17 @@ export function organizationPaths(directory?:Catalog){
 export function AssignmentEditor({user,directory,saving,save}:{user:Item;directory:Directory;saving:boolean;save:(path:string,method:string)=>Promise<void>}){
     const {departmentPath}=organizationPaths(directory)
     const [assignmentForm]=Form.useForm()
+    const companies=directory.companies.filter(c=>c.enabled)
+    const preferred=companies.find(c=>c.is_default)
     const company=Form.useWatch('company',assignmentForm)
     const department=Form.useWatch('department',assignmentForm)
-    const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     const assignment = (row: Assignment) => `members/${user?.id}/${row.department}/${row.position}`
     return <div className="assignment-editor">
         {directory.departments.some(d=>d.leader_id===user.id)&&<Alert type="info" title={leaderHint}/>}
-        <Form form={assignmentForm} clearOnDestroy layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
-            <Form.Item name="company" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={[...options(directory.companies.filter(c=>c.enabled)),...(directory.departments.some(d=>!d.organization_id&&d.enabled)?[{value:0,label:treeText.unassigned}]:[])]}/></Form.Item>
+        <Form form={assignmentForm} clearOnDestroy initialValues={{company:preferred?.id}} layout="vertical" onFinish={(row: Assignment) => save(assignment(row),'PUT')}>
+            <Form.Item name="company" hidden={companies.length===1&&!!preferred} label={labels.companies} rules={[{required:true}]}><Select onChange={()=>assignmentForm.resetFields(['department','position'])} options={options(companies)}/></Form.Item>
             <Form.Item name="department" label={labels.departments} rules={[{required:true}]}><Select disabled={company==null} onChange={()=>assignmentForm.resetFields(['position'])} options={directory.departments.filter(d=>d.enabled!==false&&(d.organization_id??0)===company).map(d=>({value:d.id,label:departmentPath(d.id)}))}/></Form.Item>
-            <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} options={options(directory.positions.filter(p=>p.enabled&&(p.department_id===department||(!p.department_id&&company===0))))}/></Form.Item>
+            <Form.Item name="position" label={labels.positions} rules={[{required:true}]}><Select disabled={!department} options={options(directory.positions.filter(p=>p.enabled&&(p.department_id===department||(!p.department_id&&p.shared_organization_id===company))))}/></Form.Item>
             <Button type="primary" htmlType="submit" loading={saving}>{directoryLabels.assign}</Button>
         </Form>
         <Table<Assignment> scroll={{x:'max-content'}} rowKey={assignment} dataSource={directory.assignments} columns={[
@@ -81,6 +93,8 @@ export function Organization({ request, initial, navigate }: { request: Request;
     const [department,setDepartment]=useState<number>()
     const [editing, setEditing] = useState<{ kind: Kind; item?: Item; parent?:number; superior?:number }>()
     const [directory, setDirectory] = useState<Directory>()
+    const preferred=directory?.companies.find(c=>c.is_default)
+    const single=!!preferred&&directory?.companies.length===1
     const [error, setError] = useState('')
     const [saving, setSaving] = useState(false)
     const [version, refresh] = useState(0)
@@ -95,7 +109,6 @@ export function Organization({ request, initial, navigate }: { request: Request;
         }finally{setRoster(undefined);refresh(v=>v+1);setSaving(false)}
     }
     const {companyName,chain,departmentPath}=organizationPaths(directory)
-    const options=(items:Item[])=>items.map(i=>({value:i.id,label:i.name}))
     useEffect(() => {
         let active = true
         setError('')
@@ -112,7 +125,10 @@ export function Organization({ request, initial, navigate }: { request: Request;
             setEditing(undefined)
             refresh(v => v + 1)
             message.success(rowText.success)
-        } catch (e) { message.error(path.endsWith('/status')&&(e as {status:number}).status===409?disableHints[path.split('/')[0] as Kind]:(e as Error).message) }
+        } catch (e) {
+            if(path.endsWith('/default')&&(e as {status:number}).status===409){message.error(defaultConflict);refresh(v=>v+1)}
+            else message.error(path.endsWith('/status')&&(e as {status:number}).status===409?disableHints[path.split('/')[0] as Kind]:(e as Error).message)
+        }
         finally { setSaving(false) }
     }
     function catalog(kind: Kind, parent?:number, manager=0):ReactElement {
@@ -121,10 +137,10 @@ export function Organization({ request, initial, navigate }: { request: Request;
         const parents=kind==='positions'?directory?.departments:directory?.companies
         const rows=directory?.[kind].filter(i=>{
             if(parent||manager)return kind==='departments'?i.organization_id===parent&&i.parent_id===manager:i.department_id===parent
-            if(!i.name.toLowerCase().includes(term))return false
+            if(!companyLabel(i).toLowerCase().includes(term)&&!i.code?.toLowerCase().includes(term))return false
             if(status!=null&&Number(i.enabled)!==status)return false
             if(kind==='departments')return (!company||i.organization_id===company)&&(flat||!i.parent_id)
-            if(kind==='positions')return (!department||i.department_id===department)&&(!company||chain(i.department_id)[0]?.organization_id===company)
+            if(kind==='positions')return (!department||i.department_id===department)&&(!company||(i.shared_organization_id||chain(i.department_id)[0]?.organization_id)===company)
             return true
         })
         return <Table<Item> size={parent?'small':'middle'} scroll={{x:'max-content'}} rowKey="id" loading={!directory} dataSource={rows}
@@ -134,10 +150,11 @@ export function Organization({ request, initial, navigate }: { request: Request;
             </>}}
             title={manager?undefined:() => <Button disabled={!!parent&&parents?.some(d=>d.id===parent&&!d.enabled)} type={parent?'default':'primary'} onClick={() => setEditing({kind,parent})}>{rowText.create} · {labels[kind]}</Button>}
             columns={[
-                {title:labels[kind],dataIndex:'name'},
+                {title:labels[kind],dataIndex:'name',render:(_,item)=>item.is_default?<Space><span>{companyLabel(item)}</span><Tag className="default-company" color="blue">{defaultLabel}</Tag></Space>:companyLabel(item)},
+                ...(kind==='companies'?[{title:codeLabel,dataIndex:'code'}]:[]),
                 {title:statusLabels[kind],render:(_,item)=><Space>{item.enabled?enabledLabel:disabledLabel}
                     <Popconfirm title={`${item.enabled?disable:enable} · ${item.name}`} description={item.enabled?disableHints[kind]:undefined} onConfirm={()=>save(`${kind}/${item.id}/status`,'PUT',{enabled:!item.enabled})}>
-                        <Button className={kind==='departments'?'dept-status':'org-status'} type="link" danger={item.enabled} disabled={saving}>{item.enabled?disable:enable}</Button>
+                        <Button className={kind==='departments'?'dept-status':'org-status'} type="link" danger={item.enabled} disabled={saving||item.is_default}>{item.enabled?disable:enable}</Button>
                     </Popconfirm></Space>},
                 ...(kind==='departments'?[
                     {title:sortLabel,dataIndex:'sort_order'},
@@ -146,13 +163,14 @@ export function Organization({ request, initial, navigate }: { request: Request;
                         {!!item.leader_id&&<Popconfirm title={`${clearLeader} · ${item.name}`} onConfirm={()=>appoint(item,0)}><Button type="link" danger disabled={saving}>{clearLeader}</Button></Popconfirm>}
                     </Space>},
                 ]:[]),
-                ...(parent||kind==='companies'?[]:[{title:kind==='departments'&&!flat?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>flat?departmentPath(item.id):kind==='departments'?companyName(item.organization_id):departmentPath(item.department_id)}]),
+                ...(parent||kind==='companies'?[]:[{title:kind==='departments'&&!flat?labels.companies:`${labels.companies} / ${labels.departments}`,render:(_:unknown,item:Item)=>flat?departmentPath(item.id):kind==='departments'?companyName(item.organization_id):item.shared_organization_id?`${companyName(item.shared_organization_id)} / ${sharedPosition}`:departmentPath(item.department_id)}]),
                 ...(kind==='companies'?[]:[{title:rosterLabel,render:(_:unknown,item:Item)=><Button type="link" className="org-roster-count" onClick={()=>setRoster({kind,item})}>{item.members??0}</Button>}]),
                 {title:rowText.actions,render:(_, item) => <Space>
+                    {kind==='companies'&&item.enabled&&!item.is_default&&preferred&&<Popconfirm title={`${makeDefault} · ${item.name}`} description={defaultNote} onConfirm={()=>save(`companies/${item.id}/default`,'PUT',{original:preferred.id})}><Button className="make-default" type="link" disabled={saving}>{makeDefault}</Button></Popconfirm>}
                     {kind==='departments'&&item.enabled&&item.organization_id&&<Button type="link" onClick={()=>setEditing({kind,parent:item.organization_id,superior:item.id})}>{addChild}</Button>}
                     <Button type="link" onClick={() => setEditing({kind,item})}>{rowText.edit}</Button>
                     <Popconfirm title={`${rowText.remove} · ${item.name}`} description={directoryLabels.removeAssignments} onConfirm={() => save(`${kind}/${item.id}`, 'DELETE')}>
-                        <Button type="link" danger disabled={saving}>{rowText.remove}</Button>
+                        <Button type="link" danger disabled={saving||item.is_default}>{rowText.remove}</Button>
                     </Popconfirm>
                 </Space>},
             ]}/>
@@ -162,7 +180,7 @@ export function Organization({ request, initial, navigate }: { request: Request;
         {initial!=='users'&&<Space wrap className="org-filters">
             <Input allowClear placeholder={directoryLabels.name} value={keyword} onChange={e=>setKeyword(e.target.value)}/>
             <Select className={initial==='departments'?'dept-status-filter':'org-status-filter'} allowClear style={{width:190}} placeholder={statusLabels[initial as Kind]} value={status} onChange={setStatus} options={[{label:enabledLabel,value:1},{label:disabledLabel,value:0}]}/>
-            {initial!=='companies'&&<Select allowClear showSearch optionFilterProp="label" style={{width:190}} placeholder={labels.companies} value={company} options={options(directory?.companies??[])} onChange={v=>{setCompany(v);setDepartment(undefined)}}/>}
+            {initial!=='companies'&&!single&&<Select allowClear showSearch optionFilterProp="label" style={{width:190}} placeholder={labels.companies} value={company} options={options(directory?.companies??[])} onChange={v=>{setCompany(v);setDepartment(undefined)}}/>}
             {initial==='positions'&&<Select allowClear showSearch optionFilterProp="label" style={{width:240}} placeholder={labels.departments} value={department} options={directory?.departments.filter(d=>!company||d.organization_id===company).map(d=>({value:d.id,label:departmentPath(d.id)}))} onChange={setDepartment}/>}
         </Space>}
         <Tabs activeKey={initial} onChange={key=>{setKeyword('');setStatus(undefined);setCompany(undefined);setDepartment(undefined);navigate(key==='departments'?'organization':key==='users'?'@assignments':`@${key}`)}} items={[
@@ -182,13 +200,13 @@ export function Organization({ request, initial, navigate }: { request: Request;
                 ]}/>},
         ]}/>
         <Drawer open={!!editing} title={editing && `${editing.item ? rowText.edit : rowText.create} · ${labels[editing.kind]}`} destroyOnHidden onClose={() => setEditing(undefined)}>
-            {editing && <Form layout="vertical" initialValues={editing.item??{[editing.kind==='departments'?'organization_id':'department_id']:editing.parent,parent_id:editing.superior??0}} onFinish={values => editing.item ? save(`${editing.kind}/${editing.item.id}`, 'PUT', values) : save(editing.kind,'POST',values)}>
+            {editing && <Form layout="vertical" initialValues={editing.item??{organization_id:editing.parent??company??preferred?.id,department_id:editing.parent??department,parent_id:editing.superior??0}} onFinish={values => editing.item ? save(`${editing.kind}/${editing.item.id}`, 'PUT', values) : save(editing.kind,'POST',values)}>
                 {editing.kind==='departments'&&<Form.Item noStyle shouldUpdate>{form=><>
                     <Form.Item name="sort_order" label={sortLabel} initialValue={editing.item?undefined:0} rules={[{required:true}]}><InputNumber min={0} max={999999} precision={0}/></Form.Item>
-                    <Form.Item name="organization_id" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>form.setFieldValue('parent_id',0)} options={options(directory?.companies.filter(c=>c.enabled)??[])}/></Form.Item>
+                    <Form.Item hidden={single} name="organization_id" label={labels.companies} rules={[{required:true}]}><Select onChange={()=>form.setFieldValue('parent_id',0)} options={options(directory?.companies.filter(c=>c.enabled)??[])}/></Form.Item>
                     <Form.Item name="parent_id" label={superior}><Select showSearch optionFilterProp="label" options={[{value:0,label:topLevel},...(directory?.departments??[]).filter(d=>d.enabled&&d.organization_id&&d.organization_id===form.getFieldValue('organization_id')&&!chain(d.id).some(a=>a.id===editing.item?.id)).map(d=>({value:d.id,label:departmentPath(d.id)}))]}/></Form.Item>
                 </>}</Form.Item>}
-                {editing.kind==='positions'&&<Form.Item name="department_id" label={labels.departments} rules={[{required:true}]}><Select options={directory?.departments.map(d=>({value:d.id,label:departmentPath(d.id),disabled:!d.enabled}))}/></Form.Item>}
+                {editing.kind==='positions'&&<Form.Item name="department_id" label={labels.departments} rules={[{required:!editing.item?.shared_organization_id}]}><Select allowClear={!!editing.item?.shared_organization_id} placeholder={editing.item?.shared_organization_id?`${companyName(editing.item.shared_organization_id)} / ${sharedPosition}`:undefined} options={directory?.departments.map(d=>({value:d.id,label:departmentPath(d.id),disabled:!d.enabled}))}/></Form.Item>}
                 <Form.Item name="name" label={directoryLabels.name} rules={[{required:true, whitespace:true}]}><Input maxLength={100}/></Form.Item>
                 <Button type="primary" htmlType="submit" loading={saving}>{rowText.save}</Button>
             </Form>}

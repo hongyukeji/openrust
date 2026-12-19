@@ -3,7 +3,7 @@ import { ui } from './workspace'
 import { accountText } from './navigation'
 import { listTitles } from './languages'
 import { inspectionLabels } from './inspection'
-import { AssignmentEditor, organizationPaths, type Catalog, type Assignment } from './organization'
+import { AssignmentEditor, companyLabel, organizationPaths, type Catalog, type Assignment } from './organization'
 import { Collapse, TreeSelect } from 'antd'
 import { useEffect, useState, useRef } from 'react'
 import { Alert, App, Avatar, Button, Card, Checkbox, Drawer, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag } from 'antd'
@@ -158,9 +158,9 @@ function MemberLogins({id,request}:{id:number;request:Request}){
 function assignmentNodes(org:Catalog){
     const node=(id:string,title:string,pId:string|null=null)=>({id,title,value:id,pId})
     return [
-        ...org.companies.map(c=>node(`companies:${c.id}`,c.name)),
+        ...org.companies.map(c=>node(`companies:${c.id}`,companyLabel(c))),
         ...org.departments.map(d=>node(`departments:${d.id}`,d.name,d.parent_id?`departments:${d.parent_id}`:d.organization_id?`companies:${d.organization_id}`:null)),
-        ...org.positions.map(p=>node(`positions:${p.id}`,`${directoryLabels.position} · ${p.name}`,p.department_id?`departments:${p.department_id}`:null)),
+        ...org.positions.map(p=>node(`positions:${p.id}`,`${directoryLabels.position} · ${p.name}`,p.department_id?`departments:${p.department_id}`:p.shared_organization_id?`companies:${p.shared_organization_id}`:null)),
     ]
 }
 type MemberGroup={id:number;name:string;code:string;enabled:boolean}

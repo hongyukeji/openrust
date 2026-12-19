@@ -198,7 +198,11 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 多層部門升級先執行 `./artisan migrate`，原部門保持頂層。向 `/organization/departments` POST `{"name":"平台組","organization_id":1,"parent_id":2}` 建立子部門。向 `/organization/departments/3` PUT `{"name":"平台組","parent_id":0}` 移回頂層；改名時省略 `parent_id` 保持原層級。上級必須屬於同一組織，不允許掛到自身或後代。存在下級時無法刪除或跨組織移動。任職使用完整部門路徑，同部門權限仍按直接任職判斷。
 
-遷移會建立 `admin_organizations`。在組織管理建立公司，再建立所屬部門及職位。指派時依次選擇組織、部門及職位。未指定組織時顯示「預設組織」。這是顯示名稱，不會建立組織記錄；可編輯部門指定實際歸屬。指派跨部門共用的舊職位前，先解除其他部門的任職並分別建立職位。
+安裝並執行遷移後，`admin_organizations` 有一個啟用的預設組織。新安裝的組織名稱為「默认组织」，編碼為 `default`，不建立範例部門或職位。可在組織管理直接改名。單一組織時，新增部門和指派任職自動選取該組織；新增其他組織後可手動選擇。建立部門時省略 `organization_id` 使用目前預設組織，編輯時省略則保留原歸屬。
+
+`GET /organization` 的 `companies` 傳回 `is_default` 和穩定的 `code`；請以 `is_default` 判斷目前預設組織。具有 `admin.organization.manage` 時，向 `PUT /organization/companies/2/default` 提交 `{"original":1}`，其中 1 是目前預設組織編號。目標已停用、原值過期、停用或刪除目前預設組織均傳回 409。切換會記錄稽核，不轉移部門、職位和任職，也不授予角色或擴大資料權限。
+
+升級時若有未歸屬部門，會建立獨立預設組織，避免併入既有公司；否則優先使用編號最小的已啟用組織。未綁定部門的舊職位透過 `shared_organization_id` 在原組織內共用，保留任職編號。新職位應指定部門。綁定共用職位前請先調整其他部門的任職。回滾保留組織和部門歸屬；請先備份以便還原預設選擇與共用範圍。
 
 向 `/organization/companies` POST `{"name":"某某公司"}`，用傳回的 `data.id` 作為 `/organization/departments` 的 `organization_id`，再用部門編號作為 `/organization/positions` 的 `department_id`。三步均提供 `name`。不同組織可有同名部門。職位與部門不符傳回 422，刪除仍有下級的組織傳回 409。回復遷移前先消除跨上級重名並備份歸屬關係。
 

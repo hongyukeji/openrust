@@ -69,7 +69,8 @@ async fn host(_with_settings: bool) -> TestApp {
 }
 
 async fn build_host(_with_settings: bool, inbox: bool) -> TestApp {
-    host_with_providers(_with_settings, inbox, vec![]).await
+    // 将启动和迁移夹具放到堆上，避免与长会话场景叠加占用测试线程栈。
+    Box::pin(host_with_providers(_with_settings, inbox, vec![])).await
 }
 
 async fn host_with_providers(

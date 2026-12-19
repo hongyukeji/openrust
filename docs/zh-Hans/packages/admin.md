@@ -198,7 +198,11 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 多级部门升级先运行 `./artisan migrate`，原部门保持顶级。向 `/organization/departments` POST `{"name":"平台组","organization_id":1,"parent_id":2}` 创建子部门。向 `/organization/departments/3` PUT `{"name":"平台组","parent_id":0}` 移回顶级；改名时省略 `parent_id` 保持原层级。上级必须属于同一组织，不允许挂到自身或后代。存在下级时不能删除或跨组织移动。任职使用完整部门路径，同部门权限仍按直接任职判断。
 
-迁移会创建 `admin_organizations`。从“用户与权限 → 组织管理”创建某某公司，再创建归属于该公司的科技部和该部门的开发主管岗位。成员任职依次选择组织、部门和岗位。未指定组织时显示“默认组织”。这是显示名称，不会创建组织记录；可编辑部门指定实际归属。跨部门共用的旧岗位要先解除其他部门的任职，再按部门分别建立岗位。
+安装并执行迁移后，`admin_organizations` 中有一个启用的默认组织。新安装的组织名为“默认组织”，编码为 `default`，不会创建示例部门或岗位。可在组织管理直接改名。单组织时，新增部门和分配任职自动选中该组织；添加其他组织后可手动选择。未指定 `organization_id` 创建部门时使用当前默认组织，编辑时省略则保留原归属。
+
+`GET /organization` 的 `companies` 返回 `is_default` 和稳定的 `code`；请按 `is_default` 判断当前默认组织。拥有 `admin.organization.manage` 时，可向 `PUT /organization/companies/2/default` 提交 `{"original":1}`，其中 1 是当前默认组织编号。目标已停用、原值过期、停用或删除当前默认组织均返回 409。切换会记录审计，不转移已有部门、岗位和任职，也不授予角色或扩大数据权限。
+
+升级时，若存在未归属的部门，会为其建立独立默认组织，避免并入已有公司；否则优先使用编号最小的已启用组织。未绑定部门的旧岗位通过 `shared_organization_id` 保留在原组织内共享，跨部门任职编号不变。新岗位应指定部门。将共享岗位绑定到某个部门前，先调整其他部门的任职。回滚保留组织和部门归属；回滚前请备份，以便恢复默认选择和共享岗位范围。
 
 独立客户端先向 `/organization/companies` POST `{"name":"某某公司"}`，用返回的 `data.id` 作为 `/organization/departments` 的 `organization_id`，再用部门编号作为 `/organization/positions` 的 `department_id`。三步均提供 `name`。不同组织可有同名部门。岗位与部门不匹配返回 422，删除仍有下级的组织返回 409。回滚前需消除跨上级重名并备份归属关系。
 

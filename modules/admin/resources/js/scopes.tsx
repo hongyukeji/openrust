@@ -21,8 +21,9 @@ const [all,branch,allNote,branchNote,selectedNote]=language==='zh-Hans'?
     ['全部（受資源限制）','本部門及下級','此角色會覆蓋其他角色的範圍限制，資源本身的限制仍然有效。','包含所有直接任職部門及其下級。無任職時沒有符合紀錄。','只包含勾選的部門，不自動包含下級。']:
     ['All within resource','Department and descendants','This overrides other role limits. Resource restrictions still apply.','Includes all assigned departments and their descendants. No assignments means no matches.','Only explicitly selected departments are included.']
 const modes=[{value:'inherit',label:inherit},{value:'all',label:all},{value:'own',label:own},{value:'department',label:department},{value:'department_tree',label:branch},{value:'selected',label:selected}]
+const organizationName=(d:Department)=>d.organization_name==='默认组织'?treeText.unassigned:d.organization_name??`#${d.organization}`
 function departmentNodes(items:Department[]){
-    const organizations=new Map(items.map(d=>[d.organization,d.organization_name??treeText.unassigned]))
+    const organizations=new Map(items.map(d=>[d.organization,organizationName(d)]))
     return [
         ...Array.from(organizations,([id,title])=>({id:`org-${id}`,pId:null,value:`org-${id}`,title,selectable:false})),
         ...items.map(d=>({id:d.id,pId:d.parent_id||`org-${d.organization}`,value:d.id,title:`${d.name} #${d.id}`})),
@@ -97,7 +98,7 @@ function Policy({request,rule,directory,refresh}:{request:Request;rule:Rule;dire
     const [organization,setOrganization]=useState<number>()
     const [departmentId,setDepartmentId]=useState<number>()
     const [search,setSearch]=useState('')
-    const organizations=new Map(departments.filter(d=>d.organization>0).map(d=>[d.organization,d.organization_name??`#${d.organization}`]))
+    const organizations=new Map(departments.filter(d=>d.organization>0).map(d=>[d.organization,organizationName(d)]))
     const [query,setQuery]=useState<{actor:number;page:number;organization?:number;departmentId?:number;search:string}>()
     const [rows,setRows]=useState<{items:Named[];total:number}>()
     const [error,setError]=useState('')

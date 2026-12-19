@@ -159,6 +159,25 @@ def run(root, args):
     if args.page:
         artisan('config:cache')
     artisan('migrate', '--force')
+    if args.api_only:
+        # 单独的旧版副本：同名组织与无归属部门并存，两个部门共用一个岗位。
+        legacy=root/'legacy-organization.sqlite'
+        with closing(sqlite3.connect(db)) as source,closing(sqlite3.connect(legacy)) as dest:
+            source.backup(dest)
+        def upgrade(*command):
+            subprocess.run([binary,'artisan',*command,'--force'],cwd=root,env=dict(env,DB_DATABASE=str(legacy)),check=True,timeout=30)
+        upgrade('migrate:rollback','--step=1')
+        with closing(sqlite3.connect(legacy)) as old,old:
+            old.execute("INSERT INTO admin_departments(name) VALUES ('Support'),('Review')")
+            old.execute("INSERT INTO admin_positions(name) VALUES ('Assistant')")
+            old.execute('INSERT INTO admin_assignments VALUES (2,1,1),(2,2,1)')
+        upgrade('migrate')
+        upgrade('migrate')
+        with closing(sqlite3.connect(legacy)) as old:
+            seeded,=old.execute('SELECT id FROM admin_organizations WHERE is_default=1').fetchall()
+            assert seeded[0]!=1 and old.execute('SELECT DISTINCT organization_id FROM admin_departments').fetchall()==[seeded]
+            assert old.execute('SELECT shared_organization_id FROM admin_positions').fetchall()==[seeded]
+            assert old.execute('SELECT * FROM admin_assignments ORDER BY department_id').fetchall()==[(2,1,1),(2,2,1)]
     if args.create_admin:
         create_admin(binary, root, env)
     with closing(sqlite3.connect(db)) as connection, connection:
@@ -301,9 +320,33 @@ def run(root, args):
         org=api+'organization'
         def create_node(kind, name, **fields):
             return json.loads(request(f'{org}/{kind}',201,dict(name=name,**fields),token))['data']['id']
+        initial_org=json.loads(request(org))['data']
+        assert not initial_org['departments'] and not initial_org['positions']
+        default,=initial_org['companies']
+        assert default['code']=='default' and default['enabled'] and default['is_default']
+        first_company=default['id']
+        first_path=f'{org}/companies/{first_company}'
+        request(first_path,409,{},token,'DELETE')
+        request(first_path+'/status',409,{'enabled':False},token,'PUT')
+        request(first_path,200,{'name':'Head office'},token,'PUT')
+        old_dept=create_node('departments','Headquarters')
+        shared=create_node('positions','Legacy position')
         company=create_node('companies','Publishing')
         other_company=create_node('companies','External')
-        newsroom=create_node('departments','Newsroom',organization_id=company)
+        switch=f'{org}/companies/{company}/default'
+        request(switch,422,{},token,'PUT')
+        request(switch,204,{'original':first_company},token,'PUT')
+        request(switch,409,{'original':first_company},token,'PUT')
+        newsroom=create_node('departments','Newsroom')
+        data=json.loads(request(org))['data']
+        assert [c['id'] for c in data['companies'] if c['is_default']]==[company]
+        assert next(c for c in data['companies'] if c['id']==first_company)['code']=='default'
+        assert {d['id']:d['organization_id'] for d in data['departments']}=={old_dept:first_company,newsroom:company}
+        request(f'{org}/members/2/{newsroom}/{shared}',422,{},token,'PUT')
+        request(f'{org}/members/2/{old_dept}/{shared}',204,{},token,'PUT')
+        request(f'{org}/members/2/{old_dept}/{shared}',204,{},token,'DELETE')
+        assert any(e.get('action')=='set_default' and e['ids']==[first_company,company] for e in json.loads(request(api+'audit?event=admin.api.organization.default'))['data']['items'])
+        request(first_path+'/default',204,{'original':company},token,'PUT')
         branch=create_node('departments','Local',organization_id=company,parent_id=newsroom)
         leaf=create_node('departments','Desk',organization_id=company,parent_id=branch)
         editor_position=create_node('positions','Editor',department_id=newsroom)
@@ -338,6 +381,7 @@ def run(root, args):
             request(url,422,{'enabled':False,'name':'Changed'},token,'PUT')
             request(url,204,{'enabled':False},token,'PUT')
         org_data=json.loads(request(org))['data']
+        request(f'{org}/companies/{other_company}/default',409,{'original':first_company},token,'PUT')
         assert [c['name'] for c in org_data['companies'] if not c['enabled']]==['External']
         assert [p['name'] for p in org_data['positions'] if not p['enabled']]==['Reporter']
         request(org+'/departments',409,dict(name='Blocked',organization_id=other_company),token)
@@ -1330,6 +1374,15 @@ def run(root, args):
                     page.locator('.org-status').click()
                     page.locator('.ant-popconfirm .ant-btn-primary').click()
                     expect(page.locator('.org-status')).to_have_count(0)
+                page.goto(base+'/admin?tab=page-U07')
+                for name in ('Publishing','Head office'):
+                    row=page.locator('tr.ant-table-row').filter(has_text=name)
+                    row.locator('.make-default').click()
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                    expect(row.locator('.default-company')).to_be_visible()
+                    page.reload()
+                    expect(row.locator('.default-company')).to_be_visible()
+                    expect(row.locator('.org-status')).to_be_disabled()
                 page.goto(base+'/admin?tab=page-S05')
                 expect(page.locator('.mail-settings #from_address')).to_have_value('team@example.test')
                 page.locator('.mail-settings #from_name').fill('Draft')
@@ -1719,6 +1772,7 @@ def run(root, args):
         request(roster,403)
         request(leader,403,dict(leader_id=0,original=0),login['csrf_token'],'PUT')
         request(dept_status,403,{'enabled':False},login['csrf_token'],'PUT')
+        request(switch,403,{'original':first_company},login['csrf_token'],'PUT')
         for url in (company_status,position_status):
             request(url,403,{'enabled':False},login['csrf_token'],'PUT')
         request(api + 'todos', 403)

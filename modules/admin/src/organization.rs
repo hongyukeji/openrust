@@ -16,6 +16,10 @@ const ASSIGNMENTS: &str = "admin_assignments";
 
 pub(super) fn routes(router: &mut Router) {
     router
+        .put("/organization/companies/{record}/default", set_default)
+        .name("admin.api.organization.default")
+        .can(MANAGE, &[]);
+    router
         .put("/organization/{kind}/{record}/status", status)
         .name("admin.api.organization.status")
         .can(MANAGE, &[]);
@@ -105,6 +109,18 @@ async fn names(table: &str) -> Result<Vec<Value>, HttpError> {
             item["leader_id"] = json!(row.try_get::<i64>("leader_id")?);
         }
         item["enabled"] = json!(row.try_get::<i64>("enabled")? != 0);
+        if table == "admin_organizations" {
+            item["is_default"] = json!(row.try_get::<i64>("is_default")? != 0);
+            let code = row.try_get::<String>("code")?;
+            item["code"] = json!(if code.is_empty() {
+                format!("org-{}", item["id"])
+            } else {
+                code
+            });
+        }
+        if table == "admin_positions" && row.try_get::<i64>("department_id")? == 0 {
+            item["shared_organization_id"] = json!(row.try_get::<i64>("shared_organization_id")?);
+        }
         if let Some((_, key)) = parent(table) {
             let id = row.try_get::<i64>(key)?;
             if id > 0 {
@@ -243,6 +259,55 @@ async fn member_counts(data: &mut Value, kind: &str, column: &str) -> Result<(),
     Ok(())
 }
 
+fn set_default(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let target = id(request, "record")?;
+        let body = request.json_field(None).await?.unwrap_or_default();
+        let original = body["original"]
+            .as_i64()
+            .filter(|v| *v > 0 && body.as_object().is_some_and(|o| o.len() == 1))
+            .ok_or_else(|| openrust::abort(422))?;
+        let mut tx = Db::begin_transaction().await?;
+        let rows = tx
+            .table("admin_organizations")
+            .where_in("id", vec![original.into(), target.into()])
+            .order_by_column("id", "asc")
+            .lock_for_update()
+            .get_rows()
+            .await?;
+        let mut valid = false;
+        let mut enabled = None;
+        for row in rows {
+            let key = row.try_get::<i64>("id")?;
+            if key == original {
+                valid = row.try_get::<i64>("is_default")? == 1;
+            }
+            if key == target {
+                enabled = Some(row.try_get::<i64>("enabled")? == 1);
+            }
+        }
+        if !enabled.ok_or(HttpError::NotFound)? || !valid {
+            return Err(openrust::abort(409).into());
+        }
+        for (key, value) in [(original, 0_i64), (target, 1_i64)] {
+            tx.table("admin_organizations")
+                .r#where("id", "=", key)
+                .update(Values::new().set("is_default", value))
+                .await?;
+        }
+        tx.commit().await?;
+        #[cfg(feature = "activitylog")]
+        request
+            .parts_mut()
+            .extensions
+            .insert(openrust_admin::panel::ActionInfo(
+                "set_default",
+                vec![original, target],
+            ));
+        Ok(Response::no_content())
+    })
+}
+
 fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let (target, key) = table(request)?;
@@ -262,11 +327,17 @@ fn status(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .ok_or(HttpError::NotFound)?;
         // 禁止静默撤销任职或改变角色范围。岗位定义保留，重新启用后可继续分配。
         if !enabled {
+            if target == "admin_organizations" && row.try_get::<i64>("is_default")? != 0 {
+                return Err(openrust::abort(409).into());
+            }
             if target == "admin_departments" && row.try_get::<i64>("leader_id")? != 0 {
                 return Err(openrust::abort(409).into());
             }
             let references: &[(&str, &str)] = match target {
-                "admin_organizations" => &[("admin_departments", key)],
+                "admin_organizations" => &[
+                    ("admin_departments", key),
+                    ("admin_positions", "shared_organization_id"),
+                ],
                 "admin_positions" => &[(ASSIGNMENTS, key)],
                 _ => &[
                     ("admin_departments", "parent_id"),
@@ -457,7 +528,7 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                     .ok_or_else(|| openrust::abort(422))
             })
             .transpose()?;
-        let requested = relation
+        let mut requested = relation
             .and_then(|(_, key)| data.get(key))
             .map(|value| {
                 value
@@ -479,7 +550,24 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             .filter(|s| !s.is_empty())
             .ok_or_else(|| openrust::abort(422))?;
         let mut tx = Db::begin_transaction().await?;
-        if let (Some((parent_table, _)), Some(id)) = (relation, requested) {
+        let mut values = Values::new().set("name", name.to_owned());
+        if record.is_none() && requested.is_none() && relation.is_some() {
+            let default = tx
+                .table("admin_organizations")
+                .r#where("is_default", "=", 1_i64)
+                .r#where("enabled", "=", 1_i64)
+                .lock_for_update()
+                .first_row()
+                .await?
+                .ok_or_else(|| openrust::abort(409))?
+                .try_get::<i64>("id")?;
+            if table == "admin_departments" {
+                requested = Some(default);
+            } else {
+                // 旧客户端创建无部门岗位时，限定在创建时的默认组织内共享。
+                values = values.set("shared_organization_id", default);
+            }
+        } else if let (Some((parent_table, _)), Some(id)) = (relation, requested) {
             let parent = tx
                 .table(parent_table)
                 .r#where("id", "=", id)
@@ -525,7 +613,6 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             None
         };
         let mut scope = None;
-        let mut values = Values::new().set("name", name.to_owned());
         if let Some(sort) = sort {
             values = values.set("sort_order", sort);
         }
@@ -536,6 +623,9 @@ fn save(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 .transpose()?
                 .unwrap_or(0);
             let target = requested.unwrap_or(previous);
+            if table == "admin_positions" && target != 0 {
+                values = values.set("shared_organization_id", 0_i64);
+            }
             if table == "admin_departments" {
                 let parent_id = superior
                     .or_else(|| record.and_then(|id| departments.get(&id).map(|d| d.1)))
@@ -625,15 +715,22 @@ fn remove(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let (table, key) = table(request)?;
         let record = id(request, "record")?;
         let mut tx = Db::begin_transaction().await?;
-        if tx
+        let row = tx
             .table(table)
             .r#where("id", "=", record)
             .lock_for_update()
             .first_row()
             .await?
-            .is_none()
+            .ok_or(HttpError::NotFound)?;
+        if table == "admin_organizations"
+            && (row.try_get::<i64>("is_default")? != 0
+                || tx
+                    .table("admin_positions")
+                    .r#where("shared_organization_id", "=", record)
+                    .exists()
+                    .await?)
         {
-            return Err(HttpError::NotFound);
+            return Err(openrust::abort(409).into());
         }
         if table == "admin_departments"
             && tx
@@ -682,7 +779,7 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             return Err(openrust::abort(403).into());
         }
         let mut tx = Db::begin_transaction().await?;
-        let mut grouped = false;
+        let mut organization = 0;
         let mut is_leader = false;
         for (table, record) in [
             ("admin_departments", department),
@@ -701,12 +798,14 @@ fn assign(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 return Err(openrust::abort(409).into());
             }
             if table == "admin_departments" {
-                grouped = row.try_get::<i64>("organization_id")? > 0;
+                organization = row.try_get::<i64>("organization_id")?;
                 is_leader = row.try_get::<i64>("leader_id")? == user;
             }
             if table == "admin_positions" && request.method() == "PUT" {
                 let bound = row.try_get::<i64>("department_id")?;
-                if (grouped || bound != 0) && bound != department {
+                if (bound == 0 && row.try_get::<i64>("shared_organization_id")? != organization)
+                    || (bound != 0 && bound != department)
+                {
                     return Err(openrust::abort(422).into());
                 }
             }
