@@ -248,6 +248,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 应用的 `admin` 和 `admin-api` 默认启用 `settings`。`GET /settings/ui_brand` 需要 `admin.settings.ui_brand.view`；PATCH 另需 `admin.settings.ui_brand.update`。修改后台名称 `title` 和品牌色 `primary`（`#RRGGBB`）后刷新生效，个人选色优先。
 
+在“后台外观”选择桌面默认布局 `layout`：`side`（默认左侧菜单）、`top`（顶部菜单）或 `mixed`（混合布局）。`watermark` 默认关闭，设为 `true` 后，登录工作区会重复显示当前账号编号，登录页不显示编号。水印只是视觉提示，不限制截图或导出。保存后刷新页面生效，窄屏仍使用抽屉导航。头像菜单中的个人布局按浏览器、后台路径和账号保存；选择“跟随全站”可清除覆盖，之后继续跟随管理员的调整。
+
+预览会显示品牌色在浅色和暗色面板上的文字对比度。低于 4.5:1 时，页签文字使用调整后的颜色，已保存的品牌色不变。
+
 要增加业务设置，按[数据库设置](settings.md)声明并注册 `SiteSettings`，再在同一模块添加以下代码。
 
 ```rust

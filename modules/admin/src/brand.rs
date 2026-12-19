@@ -21,6 +21,14 @@ struct Brand {
     logo: String,
     #[serde(default)]
     background: String,
+    #[serde(default)]
+    watermark: bool,
+    #[serde(default = "default_layout")]
+    layout: String,
+}
+
+fn default_layout() -> String {
+    "side".into()
 }
 
 fn valid_primary(value: &str) -> bool {
@@ -37,6 +45,8 @@ impl SettingsGroup for Brand {
         Ok(Self {
             logo: String::new(),
             background: String::new(),
+            watermark: false,
+            layout: default_layout(),
             title: admin["title"]
                 .as_str()
                 .filter(|s| !s.trim().is_empty())
@@ -52,6 +62,7 @@ impl SettingsGroup for Brand {
 
     fn validate(&self) -> SettingsResult<()> {
         if self.title.trim().is_empty()
+            || !matches!(self.layout.as_str(), "side" | "top" | "mixed")
             || !valid_primary(&self.primary)
             || !crate::website::image(&self.logo)
             || !crate::website::image(&self.background)
@@ -72,6 +83,16 @@ impl SettingsPage for Brand {
         Field::new("primary", "品牌色").writable("required|string|size:7|hex_color"),
         Field::new("logo", "后台 Logo").writable("string|max:255"),
         Field::new("background", "登录背景").writable("string|max:255"),
+        Field::new("layout", "默认布局")
+            .writable("required|string")
+            .options(&[
+                ("side", "左侧菜单"),
+                ("top", "顶部菜单"),
+                ("mixed", "混合布局"),
+            ]),
+        Field::new("watermark", "工作区账号水印")
+            .kind(openrust_admin::FieldType::Boolean)
+            .writable("required|boolean"),
     ];
 }
 
@@ -120,6 +141,8 @@ pub(super) async fn apply_brand(config: &mut Value) -> Result<(), HttpError> {
         config["primary"] = json!(brand.primary);
         config["brand_logo"] = json!(brand.logo);
         config["brand_background"] = json!(brand.background);
+        config["brand_layout"] = json!(brand.layout);
+        config["brand_watermark"] = json!(brand.watermark);
         if let Ok(settings) = App::make::<Settings<crate::Website>>().await {
             let website = settings.get().await;
             config["website_name"] = json!(website.name);

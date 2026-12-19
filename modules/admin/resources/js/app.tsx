@@ -3,7 +3,7 @@ import { UserGroups } from './groups'
 import { Dictionaries } from './dictionaries'
 import { DataScopes } from './scopes'
 import {PageFrame,pagePanels,pageSlots,resolveCatalog,pending} from './catalog'
-import { accountText, nav, panels, navigationFor, Preferences, usePreference, type PreferencesState } from './navigation'
+import { accountText, nav, panels, navigationFor, Preferences, usePreference, layoutOptions, type PreferencesState } from './navigation'
 import { inspectors, Inspector } from './inspection'
 import { PushpinOutlined, MoreOutlined, DownOutlined, UserOutlined, SettingOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, LockOutlined, PlusOutlined, DownloadOutlined, UploadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Mark, Icon, Toolbar, LanguageMenu, ui, eventTitle, type MenuItem, type Notice } from './workspace'
@@ -21,7 +21,7 @@ import { shortcuts } from './shortcuts'
 import { taskFields } from './tasks'
 import { listTitles, resourceTitle } from './languages'
 import { treeText, categoryText } from './languages'
-import { TreeSelect } from 'antd'
+import { TreeSelect, Watermark } from 'antd'
 
 type Row = { id: number } & Record<string, string | number | boolean | null>
 type Field = { name: string; label: string; sortable: boolean; filterable: boolean; kind: 'text' | 'textarea' | 'integer' | 'boolean'; options?: [string,string][]; disabled_options?:string[];colors?:Record<string,string> }
@@ -642,7 +642,7 @@ function SettingsForm({group, editable,abilities=[]}: SettingsGroup) {
             {group==='ui_security'&&page&&<SecurityImpact values={draft??page.values}/>}
             {group==='website'&&page&&<WebsitePreview values={draft??page.values}/>}
             {group==='ui_brand'&&page&&<BrandPreview values={draft??page.values}/>}
-            {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(f))}
+            {page?.fields.map(f=>page.public_images?.includes(f.name)?<Form.Item key={f.name} name={f.name} label={f.label} extra={publishNote}><PublicImage abilities={abilities} editable={editable&&!busy}/></Form.Item>:fieldInput(group==='ui_brand'?brandField(f):f))}
             {page && editable && <Space wrap><Button type="primary" htmlType="submit" loading={busy}>{rowText.save}</Button>
                 {group==='ui_uploads'&&<Button onClick={()=>save(form.getFieldsValue(),false,true)}>{storageText[0]}</Button>}
                 {group==='ui_mail'&&<Popconfirm title={mailConfirm} onConfirm={sendMail}><Button disabled={busy||!page.values.enabled||page.fields.some(f=>draft?.[f.name]!==page.values[f.name])}>{testMail}</Button></Popconfirm>}
@@ -660,12 +660,60 @@ function SecurityImpact({values}:{values:SettingsValues}){
     return <Alert type="info" showIcon style={{marginBottom:18}} title={impact}/>
 }
 
+const [layoutLabel,markLabel,brandHint]=language==='zh-Hans'?['默认布局','工作区账号水印','刷新后生效。桌面布局可由个人偏好覆盖；水印显示当前账号编号。']:language==='zh-Hant'?['預設版面配置','工作區帳號浮水印','重新整理後生效。個人偏好可覆寫桌面配置；浮水印顯示目前帳號編號。']:['Default layout','Workspace account watermark','Reload to apply. Personal preferences override the desktop layout. The watermark shows the signed-in account ID.']
+function brandField(f:Field):Field{
+    if(f.name==='layout')return {...f,label:layoutLabel,options:layoutOptions}
+    return f.name==='watermark'?{...f,label:markLabel}:f
+}
+// 按 WCAG 相对亮度检查普通文字。仅调整文字用色，保留用户选择的品牌色。
+function luminance(hex:string){
+    const [r,g,b]=[1,3,5].map(i=>{
+        const v=parseInt(hex.slice(i,i+2),16)/255
+        return v<=.04045?v/12.92:((v+.055)/1.055)**2.4
+    })
+    return .2126*r+.7152*g+.0722*b
+}
+function accentText(hex:string,dark:boolean){
+    const background=luminance(dark?'#192435':'#ffffff')
+    const ratio=(color:string)=>{
+        const value=luminance(color)
+        return (Math.max(value,background)+.05)/(Math.min(value,background)+.05)
+    }
+    const original=ratio(hex)
+    let color=hex
+    for(let step=1;step<=20&&ratio(color)<4.5;step++){
+        color='#'+[1,3,5].map(i=>{
+            const v=parseInt(hex.slice(i,i+2),16)
+            return Math.round(v+((dark?255:0)-v)*step/20).toString(16).padStart(2,'0')
+        }).join('')
+    }
+    return {color,original,ratio:ratio(color)}
+}
+const contrastHint=language==='zh-Hans'?'文字对比度 · 低于 4.5:1 时自动调整页签文字颜色':language==='zh-Hant'?'文字對比度 · 低於 4.5:1 時自動調整頁籤文字顏色':'Text contrast · Tab text is adjusted below 4.5:1'
 function BrandPreview({values}:{values:SettingsValues}){
     const primary=String(values.primary??'')
+    const {token}=theme.useToken()
+    const color=/^#[a-f0-9]{6}$/i.test(primary)?primary:'#1677ff'
     return <Card size="small" className="brand-preview" style={{marginBottom:20}}>
         <Space wrap><strong>{values.title}</strong><Tag>{ui.preview}</Tag>
-            {/^#[a-f0-9]{6}$/i.test(primary)&&<Tag color={primary}>{primary}</Tag>}
+            <Tag><span style={{color}}>●</span> {color}</Tag>
+            {layoutOptions.find(([key])=>key===values.layout)?.[1]}
         </Space>
+        <Watermark content={values.watermark?'ID #123':''} gap={[60,30]} font={{color:token.colorTextTertiary}}>
+            <div style={{display:'grid',gridTemplateColumns:values.layout==='top'?'1fr':'22% 1fr',gap:6,height:90,marginBlock:10}}>
+                {values.layout!=='side'&&<div style={{gridColumn:'1/-1',background:color,height:18}}/>}
+                {values.layout!=='top'&&<div style={{background:values.layout==='mixed'?token.colorFillSecondary:color}}/>}
+                <div style={{background:token.colorFillQuaternary,minHeight:60}}/>
+            </div>
+        </Watermark>
+        <small>{contrastHint}</small>
+        <div style={{display:'flex',flexWrap:'wrap',marginBlock:8}}>{[false,true].map(dark=>{
+            const sample=accentText(color,dark)
+            return <div key={String(dark)} className="contrast-sample" style={{flex:'1 1 175px',padding:10,background:dark?'#192435':'#fff',color:sample.color}}>
+                {dark?text.dark:text.light} · {sample.original.toFixed(2)}:1 {sample.color!==color&&`→ ${sample.ratio.toFixed(2)}:1`}
+            </div>
+        })}</div>
+        <small>{brandHint}</small>
     </Card>
 }
 
@@ -776,7 +824,7 @@ function Settings({website=false,security=false,uploads=false,parameters=false,m
     const others=groups.filter(g=>!['website','ui_security','ui_uploads','ui_mail'].includes(g.group))
     if(site&&!others.length)return <Card><SettingsForm {...site} abilities={abilities}/></Card>
     if (!groups.length) return <Alert type="warning" title={locale.Empty?.description}/>
-    return <Tabs items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
+    return <Tabs defaultActiveKey={others.find(g=>g.group==='ui_brand')?.group??others[0]?.group} items={others.map(group => ({key:group.group,label:group.label,children:<SettingsForm {...group} abilities={abilities}/>}))}/>
 }
 
 type AuditEntry = {
@@ -1091,6 +1139,21 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         }catch(e){if(id===inboxRequest.current)setInbox({items:[],total:0,error:(e as Error).message||text.retry})}
     }
     const [user, setUser] = useState<number>()
+    const [override,setOverride]=useState('')
+    const layoutKey=`openrust.admin.layout.${adminHome}.${user}`
+    function setLayout(value:string){
+        setOverride(value)
+        try{if(value)localStorage.setItem(layoutKey,value);else localStorage.removeItem(layoutKey)}catch{/* 浏览器禁用持久化。 */}
+    }
+    React.useLayoutEffect(()=>{
+        if(user===undefined)return
+        try{
+            const legacy='openrust.admin.layout'
+            const value=localStorage.getItem(layoutKey)??localStorage.getItem(legacy)
+            if(value&&layoutOptions.some(([key])=>key===value))setLayout(value)
+            localStorage.removeItem(legacy)
+        }catch{/* 沿用全站布局。 */}
+    },[layoutKey])
     const [menus, setMenus] = useState<MenuItem[]>()
     const [abilities, setAbilities] = useState<string[]>()
     const [minimum,setMinimum]=useState(12)
@@ -1186,8 +1249,9 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         return {key:`group:${g.name}`,icon:<Icon name={g.icon}/>,label:g.name,first:first?.resource,children:[...sections,...extra.map(link)]}
     })
     for(const [group,children] of groups)items.push({key:`group:${group}`,icon:<Icon name={children[0].resource}/>,label:group,first:children[0].resource,children:children.map(link)})
-    const mixed=desktop&&prefs.layout==='mixed'
-    const top=desktop&&prefs.layout==='top'
+    const siteLayout=root.dataset.layout||'side'
+    const mixed=desktop&&(override||siteLayout)==='mixed'
+    const top=desktop&&(override||siteLayout)==='top'
     const light=prefs.rail==='light'
     const brand=<a className="brand" href={pageUrl('')}><BrandMark/><span>{document.title}</span></a>
     const sidebar=<>
@@ -1203,6 +1267,9 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
         </Layout.Sider>}
         {!desktop&&<Drawer className={`nav-drawer ${light?"light-rail":""}`} open={show} onClose={()=>setShow(false)} placement={document.dir==='rtl'?'right':'left'} size={260} closable={false}>{sidebar}</Drawer>}
         <div className="workspace">
+            {root.dataset.watermark==='true'&&user!==undefined&&<div aria-hidden className="account-watermark" style={{position:'fixed',inset:0,pointerEvents:'none',zIndex:99}}>
+                <Watermark inherit={false} content={`ID #${user}`} font={{color:appearance.dark?'rgba(255,255,255,.10)':'rgba(0,0,0,.08)'}} style={{height:'100%'}}/>
+            </div>}
             <header><div className="crumbs">
                 {top?brand:<Button type="text" aria-label={ui.toggle} icon={desktop&&!compact?<MenuFoldOutlined/>:<MenuUnfoldOutlined/>} onClick={toggle}/>}
                 {top||mixed?<Menu mode="horizontal" selectedKeys={[mixed?`group:${activeGroup}`:resource||homeTab]} items={mixed?items.map(item=>item.first===undefined?item:{key:item.key,label:<a href={pageUrl(item.first)}>{item.label}</a>}):items}/>:prefs.crumbs==='1'&&<Breadcrumb items={[{title:nav.home,href:resource ? pageUrl('') : undefined},
@@ -1224,7 +1291,7 @@ function Dashboard({prefs,passwordPath,refreshSession}:{prefs:PreferencesState;p
                 resource === '@groups' && abilities ? abilities.includes('admin.users.manage') ? <UserGroups request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@scopes' && abilities ? managesScopes ? <DataScopes request={request}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@permissions' && abilities ? <Roles matrix abilities={abilities} request={request} metadata={metadata}/> :
-                resource === '@preferences' ? <Preferences prefs={prefs} primary={primary}/> :
+                resource === '@preferences' ? <Preferences prefs={{...prefs,layout:override,setLayout}} primary={primary} siteLayout={siteLayout}/> :
                 resource === '@password' ? passwordPath ? <ChangePassword minimum={minimum} path={passwordPath}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
                 resource === '@profile' ? <Profile refresh={fetchAccount} metadata={metadata}/> :
                 resource === '@members' && abilities ? abilities.includes('admin.users.manage') ? <MemberDirectory minimum={minimum} request={request} download={ids=>downloadSheet('roles/members/export','members',{ids})}/> : <Alert type="warning" title={directoryLabels.noAccess}/> :
@@ -1241,7 +1308,6 @@ function Shell() {
     const [mode,setMode]=usePreference('theme','system')
     const [accent,setAccent]=usePreference('accent',primary)
     const [rail,setRail]=usePreference('rail','dark')
-    const [layout,setLayout]=usePreference('layout','side')
     const [tabs,setTabs]=usePreference('tabs','1')
     const [crumbs,setCrumbs]=usePreference('crumbs','1')
     const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
@@ -1252,12 +1318,14 @@ function Shell() {
         return ()=>media.removeEventListener('change',apply)
     },[])
     const dark=mode==='system'?systemDark:mode==='dark'
+    const brandColor=/^#[a-f0-9]{6}$/i.test(accent)?accent:primary
+    const readable=accentText(brandColor,dark).color
     const toggle=()=>setMode(dark?'light':'dark')
-    const prefs={mode,setMode,accent,setAccent,rail,setRail,layout,setLayout,tabs,setTabs,crumbs,setCrumbs}
+    const prefs={mode,setMode,accent,setAccent,rail,setRail,tabs,setTabs,crumbs,setCrumbs}
     return <Appearance.Provider value={{dark, toggle}}><ConfigProvider button={{autoInsertSpace:false}} locale={locale} direction={document.dir === 'rtl' ? 'rtl' : 'ltr'} theme={{algorithm:dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token:{colorPrimary:accent,colorLink:accent,borderRadius:6,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
-        components:{Card:{headerHeight:55},Menu:{darkItemBg:'#001529',darkSubMenuItemBg:'#000c17',darkItemSelectedBg:accent,darkItemColor:'#bfccdd',itemHeight:40,itemMarginBlock:3}}}}>
-        <App style={{'--accent':accent} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin prefs={prefs}/></App>
+        token:{colorPrimary:brandColor,colorLink:readable,borderRadius:6,fontFamily:'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',controlHeight:35},
+        components:{Card:{headerHeight:55},Menu:{darkItemBg:'#001529',darkSubMenuItemBg:'#000c17',darkItemSelectedBg:brandColor,darkItemSelectedColor:luminance(brandColor)>.179?'#000':'#fff',darkItemColor:'#bfccdd',itemHeight:40,itemMarginBlock:3}}}}>
+        <App style={{'--accent':brandColor,'--accent-text':readable} as React.CSSProperties} className={dark ? 'dark' : undefined}><Admin prefs={prefs}/></App>
     </ConfigProvider></Appearance.Provider>
 }
 

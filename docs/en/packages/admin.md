@@ -248,6 +248,10 @@ Use 1–48 ASCII letters, digits, hyphens or underscores for the directory. New 
 
 The application's `admin` and `admin-api` features include `settings`. `GET /settings/ui_brand` requires `admin.settings.ui_brand.view`; PATCH also requires `admin.settings.ui_brand.update`. Edit `title` and `primary` (`#RRGGBB`) and reload. Personal color preferences take precedence.
 
+In Appearance, set the desktop `layout` to `side` (the default sidebar), `top` (top menu) or `mixed`. Set `watermark` to `true` to repeat the signed-in account ID over the workspace. It defaults to `false` and never shows an ID on the login screen. This visual cue does not prevent screenshots or exports. Reload after saving. Narrow screens keep the navigation drawer. Personal layout preferences in the avatar menu are stored per browser, Admin path and account. Choose **Site default** to remove the override and follow future site changes.
+
+The preview shows text contrast on light and dark panels. When contrast falls below 4.5:1, tab text uses an adjusted color while the saved brand color stays unchanged.
+
 To add business settings, define and register `SiteSettings` as shown in [Database settings](settings.md), then add this code to the same module.
 
 ```rust

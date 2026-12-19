@@ -71,7 +71,7 @@ body {margin:0;background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystem
 .page-tabs .ant-tabs-nav:before {display:none}
 .page-tabs .ant-tabs.ant-tabs-card .ant-tabs-tab {background:none;border:0;border-radius:5px;height:30px;margin-block:auto;font-size:13px;padding:4px 12px;color:var(--muted)}
 .page-tabs .ant-tabs.ant-tabs-card .ant-tabs-tab-active {background:var(--tint)}
-.page-tabs .ant-tabs-tab-active .ant-tabs-tab-btn,.workspace a.more,.dark .workspace .ant-btn-link:not(.ant-btn-dangerous) {color:var(--accent)!important}
+.page-tabs .ant-tabs-tab-active .ant-tabs-tab-btn,.workspace a.more,.dark .workspace .ant-btn-link:not(.ant-btn-dangerous) {color:var(--accent-text)!important}
 .page-tabs .ant-tabs-tab-active:before {content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);margin-inline-end:8px}
 .page-body {padding:18px 20px 32px;max-width:1840px;margin:auto}
 .page-body .ant-card,.metrics>a,.page-body>.ant-table-wrapper,.page-body>.ant-tabs {box-shadow:0 2px 5px #17294204;border:1px solid var(--line);border-radius:8px;background:var(--paper)}

@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-19 S02 默认布局、账号水印与对比度
+
+`ui_brand` 增加 `layout`（side、top、mixed）与布尔 `watermark`，旧配置默认左侧菜单、关闭水印。沿用设置授权、快照、重置、参数及审计。工作区通过 Ant Design Watermark 显示账号编号；桌面个人布局按浏览器、后台路径和账号覆盖，选择跟随全站可清除。外观草稿对照浅色、暗色面板计算文字对比度，页签文字低于 4.5:1 时调整。宿主另有设置组时 S02 默认选中后台外观。
+
+macOS SQLite：`admin-api --api-only`、`admin,blog,forum --database-queue --browser --module blog --module forum` 经 `tests/admin_install.py` 通过，覆盖非法值、快照冲突、审计、HTML、对比度、顶部导航、个人覆盖重载及恢复。module-admin 全特性 34 通过 3 忽略，严格 Clippy、格式、前端及三语检查通过。18889 副本验证暗色混合菜单、390px 抽屉、水印不拦截操作、作者 403。18888 部署 `app-Bdhzt6Kq.js`，34 表逐行一致。未验所有控件与任意配色组合、RTL 及多浏览器；水印不提供防截屏能力。
+
 ## 2026-12-19 S05 后台 SMTP 发件人与试发
 
 `ui_mail` 使用 Settings 管理后台邮件启停、发件地址和名称，可按组或参数恢复。`module_admin::send_admin_mail` 与试发共用宿主命名 `smtp` 邮件器。主机和凭据由部署环境管理。试发要求查看和修改权限，仅接受已保存版本，收件人来自当前身份，复用框架限流及操作审计。未交付短信、模板、签名和多服务商配置，未验外部 SMTP、TLS 及实际收件箱送达。

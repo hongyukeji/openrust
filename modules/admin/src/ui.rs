@@ -106,6 +106,12 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         };
         let logo = image("brand_logo");
         let background = image("brand_background");
+        let layout = match config["brand_layout"].as_str() {
+            Some("mixed") => "mixed",
+            Some("top") => "top",
+            _ => "side",
+        };
+        let watermark = config["brand_watermark"].as_bool().unwrap_or(false);
         let icon = image("website_icon");
         let icon = if icon.is_empty() {
             String::new()
@@ -116,7 +122,7 @@ fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             r#"<!DOCTYPE html><html lang="{language}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <meta name="application-name" content="{site}">{icon}
-<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-logo="{logo}" data-background="{background}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
+<link rel="stylesheet" href="{css}"></head><body><div id="admin" data-api="{api}" data-logo="{logo}" data-background="{background}" data-layout="{layout}" data-watermark="{watermark}" data-resource="{resource}" data-primary="{primary}" data-components="{module}" data-locale-key="{parameter}" data-locale="{current}" data-language-query="{query_key}" data-preference="{preference}" data-clear-locale="{can_clear}"></div>
 <script type="module" src="{js}"></script></body></html>"#
         );
         Ok(Response::new(html)

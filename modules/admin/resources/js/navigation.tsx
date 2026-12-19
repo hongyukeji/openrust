@@ -62,6 +62,8 @@ const layoutLabels:Record<typeof language,[string,string,string,string,string]>=
     nl:['Indeling','Zijkant','Boven','Gemengd','Herstellen'],
 }
 const [layout,side,top,mixed,reset]=layoutLabels[language]
+export const layoutOptions:[string,string][]=[['side',side],['top',top],['mixed',mixed]]
+const followLayout=language==='zh-Hans'?'跟随全站':language==='zh-Hant'?'跟隨全站':'Site default'
 const [content,users,system,audit,preferences,auto,color,lightRail,pin,unpin,closeOthers,
     consoleLabel=text.home,userManagement=sections.members,permissions=directoryText.permissions,
     departments=directoryText.department,positions=directoryText.position,profile=text.profile,
@@ -125,15 +127,15 @@ export function usePreference(key:string, initial:string){
     const [value,set]=useState(()=>{try{return localStorage.getItem(storage)??initial}catch{return initial}})
     return [value,(next:string)=>{set(next);try{localStorage.setItem(storage,next)}catch{/* 浏览器禁用持久化。 */}}] as const
 }
-export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;layout:string;setLayout:(v:string)=>void;tabs:string;setTabs:(v:string)=>void;crumbs:string;setCrumbs:(v:string)=>void}
-export function Preferences({prefs,primary}:{prefs:PreferencesState;primary:string}) {
+export type PreferencesState={mode:string;setMode:(v:string)=>void;accent:string;setAccent:(v:string)=>void;rail:string;setRail:(v:string)=>void;tabs:string;setTabs:(v:string)=>void;crumbs:string;setCrumbs:(v:string)=>void}
+export function Preferences({prefs,primary,siteLayout}:{prefs:PreferencesState&{layout:string;setLayout:(v:string)=>void};primary:string;siteLayout:string}) {
     return <Card title={preferences}><Form layout="vertical">
         <Form.Item label={preferences}><Radio.Group optionType="button" buttonStyle="solid" value={prefs.mode} onChange={e=>prefs.setMode(e.target.value)} options={[{value:'light',label:text.light},{value:'dark',label:text.dark},{value:'system',label:auto}]}/></Form.Item>
         <Form.Item label={color}><ColorPicker disabledAlpha showText value={prefs.accent} onChangeComplete={v=>prefs.setAccent(v.toHexString())} presets={[{label:color,colors:['#1677ff','#00a870','#6c52df','#ee6b27','#c43e6e','#00796b']}]}/></Form.Item>
         <Form.Item label={lightRail}><Switch checked={prefs.rail==='light'} onChange={v=>prefs.setRail(v?'light':'dark')}/></Form.Item>
-        <Form.Item label={layout}><Radio.Group optionType="button" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'side',label:side},{value:'top',label:top},{value:'mixed',label:mixed}]}/></Form.Item>
+        <Form.Item label={layout}><Radio.Group className="personal-layout" value={prefs.layout} onChange={e=>prefs.setLayout(e.target.value)} options={[{value:'',label:`${followLayout} (${layoutOptions.find(([key])=>key===siteLayout)?.[1]})`},...layoutOptions.map(([value,label])=>({value,label}))]}/></Form.Item>
         <Form.Item label={shortcuts.tabs}><Switch aria-label={shortcuts.tabs} checked={prefs.tabs==='1'} onChange={v=>prefs.setTabs(v?'1':'0')}/></Form.Item>
         <Form.Item label={shortcuts.crumbs}><Switch aria-label={shortcuts.crumbs} checked={prefs.crumbs==='1'} onChange={v=>prefs.setCrumbs(v?'1':'0')}/></Form.Item>
-        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('side');prefs.setTabs('1');prefs.setCrumbs('1')}}>{reset}</Button>
+        <Button onClick={()=>{prefs.setMode('system');prefs.setRail('dark');prefs.setAccent(primary);prefs.setLayout('');prefs.setTabs('1');prefs.setCrumbs('1')}}>{reset}</Button>
     </Form></Card>
 }

@@ -248,6 +248,10 @@ customElements.define('admin-editor', class extends HTMLElement {
 
 應用程式的 `admin` 和 `admin-api` 預設啟用 `settings`。`GET /settings/ui_brand` 需要 `admin.settings.ui_brand.view`；PATCH 另需 `admin.settings.ui_brand.update`。修改後台名稱 `title` 和品牌色 `primary`（`#RRGGBB`）後重新整理生效，個人選色優先。
 
+在「後台外觀」選擇桌面預設版面配置 `layout`：`side`（預設側邊選單）、`top`（頂部選單）或 `mixed`（混合配置）。`watermark` 預設關閉，設為 `true` 後，登入工作區會重複顯示目前帳號編號，登入頁不顯示編號。浮水印只是視覺提示，不限制截圖或匯出。儲存後重新整理頁面生效，窄螢幕仍使用抽屜導覽。頭像選單的個人配置依瀏覽器、後台路徑和帳號儲存；選擇「跟隨全站」可清除覆寫，之後繼續跟隨管理員的調整。
+
+預覽會顯示品牌色在淺色與深色面板上的文字對比度。低於 4.5:1 時，頁籤文字使用調整後的顏色，已儲存的品牌色不變。
+
 要增加業務設定，依照[資料庫設定](settings.md)宣告並註冊 `SiteSettings`，再於同一模組加入以下程式碼。
 
 ```rust

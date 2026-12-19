@@ -461,7 +461,10 @@ def run(root, args):
             connection.executemany('INSERT INTO admin_role_permissions(role_id,ability) VALUES (?,?)',[(admin_role,'admin.media.manage_all'),(admin_role,'admin.media.view')])
         request(path,404,{'original':original,'values':{'logo':image,'background':'media:999999'}},login['csrf_token'],'PATCH')
         request(public,404)
-        change = {'original':original,'values':{'title':'研发 <后台>', 'primary':'#189456','logo':image,'background':image}}
+        assert original['layout']=='side' and original['watermark'] is False
+        change = {'original':original,'values':{'title':'研发 <后台>', 'primary':'#189456','logo':image,'background':image,'layout':'mixed','watermark':True}}
+        for invalid in [dict(layout='floating'),dict(watermark='yes')]:
+            request(path,422,dict(original=original,values=invalid),token,'PATCH')
         request(path, 422, {'original':original,'values':{'primary':'#123'}}, login['csrf_token'], 'PATCH')
         request(path, 204, change, login['csrf_token'], 'PATCH')
         request(path, 409, change, login['csrf_token'], 'PATCH')
@@ -478,6 +481,7 @@ def run(root, args):
         if not args.api_only:
             html = request('/admin/settings').decode()
             assert '<title>研发 &lt;后台&gt;</title>' in html and 'data-primary="#189456"' in html
+            assert 'data-layout="mixed"' in html and 'data-watermark="true"' in html
             assert f'data-logo="{public}"' in html and f'data-background="{public}"' in html and f'rel="icon" href="{public}"' in html
         assert json.loads(request(path))['data']['resettable']
         def snapshot(data):
@@ -744,6 +748,37 @@ def run(root, args):
                 assert json.loads(request(website))['data']['values']==initial
                 request(public,404)
                 request(private,204,{},login['csrf_token'],'DELETE')
+                page.goto(base+'/admin?tab=page-S02')
+                expect(page.locator('.brand-preview')).to_contain_text('Sidebar')
+                page.locator('form:has(.brand-preview) input#primary').fill('#ffffff')
+                expect(page.locator('.contrast-sample').first).to_contain_text('1.00:1 →')
+                page.locator('form:has(.brand-preview) input#primary').fill('#192435')
+                expect(page.locator('.contrast-sample').last).to_contain_text('1.00:1 →')
+                page.get_by_role('button',name='Discard changes').click()
+                page.locator('.ant-form-item:has(#layout) .ant-select').click()
+                page.locator('.ant-select-item-option').filter(has_text='Top menu').click()
+                page.locator('#watermark').click()
+                expect(page.locator('.brand-preview')).to_contain_text('Top menu')
+                expect(page.locator('.account-watermark')).to_have_count(0)
+                with page.expect_response(lambda r:r.url.endswith('/settings/ui_brand') and r.request.method=='PATCH') as published:
+                    page.locator('form:has(.brand-preview) button[type=submit]').click()
+                assert published.value.status==204,published.value.text()
+                page.goto(base+'/admin?tab=preferences')
+                expect(page.locator('.top-layout .personal-layout')).to_contain_text('Site default (Top menu)')
+                expect(page.locator('.account-watermark')).to_be_visible()
+                page.locator('.personal-layout').get_by_text('Sidebar',exact=True).click()
+                page.reload()
+                expect(page.locator('.rail')).to_be_visible()
+                page.locator('.personal-layout').get_by_text('Site default',exact=False).click()
+                expect(page.locator('.top-layout')).to_be_visible()
+                page.goto(base+'/admin?tab=page-S02')
+                page.get_by_role('button',name='Restore defaults').click()
+                with page.expect_response(lambda r:r.url.endswith('/ui_brand/reset')) as restored:
+                    page.locator('.ant-popconfirm .ant-btn-primary').click()
+                assert restored.value.status==204
+                page.reload()
+                expect(page.locator('.rail')).to_be_visible()
+                expect(page.locator('.account-watermark')).to_have_count(0)
                 page.goto(base+'/admin?tab=page-U08')
                 for name in ('Newsroom','Local'):
                     page.locator('tr.ant-table-row').filter(has_text=name).first.locator('button.ant-table-row-expand-icon').first.click()
