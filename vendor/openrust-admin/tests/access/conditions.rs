@@ -13,6 +13,13 @@ impl Resource for Deliveries {
         field: "delivery",
         values: &["ship", "same,day"],
     }];
+    const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] =
+        &[openrust_admin::ActionDisplay {
+            action: "dispatch",
+            icon: Some("history"),
+            confirmation: Some("核对地址"),
+            on_edit: true,
+        }];
     const BULK_ACTIONS: &'static [&'static str] = &["dispatch"];
     const ACTIONS: &'static [openrust_admin::Action] = &[openrust_admin::Action {
         name: "dispatch",
@@ -129,6 +136,16 @@ async fn actions_check_the_entire_batch_before_the_first_callback() {
     )
     .await
     .unwrap();
+    let schema = app
+        .get("/service/admin/v1/schemas/deliveries?7")
+        .await
+        .unwrap()
+        .json();
+    let action = &schema["data"]["custom"][0];
+    assert_eq!(action["confirmation"], "核对地址");
+    assert_eq!(action["on_edit"], true);
+    assert_eq!(action["icon"], "history");
+    assert_eq!(action["bulk"], true);
     let submit = || {
         http::Request::post("/service/admin/v1/deliveries/bulk/dispatch?7")
             .header("accept", "application/json")
@@ -437,6 +454,61 @@ fn reject_ambiguous_numeric_or_boolean_activation() {
                     _ => "nullable|required_if:source,9007199254740992|string",
                 }),
         ];
+        fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
+            unreachable!()
+        }
+    }
+    let mut router = openrust::routing::Router::new();
+    for result in [
+        openrust_admin::register::<Invalid<0>>(&mut router),
+        openrust_admin::register::<Invalid<1>>(&mut router),
+        openrust_admin::register::<Invalid<2>>(&mut router),
+        openrust_admin::register::<Invalid<3>>(&mut router),
+    ] {
+        assert!(matches!(
+            result,
+            Err(openrust::routing::RoutingError::ExtensionRegistration { .. })
+        ));
+    }
+}
+
+#[test]
+fn action_display_requires_a_real_unique_action_and_nonempty_text() {
+    use openrust_admin::ActionDisplay;
+    struct Invalid<const CASE: u8>;
+    impl<const CASE: u8> Resource for Invalid<CASE> {
+        const PATH: &'static str = Deliveries::PATH;
+        const ABILITY: &'static str = Deliveries::ABILITY;
+        const FIELDS: &'static [Field] = Deliveries::FIELDS;
+        const ACTIONS: &'static [openrust_admin::Action] = Deliveries::ACTIONS;
+        const ACTION_DISPLAY: &'static [ActionDisplay] = match CASE {
+            2 => &[ActionDisplay {
+                action: "dispatch",
+                icon: Some("  "),
+                confirmation: None,
+                on_edit: true,
+            }],
+            3 => &[ActionDisplay {
+                action: "dispatch",
+                icon: None,
+                confirmation: Some(" "),
+                on_edit: true,
+            }],
+            _ => &[
+                ActionDisplay {
+                    action: "dispatch",
+                    icon: None,
+                    confirmation: None,
+                    on_edit: true,
+                },
+                ActionDisplay {
+                    action: if CASE == 0 { "unknown" } else { "dispatch" },
+                    icon: None,
+                    confirmation: None,
+                    on_edit: true,
+                },
+            ],
+        };
         fn scope(_: &Value, _: Operation) -> Result<Builder<'static>, HttpError> {
             unreachable!()
         }

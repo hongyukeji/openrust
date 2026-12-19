@@ -4,6 +4,12 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 动作说明、图标与编辑页保护 {#action-display}
+
+- 基线 `abe79ec0d`。参考 [Filament 动作确认](https://filamentphp.com/docs/4.x/actions/modals) 和 [Ant Design Popconfirm](https://ant.design/components/popconfirm/)。`openrust_admin::ActionDisplay` 与 `Resource::ACTION_DISPLAY` 复用动作、翻译、授权、参数表单和状态检查。行、详情、工具栏批量与编辑入口使用同一份授权结果。编辑入口显式开启，记录修改后禁用。`EDIT_ACTIONS` 的写权限约束独立保留。博客恢复只还原标题、摘要、正文，管理员看得到具体影响。
+- 守卫在 `target/tmp/admin-relations/prepare45` 运行 `cargo build --locked --features admin,blog,forum`、`tests/admin_relations.py <binary>`。真实 Chromium 覆盖编辑页入口、历史图标、英文说明、取消无新增版本、未保存时禁用、并发更新 409 保留输入，确认后新版本 3 仍含版本 2 新增的参考资料。`tests/admin_install.py --binary <binary> --module blog --module forum --browser --create-admin --database-sessions --database-queue` 验证三语动作说明、行内恢复、登录、组织树、权限、会话和 Worker，退出 0。临时 SQLite，未在 MySQL、PostgreSQL 重跑本批界面。
+- `admin-relations --package openrust-admin` 全功能 59 通过 3 忽略，最小模式 47 通过 2 忽略，含错误声明拒绝、批量授权与整批状态。`--final-checks`、`admin-rel-ui` 类型和构建、`admin-modules-docs` 内容、构建、浏览器和两基址各 6933 条锚点均退出 0。日志 `target/tmp/admin-relations/{combined55,browser55,install55,b55-*,ui55,docs55}.log`。本轮未实测定制批量弹窗、异步任务回执及现场验收。第 53 批独占的旧增量缓存核对路径和锁后释放 2,283,614,208 字节，剩余 35,064,434,688 字节。
+
 ## 2026-12-20 主子表日期、时刻、UTC 时间点与日期区间 {#temporal-controls}
 
 - 基线 `ff88efe06`。对照[固定版本验证规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md)、`crates/http/src/validation/dates.rs`、`tests/validation_datetime.rs`、`tests/validation_time.rs` 与 [Filament 原生日期时间选择器](https://filamentphp.com/docs/4.x/forms/date-time-picker)。这是 Admin 字段协议。`openrust_admin::FieldType::{Date, Time, UtcDateTime}` 使用现有 `Rule` 校验，主子表共用输入；`UtcDateTime` 只接受精确到秒且以 Z 结尾的字符串，范围比通用日期时间规则窄。`RANGE_FILTERS` 允许可读日期列。未改业务表，实际使用者须在资源声明控件及匹配的列。

@@ -752,6 +752,23 @@ const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::
 
 点**保存的筛选**，为搜索、过滤条件或排序命名，最多保存十组。当前浏览器按账号、后台路径、资源和回收站分别保存。共用设备请勿保存敏感关键词。应用时从第一页开始。字段不可用时该项禁用，点击垃圾桶可移除。
 
+## 在编辑页执行记录动作 {#action-display}
+
+登记 `restore` 动作后，将下面的代码放进 `impl Resource`。列表和详情使用同一段说明。有参数时显示在动作表单上方，无参数时显示在确认提示中。资源声明翻译前缀后，可在该前缀下设置 `actions.restore.confirmation`。图标使用已有键，例如 `history`、`tags`。
+
+`on_edit` 让已保存记录在编辑页也能执行动作。修改表单后，先保存或放弃修改再恢复版本。`EDIT_ACTIONS` 单独约束写入权限。直接请求仍会检查权限、状态、版本和参数。加入 `BULK_ACTIONS` 后可从顶部工具栏对所选记录执行动作。
+
+```rust
+const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] = &[
+    openrust_admin::ActionDisplay {
+        action: "restore",
+        icon: Some("history"),
+        confirmation: Some("从所选版本恢复标题、摘要和正文。"),
+        on_edit: true,
+    },
+];
+```
+
 ## 表单分区 {#form-sections}
 
 在 `impl Resource` 中按字段名组织表单。普通字段、关联选择和子表都可引用。未分组控件按原顺序追加。

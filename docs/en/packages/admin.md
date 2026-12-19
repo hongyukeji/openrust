@@ -762,6 +762,23 @@ Row and detail actions use the same checks. Deleting the last record on a page r
 
 Use **Saved filters** to name up to ten searches, filters or sort orders. The browser stores them separately for each account, admin path, resource and trash view. Avoid saving sensitive terms on shared devices. Applying a saved filter starts at the first page. Unavailable fields disable the entry. Delete obsolete entries with the trash button.
 
+## Presenting a record action {#action-display}
+
+For a registered `restore` action, add the following to `impl Resource`. The grid and detail view use the same description. With parameters it appears above the action form. For actions without parameters it appears in the confirmation prompt. When the resource has a translation prefix, use `actions.restore.confirmation` under that prefix. Use a built-in icon key such as `history` or `tags`.
+
+`on_edit` offers the action for a saved record until the editor changes. Save or discard your edits before restoring a revision. `EDIT_ACTIONS` separately enforces write access. The API still checks permissions, state, version and input. Add `BULK_ACTIONS` to offer the action for selected records in the toolbar.
+
+```rust
+const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] = &[
+    openrust_admin::ActionDisplay {
+        action: "restore",
+        icon: Some("history"),
+        confirmation: Some("Restore the title, summary and body from this revision."),
+        on_edit: true,
+    },
+];
+```
+
 ## Form sections {#form-sections}
 
 Group fields, selectors and child tables by name in `impl Resource`. Ungrouped controls follow the sections in their original order.

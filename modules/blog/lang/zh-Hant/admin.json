@@ -15,6 +15,7 @@
     "actions": {
       "restore": {
         "label": "還原草稿",
+        "confirmation": "用所選版本的標題、摘要和正文建立新版本。分類、標籤和參考資料保持不變。",
         "fields": {
           "source_revision": "來源版本"
         }

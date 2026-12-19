@@ -39,6 +39,15 @@ impl Resource for Articles {
             .writable("required|integer|min:1")],
         handle: |query, input| Box::pin(revisions::restore(query, input)),
     }];
+    const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] =
+        &[openrust_admin::ActionDisplay {
+            action: "restore",
+            icon: Some("history"),
+            confirmation: Some(
+                "用所选版本的标题、摘要和正文创建新版本。分类、标签和参考资料保持不变。",
+            ),
+            on_edit: true,
+        }];
     const EDIT_ACTIONS: &'static [&'static str] = &["restore"];
     const SELECTS: &'static [openrust_admin::RelationSelect] = &[
         openrust_admin::RelationSelect::new::<super::categories::Categories>(

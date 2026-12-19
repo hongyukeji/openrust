@@ -22,8 +22,9 @@ pub use page::{Block, Page, register_page};
 pub use providers::{AdminServiceProvider, package_providers};
 pub use relation::BelongsTo;
 pub use resources::{
-    Action, ActionInput, ActionState, Change, Field, FieldControl, FieldType, FormLayout,
-    FormSection, HasMany, Link, Operation, RelationSelect, Resource, ResourceSlot, Tree, register,
+    Action, ActionDisplay, ActionInput, ActionState, Change, Field, FieldControl, FieldType,
+    FormLayout, FormSection, HasMany, Link, Operation, RelationSelect, Resource, ResourceSlot,
+    Tree, register,
 };
 use resources::{categories, page, relation};
 use routes::web_group;

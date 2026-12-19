@@ -703,7 +703,11 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(dialog).not_to_be_visible()
     page.goto(base+'/blog-articles?locale=en&edit='+key)
     expect(page.locator('#references_1_title')).to_have_value('Handbook')
+    restore=page.locator('.editor-actions').get_by_role('button',name='Restore draft',exact=True)
+    expect(restore).to_be_enabled()
+    expect(restore.locator('.anticon-history')).to_have_count(1)
     page.locator('#title').fill('Unsaved draft')
+    expect(restore).to_be_disabled()
     api.call(path,'PATCH',dict(title='Published by peer',versions={key:6}))
     with page.expect_response('**/'+path) as stale:
         save_as('Save and add another')
@@ -712,6 +716,29 @@ def editor(page, port, api, out, linked_summary, external, conditional):
     expect(page.locator('#references_1_title')).to_have_value('Handbook')
     assert api.call(path)['data']['title']=='Published by peer'
     page.on('dialog',lambda dialog:dialog.accept())
+    # 单独编辑另一条草稿，避免改变多客户端场景的版本。
+    draft=api.call('blog-articles','POST',dict(title='First version',summary='Original',content='Body'),201)['data']['id']
+    link='blog-articles/'+str(draft)
+    api.call(link,'PATCH',dict(title='Next version',summary='Edited',versions={str(draft):1},
+                               references=[dict(kind='book',title='Later addition')]))
+    page.goto(base+'/blog-articles?locale=en&edit='+str(draft))
+    expect(page.locator('input#title')).to_have_value('Next version')
+    restore.click()
+    expect(dialog).to_contain_text('The category, tags and references stay unchanged.')
+    dialog.locator('#source_revision').fill('1')
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    assert api.call(link)['data']['revision']==2
+    restore.click()
+    dialog.locator('#source_revision').fill('1')
+    with page.expect_response('**/actions/restore') as restored:
+        dialog.locator('button[type=submit]').click()
+    assert restored.value.status==200
+    page.wait_for_url(lambda url:'edit=' not in url)
+    result=api.call(link)['data']
+    assert (result['title'],result['summary'],result['revision'])==('First version','Original',3)
+    assert result['references'][0]['title']=='Later addition'
+    print('Edit action confirmation, cancel, pristine guard and revision restore PASS',flush=True)
     page.goto(base+'/forum-topics?locale=en&edit=new')
     expect(basics.locator('.ant-divider')).to_be_visible()
     expect(basics.get_by_text('Topic details',exact=True)).to_be_visible()

@@ -67,11 +67,11 @@ export function Mark() {
 
 const icons:Record<string,typeof DashboardOutlined> = {
     '@system':MonitorOutlined,'@cache':MonitorOutlined,'@routes':CodeOutlined,'@packages':CodeOutlined,
-    '@profile':UserOutlined,'@recent':HistoryOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
+    '@profile':UserOutlined,'@recent':HistoryOutlined,history:HistoryOutlined,'@logins':HistoryOutlined,'@permissions':SafetyOutlined,'@members':TeamOutlined,
     todos:CheckSquareOutlined,categories:FolderOpenOutlined,tags:TagsOutlined,
     '':DashboardOutlined,articles:FileTextOutlined,briefing:ProfileOutlined,media:FolderOpenOutlined,notifications:BellOutlined,roles:TeamOutlined,menus:UnorderedListOutlined,organization:NodeIndexOutlined,audit:SolutionOutlined,settings:SettingOutlined}
 export function Icon({name}:{name:string}) {
-    const Glyph = icons[name] ?? AppstoreOutlined
+    const Glyph = Object.hasOwn(icons,name) ? icons[name] : AppstoreOutlined
     return <Glyph/>
 }
 export type MenuItem = {resource:string;dashboard_order?:number;label:string;group?:string;personal?:boolean;personal_tasks?:boolean}

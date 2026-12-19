@@ -264,6 +264,31 @@ impl ActionState {
     }
 }
 
+/// 已授权动作的界面选项。只控制展示，不参与服务端授权或记录状态判定。
+pub struct ActionDisplay {
+    pub action: &'static str,
+    /// 使用后台图标库的键，不解析来自模块的 HTML。
+    pub icon: Option<&'static str>,
+    /// 可通过资源翻译前缀下的 actions.<名称>.confirmation 覆盖。
+    pub confirmation: Option<&'static str>,
+    /// 允许从尚未修改的编辑表单执行。新建表单没有已保存的目标记录。
+    pub on_edit: bool,
+}
+
+impl ActionDisplay {
+    fn valid<R: Resource>() -> bool {
+        let mut names = std::collections::BTreeSet::new();
+        R::ACTION_DISPLAY.iter().all(|display| {
+            names.insert(display.action)
+                && R::ACTIONS.iter().any(|a| a.name == display.action)
+                && display.icon.is_none_or(|icon| !icon.trim().is_empty())
+                && display
+                    .confirmation
+                    .is_none_or(|text| !text.trim().is_empty())
+        })
+    }
+}
+
 /// 动作接收已限定数据范围及主键的查询，由应用处理状态转换。
 pub struct Action {
     pub name: &'static str,
@@ -351,6 +376,8 @@ pub trait Resource: Send + Sync + 'static {
     /// 开放包含边界的整数和日历日期范围筛选。只接受声明过的可见列表列。
     const RANGE_FILTERS: &'static [&'static str] = &[];
     const ACTIONS: &'static [Action] = &[];
+    /// 可单独为已有动作设置图标、确认说明和编辑页入口。
+    const ACTION_DISPLAY: &'static [ActionDisplay] = &[];
     /// 在当前事务中按锁定的原值检查全部目标，检查通过后才调用动作。
     const ACTION_STATES: &'static [ActionState] = &[];
     /// 改写整张表单的动作还需要更新权限、更新范围和全部表单字段的读写权限。
@@ -1004,6 +1031,7 @@ pub fn register<R: Resource>(router: &mut Router) -> Result<(), RoutingError> {
                 })
         })
         || !ActionState::valid::<R>(&grid)
+        || !ActionDisplay::valid::<R>()
         || R::BULK_ACTIONS
             .iter()
             .chain(R::EDIT_ACTIONS)
@@ -1349,6 +1377,21 @@ fn schema<R: Resource>(request: &mut Request) -> HttpFuture<'_, Result<Response,
                 .await?
             {
                 let mut item = json!({"name":action.name,"label":action.translated_label(R::TRANSLATIONS)?,"bulk":R::BULK_ACTIONS.contains(&action.name)});
+                if let Some(display) = R::ACTION_DISPLAY.iter().find(|d| d.action == action.name) {
+                    item["on_edit"] = json!(display.on_edit);
+                    if let Some(icon) = display.icon {
+                        item["icon"] = json!(icon);
+                    }
+                    if let Some(default) = display.confirmation {
+                        item["confirmation"] = match R::TRANSLATIONS {
+                            Some(prefix) => json!(translated(
+                                &format!("{prefix}.actions.{}.confirmation", action.name),
+                                default
+                            )?),
+                            None => json!(default),
+                        };
+                    }
+                }
                 if let Some(state) = ActionState::for_action::<R>(action.name) {
                     item["state"] = json!(state);
                 }

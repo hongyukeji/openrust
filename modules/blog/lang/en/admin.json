@@ -15,6 +15,7 @@
     "actions": {
       "restore": {
         "label": "Restore draft",
+        "confirmation": "Create a new revision with the selected title, summary and body. The category, tags and references stay unchanged.",
         "fields": {
           "source_revision": "Source revision"
         }

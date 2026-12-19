@@ -752,6 +752,23 @@ const ACTION_STATES: &'static [openrust_admin::ActionState] = &[openrust_admin::
 
 點選**儲存的篩選**，為搜尋、篩選條件或排序命名，最多儲存十組。目前瀏覽器依帳號、後台路徑、資源和回收筒分開儲存。共用裝置請勿儲存敏感關鍵字。套用時從第一頁開始。欄位無法使用時該項停用，點選垃圾桶即可移除。
 
+## 在編輯頁執行記錄動作 {#action-display}
+
+登記 `restore` 動作後，將下面的程式碼放進 `impl Resource`。列表和詳情使用同一段說明。有參數時顯示在動作表單上方，無參數時顯示在確認提示中。資源宣告翻譯前綴後，可在該前綴下設定 `actions.restore.confirmation`。圖示使用已有鍵，例如 `history`、`tags`。
+
+`on_edit` 讓已儲存記錄在編輯頁也能執行動作。修改表單後，先儲存或放棄修改再還原版本。`EDIT_ACTIONS` 單獨約束寫入權限。直接請求仍會檢查權限、狀態、版本和參數。加入 `BULK_ACTIONS` 後可從頂部工具列對所選記錄執行動作。
+
+```rust
+const ACTION_DISPLAY: &'static [openrust_admin::ActionDisplay] = &[
+    openrust_admin::ActionDisplay {
+        action: "restore",
+        icon: Some("history"),
+        confirmation: Some("從所選版本還原標題、摘要和正文。"),
+        on_edit: true,
+    },
+];
+```
+
 ## 表單分區 {#form-sections}
 
 在 `impl Resource` 中依欄位名稱組織表單。一般欄位、關聯選擇和子表都可以引用。未分組的控制項依原順序附加。

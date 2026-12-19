@@ -51,7 +51,7 @@ type Schema = {
     tree?:{parent:string;label:string}
     form?: {required?:string[];properties:Record<string,{maxLength?:number;'x-admin-required-if'?:Conditions}>}
     resource: string; fields: Field[]; actions: string[]; writable: string[]; grid: string[]; detail: string[]
-    custom: { name: string; label: string; bulk?: boolean; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
+    custom: { name: string; label: string; bulk?: boolean; on_edit?:boolean; confirmation?:string; icon?:string; state?:{field:string;values:string[]}; fields?:Field[]; form?:Schema['form'] }[]; searchable: boolean
 }
 type Result<T> = { data: T; related?:Related; blocks?:PageBlock[]; message: string; meta?: { total: number }; errors?: Record<string, string[]> }
 const root = document.getElementById('admin')!
@@ -330,6 +330,11 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
     const editor = new URLSearchParams(location.search).get('edit')
     const standalone = !tree && (editor === 'new' ? can('create') : !!editor && /^[1-9]\d*$/.test(editor) && can('view') && can('update'))
     const dirty=useRef(false)
+    const [edited,setEdited]=useState(false)
+    function markEdited(value:boolean){
+        dirty.current=value
+        setEdited(value)
+    }
     const flow=useRef<Flow>(null)
     const pending=React.useContext(PendingForms)
     useEffect(()=>{
@@ -393,7 +398,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         setSaving(true)
         try {
             const saved=await request<{id?:number}>(path, method, values)
-            dirty.current=false
+            markEdited(false)
             const target=next==='create'?'new':next==='edit'?saved.data?.id:undefined
             if (standalone) {
                 if (!target)return close()
@@ -471,6 +476,20 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         }
         return controls
     }
+    const recordActions = (row:Row,editing=false) => schema.custom.filter(a=>(!editing||a.on_edit)&&applicable(a,row)).map(a => a.fields?.length
+            ? <Button icon={a.icon&&<span aria-hidden="true"><Icon name={a.icon}/></span>} disabled={saving||(editing&&edited)} type="link" key={a.name} onClick={()=>setCommand({action:a,rows:[row],path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
+            : <Popconfirm key={a.name} disabled={saving||(editing&&edited)} description={a.confirmation} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
+            <Button icon={a.icon&&<span aria-hidden="true"><Icon name={a.icon}/></span>} disabled={saving||(editing&&edited)} type="link">{a.label}</Button>
+        </Popconfirm>)
+    const actionDrawer=<Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
+            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
+                onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
+                {command.action.confirmation&&<Alert type="warning" showIcon title={command.action.confirmation}/>}
+                {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
+                {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
+                <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
+            </Form>}
+        </Drawer>
     const inputs=panel && panel.mode!=='view' && inputsFor(panel)
     const fields = panel && inputs && <Form key={formRevision} disabled={saving} onKeyDownCapture={protectComposition} onSubmitCapture={event=>{
         if(flow.current?.advance()){event.preventDefault();event.stopPropagation()}
@@ -478,7 +497,7 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         submitTo.current='return'
         flow.current?.reveal(errorFields[0]?.name[0])
         if(errorFields.length)requestAnimationFrame(()=>form.scrollToField(errorFields[0].name,{block:'center',focus:true}))
-    }} onValuesChange={()=>{dirty.current=true}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
+    }} onValuesChange={()=>{markEdited(true)}} form={form} layout="vertical" clearOnDestroy initialValues={panel.row??defaults}
         onFinish={values => {
             const next=submitTo.current
             submitTo.current='return'
@@ -502,15 +521,16 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 }}>
                     <Button aria-label={rowText.actions} icon={<DownOutlined/>}/>
                 </Dropdown>}
+                {panel.mode==='edit'&&panel.row&&recordActions(panel.row,true)}
             </>}>
             {slot(panel.mode==='create'?'create':'edit')}
         </FormBody>
     </Form>
-    if (standalone) return <Card className={maximized?'editor-maximized':undefined} title={editor === 'new' ? rowText.create : rowText.edit}
+    if (standalone) return <><Card className={maximized?'editor-maximized':undefined} title={editor === 'new' ? rowText.create : rowText.edit}
         extra={<Button type="text" aria-label={shortcuts.fullscreen} title={shortcuts.fullscreen} aria-pressed={maximized}
             icon={maximized?<FullscreenExitOutlined/>:<FullscreenOutlined/>} onClick={()=>setMaximized(value=>!value)}/>}>
         {loadError ? <Alert type="error" title={loadError} action={<Button onClick={close}>{rowText.records}</Button>}/> : fields ?? <Spin/>}
-    </Card>
+    </Card>{actionDrawer}</>
     const switchList=()=>{
         const url=new URL(location.href)
         for(const key of ['page','record','edit','trash'])url.searchParams.delete(key)
@@ -518,11 +538,6 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
         location.assign(url)
     }
     if(trashed&&!trashAccess)return <Alert type="error" title={text.denied} action={<Button onClick={switchList}>{rowText.records}</Button>}/>
-    const recordActions = (row:Row) => schema.custom.filter(a=>applicable(a,row)).map(a => a.fields?.length
-            ? <Button type="link" key={a.name} onClick={()=>setCommand({action:a,rows:[row],path:`${resource}/${row.id}/actions/${a.name}`})}>{a.label}</Button>
-            : <Popconfirm key={a.name} title={`${rowText.confirm} · ${a.label}`} onConfirm={() => mutate(`${resource}/${row.id}/actions/${a.name}`, 'POST',schema.version_column?versions([row]):undefined)}>
-            <Button type="link">{a.label}</Button>
-        </Popconfirm>)
     function cell(f:Field,row:Row) {
         const value=display(f,row)
         if(!can('update')||!can('view')||!schema.version_column||!schema.inline_edit?.includes(f.name))return value
@@ -614,10 +629,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 trashAccess&&<Button key="trash" disabled={saving} onClick={switchList}>{trashed?rowText.records:trashText.trash}</Button>,
                 can('create') && <Button icon={<PlusOutlined aria-hidden/>} key="create" type="primary" onClick={()=>open('create')}>{rowText.create}</Button>,
                 bulk.length>0&&<Dropdown key="batch" disabled={saving||!selection.length} trigger={['click']} menu={{items:bulk.map(action=>({
-                    key:action.name,label:action.label,disabled:!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
+                    key:action.name,label:action.label,icon:action.icon&&<span aria-hidden="true"><Icon name={action.icon}/></span>,disabled:!selectedRows.every(row=>applicable(action,row)),onClick:()=>action.fields?.length
                         ?setCommand({action,path:`${resource}/bulk/${action.name}`,ids:selection,rows:selectedRows})
                         :modal.confirm({title:`${rowText.confirm} · ${action.label} (${selection.length})`,
-                    content:rowText.rollback,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
+                    content:<>{action.confirmation&&<p>{action.confirmation}</p>}{rowText.rollback}</>,onOk:()=>mutate(`${resource}/bulk/${action.name}`,'POST',{ids:selection,...versions(selectedRows)})}),
                 }))}}><Button>{rowText.bulk}{selection.length>0&&(' · '+selection.length+' / '+selectionLimit)}<DownOutlined aria-hidden/></Button></Dropdown>,
                 can('export') && <Button icon={<DownloadOutlined aria-hidden/>} key="export" disabled={saving || exportQuery === undefined} onClick={exportExcel}>{sheetText.download}</Button>,
                 can('import') && <input hidden key="sheet" ref={importPicker} type="file" accept=".xlsx" onChange={e => {
@@ -680,17 +695,10 @@ function ResourceTable({ schema,user,title }: { schema: Schema;user:number;title
                 }
                 return { data: result.data, total: result.meta?.total, success: true }
             }} onRequestError={error => message.error(error.message)} />
-        <Drawer open={!!command} destroyOnHidden title={command?.action.label} onClose={()=>{if(!saving)setCommand(undefined)}}>
-            {command&&<Form form={argumentsForm} layout="vertical" clearOnDestroy onKeyDownCapture={protectComposition}
-                onFinish={values=>mutate(command.path,'POST',{...formPayload(values,command.action.fields,command.action.form),...(command.ids?{ids:command.ids}:{}),...versions(command.rows)})}>
-                {command.ids&&<Alert type="info" title={rowText.rollback} description={command.ids.length}/>}
-                {command.action.fields?.map(f=>fieldInput(f,command.action.form))}
-                <Button type="primary" htmlType="submit" loading={saving}>{rowText.confirm}</Button>
-            </Form>}
-        </Drawer>
+        {actionDrawer}
         <Drawer open={!!panel} size={schema.children?.length?'large':undefined} destroyOnHidden onClose={() => {
             if(saving)return
-            const discard=()=>{opening.current++;dirty.current=false;showRecord();setPanel(undefined)}
+            const discard=()=>{opening.current++;markEdited(false);showRecord();setPanel(undefined)}
             if(dirty.current)modal.confirm({title:discardMessage,onOk:discard})
             else discard()
         }}
