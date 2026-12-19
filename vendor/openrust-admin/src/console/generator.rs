@@ -22,6 +22,20 @@ pub fn commands() -> Result<(), ConsoleError> {
         .arg(clap::Arg::new("model").required(true))
         .arg(clap::Arg::new("module").long("module"))
         .arg(
+            clap::Arg::new("dry-run")
+                .long("dry-run")
+                .action(clap::ArgAction::SetTrue)
+                .help("预览资源源码、模块登记与冲突，不写入文件"),
+        )
+        .arg(
+            clap::Arg::new("exclude")
+                .long("exclude")
+                .action(clap::ArgAction::Append)
+                .value_delimiter(',')
+                .requires("generate")
+                .help("从生成结果排除指定列，可用逗号分隔；保留主键"),
+        )
+        .arg(
             clap::Arg::new("global")
                 .long("global")
                 .action(clap::ArgAction::SetTrue)
@@ -90,7 +104,27 @@ impl ArtisanCommand for Make {
                 if !columns.iter().any(|c| c.name == "id" && c.primary) {
                     return Err(ConsoleError::new("请先迁移模型表并检查 id 主键"));
                 }
-                fields.extend(columns.iter().filter_map(|c| field(&meta, c)));
+                let excluded = input
+                    .matches()
+                    .get_many::<String>("exclude")
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .collect::<std::collections::BTreeSet<_>>();
+                if excluded
+                    .iter()
+                    .any(|name| *name == "id" || !columns.iter().any(|c| c.name == *name))
+                {
+                    return Err(ConsoleError::new(
+                        "请检查 --exclude 中的列名，不能排除主键或指定不存在的列",
+                    ));
+                }
+                fields.extend(
+                    columns
+                        .iter()
+                        .filter(|c| !excluded.contains(c.name.as_str()))
+                        .filter_map(|c| field(&meta, c)),
+                );
             }
             let scope = if input.matches().get_flag("global") {
                 format!("Ok(openrust::support::facades::Db::table({table:?})?)")
@@ -103,12 +137,18 @@ impl ArtisanCommand for Make {
                 .replace("{{name}}", &name)
                 .replace("{{table}}", table)
                 .replace("{{fields}}", &fields.join(",\n        "));
+            let preview = input.matches().get_flag("dry-run");
             let path = install(
                 app.base_path(),
                 input.matches().get_one::<String>("module"),
                 &format!("{name}_resource"),
                 &source,
+                preview,
+                output,
             )?;
+            if preview {
+                return Ok(0);
+            }
             output.info(&format!(
                 "已生成 {}。请检查字段、数据范围和创建规则，重新编译后授予资源权限。",
                 path.strip_prefix(app.base_path())
@@ -163,7 +203,15 @@ fn field(meta: &Value, column: &Column) -> Option<String> {
         "text" | "longtext" | "mediumtext" => ("Textarea", "string"),
         _ => return None,
     };
-    let mut field = format!("Field::new({name:?}, {name:?}).kind(FieldType::{kind})");
+    let label = column
+        .comment
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| {
+            !value.is_empty() && value.chars().count() <= 80 && !value.chars().any(char::is_control)
+        })
+        .unwrap_or(name);
+    let mut field = format!("Field::new({name:?}, {label:?}).kind(FieldType::{kind})");
     if listed("fillable")
         && !listed("guarded")
         && !key.ends_with("_id")
@@ -172,7 +220,9 @@ fn field(meta: &Value, column: &Column) -> Option<String> {
             "status" | "role" | "is_admin" | "permissions" | "abilities"
         )
     {
-        let presence = if column.nullable || column.default.is_some() {
+        let presence = if column.nullable {
+            "sometimes|nullable"
+        } else if column.default.is_some() {
             "sometimes"
         } else {
             "required"
@@ -194,8 +244,12 @@ fn install(
     target: Option<&String>,
     module: &str,
     source: &str,
+    preview: bool,
+    output: &mut Output,
 ) -> Result<std::path::PathBuf, ConsoleError> {
-    let _lock = source_edit::lock_source(root)?;
+    let _lock = (!preview)
+        .then(|| source_edit::lock_source(root))
+        .transpose()?;
     let app = match target {
         Some(name) => source_edit::module_source(root, name)?,
         None => root.join("app"),
@@ -214,7 +268,15 @@ fn install(
         } else {
             "mod.rs"
         });
-        if dir.is_symlink() || file.is_symlink() || dir.join(format!("{name}.rs")).exists() {
+        let flat = dir.join(format!("{name}.rs"));
+        if dir.is_symlink()
+            || file.is_symlink()
+            || flat.is_symlink()
+            || (flat.exists() && flat != path)
+            || (flat == path && dir.join(name).exists())
+            || (dir.exists() && !dir.is_dir())
+            || (file.exists() && !file.is_file())
+        {
             return Err(ConsoleError::new(format!(
                 "请检查 {} 下的模块冲突或符号链接",
                 dir.display()
@@ -229,6 +291,48 @@ fn install(
         if previous.as_ref() != Some(&updated) {
             changes.push((file, previous, updated));
         }
+    }
+    let relative = path.strip_prefix(root).unwrap_or(&path).display();
+    if path.exists() && !path.is_file() {
+        return Err(ConsoleError::new(format!("{relative} 不是普通文件")));
+    }
+    if preview {
+        let mut report = String::new();
+        for (file, previous, updated) in &changes {
+            let line = updated
+                .strip_prefix(previous.as_deref().unwrap_or_default())
+                .unwrap_or(updated);
+            report.push_str(&format!(
+                "登记 {}\n+ {}\n",
+                file.strip_prefix(root).unwrap_or(file).display(),
+                line.trim()
+            ));
+        }
+        if path.exists() {
+            let existing = source_edit::read(&path)?;
+            if existing == source {
+                report.push_str(&format!("内容相同 {relative}\n"));
+            } else {
+                let line = existing
+                    .split_inclusive('\n')
+                    .zip(source.split_inclusive('\n'))
+                    .take_while(|(a, b)| a == b)
+                    .count()
+                    + 1;
+                report.push_str(&format!("冲突 {relative}，第 {line} 行起有差异。保留现有文件，请手动合并下方候选源码。\n{source}"));
+            }
+        } else {
+            report.push_str(&format!("新建 {relative}\n{source}"));
+        }
+        output
+            .write_raw(&report)
+            .map_err(|e| ConsoleError::new(e.to_string()))?;
+        return Ok(path);
+    }
+    if path.exists() {
+        return Err(ConsoleError::new(format!(
+            "{relative} 已存在。使用 --dry-run 对比候选源码并手动合并"
+        )));
     }
     write_generated(&path, source.as_bytes(), false).map_err(|e| file_error(&path, e))?;
     // 从叶模块向入口登记，失败时仅撤回本次写入且内容未变化的文件。

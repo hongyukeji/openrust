@@ -4,6 +4,14 @@
 
 对应[专项计划](../plans/admin.md)。2026-12-18 在 macOS 上从 `dc6d97e79` 起步。以下命令从仓库根目录通过 `python3 -B tests/build_guard.py --workflow admin-core --` 执行，前端和格式检查使用独立工作流 `admin-ui` 和 `admin-format`。
 
+## 2026-12-20 生成预览和定制保护 {#generator-preview}
+
+基线 `8a69827f2`。核对固定框架 `e67594d1f` 的 `docs/console.md`、`crates/console/src/console/output.rs`、`tests/console.rs` 与 [Filament 的资源生成](https://filamentphp.com/docs/4.x/resources/overview)。本仓继续由 `model:show`、Schema、`source_edit` 和资源模板装配管理资源。`--dry-run` 只读列出将登记的模块、候选源码及首个差异行，无写锁文件，无覆盖模式，也不回显定制文件。`--exclude` 须与 `--generate` 同用。可空列允许清空，短单行列注释作为标签。
+
+- macOS ARM，隔离 `admin-relations`。同步旧时间戳导致首次测试误用了不含新选项的程序，刷新隔离生成器源文件的修改时间后重新构建并核对实际命令。`cargo build --locked --features admin,blog,forum` 与 `tests/admin_resource_preview.py --binary <应用> --driver <驱动>` 退出 0。SQLite、临时 MySQL 8.4.13 和 PostgreSQL 18.7 均验自定义列、拒绝主键与未知列、可空、敏感列跳过、同内容及冲突、软链接拒绝和原数据保存。两种服务器数据库另验列注释。
+- `tests/admin_generate.py` 首次把请求中的 content 排除，导致无效请求提前 422。改成分别验证未知字段 422 和有效请求范围拒绝 403。隔离应用重跑退出 0，生成 Article、Product，验证自定义后预览不泄露源码，重编纯 API、UI、停用三种模式和独立客户端。
+- `tests/admin_modules.py <应用> --compile` 在独立 Shop 模块验证排除预览不写入，原位重跑保护定制，重编及实际 CRUD。`--final-checks`、三语内容、构建、浏览器和链接检查通过。未验 Windows 或现场定制。自定义连接、非自增主键、软删模型和全局作用域仍需手写资源。此项不代表可视化生成器已完成。
+
 ## 2026-12-20 主表局部更新与联动必填 {#linked-fields}
 
 从 `5131f11a3` 核对固定框架 `e67594d1f` 的 `docs/validation.md`、`crates/http/src/validation/rules.rs` 与 `macros/validation/src/validation/tests.rs`。表单采用 [Form.Item dependencies](https://ant.design/components/form/)。Admin 用本仓 `Rule::required_if_parameters()` 取得已解析的来源和候选值。它是本仓只读扩展，支持多个匹配值和带引号的逗号。规则声明仍由 Validator 执行。

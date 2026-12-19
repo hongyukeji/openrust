@@ -174,8 +174,14 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         subprocess.run([*build, '--locked'], cwd=root, check=True)
         call('module:migrate', 'Shop', '--force')
         make = ('make:admin-resource', 'Product', '--module=Shop', '--generate')
+        prior = {p:p.read_bytes() for p in src.rglob('*.rs')}
+        preview=call(*make,'--dry-run','--exclude=stock')
+        assert 'product_resource.rs' in preview and 'Field::new("stock"' not in preview
+        call(*make,'--exclude=id',fail=True)
+        assert prior == {p:p.read_bytes() for p in src.rglob('*.rs')}
         call(*make)
-        product = src / 'admin/resources/product_resource.rs'
+        assert '内容相同' in call(*make,'--dry-run')
+        product = src / "admin/resources/product_resource.rs"
         assert 'Err(openrust::abort(403).into())' in product.read_text()
         assert 'Db::table(' not in product.read_text()
         # 保留生成器提供的字段、注册及表单规则，仅由模块补充范围、业务约束和工作台。
@@ -184,6 +190,8 @@ async fn seed_shop() -> openrust::support::ProviderResult {
         extension = Path(__file__).parent / 'fixtures/admin/shop.stub'
         product.write_text(prefix + extension.read_text())
         customized = {p:p.read_bytes() for p in src.rglob('*.rs')}
+        preview = call(*make,'--dry-run')
+        assert '冲突' in preview and 'LowStock' not in preview
         call(*make, fail=True)
         assert customized == {p:p.read_bytes() for p in src.rglob('*.rs')}
         subprocess.run([*build, '--locked'], cwd=root, check=True)

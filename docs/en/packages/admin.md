@@ -604,6 +604,10 @@ The generator supports top-level models with an auto-incrementing `id` on the de
 
 Rebuild and check `/articles` in `./artisan admin:openapi` before granting individual `article.*` permissions. The generated file registers the resource once through `openrust_admin::register_resource!`. Disabling Admin excludes the module from the application build.
 
+Run `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` to preview module registrations and proposed source. Repeat `--exclude` to omit more columns. Unknown columns and the primary key are rejected. Short, printable column comments become labels. Nullable columns accept `null`.
+
+Remove `--dry-run` to write the files. If the resource exists, the preview reports identical content or the first differing line without printing your existing source. Generation refuses to overwrite it. Merge the proposed changes into your customized resource manually.
+
 ### Resource write hooks {#write-hooks}
 
 Implement only the hooks you need on `Resource`. For creates, partial updates and Excel imports, the panel checks form fields and permissions before calling `before_validate` once per submitted field in form order. You can change only the current value. Validation and dictionary checks still apply. The blog trims article titles this way.

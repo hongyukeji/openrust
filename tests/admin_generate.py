@@ -100,8 +100,20 @@ pub struct Article {
         connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, title VARCHAR(100), content TEXT)")
         connection.execute('INSERT INTO users(name,email,password) VALUES (?,?,?)',
                            ('Fixture', 'admin@example.test', '$2y$04$NiFeH4RpBAK.Tren4LgyiuuCBTXFHvWablgIKzxOLkEgC11QG0rO2'))
+    before = {p:p.read_bytes() for p in (root / 'app').rglob('*.rs')}
+    preview=artisan(*generate,'--dry-run','--exclude=content,status','--exclude=author_id')
+    assert 'article_resource.rs' in preview and 'mod article_resource;' in preview
+    assert 'Field::new("title"' in preview
+    assert not any(f'Field::new("{name}"' in preview for name in ['content','status','author_id','api_key','internal'])
+    for invalid in ['id','unknown','title,missing']:
+        artisan(*generate,'--exclude='+invalid,success=False)
+    assert not (root / 'app/admin').exists()
+    assert before=={p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
     artisan(*generate)
+    assert '内容相同' in artisan(*generate,'--dry-run')
     artisan('make:admin-resource', 'Product', '--generate')
+    product=(root/'app/admin/resources/product_resource.rs').read_text()
+    assert 'Field::new("content"' in product and 'sometimes|nullable|string' in product
     resource = root / 'app/admin/resources/article_resource.rs'
     source = resource.read_text()
     assert all(name not in source for name in ['api_key', 'internal', 'undeclared'])
@@ -111,6 +123,11 @@ pub struct Article {
     for feature, review in [('admin-api', False), ('admin', False), ('admin', True), ('admin-api', True)]:
         if review and feature == 'admin':
             customize(root, resource, db)
+            before = {p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
+            preview=artisan(*generate,'--dry-run')
+            assert '冲突' in preview and 'ArticleResource' in preview and 'BELONGS_TO' not in preview
+            artisan(*generate,success=False)
+            assert before=={p:p.read_bytes() for p in (root/'app').rglob('*.rs')}
         build(feature)
         spec = json.loads(artisan('admin:openapi'))
         paths = spec['paths']
@@ -137,6 +154,7 @@ pub struct Article {
                 draft = {'title': '生成器', 'content': '独立客户端'}
                 # 即使管理员已经拥有资源能力，未选数据范围时也不能读取或创建。
                 client.call('products', expected=403)
+                client.call('products', 'POST', dict(draft,unknown='invalid'), 422)
                 client.call('products', 'POST', draft, 403)
                 with sqlite3.connect(db) as connection:
                     assert connection.execute('SELECT COUNT(*) FROM products').fetchone() == (0,)

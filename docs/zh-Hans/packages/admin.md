@@ -604,6 +604,10 @@ openrust::db::migrations!(fn migrations = "database/migrations", prefix = "modul
 
 重新编译应用后，运行 `./artisan admin:openapi` 检查 `/articles`，再给角色分配需要的 `article.*` 权限。生成文件通过 `openrust_admin::register_resource!` 登记一次。停用后台后，应用会跳过该模块。
 
+先用 `./artisan make:admin-resource Article --generate --exclude=author_id,status --dry-run` 核对将要登记的文件和候选源码。`--exclude` 可以重复，不能排除主键或传入不存在的列。适合显示的短列注释会作为标签，可空列允许传 `null`。
+
+去掉 `--dry-run` 才写入。目标已存在时，预览报告内容相同或首次差异所在行，不输出原文件。实际生成拒绝覆盖，请将需要的字段手动合并到定制资源。
+
 ### 资源写入钩子 {#write-hooks}
 
 在 `impl Resource` 中只实现需要的步骤。普通创建、局部更新和 Excel 导入先检查表单字段和字段权限，再按表单顺序把本次提交的字段逐个交给 `before_validate`。只能修改当前值，修改后仍要通过规则和字典校验。例如博客会去掉标题两端空白。
